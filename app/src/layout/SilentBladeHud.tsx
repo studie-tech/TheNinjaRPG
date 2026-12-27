@@ -185,7 +185,7 @@ export const SilentBladeOverlay = (props: {
 }) => {
   const { hud } = props;
   const overPar = hud.seconds > hud.par;
-  const spotted = hud.alarms > 0;
+  const spotted = hud.hunters > 0;
   return (
     <>
       {/* While outlaws hunt the infiltrator, the camp's edge burns red. */}
@@ -257,7 +257,9 @@ export const SilentBladeOverlay = (props: {
                     ? "bg-red-600/90"
                     : hud.hidden
                       ? "bg-sky-600/90"
-                      : "bg-emerald-600/90",
+                      : hud.suspicion > 0
+                        ? "bg-amber-700"
+                        : "bg-emerald-700",
                 )}
               >
                 {spotted ? (
@@ -265,9 +267,24 @@ export const SilentBladeOverlay = (props: {
                 ) : (
                   <EyeOff className="h-3.5 w-3.5" />
                 )}
-                {spotted ? "Spotted" : hud.hidden ? "Hidden" : "Unseen"}
+                {spotted
+                  ? "Spotted"
+                  : hud.hidden
+                    ? "Hidden"
+                    : hud.suspicion > 0
+                      ? "Searching"
+                      : "Unseen"}
               </span>
             </span>
+            <div
+              className="blade-awareness"
+              title={`Guard awareness · ${hud.alarms} alarms`}
+            >
+              <span
+                className={spotted ? "bg-red-400" : "bg-amber-300"}
+                style={{ width: spotted ? "100%" : `${hud.suspicion * 100}%` }}
+              />
+            </div>
             {hud.deadline !== null && (
               <span
                 className={cn(
@@ -338,10 +355,12 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
       onPointerDown={(event) => event.stopPropagation()}
       onClick={onSmoke}
       aria-label={`Throw a smoke bomb (Space), ${count} left`}
+      data-blade-smoke
       title="Throw a smoke bomb (Space)"
       className="absolute right-3 bottom-3 z-10 flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-white shadow-lg transition active:scale-95 disabled:bg-slate-900/90 disabled:[&>*]:opacity-35"
     >
       <Wind className="h-7 w-7" />
+      <span className="smoke-key">Space</span>
       <span className="text-sm leading-none font-black tabular-nums">{count}</span>
     </button>
   );
@@ -351,7 +370,10 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
 export const SilentBladeBriefing = (props: { hud: SilentBladeHud }) => {
   const { hud } = props;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3 pt-8 pb-3 text-center text-balance text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
+    <div
+      data-blade-briefing
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3 pt-8 pb-3 text-center text-balance text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]"
+    >
       <p className="text-sm font-semibold tracking-wide text-white/75 uppercase">
         {sbContractName(hud.config.level)}
       </p>

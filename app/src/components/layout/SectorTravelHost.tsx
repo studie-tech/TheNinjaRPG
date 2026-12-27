@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Layers, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import {
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
-import { WorldStageContext } from "@/hooks/useWorldStage";
+import { MinimizeKessenContext, WorldStageContext } from "@/hooks/useWorldStage";
 import Loader from "@/layout/Loader";
 import {
   type ScreenDismissGuard,
@@ -45,6 +45,11 @@ export function SectorTravelHost({
     () => router.replace("/travel", { scroll: false }),
     [router],
   );
+  const [pinnedTable, setPinnedTable] = useState(false);
+  const minimizeTable = () => {
+    setPinnedTable(true);
+    closeScreen();
+  };
   const [playing, setPlaying] = useState(false);
   const isScreenOpen = pathname !== "/travel";
   const staged = isScreenOpen && playing;
@@ -55,6 +60,7 @@ export function SectorTravelHost({
   // Each destination starts at its own heading; query-string filters keep their scroll.
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
+    if (pathname === "/kessen") setPinnedTable(false);
   }, [pathname, staged]);
 
   return (
@@ -63,6 +69,17 @@ export function SectorTravelHost({
       <div className="isolate h-full" inert={isScreenOpen}>
         {!staged && <TravelScreen immersive isInteractive={!isScreenOpen} />}
       </div>
+      {pinnedTable && !isScreenOpen && (
+        <button
+          type="button"
+          className="world-glass kessen-return"
+          data-map-hud
+          onClick={() => router.push("/kessen", { scroll: false })}
+          aria-label="Resume Kessen"
+        >
+          <Layers aria-hidden className="size-6" /> Kessen
+        </button>
+      )}
       <div
         className="sector-screen-layer"
         data-world-stage={staged || undefined}
@@ -145,7 +162,9 @@ export function SectorTravelHost({
                 >
                   <PortalContainerContext value={portalTarget}>
                     <WorldStageContext value={setPlaying}>
-                      {isScreenOpen ? children : null}
+                      <MinimizeKessenContext value={minimizeTable}>
+                        {isScreenOpen ? children : null}
+                      </MinimizeKessenContext>
                     </WorldStageContext>
                   </PortalContainerContext>
                 </ScreenNavigationProvider>

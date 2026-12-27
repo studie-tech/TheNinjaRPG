@@ -3,17 +3,29 @@
 import {
   Coins,
   Crosshair,
+  Droplet,
   FastForward,
   Flag,
+  Flame,
+  Heart,
+  HeartPulse,
   Info,
   Maximize,
   Minimize,
+  Mountain,
   Pause,
   Play,
+  Scan,
   ScrollText,
+  Shield,
   Skull,
+  Sword,
+  Target,
+  Timer,
   Volume2,
   VolumeX,
+  Waves,
+  Wind,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -166,7 +178,7 @@ export const TowerDefenseOverlay = (props: {
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1 text-sm">
-            <span className="rounded bg-black/50 px-1.5 font-bold">
+            <span data-wave-number className="rounded bg-black/50 px-1.5 font-bold">
               Wave {state.wave}
               {finalWave !== null && ` of ${finalWave}`}
             </span>
@@ -297,7 +309,10 @@ export const TowerDefenseOverlay = (props: {
           </span>
         </div>
       )}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex items-end gap-2 bg-gradient-to-t from-black/70 to-transparent p-1.5 pt-6 text-sm text-white">
+      <div
+        data-wave-rewards
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex items-end gap-2 bg-gradient-to-t from-black/70 to-transparent p-1.5 pt-6 text-sm text-white"
+      >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="flex items-center gap-1 font-semibold">
             <Coins className="h-4 w-4 text-amber-400" />
@@ -315,7 +330,7 @@ export const TowerDefenseOverlay = (props: {
             {formatTdNumber(state.kills)}
           </span>
           {nextEras.length > 0 && nextBlock > state.wave && (
-            <span className="opacity-75">
+            <span data-next-era className="opacity-75">
               Wave {nextBlock}:{" "}
               {nextEras.map((era) => TD_ERA_INFO[era].name).join(" + ")}
             </span>
@@ -485,18 +500,33 @@ export const TowerDefenseActionBar = (props: {
   );
 };
 
-/**
- * Shop, sentry posts and seal-art recipes, each under its own heading. Grids follow the
- * width the panel gets, so names and effects never truncate in a narrow column.
- */
-export const TowerDefensePanel = (props: {
+const shopIcons = {
+  damage: Sword,
+  rate: Timer,
+  crit: Target,
+  range: Scan,
+  health: Heart,
+  regen: HeartPulse,
+  block: Shield,
+  ryo: Coins,
+  chakra: Droplet,
+  jutsu_fire: Flame,
+  jutsu_water: Waves,
+  jutsu_lightning: Zap,
+  jutsu_earth: Mountain,
+  jutsu_wind: Wind,
+};
+
+type ShopProps = {
   state: TdState;
   act: (command: TdCommand) => void;
-  /** Buy as many levels as affordable per tap; owned by the page so it survives a layout switch. */
   buyMax: boolean;
   onBuyMax: (buyMax: boolean) => void;
-}) => {
-  const { state, act, buyMax } = props;
+};
+
+/** One purchase path for the in-field rail and the full workshop. */
+export const TowerDefenseShop = (props: ShopProps & { compact?: boolean }) => {
+  const { state, act, buyMax, compact } = props;
   const buying = (
     <div className="ml-auto flex gap-1">
       <Button
@@ -520,12 +550,19 @@ export const TowerDefensePanel = (props: {
     </div>
   );
   const shop = (
-    <div className="grid grid-cols-1 gap-1 @[300px]:grid-cols-2 @[620px]:grid-cols-3">
+    <div
+      className={
+        compact
+          ? "tower-stock"
+          : "grid grid-cols-1 gap-1 @[300px]:grid-cols-2 @[620px]:grid-cols-3"
+      }
+    >
       {TD_SHOP.filter((item) => {
         const jutsu = TD_SHOP_INFO[item].jutsu;
         return !jutsu || tdJutsuUnlocked(state.config, jutsu);
       }).map((item: TdShopItem) => {
         const info = TD_SHOP_INFO[item];
+        const Icon = shopIcons[item];
         const level = state.shop[item] ?? 0;
         const cost = tdShopCost(state, item);
         const maxed = level >= info.max;
@@ -540,13 +577,20 @@ export const TowerDefensePanel = (props: {
             title={`${info.description}${info.jutsu ? `. ${TD_JUTSU_INFO[info.jutsu].description}` : ""}`}
             className="hover:bg-muted flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-left text-sm disabled:opacity-50"
           >
+            {compact && <Icon aria-hidden className="size-5 shrink-0" />}
             <span className="min-w-0">
               <span className="block">
-                {info.name} <span className="text-muted-foreground">{level}</span>
+                {info.name}{" "}
+                <span className="text-muted-foreground">
+                  {compact && "Lv."}
+                  {level}
+                </span>
               </span>
-              <span className="text-muted-foreground block text-xs leading-tight">
-                {info.description}
-              </span>
+              {!compact && (
+                <span className="text-muted-foreground block text-xs leading-tight">
+                  {info.description}
+                </span>
+              )}
             </span>
             <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">
               {maxed ? "Max" : formatTdNumber(cost)}
@@ -556,6 +600,30 @@ export const TowerDefensePanel = (props: {
       })}
     </div>
   );
+  return (
+    <section
+      aria-label="Upgrades"
+      className={compact ? "tower-shop world-glass" : "grid gap-1.5"}
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        {compact ? (
+          <strong className="flex items-center gap-1 text-amber-300">
+            <Coins className="size-5" />
+            {formatTdNumber(state.ryo)}
+          </strong>
+        ) : (
+          <h3 className="font-semibold">Upgrades</h3>
+        )}
+        {buying}
+      </div>
+      {shop}
+    </section>
+  );
+};
+
+/** The world layout keeps the shop on the field while inspecting recipes. */
+export const TowerDefensePanel = (props: ShopProps & { toolsOnly?: boolean }) => {
+  const { state, act } = props;
   const arts = (
     <div className="grid grid-cols-1 gap-1 text-sm @[440px]:grid-cols-2">
       {TD_SEAL_ARTS.map((art) => {
@@ -575,6 +643,7 @@ export const TowerDefensePanel = (props: {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block">{info.name}</span>
+
               <span className="text-muted-foreground block text-xs leading-tight">
                 {info.description}
               </span>
@@ -589,13 +658,7 @@ export const TowerDefensePanel = (props: {
   );
   return (
     <div className="@container grid gap-3">
-      <section className="grid gap-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          <h3 className="font-semibold">Upgrades</h3>
-          {buying}
-        </div>
-        {shop}
-      </section>
+      {!props.toolsOnly && <TowerDefenseShop {...props} />}
       {state.stats.sentrySlots > 0 && (
         <section className="grid gap-1.5">
           <h3 className="font-semibold">Sentries</h3>

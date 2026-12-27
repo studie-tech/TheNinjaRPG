@@ -15,7 +15,7 @@ import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
-import { useWorldStage } from "@/hooks/useWorldStage";
+import { MinimizeKessenContext, useWorldStage } from "@/hooks/useWorldStage";
 import { AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import { ChakraStormDraft } from "@/layout/ChakraStormHud";
@@ -67,6 +67,7 @@ dynamicSpy.mockRestore();
 const { SectorGameLayout } = await import("@/components/layout/SectorGameLayout");
 let pathname = "/travel";
 const replace = vi.fn();
+const push = vi.fn();
 
 function Building() {
   const { onBack } = useScreenNavigation("/village");
@@ -94,9 +95,13 @@ beforeEach(() => {
   stops = 0;
   pathname = "/travel";
   replace.mockClear();
+  push.mockClear();
   installBrowserGlobals({ resizeObserver: true });
   vi.spyOn(routing, "usePublicPathname").mockImplementation(() => pathname);
-  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ replace } as never);
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+    replace,
+    push,
+  } as never);
 });
 afterEach(async () => {
   await act(async () => {
@@ -157,6 +162,38 @@ it("keeps one session across travel, direct building entries, back and forward",
     expect(starts).toBe(1);
     expect(stops).toBe(0);
   }
+});
+
+it("minimizes a table without releasing the map and clears the pin on return", () => {
+  function Table() {
+    const minimize = useContext(MinimizeKessenContext);
+    return (
+      <button type="button" onClick={minimize ?? undefined}>
+        Minimize
+      </button>
+    );
+  }
+  const screen = () => (
+    <SectorTravelHost isGuidedTutorial={false}>
+      <Table />
+    </SectorTravelHost>
+  );
+  pathname = "/kessen";
+  const view = render(screen());
+  fireEvent.click(view.getByText("Minimize"));
+  expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
+  pathname = "/travel";
+  view.rerender(screen());
+  expect(view.getByText("Map active")).toBeTruthy();
+  fireEvent.click(view.getByLabelText("Resume Kessen"));
+  expect(push).toHaveBeenCalledWith("/kessen", { scroll: false });
+  pathname = "/kessen";
+  view.rerender(screen());
+  pathname = "/travel";
+  view.rerender(screen());
+  expect(view.queryByLabelText("Resume Kessen")).toBeNull();
+  expect(starts).toBe(1);
+  expect(stops).toBe(0);
 });
 
 it("keeps the sector through game setup, releases it during play and restores it on exit", () => {
@@ -356,9 +393,11 @@ it("returns direct building visits to travel through their header and Escape", a
   fireEvent.click(view.getByRole("button", { name: "Leave building" }));
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
   replace.mockClear();
+  push.mockClear();
   fireEvent.click(view.getByRole("button", { name: "Close" }));
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
   replace.mockClear();
+  push.mockClear();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });

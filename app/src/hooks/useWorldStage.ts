@@ -16,3 +16,6 @@ export function useWorldStage(active = true) {
   }, [active, setStage]);
   return active && !!setStage;
 }
+
+/** The sector owns the return shortcut. Active tables resume from the Kessen hub. */
+export const MinimizeKessenContext = createContext<(() => void) | null>(null);

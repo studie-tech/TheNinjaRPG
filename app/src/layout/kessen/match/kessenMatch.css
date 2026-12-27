@@ -2757,7 +2757,7 @@
 /* Frames short of height in landscape (a phone on its side) dock the prompt, the whole
    hand and the actions beside the board, so the rows are sized from the full height.
    MatchView's useDockedFrame mirrors this. */
-@container km-frame (max-height: 500px) and (orientation: landscape) {
+@container km-frame (max-height: 666px) and (orientation: landscape) {
   .km-main {
     flex-direction: row;
     overflow: hidden;
@@ -2857,7 +2857,7 @@
 /* Phones on their side: smaller cards, icon-only buttons and compact overlays. The
    board takes the whole height; both bars join the prompt, hand and actions in the
    column beside it, so the tiles grow past a fingertip. */
-@container km-frame (max-height: 500px) and (orientation: landscape) {
+@container km-frame (max-height: 666px) and (orientation: landscape) {
   .km-main {
     display: grid;
     grid-template-areas:
@@ -3419,7 +3419,7 @@
 .km-prompt-group {
   display: contents;
 }
-@container km-frame (max-height: 500px) and (orientation: landscape) {
+@container km-frame (max-height: 666px) and (orientation: landscape) {
   .km-prompt-group {
     display: flex;
     grid-area: prompt;

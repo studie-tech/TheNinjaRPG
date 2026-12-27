@@ -27,12 +27,8 @@ import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import { useWorldStage } from "@/hooks/useWorldStage";
 import ActionTimer from "@/layout/ActionTimer";
-import {
-  AutoCombatBadge,
-  AutoCombatControl,
-  AwayTakeoverNotice,
-} from "@/layout/AutoCombatControl";
-import { BattleFocusView } from "@/layout/BattleFocusView";
+import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
+import { BattleFocusView, BattleSides } from "@/layout/BattleFocusView";
 import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
 import { CombatElementalSealNotice } from "@/layout/CombatElementalSealNotice";
@@ -817,7 +813,7 @@ export function CombatScreen() {
           className={cn("flex flex-col gap-1", resultShown && "opacity-50")}
           inert={resultShown}
         >
-          {!isTutorialRunning && !battle.extraState.combatLesson && (
+          {!worldBattle && !isTutorialRunning && !battle.extraState.combatLesson && (
             <CombatNoJutsuNotice battle={battle} userId={userId} />
           )}
           {isControllingPuppet && user && (
@@ -857,9 +853,7 @@ export function CombatScreen() {
               battle={battle}
               userId={controlledActorId}
               gridClassNameOverwrite={
-                worldBattle
-                  ? "grid grid-cols-6 sm:grid-cols-[repeat(auto-fill,minmax(68px,1fr))]"
-                  : layout.grid
+                worldBattle ? "flex flex-wrap justify-center" : layout.grid
               }
               aspectRatioClass={layout.aspect}
               onClick={handleActionClick}
@@ -1082,7 +1076,14 @@ export function CombatScreen() {
             <div className="battle-clock" ref={timerRef} data-map-hud>
               {renderTimer()}
             </div>
-            <div className="battle-history" data-map-hud>
+            {!resultShown && <BattleSides live={battle} viewerId={userId} />}
+            <div className="battle-history flex gap-1" data-map-hud>
+              {!isTutorialRunning &&
+                !battle.extraState.combatLesson &&
+                isInBattle &&
+                !isAutoCombatActive && (
+                  <CombatNoJutsuNotice compact battle={battle} userId={userId} />
+                )}
               <ScenePanel icon={ScrollText} label="History">
                 <Tabs defaultValue="log">
                   <TabsList className="grid w-full grid-cols-2">

@@ -63,11 +63,25 @@ describe("physical combat terrain", () => {
   it("extends the visible field without new combat targets", () => {
     const data = prepareWorldCombatTerrain(battle(), alea("arena"), false, true);
     expect(data.grid.size).toBe(120);
+    const base = prepareWorldCombatTerrain(battle(), alea("arena"), false);
+    expect(data.scenery.length).toBeGreaterThan(base.scenery.length);
+    expect(data.scenery.slice(0, base.scenery.length)).toEqual(base.scenery);
+    expect(
+      prepareWorldCombatTerrain(battle(), alea("arena"), true, true).scenery,
+    ).toHaveLength(0);
     const outside = data.terrain.tiles.find(
       (tile) => tile.col === -1 && tile.row === 2,
     )!;
     const at = worldGroundPoint(outside, outside.width);
     const terrain = createWorldCombatTerrain(data);
+    const boundary = terrain.container.getObjectByName("combat-boundary");
+    expect(boundary).toBeInstanceOf(LineSegments);
+    if (boundary instanceof LineSegments) {
+      // A rectangular offset grid has two end caps plus four edges per row and column.
+      expect(boundary.geometry.getAttribute("position").count).toBe(
+        2 * (4 * (12 + 10) - 2),
+      );
+    }
     expect(
       terrain.pick(new Raycaster(new Vector3(at.x, 20, at.z), new Vector3(0, -1, 0))),
     ).toBeNull();

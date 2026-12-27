@@ -20,6 +20,7 @@ import {
   ChakraStormOverlay,
   ChakraStormPaused,
   ChakraStormResults,
+  StormLoadout,
 } from "@/layout/ChakraStormHud";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
 import { ScenePanel } from "@/layout/ScenePanel";
@@ -186,7 +187,10 @@ export const ChakraStormPlayfield = (props: {
               />
             )}
             {playing && hud.tick < 100 && !stickView && (
-              <p className="pointer-events-none absolute inset-x-0 bottom-3 z-10 text-center text-base font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
+              <p
+                data-storm-hint
+                className="pointer-events-none absolute inset-x-0 bottom-3 z-10 text-center text-base font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]"
+              >
                 <span className="pointer-coarse:hidden">
                   WASD, arrows or drag to move · Right-drag or Q/E to turn · Scroll to
                   zoom
@@ -236,8 +240,12 @@ export const ChakraStormPlayfield = (props: {
             ? playing &&
               !run.paused &&
               !hud.draft && (
-                <div className="scene-utilities" data-map-hud>
-                  <ScenePanel icon={Flame} label="Build">
+                <div className="storm-arts" data-map-hud>
+                  <ScenePanel
+                    icon={Flame}
+                    label="Build"
+                    trigger={<StormLoadout hud={hud} />}
+                  >
                     {props.stageHeader}
                     {panel}
                   </ScenePanel>

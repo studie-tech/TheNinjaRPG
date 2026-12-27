@@ -1,3 +1,4 @@
+import alea from "alea";
 import { Grid } from "honeycomb-grid";
 import {
   BufferAttribute,
@@ -11,6 +12,7 @@ import {
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import type { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
+import { proceduralDecoration } from "@/libs/rendering/proceduralBiomes";
 import { prepareCombatField } from "@/libs/rendering/scenes/combatTerrain";
 import { terrainFrost } from "@/libs/rendering/terrainData";
 import {
@@ -62,17 +64,29 @@ export const prepareWorldCombatTerrain = (
     createTerrainField(field.grid, cells, { singleStep: true }),
     (tile) => !!tile.spec?.isWater,
   );
-  // Portrait cameras see past the play area. Extend the same noise field in the
-  // terrain buffers only, keeping path costs, picking and fighter positions fixed.
+  // The spectator terrain shares the biome noise, but never consumes gameplay
+  // randomness or enters the grid used for range, picking and pathfinding.
+  const border = fillViewport ? 17 : 0;
   const surface = fillViewport ? new Grid(field.grid) : field.grid;
   if (fillViewport) {
-    const border = 5;
+    const random = alea(battle.id, "surroundings");
     const apron: TerrainHex[] = [];
     for (let row = -border; row < battle.height + border; row++) {
       for (let col = -border; col < battle.width + border; col++) {
         if (field.grid.getHex({ col, row })) continue;
         const tile = surface.createHex({ col, row });
-        field.sample(tile);
+        const key = field.sample(tile);
+        const distance = Math.max(
+          -col,
+          -row,
+          col - battle.width + 1,
+          row - battle.height + 1,
+        );
+        // Keep the boundary legible. Sparse distant props share the arena's instance batches.
+        if (!lightLayout && distance > 1 && random() < 1.5 / distance) {
+          const { description } = proceduralDecoration(random, key, tile);
+          if (description) field.scenery.push(description);
+        }
         tile.terraceRise = WORLD_WATER_DROP;
         tile.frozen = tile.asset === "ice";
         apron.push(tile);
@@ -82,6 +96,10 @@ export const prepareWorldCombatTerrain = (
   }
   return {
     grid: field.grid,
+    surface,
+    // Flat-top columns are the tighter spacing. Reserve the ragged outer hexes
+    // and a step of relief so the camera never frames the side of the mesh.
+    cameraMargin: Math.max(0, border - 2) * 1.5 * WORLD_HEX_RADIUS,
     terrain: buildWorldTerrain(surface),
     scenery: field.scenery,
   };
@@ -90,10 +108,13 @@ export const prepareWorldCombatTerrain = (
 /** Resolve scenery before the first pose so late model loads never move a fighter.
  * Keep the logical tile, range checks and target overlays at their original coordinates. */
 export const prepareCombatScenery = (
-  data: Pick<ReturnType<typeof prepareWorldCombatTerrain>, "grid" | "scenery">,
+  data: Pick<
+    ReturnType<typeof prepareWorldCombatTerrain>,
+    "grid" | "scenery" | "surface"
+  >,
   eye: { x: number; z: number },
 ) => {
-  const layout = worldSceneryLayout(data.scenery, data.grid, published);
+  const layout = worldSceneryLayout(data.scenery, data.surface, published);
   const obstacles = [];
   const length = Math.hypot(eye.x, eye.z);
   const forwardX = eye.x / length,
@@ -158,8 +179,9 @@ export const createWorldCombatTerrain = (
   data: ReturnType<typeof prepareWorldCombatTerrain>,
 ) => {
   const terrain = createWorldTerrainMesh(data.terrain);
+  const cells = [...data.grid].map((tile) => ({ tile, color: 0x22302a }));
   const grid = new LineSegments(
-    outlineGeometry([...data.grid].map((tile) => ({ tile, color: 0x22302a }))),
+    outlineGeometry(cells),
     new LineBasicMaterial({
       vertexColors: true,
       transparent: true,
@@ -187,7 +209,22 @@ export const createWorldCombatTerrain = (
   fills.name = "combat-target-fills";
   // Target overlays clear ground decals and surface clips; depth testing still keeps them behind fighters.
   fills.renderOrder = 10;
-  terrain.container.add(grid, fills, outlines);
+  const layers = [grid, fills, outlines];
+  if (data.surface !== data.grid) {
+    const boundary = new LineSegments(
+      outlineGeometry(cells, true),
+      new LineBasicMaterial({
+        color: 0xffda83,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+      }),
+    );
+    boundary.name = "combat-boundary";
+    boundary.renderOrder = 10;
+    layers.push(boundary);
+  }
+  terrain.container.add(...layers);
   let disposed = false;
   let previous: ReturnType<typeof combatHighlightPlan> | undefined;
   return {
@@ -215,7 +252,7 @@ export const createWorldCombatTerrain = (
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      for (const object of [grid, fills, outlines]) {
+      for (const object of layers) {
         object.geometry.dispose();
         object.material.dispose();
       }
@@ -225,7 +262,10 @@ export const createWorldCombatTerrain = (
 };
 
 /** Shared borders at the same elevation are emitted once; the latest targeting colour owns an edge. */
-const outlineGeometry = (selections: { tile: TerrainHex; color: number }[]) => {
+const outlineGeometry = (
+  selections: { tile: TerrainHex; color: number }[],
+  perimeter = false,
+) => {
   const edges = new Map<string, { points: number[]; color: number }>();
   for (const { tile, color } of selections) {
     const height = worldGroundHeight(tile) + 0.045;
@@ -238,7 +278,9 @@ const outlineGeometry = (selections: { tile: TerrainHex; color: number }[]) => {
         .map((point) => `${Math.round(point.x * 1e5)},${Math.round(point.z * 1e5)}`)
         .sort()
         .join("/");
-      edges.set(`${height}/${key}`, {
+      // Two neighbouring hexes cancel even across a terrace step.
+      if (perimeter && edges.delete(key)) continue;
+      edges.set(perimeter ? key : `${height}/${key}`, {
         points: [a.x, height, a.z, b.x, height, b.z],
         color,
       });

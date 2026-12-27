@@ -1,6 +1,5 @@
 "use client";
 
-import { useWorldStage } from "@/hooks/useWorldStage";
 import "../kessen.css";
 import "./kessenMatch.css";
 import { X } from "lucide-react";
@@ -79,7 +78,6 @@ export const KessenMatchView = ({
   playbackControls,
   autoFocusResult = true,
 }: KessenMatchViewProps) => {
-  useWorldStage();
   const motion = useKessenMotion();
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   // Docked tables show the whole hand beside the board already.
@@ -566,7 +564,7 @@ const useFrameChrome = (frame: HTMLElement | null) => {
 const FRAME_BORDER_BELOW = 2;
 
 /** Mirrors the docked container queries of kessenMatch.css. */
-const DOCKED_MAX_HEIGHT = 500;
+const DOCKED_MAX_HEIGHT = 666;
 
 /** Session storage key (plus the match id) of a lesson whose opening words were read. */
 const INTRO_KEY_PREFIX = "kessen:lessonIntro:";

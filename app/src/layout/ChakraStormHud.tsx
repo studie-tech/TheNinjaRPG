@@ -480,6 +480,42 @@ const DraftCard = (props: {
   );
 };
 
+/** Equipped arts stay visible during movement. The full build explains upgrades. */
+export const StormLoadout = ({ hud }: { hud: ChakraStormHud }) => (
+  <>
+    <span>Jutsu</span>
+    {hud.jutsu.map(({ id, level, awakened }) => (
+      <span className="relative" key={id} title={CS_JUTSU_INFO[id].name}>
+        <ChakraStormIcon
+          id={id}
+          color={CS_JUTSU_INFO[id].color}
+          awakened={awakened}
+          className="size-full"
+        />
+        <b>{awakened ? "★" : level}</b>
+      </span>
+    ))}
+    <VacantArts count={CS_SLOTS - hud.jutsu.length} />
+    <span className="col-start-1">Passive</span>
+    {hud.passives.map(({ id, level }) => (
+      <span className="relative" key={id} title={CS_PASSIVE_INFO[id].name}>
+        <ChakraStormIcon id={id} color={CS_PASSIVE_COLOR} className="size-full" />
+        <b>{level}</b>
+      </span>
+    ))}
+    <VacantArts count={CS_SLOTS - hud.passives.length} />
+  </>
+);
+
+const VacantArts = ({ count }: { count: number }) =>
+  Array.from({ length: count }, (_, index) => (
+    <span
+      key={index}
+      aria-hidden
+      className="aspect-square rounded-md border border-dashed border-slate-500/60 bg-black/20"
+    />
+  ));
+
 /** The hero's jutsu and passive arts, each with its level, awakening and what it does. */
 export const ChakraStormBuild = (props: {
   hud: ChakraStormHud;

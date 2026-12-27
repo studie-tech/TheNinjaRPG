@@ -693,6 +693,7 @@ function KessenHall() {
     : table
       ? {
           content: table,
+          minimizable: !!(duelId ? lobby?.activeMatch : hub.activeMatch),
           label: duelId
             ? `Duel against ${duelOpponent?.username ?? "another player"}`
             : payload?.mode === "lesson"

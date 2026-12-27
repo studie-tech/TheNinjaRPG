@@ -1220,7 +1220,13 @@ const Combat: React.FC<CombatProps> = (props) => {
             battle={presentedBattle ?? battleState.battle}
             userId={controlledActorId}
             sessionUserId={suid}
-            visibility={config.resourceBarsVisibility}
+            visibility={
+              props.fillViewport &&
+              controlledActorId === suid &&
+              config.resourceBarsVisibility === "mobile-only"
+                ? "off"
+                : config.resourceBarsVisibility
+            }
           />
         </div>
       )}

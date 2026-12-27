@@ -587,6 +587,8 @@ export interface SilentBladeHud {
   hidden: boolean;
   /** Outlaws hunting the infiltrator right now. */
   hunters: number;
+  /** Highest live suspicion among guards who can still raise the alarm. */
+  suspicion: number;
 }
 
 const snapshotRun = (
@@ -596,6 +598,13 @@ const snapshotRun = (
 ): SilentBladeHud => {
   const { left, total } = sbTargets(state);
   const { hero } = state;
+  let hunters = 0,
+    suspicion = 0;
+  for (const guard of state.guards) {
+    if (guard.state === "alert") hunters++;
+    else if (guard.state !== "down" && guard.state !== "grabbed")
+      suspicion = Math.max(suspicion, guard.suspicion);
+  }
   return {
     config: state.config,
     challenge,
@@ -613,6 +622,7 @@ const snapshotRun = (
     targets: total,
     alarms: state.alarms,
     hidden: sbHeroHidden(state),
-    hunters: state.guards.filter((guard) => guard.state === "alert").length,
+    hunters,
+    suspicion,
   };
 };

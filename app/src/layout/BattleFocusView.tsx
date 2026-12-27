@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { Minimize2, Swords } from "lucide-react";
+import { ChevronDown, Minimize2, Swords } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +20,14 @@ import { BattleUserTraits } from "@/layout/BattleUserTraits";
 import { CombatInspectionPicker } from "@/layout/CombatInspectionPicker";
 import { FighterEffects } from "@/layout/FighterEffects";
 import StatusBar from "@/layout/StatusBar";
+import {
+  fighterEffectLabel,
+  fighterEffects,
+  isLiveDisplayEffect,
+} from "@/libs/combat/fighterEffects";
 import type { BattleState, ReturnedUserState } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
+import { calculatePercent } from "@/utils/math";
 import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
 
 /**
@@ -386,6 +392,39 @@ export function BattleFocusView({
   );
 }
 
+/** Side lists follow the displayed playback frame and the viewer's team, even during puppet control. */
+export function BattleSides({
+  live,
+  viewerId,
+}: {
+  live: NonNullable<BattleState["battle"]>;
+  viewerId?: string;
+}) {
+  const frame = useAtomValue(combatPresentedBattleAtom);
+  const battle = frame?.id === live.id ? frame : live;
+  const viewer = battle.usersState.find((u) => u.userId === viewerId);
+  if (!viewer) return null;
+  const fighters = battle.usersState.filter((u) => !u.isSummon || u === viewer);
+  return (
+    <>
+      {[true, false].map((ally) => (
+        <aside
+          data-map-hud
+          key={String(ally)}
+          className={ally ? "battle-team battle-allies" : "battle-team battle-enemies"}
+          aria-label={ally ? "Allies" : "Opponents"}
+        >
+          {fighters
+            .filter((u) => (u.direction === viewer.direction) === ally)
+            .map((user) => (
+              <FighterCard key={user.userId} user={user} battle={battle} field />
+            ))}
+        </aside>
+      ))}
+    </>
+  );
+}
+
 /** One combatant: portrait, name, pools and (for main fighters) active effects. */
 function FighterCard({
   battle,
@@ -393,14 +432,17 @@ function FighterCard({
   isPrimary,
   compact,
   extra = 0,
+  field,
 }: {
   battle: BattleState["battle"];
   user: ReturnedUserState;
   isPrimary?: boolean;
   compact?: boolean;
   extra?: number;
+  field?: boolean;
 }) {
   const { timeDiff } = useUserInfo();
+  const [expanded, setExpanded] = useState(false);
   const pools = useEffectivePools({
     battleUser: user,
     usersEffects: battle?.usersEffects,
@@ -432,6 +474,63 @@ function FighterCard({
       max: pools.maxStamina,
     },
   ] as const;
+
+  if (field && battle) {
+    const { active } = fighterEffects(
+      battle.usersEffects.filter(isLiveDisplayEffect),
+      user.userId,
+    );
+    const effects = [...active.debuffs, ...active.buffs, ...active.other];
+    return (
+      <details
+        className="world-glass"
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer list-none" title="Inspect stats and effects">
+          <strong className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate">{user.username}</span>
+            {effects.length > 0 && <span className="text-xs">{effects.length} FX</span>}
+            <ChevronDown className="size-4" />
+          </strong>
+          {isOut ? (
+            <span>
+              {user.fledBattle ? "Fled" : user.leftBattle ? "Left" : "Defeated"}
+            </span>
+          ) : (
+            bars.map((bar) => (
+              <span key={bar.key} className="fighter-meter" title={bar.tooltip}>
+                <span
+                  className={bar.color}
+                  style={{
+                    width: `${calculatePercent(bar.cur, bar.max)}%`,
+                  }}
+                />
+                <b>
+                  {bar.title} {Math.round(bar.cur)} / {bar.max}
+                </b>
+              </span>
+            ))
+          )}
+          {effects.length > 0 && (
+            <span className="mt-1 block truncate text-xs text-amber-100">
+              {effects.map(fighterEffectLabel).join(" · ")}
+            </span>
+          )}
+        </summary>
+        {expanded && (
+          <>
+            <BattleUserTraits
+              battle={battle}
+              battleUser={user}
+              className="my-2 text-sm"
+              iconClassName="mr-1 size-4"
+            />
+            <FighterEffects battle={battle} user={user} />
+          </>
+        )}
+      </details>
+    );
+  }
 
   return (
     <section

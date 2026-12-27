@@ -27,6 +27,7 @@ import {
   type TowerDefenseInputMode,
   TowerDefenseOverlay,
   TowerDefensePanel,
+  TowerDefenseShop,
   tdToggledMode,
 } from "@/layout/TowerDefenseHud";
 import type { TowerDefenseSceneView } from "@/libs/rendering/scenes/towerDefense";
@@ -201,9 +202,8 @@ export const TowerDefensePlayfield = (props: {
       layout={stage && !isWorld ? "grid" : "bar"}
     />
   );
-  const panel = playing && (
-    <TowerDefensePanel state={playing} act={act} buyMax={buyMax} onBuyMax={setBuyMax} />
-  );
+  const shop = playing && { state: playing, act, buyMax, onBuyMax: setBuyMax };
+  const panel = shop && <TowerDefensePanel {...shop} toolsOnly={isWorld} />;
   return (
     // Full screen keeps the arena at the same place in the tree, so it never reloads.
     // When the controls need more height than a tall screen leaves, the arena keeps a
@@ -299,14 +299,17 @@ export const TowerDefensePlayfield = (props: {
           {isWorld && playing && !playing.offer && (
             <>
               <div className="scene-utilities" data-map-hud>
-                <ScenePanel icon={Swords} label="Upgrades">
+                <ScenePanel icon={Swords} label="Tactics">
                   {props.stageHeader}
                   {panel}
                 </ScenePanel>
               </div>
-              <div className="scene-abilities world-glass" data-map-hud>
-                {run.unsaved && <UnsavedNotice />}
-                {actions}
+              <div className="tower-dock" data-map-hud>
+                {shop && <TowerDefenseShop {...shop} compact />}
+                <div className="scene-abilities world-glass">
+                  {run.unsaved && <UnsavedNotice />}
+                  {actions}
+                </div>
               </div>
             </>
           )}

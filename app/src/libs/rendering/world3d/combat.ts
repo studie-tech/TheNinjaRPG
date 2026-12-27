@@ -1,5 +1,5 @@
 import alea from "alea";
-import { Box3, Color, FogExp2, MathUtils, Mesh, Vector3 } from "three";
+import { Box3, Color, FogExp2, MathUtils, Mesh, MOUSE, TOUCH, Vector3 } from "three";
 import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -236,13 +236,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     }
     game.controls.enabled = options.interactive !== false;
     configureMapControls(game.controls);
+    // Primary taps select hexes. One finger pans, two orbit and pinch.
+    game.controls.mouseButtons.MIDDLE = MOUSE.ROTATE;
+    game.controls.touches.TWO = TOUCH.DOLLY_ROTATE;
+    if (options.fillViewport) game.controls.maxPolarAngle = 1;
     game.controls.minZoom = Math.min(1, game.camera.zoom);
     game.controls.maxZoom = live ? 5 : 3;
     game.canvas.setAttribute(
       "aria-label",
       initial.recordedVersion !== undefined
-        ? "Three-dimensional battle replay. Drag to pan, right-drag to rotate, scroll or pinch to zoom."
-        : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
+        ? "Three-dimensional battle replay. Drag to pan, right or middle drag to orbit. Scroll or pinch to zoom."
+        : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right or middle drag to orbit. Arrow keys pan, Shift + arrows rotate. Scroll or pinch to zoom.",
     );
     game.canvas.style.touchAction = options.interactive === false ? "auto" : "none";
     const overlay = document.createElement("div");
@@ -297,7 +301,26 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const projectedBounds = new Box3();
     const halfField = bounds.getSize(new Vector3()).multiplyScalar(0.5);
     const pan = new Vector3();
-    const clampPan = () => {
+    // The projected half-diagonal on the ground grows with portrait aspect and
+    // camera tilt. Bound manual zoom against the inscribed circle at any yaw.
+    const boundWorldView = () => {
+      const { controls, camera } = game;
+      const radius = Math.min(halfField.x, halfField.z) + data.cameraMargin;
+      const halfSpan = Math.hypot(
+        camera.right,
+        camera.top / Math.cos(controls.getPolarAngle()),
+      );
+      const minimum = MathUtils.clamp(halfSpan / radius, 1, controls.maxZoom);
+      controls.minZoom =
+        autoFrame && !manualCamera ? Math.min(camera.zoom, minimum) : minimum;
+      if (camera.zoom < controls.minZoom) {
+        camera.zoom = publishedZoom = controls.minZoom;
+        camera.updateProjectionMatrix();
+        publishCamera();
+      }
+      return Math.max(0, radius - halfSpan / camera.zoom);
+    };
+    const clampPan = (room: number) => {
       const { camera, controls } = game;
       const { min, max } = projectedBounds
         .copy(bounds)
@@ -321,6 +344,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       pan.divideScalar(
         Math.max(1, Math.abs(pan.x) / halfField.x, Math.abs(pan.z) / halfField.z),
       );
+      pan.clampLength(0, room);
       pan.add(fieldCentre).sub(controls.target);
       controls.target.add(pan);
       camera.position.add(pan);
@@ -850,7 +874,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.camera.updateMatrixWorld(true);
       right.setFromMatrixColumn(game.camera.matrixWorld, 0);
       up.setFromMatrixColumn(game.camera.matrixWorld, 1);
-      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan();
+      const room = options.fillViewport ? boundWorldView() : Infinity;
+      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan(room);
       shake
         .copy(right)
         .multiplyScalar(feedback.shake.x + transformation.shake.x)
@@ -1197,7 +1222,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       sceneryReady = first
         .then(async () => {
           owner.signal.throwIfAborted();
-          scenery = await instanceWorldScenery(layout, data.grid, owner.signal);
+          scenery = await instanceWorldScenery(layout, data.surface, owner.signal);
           if (owner.signal.aborted) {
             scenery.dispose();
             return;
