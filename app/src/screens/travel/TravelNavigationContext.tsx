@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
-import type { UserData, VillageStructure } from "@/drizzle/schema";
+import type { UserData, Village, VillageStructure } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { usePublicPathname } from "@/utils/routing";
@@ -19,6 +19,7 @@ export function useTravelNavigation(
   const [view, setView] = useState<HTMLElement | null>(null);
   const [minimapGlobe, setMinimapGlobe] = useState<HTMLSpanElement | null>(null);
   const [returnToSector, setReturnToSector] = useState<() => void>();
+  const [visiting, setVisiting] = useState<Pick<Village, "id" | "name">>();
   const [localBuildings, setBuildings] = useState<VillageStructure[]>();
   // A building can welcome allies even when the player is neutral or hostile.
   const buildings = canVisitVillage ? localBuildings : undefined;
@@ -33,6 +34,8 @@ export function useTravelNavigation(
       setMinimapGlobe,
       returnToSector,
       setReturnToSector,
+      visiting,
+      setVisiting,
       buildings,
       setBuildings,
       destination,
@@ -51,6 +54,7 @@ export function useTravelNavigation(
       view,
       minimapGlobe,
       returnToSector,
+      visiting,
       buildings,
       destination,
       canWalk,

@@ -400,6 +400,38 @@ it.each(["errands_total", "bank_deposit"])(
   },
 );
 
+it.each(["ALLY", "ENEMY", "NEUTRAL"] as const)(
+  "keeps the globe shortcut in a visited %s village and restores the home gate",
+  (status) => {
+    actor.sector = 1539;
+    if (actor.village && status !== "NEUTRAL") {
+      actor.village.relationshipB = [
+        {
+          id: "pact",
+          villageIdA: "destination",
+          villageIdB: actor.village.id,
+          status,
+          createdAt: null,
+          updatedAt: null,
+        },
+      ];
+    }
+    const screen = () => (
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>
+    );
+    const view = render(screen());
+    const globe = view.getByRole("link", { name: /Open global map/ });
+    expect(globe.getAttribute("href")).toBe("/travel?view=global");
+    expect(globe.getAttribute("data-relation")).toBe(status);
+    expect(globe.textContent?.toUpperCase()).toBe(status);
+    actor.sector = 1538;
+    view.rerender(screen());
+    expect(view.getByRole("link", { name: "Village" })).toBeTruthy();
+  },
+);
+
 it("returns from the globe with the center shortcut and restores Village without moving", () => {
   const view = render(
     <TravelNavigationHarness>

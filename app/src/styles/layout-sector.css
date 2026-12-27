@@ -739,6 +739,18 @@ body:has(.sector-drawer) .sector-chat-launcher,
     bold 12px Georgia,
     serif;
 }
+.world-gate[data-relation="ENEMY"] {
+  background: radial-gradient(ellipse at 50% 20%, #d52d42, #831325 70%);
+}
+.world-gate[data-relation="ALLY"] {
+  background: radial-gradient(ellipse at 50% 20%, #21875d, #104832 70%);
+}
+.world-gate[data-relation="NEUTRAL"] {
+  background: radial-gradient(ellipse at 50% 20%, #707784, #363b46 70%);
+  /* Keep the longer label inside the narrow lower arc on both dock sizes. */
+  letter-spacing: -0.035em;
+  padding-bottom: 0.2em;
+}
 .world-gate:hover {
   filter: brightness(1.2);
 }

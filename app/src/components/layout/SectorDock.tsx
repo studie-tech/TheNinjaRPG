@@ -25,7 +25,9 @@ import {
   TravelNavigationContext,
   useBuildingLink,
 } from "@/screens/travel/TravelNavigationContext";
+import { getAllyStatus } from "@/utils/alliance";
 import { usePublicPathname } from "@/utils/routing";
+import { formatEnumLabel } from "@/utils/string";
 import { NotificationList } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import { useBottomNavInset } from "./shared/MobileGameNav";
@@ -62,6 +64,12 @@ export function SectorDock({
   const isGuidedVillage =
     isTutorialActive(userData) ||
     (userData?.tutorialOn !== false && storyTarget === "tutorial-village");
+  const visiting = travel?.visiting;
+  const relation = visiting ? getAllyStatus(userData?.village, visiting.id) : undefined;
+  const label = relation ? formatEnumLabel(relation) : "Global";
+  const globeLabel = visiting
+    ? `${label} · ${visiting.name} · Open global map`
+    : "Open global map";
   const dock = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   useBottomNavInset(dock);
@@ -157,7 +165,7 @@ export function SectorDock({
                 <MapIcon aria-hidden />
                 Sector
               </button>
-            ) : location ? (
+            ) : location && (!visiting || isGuidedVillage) ? (
               <Link
                 id={location.id}
                 href="/village"
@@ -183,11 +191,12 @@ export function SectorDock({
                 href="/travel?view=global"
                 replace={pathname === "/travel"}
                 className="world-gate"
-                title="Open global map (V)"
-                aria-label="Global map"
+                data-relation={relation}
+                title={`${globeLabel} (V)`}
+                aria-label={visiting ? globeLabel : "Global map"}
               >
                 <Globe aria-hidden />
-                Global
+                {label}
               </Link>
             )}
           </div>

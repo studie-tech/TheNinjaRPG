@@ -201,6 +201,18 @@ export function TravelView({
     return () => setReturnToSector(undefined);
   }, [setReturnToSector, canReturnToSector, returnToSector]);
 
+  // The globe tracks the physical village even when the player can use its buildings.
+  const setVisiting = navigation?.setVisiting;
+  const visiting =
+    sectorVillage?.type === "VILLAGE" && sectorVillage.id !== userData?.villageId
+      ? sectorVillage
+      : undefined;
+  useEffect(() => {
+    if (!setVisiting || !visiting) return;
+    setVisiting(visiting);
+    return () => setVisiting(undefined);
+  }, [setVisiting, visiting]);
+
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
   useEffect(() => {
