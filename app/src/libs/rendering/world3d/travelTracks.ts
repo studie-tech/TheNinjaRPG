@@ -81,7 +81,10 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
           float crest = 1. - smoothstep(.008, edge + .035, abs(wave - .83));
           float wake = 1. - smoothstep(.01, edge + .054, abs(wave - .59));
           float glint = .65 + .35 * sin(13.*p.y - 7.*p.x);
-          gl_FragColor = vec4(.66,.93,1., fade * glint * (.77*crest + .31*wake));
+          // A brief flash stays at the push-off point between sprint contacts.
+          float chakra = (1. - smoothstep(.04, .36, age)) * (1. - smoothstep(.12, .81, radius));
+          vec3 tint = mix(vec3(.66,.93,1.), vec3(.005,.46,1.), chakra);
+          gl_FragColor = vec4(tint, max(.78*chakra, fade * glint * (.77*crest + .31*wake)));
         } else if (kind < .5) {
           // Short strokes follow the sole as the crushed blades spring back.
           float blades = sin(27.*p.x + 4.*p.y + 2.*sin(4.*p.y));

@@ -101,6 +101,7 @@ const fixture = (
   const zoomingOut = vi.fn(() => false);
   const modelCeiling = vi.fn((): CharacterModelDetail => "full");
   const trackSurface = vi.fn<TrackSurface>(() => "snow");
+  const terrain = { openWater: false };
   const actors = createWorldTravelActors({
     zoomingOut,
     approachPixelsPerMetre,
@@ -112,7 +113,12 @@ const fixture = (
     pixelsPerMetre: () => pixelsPerMetre,
     surface,
     footing,
-    point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
+    point: (_sector, x, y) => ({
+      x: x * 3,
+      y: 0,
+      z: -y * 3,
+      openWater: terrain.openWater,
+    }),
     map,
     near: (_point, radius) =>
       visibility === "near" || (visibility === "retained" && radius >= 10),
@@ -147,6 +153,7 @@ const fixture = (
   actors.sync(snapshot);
   return {
     actors,
+    terrain,
     trackSurface,
     zoomingOut,
     approachPixelsPerMetre,
@@ -1901,9 +1908,15 @@ it("anchors only close viewer contacts to the planted feet in the existing shado
 });
 
 it.each([true, false])(
-  "batches planted water contacts only at close range and clears them on ice (viewer %s)",
+  "keeps close water contacts through strides and clears them on ice (viewer %s)",
   async (own) => {
-    const f = fixture(own, () => -WORLD_WATER_DROP);
+    const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+    const f = fixture(
+      own,
+      () => -WORLD_WATER_DROP,
+      () => point,
+    );
+    f.terrain.openWater = true;
     f.trackSurface.mockReturnValue("ocean");
     const snapshot = { ...f.snapshot, thirdPerson: true };
     f.actors.sync(snapshot);
@@ -1928,9 +1941,18 @@ it.each([true, false])(
     expect(batch.count).toBe(2);
     // The second instance encodes the planted sole's glow in its vertical scale.
     expect(batch.instanceMatrix.array[16 + 5]).toBeGreaterThan(1);
-    expect(f.trackSurface).toHaveBeenCalledTimes(1);
+    expect(f.trackSurface).not.toHaveBeenCalled();
     expect(f.actors.container.getObjectByName("travel-tracks")).toBeUndefined();
+    // The wider sprint view projects a roughly 190px character.
+    f.pixels(106);
+    point.x += 0.1;
+    f.update(1250);
+    expect(f.actors.records.get(own ? "user:viewer" : "user:other")!.moving).toBeTrue();
+    expect(batch.count).toBe(2);
+    expect(batch.instanceMatrix.array[16 + 5]).toBeGreaterThan(1.9);
+    expect(f.trackSurface).toHaveBeenCalledTimes(own ? 1 : 0);
     ankle.position.y += 0.25;
+    point.x += 0.1;
     f.update(1300);
     expect(batch.count).toBe(1);
     ankle.position.y -= 0.25;
@@ -1938,6 +1960,7 @@ it.each([true, false])(
     f.update(1400);
     expect(batch.count).toBe(1);
     f.pixels(220);
+    f.terrain.openWater = false;
     f.trackSurface.mockReturnValue("ice");
     f.actors.sync(snapshot);
     f.update(1500);

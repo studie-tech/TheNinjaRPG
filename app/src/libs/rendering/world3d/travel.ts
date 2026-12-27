@@ -199,6 +199,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return {
       x: at.x + entry.model.container.position.x,
       y: worldGroundHeight(tile),
+      openWater: !!tile.spec?.isWater && !tile.frozen,
       z: at.z + entry.model.container.position.z,
     };
   };

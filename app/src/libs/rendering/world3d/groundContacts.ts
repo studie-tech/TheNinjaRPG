@@ -111,9 +111,12 @@ export const createGroundContacts = (
       ankle.lerp(tip, 0.58);
       // The midpoint of a planted ankle and toe joint sits about 8 cm above the sole.
       const lift = (ankle.y - y) / scale;
+      // Keep the glow visible when sprint widens the camera, then fade through toe-off.
       const weight =
-        MathUtils.smoothstep(pixels, 176, 230) *
-        (1 - MathUtils.smoothstep(lift, 0.09, 0.16));
+        (water
+          ? MathUtils.smoothstep(pixels, 144, 188)
+          : MathUtils.smoothstep(pixels, 176, 230)) *
+        (1 - MathUtils.smoothstep(lift, 0.09, water ? 0.26 : 0.16));
       if (weight <= 0) return;
       if (water) size.set(0.56 * scale, 1 + weight, 0.56 * scale);
       else size.set(0.134 * scale * weight, 1, 0.244 * scale * weight);

@@ -126,7 +126,7 @@ export const createWorldTravelActors = (options: {
     sector: number,
     x: number,
     y: number,
-  ) => { x: number; y: number; z: number } | null;
+  ) => { x: number; y: number; z: number; openWater: boolean } | null;
   /** Deck support is evaluated after crowd offsets, so nearby water stays at its own height. */
   surface?: (x: number, z: number, height: number) => number;
   /** Camera-space sphere membership includes preload/retention padding in physical metres. */
@@ -373,7 +373,6 @@ export const createWorldTravelActors = (options: {
             cancelLoad(record);
             record.signature = signature;
           }
-          record.onWater = undefined;
           record.placement = placement;
           record.upright = upright;
           record.animal = animal;
@@ -788,14 +787,6 @@ export const createWorldTravelActors = (options: {
           walking && !air && !reducedMotion && record.model?.groundPose
             ? sprintSweep(record.sweep, record.speed, delta)
             : 0;
-        // Reuse the surface lookup until the player moves or the map refreshes.
-        if (
-          record.onWater !== undefined &&
-          (record.root.position.x !== x ||
-            record.root.position.z !== z ||
-            y !== -WORLD_WATER_DROP)
-        )
-          record.onWater = undefined;
         // Lift the spectate shortcut above nearby players.
         const battlePin = !!placement.battleId;
         record.root.position.set(x, battlePin ? y + 2 : y, z);
@@ -969,23 +960,15 @@ export const createWorldTravelActors = (options: {
             }
             record.occlusion.render();
           }
-          if (
-            !air &&
-            showFeet &&
-            model.groundPose &&
-            record.detail === "full" &&
-            height > 176
-          ) {
-            const standing =
+          if (!air && showFeet && model.groundPose && record.detail === "full") {
+            // The tile distinguishes water from ice. The resolved height excludes decks.
+            const water =
               snapshot.thirdPerson &&
-              !walking &&
               user &&
               !user.isNpc &&
+              base.openWater &&
               y === -WORLD_WATER_DROP;
-            if (standing)
-              record.onWater ??= options.trackSurface?.(sector, x, y, z) === "ocean";
-            const water = standing && record.onWater;
-            if (own || water) {
+            if ((own && height > 176) || water) {
               record.toes ??= ["LeftToeBase", "RightToeBase"].map((name) =>
                 model.root.getObjectByName(name),
               );
@@ -1183,7 +1166,6 @@ type Actor = {
   modelSignature?: string;
   model?: TravelActorModel;
   toes?: (Object3D | undefined)[];
-  onWater?: boolean;
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
   marker?: Mesh;
