@@ -9,7 +9,6 @@ import {
 } from "@/libs/rendering/worldLightingShaders";
 import {
   type AuthoredMaterialFrame,
-  createCharacterMaterialFrame,
   type WorldMaterial,
   worldMaterialFrame,
 } from "@/libs/rendering/worldMaterials";
@@ -774,81 +773,6 @@ describe("published structure shadow geometry", () => {
         );
         expect(field.error).toBeNull();
         expect(field.instanceCount).toBe(1);
-      } finally {
-        field.dispose();
-        texture.destroy(true);
-      }
-    },
-  );
-});
-
-describe("character lighting from local sources", () => {
-  it.each([1, -1])(
-    "casts solid shadows from four light directions without filling leg gaps or self-shadowing its front (facing %i)",
-    (facing) => {
-      const pixels = new Uint8Array(64 * 64 * 4);
-      for (let y = 20; y < 60; y++)
-        for (let x = 24; x < 40; x++) {
-          if (y >= 55 && x >= 29 && x < 35) continue;
-          pixels[(y * 64 + x) * 4 + 3] = 255;
-        }
-      const texture = new Texture({
-        source: new BufferImageSource({ resource: pixels, width: 64, height: 64 }),
-        frame: new Rectangle(0, 0, 64, 64),
-      });
-      const source: WorldMaterial = {
-        texture,
-        pixels,
-        width: 64,
-        height: 64,
-        shape: "character",
-        frames: new Map(),
-        isBillboard: true,
-      };
-      const frame = createCharacterMaterialFrame(source, texture),
-        field = createWorldOcclusion();
-      try {
-        field.update(
-          [
-            record("character", [], {
-              volumes: frame.volumes,
-              transform: new Float32Array([
-                64 * facing,
-                0,
-                0,
-                -64,
-                facing < 0 ? 64 : 0,
-                60,
-              ]),
-              height: 64,
-              dynamic: true,
-            }),
-          ],
-          { minX: -128, minY: -128, maxX: 192, maxY: 192 },
-        );
-        expect(field.error).toBeNull();
-        for (const [ground, light] of [
-          [
-            [80, -10, 0],
-            [-80, 30, 60],
-          ],
-          [
-            [-16, -10, 0],
-            [144, 30, 60],
-          ],
-          [
-            [32, 40, 0],
-            [32, -80, 60],
-          ],
-          [
-            [32, -20, 0],
-            [32, 100, 60],
-          ],
-        ] as [Point, Point][])
-          expect(blocked(field, ground, light)).toBe(true);
-        expect(blocked(field, [32, 2, 0], [32, 2, 3])).toBe(false);
-        expect(blocked(field, [26, 1, 0], [26, 1, 4])).toBe(true);
-        expect(blocked(field, [32, -0.02, 20], [32, -80, 60])).toBe(false);
       } finally {
         field.dispose();
         texture.destroy(true);

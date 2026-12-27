@@ -1,9 +1,5 @@
 import { BufferImageSource, Rectangle, Texture } from "pixi.js";
-import {
-  createSceneAssets,
-  readTextureFramePixels,
-  readTexturePixels,
-} from "@/libs/rendering/assets";
+import { createSceneAssets, readTexturePixels } from "@/libs/rendering/assets";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import {
   hasWorldSurfaceFrames,
@@ -16,7 +12,6 @@ import type { WorldShadowShape } from "@/libs/rendering/worldShadows";
 import { transformImageUrl } from "@/utils/image";
 
 const loaded = new Map<string, WorldMaterial>();
-const decodedSources = new Map<string, Texture>();
 const materials = createLeaseCache<WorldMaterial>({
   load: async (key) => {
     const {
@@ -33,8 +28,7 @@ const materials = createLeaseCache<WorldMaterial>({
     const assets = createSceneAssets();
     try {
       const [albedo, material, surfaces] = await Promise.all([
-        decodedSources.get(key) ??
-          assets.texture(image, source ? 0 : rendition, "nearest"),
+        assets.texture(image, source ? 0 : rendition, "nearest"),
         source
           ? assets.texture(source.material, 0, "nearest").catch((error: unknown) => {
               console.warn(
@@ -128,8 +122,6 @@ export const acquireWorldMaterial = (
   shape: WorldShadowShape,
   rendition = 128,
   materialSource?: Pick<WorldAssetSource, "material" | "surfaces">,
-  /** Character shade containers already have a leased RGBA source; lighting borrows its coverage. */
-  decoded?: Texture,
 ) => {
   const published = materialSource ?? worldAssetSource(image);
   const source = published
@@ -147,16 +139,8 @@ export const acquireWorldMaterial = (
     shape: source ? "column" : shape,
     rendition,
     source,
-    ...(decoded ? { decodedSource: decoded.source.uid } : {}),
   });
-  if (decoded) decodedSources.set(key, decoded);
-  const lease = materials.acquire(key);
-  if (decoded)
-    void lease.resource.then(
-      () => decodedSources.delete(key),
-      () => decodedSources.delete(key),
-    );
-  return lease;
+  return materials.acquire(key);
 };
 
 const surfaceFiles = createLeaseCache<AuthoredSurfaces | null>({
@@ -205,100 +189,7 @@ export const installAuthoredFrames = (
       installed.push(frame);
 };
 
-const characterMaterials = new Map<string, WorldMaterial>();
-/** Decoded cells prepare synchronously so albedo and lighting use the same pose on its first frame. */
-const createCharacterFrameMaterial = (source: Texture): WorldMaterial => {
-  // Physical shadows need silhouette coverage, not the full albedo resolution.
-  // A 64px cell keeps sub-gameplay detail while bounding dynamic geometry and readback.
-  const scale = Math.min(1, 64 / Math.max(source.frame.width, source.frame.height));
-  const width = Math.max(1, Math.round(source.frame.width * scale)),
-    height = Math.max(1, Math.round(source.frame.height * scale));
-  const pixels = readTextureFramePixels(source, 64);
-  const normal = encodeWorldNormal(0, -1, 0);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const offset = (y * width + x) * 4;
-      pixels[offset] = (Math.round(normal[0] * 31) << 3) | 1;
-      pixels[offset + 1] = Math.round(normal[1] * 255);
-      pixels[offset + 2] = Math.round((1 - (y + 0.5) / height) * 255);
-    }
-  const material: WorldMaterial = {
-    texture: new Texture({
-      source: new BufferImageSource({
-        resource: pixels,
-        width,
-        height,
-        format: "rgba8unorm",
-        alphaMode: "no-premultiply-alpha",
-        scaleMode: "nearest",
-      }),
-    }),
-    pixels,
-    width,
-    height,
-    shape: "character",
-    isBillboard: true,
-    frames: new Map(),
-  };
-  return material;
-};
-const characterMaterialCache = createLeaseCache<WorldMaterial>({
-  // Acquiring a cell prepares its CPU data before the ownership cache starts loading it.
-  load: async (key) => characterMaterials.get(key)!,
-  unload: async (key) => {
-    characterMaterials.get(key)?.texture.destroy(true);
-    characterMaterials.delete(key);
-  },
-  bytes: ({ width, height }) => width * height * 8,
-  idleBudget: 8 * 1024 * 1024,
-  idleLimit: 64,
-});
-
-/** Live atlas cells cast their own silhouette without another image request or atlas-sized material. */
-export const acquireCharacterFrameMaterial = (texture: Texture) => {
-  const frame = texture.frame;
-  const key = `${texture.source.uid}:${frame.x}:${frame.y}:${frame.width}:${frame.height}`;
-  let material = characterMaterials.get(key);
-  if (!material) {
-    material = createCharacterFrameMaterial(texture);
-    characterMaterials.set(key, material);
-  }
-  return {
-    ...characterMaterialCache.acquire(key),
-    material,
-  };
-};
-
-/** Keep a fighter's GPU material binding stable as its cached cell coverage changes. */
-export const updateCharacterFrameMaterial = (
-  source: WorldMaterial,
-  current?: WorldMaterial,
-) => {
-  if (current && current.width === source.width && current.height === source.height) {
-    current.pixels.set(source.pixels);
-    current.frames.clear();
-    current.texture.source.update();
-    return current;
-  }
-  const pixels = source.pixels.slice();
-  return {
-    ...source,
-    pixels,
-    frames: new Map<string, MaterialFrame>(),
-    texture: new Texture({
-      source: new BufferImageSource({
-        resource: pixels,
-        width: source.width,
-        height: source.height,
-        format: "rgba8unorm",
-        alphaMode: "no-premultiply-alpha",
-        scaleMode: "nearest",
-      }),
-    }),
-  };
-};
-
-/** Shared frame samples retain source UVs and authored heights across animation and mirrored poses. */
+/** Shared frame samples retain source UVs and authored heights across mirrored poses. */
 export const worldMaterialFrame = (
   material: WorldMaterial,
   frame: Texture["frame"],
@@ -443,115 +334,6 @@ export const worldMaterialFrame = (
 
 /** Highest vertex count a frame's 16-bit index buffer can address. */
 const MAX_FRAME_VERTICES = 65535;
-/** Points on one silhouette span's half-round footprint. */
-const CHARACTER_VOLUME_RING = 5;
-/** A volume's upper and lower copies of that footprint. */
-const CHARACTER_VOLUME_VERTICES = CHARACTER_VOLUME_RING * 2;
-
-/**
- * Characters retain their logical foot row, or the visible footer of a trimmed cutout.
- * Rounded row volumes extend behind the visible card along the camera ray, so side lighting cannot collapse
- * the caster to a line or expand its camera silhouette. Shared frame caches own the mesh.
- */
-export const createCharacterMaterialFrame = (
-  material: WorldMaterial,
-  texture: Texture,
-  foot = texture.orig.height / 2 + 28,
-) => {
-  // Rectangular CDN renditions can round width and height by different factors.
-  const ratioX = material.width / texture.source.pixelWidth,
-    ratioY = material.height / texture.source.pixelHeight;
-  const rect = texture.frame.clone();
-  rect.x *= ratioX;
-  rect.y *= ratioY;
-  rect.width *= ratioX;
-  rect.height *= ratioY;
-  const source = worldMaterialFrame(material, rect),
-    { orig, trim } = texture;
-  const vertices = Array.from(source.vertices),
-    points = source.points.slice();
-  const project = (data: number[] | Float32Array, stride: number) => {
-    for (let i = 0; i < data.length; i += stride) {
-      data[i] =
-        ((data[i] ?? 0) * (trim?.width ?? orig.width) + (trim?.x ?? 0)) / orig.width;
-      data[i + 1] =
-        ((data[i + 1] ?? 0) * (trim?.height ?? orig.height) + (trim?.y ?? 0)) /
-        orig.height;
-      data[i + 2] = Math.max(0, foot / orig.height - (data[i + 1] ?? 0));
-    }
-  };
-  project(vertices, 6);
-  project(points, 4);
-  const indices = Array.from(source.indices);
-  const volumes: AuthoredMaterialFrame["volumes"][number][] = [];
-  const pixelX = 1 / ratioX,
-    pixelY = 1 / ratioY;
-  // Each covered run per row, from which sun volumes rebuild the sprite's silhouette.
-  const rows = Array.from({ length: Math.ceil(rect.height) }, (_, y) => {
-    const spans: { start: number; end: number }[] = [];
-    let start = -1;
-    for (let x = 0; x <= Math.ceil(rect.width); x++) {
-      const covered =
-        x < rect.width &&
-        (material.pixels[
-          (Math.floor(rect.y + y) * material.width + Math.floor(rect.x + x)) * 4 + 3
-        ] ?? 0) >= 128;
-      if (covered && start < 0) start = x;
-      if ((covered || start < 0) && x < Math.ceil(rect.width)) continue;
-      if (start >= 0) spans.push({ start, end: Math.min(x, rect.width) });
-      start = -1;
-    }
-    return spans;
-  });
-  // Indices are 16-bit, so a frilly cutout keeps fewer, taller rows rather than overflowing them.
-  const capacity = Math.floor(
-    (MAX_FRAME_VERTICES - vertices.length / 6) / CHARACTER_VOLUME_VERTICES,
-  );
-  let rowStep = Math.max(1, Math.ceil(rows.flat().length / Math.max(1, capacity)));
-  // Spans can bunch on the rows a step keeps, so count those rather than assume an even spread.
-  while (
-    rowStep < rows.length &&
-    rows.reduce((kept, spans, y) => kept + (y % rowStep ? 0 : spans.length), 0) >
-      capacity
-  )
-    rowStep += 1;
-  for (let y = 0; y < rows.length; y += rowStep) {
-    const top = foot - (trim?.y ?? 0) - y * pixelY,
-      lower = Math.max(0, top - pixelY * rowStep);
-    if (top <= 0) continue;
-    for (const { start, end } of rows[y] ?? []) {
-      const left = (trim?.x ?? 0) + start * pixelX,
-        width = (end - start) * pixelX;
-      const depth = Math.min(width * 0.65, lower * 1.8);
-      if (depth <= 0) continue;
-      const ring = Array.from({ length: CHARACTER_VOLUME_RING }, (_, index) => {
-        const angle = Math.PI * (1 - index / (CHARACTER_VOLUME_RING - 1)),
-          back = Math.sin(angle) * depth;
-        return [
-          left + (width * (1 + Math.cos(angle))) / 2,
-          foot - top,
-          lower - back / 2,
-          top - back / 2,
-        ] as const;
-      });
-      volumes.push({ vertices: ring, indices: [0, 1, 2, 0, 2, 3, 0, 3, 4] });
-    }
-  }
-  const closed = appendAuthoredGeometry(
-    { frame: [0, 0, orig.width, orig.height], surfaces: [], volumes },
-    material,
-    new Rectangle(0, 0, orig.width, orig.height),
-    vertices,
-    indices,
-  );
-  return {
-    ...source,
-    vertices: new Float32Array(vertices),
-    indices: new Uint16Array(indices),
-    points,
-    volumes: closed,
-  };
-};
 
 const canopyFrames = new WeakMap<MaterialFrame, MaterialFrame>();
 

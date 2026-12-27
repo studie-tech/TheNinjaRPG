@@ -19,11 +19,9 @@ import {
 } from "@/libs/rendering/worldAssetSources";
 import {
   type AuthoredMaterialFrame,
-  acquireCharacterFrameMaterial,
   acquireWorldMaterial,
   acquireWorldSurfaceFrame,
   canopyShadowFrame,
-  createCharacterMaterialFrame,
   encodeWorldNormal,
   installAuthoredFrames,
   type WorldMaterial,
@@ -84,192 +82,7 @@ const decodeNormal = ([u, v]: readonly [number, number]) => {
   return [x / length, y / length, z / length];
 };
 
-describe("packed character shadow volumes", () => {
-  it("borrows decoded character coverage without fetching the binary as an image or owning its texture", async () => {
-    const pixels = new Uint8Array(4 * 4 * 4);
-    pixels.set([30, 60, 90, 255], (2 * 4 + 1) * 4);
-    const texture = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 4, height: 4 }),
-    });
-    const createAssets = sceneAssets.createSceneAssets;
-    const loadTexture = vi.fn(() => {
-      throw new Error("Decoded coverage must not load an image");
-    });
-    const textureLoader = vi
-      .spyOn(sceneAssets, "createSceneAssets")
-      .mockImplementation(() => ({
-        ...createAssets(),
-        texture: loadTexture,
-      }));
-    const image = `${UPLOADTHING_HOST}four-tone-shadow-${crypto.randomUUID()}.bin`;
-    const first = acquireWorldMaterial(image, "character", 0, undefined, texture);
-    const second = acquireWorldMaterial(image, "character", 0, undefined, texture);
-    try {
-      const [a, b] = await Promise.all([first.resource, second.resource]);
-      expect(a).toBe(b);
-      expect(a.pixels[(2 * 4 + 1) * 4 + 3]).toBe(255);
-      expect(a.pixels[3]).toBe(0);
-      expect(a.width).toBe(4);
-      expect(loadTexture).not.toHaveBeenCalled();
-      first.release();
-      expect(texture.destroyed).toBe(false);
-      expect(texture.source.resource).toBe(pixels);
-    } finally {
-      first.release();
-      second.release();
-      texture.destroy(true);
-      textureLoader.mockRestore();
-    }
-  });
-  it("bounds large combat cells to 64px shadow data and retains their normalized foot plane", async () => {
-    const pixels = new Uint8Array(128 * 128 * 4);
-    for (let y = 16; y < 112; y++)
-      for (let x = 32; x < 96; x++) pixels[(y * 128 + x) * 4 + 3] = 255;
-    const texture = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 128, height: 128 }),
-    });
-    const lease = acquireCharacterFrameMaterial(texture);
-    try {
-      const material = await lease.resource;
-      expect(material.width).toBe(64);
-      expect(material.height).toBe(64);
-      const frame = createCharacterMaterialFrame(
-        material,
-        material.texture,
-        (112 * 64) / 128,
-      );
-      for (let i = 0; i < frame.points.length; i += 4)
-        expect(frame.points[i + 1]! + frame.points[i + 2]!).toBeCloseTo(112 / 128);
-      expect(frame.volumes!.length).toBeGreaterThan(0);
-    } finally {
-      lease.release();
-      texture.destroy(true);
-    }
-  });
-  it("shares live-cell materials across actors and preserves changing silhouette coverage without loading art again", async () => {
-    const pixels = new Uint8Array(8 * 4 * 4);
-    pixels[(2 * 8 + 1) * 4 + 3] = 255;
-    pixels[(1 * 8 + 1) * 4 + 3] = 255;
-    pixels[(1 * 8 + 6) * 4 + 3] = 255;
-    const atlas = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 8, height: 4 }),
-    });
-    const first = new Texture({
-      source: atlas.source,
-      frame: new Rectangle(0, 0, 4, 4),
-    });
-    const same = new Texture({
-      source: atlas.source,
-      frame: new Rectangle(0, 0, 4, 4),
-    });
-    const next = new Texture({
-      source: atlas.source,
-      frame: new Rectangle(4, 0, 4, 4),
-    });
-    const a = acquireCharacterFrameMaterial(first),
-      b = acquireCharacterFrameMaterial(same),
-      c = acquireCharacterFrameMaterial(next);
-    try {
-      // A cold cell must be available in the same render that changes its visible texture.
-      expect(a.material?.pixels[(2 * 4 + 1) * 4 + 3]).toBe(255);
-      expect(b.material).toBe(a.material);
-      expect(c.material?.pixels[(2 * 4 + 1) * 4 + 3]).toBe(0);
-      expect(c.material?.pixels[(1 * 4 + 2) * 4 + 3]).toBe(255);
-      const [one, two, three] = await Promise.all([a.resource, b.resource, c.resource]);
-      expect(one).toBe(two);
-      expect(three).not.toBe(one);
-      expect(one.width).toBe(4);
-      expect(one.height).toBe(4);
-      expect(one.pixels[(2 * 4 + 1) * 4 + 3]).toBe(255);
-      expect(three.pixels[(2 * 4 + 1) * 4 + 3]).toBe(0);
-      expect(three.pixels[(1 * 4 + 2) * 4 + 3]).toBe(255);
-      const frame = createCharacterMaterialFrame(one, one.texture, 3);
-      expect(frame.volumes!.length).toBeGreaterThan(0);
-      const warm = acquireCharacterFrameMaterial(first);
-      expect(warm.material).toBe(one);
-      warm.release();
-    } finally {
-      a.release();
-      b.release();
-      c.release();
-      first.destroy(false);
-      same.destroy(false);
-      next.destroy(false);
-      atlas.destroy(true);
-    }
-  });
-  it("aligns rectangular rendition UVs and physical depth when each atlas axis rounds independently", () => {
-    const source = material(4, 3);
-    source.isBillboard = true;
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) paint(source, x, y, 0, 1);
-    const texture = new Texture({
-      source: new BufferImageSource({
-        resource: new Uint8Array(8 * 7 * 4),
-        width: 8,
-        height: 7,
-      }),
-    });
-    try {
-      const frame = createCharacterMaterialFrame(source, texture, 7);
-      expect(frame.volumes).toHaveLength(2);
-      const maxU = Math.max(...Array.from(frame.points).filter((_, i) => i % 4 === 0));
-      const maxV = Math.max(...Array.from(frame.points).filter((_, i) => i % 4 === 1));
-      expect(maxU).toBeLessThanOrEqual(1);
-      expect(maxV).toBeLessThanOrEqual(1);
-      for (let i = 0; i < frame.points.length; i += 4)
-        expect(frame.points[i + 1]! + frame.points[i + 2]!).toBeCloseTo(1);
-      const rowTops = frame.volumes!.map((volume) => volume.vertices[1]!);
-      expect(rowTops).toEqual([expect.closeTo(0), expect.closeTo(1 / 3)]);
-    } finally {
-      source.texture.destroy(true);
-      texture.destroy(true);
-    }
-  });
-  it("keeps a frilly silhouette inside the 16-bit vertex range, covering its full height with taller rows", () => {
-    const source = material(256, 256);
-    source.isBillboard = true;
-    for (let y = 0; y < 256; y++)
-      for (let x = 0; x < 256; x += 2) paint(source, x, y, 0, 1);
-    const texture = new Texture({
-      source: new BufferImageSource({
-        resource: new Uint8Array(256 * 256 * 4),
-        width: 256,
-        height: 256,
-      }),
-    });
-    try {
-      const frame = createCharacterMaterialFrame(source, texture, 256);
-      expect(frame.vertices.length / 6).toBeLessThanOrEqual(65535);
-      const rows = frame.volumes!.map((volume) => volume.vertices[1]!);
-      expect(Math.min(...rows)).toBeCloseTo(0);
-      expect(Math.max(...rows)).toBeGreaterThan(0.95);
-    } finally {
-      source.texture.destroy(true);
-      texture.destroy(true);
-    }
-  });
-  it("stays inside the vertex range when a silhouette's spans bunch on the rows it keeps", () => {
-    const source = material(256, 256);
-    source.isBillboard = true;
-    // Dense rows alternate with empty ones, so an even-spread step of 2 would keep every span.
-    for (let y = 0; y < 140; y += 2)
-      for (let x = 0; x < 256; x += 2) paint(source, x, y, 0, 1);
-    const texture = new Texture({
-      source: new BufferImageSource({
-        resource: new Uint8Array(256 * 256 * 4),
-        width: 256,
-        height: 256,
-      }),
-    });
-    try {
-      const frame = createCharacterMaterialFrame(source, texture, 256);
-      expect(frame.vertices.length / 6).toBeLessThanOrEqual(65535);
-      expect(frame.volumes!.length).toBeGreaterThan(0);
-    } finally {
-      source.texture.destroy(true);
-      texture.destroy(true);
-    }
-  });
+describe("canopy shadow volumes", () => {
   it("simplifies small elevated canopy volumes without expanding their physical bounds or changing trunks and receiver data", () => {
     const source = material(100, 100);
     const leaf = Array.from(
@@ -343,111 +156,6 @@ describe("packed character shadow volumes", () => {
       a.forEach((value, i) => expect(value).toBeCloseTo(b[i]!, 6));
     } finally {
       source.texture.destroy(true);
-    }
-  });
-  it("uses a cutout's visible footer for heights and finite side-lit depth at fractional rendition coordinates", () => {
-    const source = material(4, 4);
-    source.isBillboard = true;
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) paint(source, x, y, 0, 1);
-    const albedo = new Texture({
-      source: new BufferImageSource({
-        resource: new Uint8Array(8 * 8 * 4),
-        width: 8,
-        height: 8,
-      }),
-    });
-    const texture = new Texture({
-      source: albedo.source,
-      frame: new Rectangle(1, 1, 5, 5),
-    });
-    try {
-      const frame = createCharacterMaterialFrame(source, texture, texture.orig.height);
-      expect(frame.volumes!.length).toBeGreaterThan(0);
-      for (let i = 0; i < frame.vertices.length; i += 6) {
-        if (frame.vertices[i + 5] !== 1) continue;
-        expect(frame.vertices[i + 1]! + frame.vertices[i + 2]!).toBeCloseTo(1);
-      }
-      for (let i = 0; i < frame.points.length; i += 4)
-        expect(frame.points[i + 1]! + frame.points[i + 2]!).toBeCloseTo(1);
-      expect(Array.from(frame.vertices).every(Number.isFinite)).toBe(true);
-    } finally {
-      texture.destroy(false);
-      albedo.destroy(true);
-      source.texture.destroy(true);
-    }
-  });
-  const make = () => {
-    const source = material(32, 32);
-    source.isBillboard = true;
-    for (let y = 0; y < 29; y++)
-      for (let x = 5; x < 27; x++) {
-        // A transparent gap between the legs must stay open in the volume as well as the art.
-        if (y > 20 && x >= 13 && x < 19) continue;
-        paint(source, x, y, 0, 1);
-      }
-    const texture = new Texture({
-      source: source.texture.source,
-      frame: new Rectangle(0, 0, 32, 32),
-      orig: new Rectangle(0, 0, 64, 64),
-      trim: new Rectangle(16, 31, 32, 32),
-    });
-    return {
-      source,
-      texture,
-      frame: createCharacterMaterialFrame(source, texture),
-      dispose: () => {
-        texture.destroy(false);
-        source.texture.destroy(true);
-      },
-    };
-  };
-  it("has real rear depth for east/west light while retaining every covered camera pixel", () => {
-    const f = make();
-    try {
-      expect(f.frame.volumes!.length).toBeGreaterThan(0);
-      let depth = 0;
-      for (const volume of f.frame.volumes!)
-        for (let i = 0; i < volume.vertices.length; i += 4) {
-          const u = volume.vertices[i]!,
-            v = volume.vertices[i + 1]!,
-            lower = volume.vertices[i + 2]!,
-            upper = volume.vertices[i + 3]!;
-          depth = Math.max(depth, 2 * (60 - (v + upper) * 64));
-          expect(lower).toBeGreaterThanOrEqual(0);
-          expect(upper).toBeGreaterThanOrEqual(lower);
-          expect(u * 64).toBeGreaterThanOrEqual(21);
-          expect(u * 64).toBeLessThanOrEqual(43);
-          expect(v * 64).toBeGreaterThanOrEqual(31);
-          expect((v + upper - lower) * 64).toBeLessThanOrEqual(60.00001);
-        }
-      expect(depth).toBeGreaterThan(6);
-      expect(f.frame.vertices.length / 6).toBeLessThan(2000);
-      expect(Array.from(f.frame.vertices).every(Number.isFinite)).toBe(true);
-    } finally {
-      f.dispose();
-    }
-  });
-  it("keeps transparent leg gaps open and leaves the receiver card in front of the volume", () => {
-    const f = make();
-    try {
-      for (const volume of f.frame.volumes!) {
-        const rows = Array.from(volume.vertices)
-          .filter((_, i) => i % 4 === 1)
-          .map((v) => v * 64);
-        if (Math.min(...rows) <= 51) continue;
-        const xs = Array.from(volume.vertices)
-          .filter((_, i) => i % 4 === 0)
-          .map((u) => u * 64);
-        expect(Math.max(...xs) <= 29.00001 || Math.min(...xs) >= 34.99999).toBe(true);
-      }
-      for (let i = 0; i < f.frame.vertices.length; i += 6) {
-        if (f.frame.vertices[i + 5] !== 0) continue;
-        const rear =
-          2 * (60 - (f.frame.vertices[i + 1]! + f.frame.vertices[i + 2]!) * 64);
-        expect(rear).toBeGreaterThanOrEqual(-0.00001);
-      }
-    } finally {
-      f.dispose();
     }
   });
 });
@@ -854,7 +562,7 @@ describe("world material loading", () => {
     const fixture = loadingFixture(() => pending),
       image = "/world-art/oasis-village.webp";
     const first = acquireWorldMaterial(image, "column", 128, persisted(image)),
-      second = acquireWorldMaterial(image, "character", 128, persisted(image));
+      second = acquireWorldMaterial(image, "building", 128, persisted(image));
     first.release();
     second.release();
     try {

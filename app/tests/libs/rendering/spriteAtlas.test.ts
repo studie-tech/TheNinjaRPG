@@ -13,7 +13,6 @@ import {
   NEAREST_TEXTURE_UV_BIAS,
   stabilizeNearestTexture,
   textureGroundContact,
-  textureOpaqueFrame,
 } from "@/libs/rendering/assets";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as shadows from "@/libs/rendering/primitives/shadow";
@@ -197,7 +196,7 @@ describe("world sprite atlas ownership", () => {
     expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
     expect(sprite.parent?.parent).toBe(owner);
   });
-  it("samples fractional atlas cuts at integer texels and shares occupied bounds between views", () => {
+  it("samples fractional atlas cuts at integer texels and shares foot contact between views", () => {
     const pixels = new Uint8Array(16 * 16 * 4);
     for (let y = 2; y < 10; y++)
       for (let x = 3; x < 13; x++) pixels[(y * 16 + x) * 4 + 3] = 255;
@@ -211,13 +210,8 @@ describe("world sprite atlas ownership", () => {
     const second = new Texture({ source: original.source, frame: first.frame.clone() });
     const read = vi.fn(() => pixels);
     try {
-      expect(textureOpaqueFrame(first, read)).toMatchObject({
-        x: 3,
-        y: 2,
-        width: 10,
-        height: 8,
-      });
-      expect(textureOpaqueFrame(second, read)).toBe(textureOpaqueFrame(first, read));
+      expect(textureGroundContact(first, read)).toEqual({ x: 7.5, y: 9.5 });
+      expect(textureGroundContact(second, read)).toEqual({ x: 7.5, y: 9.5 });
       expect(read).toHaveBeenCalledTimes(1);
     } finally {
       first.destroy(false);
@@ -226,7 +220,7 @@ describe("world sprite atlas ownership", () => {
     }
   });
 
-  it("uses the opaque bottom row for foot contact while keeping faint fringes in culling bounds", () => {
+  it("uses the opaque bottom row for foot contact and ignores faint fringes below it", () => {
     const pixels = new Uint8Array(16 * 16 * 4);
     for (let y = 2; y < 9; y++)
       for (let x = 3; x < 13; x++) pixels[(y * 16 + x) * 4 + 3] = 255;
@@ -237,12 +231,6 @@ describe("world sprite atlas ownership", () => {
     });
     try {
       expect(textureGroundContact(original)).toEqual({ x: 11.5, y: 10 });
-      expect(textureOpaqueFrame(original)).toMatchObject({
-        x: 0,
-        y: 2,
-        width: 13,
-        height: 13,
-      });
     } finally {
       original.destroy(true);
     }
@@ -300,7 +288,7 @@ describe("world sprite atlas ownership", () => {
     }
   });
 
-  it("retains authored character frames so material coordinates keep their published dimensions", async () => {
+  it("retains authored scenery frames so material coordinates keep their published dimensions", async () => {
     const pixels = new Uint8Array(8 * 8 * 4);
     pixels[4 * (2 * 8 + 2) + 3] = 255;
     const texture = new Texture({
@@ -313,14 +301,14 @@ describe("world sprite atlas ownership", () => {
     } as unknown as GameRenderer;
     const art = await createWorldSprites(game, [
       {
-        id: "authored-ai",
-        kind: "aiAvatar",
+        id: "authored-dummy",
+        kind: "decoration",
         image: "/world-art/training-dummy.webp",
         size: 16,
         x: 10,
         y: 20,
         groundY: 0,
-        shadowCaster: "character",
+        shadowCaster: "column",
       },
     ]);
     cleanups.push(() => {
@@ -334,62 +322,6 @@ describe("world sprite atlas ownership", () => {
       minY: 12,
       maxY: 28,
     });
-  });
-  it("grounds padded character cutouts without moving or rescaling their visible pixels, including mirrored poses", async () => {
-    const pixels = new Uint8Array(8 * 8 * 4);
-    for (let y = 1; y < 6; y++)
-      for (let x = 1; x < 4; x++) pixels[(y * 8 + x) * 4 + 3] = 255;
-    const texture = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 8, height: 8 }),
-    });
-    vi.spyOn(Assets, "load").mockImplementation(async () => texture);
-    const game = {
-      own() {},
-      signal: new AbortController().signal,
-    } as unknown as GameRenderer;
-    const art = await createWorldSprites(game, [
-      {
-        id: "padded-ai",
-        kind: "aiAvatar",
-        image: "padded-cutout.png",
-        size: 16,
-        x: 10,
-        y: 20,
-        groundY: 0,
-        shadowCaster: "character",
-      },
-    ]);
-    cleanups.push(() => {
-      art.dispose();
-      texture.destroy(true);
-    });
-    const entry = art.entries[0]!,
-      sprite = entry.sprite as Sprite;
-    expect(sprite.texture.frame).toMatchObject({ x: 1, y: 1, width: 3, height: 5 });
-    expect(sprite.scale).toMatchObject({ x: 2, y: -2 });
-    expect(sprite.getBounds()).toMatchObject({ minX: 4, maxX: 10, minY: 16, maxY: 26 });
-    for (const facing of [1, -1]) {
-      sprite.scale.x = 2 * facing;
-      sprite.updateLocalTransform();
-      const pixel = sprite.localTransform.apply({
-        x: 1.5 - sprite.anchor.x * 3,
-        y: 2.5 - sprite.anchor.y * 5,
-      });
-      expect(pixel.x).toBeCloseTo(10 + facing * ((1 + 1.5 - 4) * 2));
-      expect(pixel.y).toBeCloseTo(20 - (1 + 2.5 - 4) * 2);
-      const foot = sprite.localTransform.apply({
-        x: 3 * (0.5 - sprite.anchor.x),
-        y: 5 * (1 - sprite.anchor.y),
-      });
-      expect(foot.x).toBeCloseTo(10 - 3 * facing);
-      expect(foot.y).toBeCloseTo(16);
-    }
-    const view = sprite.texture;
-    art.dispose();
-    // The cutout view belongs to its source, which other art sets may still draw from.
-    expect(view.destroyed).toBe(false);
-    expect(texture.destroyed).toBe(false);
-    expect(texture.source.destroyed).toBe(false);
   });
   it("resolves logical scenery keys to native Bunny textures for both asset lease APIs", async () => {
     const load = vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
@@ -525,7 +457,7 @@ describe("world sprite atlas ownership", () => {
         );
       };
       const base = corners();
-      art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, {
+      art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, {
         large: new Float32Array([2, 0, 0, 0]),
         small: new Float32Array(4),
         key: "gust",
@@ -758,7 +690,6 @@ describe("world sprite atlas ownership", () => {
       "conifer",
       128,
       undefined,
-      undefined,
     );
     expect(provider.register).not.toHaveBeenCalled();
     releaseArt(original);
@@ -904,105 +835,4 @@ describe("world sprite atlas ownership", () => {
     expect(acquire).not.toHaveBeenCalled();
     texture.destroy(true);
   });
-  it("keeps movement frames attached to the feet, then restores idle without losing facing", async () => {
-    const { art } = await motionFixture();
-    const original = art.entries[0]!;
-    const entry = { ...original, sprite: original.sprite as Sprite },
-      idle = entry.sprite.texture;
-    const feet = entry.sprite.y,
-      contact = entry.shadow!.texture,
-      contactWidth = entry.shadow!.width;
-    expect(entry.shadow!.y).toBe(feet);
-    entry.sprite.scale.x *= -1;
-    art.animate({ now: 100, delta: 0.1, reducedMotion: false }, 1, "horizontal");
-    expect(entry.sprite.texture.frame.x).toBe(16);
-    expect(entry.shadow?.texture).toBe(contact);
-    expect(entry.shadow?.width).toBe(contactWidth);
-    expect(entry.sprite.y).toBe(feet);
-    expect(entry.sprite.scale.x).toBeLessThan(0);
-    expect(entry.shadow?.scale.x).toBeGreaterThan(0);
-    art.animate({ now: 100, delta: 0, reducedMotion: false }, 1, "north");
-    expect(entry.sprite.texture.frame.x).toBe(16);
-    expect(entry.sprite.texture.frame.y).toBe(16);
-    const moving = entry.sprite.texture;
-    art.animate({ now: 110, delta: 0.01, reducedMotion: false }, 1, "north");
-    expect(entry.sprite.texture).toBe(moving);
-    art.animate({ now: 120, delta: 0.01, reducedMotion: false }, 1, null);
-    expect(entry.sprite.texture).toBe(idle);
-    expect(entry.shadow?.texture).toBe(contact);
-    expect(entry.shadow?.y).toBe(feet);
-    expect(entry.sprite.height).toBe(20);
-    expect(entry.sprite.y).toBe(feet);
-    art.animate({ now: 220, delta: 0.1, reducedMotion: true }, 1, "horizontal");
-    expect(entry.sprite.texture).toBe(idle);
-    const views = entry.motion!.views;
-    art.dispose();
-    expect(views.every((view) => view.destroyed)).toBe(true);
-    expect(idle.source.destroyed).toBe(false);
-  });
-  it("retains the original player pose if optional movement artwork fails", async () => {
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { art } = await motionFixture(true);
-    expect(art.missing).toBe(0);
-    expect(art.entries).toHaveLength(1);
-    const idle = (art.entries[0]!.sprite as Sprite).texture;
-    art.animate({ now: 100, delta: 0.1, reducedMotion: false }, 1, "horizontal");
-    expect((art.entries[0]!.sprite as Sprite).texture).toBe(idle);
-    expect(warning).toHaveBeenCalledWith(
-      "Movement artwork unavailable",
-      expect.any(Error),
-    );
-  });
 });
-
-/** A small sheet exercises our movement/idle ownership contract without a renderer or network. */
-const motionFixture = async (fail = false) => {
-  const texture = new Texture({
-    source: new BufferImageSource({
-      resource: new Uint8Array(64 * 48 * 4),
-      width: 64,
-      height: 48,
-    }),
-  });
-  vi.spyOn(Assets, "load").mockImplementation(async () => texture);
-  const owned: (() => void)[] = [];
-  const game = {
-    own: (cleanup: () => void) => owned.push(cleanup),
-    signal: new AbortController().signal,
-    isDisposed: () => false,
-    assets: {
-      texture: async () => {
-        if (fail) throw new Error("Missing movement sheet");
-        return texture;
-      },
-    },
-  } as unknown as GameRenderer;
-  cleanups.push(() => {
-    for (const cleanup of owned) cleanup();
-    texture.destroy(true);
-  });
-  const clip = {
-    images: ["motion-sheet.png"],
-    columns: 4,
-    rows: 3,
-    frameCount: 4,
-    frameDurationMs: 100,
-    loop: true,
-  };
-  const art = await createWorldSprites(game, [
-    {
-      id: "shinobi",
-      kind: "character",
-      image: `motion-idle-${fail}.png`,
-      frame: { x: 0, y: 0, width: 16, height: 16 },
-      size: 20,
-      x: 0,
-      y: 10,
-      groundY: 0,
-      anchorY: 1,
-      shadow: 0.18,
-      motion: { size: 16, clip, frameOffsets: { horizontal: 0, north: 4, south: 8 } },
-    },
-  ]);
-  return { art };
-};

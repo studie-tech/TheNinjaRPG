@@ -194,7 +194,7 @@ export const createSectorPreview = async (options: {
     });
     game.setUpdate((frame) => {
       const breeze = sampleWorldWind(frame, scale, game.visualEffects.wind);
-      art.animate(frame, scale, null, breeze);
+      art.animate(frame, scale, breeze);
       if (dragging) shadows?.invalidate();
       shadows?.update(
         worldSunlight(),

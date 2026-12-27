@@ -1095,7 +1095,7 @@ function* instanceStamp(
   let group = -1,
     work = 0;
   for (let triangle = 0; triangle < geometry.groups.length; triangle++) {
-    // Most character and canopy prisms are elevated. Reject them before allocating
+    // Most canopy prisms are elevated. Reject them before allocating
     // decoded vertices and polygons; this uses the same packed lower-height test.
     const offset = triangle * 12;
     if (
@@ -1363,15 +1363,6 @@ function* rasterizeFallback(
       radiusX: record.width * 0.045,
       radiusY: record.width * 0.06,
       top: record.height * 0.6,
-      ellipse: true,
-    };
-  else if (record.shape === "character")
-    body = {
-      x: record.footX,
-      y: record.footY,
-      radiusX: record.width * 0.18,
-      radiusY: record.width * 0.12,
-      top: record.height * 0.55,
       ellipse: true,
     };
   if (body && body.radiusX > 0 && body.radiusY > 0 && body.top > 0) {

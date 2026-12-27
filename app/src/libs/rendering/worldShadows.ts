@@ -15,8 +15,7 @@ import {
   Texture,
   UniformGroup,
 } from "pixi.js";
-import { NEAREST_TEXTURE_UV_BIAS, spriteGroundContact } from "@/libs/rendering/assets";
-import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
+import { NEAREST_TEXTURE_UV_BIAS } from "@/libs/rendering/assets";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import type { HexTerrainData } from "@/libs/rendering/terrainData";
@@ -30,14 +29,11 @@ import {
   pointLightFragment,
 } from "@/libs/rendering/worldLightingShaders";
 import {
-  acquireCharacterFrameMaterial,
   acquireWorldMaterial,
   acquireWorldSurfaceFrame,
   canopyShadowFrame,
-  createCharacterMaterialFrame,
   installAuthoredFrames,
   type MaterialFrame,
-  updateCharacterFrameMaterial,
   type WorldMaterial,
   worldMaterialFrame,
 } from "@/libs/rendering/worldMaterials";
@@ -208,7 +204,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
     Container,
     { x: number; y: number; matrix: Matrix; visible: boolean; drawRoot?: Container }
   >();
-  const characterFrames = new WeakMap<Texture, MaterialFrame>();
   const pointBuffer = new Buffer({
     data: new Float32Array(0),
     usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -286,7 +281,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
     sun.invalidate();
   };
   game.canvas.addEventListener("webglcontextrestored", invalidate);
-  /** Parent matrices exclude the common camera transform and preserve nested character layer scales. */
+  /** Parent matrices exclude the common camera transform and preserve nested scenery scales. */
   const origin = (
     parent: Container | null,
   ): {
@@ -333,9 +328,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
     sun.dispose();
     for (const record of records) {
       record.active = false;
-      record.cell?.lease.release();
-      record.animatedMaterial?.texture.destroy(true);
-      for (const lease of record.leases) lease.release();
+      record.releaseMaterials();
     }
     records.clear();
     for (const release of retired.splice(0)) release();
@@ -348,39 +341,18 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
   return {
     container,
     /** Shares decoded materials and releases pending leases when an owner disappears. */
-    register: (
-      sprite: Sprite,
-      description: WorldSpriteDescription,
-      motionTextures: readonly Texture[] = [],
-      character?: Container,
-      materialTexture?: Texture,
-    ) => {
+    register: (sprite: Sprite, description: WorldSpriteDescription) => {
       const id = String(++serial);
-      const leases = acquireCasterMaterials(
-        description,
-        !!character,
-        materialTexture ?? sprite.texture,
-      );
-      const surfaces = character
-        ? undefined
-        : acquireCasterSurfaces(description, sprite.texture);
+      const lease = acquireCasterMaterial(description);
+      const surfaces = acquireCasterSurfaces(description, sprite.texture);
       const record: Caster = {
         id,
         sprite,
-        character,
         description,
-        leases,
-        materials: [],
-        sources: new Map([
-          [sprite.texture.source, 0],
-          ...motionTextures.map(
-            (texture, index) =>
-              [
-                texture.source,
-                (description.motion?.clip.images.length === 1 ? 0 : index) + 1,
-              ] as const,
-          ),
-        ]),
+        releaseMaterials: () => {
+          lease.release();
+          surfaces?.release();
+        },
         active: true,
         cached: null,
         occluder: null,
@@ -413,15 +385,11 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       }
       records.add(record);
       invalidate();
-      const ready = Promise.all([
-        Promise.all(leases.map((lease) => lease.resource)),
-        surfaces?.resource,
-      ])
-        .then(([materials, frames]) => {
+      const ready = Promise.all([lease.resource, surfaces?.resource])
+        .then(([material, frames]) => {
           if (!record.active || disposed) return;
-          const [still] = materials;
-          if (still && frames !== undefined) installAuthoredFrames(still, frames);
-          record.materials = materials;
+          if (frames !== undefined) installAuthoredFrames(material, frames);
+          record.material = material;
           invalidate();
         })
         .catch((error: unknown) => {
@@ -431,16 +399,8 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       const release = () => {
         if (!record.active) return;
         record.active = false;
-        if (record.cell) retired.push(record.cell.lease.release);
-        if (record.animatedMaterial) {
-          const material = record.animatedMaterial;
-          retired.push(() => material.texture.destroy(true));
-        }
         records.delete(record);
-        for (const lease of surfaces ? [...leases, surfaces] : leases) {
-          if (disposed) lease.release();
-          else retired.push(lease.release);
-        }
+        retired.push(record.releaseMaterials);
         invalidate();
       };
       return Object.assign(release, { ready });
@@ -515,18 +475,14 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       const windMoves =
         breeze.large.some((value) => value !== 0) ||
         breeze.small.some((value) => value !== 0);
-      let animated = false;
-      for (const record of records) {
-        const pose = record.cached?.pose;
-        animated = record.wind
-          ? windMoves
-          : record.description.shadowCaster === "character" &&
-            (!pose ||
-              pose.texture !== record.sprite.texture ||
-              !pose.parentMatrix.equals(origin(record.sprite.parent).matrix));
-        if (animated) break;
+      let padding = 16;
+      if (windMoves) {
+        for (const record of records) {
+          if (!record.wind) continue;
+          padding = 0;
+          break;
+        }
       }
-      const padding = animated ? 0 : 16;
       const screenSpanX = globalViewport.maxX - globalViewport.minX,
         screenSpanY = globalViewport.maxY - globalViewport.minY;
       const baseWidth = Math.max(1, Math.min(2048, game.renderer.width)),
@@ -627,51 +583,15 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       view.update();
       const visible: VisibleCaster[] = [],
         sunCasters: SunCaster[] = [],
-        staticOccluders: Occluder[] = [],
-        dynamicOccluders: Occluder[] = [];
+        staticOccluders: Occluder[] = [];
       const lights: PointLight[] = [];
-      const litCharacters = new Set<Container>();
-      const appendLights = (record: Caster, candidates: PointLight[]) => {
-        if (
-          !candidates.length ||
-          (record.character && litCharacters.has(record.character))
-        )
-          return;
-        if (record.character) litCharacters.add(record.character);
-        lights.push(...candidates);
-      };
       for (const record of records) {
-        const { sprite, description } = record;
+        const { sprite, description, material } = record;
         const sourcePose = record.wind?.pose ?? sprite;
-        if (sprite.destroyed || !sprite.visible || !record.materials.length) continue;
+        if (sprite.destroyed || !sprite.visible || !material) continue;
         const p = origin(sprite.parent);
         if (!p.visible) continue;
         const margin = 384;
-        const dynamic = description.shadowCaster === "character";
-        // Combat sheets replace the portrait's texture source after registration.
-        // Their shadows must follow the live cell, never sample the old portrait material.
-        const liveCell =
-          dynamic && !record.character && !record.sources.has(sprite.texture.source);
-        if (record.cell?.texture !== (liveCell ? sprite.texture : undefined)) {
-          if (record.cell) retired.push(record.cell.lease.release);
-          record.cell = undefined;
-          if (!liveCell) record.cached = null;
-          if (liveCell) {
-            const lease = acquireCharacterFrameMaterial(sprite.texture);
-            const previous = record.animatedMaterial;
-            const material = updateCharacterFrameMaterial(lease.material, previous);
-            record.cell = {
-              texture: sprite.texture,
-              lease,
-              material,
-            };
-            if (previous && previous !== material)
-              retired.push(() => previous.texture.destroy(true));
-            record.animatedMaterial = material;
-            record.cached = null;
-            invalidate();
-          }
-        }
         const pose = record.cached?.pose;
         if (
           pose?.parentMatrix.equals(p.matrix) &&
@@ -696,9 +616,8 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           if (!boundsOverlap(record.cached.receiver.bounds, viewport, margin)) continue;
           visible.push(record.cached.receiver);
           if (record.cached.sun) sunCasters.push(record.cached.sun);
-          if (record.occluder)
-            (dynamic ? dynamicOccluders : staticOccluders).push(record.occluder);
-          appendLights(record, record.cached.lights);
+          if (record.occluder) staticOccluders.push(record.occluder);
+          lights.push(...record.cached.lights);
           continue;
         }
         const position = p.matrix.apply(sourcePose);
@@ -713,12 +632,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         };
         if (!boundsOverlap(selectionBounds, globalViewport, margin)) continue;
         const recordLights: PointLight[] = [];
-        const material =
-          record.cell?.material ??
-          record.materials[record.sources.get(sprite.texture.source) ?? 0] ??
-          record.materials[0];
-        if (!material) continue;
-        const materialTexture = record.cell ? material.texture : sprite.texture;
+        const materialTexture = sprite.texture;
         const sourceRatio = material.width / materialTexture.source.pixelWidth,
           heightRatio = material.height / materialTexture.source.pixelHeight;
         const frameRect = materialTexture.frame.clone();
@@ -726,22 +640,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         frameRect.y *= heightRatio;
         frameRect.width *= sourceRatio;
         frameRect.height *= heightRatio;
-        let frame: MaterialFrame;
-        if (record.character || (dynamic && material.isBillboard)) {
-          let cached = characterFrames.get(sprite.texture);
-          if (!cached) {
-            cached = createCharacterMaterialFrame(
-              material,
-              materialTexture,
-              record.character
-                ? undefined
-                : (spriteGroundContact(sprite).y * materialTexture.orig.height) /
-                    sprite.texture.orig.height,
-            );
-            characterFrames.set(sprite.texture, cached);
-          }
-          frame = cached;
-        } else frame = worldMaterialFrame(material, frameRect);
+        const frame = worldMaterialFrame(material, frameRect);
         sprite.updateLocalTransform();
         const m = p.matrix.clone().append(sprite.localTransform);
         const w = sprite.texture.orig.width,
@@ -761,20 +660,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
               m.ty - anchorY - m.b * w * sprite.anchor.x - m.d * h * sprite.anchor.y,
             ]);
         const objectHeight = record.wind ? description.size : Math.hypot(m.c, m.d) * h;
-        const characterRoot = record.character ? origin(record.character) : undefined;
-        const contact =
-          dynamic && !record.character ? spriteGroundContact(sprite) : undefined;
-        const characterFoot = characterRoot
-          ? characterRoot.matrix.apply({ x: 0, y: CHARACTER_FOOT_Y })
-          : contact
-            ? m.apply({
-                x: contact.x - w * sprite.anchor.x,
-                y: contact.y - h * sprite.anchor.y,
-              })
-            : undefined;
-        const characterHeight = characterRoot
-          ? Math.hypot(characterRoot.matrix.c, characterRoot.matrix.d)
-          : objectHeight;
         const bounds = quadBounds(transform);
         if (record.wind) {
           const margin = record.wind.group < 4 ? MAX_WORLD_WIND : MAX_SMALL_WORLD_WIND;
@@ -830,7 +715,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
             material,
             transform: stable,
             height: casterHeight,
-            dynamic,
+            dynamic: false,
             wind: record.wind?.group,
           };
           sunCasters.push(sunEntry);
@@ -879,60 +764,39 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
               transform: volumes ? sourceTransform : undefined,
               windProjection: !volumes && record.wind ? sourceTransform : undefined,
               shape: description.shadowCaster,
-              width: characterRoot
-                ? Math.hypot(characterRoot.matrix.a, characterRoot.matrix.b)
-                : Math.abs(sprite.width),
-              height: volumes ? casterHeight : characterHeight,
-              footX: characterFoot?.x ?? p.x + sourcePose.x,
-              footY: characterFoot
-                ? characterFoot.y * 2
-                : 2 * (p.y + foot + sourcePose.y - description.y),
-              dynamic,
+              width: Math.abs(sprite.width),
+              height: casterHeight,
+              footX: p.x + sourcePose.x,
+              footY: 2 * (p.y + foot + sourcePose.y - description.y),
+              dynamic: false,
               wind: record.wind?.group,
             };
             record.occlusionKey = fieldKey;
           }
-          if (record.occluder)
-            (dynamic ? dynamicOccluders : staticOccluders).push(record.occluder);
+          if (record.occluder) staticOccluders.push(record.occluder);
         }
-        if (dynamic && record.occluder) {
-          // An overhead fill stays above the head while its falloff reaches the ground around the feet.
+        for (const emitter of frame.emitters) {
+          const x =
+            (transform[4] ?? 0) +
+            (transform[0] ?? 0) * emitter.x +
+            (transform[2] ?? 0) * emitter.y;
+          const y =
+            (transform[5] ?? 0) +
+            (transform[1] ?? 0) * emitter.x +
+            (transform[3] ?? 0) * emitter.y;
+          const z = emitter.height * objectHeight;
           recordLights.push({
-            x: (characterFoot?.x ?? record.occluder.footX) - anchorX,
-            y:
-              (characterFoot ? characterFoot.y * 2 : record.occluder.footY) -
-              anchorY * 2,
-            z: characterHeight + 2,
-            reach: characterHeight * 0.65,
-            color: [3, 2.5, 1.8],
-            castsShadows: false,
+            x: x + Math.sign(emitter.x - 0.5) * 2,
+            y: 2 * (y - z) - 5,
+            z: z + 2,
+            reach:
+              description.shadowCaster === "column"
+                ? Math.max(14, Math.abs(sprite.width) * 0.6)
+                : Math.max(64, Math.abs(sprite.width) * 0.65),
+            color:
+              description.shadowCaster === "column" ? [7.0, 3.4, 0.9] : [3.8, 1.8, 0.5],
           });
-        } else if (!dynamic)
-          for (const emitter of frame.emitters) {
-            const x =
-              (transform[4] ?? 0) +
-              (transform[0] ?? 0) * emitter.x +
-              (transform[2] ?? 0) * emitter.y;
-            const y =
-              (transform[5] ?? 0) +
-              (transform[1] ?? 0) * emitter.x +
-              (transform[3] ?? 0) * emitter.y;
-            const z = emitter.height * objectHeight;
-            recordLights.push({
-              x: x + Math.sign(emitter.x - 0.5) * 2,
-              y: 2 * (y - z) - 5,
-              z: z + 2,
-              reach:
-                description.shadowCaster === "column"
-                  ? Math.max(14, Math.abs(sprite.width) * 0.6)
-                  : Math.max(64, Math.abs(sprite.width) * 0.65),
-              color:
-                description.shadowCaster === "column"
-                  ? [7.0, 3.4, 0.9]
-                  : [3.8, 1.8, 0.5],
-              castsShadows: true,
-            });
-          }
+        }
         record.cached = {
           pose: {
             parentMatrix: p.matrix,
@@ -957,7 +821,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           sun: sunEntry,
           lights: recordLights,
         };
-        appendLights(record, recordLights);
+        lights.push(...recordLights);
       }
       const flatDetails = new Set<string>(),
         flatOccluders = new Set<Occluder>();
@@ -1081,11 +945,8 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           fieldBounds,
           occlusionHeightRange(detailedOccluders),
         );
-        dynamicField.update(
-          dynamicOccluders,
-          fieldBounds,
-          occlusionHeightRange(dynamicOccluders),
-        );
+        // Keep the secondary occlusion textures bound and empty for the lighting shader.
+        dynamicField.update([], fieldBounds, occlusionHeightRange([]));
       }
       let receiverHalfQuantum = 0;
       for (const entry of receivers)
@@ -1126,9 +987,8 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       // Shadowless fill depends on wind only where a swaying receiver meets its light pool.
       const windChangesPoints =
         (shadows &&
-          lights.some((entry) => entry.castsShadows) &&
-          (detailedOccluders.some((entry) => entry.wind !== undefined) ||
-            dynamicOccluders.some((entry) => entry.wind !== undefined))) ||
+          lights.length > 0 &&
+          detailedOccluders.some((entry) => entry.wind !== undefined)) ||
         (hasWindReceivers &&
           receivers.some(
             (entry) =>
@@ -1187,7 +1047,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
                   l.z,
                   radius,
                   ...l.color,
-                  Number(l.castsShadows),
+                  1, // Fixed fixtures cast shadows when the traced shader is active.
                 ],
                 offset,
               );
@@ -1199,9 +1059,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           pointBuffer.update();
           pointMesh.visible = vertices.length > 0;
         }
-        pointMesh.shader = pointShaderFor(
-          shadows && lights.some((entry) => entry.castsShadows),
-        );
+        pointMesh.shader = pointShaderFor(shadows && lights.length > 0);
         game.renderer.render({
           container: pointLayer,
           target: points,
@@ -1316,19 +1174,14 @@ const updateReceiverBatches = (
   const pending: {
     sources: WorldMaterial[];
     casters: VisibleCaster[];
-    dynamic: boolean;
   }[] = [];
   for (const entry of casters) {
-    const dynamic =
-      entry.record.description.shadowCaster === "character" ||
-      !!entry.record.description.motion;
     let batch = pending.at(-1);
     if (
       !batch ||
-      batch.dynamic !== dynamic ||
       (batch.sources.length === 8 && !batch.sources.includes(entry.material))
     ) {
-      batch = { sources: [], casters: [], dynamic };
+      batch = { sources: [], casters: [] };
       pending.push(batch);
     }
     if (!batch.sources.includes(entry.material)) batch.sources.push(entry.material);
@@ -1488,19 +1341,14 @@ const updateReceiverBatches = (
 const receiverVertices = (entry: VisibleCaster, instanced: boolean) => {
   const vertices: number[] = [];
   const index = 0;
-  // Live cells own a standalone material; its UVs and texel scale must use that cell, not the albedo atlas.
-  const texture = entry.record.cell
-    ? entry.material.texture
-    : entry.record.sprite.texture;
+  const texture = entry.record.sprite.texture;
   const sourceRatio = entry.material.width / texture.source.pixelWidth;
   const heightRatio = entry.material.height / texture.source.pixelHeight;
   const frame = texture.frame,
     m = entry.transform;
   // Inverse transpose of the source-pixel surface transform, scaled by object height.
   // The physical basis is (x, -2*(y+height), height), so screen shear also changes a wall's normal.
-  const aspect = entry.record.character
-      ? texture.orig.width / texture.orig.height
-      : frame.width / frame.height,
+  const aspect = frame.width / frame.height,
     h = entry.height;
   const a = (m[0] ?? 0) / aspect,
     b = -(m[2] ?? 0) * 0.5,
@@ -1519,7 +1367,6 @@ const receiverVertices = (entry: VisibleCaster, instanced: boolean) => {
       : [0, 1, 0];
   // Match albedo sampling at texel boundaries so receiver normals/coverage do not reintroduce bands.
   if (instanced) {
-    const { orig, trim } = texture;
     // One object record drives a shared quad; GPU positioning does not duplicate the per-object normal basis.
     vertices.push(
       m[0] ?? 0,
@@ -1536,59 +1383,38 @@ const receiverVertices = (entry: VisibleCaster, instanced: boolean) => {
       (frame.height * heightRatio) / entry.material.height,
       h,
       index,
-      entry.material.isBillboard
-        ? (frame.y -
-            (entry.record.character ? (trim?.y ?? 0) + orig.height / 2 - 28 : 0)) /
-            texture.source.pixelHeight
-        : 0,
-      entry.material.isBillboard
-        ? (entry.record.character ? orig.height : frame.height) /
-            texture.source.pixelHeight
-        : 0,
+      entry.material.isBillboard ? frame.y / texture.source.pixelHeight : 0,
+      entry.material.isBillboard ? frame.height / texture.source.pixelHeight : 0,
       ...normalX,
-      h / ((entry.record.character ? orig.height : frame.height) * heightRatio),
+      h / (frame.height * heightRatio),
       ...normalY,
       (entry.record.wind ? entry.record.wind.group + 2 : 1) *
         (entry.record.description.small ? -1 : 1),
-      entry.record.character ? (trim?.x ?? 0) / orig.width : 0,
-      entry.record.character ? (trim?.y ?? 0) / orig.height : 0,
-      entry.record.character ? (trim?.width ?? orig.width) / orig.width : 1,
-      entry.record.character ? (trim?.height ?? orig.height) / orig.height : 1,
+      // Each scenery frame spans the full receiver quad.
+      0,
+      0,
+      1,
+      1,
     );
     return new Float32Array(vertices);
   }
   for (const [u, v] of corners) {
-    const { orig, trim } = texture;
-    const logicalU = entry.record.character
-      ? ((trim?.x ?? 0) + u * (trim?.width ?? orig.width)) / orig.width
-      : u;
-    const logicalV = entry.record.character
-      ? ((trim?.y ?? 0) + v * (trim?.height ?? orig.height)) / orig.height
-      : v;
     vertices.push(
-      (m[4] ?? 0) + (m[0] ?? 0) * logicalU + (m[2] ?? 0) * logicalV,
-      (m[5] ?? 0) + (m[1] ?? 0) * logicalU + (m[3] ?? 0) * logicalV,
+      (m[4] ?? 0) + (m[0] ?? 0) * u + (m[2] ?? 0) * v,
+      (m[5] ?? 0) + (m[1] ?? 0) * u + (m[3] ?? 0) * v,
       ((frame.x + u * frame.width) * sourceRatio) / entry.material.width +
         NEAREST_TEXTURE_UV_BIAS,
       ((frame.y + v * frame.height) * heightRatio) / entry.material.height +
         NEAREST_TEXTURE_UV_BIAS,
       entry.height,
       index,
-      entry.material.isBillboard
-        ? (frame.y -
-            (entry.record.character ? (trim?.y ?? 0) + orig.height / 2 - 28 : 0)) /
-            texture.source.pixelHeight
-        : 0,
-      entry.material.isBillboard
-        ? (entry.record.character ? orig.height : frame.height) /
-            texture.source.pixelHeight
-        : 0,
+      entry.material.isBillboard ? frame.y / texture.source.pixelHeight : 0,
+      entry.material.isBillboard ? frame.height / texture.source.pixelHeight : 0,
       ...normalX,
       ...normalY,
       entry.material.width,
       entry.material.height,
-      entry.height /
-        ((entry.record.character ? orig.height : frame.height) * heightRatio),
+      entry.height / (frame.height * heightRatio),
       Number(entry.record.description.small === true),
       entry.record.wind ? entry.record.wind.group + 1 : 0,
       1 - v,
@@ -1676,31 +1502,18 @@ const pointVertex = `precision highp float; attribute vec2 aPosition; attribute 
 varying vec2 vWorld; varying vec4 vLight; varying vec3 vColor; varying float vCastsShadows; uniform vec4 uViewport;
 void main() { vWorld = aPosition; vLight = aLight; vColor = aColor; vCastsShadows = aCastsShadows; gl_Position = vec4((aPosition - uViewport.xy) / uViewport.zw * 2.0 - 1.0, 0.0, 1.0); }`;
 
-export type WorldShadowShape =
-  | "canopy"
-  | "conifer"
-  | "building"
-  | "wall"
-  | "character"
-  | "column";
+export type WorldShadowShape = "canopy" | "conifer" | "building" | "wall" | "column";
 /**
- * Leases a physical caster's materials. Sprite loading acquires them beside its artwork,
- * so registration reuses decoded materials instead of starting another download.
+ * Leases a caster's material alongside its artwork so registration can reuse the download.
  */
-export const acquireCasterMaterials = (
-  description: WorldSpriteDescription,
-  character = false,
-  texture?: Texture,
-) =>
-  [description.image, ...(description.motion?.clip.images ?? [])].map((image) =>
-    acquireWorldMaterial(
-      image,
-      description.shadowCaster ?? "column",
-      character ? 0 : 128,
-      description.worldMaterial,
-      character && texture?.source.resource instanceof Uint8Array ? texture : undefined,
-    ),
+export const acquireCasterMaterial = (description: WorldSpriteDescription) =>
+  acquireWorldMaterial(
+    description.image,
+    description.shadowCaster ?? "column",
+    128,
+    description.worldMaterial,
   );
+
 /**
  * Leases the authored topology of a catalogue caster's frame; registration reuses it.
  * Persisted materials (`worldMaterial`) load their whole atlas with the material.
@@ -1712,21 +1525,15 @@ export const acquireCasterSurfaces = (
   description.worldMaterial
     ? undefined
     : acquireWorldSurfaceFrame(description.image, description.frame, texture);
+
+/** Owns the sector preview's lighting passes and the registrations for terrain and scenery. */
 export type WorldShadows = ReturnType<typeof createWorldShadows>;
 type Caster = {
-  character?: Container;
   id: string;
   sprite: Sprite;
   description: WorldSpriteDescription;
-  leases: ReturnType<typeof acquireWorldMaterial>[];
-  materials: WorldMaterial[];
-  animatedMaterial?: WorldMaterial;
-  cell?: {
-    texture: Texture;
-    lease: ReturnType<typeof acquireCharacterFrameMaterial>;
-    material: WorldMaterial;
-  };
-  sources: Map<Texture["source"], number>;
+  releaseMaterials: () => void;
+  material?: WorldMaterial;
   active: boolean;
   cached: {
     pose: CachedPose;
@@ -1783,8 +1590,6 @@ type PointLight = {
   /** Horizontal reach on terrain below the fixture; the night cycle scales this before projection. */
   reach: number;
   color: [number, number, number];
-  /** Character fill lights illuminate freely; fixed fixtures trace scene occlusion. */
-  castsShadows: boolean;
 };
 
 /** Numeric snapshots avoid rebuilding strings for stationary scenery on every animation frame. */

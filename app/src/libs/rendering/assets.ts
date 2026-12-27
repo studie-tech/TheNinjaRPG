@@ -1,4 +1,4 @@
-import { Assets, Rectangle, type Sprite, Texture, type TextureSource } from "pixi.js";
+import { Assets, Rectangle, Texture, type TextureSource } from "pixi.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import { textureImageUrl } from "@/utils/image";
@@ -30,8 +30,6 @@ const sourceFrames = new WeakMap<TextureSource, Map<string, Texture>>();
 export const sharedFrameTexture = (
   source: TextureSource,
   frame: { x: number; y: number; width: number; height: number },
-  orig?: { width: number; height: number },
-  trim?: { x: number; y: number },
 ) => {
   let views = sourceFrames.get(source);
   if (!views) {
@@ -44,15 +42,13 @@ export const sharedFrameTexture = (
       sourceFrames.delete(source);
     });
   }
-  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}:${orig?.width ?? ""}:${orig?.height ?? ""}:${trim?.x ?? ""}:${trim?.y ?? ""}`;
+  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}`;
   let texture = views.get(key);
   if (!texture) {
     texture = stabilizeNearestTexture(
       new Texture({
         source,
         frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
-        orig: orig && new Rectangle(0, 0, orig.width, orig.height),
-        trim: trim && new Rectangle(trim.x, trim.y, frame.width, frame.height),
       }),
     );
     views.set(key, texture);
@@ -154,59 +150,7 @@ export const readTexturePixels = (texture: Texture, width: number, height: numbe
   return new Uint8Array(context.getImageData(0, 0, width, height).data);
 };
 
-const occupiedFrames = new WeakMap<Texture["source"], Map<string, OccupiedFrame>>();
-
-export const spriteGroundContact = (sprite: Sprite) =>
-  textureGroundContact(sprite.texture);
-
-/** Read only the current cell; shadow preparation never decodes a full atlas per frame. */
-export const readTextureFramePixels = (
-  texture: Texture,
-  maxSize = Number.POSITIVE_INFINITY,
-) => {
-  const { frame, source } = texture;
-  const scale = Math.min(1, maxSize / Math.max(frame.width, frame.height));
-  const width = Math.max(1, Math.round(frame.width * scale)),
-    height = Math.max(1, Math.round(frame.height * scale));
-  const resource: unknown = source.resource;
-  if (resource instanceof Uint8Array) {
-    const pixels = new Uint8Array(width * height * 4);
-    for (let y = 0; y < height; y++) {
-      const row = frame.y + Math.floor(((y + 0.5) * frame.height) / height);
-      for (let x = 0; x < width; x++) {
-        const offset =
-          (row * source.pixelWidth +
-            frame.x +
-            Math.floor(((x + 0.5) * frame.width) / width)) *
-          4;
-        pixels.set(resource.subarray(offset, offset + 4), (y * width + x) * 4);
-      }
-    }
-    return pixels;
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("Cannot read character frame data");
-  context.imageSmoothingEnabled = false;
-  context.drawImage(
-    resource as CanvasImageSource,
-    frame.x,
-    frame.y,
-    frame.width,
-    frame.height,
-    0,
-    0,
-    width,
-    height,
-  );
-  return new Uint8Array(context.getImageData(0, 0, width, height).data);
-};
-
-/** Occupied source-pixel bounds are shared by atlas views; readPixels supplies full-source RGBA bytes. */
-export const textureOpaqueFrame = (texture: Texture, readPixels?: () => Uint8Array) =>
-  occupiedFrame(texture, readPixels).bounds;
+const contacts = new WeakMap<TextureSource, Map<string, { x: number; y: number }>>();
 
 /**
  * Returns the weighted center of the lowest solid row in untrimmed pixels, before sprite transforms.
@@ -216,31 +160,17 @@ export const textureGroundContact = (
   texture: Texture,
   readPixels?: () => Uint8Array,
 ) => {
-  const { contact } = occupiedFrame(texture, readPixels);
-  return {
-    x: contact.x - texture.frame.x + (texture.trim?.x ?? 0),
-    y: contact.y - texture.frame.y + (texture.trim?.y ?? 0),
-  };
-};
-
-/** Cache bounds and solid-foot metadata by source/frame, without retaining decoded RGBA buffers. */
-const occupiedFrame = (
-  texture: Texture,
-  readPixels?: () => Uint8Array,
-): OccupiedFrame => {
   const frame = texture.frame;
-  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}`;
-  let frames = occupiedFrames.get(texture.source);
+  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}:${texture.trim?.x ?? 0}:${texture.trim?.y ?? 0}`;
+  let frames = contacts.get(texture.source);
   const cached = frames?.get(key);
   if (cached) return cached;
-  let bounds = frame.clone();
   let contact = { x: frame.x + frame.width / 2, y: frame.bottom };
   try {
     const width = texture.source.pixelWidth,
       pixels =
         readPixels?.() ?? readTexturePixels(texture, width, texture.source.pixelHeight);
     let minX = frame.right,
-      minY = frame.bottom,
       maxX = -1,
       maxY = -1;
     let footY = -1,
@@ -252,7 +182,6 @@ const occupiedFrame = (
         const alpha = pixels[(y * width + x) * 4 + 3] ?? 0;
         if (alpha > 0) {
           minX = Math.min(minX, x);
-          minY = Math.min(minY, y);
           maxX = Math.max(maxX, x);
           maxY = Math.max(maxY, y);
         }
@@ -267,16 +196,12 @@ const occupiedFrame = (
           footWeight += alpha;
         }
       }
-    if (maxX >= minX && maxY >= minY) {
-      const x = Math.max(frame.x, minX),
-        y = Math.max(frame.y, minY);
-      bounds = new Rectangle(
-        x,
-        y,
-        Math.min(frame.right, maxX + 1) - x,
-        Math.min(frame.bottom, maxY + 1) - y,
-      );
-      contact = { x: bounds.x + bounds.width / 2, y: bounds.bottom };
+    if (maxX >= minX) {
+      const x = Math.max(frame.x, minX);
+      contact = {
+        x: (x + Math.min(frame.right, maxX + 1)) / 2,
+        y: Math.min(frame.bottom, maxY + 1),
+      };
     }
     if (footWeight > 0)
       contact = {
@@ -286,13 +211,14 @@ const occupiedFrame = (
   } catch {
     // Unreadable artwork remains visible with its declared frame contact point.
   }
-  const result = { bounds, contact };
+  const result = {
+    x: contact.x - frame.x + (texture.trim?.x ?? 0),
+    y: contact.y - frame.y + (texture.trim?.y ?? 0),
+  };
   if (!frames) {
     frames = new Map();
-    occupiedFrames.set(texture.source, frames);
+    contacts.set(texture.source, frames);
   }
   frames.set(key, result);
   return result;
 };
-
-type OccupiedFrame = { bounds: Rectangle; contact: { x: number; y: number } };

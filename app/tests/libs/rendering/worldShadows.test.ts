@@ -32,6 +32,7 @@ import { DECORATION_ASSETS_BY_KEY } from "@/libs/sector-map/decorations";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import * as visualEffects from "@/libs/visualEffects";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
+import { deferred } from "../../setup/deferred";
 import { worldArtDirectory, worldArtFile } from "../../setup/worldArt";
 
 const viewport = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
@@ -55,13 +56,14 @@ const spyOnOcclusionTables = () => {
     restore: () => spy.mockRestore(),
   };
 };
-const fixture = (instanced = false, resolution = 1) => {
+const fixture = (instanced = false, resolution = 1, invalidate?: () => void) => {
   const cleanups: (() => void)[] = [];
   const world = new Container(),
     parent = new Container();
   const render = vi.fn();
   const canvas = document.createElement("canvas");
   const game = {
+    invalidate,
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     canvas,
     signal: new AbortController().signal,
@@ -99,7 +101,7 @@ const fixture = (instanced = false, resolution = 1) => {
     },
   };
 };
-const materialSourceFixture = (failedImage?: string) => {
+const materialSourceFixture = () => {
   const pixels = new Uint8Array([
     128, 128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255,
   ]);
@@ -111,13 +113,7 @@ const materialSourceFixture = (failedImage?: string) => {
       format: "rgba8unorm",
     }),
   });
-  const load = vi.spyOn(Assets, "load").mockImplementation(async (asset) => {
-    const src =
-      typeof asset === "string" ? asset : !Array.isArray(asset) ? asset?.src : "";
-    if (failedImage && String(src).startsWith(failedImage))
-      throw new Error("Missing movement sheet");
-    return texture;
-  });
+  const load = vi.spyOn(Assets, "load").mockImplementation(async () => texture);
   // Cache eviction must use the same synthetic asset lifecycle as fixture loads.
   const unload = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
   const canvasContext = {
@@ -357,10 +353,14 @@ describe("physical world lighting", () => {
     const f = fixture();
     const material = { surfaceFrames: [] } as unknown as worldMaterials.WorldMaterial;
     const frames = { frames: [], bytes: 0 };
-    const releaseSurfaces = vi.fn();
+    const releaseMaterial = vi.fn(),
+      releaseSurfaces = vi.fn();
     const acquireMaterial = vi
       .spyOn(worldMaterials, "acquireWorldMaterial")
-      .mockReturnValue({ resource: Promise.resolve(material), release: vi.fn() });
+      .mockReturnValue({
+        resource: Promise.resolve(material),
+        release: releaseMaterial,
+      });
     const acquire = vi
       .spyOn(worldMaterials, "acquireWorldSurfaceFrame")
       .mockReturnValue({ resource: Promise.resolve(frames), release: releaseSurfaces });
@@ -388,9 +388,13 @@ describe("physical world lighting", () => {
       );
       await registration.ready;
       expect(install).toHaveBeenCalledWith(material, frames);
+      const second = f.shadows.register(new Sprite(Texture.WHITE), description);
+      await second.ready;
       registration();
       f.dispose();
-      expect(releaseSurfaces).toHaveBeenCalled();
+      second();
+      expect(releaseMaterial).toHaveBeenCalledTimes(2);
+      expect(releaseSurfaces).toHaveBeenCalledTimes(2);
     } finally {
       f.dispose();
       acquireMaterial.mockRestore();
@@ -442,7 +446,7 @@ describe("physical world lighting", () => {
         f.render.mock.calls.every(
           ([call]) =>
             call.target.source !== filter.resources.uStaticSun &&
-            call.target.source !== filter.resources.uDynamicSun,
+            call.target.source !== filter.resources.uStaticSun,
         ),
       ).toBe(true);
       f.game.visualEffects.shadows = true;
@@ -632,13 +636,13 @@ describe("physical world lighting", () => {
       f.parent.addChild(sprite);
       const registration = f.shadows.register(sprite, {
         id: "fallback-crop",
-        kind: "character",
+        kind: "structure",
         image: "fallback-crop-receiver.png",
         size: 40,
         x: 40,
         y: 40,
         groundY: 0,
-        shadowCaster: "character",
+        shadowCaster: "building",
       });
       await registration.ready;
       f.shadows.update(worldSunlight(), viewport);
@@ -682,7 +686,8 @@ describe("physical world lighting", () => {
         ],
       }));
     const occlusion = spyOnOcclusionTables();
-    const f = fixture(),
+    const published = deferred();
+    const f = fixture(false, 1, published.resolve),
       source = materialSourceFixture();
     try {
       const sprite = new Sprite(source.texture);
@@ -691,22 +696,24 @@ describe("physical world lighting", () => {
       f.parent.addChild(sprite);
       const registration = f.shadows.register(sprite, {
         id: "exact-tables",
-        kind: "character",
+        kind: "structure",
         image: "exact-prism-bindings.png",
         size: 20,
         x: 40,
         y: 40,
         groundY: 40,
-        shadowCaster: "character",
+        shadowCaster: "building",
       });
       await registration.ready;
+      f.shadows.update(worldSunlight(), viewport);
+      await published.promise;
       f.shadows.update(worldSunlight(), viewport);
       const pointMesh = f.render.mock.calls.at(-1)?.[0]?.container.children[0];
       const tables = occlusion.tables();
       const resources = {
         ...tables,
-        uDynamicReferences: tables.uDynamicReferences!,
-        uDynamicPrisms: tables.uDynamicPrisms!,
+        uStaticReferences: tables.uStaticReferences!,
+        uStaticPrisms: tables.uStaticPrisms!,
         lights: pointMesh.shader.resources.lights,
       };
       const keys = [
@@ -719,18 +726,18 @@ describe("physical world lighting", () => {
       ];
       const sources = keys.map((key) => occlusion.tables()[key]!);
       expect(sources.every((source) => source instanceof BufferImageSource)).toBe(true);
-      expect(Array.from(resources.lights.uniforms.uDynamicTables)).toEqual([
-        resources.uDynamicReferences.pixelWidth,
-        resources.uDynamicReferences.pixelHeight,
-        resources.uDynamicPrisms.pixelWidth,
-        resources.uDynamicPrisms.pixelHeight,
+      expect(Array.from(resources.lights.uniforms.uStaticTables)).toEqual([
+        resources.uStaticReferences.pixelWidth,
+        resources.uStaticReferences.pixelHeight,
+        resources.uStaticPrisms.pixelWidth,
+        resources.uStaticPrisms.pixelHeight,
       ]);
       expect(Array.from(resources.lights.uniforms.uFieldHeights).slice(0, 3)).toEqual([
-        512, 64, 0,
+        64, 32, 0,
       ]);
       expect(resources.lights.uniforms.uFieldHeights[3]).toBeLessThan(0.01);
       expect(
-        (resources.uDynamicPrisms.resource as Uint8Array).some((value) => value !== 0),
+        (resources.uStaticPrisms.resource as Uint8Array).some((value) => value !== 0),
       ).toBe(true);
       f.shadows.update(worldSunlight(), viewport);
       expect(keys.map((key) => occlusion.tables()[key])).toEqual(sources);
@@ -744,184 +751,6 @@ describe("physical world lighting", () => {
       source.dispose();
     }
   });
-
-  it("leases a hidden character layer's decoded atlas before its first visible pose", async () => {
-    const f = fixture(),
-      root = new Container(),
-      sprite = new Sprite(Texture.EMPTY),
-      atlas = new Texture({
-        source: new BufferImageSource({
-          resource: new Uint8Array([100, 100, 100, 255]),
-          width: 1,
-          height: 1,
-          format: "rgba8unorm",
-        }),
-      });
-    root.addChild(sprite);
-    f.parent.addChild(root);
-    const load = vi.spyOn(Assets, "load");
-    const lease = f.shadows.register(
-      sprite,
-      {
-        id: "hidden-character-layer",
-        kind: "avatar",
-        image: `https://uploadthing.b-cdn.net/f/hidden-${crypto.randomUUID()}.bin`,
-        x: 40,
-        y: 70,
-        groundY: 42,
-        size: 64,
-        shadowCaster: "character",
-      },
-      [],
-      root,
-      atlas,
-    );
-    try {
-      await lease.ready;
-      expect(load).not.toHaveBeenCalled();
-      sprite.texture = atlas;
-      f.shadows.update(worldSunlight(), viewport);
-      expect(atlas.destroyed).toBe(false);
-    } finally {
-      lease();
-      f.dispose();
-      load.mockRestore();
-      atlas.destroy(true);
-    }
-  });
-
-  it.each([
-    [64, false],
-    [64, true],
-    [192, false],
-    [192, true],
-  ] as const)(
-    "preserves packed %ipx character layers and their shared moving foot light (instanced: %s)",
-    async (logicalSize, instanced) => {
-      const createField = worldFields.createWorldOcclusion;
-      let occluders: readonly worldFields.Occluder[] = [];
-      const fieldSpy = vi
-        .spyOn(worldFields, "createWorldOcclusion")
-        .mockImplementation((options) => {
-          const field = createField(options),
-            update = field.update;
-          field.update = (records, bounds, heightRange) => {
-            if (!options?.incremental) occluders = records;
-            update(records, bounds, heightRange);
-          };
-          return field;
-        });
-      const f = fixture(instanced),
-        source = materialSourceFixture();
-      const root = new Container();
-      root.position.set(40, 70);
-      root.scale.set(64, -64);
-      f.parent.addChild(root);
-      const views = [logicalSize / 2 + 26, logicalSize / 2 - 12].map(
-        (y) =>
-          new Texture({
-            source: source.texture.source,
-            frame: new Rectangle(0, 0, 2, 2),
-            orig: new Rectangle(0, 0, logicalSize, logicalSize),
-            trim: new Rectangle(logicalSize / 2 - 8, y, 2, 2),
-          }),
-      );
-      const children = views.map((texture) => {
-        const child = new Sprite(texture);
-        child.anchor.set(0.5);
-        child.scale.set(1 / 64);
-        root.addChild(child);
-        return child;
-      });
-      const leases = children.map((child, index) =>
-        f.shadows.register(
-          child,
-          {
-            id: `character-layer-${index}`,
-            kind: "avatar",
-            image: `native-character-layer-${index}.png`,
-            x: 40,
-            y: 70,
-            groundY: 42,
-            size: 64,
-            shadowCaster: "character",
-          },
-          [],
-          root,
-        ),
-      );
-      try {
-        await Promise.all(leases.map((lease) => lease.ready));
-        f.shadows.update(worldSunlight(), viewport);
-        const points = () =>
-          f.render.mock.calls
-            .at(-1)![0]!
-            .container.children[0].geometry.getBuffer("aPosition").data as Float32Array;
-        expect(points()).toHaveLength(6 * 10);
-        expect(Array.from(points()).filter((_, index) => index % 10 === 9)).toEqual([
-          0, 0, 0, 0, 0, 0,
-        ]);
-        expect(Array.from(points().slice(2, 5))).toEqual([40, 84, 66]);
-        expect(occluders).toHaveLength(2);
-        for (const occluder of occluders)
-          expect(occluder).toMatchObject({
-            footX: 40,
-            footY: 84,
-            width: 64,
-            height: logicalSize,
-          });
-        const receiver = f.render.mock.calls.find(
-          ([call]) => call.container.children[0]?.geometry?.attributes?.aData,
-        )![0].container.children[0];
-        const position = (layer: number) => {
-          if (!instanced) {
-            const stride = receiver.geometry.attributes.aPosition.stride / 4;
-            const data = receiver.geometry.getBuffer("aPosition").data as Float32Array;
-            return { x: data[layer * 6 * stride], y: data[layer * 6 * stride + 1] };
-          }
-          const data = receiver.geometry.getBuffer("aObjectX").data as Float32Array,
-            offset = layer * 28;
-          // The shared quad starts at the trimmed source corner in logical outfit coordinates.
-          const u = data[offset + 24]!,
-            v = data[offset + 25]!;
-          return {
-            x: data[offset]! * u + data[offset + 1]! * v + data[offset + 2]!,
-            y: data[offset + 4]! * u + data[offset + 5]! * v + data[offset + 6]!,
-          };
-        };
-        if (instanced) {
-          expect(receiver.geometry.instanceCount).toBe(2);
-          expect(receiver.geometry.getBuffer("aObjectX").data).toHaveLength(2 * 28);
-          expect(receiver.geometry.getBuffer("aCorner").data).toHaveLength(8);
-          expect(Object.keys(receiver.geometry.attributes)).toHaveLength(8);
-        }
-        const first = children[0]!.toGlobal({ x: 24 - 32, y: 58 - 32 });
-        expect(position(0).x).toBeCloseTo(first.x);
-        expect(position(0).y).toBeCloseTo(first.y);
-        // The head layer's receiver remains elevated, even though its packed texture is only two pixels high.
-        expect(position(1).y).toBeCloseTo(
-          children[1]!.toGlobal({ x: 24 - 32, y: 20 - 32 }).y,
-        );
-        root.x += 3;
-        f.shadows.update(worldSunlight(), viewport);
-        expect(Array.from(points().slice(2, 5))).toEqual([43, 84, 66]);
-        expect(position(0).x).toBeCloseTo(first.x + 3);
-        children[0]!.visible = false;
-        f.shadows.update(worldSunlight(), viewport);
-        expect(points()).toHaveLength(6 * 10);
-        expect(Array.from(points()).filter((_, index) => index % 10 === 9)).toEqual([
-          0, 0, 0, 0, 0, 0,
-        ]);
-        expect(Array.from(points().slice(2, 5))).toEqual([43, 84, 66]);
-      } finally {
-        for (const lease of leases) lease();
-        f.dispose();
-        for (const view of views) view.destroy(false);
-        source.dispose();
-        fieldSpy.mockRestore();
-      }
-    },
-  );
 
   it("compiles the ray-traced point shader only once a scene has a shadow-casting light", async () => {
     const shaders = vi.spyOn(Shader, "from");
@@ -937,26 +766,7 @@ describe("physical world lighting", () => {
     let frameSpy: { mockRestore: () => void } | undefined;
     const registrations: (() => void)[] = [];
     try {
-      const character = new Sprite(source.texture);
-      character.scale.set(20, -20);
-      character.position.set(40, 40);
-      f.parent.addChild(character);
-      const characterRegistration = f.shadows.register(character, {
-        id: "fill-only",
-        kind: "character",
-        image: "fill-only-character.png",
-        size: 20,
-        x: 40,
-        y: 40,
-        groundY: 40,
-        shadowCaster: "character",
-      });
-      registrations.push(characterRegistration);
-      await characterRegistration.ready;
       f.shadows.update(worldSunlight(), viewport);
-      expect(
-        lastPointMesh(f).geometry.getBuffer("aPosition").data.length,
-      ).toBeGreaterThan(0);
       expect(lastPointMesh(f).shader.glProgram.fragment).not.toContain("for (");
       expect(traced()).toHaveLength(0);
       frameSpy = vi
@@ -993,7 +803,7 @@ describe("physical world lighting", () => {
     }
   });
 
-  it("keeps lamp-post pools compact while buildings extend at night and character lights stay over the feet", async () => {
+  it("keeps lamp-post pools compact while buildings extend at night", async () => {
     const buildFrame = worldMaterials.worldMaterialFrame;
     const frameSpy = vi
       .spyOn(worldMaterials, "worldMaterialFrame")
@@ -1005,15 +815,14 @@ describe("physical world lighting", () => {
       source = materialSourceFixture();
     const registrations: (() => void)[] = [];
     try {
-      for (const shadowCaster of ["building", "column", "character"] as const) {
-        const kind = shadowCaster === "character" ? "character" : "structure";
+      for (const shadowCaster of ["building", "column"] as const) {
         const sprite = new Sprite(source.texture);
         sprite.scale.set(shadowCaster === "column" ? 10 : 20, -20);
         sprite.position.set(40, 40);
         f.parent.addChild(sprite);
         const registration = f.shadows.register(sprite, {
           id: `fixture-${shadowCaster}`,
-          kind,
+          kind: "structure",
           image: `fixture-reach-${shadowCaster}.png`,
           size: 40,
           x: 40,
@@ -1032,12 +841,10 @@ describe("physical world lighting", () => {
           ?.container.children[0].geometry.getBuffer("aPosition").data as Float32Array;
       f.shadows.update(day, viewport);
       const daytime = lightData().slice();
-      expect(daytime).toHaveLength(3 * 6 * 10);
-      const character = daytime.slice(2 * 6 * 10);
-      expect(Array.from(character.slice(2, 5))).toEqual([60, 0, 42]);
+      expect(daytime).toHaveLength(2 * 6 * 10);
       f.shadows.update(night, viewport);
       const nighttime = lightData();
-      expect(nighttime).toHaveLength(3 * 6 * 10);
+      expect(nighttime).toHaveLength(2 * 6 * 10);
       const groundReach = (data: Float32Array) =>
         Math.sqrt(data[5]! ** 2 - data[4]! ** 2);
       expect(groundReach(daytime)).toBeCloseTo(64, 4);
@@ -1045,16 +852,9 @@ describe("physical world lighting", () => {
       expect(groundReach(nighttime)).toBeCloseTo(groundReach(daytime) * 1.5, 4);
       expect(groundReach(daytime.slice(6 * 10))).toBeCloseTo(14, 4);
       expect(groundReach(nighttime.slice(6 * 10))).toBeCloseTo(21, 4);
-      expect(groundReach(nighttime.slice(2 * 6 * 10))).toBeLessThan(40);
-      const footLight = nighttime.slice(2 * 6 * 10);
-      // The overhead light must illuminate the ground after its height-dependent falloff.
-      const floorFalloff = 1 - footLight[4]! / footLight[5]!;
-      expect(footLight[6]! * floorFalloff ** 2).toBeGreaterThan(0.15);
-      expect(footLight[4]).toBeGreaterThan(40);
       for (let vertex = 0; vertex < 6; vertex++) {
         expect(nighttime[vertex * 10 + 9]).toBe(1);
         expect(nighttime[6 * 10 + vertex * 10 + 9]).toBe(1);
-        expect(footLight[vertex * 10 + 9]).toBe(0);
       }
       f.shadows.update(day, viewport);
       expect(lightData()).toEqual(daytime);
@@ -1066,73 +866,6 @@ describe("physical world lighting", () => {
     }
   });
 
-  it("retains shadowless character fill for distant wind and refreshes it when foliage reaches the light pool", async () => {
-    const f = fixture(),
-      source = materialSourceFixture();
-    const sprite = new Sprite(source.texture);
-    sprite.scale.set(20, -20);
-    sprite.position.set(40, 40);
-    f.parent.addChild(sprite);
-    const registration = f.shadows.register(sprite, {
-      id: "fill",
-      kind: "character",
-      image: "wind-fill.png",
-      size: 40,
-      x: 40,
-      y: 40,
-      groundY: 0,
-      shadowCaster: "character",
-    });
-    const art = await createWorldSprites(
-      f.game,
-      [
-        {
-          id: "distant-wind",
-          kind: "decoration",
-          image: "distant-wind.png",
-          size: 40,
-          x: 300,
-          y: 40,
-          groundY: 0,
-          anchorY: 1,
-          wind: 0,
-          shadowCaster: "canopy",
-        },
-      ],
-      f.shadows,
-    );
-    f.parent.addChild(art.container);
-    try {
-      await registration.ready;
-      const still = {
-        large: new Float32Array(4),
-        small: new Float32Array(4),
-        key: "still",
-      };
-      art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, still);
-      f.shadows.update(worldSunlight(), viewport, still);
-      const layer = f.render.mock.calls.at(-1)![0]!.container;
-      const count = () =>
-        f.render.mock.calls.filter(([draw]) => draw.container === layer).length;
-      const gust = { ...still, large: new Float32Array([2, 0, 0, 0]), key: "gust" };
-      art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, gust);
-      f.shadows.update(worldSunlight(), viewport, gust);
-      expect(count()).toBe(1);
-      art.container.x -= 250;
-      f.shadows.update(worldSunlight(), viewport, gust);
-      const before = count();
-      expect(before).toBeGreaterThan(1);
-      const next = { ...gust, large: new Float32Array([3, 0, 0, 0]), key: "next" };
-      art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, next);
-      f.shadows.update(worldSunlight(), viewport, next);
-      expect(count()).toBe(before + 1);
-    } finally {
-      registration();
-      art.dispose();
-      f.dispose();
-      source.dispose();
-    }
-  });
   it.each([false, true])(
     "shares foliage wind across receivers and shadow passes without uploading retained geometry (casts: %s)",
     async (castsShadow) => {
@@ -1171,7 +904,7 @@ describe("physical world lighting", () => {
           small: new Float32Array(4),
           key: "still",
         };
-        art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, still);
+        art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, still);
         f.shadows.update(worldSunlight(), viewport, still);
         const layer = f.render.mock.calls[1]![0]!.container;
         const mesh = layer.children[0],
@@ -1187,7 +920,7 @@ describe("physical world lighting", () => {
         const tableUploads = tables.map((source) => vi.spyOn(source, "update"));
         const count = f.render.mock.calls.length;
         const gust = { ...still, large: new Float32Array([2, 0, 0, 0]), key: "gust" };
-        art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, null, gust);
+        art.animate({ now: 0, delta: 0, reducedMotion: false }, 1, gust);
         f.shadows.update(worldSunlight(), viewport, gust);
         expect(buffer).toBe(mesh.geometry.getBuffer("aPosition"));
         expect(upload).not.toHaveBeenCalled();
@@ -1354,7 +1087,7 @@ describe("physical world lighting", () => {
     },
   );
 
-  it("keeps receivers, casters and the character light aligned through fractional movement and retains a still pose", async () => {
+  it("keeps receivers, casters and the building light aligned through fractional movement and retains a still pose", async () => {
     const buildFrame = worldMaterials.worldMaterialFrame;
     const shared = [
       {
@@ -1369,6 +1102,7 @@ describe("physical world lighting", () => {
           ...buildFrame(material, rect),
           points: new Float32Array(),
           volumes: shared,
+          emitters: [{ x: 0.5, y: 0.5, height: 0.5 }],
         }),
     );
     const createField = worldFields.createWorldOcclusion;
@@ -1395,13 +1129,13 @@ describe("physical world lighting", () => {
       f.world.y = 600;
       const registration = f.shadows.register(sprite, {
         id: "fractional-motion",
-        kind: "character",
+        kind: "structure",
         image: "fractional-caster-motion.png",
         size: 40,
         x: 40,
         y: 40,
         groundY: 40,
-        shadowCaster: "character",
+        shadowCaster: "building",
       });
       await registration.ready;
       f.shadows.update(worldSunlight(), viewport);
@@ -1423,7 +1157,7 @@ describe("physical world lighting", () => {
         expect(receiver.geometry.getBuffer("aPosition").data[0]).toBe(expected);
         expect(
           Array.from(point.geometry.getBuffer("aPosition").data.slice(2, 5)),
-        ).toEqual([Math.fround(x + 20), 0, 42]);
+        ).toEqual([Math.fround(x + 20), -5, 22]);
         const draws = f.render.mock.calls.length;
         f.shadows.update(worldSunlight(), viewport);
         expect(f.render).toHaveBeenCalledTimes(draws);
@@ -1439,7 +1173,7 @@ describe("physical world lighting", () => {
     }
   });
 
-  it("registers physical bodies without assigning receivers to masked pins or unmasked UI icons", async () => {
+  it("registers buildings without assigning receivers to masked pins or unmasked UI icons", async () => {
     const f = fixture(),
       source = materialSourceFixture();
     const mask = vi
@@ -1465,7 +1199,7 @@ describe("physical world lighting", () => {
       const art = await createWorldSprites(
         game,
         [
-          { ...base, id: "body", kind: "character", shadowCaster: "character" },
+          { ...base, id: "body", kind: "structure", shadowCaster: "building" },
           { ...base, id: "pin", kind: "marker", mask: "receiver-pin-mask.png" },
           { ...base, id: "action", kind: "attack", unlit: true },
           { ...base, id: "star", kind: "star", unlit: true },
@@ -1655,172 +1389,32 @@ describe("physical world lighting", () => {
     f.dispose();
   });
 
-  it("uses live combat cells with stable GPU bindings instead of the registered portrait silhouette", async () => {
-    const f = fixture(),
-      source = materialSourceFixture();
-    const pixels = new Uint8Array(8 * 4 * 4);
-    for (let y = 0; y < 3; y++) pixels[(y * 8 + 1) * 4 + 3] = 255;
-    for (let y = 0; y < 2; y++) pixels[(y * 8 + 6) * 4 + 3] = 255;
-    const atlas = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 8, height: 4 }),
-    });
-    const frames = [0, 4].map(
-      (x) => new Texture({ source: atlas.source, frame: new Rectangle(x, 0, 4, 4) }),
-    );
-    const sprite = new Sprite(source.texture);
-    sprite.position.set(40, 40);
-    sprite.scale.set(5, -5);
-    f.parent.addChild(sprite);
-    const registration = f.shadows.register(sprite, {
-      id: "combat-sheet",
-      kind: "character",
-      image: "combat-sheet-portrait",
-      size: 20,
-      x: 40,
-      y: 40,
-      groundY: 20,
-      shadowCaster: "character",
-    });
-    try {
-      await registration.ready;
-      sprite.texture = frames[0]!;
-      f.shadows.update(worldSunlight(), viewport);
-      const layer = f.render.mock.calls.find(([call]) =>
-        call.container.children.some(
-          (child: Mesh) => !!child.shader?.resources.uMaterial0,
-        ),
-      )![0].container;
-      const mesh = layer.children[0] as Mesh<Geometry, Shader>;
-      const shader = mesh.shader;
-      if (!shader) throw new Error("Expected a receiver shader");
-      const material = shader.resources.uMaterial0 as BufferImageSource;
-      expect(material.pixelWidth).toBe(4);
-      expect((material.resource as Uint8Array)[(2 * 4 + 1) * 4 + 3]).toBe(255);
-      sprite.texture = frames[1]!;
-      f.shadows.update(worldSunlight(), viewport);
-      expect(layer.children[0]).toBe(mesh);
-      expect(mesh.shader).toBe(shader);
-      expect(shader.resources.uMaterial0).toBe(material);
-      expect((material.resource as Uint8Array)[(2 * 4 + 1) * 4 + 3]).toBe(0);
-      expect((material.resource as Uint8Array)[(1 * 4 + 2) * 4 + 3]).toBe(255);
-    } finally {
-      registration();
-      f.dispose();
-      for (const frame of frames) frame.destroy(false);
-      atlas.destroy(true);
-      source.dispose();
-    }
-  });
-
   it.each([false, true])(
-    "samples the complete live-cell silhouette at every atlas row and column (instanced: %s)",
+    "draws ground-cover receivers below buildings regardless of foot order (instanced: %s)",
     async (instanced) => {
       const f = fixture(instanced),
         source = materialSourceFixture();
-      const pixels = new Uint8Array(8 * 8 * 4);
-      for (let cell = 0; cell < 4; cell++) {
-        const x = (cell % 2) * 4 + 1,
-          y = Math.floor(cell / 2) * 4 + 1;
-        pixels[(y * 8 + x) * 4 + 3] = 255;
-      }
-      const atlas = new Texture({
-        source: new BufferImageSource({ resource: pixels, width: 8, height: 8 }),
-      });
-      const frames = Array.from(
-        { length: 4 },
-        (_, cell) =>
-          new Texture({
-            source: atlas.source,
-            frame: new Rectangle((cell % 2) * 4, Math.floor(cell / 2) * 4, 4, 4),
-          }),
-      );
-      const sprite = new Sprite(source.texture);
-      sprite.position.set(40, 40);
-      sprite.scale.set(5, -5);
-      f.parent.addChild(sprite);
-      const registration = f.shadows.register(sprite, {
-        id: `cell-uv-${instanced}`,
-        kind: "character",
-        image: `cell-uv-portrait-${instanced}`,
-        size: 20,
-        x: 40,
-        y: 40,
-        groundY: 20,
-        shadowCaster: "character",
-      });
-      try {
-        await registration.ready;
-        for (const frame of frames) {
-          sprite.texture = frame;
-          f.shadows.update(worldSunlight(), viewport);
-          const layer = f.render.mock.calls.find(([call]) =>
-            call.container.children.some(
-              (child: Mesh) => !!child.shader?.resources.uMaterial0,
-            ),
-          )![0].container;
-          const mesh = layer.children[0] as Mesh<Geometry, Shader>;
-          const buffer = mesh.geometry.getBuffer(instanced ? "aUVRect" : "aUV").data;
-          const material = mesh.shader!.resources.uMaterial0 as BufferImageSource;
-          const u = Number(buffer[instanced ? 8 : 2]),
-            v = Number(buffer[instanced ? 9 : 3]);
-          const spanU = instanced ? Number(buffer[10]) : Number(buffer[22]) - u;
-          const spanV = instanced ? Number(buffer[11]) : Number(buffer[43]) - v;
-          expect(u).toBeCloseTo(0);
-          expect(v).toBeCloseTo(0);
-          expect(spanU).toBeCloseTo(1);
-          expect(spanV).toBeCloseTo(1);
-          expect(buffer[instanced ? 14 : 6]).toBeCloseTo(0);
-          expect(buffer[instanced ? 15 : 7]).toBeCloseTo(1);
-          expect(buffer[instanced ? 19 : 16]).toBeCloseTo(5);
-          // Sampling the lit quad must keep both a covered texel and transparent padding in place.
-          for (const [x, y, alpha] of [
-            [1, 1, 255],
-            [0, 0, 0],
-            [3, 3, 0],
-          ] as const) {
-            const px = Math.min(3, Math.floor((u + ((x + 0.5) / 4) * spanU) * 4));
-            const py = Math.min(3, Math.floor((v + ((y + 0.5) / 4) * spanV) * 4));
-            expect((material.resource as Uint8Array)[(py * 4 + px) * 4 + 3]).toBe(
-              alpha,
-            );
-          }
-        }
-      } finally {
-        registration();
-        f.dispose();
-        for (const frame of frames) frame.destroy(false);
-        atlas.destroy(true);
-        source.dispose();
-      }
-    },
-  );
-
-  it.each([false, true])(
-    "draws ground-cover receivers below fighters regardless of foot order (instanced: %s)",
-    async (instanced) => {
-      const f = fixture(instanced),
-        source = materialSourceFixture();
-      const fighter = new Sprite(source.texture),
+      const building = new Sprite(source.texture),
         prop = new Sprite(source.texture);
       const releases: ReturnType<typeof f.shadows.register>[] = [];
       try {
-        fighter.position.set(40, 40);
-        fighter.width = fighter.height = 20;
-        fighter.zIndex = -100;
+        building.position.set(40, 40);
+        building.width = building.height = 20;
+        building.zIndex = -100;
         prop.position.set(40, 40);
         prop.width = prop.height = 40;
         prop.zIndex = 100;
-        f.parent.addChild(fighter, prop);
+        f.parent.addChild(building, prop);
         releases.push(
-          f.shadows.register(fighter, {
-            id: "ground-order-fighter",
-            kind: "character",
-            image: "ground-order-fighter.png",
+          f.shadows.register(building, {
+            id: "ground-order-building",
+            kind: "structure",
+            image: "ground-order-building.png",
             size: 20,
             x: 40,
             y: 40,
             groundY: 100,
-            shadowCaster: "character",
+            shadowCaster: "building",
           }),
           f.shadows.register(prop, {
             id: "ground-order-prop",
@@ -1859,177 +1453,31 @@ describe("physical world lighting", () => {
     },
   );
 
-  it("refreshes receiver and occlusion data when same-sized animation images change", async () => {
-    const occlusion = spyOnOcclusionTables();
-    const f = fixture();
-    const a = new Uint8Array([
-      128, 128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255,
-    ]);
-    const b = new Uint8Array([
-      128, 128, 128, 0, 128, 128, 128, 0, 128, 128, 128, 0, 128, 128, 128, 255,
-    ]);
-    const textureFor = (resource: Uint8Array) =>
-      new Texture({
-        source: new BufferImageSource({
-          resource,
-          width: 2,
-          height: 2,
-          format: "rgba8unorm",
-        }),
-      });
-    const textures: [Texture, Texture] = [textureFor(a), textureFor(b)];
-    const load = vi.spyOn(Assets, "load").mockImplementation(async (asset) => {
-      const url =
-        typeof asset === "string" ? asset : !Array.isArray(asset) ? asset?.src : "";
-      return String(url).includes("frame-b") ? textures[1] : textures[0];
-    });
-    let drawn: Uint8Array = a;
-    const context = {
-      drawImage: (resource: Uint8Array) => {
-        drawn = resource;
-      },
-      getImageData: () => ({ data: drawn }),
-    } as unknown as CanvasRenderingContext2D;
-    const canvas = vi
-      .spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation(((kind: string) =>
-        kind === "2d" ? context : null) as HTMLCanvasElement["getContext"]);
-    const sprite = new Sprite(textures[0]);
-    sprite.position.set(40, 40);
-    sprite.width = sprite.height = 20;
-    f.parent.addChild(sprite);
-    const registration = f.shadows.register(
-      sprite,
-      {
-        id: "image-walk",
-        kind: "character",
-        image: "receiver-image-idle.png",
-        size: 20,
-        x: 40,
-        y: 40,
-        groundY: 0,
-        shadowCaster: "character",
-        motion: {
-          clip: {
-            images: ["receiver-image-frame-a.png", "receiver-image-frame-b.png"],
-            columns: 1,
-            rows: 1,
-            frameCount: 2,
-            frameDurationMs: 100,
-            loop: true,
-          },
-          frameOffsets: { horizontal: 0, north: 0, south: 0 },
-          size: 20,
-        },
-      },
-      textures,
-    );
-    try {
-      await registration.ready;
-      f.shadows.update(worldSunlight(), viewport);
-      const receiverLayer = f.render.mock.calls[1]?.[0]?.container;
-      const field = occlusion.tables().uDynamicPrisms!;
-      const before = (field.resource as Uint8Array).slice();
-      sprite.texture = textures[1];
-      f.shadows.update(worldSunlight(), viewport);
-      expect(
-        f.render.mock.calls.filter(([call]) => call.container === receiverLayer),
-      ).toHaveLength(2);
-      expect(
-        (field.resource as Uint8Array).some((value, index) => value !== before[index]),
-      ).toBe(true);
-    } finally {
-      registration();
-      f.dispose();
-      canvas.mockRestore();
-      load.mockRestore();
-      occlusion.restore();
-      for (const texture of textures) texture.destroy(true);
-    }
-  });
-  it("keeps the retained idle figure lit by the environment when optional movement artwork fails", async () => {
-    const f = fixture(),
-      source = materialSourceFixture("receiver-missing-motion.png");
-    const assets = sceneAssets.createSceneAssets();
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const game = {
-        ...f.game,
-        assets,
-        signal: new AbortController().signal,
-        isDisposed: () => false,
-      };
-      const art = await createWorldSprites(
-        game,
-        [
-          {
-            id: "idle-fallback",
-            kind: "character",
-            image: "receiver-idle-fallback.png",
-            size: 20,
-            x: 40,
-            y: 40,
-            groundY: 0,
-            shadowCaster: "character",
-            nearest: true,
-            motion: {
-              clip: {
-                images: ["receiver-missing-motion.png"],
-                columns: 1,
-                rows: 1,
-                frameCount: 1,
-                frameDurationMs: 100,
-                loop: true,
-              },
-              frameOffsets: { horizontal: 0, north: 0, south: 0 },
-              size: 20,
-            },
-          },
-        ],
-        f.shadows,
-      );
-      f.parent.addChild(art.container);
-      expect(art.missing).toBe(0);
-      expect(art.entries[0]?.motion).toBeNull();
-      f.shadows.update(worldSunlight(), viewport);
-      const receiverLayer = f.render.mock.calls[1]?.[0]?.container;
-      expect(receiverLayer.children).toHaveLength(1);
-      const pointLayer = f.render.mock.calls.at(-1)?.[0]?.container;
-      expect(
-        pointLayer.children[0].geometry.getBuffer("aPosition").data.length,
-      ).toBeGreaterThan(0);
-    } finally {
-      f.dispose();
-      assets.dispose();
-      source.dispose();
-      warning.mockRestore();
-    }
-  });
-  it("keeps a faded foreground prop from replacing its fighter's receiver and refreshes opacity changes", async () => {
+  it("keeps a faded foreground prop from replacing the building's receiver and refreshes opacity changes", async () => {
     const f = fixture(),
       source = materialSourceFixture();
-    const fighter = new Sprite(source.texture),
+    const building = new Sprite(source.texture),
       prop = new Sprite(source.texture);
     const releases: ReturnType<typeof f.shadows.register>[] = [];
     try {
-      fighter.position.set(40, 40);
-      fighter.width = fighter.height = 20;
-      fighter.zIndex = 1;
+      building.position.set(40, 40);
+      building.width = building.height = 20;
+      building.zIndex = 1;
       prop.position.set(40, 40);
       prop.width = prop.height = 40;
       prop.zIndex = 2;
       prop.alpha = 0.5;
-      f.parent.addChild(fighter, prop);
+      f.parent.addChild(building, prop);
       releases.push(
-        f.shadows.register(fighter, {
-          id: "fighter",
-          kind: "character",
-          image: "receiver-opacity-fighter.png",
+        f.shadows.register(building, {
+          id: "building",
+          kind: "structure",
+          image: "receiver-opacity-building.png",
           size: 20,
           x: 40,
           y: 40,
           groundY: 0,
-          shadowCaster: "character",
+          shadowCaster: "building",
         }),
         f.shadows.register(prop, {
           id: "prop",
@@ -2070,7 +1518,7 @@ describe("physical world lighting", () => {
     }
   });
   it.each([false, true])(
-    "retains material batches and fixed buffers when an actor crosses their paint order (instanced: %s)",
+    "retains material batches and fixed buffers when a building moves (instanced: %s)",
     async (instanced) => {
       const f = fixture(instanced),
         source = materialSourceFixture();
@@ -2085,13 +1533,13 @@ describe("physical world lighting", () => {
       const registrations = sprites.map((sprite, index) =>
         f.shadows.register(sprite, {
           id: `cross-batch:${index}`,
-          kind: index === 0 ? "character" : "decoration",
+          kind: "structure",
           image: `cross-batch-${instanced}-${index}.png`,
           size: 20,
           x: sprite.x,
           y: sprite.y,
           groundY: 0,
-          shadowCaster: index === 0 ? "character" : "building",
+          shadowCaster: "building",
         }),
       );
       try {
@@ -2099,7 +1547,7 @@ describe("physical world lighting", () => {
         f.shadows.update(worldSunlight(), viewport);
         const layer = f.render.mock.calls[1]![0]!.container as Container,
           before = layer.children.slice() as Mesh<Geometry>[];
-        expect(before).toHaveLength(4);
+        expect(before).toHaveLength(3);
         const attribute = instanced ? "aObjectX" : "aPosition";
         const moving = before[0]!.geometry.getBuffer(attribute),
           movingData = moving.data,
@@ -2110,13 +1558,16 @@ describe("physical world lighting", () => {
           data: mesh.geometry.getBuffer(attribute).data,
         }));
         const uploads = fixed.map(({ buffer }) => vi.spyOn(buffer, "update"));
-        sprites[0]!.zIndex = 30;
         sprites[0]!.x += 0.5;
         f.shadows.update(worldSunlight(), viewport);
-        expect(layer.children).toEqual([...before.slice(1), before[0]!]);
+        expect(layer.children).toEqual(before);
         expect(moving.data).toBe(movingData);
         const translated = movingSnapshot.slice();
-        for (let vertex = 0; vertex < translated.length; vertex += instanced ? 28 : 20)
+        for (
+          let vertex = 0;
+          vertex < (instanced ? 28 : 120);
+          vertex += instanced ? 28 : 20
+        )
           translated[vertex + (instanced ? 2 : 0)]! += 0.5;
         expect(Array.from(moving.data)).toEqual(translated);
         for (const [index, record] of fixed.entries()) {
@@ -2124,9 +1575,6 @@ describe("physical world lighting", () => {
           expect(record.buffer.data).toBe(record.data);
           expect(uploads[index]).not.toHaveBeenCalled();
         }
-        sprites[0]!.zIndex = -1;
-        f.shadows.update(worldSunlight(), viewport);
-        expect(layer.children).toEqual(before);
       } finally {
         registrations.forEach((r) => r());
         f.dispose();
@@ -2135,52 +1583,6 @@ describe("physical world lighting", () => {
     },
   );
 
-  it("keeps fixed scenery receiver buffers while a character moves between their painter-ordered batches", async () => {
-    const f = fixture(),
-      source = materialSourceFixture();
-    const sprites = [20, 40, 60].map((x, index) => {
-      const sprite = new Sprite(source.texture);
-      sprite.position.set(x, 40);
-      sprite.width = sprite.height = 20;
-      sprite.zIndex = index + 1;
-      f.parent.addChild(sprite);
-      return sprite;
-    });
-    const releases = sprites.map((sprite, index) =>
-      f.shadows.register(sprite, {
-        id: `retained:${index}`,
-        kind: index === 1 ? "character" : "decoration",
-        image: `retained:${index}.png`,
-        size: 20,
-        x: sprite.x,
-        y: sprite.y,
-        groundY: 0,
-        shadowCaster: index === 1 ? "character" : "building",
-      }),
-    );
-    try {
-      await Promise.all(releases.map((release) => release.ready));
-      f.shadows.update(worldSunlight(), viewport);
-      const layer = f.render.mock.calls[1]![0]!.container;
-      expect(layer.children).toHaveLength(3);
-      const buffers: ReturnType<Geometry["getBuffer"]>[] = layer.children.map(
-        (mesh: { geometry: Geometry }) => mesh.geometry.getBuffer("aPosition"),
-      );
-      const uploads = buffers.map((buffer) => vi.spyOn(buffer, "update"));
-      sprites[1]!.x += 0.125;
-      f.shadows.update(worldSunlight(), viewport);
-      expect(uploads.map((upload) => upload.mock.calls.length)).toEqual([0, 1, 0]);
-      expect(
-        layer.children.map((mesh: { geometry: Geometry }) =>
-          mesh.geometry.getBuffer("aPosition"),
-        ),
-      ).toEqual(buffers);
-    } finally {
-      releases.forEach((release) => release());
-      f.dispose();
-      source.dispose();
-    }
-  });
   it("retains receiver poses during local camera travel and rebases distant views coherently", async () => {
     const f = fixture(),
       source = materialSourceFixture();

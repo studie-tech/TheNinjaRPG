@@ -3,7 +3,6 @@ import { IMG_SECTOR_USER_MARKER } from "@/drizzle/constants";
 import type { MapAsset, VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { groupMapLocations } from "@/libs/mapLocations";
-import type { AnimationClip } from "@/libs/rendering/animation";
 import {
   getVillageRoadLayout,
   isOnVillageRoad,
@@ -1008,12 +1007,6 @@ export type WorldSpriteDescription = {
   worldMaterial?: { material: string; surfaces: string };
   /** Pixel rectangle in a shared atlas; the scene owns only the texture view. */
   frame?: { x: number; y: number; width: number; height: number };
-  /** Movement-only artwork shares the scene clock and returns to the original texture when stopped. */
-  motion?: {
-    clip: AnimationClip;
-    frameOffsets: Record<WorldMotionDirection, number>;
-    size: number;
-  };
   /** Contact-shadow depth in sprite-height units; absent for artwork with baked grounding. */
   shadow?: number;
   /** Opt-in shadow casting/occlusion profile; unmasked artwork receives light independently. */
@@ -1055,5 +1048,3 @@ export type WorldSpriteDescription = {
   structureId?: string;
   locationId?: string;
 };
-
-export type WorldMotionDirection = "horizontal" | "north" | "south";

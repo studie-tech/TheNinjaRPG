@@ -1,14 +1,11 @@
 import { Container, type RenderLayer, Sprite, type Texture } from "pixi.js";
-import { sampleAnimationClip } from "@/libs/rendering/animation";
 import {
   createSceneAssets,
   readTexturePixels,
   sharedFrameTexture,
   textureGroundContact,
-  textureOpaqueFrame,
 } from "@/libs/rendering/assets";
 import { acquireMaskedTexture } from "@/libs/rendering/maskedTextures";
-import { createClipTextures } from "@/libs/rendering/primitives/animation";
 import { acquireSoftShadowTexture } from "@/libs/rendering/primitives/shadow";
 import {
   createWindSprite,
@@ -16,14 +13,10 @@ import {
   updateWindSprites,
 } from "@/libs/rendering/primitives/windSprites";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
-import type {
-  WorldMotionDirection,
-  WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
-import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
+import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import {
-  acquireCasterMaterials,
+  acquireCasterMaterial,
   acquireCasterSurfaces,
   type WorldShadows,
 } from "@/libs/rendering/worldShadows";
@@ -55,8 +48,8 @@ export const createWorldSprites = async (
         .filter((description) => !description.mask && !description.unlit)
         .flatMap((description) => {
           const surfaces = acquireCasterSurfaces(description);
-          const leases = acquireCasterMaterials(description);
-          return surfaces ? [...leases, surfaces] : leases;
+          const material = acquireCasterMaterial(description);
+          return surfaces ? [material, surfaces] : [material];
         })
     : [];
   const releasePreparedMaterials = () => {
@@ -69,12 +62,8 @@ export const createWorldSprites = async (
     shadow?: Sprite;
     description: WorldSpriteDescription;
     groundY: number;
-    motion: Awaited<ReturnType<typeof createClipTextures>> | null;
-    idleTexture: Texture;
-    motionFrame: number;
   }[] = [];
   let disposed = false;
-  let motionElapsed = 0;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -83,7 +72,6 @@ export const createWorldSprites = async (
     releasePreparedMaterials();
     if (!container.destroyed)
       container.destroy({ children: true, texture: false, textureSource: false });
-    for (const entry of entries) entry.motion?.dispose();
     shadowLease?.release();
     assets.dispose();
     for (const lease of masked) lease.release();
@@ -106,33 +94,7 @@ export const createWorldSprites = async (
           description.rendition,
           description.nearest ? "nearest" : "linear",
         ));
-      const motion = description.motion
-        ? await createClipTextures(
-            game,
-            {
-              ...description.motion.clip,
-              frameCount:
-                description.motion.clip.frameCount +
-                Math.max(...Object.values(description.motion.frameOffsets)),
-            },
-            { size: description.motion.size, nearest: true },
-          ).catch((error: unknown) => {
-            if (
-              game.signal.aborted ||
-              game.isDisposed() ||
-              (error instanceof Error && error.name === "AbortError")
-            )
-              throw error;
-            // The original pose and identity remain usable if optional movement art cannot load.
-            console.warn("Movement artwork unavailable", error);
-            return null;
-          })
-        : null;
-      if (disposed || game.signal.aborted) {
-        motion?.dispose();
-        return null;
-      }
-      return { texture, description, motion };
+      return { texture, description };
     }),
   );
   let shadowTexture: Texture | null = null;
@@ -165,17 +127,14 @@ export const createWorldSprites = async (
     }
     return pixels;
   };
-  /** Resolve occupied source-pixel bounds with the shared batch readback. */
-  const opaqueFrame = (texture: Texture) =>
-    textureOpaqueFrame(texture, () => readSourcePixels(texture));
   for (const result of settled) {
-    if (result.status === "fulfilled" && result.value) {
+    if (result.status === "fulfilled") {
       const { description } = result.value;
       let { texture } = result.value;
       if (texture && description.frame)
         texture = sharedFrameTexture(texture.source, description.frame);
       const sprite =
-        description.mask || description.unlit || description.motion
+        description.mask || description.unlit
           ? new Sprite(texture)
           : createWindSprite(
               game.renderer,
@@ -201,48 +160,11 @@ export const createWorldSprites = async (
       sprite.tint = description.tint ?? 0xffffff;
       sprite.alpha = description.opacity ?? 1;
       sprite.rotation = description.rotation ?? 0;
-      const isCharacterCutout =
-        texture &&
-        description.shadowCaster === "character" &&
-        !description.worldMaterial &&
-        !worldAssetSource(description.image) &&
-        !description.mask &&
-        !description.motion;
-      if (isCharacterCutout && texture) {
-        const frame = opaqueFrame(texture);
-        const scale = sprite.scale.clone();
-        // A view removes transparent margins; the adjusted anchor preserves every pixel and its mirrored pose.
-        sprite.anchor.set(
-          (sprite.anchor.x * texture.orig.width -
-            (texture.trim?.x ?? 0) -
-            (frame.x - texture.frame.x)) /
-            frame.width,
-          (sprite.anchor.y * texture.orig.height -
-            (texture.trim?.y ?? 0) -
-            (frame.y - texture.frame.y)) /
-            frame.height,
-        );
-        texture = sharedFrameTexture(texture.source, frame);
-        sprite.texture = texture;
-        sprite.scale.copyFrom(scale);
-      }
       sprite.updateLocalTransform();
-      const characterContact =
-        description.shadowCaster === "character" && sprite instanceof Sprite
-          ? textureGroundContact(sprite.texture, () => readSourcePixels(sprite.texture))
-          : undefined;
-      const characterFoot =
-        characterContact && sprite instanceof Sprite
-          ? sprite.localTransform.apply({
-              x: characterContact.x - sprite.anchor.x * sprite.texture.orig.width,
-              y: characterContact.y - sprite.anchor.y * sprite.texture.orig.height,
-            })
-          : undefined;
       const footY =
-        characterFoot?.y ??
         description.entrance?.y ??
         description.y - description.size * (1 - (description.anchorY ?? 0.5));
-      let groundY = characterFoot?.y ?? description.groundY;
+      let groundY = description.groundY;
       if (
         !description.small &&
         !description.mask &&
@@ -262,13 +184,7 @@ export const createWorldSprites = async (
       }
       let shadow: Sprite | undefined;
       if (worldShadows && !description.mask && !description.unlit)
-        materials.push(
-          worldShadows.register(
-            sprite,
-            result.value.motion ? description : { ...description, motion: undefined },
-            result.value.motion?.views,
-          ),
-        );
+        materials.push(worldShadows.register(sprite, description));
       if (needsContactShadow(description) && description.shadow && shadowTexture) {
         if (!shadows) {
           shadows = new Container();
@@ -278,7 +194,7 @@ export const createWorldSprites = async (
         // A shared contact mask grounds the footprint without projecting roof or canopy pixels onto the terrain.
         shadow = new Sprite(shadowTexture);
         shadow.anchor.set(0.5);
-        shadow.position.set(characterFoot?.x ?? description.x, footY);
+        shadow.position.set(description.x, footY);
         shadow.width = sprite.width * 0.7;
         shadow.height = Math.min(
           description.size * description.shadow,
@@ -288,18 +204,9 @@ export const createWorldSprites = async (
         shadow.label = `shadow:${description.id}`;
         shadows.addChild(shadow);
       }
-      const entry: (typeof entries)[number] = {
-        sprite,
-        shadow,
-        description,
-        groundY,
-        motion: result.value.motion,
-        idleTexture: texture,
-        motionFrame: -1,
-      };
-      entries.push(entry);
+      entries.push({ sprite, shadow, description, groundY });
       container.addChild(sprite);
-    } else if (result.status === "rejected") {
+    } else {
       missing++;
       console.warn("Map scenery unavailable", result.reason);
     }
@@ -332,9 +239,6 @@ export const createWorldSprites = async (
         },
       ];
     });
-  const animated = entries.flatMap((entry) =>
-    entry.motion ? [{ ...entry, sprite: entry.sprite }] : [],
-  );
   const hasGpuWind = entries.some(
     (entry) => isWindSprite(entry.sprite) && entry.description.wind != null,
   );
@@ -373,7 +277,7 @@ export const createWorldSprites = async (
         // Draw contact masks after terrain, before upright artwork.
         if (entry.shadow) layers.ground?.attach(entry.shadow);
         entry.sprite.zIndex = -(entry.groundY + offsetY);
-        // Ground cover stays below actors at every zoom; screen size controls only its fade.
+        // Ground cover stays below upright scenery at every zoom; screen size controls only its fade.
         if (
           entry.description.small &&
           layers.ground &&
@@ -400,12 +304,7 @@ export const createWorldSprites = async (
       layers.world.sortRenderLayerChildren();
       layers.ui.sortRenderLayerChildren();
     },
-    animate: (
-      frame: GameFrame,
-      zoom: number,
-      movement: WorldMotionDirection | null = null,
-      sampledWind?: WorldWind,
-    ) => {
+    animate: (frame: GameFrame, zoom: number, sampledWind?: WorldWind) => {
       if (disposed) return;
       for (const entry of contacts) {
         if (entry.shadow)
@@ -434,32 +333,6 @@ export const createWorldSprites = async (
         attached?.ground?.sortRenderLayerChildren();
         attached?.world.sortRenderLayerChildren();
         worldShadows?.invalidate();
-      }
-      const direction =
-        frame.reducedMotion || game.visualEffects?.spriteAnimations === false
-          ? null
-          : movement;
-      motionElapsed = direction ? motionElapsed + frame.delta * 1000 : 0;
-      for (const entry of animated) {
-        const motion = entry.description.motion;
-        const index =
-          direction && motion && entry.motion
-            ? motion.frameOffsets[direction] +
-              sampleAnimationClip(motion.clip, motionElapsed).index
-            : -1;
-        if (index === entry.motionFrame) continue;
-        entry.motionFrame = index;
-        const texture =
-          index < 0
-            ? entry.idleTexture
-            : (entry.motion?.views[index] ?? entry.idleTexture);
-        const size =
-          index < 0 ? entry.description.size : (motion?.size ?? entry.description.size);
-        const facing = Math.sign(entry.sprite.scale.x);
-        entry.sprite.texture = texture;
-        entry.sprite.width = (size * texture.width) / texture.height;
-        entry.sprite.height = size;
-        entry.sprite.scale.x = Math.abs(entry.sprite.scale.x) * facing;
       }
       if (!wind.length && !hasGpuWind) return;
       const breeze =
