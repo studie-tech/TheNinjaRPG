@@ -71,7 +71,11 @@ import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { nonCombatConsume } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
 import { hasRequiredRank } from "@/libs/rank";
-import { calcGlobalTravelTime, describeGlobalTravelTime } from "@/libs/travel";
+import {
+  calcGlobalTravelTime,
+  describeGlobalTravelTime,
+  isAutoAttackActive,
+} from "@/libs/travel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getReadableVillageHexColor } from "@/utils/color";
 import { formatDateTimeShort } from "@/utils/time";
@@ -345,7 +349,10 @@ export function TravelView({
   const rejoinBanEndsAt = rejoinBan ? new Date(rejoinBan) : null;
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
-  const isWorldWarActive = !!userData.activeWorldWarId;
+  const showAutoAttackStatus =
+    showSector &&
+    currentSector !== undefined &&
+    isAutoAttackActive(autoAttackMode, userData, currentSector);
   const subtitle =
     currentSector !== undefined && !isGlobal ? (
       <TravelSectorLabel sector={currentSector} />
@@ -985,7 +992,7 @@ export function TravelView({
           <ItemLoadoutSelector size="small" label="Items" compact />
         </div>
       )}
-      {showSector && userData?.anbuId && autoAttackMode && (
+      {showAutoAttackStatus && (
         <div
           data-travel-actions={immersive ? "" : undefined}
           className="flex w-full items-center p-1 text-sm font-semibold text-red-500"

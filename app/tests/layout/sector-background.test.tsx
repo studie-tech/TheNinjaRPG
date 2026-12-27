@@ -29,6 +29,7 @@ import {
 } from "@/libs/sector-map/footing";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
+  isAutoAttackActive,
   isSectorPresenceStatus,
   keepEarlyFooting,
   SECTOR_ARRIVAL_BATCH_LIMIT,
@@ -387,7 +388,7 @@ const setup = (
 
 it("updates a pinned player's actions as another player enters and leaves the tile", async () => {
   const start = source.indexOf("  const [sorrounding, setSorrounding]");
-  const end = source.indexOf("  const [allyAttack,", start);
+  const end = source.indexOf("  const thirdPerson =", start);
   const publish = source.indexOf("  const publishSurroundings = () =>");
   const bindPresence = compileInScope(
     `${source.slice(start, end)}${source.slice(publish, updateStart)}\nreturn publishSurroundings;`,
@@ -409,7 +410,10 @@ it("updates a pinned player's actions as another player enters and leaves the ti
       usersRef,
       characterSelection,
       props: { showSorrounding: false },
-      autoAttackMode: false,
+      autoAttackMode: true,
+      isAutoAttackActive,
+      sector: 3,
+      userData: { userId: "actor", village: { sector: 3 } },
       healTargetUser: null,
     });
     const { updateUsersList } = presenceMerge({
@@ -434,7 +438,11 @@ it("updates a pinned player's actions as another player enters and leaves the ti
     };
   });
   // The socket keeps its original callback while the selection changes.
-  const { selectActor, updateUsersList } = result.current;
+  // A saved preference on a non-ANBU account needs no roster renders until selection.
+  const unselected = result.current;
+  const { selectActor, updateUsersList } = unselected;
+  await act(() => updateUsersList({ ...other, longitude: 7 }, true));
+  expect(result.current).toBe(unselected);
   act(() => selectActor(travelActorKey(target)));
   expect(result.current.showActions).toBe(true);
   await act(() => updateUsersList({ ...other, longitude: 5 }, true));

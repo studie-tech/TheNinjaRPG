@@ -221,13 +221,6 @@ const Sector = (props: SectorProps) => {
     fromKeyboard: boolean;
   } | null>(null);
   const characterSelection = useTravelCharacterSelection(sector);
-  const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
-  const publishSurroundingsRef = useRef(false);
-  publishSurroundingsRef.current =
-    props.showSorrounding ||
-    autoAttackMode ||
-    !!healTargetUser ||
-    !!characterSelection.key;
   const [allyAttack, setAllyAttack] = useLocalStorage<boolean>("friendlyAttack", false);
   const [storedBrackets, setStoredBrackets] = useLocalStorage<number[] | null>(
     "scoutingBrackets",
@@ -416,6 +409,13 @@ const Sector = (props: SectorProps) => {
     prepareUserUpdate,
   } = useRequiredUserDataSelector(selectUserWithoutPosition);
   const userData = profile ? userRef.current : undefined;
+  const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
+  const publishSurroundingsRef = useRef(false);
+  publishSurroundingsRef.current =
+    props.showSorrounding ||
+    isAutoAttackActive(autoAttackMode, userData, sector) ||
+    !!healTargetUser ||
+    !!characterSelection.key;
   // Guided lessons frame the speaker and the next required tile together.
   const thirdPerson = !isTutorialActive(profile);
   const shareFooting = useSceneMutation({

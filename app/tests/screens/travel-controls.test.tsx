@@ -41,6 +41,7 @@ const user = {
   userId: "traveller",
   username: "Traveller",
   villageId: "home",
+  village: { sector: 1 },
   sector: 1,
   status: "AWAKE",
   rank: "JONIN",
@@ -270,6 +271,13 @@ it("reserves the world dock only for visible travel actions and scrolls meals in
     <TravelFixture immersive sessionOverrides={{ autoAttackMode: true }} />,
   );
   expect(actions()?.textContent).toContain("Scanning for enemies");
+  view.rerender(
+    <TravelFixture
+      immersive
+      sessionOverrides={{ autoAttackMode: true, currentSector: 2 }}
+    />,
+  );
+  expect(actions()).toBeNull();
 
   const userItems = Array.from({ length: 24 }, (_, i) => ({
     id: `meal-${i}`,
