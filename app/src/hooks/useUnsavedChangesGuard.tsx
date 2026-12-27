@@ -69,11 +69,8 @@ export const useUnsavedChangesGuard = (
           return;
         }
         isReplaying.current = true;
-        try {
-          control.click();
-        } finally {
-          isReplaying.current = false;
-        }
+        control.click();
+        isReplaying.current = false;
       });
     };
     document.addEventListener(LAYOUT_CHANGE, onLayoutChange);
