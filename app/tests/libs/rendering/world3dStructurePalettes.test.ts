@@ -56,6 +56,22 @@ const model = () => {
 const fakeModel = (scene: Group) =>
   Promise.resolve({ scene }) as ReturnType<typeof media.acquireModelMedia>["resource"];
 
+const modelWithDistantScene = (source: ReturnType<typeof model>) => {
+  const far = source.scene.clone();
+  far.name = "Distant";
+  const simplified = source.geometry.clone();
+  simplified.setAttribute("position", source.geometry.getAttribute("position"));
+  simplified.setIndex([0, 1, 2]);
+  const walls = far.children[0];
+  if (!(walls instanceof Mesh)) throw new Error("Missing test wall");
+  walls.geometry = simplified;
+  const resource = Promise.resolve({
+    scene: source.scene,
+    scenes: [source.scene, far],
+  }) as ReturnType<typeof media.acquireModelMedia>["resource"];
+  return { resource, simplified };
+};
+
 afterEach(() => vi.restoreAllMocks());
 
 it("keeps regional palette clones local while sharing source geometry and verified image pixels", async () => {
@@ -277,22 +293,8 @@ it("releases pending palette and model leases once when the sector is cancelled"
 
 it("switches only the distant index set and keeps full foundations across zoom", async () => {
   const source = model();
-  const far = new Group();
-  far.name = "Distant";
-  const simplified = source.geometry.clone();
-  simplified.setAttribute("position", source.geometry.getAttribute("position"));
-  simplified.setIndex([0, 1, 2]);
-  far.add(
-    new Mesh(simplified, source.material),
-    new Mesh(source.geometry, source.material),
-  );
-  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
-    resource: Promise.resolve({
-      scene: source.scene,
-      scenes: [source.scene, far],
-    }) as ReturnType<typeof media.acquireModelMedia>["resource"],
-    release: vi.fn(),
-  });
+  const { resource, simplified } = modelWithDistantScene(source);
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({ resource, release: vi.fn() });
   const result = await createWorldStructures(
     [site(false)],
     new AbortController().signal,
@@ -368,21 +370,8 @@ it("switches each window grid with its timber detail and shares the fitted glass
   const pane = new Mesh(glass, material);
   pane.position.set(0, 1.5, 0.5);
   source.scene.add(pane);
-  const far = source.scene.clone();
-  far.name = "Distant";
-  const simplified = source.geometry.clone();
-  simplified.setAttribute("position", source.geometry.getAttribute("position"));
-  simplified.setIndex([0, 1, 2]);
-  const walls = far.children[0];
-  if (!(walls instanceof Mesh)) throw new Error("Missing test wall");
-  walls.geometry = simplified;
-  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
-    resource: Promise.resolve({
-      scene: source.scene,
-      scenes: [source.scene, far],
-    }) as ReturnType<typeof media.acquireModelMedia>["resource"],
-    release: vi.fn(),
-  });
+  const { resource, simplified } = modelWithDistantScene(source);
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({ resource, release: vi.fn() });
   const sites = [
     site(false),
     { ...site(false), point: { x: 22, y: 3, z: 4 }, yaw: Math.PI / 2 },
@@ -538,13 +527,14 @@ it("constrains the camera at a rotated facade without losing picking or roof con
 it("batches every fitted snow triangle at street and reflection distances", async () => {
   const source = model(),
     detail = model();
+  const { resource, simplified } = modelWithDistantScene(source);
   detail.material.name = "settled-snow";
   detail.material.map = null;
   detail.scene.position.y = 2;
   const sample = site(false);
   const overlay = { ...reference, url: `${reference.url}-snow` };
   vi.spyOn(media, "acquireModelMedia").mockImplementation((asset) => ({
-    resource: fakeModel(asset.url === overlay.url ? detail.scene : source.scene),
+    resource: asset.url === overlay.url ? fakeModel(detail.scene) : resource,
     release: vi.fn(),
   }));
   const result = await createWorldStructures(
@@ -554,11 +544,23 @@ it("batches every fitted snow triangle at street and reflection distances", asyn
   try {
     const batch = result.container.getObjectByName("roof-snow");
     if (!(batch instanceof BatchedMesh)) throw new Error("Missing snow batch");
-    const parts = result.container.children[0]!.children[1]!.children as Mesh[];
+    const instance = result.container.children[0]!;
+    const wall = instance.children[0]!.children[0] as Mesh;
+    const parts = instance.children[1]!.children as Mesh[];
+    const height = new Box3().setFromObject(instance).getSize(new Vector3()).y;
+    const eye = new Vector3(2, sample.point.y + 1, 6);
     expect(batch.instanceCount).toBe(parts.length);
     expect(batch.geometry.index?.count).toBe(detail.geometry.index?.count);
-    for (const mirror of [false, true]) {
-      result.updateDetail(() => (mirror ? 1 : 1200), 1, new Vector3(), mirror);
+    // At 250 px a distant facade returns directly to the street detail band.
+    for (const [pixels, mirror, geometry] of [
+      [250, false, source.geometry],
+      [80, false, simplified],
+      [250, false, source.geometry],
+      [80, true, simplified],
+      [250, false, source.geometry],
+    ] as const) {
+      result.updateDetail(() => pixels / height, 1, eye, mirror);
+      expect(wall.geometry).toBe(geometry);
       expect(batch.visible).toBeTrue();
       for (const [i, part] of parts.entries()) {
         const matrix = new Matrix4();
@@ -572,6 +574,7 @@ it("batches every fitted snow triangle at street and reflection distances", asyn
     }
   } finally {
     result.dispose();
+    simplified.dispose();
   }
 });
 
