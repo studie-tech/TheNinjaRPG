@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   SphereGeometry,
 } from "three";
+import * as indices from "@/libs/rendering/world3d/characterIndices";
 import {
   prepareCharacterIndices,
   reduceCharacterIndices,
@@ -786,6 +787,49 @@ it("prepares repeated rigid gear once and leaves release ranges and fine detail 
     view.restore();
     for (const geometry of new Set([body, ...gear])) geometry.dispose();
     material.dispose();
+  }
+});
+
+it("resumes active wearers when a later request loads the missing simplifier chunk", async () => {
+  // Start with a cold loader even if another suite has already reduced a mesh.
+  const path = "../../../src/libs/rendering/world3d/characterSilhouette.ts?retry";
+  const { createCharacterSilhouette: create } = (await import(path)) as {
+    createCharacterSilhouette: typeof createCharacterSilhouette;
+  };
+  const load = vi
+    .spyOn(indices, "loadCharacterSimplifier")
+    .mockRejectedValueOnce(new Error("offline"));
+  const source = new SphereGeometry(1, 36, 24);
+  const mesh = new Mesh(source, new MeshBasicMaterial());
+  const copy = mesh.clone();
+  const departed = mesh.clone();
+  const invalidate = vi.fn();
+  const ready = deferred();
+  const first = create(invalidate);
+  const second = create(ready.resolve);
+  const leaving = create();
+  try {
+    first.update(mesh, 28);
+    leaving.update(departed, 28);
+    await Bun.sleep(0);
+    leaving.restore();
+    first.update(mesh, 28);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(mesh.geometry).toBe(source);
+    second.update(copy, 28);
+    await ready.promise;
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(copy.geometry.index!.count).toBeLessThan(source.index!.count);
+    expect(mesh.geometry).toBe(copy.geometry);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(departed.geometry).toBe(source);
+  } finally {
+    load.mockRestore();
+    first.restore();
+    second.restore();
+    leaving.restore();
+    source.dispose();
+    mesh.material.dispose();
   }
 });
 

@@ -267,6 +267,19 @@ const localCut = (optimizer: typeof MeshoptSimplifier, input: SilhouetteInput) =
   return cut;
 };
 
+/** A missing chunk can be requested again. An unsupported runtime or a
+ * rejected WebAssembly instance leaves this module permanently unavailable. */
+export const loadCharacterSimplifier = async () => {
+  const { MeshoptSimplifier } = await import("meshoptimizer/simplifier");
+  if (!MeshoptSimplifier.supported) return;
+  try {
+    await MeshoptSimplifier.ready;
+    return MeshoptSimplifier;
+  } catch {
+    return;
+  }
+};
+
 // Worker jobs run straight through. Local painting can finish several outfits
 // together, so all local cuts share one time slice between browser tasks.
 let sliceStarted = 0;
@@ -276,9 +289,8 @@ export const prepareCharacterIndices = async (
   local?: AbortSignal,
 ) => {
   try {
-    const { MeshoptSimplifier } = await import("meshoptimizer/simplifier");
-    if (!MeshoptSimplifier.supported) return;
-    await MeshoptSimplifier.ready;
+    const optimizer = await loadCharacterSimplifier();
+    if (!optimizer) return;
     const cuts: Uint32Array[] = [];
     for (const input of inputs) {
       if (local) {
@@ -290,9 +302,7 @@ export const prepareCharacterIndices = async (
         }
       }
       cuts.push(
-        local
-          ? localCut(MeshoptSimplifier, input)
-          : reduceCharacterIndices(MeshoptSimplifier, input),
+        local ? localCut(optimizer, input) : reduceCharacterIndices(optimizer, input),
       );
     }
     return cuts;

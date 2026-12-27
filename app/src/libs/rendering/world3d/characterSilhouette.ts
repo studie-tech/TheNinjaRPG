@@ -14,6 +14,7 @@ import {
 
 import {
   equalStream,
+  loadCharacterSimplifier,
   prepareCharacterIndices,
   reduceCharacterIndices,
   type SilhouetteInput,
@@ -603,20 +604,19 @@ const queue = (job: Reduction) => {
   scheduled = true;
   if (simplifier) schedule();
   else
-    void import("meshoptimizer/simplifier")
-      .then(async ({ MeshoptSimplifier }) => {
-        if (!MeshoptSimplifier.supported) {
+    void loadCharacterSimplifier()
+      .then((optimizer) => {
+        if (!optimizer) {
           jobs.clear();
           scheduled = false;
           return;
         }
-        await MeshoptSimplifier.ready;
-        simplifier = MeshoptSimplifier;
+        simplifier = optimizer;
         schedule();
       })
       .catch(() => {
-        // A failed optional chunk leaves the complete distant models available.
-        jobs.clear();
+        // The next queued cut retries the chunk for all waiting wearers.
+        // Changes of band and disposal remove stale requests through restore().
         scheduled = false;
       });
 };
