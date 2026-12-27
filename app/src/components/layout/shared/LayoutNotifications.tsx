@@ -47,6 +47,7 @@ interface NotificationListProps {
   onNavigate?: () => void;
 }
 
+/** Render grouped alerts as popovers and keep individual links addressable by the tutorial. */
 export const NotificationList: React.FC<NotificationListProps> = ({
   notifications,
   layout,
