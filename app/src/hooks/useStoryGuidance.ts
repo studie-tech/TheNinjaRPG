@@ -21,7 +21,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 /** Bumped when story progress lands, so the dock pulses instead of a dialog opening. */
 export const storyDockPulseAtom = atom(0);
 
-/** The control the story spotlight found on screen, so the card can say what to press. */
+/** The story spotlight's sole target, or the visible control it chose among alternatives. */
 export const storyPointedIdAtom = atom<string | undefined>(undefined);
 
 /** The profile fields story guidance reads, selected once for every consumer. */

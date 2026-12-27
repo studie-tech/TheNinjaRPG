@@ -8,6 +8,7 @@ import * as client from "@/app/_trpc/client";
 import TravelPage from "@/app/[shell]/travel/page";
 import { SectorDock } from "@/components/layout/SectorDock";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
+import { BLACKSTEEL_CHAPTERS, TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import * as gameScene from "@/hooks/game-scene";
 import * as map from "@/hooks/map";
 import * as tutorial from "@/hooks/tutorial";
@@ -21,6 +22,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
+import type * as StoryDock from "@/layout/StoryDock";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
@@ -31,6 +33,7 @@ import {
 import { TravelScreen } from "@/screens/travel/TravelScreen";
 import { TravelView } from "@/screens/travel/TravelView";
 import type { UserWithRelations } from "@/server/api/routers/profile";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import type { BaseServerResponse } from "@/validators/base";
@@ -350,6 +353,50 @@ it("leaves focus with the destination when the wheel opens Menu", async () => {
   await flushRadixFocus();
   expect(document.activeElement === opener).toBe(false);
 });
+
+it.each(["errands_total", "bank_deposit"])(
+  "keeps Village and the map toggle available on the globe while guiding %s",
+  async (task) => {
+    // The tutorial assistant suite mocks StoryDock for the life of its Bun process.
+    const realStoryDockPath = "../../../src/layout/StoryDock.tsx?real";
+    const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock;
+    const { questId, level } = BLACKSTEEL_CHAPTERS[0];
+    actor = {
+      ...actor,
+      rank: "GENIN",
+      level,
+      tutorialStep: TUTORIAL_STEPS_COUNT,
+      userQuests: [
+        {
+          questId,
+          quest: {
+            id: questId,
+            questType: "starter",
+            content: { objectives: [{ id: "c1", task }] },
+          },
+        },
+      ],
+      questData: [{ id: questId, goals: [] }],
+    } as never;
+    userRef.current = actor;
+    const screen = () => (
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <TravelNavigationHarness>
+          <TravelScreen immersive />
+          {actor.tutorialOn && <StorySpotlight isHidden={false} />}
+        </TravelNavigationHarness>
+      </LayoutContextProvider>
+    );
+    const view = render(screen());
+    fireEvent.click(view.getByRole("button", { name: "Show global map" }));
+    expect(view.getByRole("button", { name: "Sector" })).toBeTruthy();
+    actor.tutorialOn = true;
+    view.rerender(screen());
+    expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
+    fireEvent.click(view.getByRole("button", { name: "Show sector map" }));
+    expect(view.getByRole("button", { name: "Show global map" })).toBeTruthy();
+  },
+);
 
 it("returns from the globe with the center shortcut and restores Village without moving", () => {
   const view = render(

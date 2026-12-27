@@ -172,9 +172,9 @@ export const StorySpotlight: React.FC<
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
       setShape(element ? getSpotlightShape(element) : "rect");
       setPin(element ? getSpotlightPin(element) : undefined);
-      setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
-      setPointedId(element?.id);
-      return element;
+      // The world dock needs the intended target to reveal Village on the globe.
+      setPointedId(element?.id ?? (ids.length === 1 ? ids[0] : undefined));
+      return element ?? null;
     });
     const timer = isFull
       ? undefined

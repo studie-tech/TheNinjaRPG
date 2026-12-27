@@ -8,7 +8,7 @@ import {
   PanelRightClose,
   PanelsTopLeft,
 } from "lucide-react";
-import { memo, Suspense } from "react";
+import { memo, Suspense, useEffect, useRef } from "react";
 import {
   Sheet,
   SheetClose,
@@ -18,6 +18,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useActivityDock } from "@/hooks/useActivityDock";
+import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useGameLocation } from "@/hooks/useGameMenu";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -67,10 +68,29 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   } = props;
 
   const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
+  const canFitBothDrawers = useMediaQuery("(min-width: 1200px)");
+  const mainRef = useRef<HTMLElement>(null);
   const { swapSides } = useActivityDock();
   const selectLayout = useSelectGameLayout();
   const isGuidedTutorial = isTutorialActive(userData);
   const travelNavigation = useTravelNavigation(!!location, userData);
+
+  // Keep the game menu (including guided targets) if a resize or lesson opens
+  // both drawers without room for a phone-width page between them.
+  useEffect(() => {
+    if (!canFitBothDrawers && leftSideBarOpen && rightSideBarOpen)
+      onLeftSideBarOpenChange(false);
+  }, [canFitBothDrawers, leftSideBarOpen, rightSideBarOpen, onLeftSideBarOpenChange]);
+
+  // A drawer opened after the page can own Radix's first Escape behind fullscreen.
+  const handleDrawerEscape = (event: KeyboardEvent) =>
+    dismissFullscreenStageOnEscape(event, mainRef.current);
+
+  // Switching drawers or opening character shortcuts transfers focus to the new control.
+  const handleDrawerCloseFocus = (event: Event) => {
+    if (document.activeElement?.closest(".player-status-expand, [data-sector-sidebar]"))
+      event.preventDefault();
+  };
 
   // Desktop drawers stay open over the map, but the controls need the same space.
   // Let Radix dismiss on pointer or focus so it leaves focus with the controls.
@@ -85,7 +105,11 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const playerMenu = (
     <Sheet
       open={leftSideBarOpen}
-      onOpenChange={onLeftSideBarOpenChange}
+      onOpenChange={(open) => {
+        if (open && !canFitBothDrawers && rightSideBarOpen)
+          onRightSideBarOpenChange(false);
+        onLeftSideBarOpenChange(open);
+      }}
       modal={!isDesktop}
     >
       <SheetTrigger
@@ -104,11 +128,8 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         showCloseButton={false}
         data-sector-sidebar="player"
         data-reading-surface
-        onCloseAutoFocus={(event) => {
-          // Opening character shortcuts transfers focus to their trigger.
-          if (document.activeElement?.closest(".player-status-expand"))
-            event.preventDefault();
-        }}
+        onEscapeKeyDown={handleDrawerEscape}
+        onCloseAutoFocus={handleDrawerCloseFocus}
         onInteractOutside={handleDrawerOutside}
       >
         <SheetHeader className="sector-drawer-header flex-row items-center space-y-0 text-left">
@@ -158,6 +179,8 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         className="sector-drawer world-glass"
         showCloseButton={false}
         data-sector-sidebar="game"
+        onEscapeKeyDown={handleDrawerEscape}
+        onCloseAutoFocus={handleDrawerCloseFocus}
         onOpenAutoFocus={(event) => {
           if (!isDesktop || isGuidedTutorial) return;
           const search =
@@ -251,7 +274,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         </header>
         <QueueNotice className="sector-queue flex-none rounded-none border-x-0" />
 
-        <main id="game-content" tabIndex={-1} className="sector-map-main">
+        <main ref={mainRef} id="game-content" tabIndex={-1} className="sector-map-main">
           <SectorTravelHost isGuidedTutorial={isGuidedTutorial}>
             {children}
           </SectorTravelHost>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useAtomValue } from "jotai";
 import {
   Atom,
   CircleDotDashed,
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { VillageStructure } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { DISMISS_HEADER_ACTIONS } from "@/hooks/useHeaderActionsFocus";
+import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -56,6 +58,10 @@ export function SectorDock({
   const travel = useContext(TravelNavigationContext);
   const buildingLink = useBuildingLink();
   const pathname = usePublicPathname();
+  const storyTarget = useAtomValue(storyPointedIdAtom);
+  const isGuidedVillage =
+    isTutorialActive(userData) ||
+    (userData?.tutorialOn !== false && storyTarget === "tutorial-village");
   const dock = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   useBottomNavInset(dock);
@@ -166,7 +172,7 @@ export function SectorDock({
         <nav className="world-pins world-glass" aria-label="Shortcuts">
           {slots.slice(0, 4).map(shortcut)}
           <div data-nav-center data-key="v">
-            {travel?.returnToSector ? (
+            {travel?.returnToSector && !isGuidedVillage ? (
               <button
                 type="button"
                 className="world-gate"
@@ -186,7 +192,7 @@ export function SectorDock({
                 className="world-gate"
                 onNavigate={(event) => {
                   // Guided lessons point at building controls on the village overview.
-                  if (isTutorialActive(userData) || !travel?.buildings?.length) return;
+                  if (isGuidedVillage || !travel?.buildings?.length) return;
                   event.preventDefault();
                   setPanel("village");
                 }}

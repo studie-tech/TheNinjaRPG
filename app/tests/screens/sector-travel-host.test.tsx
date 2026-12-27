@@ -473,6 +473,80 @@ describe("responsive sector menus", () => {
     },
   );
 
+  function Layout(input: GameLayoutRenderProps) {
+    const [left, setLeft] = useState(input.leftSideBarOpen);
+    const [right, setRight] = useState(input.rightSideBarOpen);
+    return (
+      <SectorGameLayout
+        {...input}
+        leftSideBarOpen={left}
+        rightSideBarOpen={right}
+        onLeftSideBarOpenChange={setLeft}
+        onRightSideBarOpenChange={setRight}
+      />
+    );
+  }
+
+  it("switches drawers on tablets and allows both on wide desktops", async () => {
+    let wide = false;
+    vi.spyOn(media, "useMediaQuery").mockImplementation(
+      (query) => query === "(min-width: 768px)" || wide,
+    );
+    const input = props();
+    const view = render(<Layout {...input} />);
+    for (const menu of ["game", "player", "game"]) {
+      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
+      await act(async () => flushRadixFocus());
+      const drawer = view.getByRole("dialog");
+      expect(drawer.getAttribute("data-sector-sidebar")).toBe(menu);
+      expect(drawer.contains(document.activeElement)).toBe(true);
+    }
+    wide = true;
+    view.rerender(<Layout {...input} />);
+    fireEvent.click(view.getByRole("button", { name: "Open player menu" }));
+    expect(view.getAllByRole("dialog")).toHaveLength(2);
+    wide = false;
+    view.rerender(<Layout {...input} />);
+    expect(view.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it.each(["game", "player"])(
+    "leaves fullscreen before the %s drawer opened over the page",
+    async (menu) => {
+      isDesktop = true;
+      vi.spyOn(routing, "usePublicPathname").mockReturnValue("/home");
+      vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
+      function Stage() {
+        const { setStageElement, isFullscreen, toggle } = useFullscreenStage();
+        return (
+          <div ref={setStageElement}>
+            <button type="button" onClick={toggle}>
+              {isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            </button>
+          </div>
+        );
+      }
+      const view = render(
+        <Layout {...props()}>
+          <Stage />
+        </Layout>,
+      );
+      await act(async () => flushRadixFocus());
+      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
+      await act(async () => flushRadixFocus());
+      const toggle = view.getByText("Enter fullscreen");
+      act(() => toggle.focus());
+      fireEvent.click(toggle);
+      expect(view.getByText("Exit fullscreen")).toBeTruthy();
+      fireEvent.keyDown(toggle, { key: "Escape" });
+      await act(async () => flushRadixFocus());
+      expect(view.getByText("Enter fullscreen")).toBe(toggle);
+      expect(view.getAllByRole("dialog")).toHaveLength(2);
+      expect(document.activeElement).toBe(toggle);
+      expect(replace).not.toHaveBeenCalled();
+    },
+  );
+
   it("switches to Management Centric directly from the world header", () => {
     const selectLayout = vi.fn();
     vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
@@ -759,20 +833,7 @@ describe("responsive sector menus", () => {
     vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
       new window.DOMRect(0, 0, 200, 200),
     ] as unknown as DOMRectList);
-    function Layout() {
-      const [left, setLeft] = useState(true);
-      const [right, setRight] = useState(true);
-      return (
-        <SectorGameLayout
-          {...input}
-          leftSideBarOpen={left}
-          rightSideBarOpen={right}
-          onLeftSideBarOpenChange={setLeft}
-          onRightSideBarOpenChange={setRight}
-        />
-      );
-    }
-    const view = render(<Layout />);
+    const view = render(<Layout {...input} leftSideBarOpen rightSideBarOpen />);
     await act(async () => flushRadixFocus());
     const trigger = view.getByRole("button", { name: "Map controls" });
     fireEvent.pointerDown(trigger);

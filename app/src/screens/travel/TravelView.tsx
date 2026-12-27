@@ -191,11 +191,10 @@ export function TravelView({
   }, [sectorLink, setActiveTab, setCameraFocusRevision]);
   const setReturnToSector = navigation?.setReturnToSector;
   useEffect(() => {
-    // Guided lessons need the Village link as their spotlight target.
-    if (!setReturnToSector || !canReturnToSector || tutorialRunning) return;
+    if (!setReturnToSector || !canReturnToSector) return;
     setReturnToSector(() => returnToSector);
     return () => setReturnToSector(undefined);
-  }, [setReturnToSector, canReturnToSector, tutorialRunning, returnToSector]);
+  }, [setReturnToSector, canReturnToSector, returnToSector]);
 
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;

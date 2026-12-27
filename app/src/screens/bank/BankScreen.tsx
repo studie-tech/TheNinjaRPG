@@ -225,13 +225,15 @@ export function BankScreen() {
     <>
       <ContentBox
         title="Bank"
+        contentClassName="@container"
         subtitle={`Save money & earn ${interest}% interest / day`}
         {...navigation}
         padding={false}
       >
         <SystemIntroBanner system="bank" className="m-3" />
         <PageBanner src={IMG_BUILDING_BANK} alt="welcome" />
-        <div className="my-4 grid grid-cols-2 text-center">
+        {/* Two columns need 18rem each for the amount field and labelled button. */}
+        <div className="my-4 grid gap-y-4 text-center @xl:grid-cols-2">
           <div className="flex flex-col items-center">
             <Coins className="h-20 w-20" />
             <p className="text-lg">{money.toLocaleString()} ryo</p>
