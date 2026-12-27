@@ -82,14 +82,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   const captureWidth = options.viewport
     ? options.viewport.width * (options.viewport.magnify ?? 1)
     : undefined;
-  const live = options.initialZoom === null;
+  const frameFighters = options.initialZoom === null;
   const data = prepareWorldCombatTerrain(
     initial.battle,
     alea(options.seed ?? initial.battle.id),
     options.lightLayout,
     options.fillViewport,
   );
-  const opening = live
+  const opening = frameFighters
     ? formationAngle(
         initial,
         data.grid,
@@ -109,7 +109,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   const game = createWorldScene({
     ...options,
     stencil: true,
-    worldBattle: live,
+    worldBattle: frameFighters,
     surface: options.surface ?? "combat",
     signal: owner.signal,
     width: captureWidth,
@@ -129,7 +129,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.dispose();
     };
     const preferences = game.visualEffects;
-    const landscape = live ? landscapeClimate(data.grid) : undefined;
+    const landscape = frameFighters ? landscapeClimate(data.grid) : undefined;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false,
       dirty = true,
@@ -182,9 +182,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const rect = game.canvas.getBoundingClientRect();
       return captureSize && (!rect.width || !rect.height) ? captureSize : rect;
     };
-    // Only the live, full-viewport field has surrounding terrain for street-level views.
+    // Only a viewport with surrounding terrain has room for street-level views.
     const chase =
-      live && options.fillViewport
+      frameFighters && options.fillViewport
         ? createChaseCamera(
             game.canvas,
             Math.atan2(opening.x, opening.z),
@@ -243,7 +243,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       options.fillViewport ? terrain.board : terrain.container,
     );
     game.fit(bounds, opening);
-    let autoFrame = live,
+    let autoFrame = frameFighters,
       framed = false;
     game.camera.zoom = Math.max(MIN_COMBAT_ZOOM, Math.min(3, options.initialZoom ?? 1));
     game.camera.updateProjectionMatrix();
@@ -300,14 +300,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       chase.setEnabled(options.interactive !== false);
     }
     game.controls.minZoom = Math.min(1, game.camera.zoom);
-    game.controls.maxZoom = live ? 5 : 3;
+    game.controls.maxZoom = frameFighters ? 5 : 3;
     game.canvas.setAttribute(
       "aria-label",
-      chase
-        ? "Three-dimensional battlefield. Select an action, then a hex. Drag to rotate, right-drag or use arrows to pan. Unassigned Q and E keys rotate. Scroll or pinch to zoom."
-        : initial.recordedVersion !== undefined
-          ? "Three-dimensional battle replay. Drag to pan, right or middle drag to orbit. Scroll or pinch to zoom."
-          : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right or middle drag to orbit. Arrow keys pan, Shift + arrows rotate. Scroll or pinch to zoom.",
+      chase && !initial.userId
+        ? "Three-dimensional battle replay. Drag or use Q and E to rotate. Right-drag or use arrows to pan. Scroll or pinch to zoom."
+        : chase
+          ? "Three-dimensional battlefield. Select an action, then a hex. Drag to rotate, right-drag or use arrows to pan. Unassigned Q and E keys rotate. Scroll or pinch to zoom."
+          : initial.recordedVersion !== undefined
+            ? "Three-dimensional battle replay. Drag to pan, right or middle drag to orbit. Scroll or pinch to zoom."
+            : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right or middle drag to orbit. Arrow keys pan, Shift + arrows rotate. Scroll or pinch to zoom.",
     );
     game.canvas.style.touchAction = options.interactive === false ? "auto" : "none";
     const overlay = document.createElement("div");
@@ -354,6 +356,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       highlightInputs: unknown[] = [],
       desiredCursor: "pointer" | "default" = "default";
     let publishedZoom = game.camera.zoom;
+    let fittedDistance = 1;
     let followed = "";
     let cameraTurn = 0;
     const announcementOccupants: { top: number; bottom: number }[] = [];
@@ -471,7 +474,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         0.33,
         ((snapshot.presentationTopInset ?? 0) +
           16 +
-          (options.fillViewport && viewport.width < viewport.height ? 90 : 0)) /
+          (options.fillViewport && snapshot.userId && viewport.width < viewport.height
+            ? 90
+            : 0)) /
           viewport.height,
       );
       const lower = Math.min(
@@ -498,6 +503,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         const distance =
           fit < current - 0.002 ? MathUtils.lerp(current, fit, blend) : fit;
         boom.position.sub(orbit.target).setLength(distance).add(orbit.target);
+        fittedDistance = distance;
         const offset = ((lower - upper) * height) / 2;
         const lens = chase.camera.view;
         if (lens?.offsetY !== offset || lens.width !== width || lens.height !== height)
@@ -930,12 +936,12 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         if (!dragging && (seek || snapshot.recordedVersion === undefined))
           manualCamera = false;
       }
-      if (cameraTurn && snapshot.active) chase?.rotate(cameraTurn, delta);
+      if (cameraTurn) chase?.rotate(cameraTurn, delta);
       let following = false;
       if (
         !manualCamera &&
         !options.focus &&
-        (!live || (autoFrame && !snapshot.settled))
+        (!frameFighters || (autoFrame && !snapshot.settled))
       ) {
         const target =
           !autoFrame && game.camera.zoom > 1.5 && subject
@@ -972,15 +978,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         right.setFromMatrixColumn(view.matrixWorld, 0);
         up.setFromMatrixColumn(view.matrixWorld, 1);
       }
-      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan();
+      if (!options.focus && (manualCamera || (frameFighters && !autoFrame))) clampPan();
       if (chase) {
         const easing = chase.follow(
           orbit.target,
           frame?.now ?? performance.now(),
           undefined,
-          autoFrame || motion.matches,
+          autoFrame || !snapshot.active || motion.matches,
         );
         following ||= easing || cameraTurn !== 0;
+        if (options.onCameraChange) publishCamera();
         // Only a shallow sightline reaches the edge of the surrounding terrain.
         haze.density = MathUtils.lerp(
           1.95 / data.cameraMargin,
@@ -1081,16 +1088,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         dragging ||
         following;
       // Foliage and weather share ambient pacing; gameplay motion retains full-rate presentation.
-      const nextRate = !snapshot.active
-        ? 0
-        : animating || options.advance
-          ? Number(game.detail.frameRate)
-          : reduced
-            ? STILL_FRAME_RATE
-            : Math.min(
-                Number(game.detail.frameRate),
-                Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate()),
-              );
+      const nextRate =
+        !snapshot.active && !cameraTurn
+          ? 0
+          : animating || options.advance
+            ? Number(game.detail.frameRate)
+            : reduced
+              ? STILL_FRAME_RATE
+              : Math.min(
+                  Number(game.detail.frameRate),
+                  Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate()),
+                );
       game.renderNow(frame ? { ...frame, rate: nextRate } : undefined);
       return nextRate;
     };
@@ -1142,14 +1150,48 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
       wake();
     };
-    const publishCamera = () =>
+    // The perspective lens zooms by moving its boom. Report 100% at the
+    // automatic fit and only notify the toolbar when the visible value changes.
+    let lastView:
+      | { percent: number; canZoomIn: boolean; canZoomOut: boolean }
+      | undefined;
+    const publishCamera = () => {
+      if (chase) {
+        const distance = orbit.getDistance();
+        const zoom = fittedDistance / distance;
+        const minimumZoom = fittedDistance / orbit.maxDistance;
+        const maximumZoom = fittedDistance / orbit.minDistance;
+        const percent = Math.round(zoom * 100);
+        const canZoomIn = zoom < maximumZoom;
+        const canZoomOut = zoom > minimumZoom;
+        if (
+          lastView?.percent === percent &&
+          lastView.canZoomIn === canZoomIn &&
+          lastView.canZoomOut === canZoomOut
+        )
+          return;
+        lastView = { percent, canZoomIn, canZoomOut };
+        options.onCameraChange?.({ zoom, minimumZoom, maximumZoom });
+        return;
+      }
       options.onCameraChange?.({
         zoom: game.camera.zoom,
         minimumZoom: game.controls.minZoom,
         maximumZoom: game.controls.maxZoom,
       });
+    };
     const zoomBy = (factor: number) => {
       if (disposed || !Number.isFinite(factor) || factor <= 0) return;
+      if (chase) {
+        const distance = MathUtils.clamp(
+          orbit.getDistance() / factor,
+          orbit.minDistance,
+          orbit.maxDistance,
+        );
+        boom.position.sub(orbit.target).setLength(distance).add(orbit.target);
+        changed();
+        return;
+      }
       game.camera.zoom = Math.max(
         game.controls.minZoom,
         Math.min(game.controls.maxZoom, game.camera.zoom * factor),
@@ -1166,7 +1208,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.camera.updateProjectionMatrix();
       manualCamera = false;
       changed();
-      autoFrame = live;
+      autoFrame = frameFighters;
       framed = false;
     };
     const keyDown = (event: KeyboardEvent) => {
@@ -1345,7 +1387,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       settleEffects();
     }
     try {
-      publishCamera();
+      if (!chase) publishCamera();
       options.onInvalidateReady?.(() => {
         if (disposed) return;
         dirty = true;
@@ -1461,13 +1503,14 @@ const formationAngle = (
     if (!tile) continue;
     const foot = worldGroundPoint(tile, tile.width);
     feet.push(foot);
-    if (user.userId === snapshot.userId) viewer = foot;
+    if (user.userId === (snapshot.userId || snapshot.replayActorId)) viewer = foot;
     centre.x += foot.x;
     centre.z += foot.z;
   }
   centre.divideScalar(feet.length || 1);
   // Put the player in the left foreground. On tall screens use the depth of
   // the field for long duels, keeping adjacent targets far enough apart to tap.
+  if (!snapshot.userId) viewer ??= feet[0];
   if (field && viewer && feet.length === 2) {
     const dx = viewer.x - centre.x,
       dz = viewer.z - centre.z;

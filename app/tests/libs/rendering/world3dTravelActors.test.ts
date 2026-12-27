@@ -632,6 +632,35 @@ it("removes a personal outfit before the ANBU uniform loads and retries with the
   expect(masked.retry).toBeDefined();
 });
 
+it("keeps the spectate pin small up close and pickable from a distance", async () => {
+  const f = fixture();
+  const sprite = new Sprite();
+  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async (_, height) => {
+    sprite.scale.set(height, height, 1);
+    return { sprite, dispose: () => sprite.removeFromParent() };
+  });
+  f.snapshot.users[0] = {
+    ...f.snapshot.users[0]!,
+    status: "BATTLE",
+    battleId: "fight",
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.pixels(150);
+  f.update(1000);
+  await settle();
+  const pin = f.actors.records.get("battle:fight")!;
+  expect(pin.root.position.y).toBeGreaterThan(1.8);
+  expect(sprite.getWorldScale(new Vector3()).y * 150).toBeCloseTo(40);
+  f.pixels(6);
+  f.update(1100);
+  expect(sprite.getWorldScale(new Vector3()).y * 6).toBeCloseTo(24);
+  expect(f.pickAt(pin.proxy)).toMatchObject({
+    type: "battleMarker",
+    battleId: "fight",
+  });
+});
+
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
   const f = fixture();
   f.update(1000);

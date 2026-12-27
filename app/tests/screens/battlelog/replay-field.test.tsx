@@ -26,6 +26,7 @@ const instances: {
   seek: ReturnType<typeof vi.fn>;
   zoomBy: ReturnType<typeof vi.fn>;
   resetCamera: ReturnType<typeof vi.fn>;
+  setCameraTurn: ReturnType<typeof vi.fn>;
 }[] = [];
 const measurements = new WeakMap<Element, () => void>();
 let queryClient: QueryClient;
@@ -71,6 +72,7 @@ beforeEach(() => {
         seek: vi.fn(),
         zoomBy: vi.fn(),
         resetCamera: vi.fn(),
+        setCameraTurn: vi.fn(),
       };
       options.onCameraChange?.({ zoom: 1, minimumZoom: 1, maximumZoom: 3 });
       options.onInvalidateReady?.(instance.refresh);
@@ -289,6 +291,12 @@ it("offers read-only camera gestures and bounded zoom controls without restartin
   await view.findByRole("group", { name: "Battlefield camera" });
   const instance = instances[0]!;
   expect(instance.options.interactive).toBe(true);
+  expect(instance.options.fillViewport).toBe(true);
+  expect(instance.options.initialZoom).toBeNull();
+  fireEvent.keyDown(document, { key: "q" });
+  expect(instance.setCameraTurn).toHaveBeenLastCalledWith(-1);
+  fireEvent.keyUp(document, { key: "q" });
+  expect(instance.setCameraTurn).toHaveBeenLastCalledWith(0);
   expect(instance.options.getSnapshot().inspect).toBe(false);
   expect(instance.options.getSnapshot().actions).toEqual([]);
   expect(
@@ -312,7 +320,7 @@ it("offers read-only camera gestures and bounded zoom controls without restartin
   expect(
     (view.getByRole("button", { name: "Zoom in" }) as HTMLButtonElement).disabled,
   ).toBe(true);
-  expect(view.getByLabelText("Battlefield zoom").textContent).toBe("600%");
+  expect(view.getByLabelText("Battlefield zoom").textContent).toBe("300%");
   fireEvent.click(view.getByRole("button", { name: "Fit battlefield" }));
   expect(instance.resetCamera).toHaveBeenCalledTimes(1);
 });
@@ -599,7 +607,13 @@ it("invalidates a paused field when artwork arrives before scene initialization 
       options.mount.appendChild(canvas);
       options.onInvalidateReady?.(refresh);
       await sceneReady.promise;
-      return { canvas, dispose, refresh, seek: vi.fn() } as never;
+      return {
+        canvas,
+        dispose,
+        refresh,
+        seek: vi.fn(),
+        setCameraTurn: vi.fn(),
+      } as never;
     },
   );
   const { view } = setup(() => artworkReady.promise);

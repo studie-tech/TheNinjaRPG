@@ -380,6 +380,54 @@ it("orbits a live world battle around the fighters and restores framing after ma
   }
 });
 
+it("zooms, orbits and refits the fighters while a recording is paused", async () => {
+  const f = fixture();
+  f.state.active = false;
+  f.state.userId = "";
+  f.state.recordedVersion = 2;
+  f.state.replayActorId = "attacker";
+  const onCameraChange = vi.fn();
+  const field = await createWorldCombatScene({
+    ...f.options,
+    initialZoom: null,
+    fillViewport: true,
+    onCameraChange,
+  });
+  try {
+    const camera = f.game.setPerspective.mock.calls[0]?.[0];
+    if (!(camera instanceof PerspectiveCamera))
+      throw new Error("Missing replay camera");
+    const root = new Group();
+    root.position.copy(f.game.controls.target);
+    f.actor.records.set("attacker", {
+      root,
+      head: root.position.clone().add(new Vector3(0, 2, 0)),
+      art: new Group(),
+      modelRadius: 1,
+      hud: { visible: true },
+    });
+    field.seek();
+    f.advance(100);
+    const eye = camera.position.clone();
+    field.zoomBy(1.25);
+    f.advance(200);
+    expect(onCameraChange.mock.lastCall?.[0].zoom).toBeCloseTo(1.25);
+    const zoomed = camera.position.clone();
+    expect(zoomed.distanceTo(eye)).toBeGreaterThan(0.1);
+    field.setCameraTurn(1);
+    f.advance(300);
+    field.setCameraTurn(0);
+    expect(camera.position.distanceTo(zoomed)).toBeGreaterThan(0.1);
+    field.resetCamera();
+    f.advance(400);
+    expect(onCameraChange.mock.lastCall?.[0].zoom).toBeCloseTo(1);
+    expect(camera.position.distanceTo(eye)).toBeLessThan(0.01);
+    expect(f.options.onError).not.toHaveBeenCalled();
+  } finally {
+    field.dispose();
+  }
+});
+
 it("frames living fighters between the controls and respects manual zoom", async () => {
   const f = fixture();
   f.state.presentationTopInset = 36;

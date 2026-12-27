@@ -9,6 +9,7 @@ import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
+import { useBattleCameraKeys } from "@/hooks/useBattleCameraKeys";
 import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
@@ -31,6 +32,7 @@ export default function BattleReplayField({
   completedFrames,
   recordedPrevious,
   entries,
+  isActive = true,
   animate,
   seek,
   actorId,
@@ -44,6 +46,7 @@ export default function BattleReplayField({
   completedFrames?: readonly ReturnedBattle[];
   recordedPrevious?: CombatSceneSnapshot["recordedPrevious"];
   entries?: readonly Pick<BattleAction, "replay">[];
+  isActive?: boolean;
   animate: boolean;
   seek: number;
   actorId?: string;
@@ -180,13 +183,15 @@ export default function BattleReplayField({
         play: (url, volume) => {
           void playPreloadedAudio(url, volume);
         },
-        initialZoom: 1,
+        initialZoom: null,
+        fillViewport: true,
         lightLayout,
         interactive: true,
         showInitialAppearance: false,
       }),
     `${battle.id}:${lightLayout}`,
   );
+  useBattleCameraKeys(scene.scene, isActive && scene.isReady);
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
@@ -211,8 +216,8 @@ export default function BattleReplayField({
     config.showHexOutlines,
   ]);
   return (
-    <div className="relative w-full overflow-hidden rounded-md border">
-      <div ref={mount} />
+    <div className="relative h-full w-full overflow-hidden rounded-md border">
+      <div ref={mount} className="absolute inset-0" />
       {scene.isReady && (
         <fieldset
           ref={controlRef}
@@ -280,7 +285,7 @@ export default function BattleReplayField({
           <fieldset
             data-map-hud
             aria-label="Battlefield camera"
-            title="Scroll or pinch to zoom. Drag to pan."
+            title="Drag or use Q/E to rotate. Right-drag to pan. Scroll or pinch to zoom."
             className={cn(
               "bg-background/95 pointer-events-auto flex items-center overflow-hidden rounded-md border shadow-sm",
               config.resourceBarsVisibility !== "off" && "mb-8",
@@ -303,7 +308,7 @@ export default function BattleReplayField({
               aria-label="Battlefield zoom"
               className="min-w-12 text-center text-xs tabular-nums"
             >
-              {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
+              {Math.round(camera ? camera.zoom * 100 : 100)}%
             </output>
             <Button
               type="button"
@@ -323,7 +328,7 @@ export default function BattleReplayField({
               size="icon"
               className="size-11 rounded-none border-l focus-visible:ring-inset"
               aria-label="Fit battlefield"
-              title="Fit battlefield"
+              title="Recenter on fighters"
               onClick={() => scene.scene.current?.resetCamera()}
             >
               <Maximize aria-hidden className="size-5" />
@@ -332,17 +337,21 @@ export default function BattleReplayField({
         </div>
       )}
       {assets.isError ? (
-        <div role="alert" className="p-3">
+        <div role="alert" className="bg-background/95 relative p-3">
           Could not load replay artwork.{" "}
           <Button onClick={() => void assets.refetch()}>Retry</Button>
         </div>
       ) : scene.error ? (
-        <p role="alert" className="p-3">
+        <p role="alert" className="bg-background/95 relative p-3">
           The battlefield could not be displayed. The recorded HP, effects and action
           text remain available below.
         </p>
       ) : (
-        !scene.isReady && <Loader explanation="Loading Battlefield" />
+        !scene.isReady && (
+          <div className="absolute inset-0 grid place-items-center">
+            <Loader explanation="Loading Battlefield" />
+          </div>
+        )
       )}
     </div>
   );

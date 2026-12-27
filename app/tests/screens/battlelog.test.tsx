@@ -54,6 +54,7 @@ const socketHandlers = new Map<
 beforeEach(() => {
   installBrowserGlobals();
   window.location.hash = "";
+  window.localStorage.removeItem("combatLogDarkMode");
   socketHandlers.clear();
   queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },

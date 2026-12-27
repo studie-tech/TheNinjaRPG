@@ -403,8 +403,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   };
   const actors = createWorldTravelActors({
     sources: options.sources,
-    pixelsPerMetre: (point, upright) =>
-      pixelsPerMetre(point, upright) * game.modelPixelRatio,
+    pixelsPerMetre: (point, upright, marker) =>
+      pixelsPerMetre(point, upright) * (marker ? 1 : game.modelPixelRatio),
     modelCeiling: () => game.detail.models,
     footContacts: () => game.detail.contacts === "on",
     trackSurface: (sector, x, y, z) => {

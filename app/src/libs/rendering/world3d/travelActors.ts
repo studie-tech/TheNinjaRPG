@@ -109,6 +109,7 @@ export const createWorldTravelActors = (options: {
   pixelsPerMetre?: (
     point: { x: number; y: number; z: number },
     upright: boolean,
+    marker: boolean,
   ) => number;
   turnTarget?: () => number | undefined;
   footing?: (id: string) => TravelFooting | undefined;
@@ -382,6 +383,11 @@ export const createWorldTravelActors = (options: {
           material,
         );
         proxy.position.y = 0.95;
+        // A spectate pin is square. Keep its hit area on the pin as the camera moves.
+        if (placement.battleId) {
+          const { height, width } = markerProxyGeometry.parameters;
+          proxy.scale.set(height / width, 1, height / width);
+        }
         proxy.userData.actorKey = placement.key;
         root.add(proxy);
         const idlePhase = alea(placement.key)();
@@ -776,8 +782,10 @@ export const createWorldTravelActors = (options: {
           walking && !air && !reducedMotion && record.model?.groundPose
             ? sprintSweep(record.sweep, record.speed, delta)
             : 0;
-        record.root.position.set(x, y, z);
-        const centre = { x, y: y + 1, z };
+        // Lift the spectate shortcut above nearby players.
+        const battlePin = !!placement.battleId;
+        record.root.position.set(x, battlePin ? y + 2 : y, z);
+        const centre = { x, y: battlePin ? y + 2 : y + 1, z };
 
         const near = options.near(centre, 4);
         const retained = own || options.near(centre, 10);
@@ -786,10 +794,14 @@ export const createWorldTravelActors = (options: {
         if (retained) record.lastNear = now;
         if (!retained && now - record.lastNear > 5000) unload(record);
         if (!near) record.poseFrame = undefined;
-        const height =
-          1.8 *
-          record.root.scale.y *
-          (options.pixelsPerMetre?.(centre, record.upright) ?? Infinity);
+        // Keep the pin and its pick volume readable independently of model resolution.
+        const density =
+          options.pixelsPerMetre?.(centre, record.upright, battlePin) ?? Infinity;
+        if (battlePin && Number.isFinite(density) && density > 0) {
+          const projected = 1.8 * density;
+          record.root.scale.setScalar(MathUtils.clamp(projected, 24, 40) / projected);
+        }
+        const height = 1.8 * record.root.scale.y * density;
         record.detail = characterModelDetail(height, record.detail, ceiling);
         const stale = record.pending?.detail && record.pending.detail !== record.detail;
         if (own || near) {

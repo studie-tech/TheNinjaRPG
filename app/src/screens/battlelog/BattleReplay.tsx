@@ -11,7 +11,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { useBattleReplay } from "@/hooks/useBattleReplay";
@@ -20,7 +20,6 @@ import type { GameSettingsUser } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { replayTimelineEntries } from "@/libs/combat/replayView";
-import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { combatReplayAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
 import { ReplayDetails, ReplaySideDetails } from "@/screens/battlelog/ReplayDetails";
@@ -255,7 +254,7 @@ export const BattleReplayPlayer = ({
   return (
     <div
       className={cn(
-        "@container/replay flex flex-col gap-3",
+        "flex flex-col gap-3",
         isFullscreen && "h-full min-h-0 gap-2 overflow-hidden",
       )}
     >
@@ -272,30 +271,17 @@ export const BattleReplayPlayer = ({
           seek={seek}
         />
       </div>
-      <div
-        className={cn(
-          isFullscreen
-            ? "@container/stage [container-type:size] min-h-0 flex-1"
-            : "contents",
-        )}
-        style={
-          {
-            "--replay-field-ratio": hexGridHeightRatio(battle.width, battle.height),
-            "--replay-field-aspect":
-              1 / hexGridHeightRatio(battle.width, battle.height),
-          } as CSSProperties
-        }
-      >
+      <div className={isFullscreen ? "min-h-0 flex-1" : "contents"}>
         {/* On short landscapes the field needs the full stage height for camera controls and
             announcements. The remaining 45% holds playback above the scrollable details. */}
         <div
           className={cn(
             hasSidePanels
-              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-cols-[minmax(0,1fr)_minmax(0,min(60cqw,calc((100cqh_-_7rem)/var(--replay-field-ratio))))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
+              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,60%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
               : compact
                 ? "grid h-full min-h-0 grid-cols-[minmax(0,55%)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2"
                 : isFullscreen
-                  ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-rows-[minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+                  ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] gap-2 min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] min-[720px]:landscape:grid-rows-[minmax(0,1fr)]"
                   : "contents",
           )}
         >
@@ -316,46 +302,29 @@ export const BattleReplayPlayer = ({
                 : "contents",
             )}
           >
+            {/* The perspective field fits its fighters to the space left by playback controls. */}
             <div
               className={cn(
-                isFullscreen
-                  ? "bg-muted/30 [container-type:size] flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md"
-                  : "contents",
+                isFullscreen ? "min-h-0 flex-1" : "h-[clamp(240px,48dvh,540px)]",
                 compact && "row-span-2 min-w-0",
               )}
             >
-              <div
-                // iOS 15.4 fits by height and aspect ratio when container units are unavailable.
-                className={cn(
-                  isFullscreen
-                    ? "flex h-[calc(100%_-_2px)] w-auto max-w-full min-w-0 items-center [aspect-ratio:var(--replay-field-aspect)] supports-[width:1cqw]:h-auto"
-                    : "contents",
-                )}
-                style={
-                  isFullscreen
-                    ? {
-                        width:
-                          "min(100cqw, calc((100cqh - 2px) / var(--replay-field-ratio)))",
-                      }
-                    : undefined
-                }
-              >
-                <ReplayField
-                  key={battleId}
-                  completedFrames={complete ? frames : undefined}
-                  recordedPrevious={(steps) => frames[position - steps]}
-                  entries={entries}
-                  seek={seek}
-                  battle={desiredBattle}
-                  resourceBattle={battle}
-                  userData={userData}
-                  assetIds={assetIds}
-                  onPresent={present}
-                  actorId={entries[position]?.userId}
-                  actionEntry={entries[position]}
-                  animate={isActive && playing && position > 0 && position < last + 1}
-                />
-              </div>
+              <ReplayField
+                key={battleId}
+                completedFrames={complete ? frames : undefined}
+                recordedPrevious={(steps) => frames[position - steps]}
+                entries={entries}
+                seek={seek}
+                battle={desiredBattle}
+                resourceBattle={battle}
+                userData={userData}
+                assetIds={assetIds}
+                onPresent={present}
+                actorId={entries[position]?.userId}
+                actionEntry={entries[position]}
+                isActive={isActive}
+                animate={isActive && playing && position > 0 && position < last + 1}
+              />
             </div>
             <div className="min-w-0 shrink-0">
               <section
