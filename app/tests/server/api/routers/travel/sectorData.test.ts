@@ -4,12 +4,12 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { z } from "zod";
 import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
-import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import * as npcEquipment from "@/libs/characterSprites/npcEquipment";
 import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { travelRouter } from "@/server/api/routers/travel";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { buildSectorWindowLayout } from "@/server/utils/sectorMap";
+import * as sectorMaps from "@/server/utils/sectorMap";
 import {
   MoveToObjective,
   ObjectiveTracker,
@@ -17,6 +17,7 @@ import {
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import { sectorMap } from "../../../../setup/sectorMap";
 
 it("accepts an optional walking pace only on a valid movement arrival", () => {
   const input = travelRouter.moveInSector._def.inputs[0] as z.ZodType;
@@ -240,6 +241,40 @@ it("publishes only the story cast's portrait and distinct outfit", async () => {
 });
 
 describe("travel.getSectorData query scheduling", () => {
+  it.each([true, false])(
+    "resolves outfits once per visible placement (published map=%s)",
+    async (published) => {
+      const group = {
+        habitats: [],
+        sectorList: [],
+        spawnCount: 2,
+        groupMin: 2,
+        groupMax: 2,
+      };
+      const test = makeCaller({
+        placements: [
+          { ...placement(SECTOR), ...group },
+          { ...placement(STALE_SECTOR), ...group },
+          ...(published
+            ? []
+            : [{ ...placement(SECTOR), id: "sample", sectorType: "biome" }]),
+        ],
+      });
+      const fetchMap = vi.spyOn(sectorMaps, "fetchPublishedSectorMap");
+      const resolve = vi.spyOn(npcEquipment, "resolveNpcEquipment");
+      try {
+        if (published) fetchMap.mockResolvedValue(sectorMap(10, 10));
+        else fetchMap.mockRejectedValue(new Error("Missing map"));
+        const { overworldAis } = await test.caller.getSectorData({ sector: SECTOR });
+        expect(overworldAis).toHaveLength(published ? 4 : 1);
+        expect(resolve).toHaveBeenCalledTimes(1);
+      } finally {
+        fetchMap.mockRestore();
+        resolve.mockRestore();
+      }
+    },
+  );
+
   it("omits reproducible outfits from sector NPCs and preserves shared portrait overrides", async () => {
     const npc = placement(SECTOR);
     const shared = sharedNpcPortraits[0];
@@ -264,10 +299,12 @@ describe("travel.getSectorData query scheduling", () => {
     const { overworldAis } = await test.caller.getSectorData({ sector: SECTOR });
     const [mapped, identified] = overworldAis;
     expect(mapped).not.toHaveProperty("spriteAppearance");
-    const appearance = resolveNpcEquipment(proctor);
+    const appearance = npcEquipment.resolveNpcEquipment(proctor);
     expect(appearance).toBeDefined();
     expect(resolveWorldActorAppearance(mapped!)).toEqual(appearance);
-    expect(identified?.spriteAppearance).toEqual(resolveNpcEquipment(keeper));
+    expect(identified?.spriteAppearance).toEqual(
+      npcEquipment.resolveNpcEquipment(keeper),
+    );
     expect(identified?.spriteAppearance).toBeDefined();
   });
 
@@ -435,9 +472,9 @@ describe("travel.getSectorData query scheduling", () => {
   });
 
   it("loads history for an AI in the neighboring window while withholding remote NPC actions", async () => {
-    const neighbor = buildSectorWindowLayout(SECTOR).find(
-      (p) => p.sector !== SECTOR,
-    )!.sector;
+    const neighbor = sectorMaps
+      .buildSectorWindowLayout(SECTOR)
+      .find((p) => p.sector !== SECTOR)!.sector;
     const test = makeCaller({ placements: [placement(neighbor)] });
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(test.history).toHaveBeenCalledTimes(2);
@@ -447,9 +484,9 @@ describe("travel.getSectorData query scheduling", () => {
   it.each([false, true])(
     "preserves quest eligibility for a neighboring NPC (hidden=%s)",
     async (hidden) => {
-      const neighbor = buildSectorWindowLayout(SECTOR).find(
-        (p) => p.sector !== SECTOR,
-      )!.sector;
+      const neighbor = sectorMaps
+        .buildSectorWindowLayout(SECTOR)
+        .find((p) => p.sector !== SECTOR)!.sector;
       const npc = placement(neighbor);
       const objective = MoveToObjective.parse({
         id: "STARTING",
@@ -562,7 +599,9 @@ describe("travel.getSectorData query scheduling", () => {
   });
 
   it("keeps quest coordinates of specific placements outside the sector window private", async () => {
-    const window = new Set(buildSectorWindowLayout(SECTOR).map((p) => p.sector));
+    const window = new Set(
+      sectorMaps.buildSectorWindowLayout(SECTOR).map((p) => p.sector),
+    );
     const remote = [...Array(2000).keys()].find((sector) => !window.has(sector))!;
     const npc = placement(remote);
     const objective = MoveToObjective.parse({

@@ -1221,13 +1221,15 @@ export const itemRouter = createTRPCRouter({
         insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry, input.changeNote),
         ...(input.data.hidden ? [updateUserItemForUpdate(ctx.drizzle, entry)] : []),
       ]);
-      await outdateProposalsFor(
-        ctx.drizzle,
-        "ITEM",
-        [entry.id],
-        editedReason("ITEM", entry.name, user.username),
-      );
-      await invalidateOverworldSectorPlacements();
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "ITEM",
+          [entry.id],
+          editedReason("ITEM", entry.name, user.username),
+        ),
+      ]);
       await callDiscordContent(user.username, entry.name, diff, entry.image);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
@@ -1815,13 +1817,15 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(`Items can have at most ${MAX_ITEM_VARIANTS} variants`);
         }
       }
-      await outdateProposalsFor(
-        ctx.drizzle,
-        "ITEM",
-        [parentItem.id],
-        editedReason("ITEM", parentItem.name, user.username),
-      );
-      await invalidateOverworldSectorPlacements();
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "ITEM",
+          [parentItem.id],
+          editedReason("ITEM", parentItem.name, user.username),
+        ),
+      ]);
       return { success: true, message: "Variant saved" };
     }),
   // Admin: delete a variant

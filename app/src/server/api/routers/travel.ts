@@ -602,22 +602,24 @@ export const travelRouter = createTRPCRouter({
       const overworldAis = placements.flatMap((p) => {
         if (!p.aiTemplate?.isAi) return [];
         if (!isPlacementShownToViewer(p, viewerSees)) return [];
+        // Without a map only the stored first copy is safe to show. A biome's spot is a sample.
+        if (!sectorMap && (p.sectorType === "biome" || p.sector !== user.sector))
+          return [];
+        const copies = sectorMap
+          ? placementCopiesInSector(
+              p,
+              user.sector,
+              sectorMap,
+              habitatSectorPool(p.habitats),
+            )
+          : null;
+        if (copies?.length === 0) return [];
         const template = {
           ...p.aiTemplate,
           spriteAppearance: resolveNpcEquipment(p.aiTemplate, { omitPortrait: true }),
         };
-        // Without the map, only a placement's stored first copy can be placed safely; a biome
-        // placement's stored spot is only a sample, so it shows nothing.
-        if (!sectorMap)
-          return p.sectorType !== "biome" && p.sector === user.sector
-            ? [placementToSectorUser(p, template)]
-            : [];
-        return placementCopiesInSector(
-          p,
-          user.sector,
-          sectorMap,
-          habitatSectorPool(p.habitats),
-        ).flatMap((copy) =>
+        if (!copies) return [placementToSectorUser(p, template)];
+        return copies.flatMap((copy) =>
           Array.from({ length: copy.groupSize }, (_, member) =>
             placementToSectorUser(p, template, copy, member),
           ),
