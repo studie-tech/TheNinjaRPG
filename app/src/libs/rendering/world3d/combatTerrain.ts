@@ -1,3 +1,4 @@
+import { Grid } from "honeycomb-grid";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -36,6 +37,7 @@ export const prepareWorldCombatTerrain = (
   battle: ReturnedBattle,
   prng: () => number,
   lightLayout: boolean,
+  fillViewport = false,
 ) => {
   const width = 2 * WORLD_HEX_RADIUS * stackedHexWidths(battle.width);
   const field = prepareCombatField(width, battle, prng, lightLayout);
@@ -60,9 +62,27 @@ export const prepareWorldCombatTerrain = (
     createTerrainField(field.grid, cells, { singleStep: true }),
     (tile) => !!tile.spec?.isWater,
   );
+  // Portrait cameras see past the play area. Extend the same noise field in the
+  // terrain buffers only, keeping path costs, picking and fighter positions fixed.
+  const surface = fillViewport ? new Grid(field.grid) : field.grid;
+  if (fillViewport) {
+    const border = 5;
+    const apron: TerrainHex[] = [];
+    for (let row = -border; row < battle.height + border; row++) {
+      for (let col = -border; col < battle.width + border; col++) {
+        if (field.grid.getHex({ col, row })) continue;
+        const tile = surface.createHex({ col, row });
+        field.sample(tile);
+        tile.terraceRise = WORLD_WATER_DROP;
+        tile.frozen = tile.asset === "ice";
+        apron.push(tile);
+      }
+    }
+    surface.setHexes(apron);
+  }
   return {
     grid: field.grid,
-    terrain: buildWorldTerrain(field.grid),
+    terrain: buildWorldTerrain(surface),
     scenery: field.scenery,
   };
 };
@@ -172,7 +192,11 @@ export const createWorldCombatTerrain = (
   let previous: ReturnType<typeof combatHighlightPlan> | undefined;
   return {
     container: terrain.container,
-    pick: terrain.pick,
+    board: grid,
+    pick: (ray: Parameters<typeof terrain.pick>[0]) => {
+      const tile = terrain.pick(ray);
+      return tile && data.grid.hasHex(tile) ? tile : null;
+    },
     /** Grid visibility follows the player's preference without rebuilding its fixed geometry. */
     showGrid: (visible: boolean) => {
       grid.visible = visible;

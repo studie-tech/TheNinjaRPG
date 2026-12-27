@@ -555,23 +555,234 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
     padding-inline: 0.5rem;
   }
 }
-/* An open Kessen table fits the dialog whole: the dialog's height limit less its padding,
-   with the table's title beside the close button. */
-.sector-screen-dialog:has(.kessen-match) {
-  padding-block: 0.5rem;
+/* Keep the route mounted while the arena takes over the viewport. */
+.sector-game:has([data-world-stage])
+  :is(.sector-header, .world-dock, .sector-chat-launcher, .sector-queue),
+body:has([data-world-stage])
+  [data-activity-dock]
+  > button[aria-expanded="false"]:not([data-lesson-launcher]) {
+  display: none;
 }
-.sector-screen-dialog .kessen-match {
-  --km-room: calc(100cqh - 2rem - 2px - var(--corner-room, 0px));
+[data-world-stage] {
+  background: #101b2c;
 }
-/* On phones the Chat launcher stands over the dialog's bottom corner; the table's action
-   bar leaves it that corner. */
-@media (max-width: 767.98px) {
-  .sector-game:has(.sector-chat-launcher.right-4) .kessen-match {
-    --km-corner: 46px;
+[data-world-stage] .sector-screen-viewport {
+  inset: 0;
+}
+[data-world-stage] .world-stage-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  translate: none;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  animation: none;
+  overflow: hidden;
+}
+.world-scene {
+  height: 100%;
+  color: hsl(var(--foreground));
+  background: #101b2c;
+  --card-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --muted: var(--secondary);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.world-scene > [data-content-box] {
+  max-width: none;
+}
+.world-scene [data-content-box]:has(.kessen-match) > [data-content-box-header] {
+  padding: 0.6rem 1rem;
+  color: #ffdfaa;
+  background: linear-gradient(155deg, #223448, #101b2c);
+}
+.world-scene [data-content-box]:has(.kessen-match) [data-content-box-subtitle] {
+  display: none;
+}
+.world-scene .kessen-match {
+  --km-room: calc(100cqh - 2px);
+}
+.world-scene .minigame-run {
+  position: relative;
+  max-width: none;
+  height: 100%;
+}
+.world-scene .minigame-run > [data-content-box-inner] {
+  position: static;
+  border: none;
+  padding: 0;
+}
+.world-scene [data-arena] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+.world-scene .minigame-run > [data-content-box-header],
+.scene-utilities {
+  position: absolute;
+  z-index: 9;
+  top: calc(env(safe-area-inset-top) + 6.5rem);
+}
+@media (max-width: 500px) {
+  .world-scene .minigame-run:has([data-scout-clock]) > [data-content-box-header],
+  .world-scene .minigame-run:has([data-scout-clock]) .scene-utilities {
+    top: calc(env(safe-area-inset-top) + 8.5rem);
   }
-  .sector-game:has(.sector-chat-launcher.left-4) .kessen-match {
-    --km-corner-left: 46px;
+}
+.world-scene .minigame-run > [data-content-box-header] {
+  left: max(1rem, env(safe-area-inset-left));
+  padding: 0.55rem 0.95rem 0.55rem 0.1rem;
+  border: 1px solid #d6ad6eaa;
+  border-radius: 2rem;
+  color: #f4d396;
+  background: linear-gradient(145deg, #213247ef, #0e1624f5);
+  box-shadow: 0 3px 12px #0005;
+}
+.world-scene .minigame-run [data-content-box-title-text] {
+  font:
+    700 1.15rem Georgia,
+    serif;
+  color: #f4d396;
+}
+.world-scene .minigame-run [data-content-box-subtitle] {
+  display: none;
+}
+.scene-utilities {
+  right: max(1rem, env(safe-area-inset-right));
+}
+.scene-abilities.world-glass {
+  position: absolute;
+  z-index: 8;
+  bottom: calc(2.75rem + env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.55rem;
+  width: min(52rem, 95%);
+  border-radius: 1.55rem;
+}
+.scene-abilities button {
+  height: 3.8rem;
+  border-radius: 1rem;
+  border-color: #cca77085;
+  color: #ffdd9f;
+  box-shadow: inset 0 0 0 2px #0e162450;
+}
+.scene-abilities button.bg-primary {
+  color: #102031;
+}
+.scene-abilities button:hover:not(:disabled) {
+  border-color: #ffdc9d;
+}
+.scene-abilities button .text-lg {
+  font:
+    700 1.7rem Georgia,
+    serif;
+}
+.scene-abilities select {
+  border-radius: 0.7rem;
+}
+.world-battle .battle-clock,
+.world-battle .battle-abilities {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  translate: -50% 0;
+  width: min(96%, 54rem);
+}
+.world-battle .battle-clock {
+  top: max(env(safe-area-inset-top), 0.75rem);
+}
+.world-battle .battle-history {
+  position: absolute;
+  z-index: 12;
+  top: max(env(safe-area-inset-top), 0.75rem);
+  right: max(env(safe-area-inset-right), 1rem);
+}
+@media (max-width: 910px) {
+  .world-battle .battle-history {
+    top: calc(7rem + env(safe-area-inset-top));
   }
+}
+.world-battle .battle-abilities {
+  bottom: max(env(safe-area-inset-bottom), 0.75rem);
+  width: min(96%, 69rem);
+  max-height: 32%;
+  overflow: auto;
+  padding: 0.25rem;
+  scrollbar-width: thin;
+}
+.battle-abilities [data-action-tile] {
+  background: #132136;
+  color: #ffe4b2;
+  box-shadow: inset 0 0 0 1px #e6ba7766;
+  padding: 2px;
+  line-height: 1.15;
+}
+.battle-abilities [data-action-tile]:has([aria-pressed="true"]) {
+  background: #47321f;
+  box-shadow: inset 0 0 0 2px #ffc55a;
+}
+.battle-abilities [data-action-tile] > span {
+  overflow-wrap: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.battle-abilities kbd {
+  background: #0b1528eb;
+  color: #ffdb96;
+  border-color: #cd9f60;
+}
+.world-battle:has(.combat-lobby)
+  :is(.battle-history, .battle-clock, .battle-abilities) {
+  visibility: hidden;
+}
+.world-battle #tutorial-combat-action-timer > div > div {
+  background: #101c2ceb;
+  border-color: #d6ad6eaa;
+}
+.world-scene [data-arena-hud] {
+  padding: max(env(safe-area-inset-top), 0.75rem)
+    max(env(safe-area-inset-right), 0.75rem) 0 max(env(safe-area-inset-left), 0.75rem);
+}
+.world-scene [data-arena-hud] button {
+  min-height: 2.6rem;
+  min-width: 2.6rem;
+  border-radius: 50%;
+  background: #101c2ce6;
+  color: #ffdc9d;
+  border: 1px solid #d6ad6eaa;
+}
+.world-scene [data-arena-hud="tower"] > div:first-child {
+  max-width: 20rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #d6ad6eaa;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #213247ef, #0e1624f5);
+  color: #f8deb4;
+}
+.world-scene [data-arena-hud="tower"] {
+  justify-content: space-between;
+}
+
+.scene-abilities label:has(select) {
+  height: 3.8rem;
+  flex: 1;
+  background: #101b2c;
+}
+.world-scene [data-scout-clock] {
+  background: linear-gradient(145deg, #213247ec, #0e1624eb);
+  border: 1px solid #d6ad6eaa;
+  padding: 0.45rem 1rem;
+  border-radius: 1rem;
+  color: #fff1cf;
+  box-shadow: 0 2px 6px #0004;
 }
 
 .sector-screen-dialog > [data-content-box] {
@@ -582,17 +793,24 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 
 /* A wide screen gives the open lesson a column of its own beside the page. */
 @media (min-width: 1200px) {
+  /* Leave the coach clear of the hand while the table art spans the screen. */
+  body:has([data-dock-side="left"] #tutorial-assistant-panel) .world-scene .km-main {
+    padding-left:calc(420px + 3rem);
+  }
+  body:has([data-dock-side="right"] #tutorial-assistant-panel) .world-scene .km-main {
+    padding-right:calc(420px + 3rem);
+  }
   .sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
     padding-bottom: 1rem;
   }
   body:has([data-dock-side="left"] #tutorial-assistant-panel)
     .sector-game
-    .sector-screen-viewport {
+    .sector-screen-layer:not([data-world-stage]) .sector-screen-viewport {
     left: calc(420px + 3rem);
   }
   body:has([data-dock-side="right"] #tutorial-assistant-panel)
     .sector-game
-    .sector-screen-viewport {
+    .sector-screen-layer:not([data-world-stage]) .sector-screen-viewport {
     right: calc(420px + 3rem);
   }
 }

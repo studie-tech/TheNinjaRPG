@@ -72,14 +72,17 @@ export const prepareWorldArenaTerrain = (
     unitsPerHex?: number;
     blocks: readonly { x: number; y: number; kind: string }[];
     margin?: number;
+    depthMargin?: number;
     unit?: number;
   },
 ) => {
   const biome = options.biome,
     unitsPerHex = options.unitsPerHex ?? 1,
-    reach = (options.half + (options.margin ?? 8)) / unitsPerHex;
+    margin = options.margin ?? 8,
+    reach = (options.half + margin) / unitsPerHex,
+    depth = (options.half + (options.depthMargin ?? margin)) / unitsPerHex;
   const columns = Math.ceil((2 * reach) / 0.75),
-    rows = Math.ceil((2 * reach) / (Math.sqrt(3) / 2));
+    rows = Math.ceil((2 * depth) / (Math.sqrt(3) / 2));
   const grid = createHexGrid(100, columns, rows, { x: 0, y: 0 });
   const middle = grid.getHex({
     col: Math.floor(columns / 2),

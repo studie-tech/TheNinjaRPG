@@ -2,13 +2,14 @@
 
 import { ScrollText, Trophy } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { TD_SFX, type TdSfx } from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useTowerDefenseRun } from "@/hooks/useTowerDefenseRun";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
@@ -31,6 +32,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the towerDefense screen independently of its route adapter. */
 export function TowerDefenseScreen() {
+  const world = useContext(WorldStageContext);
   const {
     data: user,
     isClerkLoaded,
@@ -185,6 +187,8 @@ export function TowerDefenseScreen() {
 
   return (
     <ContentBox
+      className="minigame-run"
+      onBack={world ? run.leave : undefined}
       title={state?.config.challenge ? "Hold Your Ground" : "Tower Defense"}
       subtitle={state ? `Wave ${state.wave}` : "Run"}
       defaultBackHref="/minigames"

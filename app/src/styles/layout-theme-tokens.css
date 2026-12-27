@@ -140,6 +140,7 @@ html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contra
   color-scheme: light;
 }
 .world-preview,
+html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contrast]) .world-scene,
 html.dark[data-game-layout="sector"]:not(
   [data-reading-palette],
   [data-reading-contrast]

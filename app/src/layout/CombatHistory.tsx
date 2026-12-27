@@ -18,6 +18,7 @@ import { canViewFullBattleLog } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 interface CombatHistoryProps {
+  defaultDark?: boolean;
   battleId: string;
   battleVersion?: number;
   battleRound?: number;
@@ -43,7 +44,10 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
     entries: suppliedEntries,
     fallbackEntries,
   } = props;
-  const [prefersDarkLog, setIsDarkLog] = useLocalStorage("combatLogDarkMode", false);
+  const [prefersDarkLog, setIsDarkLog] = useLocalStorage(
+    "combatLogDarkMode",
+    props.defaultDark ?? false,
+  );
   // Match the server surface during hydration, then apply the stored preference.
   const isHydrated = useSyncExternalStore(
     subscribeToHydration,

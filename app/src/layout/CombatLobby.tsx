@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
+  IMG_ARENA_MODE_ARENA,
   IMG_INITIATIVE_D20,
   LobbyLoadoutBattleTypes,
   PvpBattleTypes,
@@ -245,23 +246,35 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
     });
   };
 
-  const initiveWinner = battle?.usersState.find(
+  const initiativeWinner = battle?.usersState.find(
     (u) => u.userId === battle.activeUserId,
   );
 
   return (
     <>
       {isInLobby && battle && PvpBattleTypes.includes(battle.battleType) && (
-        <div className="absolute top-0 right-0 bottom-0 left-0 z-20 m-auto overflow-y-auto bg-black/90">
+        <div className="combat-lobby absolute inset-0 isolate z-30 overflow-y-auto bg-[#0c1726]">
+          <Image
+            src={IMG_ARENA_MODE_ARENA}
+            alt=""
+            width={960}
+            height={540}
+            className="absolute inset-0 -z-10 size-full object-cover opacity-30"
+          />
           {/* Compact two-player lobbies fit the mobile field; larger groups can still scroll. */}
-          <div className="flex min-h-full flex-col items-center justify-center p-1.5 text-center text-white sm:p-4">
-            <p className="text-lg sm:text-3xl">Waiting for opponent</p>
-            <p className="text-sm sm:text-xl">
-              Time Left: <Countdown targetDate={battle.createdAt} timeDiff={timeDiff} />
-            </p>
-            <p className="mb-1 flex max-w-full flex-row items-center text-xs sm:mb-2 sm:text-lg">
-              <span className="truncate" title={initiveWinner?.username}>
-                Initiative Winner: {initiveWinner?.username}
+          <div className="flex min-h-full flex-col items-center justify-center bg-gradient-to-t from-[#091422] via-[#091422]/60 to-transparent p-1.5 text-center text-[#fff6e8] sm:p-4">
+            <div className="mb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+              <p className="font-serif text-xl font-bold sm:text-3xl">
+                Waiting for opponent
+              </p>
+              <p className="rounded-full border border-amber-200/50 bg-slate-950/75 px-3 py-0.5 font-bold text-amber-200 tabular-nums">
+                <span className="sr-only">Time left </span>
+                <Countdown targetDate={battle.createdAt} timeDiff={timeDiff} />
+              </p>
+            </div>
+            <p className="mb-1 flex max-w-full flex-row items-center text-sm text-[#edcb94] sm:mb-4 sm:text-lg">
+              <span className="truncate" title={initiativeWinner?.username}>
+                Initiative Winner: {initiativeWinner?.username}
               </span>
               <Link
                 href="/manual/combat"
@@ -278,7 +291,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                   return (
                     <div
                       key={`${u.userId}-initiative-${u.initiative}`}
-                      className="relative flex min-w-0 flex-col items-center font-bold"
+                      className="relative flex min-w-0 flex-col items-center rounded-xl border border-amber-200/30 bg-[#17273c]/95 px-2 pb-1.5 font-bold shadow-lg sm:w-48 sm:py-2"
                     >
                       <Image
                         alt={`roll-${u.userId}`}
@@ -287,7 +300,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                         width={60}
                         className="size-12 sm:size-[60px]"
                       ></Image>
-                      <p className="absolute top-3 text-sm sm:top-7 sm:text-base">
+                      <p className="absolute top-4 text-sm sm:top-8 sm:text-base">
                         {Math.floor(u.initiative)}
                       </p>
                       {/* Keep readiness visible when a long name is ellipsized. */}
@@ -298,11 +311,11 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                         {(u.iAmHere ||
                           (u.userId === suid && readySettledBattleId === battleId)) && (
                           <span
-                            className="shrink-0"
+                            className="shrink-0 text-emerald-300"
                             role="img"
                             aria-label={`${u.username} is ready`}
                           >
-                            (✓)
+                            <Check className="size-4" aria-hidden />
                           </span>
                         )}
                       </p>
@@ -318,7 +331,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
               >
                 {LobbyLoadoutBattleTypes.includes(battle.battleType) && (
                   <>
-                    <div className="min-w-0 text-left sm:w-44">
+                    <div className="min-w-0 rounded-lg bg-slate-950/70 px-1 text-left sm:w-44">
                       <ItemLoadoutSelector
                         variant="dropdown"
                         label="Item Loadout"
@@ -328,7 +341,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                         selectedOverrideId={battleSessionUser.itemLoadout}
                       />
                     </div>
-                    <div className="min-w-0 text-left sm:w-44">
+                    <div className="min-w-0 rounded-lg bg-slate-950/70 px-1 text-left sm:w-44">
                       <JutsuLoadoutSelector
                         variant="dropdown"
                         label="Jutsu Loadout"
@@ -341,8 +354,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                   </>
                 )}
                 <Button
-                  variant="secondary"
-                  className="col-span-2 shrink-0"
+                  className="col-span-2 shrink-0 bg-[#f3ce8e] font-bold text-slate-950 hover:bg-amber-100"
                   disabled={isMarkingReady || hasSettledReady || !!activePendingLoadout}
                   aria-busy={isMarkingReady || !!activePendingLoadout}
                   onClick={handleMarkReady}

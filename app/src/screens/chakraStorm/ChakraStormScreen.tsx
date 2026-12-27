@@ -179,6 +179,7 @@ export function ChakraStormScreen() {
 
   return (
     <ContentBox
+      className="minigame-run"
       title={run.hud?.config.challenge ? "Survive the Storm" : "Chakra Storm"}
       subtitle={run.hud ? CS_STAGE_INFO[run.hud.config.stage].name : "Scouting"}
       defaultBackHref="/minigames"

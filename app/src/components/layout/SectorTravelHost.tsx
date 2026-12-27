@@ -14,6 +14,7 @@ import {
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import Loader from "@/layout/Loader";
 import {
   type ScreenDismissGuard,
@@ -44,7 +45,9 @@ export function SectorTravelHost({
     () => router.replace("/travel", { scroll: false }),
     [router],
   );
+  const [playing, setPlaying] = useState(false);
   const isScreenOpen = pathname !== "/travel";
+  const staged = isScreenOpen && playing;
   const contentRef = useRef<HTMLDivElement>(null);
   const [pageTarget, setPageTarget] = useState<HTMLDivElement | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLDivElement | null>(null);
@@ -52,17 +55,21 @@ export function SectorTravelHost({
   // Each destination starts at its own heading; query-string filters keep their scroll.
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [pathname]);
+  }, [pathname, staged]);
 
   return (
     <div className="sector-travel-host">
       {/* Keep map overlays below the page, including the combat transition. */}
       <div className="isolate h-full" inert={isScreenOpen}>
-        <TravelScreen immersive isInteractive={!isScreenOpen} />
+        {!staged && <TravelScreen immersive isInteractive={!isScreenOpen} />}
       </div>
-      <div className="sector-screen-layer" data-sector-screen-layer>
+      <div
+        className="sector-screen-layer"
+        data-world-stage={staged || undefined}
+        data-sector-screen-layer
+      >
         {/* The page dims the world while leaving its navigation interactive. */}
-        {isScreenOpen && (
+        {isScreenOpen && !staged && (
           <div
             className="sector-screen-backdrop"
             data-sector-screen-backdrop
@@ -82,14 +89,17 @@ export function SectorTravelHost({
             open={isScreenOpen}
             modal={false}
             onOpenChange={(open) => {
-              if (open) return;
+              if (open || staged) return;
               if (dismissGuard.current) dismissGuard.current(closeScreen);
               else closeScreen();
             }}
           >
             <DialogContent
               showCloseButton={false}
-              className="sector-screen-frame top-2 translate-y-0"
+              role={staged ? "region" : "dialog"}
+              className={
+                staged ? "world-stage-frame" : "sector-screen-frame top-2 translate-y-0"
+              }
               data-guided-tutorial={isGuidedTutorial || undefined}
               onOpenAutoFocus={() => {
                 returnFocus.current =
@@ -107,9 +117,10 @@ export function SectorTravelHost({
                     );
                 target?.focus({ preventScroll: true });
               }}
-              onEscapeKeyDown={(event) =>
-                dismissFullscreenStageOnEscape(event, contentRef.current)
-              }
+              onEscapeKeyDown={(event) => {
+                if (staged) event.preventDefault();
+                else dismissFullscreenStageOnEscape(event, contentRef.current);
+              }}
               onInteractOutside={(event) => {
                 // Navigation and tutorial controls stay usable without dismissing the page first.
                 if (
@@ -122,21 +133,28 @@ export function SectorTravelHost({
             >
               <DialogTitle className="sr-only">Game screen</DialogTitle>
               <DialogDescription className="sr-only">
-                Close to return to the sector map.
+                {staged ? "Game in progress" : "Close to return to the sector map."}
               </DialogDescription>
-              <div ref={contentRef} className="sector-screen-dialog">
+              <div
+                ref={contentRef}
+                className={staged ? "world-scene" : "sector-screen-dialog"}
+              >
                 <ScreenNavigationProvider
                   onBack={closeScreen}
                   dismissGuard={dismissGuard}
                 >
                   <PortalContainerContext value={portalTarget}>
-                    {isScreenOpen ? children : null}
+                    <WorldStageContext value={setPlaying}>
+                      {isScreenOpen ? children : null}
+                    </WorldStageContext>
                   </PortalContainerContext>
                 </ScreenNavigationProvider>
               </div>
-              <DialogClose className="sector-screen-close" aria-label="Close">
-                <X aria-hidden="true" />
-              </DialogClose>
+              {!staged && (
+                <DialogClose className="sector-screen-close" aria-label="Close">
+                  <X aria-hidden="true" />
+                </DialogClose>
+              )}
             </DialogContent>
           </Dialog>
         )}

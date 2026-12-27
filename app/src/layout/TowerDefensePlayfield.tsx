@@ -1,5 +1,6 @@
 "use client";
 
+import { Swords } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -11,12 +12,13 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { PortalContainerContext } from "@/components/ui/portal-container";
-import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type {
   TowerDefenseOutcome,
   useTowerDefenseSession,
 } from "@/hooks/useTowerDefenseSession";
 import Loader from "@/layout/Loader";
+import { ScenePanel } from "@/layout/ScenePanel";
 import type { TowerDefenseArena } from "@/layout/TowerDefense";
 import {
   SEAL_HOTKEYS,
@@ -172,12 +174,9 @@ export const TowerDefensePlayfield = (props: {
     element: stageElement,
     isFullscreen,
     toggle: toggleFullscreen,
-    exit: exitFullscreen,
-  } = useFullscreenStage();
-  // The lobby is a page, not a stage: back there, the screen is handed back.
-  useEffect(() => {
-    if (run.phase === "lobby") exitFullscreen();
-  }, [exitFullscreen, run.phase]);
+    fill,
+    isWorld,
+  } = useMinigameStage(run.phase === "lobby");
 
   // A run this device holds no save of is lost with the tab until its claim succeeds.
   const isOnlyInTab =
@@ -187,11 +186,24 @@ export const TowerDefensePlayfield = (props: {
     (!run.outcome || (!run.outcome.claimed && run.outcome.retryable));
   const state = run.hud;
   const playing = run.phase === "playing" && state;
-  const stage = isFullscreen || !!props.standalone;
+  const stage = fill || !!props.standalone;
   const leave = () =>
     props.confirmLeave ? props.confirmLeave(run.leave) : run.leave();
   const { Arena } = props;
 
+  const actions = playing && (
+    <TowerDefenseActionBar
+      state={playing}
+      mode={mode}
+      onMode={setMode}
+      act={act}
+      aim={aim}
+      layout={stage && !isWorld ? "grid" : "bar"}
+    />
+  );
+  const panel = playing && (
+    <TowerDefensePanel state={playing} act={act} buyMax={buyMax} onBuyMax={setBuyMax} />
+  );
   return (
     // Full screen keeps the arena at the same place in the tree, so it never reloads.
     // When the controls need more height than a tall screen leaves, the arena keeps a
@@ -203,13 +215,13 @@ export const TowerDefensePlayfield = (props: {
         stage &&
           "pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
         isFullscreen && "fixed inset-0 z-[100]",
-        !isFullscreen && props.standalone && "h-full",
+        !isFullscreen && stage && "h-full",
         !stage && "space-y-1.5 p-1.5",
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
         {props.guardDialog}
-        {props.stageHeader}
+        {!isWorld && props.stageHeader}
         <div
           className={
             stage
@@ -218,6 +230,7 @@ export const TowerDefensePlayfield = (props: {
           }
         >
           <div
+            data-arena
             className={cn(
               "relative overflow-hidden rounded-lg",
               stage && "min-h-0 min-w-0 flex-1 basis-0",
@@ -253,7 +266,9 @@ export const TowerDefensePlayfield = (props: {
                 pausedByPlayer={pausedByPlayer}
                 onSpeed={run.setSpeed}
                 onSound={props.onSound}
-                onFullscreen={props.hostControlsFrame ? undefined : toggleFullscreen}
+                onFullscreen={
+                  isWorld || props.hostControlsFrame ? undefined : toggleFullscreen
+                }
                 onPause={(paused) => setPaused("player", paused)}
                 onPanel={(open) => setPaused("panel", open)}
                 act={act}
@@ -274,42 +289,33 @@ export const TowerDefensePlayfield = (props: {
               />
             )}
           </div>
-          {stage && playing && (
+          {stage && !isWorld && playing && (
             <aside className="flex min-h-0 min-w-0 flex-initial [scrollbar-width:thin] flex-col gap-2 overflow-y-auto overscroll-contain landscape:w-[clamp(17rem,40vw,30rem)] landscape:flex-none">
-              <TowerDefenseActionBar
-                state={playing}
-                mode={mode}
-                onMode={setMode}
-                act={act}
-                aim={aim}
-                layout="grid"
-              />
+              {actions}
               {run.unsaved && <UnsavedNotice />}
-              <TowerDefensePanel
-                state={playing}
-                act={act}
-                buyMax={buyMax}
-                onBuyMax={setBuyMax}
-              />
+              {panel}
             </aside>
+          )}
+          {isWorld && playing && !playing.offer && (
+            <>
+              <div className="scene-utilities" data-map-hud>
+                <ScenePanel icon={Swords} label="Upgrades">
+                  {props.stageHeader}
+                  {panel}
+                </ScenePanel>
+              </div>
+              <div className="scene-abilities world-glass" data-map-hud>
+                {run.unsaved && <UnsavedNotice />}
+                {actions}
+              </div>
+            </>
           )}
         </div>
         {!stage && playing && (
           <>
-            <TowerDefenseActionBar
-              state={playing}
-              mode={mode}
-              onMode={setMode}
-              act={act}
-              aim={aim}
-            />
+            {actions}
             {run.unsaved && <UnsavedNotice />}
-            <TowerDefensePanel
-              state={playing}
-              act={act}
-              buyMax={buyMax}
-              onBuyMax={setBuyMax}
-            />
+            {panel}
           </>
         )}
       </PortalContainerContext.Provider>

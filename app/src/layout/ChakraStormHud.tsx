@@ -118,7 +118,10 @@ export const ChakraStormOverlay = (props: {
           boxShadow: "inset 0 0 70px 18px rgba(200,0,0,0.75)",
         }}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+      <div
+        data-arena-hud="storm"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
+      >
         {/* Experience */}
         <div className="relative h-4 overflow-hidden rounded-full border border-white/25 bg-black/55">
           <div
@@ -157,7 +160,7 @@ export const ChakraStormOverlay = (props: {
               </span>
             )}
           </div>
-          <div className="flex flex-col items-center leading-tight">
+          <div data-scout-clock className="flex flex-col items-center leading-tight">
             <span
               className="flex items-center gap-1 text-xl font-black tabular-nums"
               title="Time scouted"

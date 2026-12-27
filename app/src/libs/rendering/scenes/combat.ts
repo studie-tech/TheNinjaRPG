@@ -12,6 +12,8 @@ export type CombatSceneOptions = {
   sources?: CharacterModelSources;
   fittedFighters?: ReplayFighters | "live";
   mount: HTMLElement;
+  /** Follow the host height when the field owns the viewport. */
+  fillViewport?: boolean;
   signal: AbortSignal;
   onError: (error: unknown) => void;
   getSnapshot: () => CombatSceneSnapshot;

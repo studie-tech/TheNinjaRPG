@@ -1,0 +1,18 @@
+"use client";
+import { createContext, useContext, useLayoutEffect } from "react";
+
+/** A running game owns the sector viewport until its playfield unmounts. */
+export const WorldStageContext = createContext<((active: boolean) => void) | null>(
+  null,
+);
+
+/** Register before paint without reparenting the renderer or resetting the run. */
+export function useWorldStage(active = true) {
+  const setStage = useContext(WorldStageContext);
+  useLayoutEffect(() => {
+    if (!active || !setStage) return;
+    setStage(true);
+    return () => setStage(false);
+  }, [active, setStage]);
+  return active && !!setStage;
+}

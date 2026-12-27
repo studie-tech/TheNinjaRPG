@@ -331,6 +331,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
   // Render
   return (
     <div
+      data-action-tile={settings.combatMode && !item.highlight ? item.type : undefined}
       className={cn(
         "relative z-0 flex flex-col items-center justify-start rounded-md text-center",
         insufficientAP ? "cursor-not-allowed" : "cursor-pointer",

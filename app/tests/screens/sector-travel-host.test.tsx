@@ -15,6 +15,7 @@ import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { useWorldStage } from "@/hooks/useWorldStage";
 import { AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import { ChakraStormDraft } from "@/layout/ChakraStormHud";
@@ -156,6 +157,37 @@ it("keeps one session across travel, direct building entries, back and forward",
     expect(starts).toBe(1);
     expect(stops).toBe(0);
   }
+});
+
+it("keeps the sector through game setup, releases it during play and restores it on exit", () => {
+  function Playfield() {
+    useWorldStage();
+    return <canvas aria-label="Playing" />;
+  }
+  const screen = (playing: boolean) => (
+    <SectorTravelHost isGuidedTutorial={false}>
+      {playing ? <Playfield /> : <p>Lobby</p>}
+    </SectorTravelHost>
+  );
+  pathname = "/minigames";
+  const view = render(screen(false));
+  pathname = "/towerDefense";
+  view.rerender(screen(false));
+  expect(view.getByText("Map paused")).toBeTruthy();
+  expect(starts).toBe(1);
+  view.rerender(screen(true));
+  const game = view.getByLabelText("Playing");
+  expect(game.closest("[data-world-stage]")).toBeTruthy();
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(view.queryByText("Map paused")).toBeNull();
+  expect(stops).toBe(1);
+  view.rerender(screen(true));
+  expect(view.getByLabelText("Playing")).toBe(game);
+  view.rerender(screen(false));
+  expect(view.getByRole("dialog")).toBeTruthy();
+  expect(view.getByText("Map paused")).toBeTruthy();
+  expect(starts).toBe(2);
+  expect(stops).toBe(1);
 });
 
 it("hosts every non-travel route in a dialog without replacing the map session", async () => {

@@ -160,7 +160,10 @@ export const TowerDefenseOverlay = (props: {
       : 0;
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-start gap-2 bg-gradient-to-b from-black/70 to-transparent p-1.5 pb-6 text-white">
+      <div
+        data-arena-hud="tower"
+        className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-start gap-2 bg-gradient-to-b from-black/70 to-transparent p-1.5 pb-6 text-white"
+      >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1 text-sm">
             <span className="rounded bg-black/50 px-1.5 font-bold">

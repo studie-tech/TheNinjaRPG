@@ -74,7 +74,8 @@ import type {
 
 export { towerDefenseEventSound as eventSound } from "@/libs/rendering/towerDefensePresentation";
 
-const cameraOffset = new Vector3(0, 30, 34);
+// Leave the foreground trees in front of the near plane on tall portrait screens.
+const cameraOffset = new Vector3(0, 60, 68);
 const sunlight = outdoorSunlight(null, true);
 const morning = { sun: 0.74, ambient: 1 };
 // Fit the projected approach circle, allowing room for heads, health bars and the HUD.

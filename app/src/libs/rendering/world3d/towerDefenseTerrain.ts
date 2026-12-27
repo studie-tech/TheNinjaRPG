@@ -16,7 +16,10 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
   const field = prepareWorldArenaTerrain({
     biome: "ground",
     half: TD_SPAWN_RADIUS + 5,
-    margin: 22,
+    // The tilted camera sees about 50 units each way on a 9:21 phone.
+    // Keep a narrower apron across the field so rotating needs no terrain rebuild.
+    margin: 15,
+    depthMargin: 39,
     unitsPerHex: (2 * WORLD_HEX_RADIUS) / TOWER_DEFENSE_UNIT,
     unit: TOWER_DEFENSE_UNIT,
     seed,

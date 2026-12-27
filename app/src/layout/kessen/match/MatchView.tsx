@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorldStage } from "@/hooks/useWorldStage";
 import "../kessen.css";
 import "./kessenMatch.css";
 import { X } from "lucide-react";
@@ -78,6 +79,7 @@ export const KessenMatchView = ({
   playbackControls,
   autoFocusResult = true,
 }: KessenMatchViewProps) => {
+  useWorldStage();
   const motion = useKessenMotion();
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   // Docked tables show the whole hand beside the board already.

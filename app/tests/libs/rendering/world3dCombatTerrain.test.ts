@@ -60,6 +60,20 @@ describe("physical combat terrain", () => {
     },
   );
 
+  it("extends the visible field without new combat targets", () => {
+    const data = prepareWorldCombatTerrain(battle(), alea("arena"), false, true);
+    expect(data.grid.size).toBe(120);
+    const outside = data.terrain.tiles.find(
+      (tile) => tile.col === -1 && tile.row === 2,
+    )!;
+    const at = worldGroundPoint(outside, outside.width);
+    const terrain = createWorldCombatTerrain(data);
+    expect(
+      terrain.pick(new Raycaster(new Vector3(at.x, 20, at.z), new Vector3(0, -1, 0))),
+    ).toBeNull();
+    terrain.dispose();
+  });
+
   it("places fighters in front of trees on their own hex and leaves clear hexes alone", () => {
     const data = prepareWorldCombatTerrain(battle(), alea("arena"), false);
     const eye = { x: -23, z: 39 };

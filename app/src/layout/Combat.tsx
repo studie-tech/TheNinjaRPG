@@ -32,11 +32,11 @@ import { usePageActive } from "@/hooks/usePageActive";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { CombatAggro } from "@/layout/CombatAggro";
+import { CombatLoading } from "@/layout/CombatLoading";
 import { CombatLobby } from "@/layout/CombatLobby";
 import { type CombatReachMiss, CombatReachNotice } from "@/layout/CombatReachNotice";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
-import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
@@ -102,6 +102,8 @@ export type CombatHandle = { endTurn: () => void };
 interface CombatProps {
   ref?: React.Ref<CombatHandle>;
   presentationTopInset?: number;
+  actionInset?: number;
+  fillViewport?: boolean;
   action?: CombatAction | undefined;
   battleState: BattleState;
   userId: string;
@@ -402,6 +404,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     async (mount, signal, onError) =>
       createWorldCombatScene({
         fittedFighters: "live",
+        fillViewport: props.fillViewport,
         sources,
         mount,
         signal,
@@ -1008,7 +1011,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       ? {
           battle: fieldBattle,
           presentationTopInset: props.presentationTopInset,
-          presentationBottomInset: bottomInset || undefined,
+          presentationBottomInset: (props.actionInset ?? 0) + bottomInset || undefined,
           action: settledResult ? undefined : props.action,
           settled: !!settledResult,
           actions: precomputedActions,
@@ -1152,8 +1155,17 @@ const Combat: React.FC<CombatProps> = (props) => {
   return (
     <>
       {/* The field stays lit around a tile a lesson marks on it. */}
-      <div className="relative" data-spotlight-scene hidden={!!result}>
-        <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+      <div
+        className={props.fillViewport ? "absolute inset-0" : "relative"}
+        data-spotlight-scene
+        hidden={!!result}
+      >
+        <div
+          className={props.fillViewport ? "h-full" : undefined}
+          id="tutorial-combat-field"
+          ref={mountRef}
+          hidden={!!result}
+        ></div>
         <MapAnchored
           anchors={fieldAnchors}
           anchor={
@@ -1193,17 +1205,24 @@ const Combat: React.FC<CombatProps> = (props) => {
             </Button>
           </div>
         ) : (
-          <Loader explanation="Loading Battlefield" />
+          <div className="absolute inset-0">
+            <CombatLoading explanation="Loading Battlefield" />
+          </div>
         ))}
 
       {!result && !isInLobby && !webglError && battleState.battle && (
-        <CombatResourceBars
-          ref={resourceRef}
-          battle={presentedBattle ?? battleState.battle}
-          userId={controlledActorId}
-          sessionUserId={suid}
-          visibility={config.resourceBarsVisibility}
-        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ bottom: props.actionInset }}
+        >
+          <CombatResourceBars
+            ref={resourceRef}
+            battle={presentedBattle ?? battleState.battle}
+            userId={controlledActorId}
+            sessionUserId={suid}
+            visibility={config.resourceBarsVisibility}
+          />
+        </div>
       )}
 
       {/* Viewport coordinates must clear translated battle dialogs and the z-50 drawers. */}

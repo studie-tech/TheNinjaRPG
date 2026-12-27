@@ -15,6 +15,12 @@ describe("tower defense terrain", () => {
     "frames an open fighting circle with sector ground cover for seed %s",
     (seed) => {
       const field = prepareWorldTowerDefenseTerrain(seed);
+      for (const y of [-50, 50]) {
+        for (const x of [-14, 14]) {
+          const corner = field.terrainPoint(x, y);
+          expect(field.grid.pointToHex(corner, { allowOutside: false })).toBeDefined();
+        }
+      }
       const { groups, missingAssets } = worldSceneryLayout(
         field.scenery,
         field.grid,

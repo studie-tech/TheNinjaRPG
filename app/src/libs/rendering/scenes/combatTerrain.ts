@@ -7,7 +7,7 @@ import {
 } from "@/libs/combat/constants";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import { stackedHexWidths } from "@/libs/hexgrid";
+import { stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import {
   getProceduralTerrain,
   proceduralDecoration,
@@ -26,18 +26,21 @@ export const prepareCombatField = (
   const grid = getBattleGrid(hexSize, battle, {
     x: -hexSize * 0.5,
     y: -hexSize * 0.5,
-  }).map((tile) => {
+  });
+  const sample = (tile: TerrainHex) => {
     const x = tile.col / battle.width - 0.5,
       y = tile.row / battle.height - 0.5;
     tile.level = noise(x, y) / 2 + 0.5;
     tile.assetStrength = assets(x, y) / 2 + 0.5;
-    return tile;
-  });
-  const scenery: WorldSpriteDescription[] = [];
-  for (const tile of grid) {
+
     tile.spec = getProceduralTerrain(tile, battle.background).spec;
     tile.asset = tile.spec.key;
-    const { cost, description } = proceduralDecoration(prng, tile.asset, tile);
+    return tile.spec.key;
+  };
+  const scenery: WorldSpriteDescription[] = [];
+  for (const tile of grid) {
+    const key = sample(tile);
+    const { cost, description } = proceduralDecoration(prng, key, tile);
     tile.cost = cost;
     if (
       !lightLayout &&
@@ -54,7 +57,7 @@ export const prepareCombatField = (
       scenery.push(description);
     }
   }
-  return { grid, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
+  return { grid, sample, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
 };
 
 export const isCombatTile = (

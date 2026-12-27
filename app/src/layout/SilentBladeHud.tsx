@@ -197,7 +197,10 @@ export const SilentBladeOverlay = (props: {
         )}
         style={{ boxShadow: "inset 0 0 36px 6px rgba(200,0,0,0.45)" }}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+      <div
+        data-arena-hud="blade"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
+      >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <div className="min-w-0 space-y-1">
             <span

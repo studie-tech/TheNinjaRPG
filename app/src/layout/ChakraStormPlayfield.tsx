@@ -1,5 +1,6 @@
 "use client";
 
+import { Flame } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -11,7 +12,7 @@ import {
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import type { useChakraStormRun } from "@/hooks/useChakraStormRun";
 import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
-import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type { ChakraStormArena } from "@/layout/ChakraStorm";
 import {
   ChakraStormBuild,
@@ -21,6 +22,7 @@ import {
   ChakraStormResults,
 } from "@/layout/ChakraStormHud";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { ScenePanel } from "@/layout/ScenePanel";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { ChakraStormSceneView } from "@/libs/rendering/scenes/chakraStorm";
 import { cn } from "@/libs/shadui";
@@ -107,22 +109,21 @@ export const ChakraStormPlayfield = (props: {
     element: stageElement,
     isFullscreen,
     toggle: toggleFullscreen,
-    exit: exitFullscreen,
-  } = useFullscreenStage();
-  useEffect(() => {
-    if (run.phase === "lobby") exitFullscreen();
-  }, [exitFullscreen, run.phase]);
-  // Phones and tablets play on the whole screen: inside the page the field is too small
-  // to dodge in, and a drag on it must never scroll the page. Each run enters once.
-  const staged = useRef<string | null>(null);
-  useEffect(() => {
-    if (!stageElement || !run.runId || staged.current === run.runId) return;
-    staged.current = run.runId;
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    if (touch && !isFullscreen) toggleFullscreen();
-  }, [isFullscreen, run.runId, stageElement, toggleFullscreen]);
+    fill,
+    isWorld,
+  } = useMinigameStage(run.phase === "lobby", run.runId);
   const { Arena } = props;
 
+  const panel = hud && (
+    <ChakraStormBuild
+      hud={hud}
+      className={cn(
+        fill &&
+          !isWorld &&
+          "min-h-0 overflow-y-auto landscape:w-[clamp(16rem,32vw,26rem)] landscape:flex-none",
+      )}
+    />
+  );
   return (
     <div
       ref={setStageElement}
@@ -130,23 +131,25 @@ export const ChakraStormPlayfield = (props: {
         // Dragging to steer must never start a text selection, whatever opens under
         // the pointer mid-drag, and a long press must not open the touch callout.
         "@container flex flex-col gap-1.5 p-1.5 select-none [-webkit-touch-callout:none]",
+        fill && "h-full",
         isFullscreen &&
           "bg-background fixed inset-0 z-[100] pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
-        {props.stageHeader}
+        {!isWorld && props.stageHeader}
         <div
           className={
-            isFullscreen
+            fill
               ? "flex min-h-0 flex-1 flex-col gap-1.5 landscape:flex-row"
               : "contents"
           }
         >
           <div
+            data-arena
             className={cn(
               "relative overflow-hidden rounded-lg bg-black",
-              isFullscreen
+              fill
                 ? "min-h-0 min-w-0 flex-1 basis-0 portrait:min-h-[60dvh]"
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[4/3]",
             )}
@@ -179,7 +182,7 @@ export const ChakraStormPlayfield = (props: {
                 record={run.record}
                 onPause={setPaused}
                 onSound={props.onSound}
-                onFullscreen={toggleFullscreen}
+                onFullscreen={isWorld ? undefined : toggleFullscreen}
               />
             )}
             {playing && hud.tick < 100 && !stickView && (
@@ -229,15 +232,18 @@ export const ChakraStormPlayfield = (props: {
               />
             )}
           </div>
-          {hud && (
-            <ChakraStormBuild
-              hud={hud}
-              className={cn(
-                isFullscreen &&
-                  "min-h-0 overflow-y-auto landscape:w-[clamp(16rem,32vw,26rem)] landscape:flex-none",
-              )}
-            />
-          )}
+          {isWorld
+            ? playing &&
+              !run.paused &&
+              !hud.draft && (
+                <div className="scene-utilities" data-map-hud>
+                  <ScenePanel icon={Flame} label="Build">
+                    {props.stageHeader}
+                    {panel}
+                  </ScenePanel>
+                </div>
+              )
+            : panel}
         </div>
       </PortalContainerContext.Provider>
     </div>

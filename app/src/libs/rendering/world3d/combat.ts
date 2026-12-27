@@ -78,7 +78,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     surface: options.surface ?? "combat",
     signal: owner.signal,
     width: captureWidth,
-    height: fieldHeight,
+    height: options.fillViewport
+      ? () => Math.max(1, options.mount.clientHeight)
+      : fieldHeight,
   });
   let cleanup = () => {
     owner.abort();
@@ -89,6 +91,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       initial.battle,
       alea(options.seed ?? initial.battle.id),
       options.lightLayout,
+      options.fillViewport,
     );
     const terrain = createWorldCombatTerrain(data);
     cleanup = () => {
@@ -189,7 +192,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       effects.container,
       feedback.container,
     );
-    const bounds = new Box3().setFromObject(terrain.container);
+    const bounds = new Box3().setFromObject(
+      options.fillViewport ? terrain.board : terrain.container,
+    );
     game.fit(bounds, opening);
     let autoFrame = live,
       framed = false;
