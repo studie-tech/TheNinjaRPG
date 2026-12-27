@@ -145,6 +145,37 @@ export const getStreakTheoreticalMaxDay = (
   now: Date,
 ) => Math.min(utcDayIndex(now) - utcDayIndex(startedAt) + 1, totalDays);
 
+/** A streak date as its UTC day, the calendar streak days follow, e.g. `19 Dec`. */
+const formatStreakDate = (date: Date | string) =>
+  new Date(date).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+
+/**
+ * One line under a streak card. Catch-up only counts days from the player's own start, so a
+ * player who joined late is told that earlier days are not missed days; the catch-up panel
+ * covers players who are behind. Event passes also say when they end.
+ */
+export const getStreakDateNote = (streak: {
+  currentDay: number;
+  needsCatchUp: boolean;
+  startedAt?: Date | string | null;
+  endsAt?: Date | string | null;
+}): string | null => {
+  const parts: string[] = [];
+  if (!streak.needsCatchUp) {
+    parts.push(
+      streak.currentDay > 0 && streak.startedAt
+        ? `Your streak counts from ${formatStreakDate(streak.startedAt)}, when you started it. Days before that can't be caught up.`
+        : "Your streak starts with your first claim. Days before that can't be caught up.",
+    );
+  }
+  if (streak.endsAt) parts.push(`Ends ${formatStreakDate(streak.endsAt)}.`);
+  return parts.length > 0 ? parts.join(" ") : null;
+};
+
 /** Time-derived claim state; the streak list and the claim mutation must agree on it. */
 export const getStreakClaimState = (
   progress: { currentDay: number; startedAt: Date; lastClaimDate: Date | null },
