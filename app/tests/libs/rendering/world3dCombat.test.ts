@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   Raycaster,
   Scene,
   Vector3,
@@ -96,6 +97,7 @@ const fixture = () => {
     controls,
     scene: new Scene(),
     lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
+    setPerspective: vi.fn((_camera: PerspectiveCamera) => {}),
     setShadows: vi.fn(),
     setOnChange: vi.fn(),
     setBeforeRender: vi.fn(),
@@ -303,6 +305,76 @@ it("measures detached captures in magnified logical pixels until the canvas has 
     await field.renderAt(100);
     expect(pixelsPerMetre?.()).toBeCloseTo(480 / (camera.top - camera.bottom));
     expect(anchors.pointOf("tile")).toMatchObject({ width: 640, height: 480 });
+  } finally {
+    field.dispose();
+  }
+});
+
+it("orbits a live world battle around the fighters and restores framing after manual zoom", async () => {
+  const f = fixture();
+  const { canvas } = f.game;
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 640 },
+    clientHeight: { value: 480 },
+  });
+  const anchors = createMapAnchors();
+  anchors.follow("lesson", { kind: "tile", sector: 0, x: 1, y: 1 }, vi.fn());
+  const field = await createWorldCombatScene({
+    anchors,
+    ...f.options,
+    fillViewport: true,
+    initialZoom: null,
+  });
+  try {
+    const camera = f.game.setPerspective.mock.calls[0]?.[0];
+    if (!(camera instanceof PerspectiveCamera))
+      throw new Error("Missing sector camera");
+    expect(f.createActors.mock.calls[0]?.[0].camera).toBe(camera);
+    const centre = f.game.controls.target;
+    for (const sign of [-1, 1]) {
+      const root = new Group();
+      root.position.copy(centre).add(new Vector3(3 * sign, 0, sign));
+      f.actor.records.set(String(sign), {
+        root,
+        head: root.position.clone().add(new Vector3(0, 2, 0)),
+        art: new Group(),
+        modelRadius: 1,
+        hud: { visible: true },
+      });
+    }
+    f.advance(100);
+    f.advance(200);
+    const eye = camera.position.clone();
+    for (const actor of f.actor.records.values()) {
+      for (const point of [actor.root.position, actor.head]) {
+        const projected = point.clone().project(camera);
+        expect(Math.max(Math.abs(projected.x), Math.abs(projected.y))).toBeLessThan(1);
+      }
+    }
+    const lesson = field.grid.getHex({ col: 1, row: 1 });
+    if (!lesson) throw new Error("Missing lesson tile");
+    const at = worldGroundPoint(lesson, lesson.width);
+    const mark = new Vector3(at.x, worldGroundHeight(lesson), at.z);
+    const checkMarker = () => {
+      const expected = mark.clone().project(camera);
+      expect(anchors.pointOf("lesson")?.x).toBeCloseTo((1 + expected.x) * 320);
+      expect(anchors.pointOf("lesson")?.foot).toBeCloseTo((1 - expected.y) * 240);
+    };
+    checkMarker();
+    field.setCameraTurn(1);
+    f.advance(300);
+    field.setCameraTurn(0);
+    expect(camera.position.distanceTo(eye)).toBeGreaterThan(0.5);
+    checkMarker();
+    const turned = camera.position.clone();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, cancelable: true }));
+    f.advance(400);
+    expect(camera.position.distanceTo(turned)).toBeGreaterThan(0.1);
+    field.resetCamera();
+    f.advance(500);
+    f.advance(600);
+    expect(camera.position.distanceTo(eye)).toBeLessThan(0.01);
+    expect(f.options.onError).not.toHaveBeenCalled();
   } finally {
     field.dispose();
   }

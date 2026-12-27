@@ -21,10 +21,16 @@ export const isMapPanKey = (controls: OrbitControls, event: KeyboardEvent) =>
   !swapsPan(event) &&
   Object.values(controls.keys).includes(event.code);
 
-/** Track modified right-button pans without making them eligible for tap selection. */
+/** Keep small mouse turns distinct from taps while allowing more finger movement. */
+export const mapTapRadius = (mouseLook: boolean) => (mouseLook ? 2 : 6);
+
+/** Track right-button pans without making them eligible for tap selection. */
 export const mapPointerStart = (controls: OrbitControls, event: PointerEvent) => {
   const canTap = event.pointerType === "touch" || event.button === 0;
   const rightPan =
-    event.button === 2 && swapsPan(event) && controls.enabled && controls.enablePan;
+    event.button === 2 &&
+    (controls.mouseButtons.RIGHT === MOUSE.PAN || swapsPan(event)) &&
+    controls.enabled &&
+    controls.enablePan;
   if (canTap || rightPan) return { x: event.clientX, y: event.clientY, canTap };
 };

@@ -42,6 +42,7 @@ import {
   configureMapControls,
   isMapPanKey,
   mapPointerStart,
+  mapTapRadius,
 } from "@/libs/rendering/world3d/mapControls";
 import {
   createTravelMinimap,
@@ -1557,7 +1558,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             : "default";
   };
   // Once a pan or pinch starts, returning to the origin must not select a tile.
-  const tapRadius = (look: boolean) => (look ? 2 : 6);
   let suppressTap = false;
   const pointerDown = (event: PointerEvent) => {
     const start = mapPointerStart(game.controls, event);
@@ -1574,7 +1574,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       event.type === "pointerup" &&
       !suppressTap &&
       Math.hypot(event.clientX - start.x, event.clientY - start.y) <
-        tapRadius(start.look) &&
+        mapTapRadius(start.look) &&
       options.getSnapshot().enabled
     ) {
       // An interaction can still target a character, doorway or quest. Never
@@ -1600,7 +1600,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (
       start &&
       Math.hypot(event.clientX - start.x, event.clientY - start.y) >=
-        tapRadius(start.look)
+        mapTapRadius(start.look)
     ) {
       suppressTap = true;
       manualCamera = true;

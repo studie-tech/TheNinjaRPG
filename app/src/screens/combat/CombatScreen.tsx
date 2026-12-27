@@ -546,6 +546,45 @@ export function CombatScreen() {
     />
   );
 
+  // Player-assigned actions always take precedence over sector camera bindings.
+  useEffect(() => {
+    if (!worldBattle || hotkeyTarget || results) return;
+    const held = new Set<string>();
+    const update = () =>
+      combatRef.current?.setCameraTurn(Number(held.has("e")) - Number(held.has("q")));
+    const turn = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (key !== "q" && key !== "e") return;
+      if (event.type === "keyup") held.delete(key);
+      else {
+        if (
+          event.repeat ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          hotkeys.byKey[key] ||
+          isBattleHotkeyBlocked(event)
+        )
+          return;
+        held.add(key);
+      }
+      update();
+    };
+    const stop = () => {
+      held.clear();
+      update();
+    };
+    document.addEventListener("keydown", turn);
+    document.addEventListener("keyup", turn);
+    window.addEventListener("blur", stop);
+    return () => {
+      document.removeEventListener("keydown", turn);
+      document.removeEventListener("keyup", turn);
+      window.removeEventListener("blur", stop);
+      stop();
+    };
+  }, [worldBattle, hotkeyTarget, results, hotkeys.byKey]);
+
   // Battle hotkeys select actions by id. A bound action that is unavailable
   // right now (stealth, disarm, cooldown, too little AP) ignores its key rather
   // than letting another action take its place. End Turn is handled by Combat.

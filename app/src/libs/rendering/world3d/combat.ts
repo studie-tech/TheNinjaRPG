@@ -43,9 +43,14 @@ import {
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
 import {
+  createChaseCamera,
+  travelPixelsPerMetre,
+} from "@/libs/rendering/world3d/exploration";
+import {
   configureMapControls,
   isMapPanKey,
   mapPointerStart,
+  mapTapRadius,
 } from "@/libs/rendering/world3d/mapControls";
 import {
   lightOutdoorScene,
@@ -54,6 +59,7 @@ import {
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { instanceWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
+import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
@@ -176,11 +182,31 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const rect = game.canvas.getBoundingClientRect();
       return captureSize && (!rect.width || !rect.height) ? captureSize : rect;
     };
+    // Only the live, full-viewport field has surrounding terrain for street-level views.
+    const chase =
+      live && options.fillViewport
+        ? createChaseCamera(
+            game.canvas,
+            Math.atan2(opening.x, opening.z),
+            wake,
+            undefined,
+            {
+              pan: true,
+              groundRadius: () => data.cameraMargin,
+            },
+          )
+        : undefined;
+    if (chase) owner.signal.addEventListener("abort", chase.dispose, { once: true });
+    const view = chase?.camera ?? game.camera;
+    const orbit = chase?.orbit ?? game.controls;
+    const boom = chase?.orbit.object ?? game.camera;
     const pixelsPerMetre = () =>
-      (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom);
+      chase
+        ? travelPixelsPerMetre(view, viewport.height, orbit.target)
+        : (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom);
     const actors = createWorldCombatActors({
       positions,
-      camera: game.camera,
+      camera: view,
       modelCeiling: () => game.detail.models,
       modelPixelRatio: () => game.modelPixelRatio,
       sources: options.sources,
@@ -227,8 +253,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       moonSky = new Color("#253859"),
       sky = clearSky.clone();
     game.scene.background = sky;
-    // Zero-density fog keeps clear and stormy battles on the same material shader variant.
-    game.scene.fog = new FogExp2(background, 0);
+    const horizon = chase && createSectorSky(game.scene, owner.signal);
+    // Blend the distant scenery into the sky at low orbit angles.
+    const haze = new FogExp2(background, 0);
+    game.scene.fog = haze;
     const weather = createWorldWeather3d({
       scene: game.scene,
       signal: owner.signal,
@@ -260,14 +288,26 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     // Primary taps select hexes. One finger pans, two orbit and pinch.
     game.controls.mouseButtons.MIDDLE = MOUSE.ROTATE;
     game.controls.touches.TWO = TOUCH.DOLLY_ROTATE;
-    if (options.fillViewport) game.controls.maxPolarAngle = 1;
+    const resetOrbit = () => {
+      if (!chase) return;
+      orbit.target.copy(fieldCentre);
+      boom.position.copy(opening).setLength(12).add(fieldCentre);
+      orbit.update();
+      chase.follow(orbit.target, performance.now(), undefined, true);
+    };
+    if (chase) {
+      game.setPerspective(chase.camera);
+      chase.setEnabled(options.interactive !== false);
+    }
     game.controls.minZoom = Math.min(1, game.camera.zoom);
-    game.controls.maxZoom = live ? (options.fillViewport ? 6 : 5) : 3;
+    game.controls.maxZoom = live ? 5 : 3;
     game.canvas.setAttribute(
       "aria-label",
-      initial.recordedVersion !== undefined
-        ? "Three-dimensional battle replay. Drag to pan, right or middle drag to orbit. Scroll or pinch to zoom."
-        : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right or middle drag to orbit. Arrow keys pan, Shift + arrows rotate. Scroll or pinch to zoom.",
+      chase
+        ? "Three-dimensional battlefield. Select an action, then a hex. Drag to rotate, right-drag or use arrows to pan. Unassigned Q and E keys rotate. Scroll or pinch to zoom."
+        : initial.recordedVersion !== undefined
+          ? "Three-dimensional battle replay. Drag to pan, right or middle drag to orbit. Scroll or pinch to zoom."
+          : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right or middle drag to orbit. Arrow keys pan, Shift + arrows rotate. Scroll or pinch to zoom.",
     );
     game.canvas.style.touchAction = options.interactive === false ? "auto" : "none";
     const overlay = document.createElement("div");
@@ -315,33 +355,23 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       desiredCursor: "pointer" | "default" = "default";
     let publishedZoom = game.camera.zoom;
     let followed = "";
+    let cameraTurn = 0;
     const announcementOccupants: { top: number; bottom: number }[] = [];
     const shake = new Vector3(),
       right = new Vector3(),
       up = new Vector3();
+    const towardEye = new Vector3();
     const projectedBounds = new Box3();
     const halfField = bounds.getSize(new Vector3()).multiplyScalar(0.5);
     const pan = new Vector3();
-    // The projected half-diagonal on the ground grows with portrait aspect and
-    // camera tilt. Bound manual zoom against the inscribed circle at any yaw.
-    const boundWorldView = () => {
-      const { controls, camera } = game;
-      const radius = Math.min(halfField.x, halfField.z) + data.cameraMargin;
-      const halfSpan = Math.hypot(
-        camera.right,
-        camera.top / Math.cos(controls.getPolarAngle()),
-      );
-      const minimum = MathUtils.clamp(halfSpan / radius, 1, controls.maxZoom);
-      controls.minZoom =
-        autoFrame && !manualCamera ? Math.min(camera.zoom, minimum) : minimum;
-      if (camera.zoom < controls.minZoom) {
-        camera.zoom = publishedZoom = controls.minZoom;
-        camera.updateProjectionMatrix();
-        publishCamera();
+    const clampPan = () => {
+      if (chase) {
+        // The pivot is at torso height, above the ground-only board bounds.
+        pan.copy(orbit.target).clamp(bounds.min, bounds.max).sub(orbit.target).setY(0);
+        orbit.target.add(pan);
+        boom.position.add(pan);
+        return;
       }
-      return Math.max(0, radius - halfSpan / camera.zoom);
-    };
-    const clampPan = (room: number) => {
       const { camera, controls } = game;
       const { min, max } = projectedBounds
         .copy(bounds)
@@ -365,7 +395,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       pan.divideScalar(
         Math.max(1, Math.abs(pan.x) / halfField.x, Math.abs(pan.z) / halfField.z),
       );
-      pan.clampLength(0, room);
       pan.add(fieldCentre).sub(controls.target);
       controls.target.add(pan);
       camera.position.add(pan);
@@ -374,7 +403,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const project = (at: Vector3) => {
       const width = viewport.width || game.canvas.width;
       const height = viewport.height || game.canvas.height;
-      const p = at.clone().project(game.camera);
+      const p = at.clone().project(view);
       return {
         x: ((p.x + 1) * width) / 2,
         y: ((1 - p.y) * height) / 2,
@@ -389,8 +418,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     ) => {
       const { camera } = game;
       if (!viewport.height || !viewport.width) return;
-      right.setFromMatrixColumn(camera.matrixWorld, 0);
-      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      right.setFromMatrixColumn(view.matrixWorld, 0);
+      up.setFromMatrixColumn(view.matrixWorld, 1);
+      towardEye.setFromMatrixColumn(view.matrixWorld, 2);
+      let nearest = -Infinity,
+        farthest = Infinity;
       let minX = Infinity,
         minY = Infinity,
         maxY = -Infinity,
@@ -402,6 +434,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           x = foot.dot(right),
           y = foot.dot(up);
         const crown = actor.head.dot(up) - actor.art.position.dot(up);
+        if (chase) {
+          nearest = Math.max(
+            nearest,
+            foot.dot(towardEye) + radius,
+            actor.head.dot(towardEye) - actor.art.position.dot(towardEye),
+          );
+          farthest = Math.min(farthest, foot.dot(towardEye) - radius);
+        }
         minX = Math.min(minX, x - radius);
         maxX = Math.max(maxX, x + radius);
         minY = Math.min(minY, y - radius);
@@ -417,6 +457,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           const centre = point(tile);
           const x = centre.dot(right),
             y = centre.dot(up);
+          if (chase) {
+            nearest = Math.max(nearest, centre.dot(towardEye) + WORLD_HEX_RADIUS);
+            farthest = Math.min(farthest, centre.dot(towardEye) - WORLD_HEX_RADIUS);
+          }
           minX = Math.min(minX, x - WORLD_HEX_RADIUS);
           maxX = Math.max(maxX, x + WORLD_HEX_RADIUS);
           minY = Math.min(minY, y - WORLD_HEX_RADIUS);
@@ -434,6 +478,33 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         0.33,
         ((snapshot.presentationBottomInset ?? 0) + 2) / viewport.height,
       );
+      if (chase) {
+        // Put the orbit pivot inside the formation. A screen-space fit alone can
+        // leave it metres behind the fighters and send them off screen on rotation.
+        destination
+          .addScaledVector(right, (minX + maxX) / 2 - destination.dot(right))
+          .addScaledVector(up, (minY + maxY) / 2 - destination.dot(up))
+          .addScaledVector(
+            towardEye,
+            (nearest + farthest) / 2 - destination.dot(towardEye),
+          );
+        const { width, height } = viewport;
+        const span = Math.max(
+          ((maxX - minX + 1.6) * height) / (0.94 * width),
+          (maxY - minY + 1.2) / (1 - upper - lower),
+        );
+        const fit = chase.fitDistance(span, (nearest - farthest) / 2);
+        const current = orbit.getDistance();
+        const distance =
+          fit < current - 0.002 ? MathUtils.lerp(current, fit, blend) : fit;
+        boom.position.sub(orbit.target).setLength(distance).add(orbit.target);
+        const offset = ((lower - upper) * height) / 2;
+        const lens = chase.camera.view;
+        if (lens?.offsetY !== offset || lens.width !== width || lens.height !== height)
+          chase.camera.setViewOffset(width, height, 0, offset, width, height);
+        framed = true;
+        return distance - fit > 0.002;
+      }
       const width = camera.right - camera.left,
         height = camera.top - camera.bottom;
       // Fit in camera axes, leaving room to select a neighbouring hex. Zoom out
@@ -744,7 +815,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
               return result;
             })()
           : [];
-      const view = { ...snapshot, battle: shown };
+      const presentedSnapshot = { ...snapshot, battle: shown };
       if (
         dirty ||
         !previous ||
@@ -759,7 +830,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         snapshot.sound !== previous.sound ||
         snapshot.volume !== previous.volume
       )
-        sync(view, seek);
+        sync(presentedSnapshot, seek);
       if (seek) feedback.reset();
       if (instant) transformation.reset();
       if (arrival?.transformation) {
@@ -787,8 +858,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       for (const [id, { severity, ...direction }] of struck)
         actors.react(id, direction, severity, clock);
       // Remove the previous frame's kick before controls and picking read the physical camera.
-      game.camera.position.sub(shake);
-      game.controls.target.sub(shake);
+      view.position.sub(shake);
+      if (!chase) orbit.target.sub(shake);
       shake.set(0, 0, 0);
       const picked =
         pointer && !dragging && !snapshot.settled ? pick(pointer) : undefined;
@@ -800,7 +871,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         { now: clock, delta, reducedMotion: reduced, instant: skipTransition },
         snapshot.userId,
         hoveredId,
-        game.camera,
+        view,
         scale,
       );
       effects.animate({
@@ -808,7 +879,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         reducedMotion: seek || reduced,
         moving,
         hoveredId: picked?.effect?.id ?? null,
-        camera: game.camera,
+        camera: view,
         pixelsPerMetre: scale,
       });
       const announcing = presentation.isPlaying() || transformation.isPlaying();
@@ -817,7 +888,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         clock,
         reduced,
         scale,
-        game.camera,
+        view,
         viewport,
         announcing ? reserveNumber : undefined,
       );
@@ -859,6 +930,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         if (!dragging && (seek || snapshot.recordedVersion === undefined))
           manualCamera = false;
       }
+      if (cameraTurn && snapshot.active) chase?.rotate(cameraTurn, delta);
       let following = false;
       if (
         !manualCamera &&
@@ -888,25 +960,43 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
             ? -Math.expm1(-8 * delta)
             : 1;
         if (autoFrame) following = !!frameFormation(destination, snapshot, blend);
-        const shift = destination.sub(game.controls.target);
+        const shift = destination.sub(orbit.target);
         following ||= shift.lengthSq() > 0.000001;
         shift.multiplyScalar(blend);
-        game.controls.target.add(shift);
-        game.camera.position.add(shift);
+        orbit.target.add(shift);
+        boom.position.add(shift);
       }
-      game.controls.update();
-      game.camera.updateMatrixWorld(true);
-      right.setFromMatrixColumn(game.camera.matrixWorld, 0);
-      up.setFromMatrixColumn(game.camera.matrixWorld, 1);
-      const room = options.fillViewport ? boundWorldView() : Infinity;
-      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan(room);
+      if (!chase) {
+        orbit.update();
+        view.updateMatrixWorld(true);
+        right.setFromMatrixColumn(view.matrixWorld, 0);
+        up.setFromMatrixColumn(view.matrixWorld, 1);
+      }
+      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan();
+      if (chase) {
+        const easing = chase.follow(
+          orbit.target,
+          frame?.now ?? performance.now(),
+          undefined,
+          autoFrame || motion.matches,
+        );
+        following ||= easing || cameraTurn !== 0;
+        // Only a shallow sightline reaches the edge of the surrounding terrain.
+        haze.density = MathUtils.lerp(
+          1.95 / data.cameraMargin,
+          0.006,
+          MathUtils.smoothstep(view.matrixWorld.elements[9], 0.16, 0.61),
+        );
+        right.setFromMatrixColumn(view.matrixWorld, 0);
+        up.setFromMatrixColumn(view.matrixWorld, 1);
+      }
       shake
         .copy(right)
         .multiplyScalar(feedback.shake.x + transformation.shake.x)
         .addScaledVector(up, feedback.shake.y + transformation.shake.y);
-      game.controls.target.add(shake);
-      game.camera.position.add(shake);
-      game.camera.updateMatrixWorld(true);
+      if (!chase) orbit.target.add(shake);
+      view.position.add(shake);
+      view.updateMatrixWorld(true);
       const lightDate =
         snapshot.lightDate ??
         (snapshot.cycleEnabled
@@ -917,17 +1007,15 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         : outdoorSunlight(preferences.dayNight ? lightDate : null);
       const brightness =
         preferences.dayNight && lightDate ? getWorldCycleBrightness(lightDate) : 1;
+      const climate =
+        snapshot.weather ??
+        (snapshot.battle.background === "default" ? null : snapshot.sky?.weather) ??
+        getWorldWeather(snapshot.battle.background, snapshot.weatherTime ?? Number.NaN);
       weather.update({
         frame: { now: clock, delta, reducedMotion: motion.matches },
-        weather:
-          snapshot.weather ??
-          (snapshot.battle.background === "default" ? null : snapshot.sky?.weather) ??
-          getWorldWeather(
-            snapshot.battle.background,
-            snapshot.weatherTime ?? Number.NaN,
-          ),
-        camera: game.camera,
-        target: game.controls.target,
+        weather: climate,
+        camera: view,
+        target: orbit.target,
         enabled: preferences.weather,
         brightness,
         quality: game.quality,
@@ -936,14 +1024,19 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         shadows: preferences.shadows && preferences.sunlight,
         pixelsPerMetre: scale,
       });
-      lightOutdoorScene(
-        game,
-        game.controls.target,
+      horizon?.(
+        chase?.camera,
         sun,
-        weather.light,
-        brightness,
+        preferences.weather ? climate : undefined,
+        motion.matches || !preferences.wind ? 0 : clock / 1000,
+        game.detail.sky === "simple"
+          ? "low"
+          : game.quality === "high"
+            ? "high"
+            : "balanced",
         landscape,
       );
+      lightOutdoorScene(game, orbit.target, sun, weather.light, brightness, landscape);
       sky.copy(moonSky).lerp(clearSky, sun.day);
       // Keep tactical silhouettes distinct on dark tiles at night.
       game.lighting.ambient.intensity += (1 - sun.day) * 0.18;
@@ -1041,6 +1134,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
     }
     const changed = () => {
+      if (chase) autoFrame = false;
       if (publishedZoom !== game.camera.zoom) {
         autoFrame = false;
         publishedZoom = game.camera.zoom;
@@ -1067,6 +1161,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (disposed) return;
       shake.set(0, 0, 0);
       game.fit(bounds, opening);
+      resetOrbit();
       game.camera.zoom = game.controls.minZoom;
       game.camera.updateProjectionMatrix();
       manualCamera = false;
@@ -1075,14 +1170,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       framed = false;
     };
     const keyDown = (event: KeyboardEvent) => {
-      if (isMapPanKey(game.controls, event)) manualCamera = true;
+      if (isMapPanKey(orbit, event)) manualCamera = true;
     };
     const updatePointer = (event: PointerEvent) => {
       pointer = multi ? undefined : { clientX: event.clientX, clientY: event.clientY };
       wake();
     };
+    const tapRadius = (event: PointerEvent) =>
+      mapTapRadius(!!chase && event.pointerType === "mouse");
     const pointerDown = (event: PointerEvent) => {
-      const start = mapPointerStart(game.controls, event);
+      const start = mapPointerStart(orbit, event);
       if (!start) return;
       pointers.set(event.pointerId, start);
       if (pointers.size > 1) multi = true;
@@ -1091,7 +1188,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     };
     const pointerMove = (event: PointerEvent) => {
       for (const start of pointers.values())
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6)
+        if (
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) >=
+          tapRadius(event)
+        )
           dragging = manualCamera = true;
       updatePointer(event);
     };
@@ -1100,7 +1200,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       pointers.delete(event.pointerId);
       if (
         start?.canTap &&
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6 &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) <
+          tapRadius(event) &&
         !multi &&
         !dragging &&
         options.interactive !== false &&
@@ -1197,7 +1298,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         }
       }
     }, 100);
-    game.controls.addEventListener("change", changed);
+    resetOrbit();
+    orbit.addEventListener("change", changed);
     game.canvas.addEventListener("keydown", keyDown);
     for (const [name, handler] of [
       ["pointerdown", pointerDown],
@@ -1225,7 +1327,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       presentation.dispose();
       if (ownsPosition && options.mount.style.position === "relative")
         options.mount.style.position = priorPosition;
-      game.controls.removeEventListener("change", changed);
+      orbit.removeEventListener("change", changed);
       game.canvas.removeEventListener("keydown", keyDown);
       for (const [name, handler] of [
         ["pointerdown", pointerDown],
@@ -1277,6 +1379,12 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         dispose,
         zoomBy,
         resetCamera,
+        /** Sample held rotation keys on the rendering clock, independently of keyboard repeat. */
+        setCameraTurn: (direction: number) => {
+          if (!chase || disposed || direction === cameraTurn) return;
+          cameraTurn = direction;
+          wake();
+        },
         /** Recorded seeks replace the presented state without replaying hits or sounds. */
         seek: () => {
           seeking = dirty = true;
@@ -1374,7 +1482,7 @@ const formationAngle = (
       const depth = Math.sqrt(1 - side * side);
       return new Vector3(
         dx * depth + dz * side,
-        distance * 0.67,
+        distance * 0.42,
         dz * depth - dx * side,
       )
         .normalize()

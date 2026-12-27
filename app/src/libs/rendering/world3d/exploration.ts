@@ -497,11 +497,14 @@ export const createChaseCamera = (
     scale = 1,
     maxDistance = 116,
     joystick = false,
+    pan = false,
     groundRadius,
   }: {
     scale?: number;
     maxDistance?: number;
     joystick?: boolean;
+    /** Orbit a free ground-plane pivot instead of following a walking character. */
+    pan?: boolean;
     /** Stable overview radius, or current coverage at the given focus while streaming. */
     groundRadius?: (target?: Vector3) => number;
   } = {},
@@ -523,7 +526,7 @@ export const createChaseCamera = (
   );
   const orbit = new OrbitControls(boom, canvas);
   camera.userData.travelTarget = orbit.target;
-  orbit.enablePan = false;
+  orbit.enablePan = pan;
   // Keep the infiltrator's feet and the edge of a nearby sight cone in frame.
   orbit.minDistance = joystick ? 3.8 : 2.4;
   orbit.maxDistance = maxDistance;
@@ -543,6 +546,10 @@ export const createChaseCamera = (
     orbit.touches.ONE = null;
     orbit.touches.TWO = TOUCH.DOLLY_ROTATE;
     orbit.enabled = false;
+  } else if (pan) {
+    orbit.screenSpacePanning = false;
+    orbit.mouseButtons.MIDDLE = MOUSE.ROTATE;
+    orbit.listenToKeyEvents(canvas);
   } else canvas.addEventListener("pointerdown", prepareDrag, true);
   let clickToMove = false;
   const changed = () => {
@@ -572,7 +579,20 @@ export const createChaseCamera = (
     checked = -Infinity;
   return {
     camera,
+    orbit,
     target: orbit.target,
+    /** Fit a vertical span at the nearest point of a formation as zoom changes lens and boom length. */
+    fitDistance: (height: number, depth: number) => {
+      let radius = depth + height / streetHeight;
+      for (let i = 0; i < 3; i++) {
+        const overhead = MathUtils.smoothstep(radius, streetRadius, mapReach);
+        const fov = MathUtils.lerp(streetFov, mapFov, overhead);
+        radius =
+          (depth + height / (2 * Math.tan(MathUtils.degToRad(fov / 2)))) /
+          MathUtils.lerp(1, mapScale, overhead);
+      }
+      return MathUtils.clamp(radius, orbit.minDistance, orbit.maxDistance);
+    },
     setEnabled: (enabled: boolean) => {
       orbit.enabled = enabled;
     },
@@ -612,7 +632,9 @@ export const createChaseCamera = (
       // Keep the map steady over a vault at tactical zoom. Up close, track
       // vertical motion quickly so the character stays in frame on descent.
       const focusY =
-        foot.y + 1.25 * scale - liftAboveGround * MathUtils.smoothstep(reach, 9, 29);
+        foot.y +
+        (pan ? 0 : 1.25 * scale) -
+        liftAboveGround * MathUtils.smoothstep(reach, 9, 29);
       const snap =
         reducedMotion ||
         !previous ||

@@ -97,7 +97,11 @@ const AUTONOMOUS_ACTION_MS = 1100;
 const DRIVER_TICK_MS = 200;
 const BATTLE_CHECK_MS = 1000;
 
-export type CombatHandle = { endTurn: () => void; resetCamera: () => void };
+export type CombatHandle = {
+  endTurn: () => void;
+  resetCamera: () => void;
+  setCameraTurn: (direction: number) => void;
+};
 
 interface CombatProps {
   ref?: React.Ref<CombatHandle>;
@@ -436,7 +440,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         },
       }),
-    `${battleId}:${lightLayout}`,
+    `${battleId}:${lightLayout}:${!!props.fillViewport}`,
     hasScene,
   );
   const webglError = combat.error;
@@ -654,6 +658,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   useImperativeHandle(ref, () => ({
     endTurn,
     resetCamera: () => combat.scene.current?.resetCamera(),
+    setCameraTurn: (direction) => combat.scene.current?.setCameraTurn(direction),
   }));
 
   // Handle key-presses
