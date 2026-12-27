@@ -15,6 +15,14 @@ export const readMigration = async (file: string) => {
   return migration;
 };
 
+/** Repeatable catalog writes run against the current schema. Sector revisions and
+ * the source column removal run against their own pre-migration sandbox. */
+export const readCatalogMigration = async () =>
+  (await readMigration("0235_sudden_shiva.sql"))
+    .split(/;\n/)
+    .filter((statement) => !statement.includes("SectorMap"))
+    .join(";\n");
+
 /**
  * Run a migration test against randomly prefixed copies of tables from one schema snapshot.
  * `baseline` tables start from the snapshot, `created` tables are the ones the migration adds, and

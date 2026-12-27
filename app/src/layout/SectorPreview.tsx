@@ -51,9 +51,7 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
     "sector-preview",
     mount,
     async (element, signal, onError) => {
-      const { createWorldSectorPreview } = await import(
-        "@/libs/rendering/world3d/sectorPreview"
-      );
+      const { createWorldSectorPreview } = await loadSectorPreview();
       signal.throwIfAborted();
       return createWorldSectorPreview({
         mount: element,
@@ -119,4 +117,6 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
     </div>
   );
 };
+const loadSectorPreview = () => import("@/libs/rendering/world3d/sectorPreview");
+
 export default SectorPreview;

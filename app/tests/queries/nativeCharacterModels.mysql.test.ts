@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
 import {
@@ -25,6 +24,7 @@ import {
 } from "@/validators/characterManifest";
 import { customCharacterConfig } from "../setup/customCharacters";
 import { insertUsers } from "../setup/factories";
+import { readCatalogMigration } from "../setup/migrations";
 import { nativeCharacterModel } from "../setup/nativeCharacterModel";
 import { rateLimitResponse } from "../setup/rateLimit";
 import { beforeStatements } from "../setup/statements";
@@ -747,10 +747,7 @@ describeWithDatabase("native character catalog migration", () => {
 
   it("preserves staff edits to existing authored designs", async () => {
     const db = await getTestDatabase(),
-      migration = await readFile(
-        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-        "utf8",
-      );
+      migration = await readCatalogMigration();
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
@@ -1045,10 +1042,7 @@ describeWithDatabase("native character catalog migration", () => {
 
   it("advances exact model publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
-      migration = await readFile(
-        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-        "utf8",
-      );
+      migration = await readCatalogMigration();
     const savedDesigns = modelPublications.map((row) => ({
       ...asset,
       id: row.id,
@@ -1089,10 +1083,7 @@ describeWithDatabase("native character catalog migration", () => {
 
   it("preserves edited model URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
-      migration = await readFile(
-        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-        "utf8",
-      );
+      migration = await readCatalogMigration();
     const savedDesigns = modelPublications.map((row, index) => ({
       ...asset,
       id: index % 4 === 3 ? row.id.toUpperCase() : row.id,
@@ -1120,10 +1111,7 @@ describeWithDatabase("native character catalog migration", () => {
 
   it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
     const db = await getTestDatabase(),
-      migration = await readFile(
-        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-        "utf8",
-      );
+      migration = await readCatalogMigration();
     const revisions = [
       [
         "hair-messy",
@@ -1225,10 +1213,7 @@ describeWithDatabase("native character catalog migration", () => {
 });
 
 const readNativeMigration = async () => {
-  const migration = await readFile(
-    new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-    "utf8",
-  );
+  const migration = await readCatalogMigration();
   const native = migration.slice(migration.indexOf("-- Native character definitions"));
   const payload = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(native)?.[1];
   if (!payload)

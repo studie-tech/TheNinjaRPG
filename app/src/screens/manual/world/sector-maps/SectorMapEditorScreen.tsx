@@ -7,9 +7,12 @@ import {
   Check,
   ChevronRight,
   Eraser,
+  Eye,
   Grid2X2,
   History,
   MapPin,
+  Maximize2,
+  Minimize2,
   MousePointer2,
   Move,
   Redo2,
@@ -25,12 +28,14 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
+import { PortalContainerContext } from "@/components/ui/portal-container";
 import {
   COMBAT_BIOMES,
   MAP_SECTOR_ID_MAX,
   MAP_SECTOR_ID_MIN,
   SECTOR_MAP_VERSION,
 } from "@/drizzle/constants";
+import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -187,6 +192,12 @@ function Workspace({
   registry,
 }: WorkspaceProps) {
   const utils = api.useUtils();
+  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
+  const [preview, compare] = useState<string>();
+  const reference = api.worldMap.getSectorMapById.useQuery(
+    { id: preview ?? "" },
+    { enabled: !!preview, staleTime: Infinity },
+  );
   const { updateUser, prepareUserUpdate } = useUserDataSelector(
     (profile) => profile.role,
   );
@@ -277,13 +288,14 @@ function Workspace({
     setError("");
   };
   const choose = (next: SectorTool, target?: MoveTarget) => {
+    compare(undefined);
     setHistory(false);
     setTool(next);
     move(target);
   };
   const step = (redo: boolean) => {
     const next = redo ? future[0] : past.at(-1);
-    if (!next || busy) return;
+    if (!next || busy || preview) return;
     choose("inspect");
     setTimeline(
       redo
@@ -315,7 +327,7 @@ function Workspace({
   });
   const stroke = (path: SectorCoordinate[]) => {
     const cell = path.at(-1);
-    if (!cell || busy) return;
+    if (!cell || busy || preview) return;
     setHistory(false);
     select(cell);
     if (tool === "inspect") return;
@@ -346,324 +358,375 @@ function Workspace({
     });
   const cursor = hover ?? selected;
   return (
-    <div className="@container">
-      {guard.dialog}
-      <div className="overflow-hidden rounded-xl border border-[#42526a] bg-[#19283b] text-slate-100 [color-scheme:dark]">
-        <fieldset
-          disabled={busy}
-          className="flex min-w-0 flex-wrap items-center gap-2 border-b border-white/10 p-2.5"
-        >
-          <form
-            className="flex items-center gap-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = Number(new FormData(event.currentTarget).get("sector"));
-              event.currentTarget.reset();
-              if (isValidSectorId(next) && next !== sector)
-                guard.confirmDiscard(() => changeSector(next));
-            }}
+    <div
+      ref={setStageElement}
+      className={cn(
+        "@container",
+        isFullscreen &&
+          "fixed inset-0 z-[100] h-dvh w-screen overflow-y-auto bg-[#101d2c]",
+      )}
+    >
+      <PortalContainerContext.Provider value={isFullscreen ? element : null}>
+        {guard.dialog}
+        <div className="overflow-hidden rounded-xl border border-[#42526a] bg-[#19283b] text-slate-100 [color-scheme:dark]">
+          <fieldset
+            disabled={busy || !!preview}
+            className="flex min-w-0 flex-wrap items-center gap-2 border-b border-white/10 p-2.5"
           >
-            <label
-              htmlFor="sector-editor-id"
-              className="flex items-center gap-2 pl-1 text-sm font-medium text-slate-300"
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = Number(new FormData(event.currentTarget).get("sector"));
+                event.currentTarget.reset();
+                if (isValidSectorId(next) && next !== sector)
+                  guard.confirmDiscard(() => changeSector(next));
+              }}
             >
-              Sector
-              <NumberInput
-                id="sector-editor-id"
-                name="sector"
-                required
-                defaultValue={sector}
-                min={MAP_SECTOR_ID_MIN}
-                max={MAP_SECTOR_ID_MAX}
-                className={cn(field, "w-[6rem]")}
-              />
-            </label>
-            <button
-              type="submit"
-              className={control}
-              aria-label="Open sector"
-              title="Open sector"
-            >
-              <ArrowRight />
-            </button>
-          </form>
-          <input
-            aria-label="Map name"
-            maxLength={191}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className={cn(field, "max-w-80 flex-1 basis-24")}
-          />
-          <span className="mr-auto px-1 text-sm font-medium text-amber-200">
-            {dirty
-              ? "Unsaved"
-              : base.version
-                ? `${current?.status === "PUBLISHED" ? "Live" : current?.status === "ARCHIVED" ? "Archived" : "Draft"} v${base.version}`
-                : "New"}
-          </span>
-          <button
-            type="button"
-            className={control}
-            aria-pressed={history}
-            onClick={() => {
-              choose("inspect");
-              setHistory(!history);
-            }}
-          >
-            <History />
-            History
-          </button>
-          <button
-            type="button"
-            disabled={
-              invalid || (!dirty && base.version > 0 && current?.status !== "ARCHIVED")
-            }
-            className={cn(control, "border border-white/20")}
-            onClick={() => persist(false)}
-          >
-            <Save />
-            Save draft
-          </button>
-          <button
-            type="button"
-            disabled={invalid || (!dirty && current?.status === "PUBLISHED")}
-            className={cn(
-              control,
-              "bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]",
-            )}
-            onClick={() => setConfirm({ kind: "publish" })}
-          >
-            <Send />
-            Publish
-          </button>
-        </fieldset>
-        {(error || validation.errors[0]) && (
-          <div role="alert" className="bg-red-950 p-2 text-red-100">
-            {error || validation.errors[0]}
-          </div>
-        )}
-        <div className="grid @min-[600px]:grid-cols-[minmax(0,1fr)_16rem]">
-          <div className="flex min-w-0 flex-col bg-[#101d2c]">
-            <div className="flex flex-wrap items-center gap-1 border-b border-white/10 bg-[#132134] p-2">
-              {tools.map(({ key, name, icon: Icon }) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={cn(
-                    control,
-                    "flex-1 flex-col gap-1 px-1 py-1 @min-[438px]:flex-none @min-[438px]:flex-row @min-[438px]:px-2",
-                  )}
-                  aria-pressed={!history && tool === key}
-                  onClick={() => choose(key)}
-                >
-                  <Icon />
-                  <span className="text-xs @min-[438px]:text-sm">{name}</span>
-                </button>
-              ))}
-              <div className="ml-auto flex gap-1 border-l border-white/10 pl-1">
-                <button
-                  className={control}
-                  type="button"
-                  title="Hex grid"
-                  aria-label="Hex grid"
-                  aria-pressed={grid}
-                  onClick={() => setGrid(!grid)}
-                >
-                  <Grid2X2 />
-                </button>
-                <button
-                  className={control}
-                  type="button"
-                  title="Undo"
-                  aria-label="Undo"
-                  disabled={!past.length || busy}
-                  onClick={() => step(false)}
-                >
-                  <Undo2 />
-                </button>
-                <button
-                  className={control}
-                  type="button"
-                  title="Redo"
-                  aria-label="Redo"
-                  disabled={!future.length || busy}
-                  onClick={() => step(true)}
-                >
-                  <Redo2 />
-                </button>
-              </div>
-            </div>
-            <div className="relative h-[clamp(235px,34dvh,390px)] @min-[600px]:h-[clamp(340px,53dvh,580px)]">
-              <SectorPreview
-                map={map}
-                sector={sector}
-                decorationAssets={decorations}
-                terrainRegistry={registry}
-                structures={village?.structures}
-                villageType={village?.type ?? null}
-                editing={{
-                  tool,
-                  grid,
-                  wide: wide && (tool === "paint" || tool === "erase"),
-                  selected,
-                  onStroke: stroke,
-                  onHover,
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs text-slate-300">
-              <span>
-                {moving
-                  ? `Select destination for ${moving.name}`
-                  : tools.find((t) => t.key === tool)?.hint}
-                {tool !== "inspect" && !moving && " · Inspect to orbit"}
-              </span>
-              <span className="shrink-0 font-mono text-amber-200">
-                {cursor
-                  ? `X ${cursor.x} · Y ${cursor.y}`
-                  : `${map.width} × ${map.height}`}
-              </span>
-            </div>
-          </div>
-
-          <aside className="relative min-w-0 border-t border-white/10 @min-[600px]:border-t-0 @min-[600px]:border-l">
-            <div
-              key={history ? "history" : tool}
-              className="max-h-[30dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none"
-            >
-              {history ? (
-                <VersionHistory
-                  versions={versions}
-                  current={base.version}
-                  close={() => setHistory(false)}
-                  archive={setConfirm}
-                  open={(id) => guard.confirmDiscard(() => open(id))}
-                  busy={busy}
+              <label
+                htmlFor="sector-editor-id"
+                className="flex items-center gap-2 pl-1 text-sm font-medium text-slate-300"
+              >
+                Sector
+                <NumberInput
+                  id="sector-editor-id"
+                  name="sector"
+                  required
+                  defaultValue={sector}
+                  min={MAP_SECTOR_ID_MIN}
+                  max={MAP_SECTOR_ID_MAX}
+                  className={cn(field, "w-[6rem]")}
                 />
-              ) : moving ? (
-                <>
-                  <p className={label}>Move to hex</p>
-                  <p>{moving.name}</p>
-                  <p className="text-slate-300">Select a destination on the map.</p>
+              </label>
+              <button
+                type="submit"
+                className={control}
+                aria-label="Open sector"
+                title="Open sector"
+              >
+                <ArrowRight />
+              </button>
+            </form>
+            <input
+              aria-label="Map name"
+              maxLength={191}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className={cn(field, "max-w-80 flex-1 basis-24")}
+            />
+            <span className="mr-auto px-1 text-sm font-medium text-amber-200">
+              {dirty
+                ? "Unsaved"
+                : base.version
+                  ? `${current?.status === "PUBLISHED" ? "Live" : current?.status === "ARCHIVED" ? "Archived" : "Draft"} v${base.version}`
+                  : "New"}
+            </span>
+            <button
+              type="button"
+              className={control}
+              aria-pressed={history}
+              onClick={() => {
+                choose("inspect");
+                setHistory(!history);
+              }}
+            >
+              <History />
+              History
+            </button>
+            <button
+              type="button"
+              disabled={
+                invalid ||
+                (!dirty && base.version > 0 && current?.status !== "ARCHIVED")
+              }
+              className={cn(control, "border border-white/20")}
+              onClick={() => persist(false)}
+            >
+              <Save />
+              Save draft
+            </button>
+            <button
+              type="button"
+              disabled={invalid || (!dirty && current?.status === "PUBLISHED")}
+              className={cn(
+                control,
+                "bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]",
+              )}
+              onClick={() => setConfirm({ kind: "publish" })}
+            >
+              <Send />
+              Publish
+            </button>
+          </fieldset>
+          {(error || validation.errors[0]) && (
+            <div role="alert" className="bg-red-950 p-2 text-red-100">
+              {error || validation.errors[0]}
+            </div>
+          )}
+          <div className="grid @min-[600px]:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="flex min-w-0 flex-col bg-[#101d2c]">
+              <div className="flex flex-wrap items-center gap-1 border-b border-white/10 bg-[#132134] p-2">
+                {tools.map(({ key, name, icon: Icon }) => (
                   <button
                     type="button"
-                    className={cn(control, "border border-white/20")}
-                    onClick={() => choose("inspect")}
+                    key={key}
+                    className={cn(
+                      control,
+                      "flex-1 flex-col gap-1 px-1 py-1 @min-[438px]:flex-none @min-[438px]:flex-row @min-[438px]:px-2",
+                    )}
+                    aria-pressed={!history && tool === key}
+                    onClick={() => choose(key)}
                   >
-                    Cancel move
+                    <Icon />
+                    <span className="text-xs @min-[438px]:text-sm">{name}</span>
                   </button>
-                </>
-              ) : tool === "place" ? (
-                <SceneryPalette {...{ decorations, asset, setAsset }} />
-              ) : tool === "paint" || tool === "erase" ? (
-                <>
-                  <p className={label}>Brush size</p>
-                  <div className="flex gap-1 rounded-lg bg-black/20 p-1">
-                    {[false, true].map((big) => (
-                      <button
-                        type="button"
-                        key={String(big)}
-                        aria-pressed={wide === big}
-                        className={cn(control, "flex-1")}
-                        onClick={() => setWide(big)}
-                      >
-                        {big ? "7 hexes" : "1 hex"}
-                      </button>
-                    ))}
-                  </div>
-                  {tool === "paint" ? (
-                    <>
-                      <p className={label}>Terrain</p>
-                      <div className="grid grid-cols-2 gap-1.5 @min-[600px]:grid-cols-1">
-                        {Array.from(registry.values()).map((spec) => (
-                          <button
-                            type="button"
-                            key={spec.key}
-                            aria-pressed={ground === spec.key}
-                            className={cn(control, "justify-start gap-2 py-1.5")}
-                            onClick={() => setGround(spec.key)}
-                          >
-                            <span
-                              className="size-7 shrink-0 rounded-md border border-white/30"
-                              style={{
-                                background: `linear-gradient(140deg,${spec.colors.join(",")})`,
-                              }}
-                            />
-                            {spec.name}
-                            {ground === spec.key && <Check className="ml-auto" />}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-slate-300">
-                      Clears scenery on painted hexes. Terrain, buildings and anchors
-                      stay in place.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <Inspector
-                  {...{
-                    map,
-                    registry,
-                    village,
+                ))}
+                <div className="ml-auto flex gap-1 border-l border-white/10 pl-1">
+                  <button
+                    className={control}
+                    type="button"
+                    title="Hex grid"
+                    aria-label="Hex grid"
+                    aria-pressed={grid}
+                    onClick={() => setGrid(!grid)}
+                  >
+                    <Grid2X2 />
+                  </button>
+                  <button
+                    className={control}
+                    type="button"
+                    title="Undo"
+                    aria-label="Undo"
+                    disabled={!!preview || !past.length || busy}
+                    onClick={() => step(false)}
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    className={control}
+                    type="button"
+                    title="Redo"
+                    aria-label="Redo"
+                    disabled={!!preview || !future.length || busy}
+                    onClick={() => step(true)}
+                  >
+                    <Redo2 />
+                  </button>
+                  <button
+                    type="button"
+                    className={control}
+                    aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                    title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                    onClick={toggle}
+                  >
+                    {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+                  </button>
+                </div>
+              </div>
+              <div
+                className={cn(
+                  "relative h-[clamp(235px,34dvh,390px)]",
+                  isFullscreen
+                    ? "h-[47dvh] @min-[600px]:h-[calc(100dvh-10rem)]"
+                    : "@min-[600px]:h-[clamp(340px,53dvh,580px)]",
+                )}
+              >
+                <SectorPreview
+                  map={reference.data?.normalizedJson ?? map}
+                  sector={sector}
+                  decorationAssets={decorations}
+                  terrainRegistry={registry}
+                  structures={village?.structures}
+                  villageType={village?.type ?? null}
+                  editing={{
+                    tool,
+                    grid,
+                    wide: wide && (tool === "paint" || tool === "erase"),
                     selected,
-                    select,
-                    choose,
-                    commit,
-                    setGround,
+                    onStroke: stroke,
+                    onHover,
                   }}
                 />
-              )}
+                {preview && (
+                  <button
+                    type="button"
+                    className={cn(
+                      control,
+                      "absolute top-3 left-3 bg-[#101d2c] px-3 text-amber-200 shadow-lg hover:bg-slate-800",
+                    )}
+                    onClick={() => compare(undefined)}
+                  >
+                    <Eye />
+                    {reference.data
+                      ? `Viewing v${reference.data.version}`
+                      : reference.isError
+                        ? "Preview unavailable"
+                        : "Loading preview…"}
+                    <X />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs text-slate-300">
+                <span>
+                  {preview
+                    ? "Read-only · Drag to orbit"
+                    : moving
+                      ? `Select destination for ${moving.name}`
+                      : tools.find((t) => t.key === tool)?.hint}
+                  {tool !== "inspect" && !moving && " · Inspect to orbit"}
+                </span>
+                <span className="shrink-0 font-mono text-amber-200">
+                  {cursor
+                    ? `X ${cursor.x} · Y ${cursor.y}`
+                    : `${map.width} × ${map.height}`}
+                </span>
+              </div>
             </div>
-          </aside>
+
+            <aside className="relative min-w-0 border-t border-white/10 @min-[600px]:border-t-0 @min-[600px]:border-l">
+              <div
+                key={history ? "history" : tool}
+                className="max-h-[30dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none"
+              >
+                {history ? (
+                  <VersionHistory
+                    versions={versions}
+                    current={base.version}
+                    preview={preview}
+                    compare={compare}
+                    close={() => choose("inspect")}
+                    archive={setConfirm}
+                    open={(id) => guard.confirmDiscard(() => open(id))}
+                    busy={busy}
+                  />
+                ) : moving ? (
+                  <>
+                    <p className={label}>Move to hex</p>
+                    <p>{moving.name}</p>
+                    <p className="text-slate-300">Select a destination on the map.</p>
+                    <button
+                      type="button"
+                      className={cn(control, "border border-white/20")}
+                      onClick={() => choose("inspect")}
+                    >
+                      Cancel move
+                    </button>
+                  </>
+                ) : tool === "place" ? (
+                  <SceneryPalette {...{ decorations, asset, setAsset }} />
+                ) : tool === "paint" || tool === "erase" ? (
+                  <>
+                    <p className={label}>Brush size</p>
+                    <div className="flex gap-1 rounded-lg bg-black/20 p-1">
+                      {[false, true].map((big) => (
+                        <button
+                          type="button"
+                          key={String(big)}
+                          aria-pressed={wide === big}
+                          className={cn(control, "flex-1")}
+                          onClick={() => setWide(big)}
+                        >
+                          {big ? "7 hexes" : "1 hex"}
+                        </button>
+                      ))}
+                    </div>
+                    {tool === "paint" ? (
+                      <>
+                        <p className={label}>Terrain</p>
+                        <div className="grid grid-cols-2 gap-1.5 @min-[600px]:grid-cols-1">
+                          {Array.from(registry.values()).map((spec) => (
+                            <button
+                              type="button"
+                              key={spec.key}
+                              aria-pressed={ground === spec.key}
+                              className={cn(control, "justify-start gap-2 py-1.5")}
+                              onClick={() => setGround(spec.key)}
+                            >
+                              <span
+                                className="size-7 shrink-0 rounded-md border border-white/30"
+                                style={{
+                                  background: `linear-gradient(140deg,${spec.colors.join(",")})`,
+                                }}
+                              />
+                              {spec.name}
+                              {ground === spec.key && <Check className="ml-auto" />}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-slate-300">
+                        Clears scenery on painted hexes. Terrain, buildings and anchors
+                        stay in place.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <Inspector
+                    {...{
+                      map,
+                      registry,
+                      village,
+                      selected,
+                      select,
+                      choose,
+                      commit,
+                      setGround,
+                    }}
+                  />
+                )}
+              </div>
+            </aside>
+          </div>
         </div>
-      </div>
-      {confirm && (
-        <Modal
-          isOpen
-          setIsOpen={(open) => {
-            if (!open) setConfirm(undefined);
-          }}
-          isLoading={busy}
-          title={
-            confirm.kind === "move"
-              ? "Move live building"
+        {confirm && (
+          <Modal
+            isOpen
+            setIsOpen={(open) => {
+              if (!open) setConfirm(undefined);
+            }}
+            isLoading={busy}
+            title={
+              confirm.kind === "move"
+                ? "Move live building"
+                : confirm.kind === "archive"
+                  ? "Archive draft"
+                  : "Publish sector"
+            }
+            proceed_label={
+              confirm.kind === "move"
+                ? "Move building"
+                : confirm.kind === "archive"
+                  ? "Archive"
+                  : "Publish"
+            }
+            onAccept={() => {
+              if (confirm.kind === "publish") persist(true);
+              if (confirm.kind === "archive") archive.mutate({ id: confirm.id });
+              if (confirm.kind === "move")
+                relocate.mutate({
+                  structureId: confirm.id,
+                  longitude: confirm.x,
+                  latitude: confirm.y,
+                });
+            }}
+          >
+            {confirm.kind === "move"
+              ? `Move ${confirm.name} to (${confirm.x}, ${confirm.y}) for all players now? Building positions are independent of map versions.`
               : confirm.kind === "archive"
-                ? "Archive draft"
-                : "Publish sector"
-          }
-          proceed_label={
-            confirm.kind === "move"
-              ? "Move building"
-              : confirm.kind === "archive"
-                ? "Archive"
-                : "Publish"
-          }
-          onAccept={() => {
-            if (confirm.kind === "publish") persist(true);
-            if (confirm.kind === "archive") archive.mutate({ id: confirm.id });
-            if (confirm.kind === "move")
-              relocate.mutate({
-                structureId: confirm.id,
-                longitude: confirm.x,
-                latitude: confirm.y,
-              });
-          }}
-        >
-          {confirm.kind === "move"
-            ? `Move ${confirm.name} to (${confirm.x}, ${confirm.y}) for all players now? Building positions are independent of map versions.`
-            : confirm.kind === "archive"
-              ? `Archive v${confirm.version}? You can still open it from History.`
-              : `Publish ${name} as v${base.latest + 1} in sector ${sector} for all players? ${live ? `The current live version v${live.version} will remain in History.` : ""}`}
-        </Modal>
-      )}
+                ? `Archive v${confirm.version}? You can still open it from History.`
+                : `Publish ${name} as v${base.latest + 1} in sector ${sector} for all players? ${live ? `The current live version v${live.version} will remain in History.` : ""}`}
+          </Modal>
+        )}
+      </PortalContainerContext.Provider>
     </div>
   );
 }
 
+/** Compare a saved landscape at the working camera angle before replacing any edits. */
 function VersionHistory({
+  preview,
+  compare,
   versions,
   current,
   close,
@@ -671,6 +734,8 @@ function VersionHistory({
   archive,
   busy,
 }: Pick<WorkspaceProps, "versions" | "open"> & {
+  preview?: string;
+  compare: (id?: string) => void;
   current: number;
   close: () => void;
   archive: (action: Confirmation) => void;
@@ -690,7 +755,7 @@ function VersionHistory({
         </button>
       </div>
       <p className="text-xs text-slate-300">
-        Open a version to inspect it. Publishing creates a new live version.
+        Use the eye to preview. Select a version to edit a copy.
       </p>
       {!versions.length && <p>No versions saved yet.</p>}
       {versions.map((row) => (
@@ -724,6 +789,16 @@ function VersionHistory({
             <span className="text-xs text-slate-400">
               {row.createdAt.toLocaleDateString()} {row.publishedBy?.username}
             </span>
+          </button>
+          <button
+            type="button"
+            className={control}
+            title={`Preview v${row.version}`}
+            aria-label={`Preview v${row.version}`}
+            aria-pressed={preview === row.id}
+            onClick={() => compare(preview === row.id ? undefined : row.id)}
+          >
+            <Eye />
           </button>
           {row.status === "DRAFT" && (
             <button

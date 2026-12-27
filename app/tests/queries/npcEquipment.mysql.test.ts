@@ -1,5 +1,4 @@
 import { beforeEach, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import {
   BLACKSTEEL_PROCTOR_AI_ID,
@@ -40,6 +39,7 @@ import {
   insertUserItems,
   insertUsers,
 } from "../setup/factories";
+import { readCatalogMigration } from "../setup/migrations";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -49,10 +49,7 @@ import {
 
 const avatar = "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp";
 const userId = "81lnIP-q97gItQYWl5vWD";
-const migration = await readFile(
-  new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
-  "utf8",
-);
+const migration = await readCatalogMigration();
 const costumeId = "foundry-work-apron";
 
 describeWithDatabase("NPC visual equipment", () => {
