@@ -149,6 +149,9 @@ export function ActivityDock({
     !!collapsedLessonPointer;
   const storedLessonWords = useAtomValue(collapsedLessonWordsAtom);
   const lessonWords = isLessonCollapsed ? storedLessonWords : undefined;
+  // Guided lessons have no collapsed words, but still need a way back over the battle.
+  const showLessonLauncher =
+    !!lessonWords || (!!guided && !open && chat.owner === null);
   const lessonStep = isTutorialRunning ? TUTORIAL_STEPS[tutorialStep] : undefined;
   const mainLessonId = guided ? undefined : lessonStep?.id;
   const changeOpen = (next: boolean) => {
@@ -296,7 +299,7 @@ export function ActivityDock({
   const dockRef = useRef<HTMLElement>(null);
   const pathname = usePublicPathname();
   const isOpenLessonRaised = lessonShown && (!!guided || isTutorialRunning);
-  const isLessonRaised = isOpenLessonRaised || !!lessonWords;
+  const isLessonRaised = isOpenLessonRaised || showLessonLauncher;
   // A lesson on the Quests tab leads there from its own page: a fight's close, the
   // hospital and the way to that page each point at controls of their own.
   const leadsToQuests =
@@ -337,7 +340,7 @@ export function ActivityDock({
       ref={dockRef}
       data-activity-dock
       data-dock-side={swapSides ? "right" : "left"}
-      data-battle-focus-layer={lessonShown || lessonWords ? "" : undefined}
+      data-battle-focus-layer={lessonShown || showLessonLauncher ? "" : undefined}
       aria-label="Activity"
       className={cn(
         // The lesson's scroll height leaves room for the portrait above the dock. A dock
@@ -469,7 +472,7 @@ export function ActivityDock({
       ) : (
         <Button
           variant="outline"
-          data-lesson-launcher={lessonWords ? "" : undefined}
+          data-lesson-launcher={showLessonLauncher ? "" : undefined}
           className={cn(
             "bg-card pointer-events-auto h-11 gap-2 rounded-full shadow-lg",
             (isPulsing || hasStoryNews) && ATTENTION_PULSE,
@@ -477,7 +480,9 @@ export function ActivityDock({
             // otherwise guests and compact frames without a visible mobile bar keep a launcher.
             lessonWords
               ? "border-primary/60 h-auto min-h-11 max-w-[min(30rem,calc(100vw-2rem))] justify-start rounded-xl border-2 py-1.5 pr-3 text-left text-base whitespace-normal"
-              : user && "[[data-mobile-activity-nav=true]_&]:hidden",
+              : user &&
+                  !showLessonLauncher &&
+                  "[[data-mobile-activity-nav=true]_&]:hidden",
           )}
           aria-expanded={false}
           aria-controls={panelId}

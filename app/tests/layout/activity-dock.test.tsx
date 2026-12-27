@@ -789,14 +789,17 @@ it("keeps a collapsed lesson's words on its launcher beside a phone's bottom bar
   );
 });
 
-it("gives a guided lesson and a finished tutorial the plain launcher", () => {
+it("keeps a guided lesson launcher available over battle focus without the main tutorial words", () => {
+  document.documentElement.setAttribute("data-mobile-activity-nav", "true");
   collapseOn(TUTORIAL_STEPS.at(-1)!.id);
   user.tutorialStep = TUTORIAL_STEPS.length;
   const pointer = <LessonWords words="Tap the marked ground." />;
   const view = render(
     <ActivityDock collapsedLessonPointer={pointer}>Story</ActivityDock>,
   );
-  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  const plain = view.getByRole("button", { name: "Open Activity" });
+  expect(plain.hasAttribute("data-lesson-launcher")).toBe(false);
+  expect(plain.className).toContain("data-mobile-activity-nav");
   view.unmount();
   user.tutorialStep = 0;
   const guided = render(
@@ -808,7 +811,14 @@ it("gives a guided lesson and a finished tutorial the plain launcher", () => {
     </ActivityDock>,
   );
   fireEvent.click(guided.getByRole("button", { name: "Collapse Activity" }));
-  expect(guided.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  const launcher = guided.getByRole("button", { name: "Open Activity" });
+  expect(launcher.hasAttribute("data-lesson-launcher")).toBe(true);
+  expect(launcher.className).not.toContain("data-mobile-activity-nav");
+  const dock = guided.getByRole("complementary", { name: "Activity" });
+  expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+  expect(dock.className).toContain("z-[61]");
+  fireEvent.click(launcher);
+  expect(guided.getByText("Table lesson")).toBeTruthy();
 });
 
 it("keeps a collapsed lesson raised over battle focus and taught modals, and below untaught modals", async () => {
