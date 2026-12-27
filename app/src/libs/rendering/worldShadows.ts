@@ -16,9 +16,7 @@ import {
   UniformGroup,
 } from "pixi.js";
 import { NEAREST_TEXTURE_UV_BIAS, spriteGroundContact } from "@/libs/rendering/assets";
-import type { BakedVillageLighting } from "@/libs/rendering/bakedVillageLighting";
 import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
-import type { ProjectedWorldLighting } from "@/libs/rendering/projectedWorldLighting";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import type { HexTerrainData } from "@/libs/rendering/terrainData";
@@ -373,7 +371,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
     if (!container.destroyed) container.destroy({ children: true });
   });
   return {
-    kind: "physical" as const,
     container,
     /**
      * Shares decoded materials and releases pending leases when an owner disappears.
@@ -1905,11 +1902,7 @@ export const acquireCasterSurfaces = (
   description.worldMaterial
     ? undefined
     : acquireWorldSurfaceFrame(description.image, description.frame, texture);
-/** Common registration/update contract for physical, projected and prebaked scene lighting. */
-export type WorldShadows =
-  | ReturnType<typeof createWorldShadows>
-  | ProjectedWorldLighting
-  | BakedVillageLighting;
+export type WorldShadows = ReturnType<typeof createWorldShadows>;
 type Caster = {
   character?: Container;
   sceneryOwner?: Container;

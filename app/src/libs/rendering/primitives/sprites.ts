@@ -57,45 +57,28 @@ export const createWorldSprites = async (
   worldShadows?: WorldShadows,
   staticScenery = false,
 ) => {
-  const simpleLighting =
-    worldShadows?.kind === "projected" || worldShadows?.kind === "baked";
   /** Only fixed, non-character scenery can share a retained lighting owner. */
   const sceneryOwner = (description: WorldSpriteDescription) =>
     staticScenery && !description.motion && description.shadowCaster !== "character"
       ? container
       : undefined;
-  /** Lighting owns replacement state; asynchronous bakes retain grounding while pending or failed. */
-  const contactReplacement = (description: WorldSpriteDescription, source?: Sprite) =>
-    worldShadows?.kind === "baked"
-      ? worldShadows.contactShadowReplacement(
-          source,
-          description,
-          sceneryOwner(description),
-        )
-      : "preserve";
-  /** Keep ambient grounding unless the lighting provider supplies its replacement footprint. */
-  const needsContactShadow = (description: WorldSpriteDescription, source?: Sprite) =>
-    description.shadow &&
-    !(
-      description.shadowCaster &&
-      (worldShadows?.kind === "physical" ||
-        contactReplacement(description, source) === "replace")
-    );
+  /** Physical casters provide their own footprint. */
+  const needsContactShadow = (description: WorldSpriteDescription) =>
+    description.shadow && !(worldShadows && description.shadowCaster);
   const assets = createSceneAssets();
   const masked: ReturnType<typeof acquireMaskedTexture>[] = [];
   const materials: ReturnType<WorldShadows["register"]>[] = [];
   // Physical shadow materials and frame topology download beside their artwork;
   // registration reuses these leases.
-  const preparedMaterials =
-    worldShadows?.kind === "physical"
-      ? descriptions
-          .filter((description) => !description.mask && !description.unlit)
-          .flatMap((description) => {
-            const surfaces = acquireCasterSurfaces(description);
-            const leases = acquireCasterMaterials(description);
-            return surfaces ? [...leases, surfaces] : leases;
-          })
-      : [];
+  const preparedMaterials = worldShadows
+    ? descriptions
+        .filter((description) => !description.mask && !description.unlit)
+        .flatMap((description) => {
+          const surfaces = acquireCasterSurfaces(description);
+          const leases = acquireCasterMaterials(description);
+          return surfaces ? [...leases, surfaces] : leases;
+        })
+    : [];
   const releasePreparedMaterials = () => {
     for (const lease of preparedMaterials.splice(0)) lease.release();
   };
@@ -114,7 +97,6 @@ export const createWorldSprites = async (
     idleTexture: Texture;
     motionFrame: number;
   }[] = [];
-  const pendingContacts = new Set<(typeof entries)[number]>();
   let disposed = false;
   let lastBrightness = Number.NaN;
   let lastDayNight: boolean | undefined;
@@ -125,7 +107,6 @@ export const createWorldSprites = async (
     for (const release of materials) release();
     materials.length = 0;
     releasePreparedMaterials();
-    pendingContacts.clear();
     if (!container.destroyed)
       container.destroy({ children: true, texture: false, textureSource: false });
     for (const entry of entries) entry.motion?.dispose();
@@ -182,11 +163,7 @@ export const createWorldSprites = async (
     }),
   );
   let shadowTexture: Texture | null = null;
-  if (
-    !disposed &&
-    !game.signal.aborted &&
-    descriptions.some((description) => needsContactShadow(description))
-  ) {
+  if (!disposed && !game.signal.aborted && descriptions.some(needsContactShadow)) {
     shadowLease = acquireSoftShadowTexture();
     try {
       shadowTexture = await shadowLease.resource;
@@ -198,8 +175,7 @@ export const createWorldSprites = async (
   if (
     !disposed &&
     !game.signal.aborted &&
-    worldShadows?.kind !== "physical" &&
-    worldShadows?.kind !== "baked" &&
+    !worldShadows &&
     descriptions.some((description) => description.light)
   ) {
     lightLease = acquirePixelLightTexture();
@@ -337,15 +313,9 @@ export const createWorldSprites = async (
             sceneryOwner(description),
           ),
         );
-      if (
-        needsContactShadow(description, sprite) &&
-        description.shadow &&
-        shadowTexture
-      ) {
+      if (needsContactShadow(description) && description.shadow && shadowTexture) {
         if (!shadows) {
-          shadows = new Container({
-            isRenderGroup: staticScenery && simpleLighting,
-          });
+          shadows = new Container();
           shadows.label = "scenery-shadows";
           container.addChildAt(shadows, 0);
         }
@@ -363,15 +333,9 @@ export const createWorldSprites = async (
         shadows.addChild(shadow);
       }
       let light: Sprite | undefined;
-      if (
-        description.light &&
-        worldShadows?.kind !== "physical" &&
-        worldShadows?.kind !== "baked"
-      ) {
+      if (description.light && !worldShadows) {
         if (!lights) {
-          lights = new Container({
-            isRenderGroup: staticScenery && simpleLighting,
-          });
+          lights = new Container();
           lights.label = "scenery-lights";
           lights.alpha = 0;
           container.addChildAt(lights, shadows ? 1 : 0);
@@ -379,10 +343,7 @@ export const createWorldSprites = async (
         light = new Sprite(lightTexture ?? Texture.EMPTY);
         light.anchor.set(0.5);
         light.position.set(characterFoot?.x ?? description.x, footY);
-        light.width =
-          description.size *
-          description.light *
-          (simpleLighting && description.shadowCaster === "building" ? 2.2 : 1);
+        light.width = description.size * description.light;
         light.height = light.width * 0.5;
         light.tint = 0xffaa52;
         light.blendMode = "add";
@@ -414,8 +375,6 @@ export const createWorldSprites = async (
         }),
       };
       entries.push(entry);
-      if (shadow && contactReplacement(description, sprite) === "pending")
-        pendingContacts.add(entry);
       container.addChild(sprite);
     } else if (result.status === "rejected") {
       missing++;
@@ -490,17 +449,10 @@ export const createWorldSprites = async (
       attached = { ...layers, offsetY };
       worldShadows?.invalidate();
       if (flatGround) flatGround.zIndex = -offsetY;
-      const retainGround = staticScenery && simpleLighting;
-      if (retainGround) {
-        if (shadows) layers.ground?.attach(shadows);
-        if (lights) layers.ground?.attach(lights);
-      }
       for (const entry of entries) {
         // Contact masks and emitter pools must draw after terrain, before upright artwork.
-        if (!retainGround) {
-          if (entry.shadow) layers.ground?.attach(entry.shadow);
-          if (entry.light) layers.ground?.attach(entry.light);
-        }
+        if (entry.shadow) layers.ground?.attach(entry.shadow);
+        if (entry.light) layers.ground?.attach(entry.light);
         entry.sprite.zIndex = -(entry.groundY + offsetY);
         // Ground cover stays below actors at every zoom; screen size controls only its fade.
         if (
@@ -530,7 +482,7 @@ export const createWorldSprites = async (
       layers.ui.sortRenderLayerChildren();
     },
     setLighting: (brightness: number) => {
-      if (worldShadows?.kind === "physical") return;
+      if (worldShadows) return;
       if (shadows) shadows.visible = game.visualEffects?.shadows !== false;
       if (lights)
         lights.visible = lights.alpha > 0 && game.visualEffects?.localLights !== false;
@@ -543,14 +495,9 @@ export const createWorldSprites = async (
       // Lamps follow the clock even when ambient colors and contact-shadow fading are disabled.
       const contactNight = dayNight ? night : 0;
       if (lights) {
-        lights.alpha = night * (simpleLighting ? 0.8 : 0.3);
+        lights.alpha = night * 0.3;
         // Zero-opacity emitters must leave the draw list, including actor scopes without scenery animation.
         lights.visible = lights.alpha > 0 && game.visualEffects?.localLights !== false;
-      }
-      if (simpleLighting) {
-        // Shared ambient uniforms keep fades independent of the number of loaded sprites.
-        if (shadows) shadows.alpha = 1 - contactNight * 0.75;
-        return;
       }
       for (const entry of entries) {
         if (!entry.description.mask && !entry.description.unlit)
@@ -632,39 +579,15 @@ export const createWorldSprites = async (
       sampledWind?: WorldWind,
     ) => {
       if (disposed) return;
-      // Bakes settle after art is visible; retire replacement contacts once without frame-time decoding.
-      if (pendingContacts.size) {
-        for (const entry of pendingContacts) {
-          const replacement = contactReplacement(entry.description, entry.sprite);
-          if (replacement === "pending") continue;
-          pendingContacts.delete(entry);
-          if (replacement === "replace") {
-            entry.shadow?.destroy();
-            entry.shadow = undefined;
-          }
-        }
-        if (shadows && !shadows.children.length) {
-          shadows.destroy();
-          shadows = null;
-        }
-      }
-      if (staticScenery && simpleLighting) {
-        // Fixed scenery owns retained effect groups; viewport culling already mirrors each child's renderability.
-        if (shadows) shadows.visible = game.visualEffects?.shadows !== false;
-        if (lights)
-          lights.visible =
-            lights.alpha > 0 && game.visualEffects?.localLights !== false;
-      } else {
-        for (const entry of softEffects) {
-          if (entry.shadow)
-            entry.shadow.visible =
-              entry.sprite.visible && game.visualEffects?.shadows !== false;
-          if (entry.light)
-            entry.light.visible =
-              entry.sprite.visible &&
-              (lights?.alpha ?? 0) > 0 &&
-              game.visualEffects?.localLights !== false;
-        }
+      for (const entry of softEffects) {
+        if (entry.shadow)
+          entry.shadow.visible =
+            entry.sprite.visible && game.visualEffects?.shadows !== false;
+        if (entry.light)
+          entry.light.visible =
+            entry.sprite.visible &&
+            (lights?.alpha ?? 0) > 0 &&
+            game.visualEffects?.localLights !== false;
       }
       if (zoom !== detailZoom && groundDetails.length) {
         detailZoom = zoom;

@@ -21,7 +21,7 @@ import { clamp } from "@/utils/math";
 import type { MapLocation } from "@/validators/mapLocation";
 
 /** Furthest out the sector camera zooms. */
-const TRAVEL_MIN_ZOOM = 0.8;
+export const TRAVEL_MIN_ZOOM = 0.8;
 export const TRAVEL_GUIDED_ZOOM = 5;
 export const TRAVEL_MAX_ZOOM = 24;
 /** Keep the initial character scale readable across compact and wide map canvases. */
@@ -62,7 +62,6 @@ export type TravelSceneOptions = {
   /** What overlays hold on to; the scene reports where those things stand as they move. */
   anchors?: MapAnchors;
   initialZoom: number;
-  resolution?: number;
 };
 
 export type TravelWindowEntry = {

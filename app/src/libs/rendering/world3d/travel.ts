@@ -22,7 +22,7 @@ import type {
   TravelSceneOptions,
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
-import { TRAVEL_MAX_ZOOM } from "@/libs/rendering/scenes/travel";
+import { TRAVEL_MAX_ZOOM, TRAVEL_MIN_ZOOM } from "@/libs/rendering/scenes/travel";
 import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
 import {
   travelViewportHeight,
@@ -1626,7 +1626,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let displayedZoom = preferredZoom;
   let zoomTimer: ReturnType<typeof setTimeout> | undefined;
   configureMapControls(game.controls);
-  game.controls.minZoom = 0.8;
+  game.controls.minZoom = TRAVEL_MIN_ZOOM;
   game.controls.maxZoom = TRAVEL_MAX_ZOOM;
   const mapLabel =
     "Three-dimensional world map. Drag to pan, right-drag to rotate; scroll or pinch to zoom.";
