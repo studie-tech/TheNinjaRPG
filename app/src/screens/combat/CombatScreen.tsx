@@ -49,7 +49,7 @@ import {
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { battleActionGrid } from "@/libs/combat/actionGrid";
+import { battleActionGrid, revealBattleAction } from "@/libs/combat/actionGrid";
 import {
   actionPointsAfterAction,
   availableUserActions,
@@ -627,6 +627,7 @@ export function CombatScreen() {
         setActionId(undefined);
         return;
       }
+      revealBattleAction(document.getElementById(`tutorial-combat-action-${boundId}`));
       setActionId(selectionId);
       if (!battle?.extraState.combatLesson) void completeTutorialAction("combatAction");
     };
@@ -904,9 +905,7 @@ export function CombatScreen() {
               userActionPoints={availableActionPoints}
               battle={battle}
               userId={controlledActorId}
-              gridClassNameOverwrite={
-                worldBattle ? "flex flex-wrap justify-center" : layout.grid
-              }
+              gridClassNameOverwrite={worldBattle ? "battle-action-strip" : layout.grid}
               aspectRatioClass={layout.aspect}
               onClick={handleActionClick}
               hotkeys={hotkeys.byAction}
@@ -1142,28 +1141,25 @@ export function CombatScreen() {
                 controlledActorId={controlledActorId}
               />
             )}
-            <div className="battle-history flex gap-1" data-map-hud>
-              {!isTutorialRunning &&
-                !battle.extraState.combatLesson &&
-                isInBattle &&
-                !isAutoCombatActive && (
-                  <CombatNoJutsuNotice compact battle={battle} userId={userId} />
-                )}
-              <WorldBattleHistory
-                log={renderBattleLog(true)}
-                timeline={renderTimeline(true)}
-              />
-            </div>
-            {!isAutoCombatActive && isInBattle && (
-              <div
-                ref={actionsRef}
-                className="battle-abilities"
-                data-compact={config.useSmallActions || undefined}
-                data-map-hud
-              >
-                {renderActions(true)}
+            <div className="battle-dock" ref={actionsRef}>
+              <div className="battle-history flex gap-1" data-map-hud>
+                {!isTutorialRunning &&
+                  !battle.extraState.combatLesson &&
+                  isInBattle &&
+                  !isAutoCombatActive && (
+                    <CombatNoJutsuNotice compact battle={battle} userId={userId} />
+                  )}
+                <WorldBattleHistory
+                  log={renderBattleLog(true)}
+                  timeline={renderTimeline(true)}
+                />
               </div>
-            )}
+              {!isAutoCombatActive && isInBattle && (
+                <WorldBattleActions compact={config.useSmallActions}>
+                  {renderActions(true)}
+                </WorldBattleActions>
+              )}
+            </div>
           </>
         )}
         {hotkeyDialog}
@@ -1244,6 +1240,53 @@ export function CombatScreen() {
       )}
       {hotkeyDialog}
     </div>
+  );
+}
+
+/** Touch uses native scrolling. Capture a mouse drag only after it moves past a click. */
+function WorldBattleActions({
+  compact,
+  children,
+}: {
+  compact: boolean;
+  children: ReactNode;
+}) {
+  const drag = useRef<{ strip: HTMLElement; start: number; left: number } | null>(null);
+  const release = () => {
+    drag.current = null;
+  };
+  return (
+    <fieldset
+      aria-label="Battle actions"
+      className="battle-abilities"
+      data-compact={compact || undefined}
+      data-map-hud
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        const strip = (event.target as Element).closest<HTMLElement>(
+          ".battle-action-strip",
+        );
+        if (strip && strip.scrollWidth > strip.clientWidth) {
+          drag.current = { strip, start: event.clientX, left: strip.scrollLeft };
+        }
+      }}
+      onPointerMove={(event) => {
+        const from = drag.current;
+        if (!from || event.buttons !== 1 || event.pointerType !== "mouse") return;
+        const dx = event.clientX - from.start;
+        if (!from.strip.hasPointerCapture(event.pointerId)) {
+          if (Math.abs(dx) < 5) return;
+          // Releasing over the original action must not cast it.
+          from.strip.setPointerCapture(event.pointerId);
+        }
+        from.strip.scrollLeft = from.left - dx;
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onDragStart={(event) => event.preventDefault()}
+    >
+      {children}
+    </fieldset>
   );
 }
 

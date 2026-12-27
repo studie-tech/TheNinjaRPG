@@ -104,6 +104,7 @@ import {
 } from "@/layout/tutorial/Spotlight";
 import { VillageChooser } from "@/layout/VillageChooser";
 import { collapsedLessonWordsAtom } from "@/libs/activityDock";
+import { revealBattleAction } from "@/libs/combat/actionGrid";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
 import {
@@ -2709,7 +2710,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
       if (isNewTarget) {
         placementRef.current.glide?.stop();
-        if (placementRef.current.stepKey !== stepKey) setPanelCrowdsHighlight(false);
+        // Reveal once so the lesson never fights a player's swipe.
+        if (pathname === "/combat") revealBattleAction(highlightInfo.element);
         placementRef.current = {
           key: targetKey,
           stepKey,

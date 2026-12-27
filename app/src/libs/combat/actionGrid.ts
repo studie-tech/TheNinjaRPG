@@ -30,3 +30,11 @@ export const battleActionGrid = ({
         labels: true,
       };
 };
+
+/** Bring a hotkey or lesson target into the visible part of the mobile action row. */
+export const revealBattleAction = (tile: Element | null) => {
+  const strip = tile?.closest(".battle-action-strip");
+  if (strip && strip.scrollWidth > strip.clientWidth) {
+    tile?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+};

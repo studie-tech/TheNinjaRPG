@@ -696,21 +696,33 @@ body:has([data-world-stage])
     serif;
   margin-block: 5px;
 }
-.world-battle .battle-header,
-.world-battle .battle-abilities {
+.world-battle .battle-header {
   position: absolute;
   z-index: 12;
   left: 50%;
   translate: -50% 0;
   width: min(46%, 35rem);
-}
-.world-battle .battle-header {
   top: max(env(safe-area-inset-top), 0.75rem);
+}
+/* Measure both rows together so the camera and optional resource bars clear them. */
+.battle-dock {
+  position: absolute;
+  z-index: 12;
+  inset-inline: 0;
+  bottom: max(env(safe-area-inset-bottom), 0.75rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-height: 34%;
+  pointer-events: none;
+}
+.battle-dock > * {
+  pointer-events: auto;
 }
 .world-battle .battle-history {
   position: absolute;
-  z-index: 12;
-  bottom: max(env(safe-area-inset-bottom), 1rem);
+  bottom: 3px;
   left: max(env(safe-area-inset-left), 1rem);
 }
 
@@ -721,11 +733,11 @@ body:has([data-world-stage])
     .world-battle .battle-history {
     left: auto;
     right: max(env(safe-area-inset-right), 1rem);
+    align-self: flex-end;
   }
 }
 @media (min-width: 768px) and (max-width: 870px) {
   body:has([data-dock-side][data-battle-focus-layer]) .world-battle .battle-abilities {
-    left: 50%;
     max-width: 74%;
   }
 }
@@ -833,13 +845,17 @@ body:has([data-world-stage])
   width: clamp(46px, 5.85vw, 70px);
 }
 .world-battle .battle-abilities {
-  bottom: max(env(safe-area-inset-bottom), 0.75rem);
+  min-width: 0;
   width: max-content;
   max-width: min(74%, 72rem);
-  max-height: 34%;
   overflow: auto;
   padding: 5px;
   scrollbar-width: thin;
+}
+.battle-action-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .battle-abilities[data-compact] [id^="tutorial-combat-action-"] {
   max-width: 48px;
@@ -852,7 +868,12 @@ body:has([data-world-stage])
   padding: 2px;
   border-radius: 10px;
 }
-.battle-abilities [data-action-tile]:is(:hover, :focus-within) {
+@media (hover: hover) {
+  .battle-abilities [data-action-tile]:hover {
+    background: #ffdc9d;
+  }
+}
+.battle-abilities [data-action-tile]:has(:focus-visible) {
   background: #ffdc9d;
 }
 .battle-abilities [data-action-tile]:has([aria-pressed="true"]) {
@@ -965,34 +986,50 @@ body:has([data-world-stage])
   .battle-team details {
     padding: 5px 7px;
   }
-  .world-battle .battle-history {
-    left: 6px;
-    flex-direction: column;
+  .battle-dock {
+    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    max-height: max(120px, 40%);
   }
-  .world-battle .battle-history button {
-    font-size: 0;
-    gap: 0;
-    min-width: 38px;
-    padding-inline: 5px;
+  .world-battle .battle-history {
+    position: static;
+    align-self: flex-start;
+    gap: 6px;
   }
   .world-battle .battle-abilities {
-    max-width: calc(100% - 62px);
-    left: calc(50% + 21px);
+    max-width: 100%;
+    padding: 0;
+  }
+  /* Only the actions pan. Notices stay readable while a player swipes. */
+  .battle-action-strip {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    gap: 5px;
+    padding: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #dfb779 #101b2c;
+    background: linear-gradient(165deg, #213247f5, #0e1624f5);
+    border: 1px solid #cfa86fb0;
+    border-radius: 12px;
+    user-select: none;
+  }
+  .battle-action-strip:not(:active) {
+    scroll-snap-type: x proximity;
   }
   .battle-abilities [id^="tutorial-combat-action-"] {
-    width: clamp(42px, calc((100vw - 98px) / 6), 62px);
+    flex: none;
+    /* Leave part of the next action visible as a swipe cue on phones. */
+    width: clamp(48px, calc((100vw - 52px) / 5.5), 64px);
+    scroll-snap-align: start;
   }
 }
-/* Let the eleven basic actions share two rows on the smallest phones.
-   The left gutter still holds the warning and log controls. */
-@media (max-width: 364px) {
-  .world-battle .battle-abilities {
-    max-width: calc(100% - 52px);
-    padding: 1px;
-    left: calc(50% + 22px);
-  }
-  .battle-abilities [id^="tutorial-combat-action-"] {
-    width: calc((100vw - 79px) / 6);
+/* Keep the resting lesson above both rows. A dodging lesson sets its own top. */
+@media (max-width: 870px) and (min-height: 540px) {
+  body:has(.battle-action-strip)
+    [data-activity-dock][data-battle-focus-layer]:not(:has([data-dodge-highlight="true"])) {
+    bottom: calc(max(env(safe-area-inset-bottom), 0.75rem) + 128px);
   }
 }
 @media (max-height: 510px) and (orientation: landscape) {
@@ -1008,11 +1045,6 @@ body:has([data-world-stage])
     height: 10px;
     line-height: 10px;
     font-size: 9px;
-  }
-  .world-battle .battle-abilities {
-    max-height: 31%;
-    max-width: calc(100% - 95px);
-    left: 50%;
   }
   .battle-abilities [id^="tutorial-combat-action-"] {
     width: 45px;

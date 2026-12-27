@@ -899,7 +899,7 @@ it("keeps History opposite a lesson and reserves both gutters on compact tablets
   const tablet = css.match(
     /@media\s*\(min-width: 768px\) and \(max-width: 870px\)\s*\{\s*body:has\(\[data-dock-side\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-abilities\s*\{([^}]*)\}/,
   );
-  expect(tablet?.[1]).toContain("left: 50%;");
+  expect(rule?.[1]).toContain("align-self: flex-end;");
   expect(tablet?.[1]).toContain("max-width: 74%;");
 });
 
