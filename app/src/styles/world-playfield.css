@@ -475,6 +475,7 @@ body:has([data-world-stage])
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .tower-shop.world-glass {
+    order: 1;
     width: 100%;
     margin-bottom: 0;
   }
