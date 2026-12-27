@@ -523,12 +523,18 @@ body:has([data-world-stage])
   position: absolute;
   z-index: 9;
   bottom: max(15px, env(safe-area-inset-bottom));
-  left: 50%;
-  translate: -50% 0;
+  left: max(3vw, env(safe-area-inset-left));
+  right: max(3vw, env(safe-area-inset-right));
+  max-width: 648px;
+  margin-inline: auto;
+  container-type: inline-size;
 }
 .scene-loadout.world-glass {
+  --art-slots: repeat(5, minmax(0, 36px));
   display: grid;
-  grid-template-columns: auto repeat(5, clamp(28px, 4vw, 36px));
+  width: 100%;
+  grid-template-columns: auto var(--art-slots) auto;
+  justify-content: space-between;
   gap: 7px;
   align-items: center;
   padding: 9px 14px;
@@ -576,27 +582,22 @@ body:has([data-world-stage])
 }
 @media (max-width: 760px), (max-height: 540px) and (max-width: 960px) {
   .storm-arts {
-    left: max(3vw, env(safe-area-inset-left));
-    right: max(3vw, env(safe-area-inset-right));
+    max-width: none;
     bottom: max(9px, env(safe-area-inset-bottom));
-    translate: none;
   }
   .scene-loadout.world-glass {
     --art-slots: repeat(5, minmax(0, clamp(24px, 7vw, 32px)));
-    width: 100%;
-    grid-template-columns: auto var(--art-slots) auto;
-    justify-content: space-between;
     padding: 7px 10px;
     gap: 5px;
   }
-  /* Once both groups fit side by side, leave more room to steer. */
-  @media (min-width: 541px) {
-    .scene-loadout.world-glass {
-      grid-template-columns: auto var(--art-slots) auto var(--art-slots) auto;
-    }
-    .scene-loadout .build-label {
-      grid-area: auto;
-    }
+}
+/* Leave room for ten arts, both labels and Build after the safe-area insets. */
+@container (min-width: 500px) {
+  .scene-loadout.world-glass {
+    grid-template-columns: auto var(--art-slots) auto var(--art-slots) auto;
+  }
+  .scene-loadout .build-label {
+    grid-area: auto;
   }
 }
 .world-scene [data-blade-clock],
