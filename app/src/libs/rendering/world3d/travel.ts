@@ -1196,23 +1196,28 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const token = ++generation;
     for (const controller of pending) controller.abort();
     pending.clear();
+    const windowController = new AbortController();
+    pending.add(windowController);
     try {
       const {
         tiles: windowTiles,
         wallPlans,
         settlements,
-      } = await generator.window({
-        logicalWidth: 1024,
-        lightLayout: options.lightLayout,
-        library: {
-          version: snapshot.libraryVersion,
-          terrains: snapshot.terrains,
-          decorations: snapshot.decorations,
-          mapAssets: snapshot.mapAssets,
+      } = await generator.window(
+        {
+          logicalWidth: 1024,
+          lightLayout: options.lightLayout,
+          library: {
+            version: snapshot.libraryVersion,
+            terrains: snapshot.terrains,
+            decorations: snapshot.decorations,
+            mapAssets: snapshot.mapAssets,
+          },
+          entries: sources,
+          nav: snapshot.nav,
         },
-        entries: sources,
-        nav: snapshot.nav,
-      });
+        windowController.signal,
+      );
       if (disposed || token !== generation) return;
       const anchor =
         sectors.get(center.sector)?.model.container.position.clone() ?? new Vector3();
@@ -1354,14 +1359,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           source.ground.grid,
           source.ground.roads,
           seam.border,
-          previous?.key === source.key || options.lightLayout
-            ? undefined
-            : {
-                sector: data.sector,
-                key: source.groundKey,
-                sites: source.ground.sites,
-              },
-          direction ? { direction, width, height, sector: data.sector } : undefined,
+          {
+            signal: windowController.signal,
+            yieldToFrame: initial ? undefined : yieldToFrame,
+            scenery:
+              previous?.key === source.key || options.lightLayout
+                ? undefined
+                : {
+                    sector: data.sector,
+                    key: source.groundKey,
+                    sites: source.ground.sites,
+                  },
+            cap: direction
+              ? { direction, width, height, sector: data.sector }
+              : undefined,
+          },
         );
         if (disposed || token !== generation) return;
         if (previous?.key === source.key) {
@@ -1489,7 +1501,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       };
       await Promise.all(batch.map(install));
     } catch (error) {
+      windowController.abort();
       if (!disposed && token === generation) throw error;
+    } finally {
+      pending.delete(windowController);
     }
   };
   // Presence and quest responses may arrive while neighbours are being built.

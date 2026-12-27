@@ -95,7 +95,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   const place = () => prepareCombatScenery(data, opening);
   const [buffers, { layout, positions }] = options.fillViewport
     ? await Promise.all([
-        generateFieldTerrain(data.surface),
+        generateFieldTerrain(data.surface, options.signal),
         Promise.resolve().then(place),
       ])
     : ([buildWorldTerrain(data.surface), place()] as const);

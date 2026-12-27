@@ -33,6 +33,7 @@ import * as roads from "@/libs/rendering/world3d/roads";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import * as sectors from "@/libs/rendering/world3d/sector";
+import * as terrain from "@/libs/rendering/world3d/terrain";
 import {
   buildWorldTerrain,
   worldGroundHeight,
@@ -1486,6 +1487,23 @@ it("presents neighbouring ground and continues streaming past slow scenery", asy
   expect(scene.sectors.size).toBe(3);
   expect(terrain().every((root) => visible.includes(root))).toBe(true);
   scene.dispose();
+});
+
+it("yields between local meshes and skips the remaining neighbours on disposal", async () => {
+  const f = fixture();
+  f.state.window.push(entry(725, 1, 0), entry(652, 0, 1), entry(723, -1, 0));
+  const scene = await createWorldTravelScene(f.options);
+  let time = performance.now();
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  const original = terrain.buildWorldTerrain;
+  const build = vi.spyOn(terrain, "buildWorldTerrain").mockImplementation((...args) => {
+    time += 10;
+    setTimeout(() => f.controller.abort(), 0);
+    return original(...args);
+  });
+  await scene.updateWindow();
+  expect(build).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
 });
 
 it("loads terrain across the closest edges first even before a crossing recentres", async () => {

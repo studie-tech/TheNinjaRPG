@@ -31,7 +31,7 @@ export const createSectorGenerator = (
 ): SectorGenerator => {
   let local: ReturnType<typeof createSectorGeneration> | null = null;
   return {
-    window: async (request) => {
+    window: async (request, signal) => {
       if (request.lightLayout)
         return {
           wallPlans: planVillageWallWindow(
@@ -50,10 +50,16 @@ export const createSectorGenerator = (
         } catch (error) {
           if (!(error instanceof WorkerUnavailableError)) throw error;
         }
+      signal?.throwIfAborted();
       local ??= createSectorGeneration();
       return local.window(request);
     },
-    terrain: async (grid, roads, border, scenery, cap) => {
+    terrain: async (
+      grid,
+      roads,
+      border,
+      { scenery, cap, signal, yieldToFrame } = {},
+    ) => {
       if (transport?.isAvailable()) {
         const tiles = grid.toArray();
         const first = tiles[0];
@@ -104,6 +110,13 @@ export const createSectorGenerator = (
           } catch (error) {
             if (!(error instanceof WorkerUnavailableError)) throw error;
           }
+      }
+      // Only local meshes spend the scene's main-thread budget. A failed
+      // worker can return every neighbour to the same turn of the event loop.
+      signal?.throwIfAborted();
+      if (yieldToFrame) {
+        await yieldToFrame();
+        signal?.throwIfAborted();
       }
       return buildWorldTerrain(grid, roads, border, cap);
     },
@@ -185,7 +198,11 @@ export const createSectorWorkerTransport = (
     const id = ++nextId;
     return new Promise<T>((resolve, reject) => {
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
-      target.postMessage({ ...message, id });
+      try {
+        target.postMessage({ ...message, id });
+      } catch (error) {
+        abandon(error);
+      }
     });
   };
 
@@ -227,8 +244,14 @@ export const createSectorWorkerTransport = (
 };
 
 /** Battlefields have no roads or neighbouring sectors to stitch into the mesh. */
-export const generateFieldTerrain = (grid: Parameters<typeof buildWorldTerrain>[0]) =>
-  createSectorGenerator().terrain(grid, new Set(), new Map());
+export const generateFieldTerrain = (
+  grid: Parameters<typeof buildWorldTerrain>[0],
+  signal?: AbortSignal,
+) =>
+  createSectorGenerator().terrain(grid, new Set(), new Map(), {
+    signal,
+    yieldToFrame: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+  });
 
 /** The standalone portal ships no Next.js worker chunk and uses the in-process generator. */
 const sharedTransport = () => {
@@ -263,10 +286,14 @@ export type SectorGenerator = {
     grid: Parameters<typeof buildWorldTerrain>[0],
     roads: ReadonlySet<string>,
     border: TerrainBorder,
-    scenery?: TerrainMeshRequest["scenery"],
-    cap?: TerrainMeshRequest["cap"],
+    options?: {
+      scenery?: TerrainMeshRequest["scenery"];
+      cap?: TerrainMeshRequest["cap"];
+      signal?: AbortSignal;
+      yieldToFrame?: () => Promise<void>;
+    },
   ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery" | "roads">>;
-  window: (request: WindowRequest) => Promise<GeneratedWindow>;
+  window: (request: WindowRequest, signal?: AbortSignal) => Promise<GeneratedWindow>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };
 

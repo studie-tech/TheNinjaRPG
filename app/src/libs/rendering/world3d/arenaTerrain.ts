@@ -198,7 +198,7 @@ export const createWorldArenaTerrain = async (
 ) => {
   signal.throwIfAborted();
   const plan = prepare();
-  const data = await generateFieldTerrain(plan.grid);
+  const data = await generateFieldTerrain(plan.grid, signal);
   signal.throwIfAborted();
   const container = new Group(),
     ground = new Group(),

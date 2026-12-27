@@ -12,6 +12,7 @@ import {
 import {
   createSectorGenerator,
   createSectorWorkerTransport,
+  generateFieldTerrain,
   type SectorWorkerLike,
   type WindowRequest,
 } from "@/libs/rendering/sectorGenerationClient";
@@ -162,7 +163,7 @@ describe("sector generation", () => {
     expect(actual).toEqual(buildWorldTerrain(grid, roads, border));
     expect(actual.tiles.find((t) => t.col === 1 && t.row === 2)).toBe(tile);
     const cap = { sector: 11, direction: 1, width: 12, height: 12 };
-    const polar = await generator.terrain(grid, roads, new Map(), undefined, cap);
+    const polar = await generator.terrain(grid, roads, new Map(), { cap });
     expect(polar).toEqual(buildWorldTerrain(grid, roads, new Map(), cap));
     expect(polar.tiles).toHaveLength(grid.size);
   });
@@ -198,14 +199,16 @@ describe("sector generation", () => {
       anchors: entry.map.anchors,
     });
     expect(direct.groups.size).toBeGreaterThan(0);
-    const surface = await generator.terrain(grid, roads, new Map(), request);
+    const surface = await generator.terrain(grid, roads, new Map(), {
+      scenery: request,
+    });
     expect(surface.scenery).toEqual(direct);
     expect(surface.roads).toEqual(await buildWorldRoadBuffers(grid, roads, 11));
     for (const group of surface.scenery!.groups.values())
       expect(group.matrices[0]!.clone().elements).toEqual(group.matrices[0]!.elements);
     await generator.window(windowRequest([10, 11, 12], 1));
     expect(
-      (await generator.terrain(grid, roads, new Map(), request)).scenery,
+      (await generator.terrain(grid, roads, new Map(), { scenery: request })).scenery,
     ).toBeUndefined();
   });
 
@@ -480,6 +483,61 @@ describe("sector generation worker", () => {
     );
     expect(transport.isAvailable()).toBe(true);
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it("releases every pending request when posting throws and budgets the local mesh", async () => {
+    const { worker } = workerFixture();
+    const onFailure = vi.fn();
+    const transport = createSectorWorkerTransport(() => worker, onFailure);
+    const generator = createSectorGenerator(transport);
+    const window = windowRequest([10, 11, 12]);
+    const grid = preparedGrid(window);
+    const failure = new DOMException("Cannot clone", "DataCloneError");
+    worker.postMessage = (message) => {
+      if (message.type === "terrain") throw failure;
+    };
+    const pending = generator.window(window);
+    const yieldToFrame = vi.fn(async () => {});
+    const mesh = generator.terrain(grid, new Set(), new Map(), { yieldToFrame });
+    expect(await pending).toEqual(createSectorGeneration().window(window));
+    expect(await mesh).toEqual(buildWorldTerrain(grid));
+    expect(yieldToFrame).toHaveBeenCalledTimes(1);
+    expect(transport.isAvailable()).toBe(false);
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledWith(failure);
+  });
+
+  it("posts meshes together and skips cancelled work when the worker fails", async () => {
+    const { worker, posted } = workerFixture({ fails: true });
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const owner = new AbortController();
+    const grid = preparedGrid(windowRequest([10, 11, 12]));
+    const yieldToFrame = vi.fn(async () => {});
+    const current = generator.terrain(grid, new Set(), new Map(), { yieldToFrame });
+    const obsolete = generator.terrain(grid, new Set(), new Map(), {
+      signal: owner.signal,
+      yieldToFrame,
+    });
+    expect(posted).toHaveLength(2);
+    expect(yieldToFrame).not.toHaveBeenCalled();
+    owner.abort();
+    await expect(obsolete).rejects.toBe(owner.signal.reason);
+    expect(await current).toEqual(buildWorldTerrain(grid));
+    expect(yieldToFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a local field cancelled before its turn to build", async () => {
+    const owner = new AbortController();
+    const grid = preparedGrid(windowRequest([10, 11, 12]));
+    const tiles = vi.spyOn(grid, "toArray");
+    const mesh = generateFieldTerrain(grid, owner.signal);
+    owner.abort();
+    await expect(mesh).rejects.toBe(owner.signal.reason);
+    expect(tiles).not.toHaveBeenCalled();
+    tiles.mockRestore();
   });
 
   it("generates in process once the worker fails, reporting the failure once", async () => {
