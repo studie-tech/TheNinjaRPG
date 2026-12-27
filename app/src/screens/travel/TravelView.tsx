@@ -977,6 +977,7 @@ export function TravelView({
           )}
           {travelState?.travelFinishAt && (
             <TravelArrivalStatus
+              immersive={immersive}
               sector={targetSector ?? travelState.sector}
               destinationName={sectorNames.get(targetSector ?? travelState.sector)}
               finishAt={travelState.travelFinishAt}

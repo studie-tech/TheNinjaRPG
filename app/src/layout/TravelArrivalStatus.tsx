@@ -2,9 +2,11 @@ import { Loader2, MapPin } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import Countdown from "@/layout/Countdown";
+import { cn } from "@/libs/shadui";
 
 /** Keep the destination and arrival feedback readable over the travel map. */
 export const TravelArrivalStatus = ({
+  immersive = false,
   sector,
   destinationName,
   finishAt,
@@ -15,6 +17,7 @@ export const TravelArrivalStatus = ({
   onRetrySync,
   isSyncing = false,
 }: {
+  immersive?: boolean;
   sector: number;
   destinationName?: string;
   finishAt: Date;
@@ -32,12 +35,22 @@ export const TravelArrivalStatus = ({
     <div
       id="tutorial-travel-arrival"
       data-map-hud
-      className="bg-background/95 text-foreground pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3 shadow-lg backdrop-blur-sm"
+      className={cn(
+        "pointer-events-auto flex max-w-md flex-wrap items-center gap-x-4 gap-y-2 px-4",
+        immersive
+          ? "world-glass world-preview py-2.5"
+          : "bg-background/95 text-foreground w-full rounded-lg border py-3 shadow-lg backdrop-blur-sm",
+      )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3" role="status">
         <MapPin className="text-primary h-5 w-5 shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <p className="text-muted-foreground text-xs">Traveling to</p>
+        <div
+          className={cn(
+            "min-w-0",
+            immersive && "flex flex-wrap items-baseline gap-x-2",
+          )}
+        >
+          <p className="text-muted-foreground w-full text-xs">Traveling to</p>
           <p className="text-sm font-semibold">
             {destinationName ?? `Sector ${sector}`}
           </p>
@@ -46,7 +59,13 @@ export const TravelArrivalStatus = ({
           )}
         </div>
       </div>
-      <div className="shrink-0 text-right text-sm tabular-nums">
+      <div
+        className={cn(
+          "shrink-0 text-right text-sm tabular-nums",
+          immersive &&
+            "border-primary/30 text-primary border-l py-1 pl-4 font-semibold",
+        )}
+      >
         <Countdown
           targetDate={finishAt}
           timeDiff={timeDiff}
@@ -62,7 +81,13 @@ export const TravelArrivalStatus = ({
         />
       </div>
       {isArrivalRejected && (
-        <p role="alert" className="text-destructive w-full text-xs">
+        <p
+          role="alert"
+          className={cn(
+            "w-full text-xs",
+            immersive ? "text-red-300" : "text-destructive",
+          )}
+        >
           Could not complete your arrival. Please try again.
         </p>
       )}
