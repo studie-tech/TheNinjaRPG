@@ -39,13 +39,6 @@ body:has([data-world-stage])
 .scene-details.world-glass {
   background: linear-gradient(165deg, #213247, #0e1624);
 }
-.scene-details.world-preview,
-.world-scene {
-  --card-foreground: var(--foreground);
-  --secondary-foreground: var(--foreground);
-  --accent-foreground: var(--foreground);
-  --muted: var(--secondary);
-}
 .world-scene {
   --arena-gold: #f8cc85;
   --arena-ink: linear-gradient(165deg, #21344cf5, #101929f7 70%);

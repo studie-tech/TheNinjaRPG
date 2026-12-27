@@ -4,8 +4,14 @@
 @import "uploadthing/tw/v4";
 @source "../../node_modules/@uploadthing/react/dist";
 
-/* Soft reading palettes use light component variants even in the Pixel shell. */
-@custom-variant dark (&:where(.dark:not([data-reading-palette]), .dark:not([data-reading-palette]) *));
+/* Reading palettes use light variants. World previews always have a dark backdrop,
+   including when rendered outside the game layout in a portal. */
+@custom-variant dark (&:where(
+  .dark:not([data-reading-palette]),
+  .dark:not([data-reading-palette]) *,
+  .world-preview,
+  .world-preview *
+));
 
 /* Reading fonts load on selection from UploadThing through BunnyCDN.
    Licenses: public/fonts/{atkinson,arimo,comic-neue}/OFL.txt. */
@@ -95,7 +101,9 @@
   font-display: swap;
 }
 
-@theme {
+/* Resolve color utilities on their element so nested HUDs can use a different
+   palette from the page. Keep the aliases available to plain CSS and inline styles. */
+@theme inline static {
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
@@ -129,7 +137,9 @@
 
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
+}
 
+@theme {
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);

@@ -139,7 +139,11 @@ html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contra
   --ring: var(--primary);
   color-scheme: light;
 }
+/* Portaled controls and embedded scenes share the same dark surface tokens.
+   Reading surfaces retain the player's contrast and palette preferences. */
+.world-glass:not([data-reading-surface]),
 .world-preview,
+html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-glass,
 html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contrast]) .world-scene,
 html.dark[data-game-layout="sector"]:not(
   [data-reading-palette],
@@ -148,12 +152,20 @@ html.dark[data-game-layout="sector"]:not(
   --background: 215 44% 12%;
   --foreground: 40 72% 94%;
   --card: 214 37% 17%;
+  --card-foreground: var(--foreground);
   --popover: 214 36% 20%;
+  --popover-foreground: var(--foreground);
+  --poppopover: var(--background);
+  --poppopover-foreground: var(--foreground);
   --primary: 38 76% 76%;
   --primary-foreground: 216 50% 12%;
   --secondary: 213 30% 25%;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
   --muted-foreground: 213 22% 78%;
   --accent: 213 28% 31%;
+  --accent-foreground: var(--foreground);
+  --ring: var(--primary);
   --border: 213 22% 32%;
   --input: 213 22% 45%;
   color-scheme: dark;
