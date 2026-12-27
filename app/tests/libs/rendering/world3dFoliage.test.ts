@@ -1178,6 +1178,52 @@ it("anchors small verge stones to a trunk or an exposed step without filling the
   expect(woodland.shoots(root)).toEqual([]);
 });
 
+it("keeps verge satellites clear of every cactus without moving other shoots", () => {
+  const grid = createHexGrid(40, 6, 6, { x: 0, y: 0 }).map((tile) => {
+    tile.zone = "wilderness";
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("dessert");
+    tile.terrace = 0;
+    return tile;
+  });
+  const tile = grid.getHex({ col: 2, row: 2 })!;
+  const centre = worldGroundPoint(tile, tile.width);
+  const at = (x: number, z: number) =>
+    new Matrix4().makeTranslation(centre.x + x, 0, centre.z + z);
+  const plan = {
+    sector: 90,
+    sites: [],
+    walls: new Set<string>(),
+    anchors: [],
+    roads: getVillageRoadLayout(grid, new Set()),
+  };
+  const saguaro = at(1, 0);
+  const cluster = at(1, -0.75);
+  const undergrowth = (profile: string, other?: Matrix4) => {
+    const groups = new Map([
+      ["cactus.saguaro", { matrices: other ? [other] : [] }],
+      ["cactus.cluster", { matrices: [cluster] }],
+    ]);
+    const shelter = createVergeShelter(grid, groups);
+    return createUndergrowth(`ground-detail.${profile}-test`, grid, plan, 58, shelter)!;
+  };
+  const cover = undergrowth("sand-pebbles", saguaro);
+  const clear = cover.shoots(at(-1, 0));
+  expect(clear).toHaveLength(1);
+  for (const stone of [...clear, ...cover.shoots(at(-1, 1))]) {
+    const position = new Vector3().setFromMatrixPosition(stone);
+    for (const cactus of [saguaro, cluster]) {
+      const root = new Vector3().setFromMatrixPosition(cactus);
+      expect(position.distanceTo(root)).toBeGreaterThanOrEqual(
+        0.29 + 0.72 * stone.getMaxScaleOnAxis(),
+      );
+    }
+  }
+  const patch = at(-1, 0);
+  const twigs = undergrowth("dry-twigs").shoots(patch);
+  expect(twigs).toHaveLength(2);
+  expect(undergrowth("dry-twigs", at(0.5, -0.5)).shoots(patch)).toEqual([twigs[1]]);
+});
+
 it("keeps the regional verge stones inside a single grounded cover batch", async () => {
   for (const prefix of ["", "sand-", "snow-"]) {
     const patch = acquirePlant(`ground-detail.${prefix}pebbles-fixture`, 0.457, false);

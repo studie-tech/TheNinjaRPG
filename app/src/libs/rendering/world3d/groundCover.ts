@@ -23,7 +23,7 @@ export const createVergeShelter = (
     if (!group.locationId && (isWorldTree(id) || id.startsWith("cactus.")))
       trunks.push(group.matrices);
   }
-  let roots: Map<TerrainHex, Matrix4> | undefined;
+  let roots: Map<TerrainHex, Matrix4[]> | undefined;
   return (tile: TerrainHex) => {
     if (!roots) {
       roots = new Map();
@@ -34,7 +34,10 @@ export const createVergeShelter = (
             sectorGroundPoint({ x: m[12], z: m[14] }, grid.hexPrototype.width),
             { allowOutside: false },
           );
-          if (root) roots.set(root, matrix);
+          if (!root) continue;
+          const tileRoots = roots.get(root);
+          if (tileRoots) tileRoots.push(matrix);
+          else roots.set(root, [matrix]);
         }
       }
       trunks.length = 0;
@@ -126,7 +129,9 @@ export const createUndergrowth = (
       const start = Math.atan2(m[12] - centre.x, m[14] - centre.z);
       const direction = random() < 0.5 ? -1 : 1;
       const out: Matrix4[] = [];
-      const tree = shelter?.(tile)?.elements;
+      const trees = shelter?.(tile);
+      // The last trunk anchors the pattern, but every trunk needs clearance.
+      const tree = trees?.at(-1)?.elements;
       const y = worldGroundHeight(tile);
       const edge = tree ? undefined : vergeEdge(grid, tile, start);
       // Spend the existing instance allowance on denser verges and leave
@@ -206,6 +211,8 @@ export const createUndergrowth = (
           : (flowers ? 0.51 : 0.82) * (1 - i * 0.15) * (0.82 + random() * 0.39);
         const reach = size * (stones ? 0.72 : accent ? 0.62 : flowers ? 0.07 : 0.18);
         let x: number, z: number;
+        const overlaps = (base: Matrix4["elements"]) =>
+          Math.hypot(x + centre.x - base[12], z + centre.z - base[14]) < 0.29 + reach;
         if (tree) {
           const angle = trunkAngle + direction * (turn + i * 0.43);
           const distance = 0.57 + random() * 0.24;
@@ -217,8 +224,7 @@ export const createUndergrowth = (
             Math.max(0.76 + reach, Math.min(limit - reach, radius)) / radius;
           x *= factor;
           z *= factor;
-          const fromBase = Math.hypot(x + centre.x - tree[12], z + centre.z - tree[14]);
-          if (fromBase < 0.29 + reach) continue;
+          if (overlaps(tree)) continue;
         } else if (edge !== undefined) {
           const offset = side * (0.59 - i * 0.24 + (random() - 0.5) * 0.19);
           const depth = limit + 0.11 - reach - random() * 0.19;
@@ -233,6 +239,15 @@ export const createUndergrowth = (
           : accent
             ? 0.58 + 0.35 * random()
             : 0.75 + 0.33 * random();
+        if (
+          trees &&
+          trees.length > 1 &&
+          trees.some(({ elements }) => elements !== tree && overlaps(elements))
+        ) {
+          // Consume this shoot's rotation so other trunks can't shift later samples.
+          random();
+          continue;
+        }
         place(x, z, size, size * rise);
       }
       // Two shorter tufts trail off on the open side of a stepped patch.
