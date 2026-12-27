@@ -36,6 +36,9 @@ export const configureStructureSurface = (
   const masonry =
     material.name === "masonry-timber-and-roof" &&
     (material.vertexColors || (palette?.width === 64 && palette.height === 1));
+  // Distant triangles reuse corners from adjoining faces. Use the actual face
+  // slope so a vertical wall never picks up roof tiles or snow from its eaves.
+  if (masonry) material.flatShading = true;
   const shade = glass ? undefined : finish.shade;
   const uniforms = {
     ...bindWorldGrain(material),

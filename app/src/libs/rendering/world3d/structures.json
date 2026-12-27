@@ -534,10 +534,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-dojo-9dc84c5336b2873c0cbbff94.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -3006,10 +3006,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-dojo-cc2fc7349adfbfa8f6ad87d4.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -3174,10 +3174,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-science-c2cbb470eed7b1841449cd44.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSk6Rm8W3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
-        "bytes": 71299,
-        "sha256": "272ad75bca1fd7727093654c4e43564c49c158c6ebde6a79bff88373b16d289f",
-        "decodedBytes": 190420
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMIiXiRitsO4cexqW2RDgkE3zZbNXSFGitmna",
+        "bytes": 73941,
+        "sha256": "6d124edf6036ad5110a9c89d2b790e56fe9da5240f61e9afa67c6c2e8b85c295",
+        "decodedBytes": 200804
       },
       "entrance": {
         "x": 1.85,
@@ -3270,10 +3270,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-science-1832461fa82f6175a9750527.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqGsqj7dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 49210,
-        "sha256": "0435944460b0bd41e13423ad13e36c7d515d027c202680fed5c403223ca30aa5",
-        "decodedBytes": 164264
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJF0KBncQG2iOewJtjGzvNcmEX3TBnoSfMDZPH",
+        "bytes": 52097,
+        "sha256": "5acaf0f56ebc7b8c9bf8a27996f1ee6b16915413bfa1babf5c19a2f0c5feb76d",
+        "decodedBytes": 169740
       },
       "entrance": {
         "x": 1.85,
@@ -4060,10 +4060,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-dojo-0590e3c2c11c2771f9ec07a6.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4156,10 +4156,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-dojo-8809583e571497a18504509f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4252,10 +4252,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-dojo-8888a5da6c9c4b90d832eb2b.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4388,10 +4388,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-dojo-682386bc6673af7dd9378f9d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4484,10 +4484,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-dojo-7f66ff133a27ad5b4f8a290f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 61473,
-        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
-        "decodedBytes": 182220,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzXiqKEemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 62467,
+        "sha256": "5ab23ed3d148bf82055d3f1adea7aa426af1428e8f0447c5cc365609e37bb04d",
+        "decodedBytes": 180484,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4580,10 +4580,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-dojo-0c884316fdebeaceeac9d7ed.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaPPJVVYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
-        "bytes": 78177,
-        "sha256": "c1e8708b3d0ea91ba841e138d8240b09b84777d2ea15403928f28ce70f1cd8d7",
-        "decodedBytes": 223656,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWZ5XCSvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+        "bytes": 79762,
+        "sha256": "22553e33b575c00575f111529baaf4a24418b44b3fecd941707084244cfb6c78",
+        "decodedBytes": 221880,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
