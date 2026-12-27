@@ -109,7 +109,7 @@ export const createWorldSectorPreview = async (options: {
   signal.addEventListener("abort", dispose, { once: true });
   const home = () => {
     if (!sector) return;
-    camera.zoom = canvas.width > canvas.height * 1.12 ? 1.2 : 1.07;
+    camera.zoom = canvas.width > canvas.height * 1.12 ? 1.13 : 1.04;
     game.fit(new Box3().setFromObject(sector.container), new Vector3(10, 43, 41));
     game.invalidate();
   };

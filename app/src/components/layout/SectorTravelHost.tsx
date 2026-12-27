@@ -15,7 +15,10 @@ import { PortalContainerContext } from "@/components/ui/portal-container";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
 import Loader from "@/layout/Loader";
-import { ScreenNavigationProvider } from "@/screens/ScreenNavigationContext";
+import {
+  type ScreenDismissGuard,
+  ScreenNavigationProvider,
+} from "@/screens/ScreenNavigationContext";
 import { usePublicPathname } from "@/utils/routing";
 
 const TravelScreen = dynamic(
@@ -35,6 +38,7 @@ export function SectorTravelHost({
 }) {
   const pathname = usePublicPathname();
   const router = useNavigationRouter();
+  const dismissGuard = useRef<ScreenDismissGuard | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeScreen = useCallback(
     () => router.replace("/travel", { scroll: false }),
@@ -78,7 +82,9 @@ export function SectorTravelHost({
             open={isScreenOpen}
             modal={false}
             onOpenChange={(open) => {
-              if (!open) closeScreen();
+              if (open) return;
+              if (dismissGuard.current) dismissGuard.current(closeScreen);
+              else closeScreen();
             }}
           >
             <DialogContent
@@ -119,7 +125,10 @@ export function SectorTravelHost({
                 Close to return to the sector map.
               </DialogDescription>
               <div ref={contentRef} className="sector-screen-dialog">
-                <ScreenNavigationProvider onBack={closeScreen}>
+                <ScreenNavigationProvider
+                  onBack={closeScreen}
+                  dismissGuard={dismissGuard}
+                >
                   <PortalContainerContext value={portalTarget}>
                     {isScreenOpen ? children : null}
                   </PortalContainerContext>

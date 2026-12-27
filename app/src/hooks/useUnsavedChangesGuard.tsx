@@ -1,9 +1,10 @@
 "use client";
 
 import type React from "react";
-import { type SetStateAction, useEffect, useRef, useState } from "react";
+import { type SetStateAction, useContext, useEffect, useRef, useState } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
 import Modal from "@/layout/Modal";
+import { ScreenDismissContext } from "@/screens/ScreenNavigationContext";
 
 /**
  * Ask before discarding an editor's unsaved work. While `isDirty`, closing or reloading
@@ -20,12 +21,15 @@ export const useUnsavedChangesGuard = (
   copy: UnsavedChangesCopy = {},
 ) => {
   const router = useNavigationRouter();
+  const dismissGuardRef = useContext(ScreenDismissContext);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   // Set while a confirmed back-button click is replayed, so the guard lets it through.
   const isReplaying = useRef(false);
 
   useEffect(() => {
     if (!isDirty) return;
+    if (dismissGuardRef)
+      dismissGuardRef.current = (action) => setPendingAction(() => action);
     /** Require browser confirmation before closing or reloading a dirty editor. */
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -55,10 +59,11 @@ export const useUnsavedChangesGuard = (
     window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("click", onClick, true);
     return () => {
+      if (dismissGuardRef) dismissGuardRef.current = null;
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [isDirty, router]);
+  }, [isDirty, router, dismissGuardRef]);
 
   /** Run a draft-replacing action immediately when clean, or queue it for confirmation. */
   const confirmDiscard = (action: () => void) => {

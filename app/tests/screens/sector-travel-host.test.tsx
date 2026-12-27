@@ -18,6 +18,7 @@ import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import { ChakraStormDraft } from "@/layout/ChakraStormHud";
@@ -106,6 +107,22 @@ afterEach(async () => {
   });
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+it("protects a dirty sector editor when closing the screen from its frame", () => {
+  pathname = "/manual/world/sector-maps";
+  function Editor() {
+    return useUnsavedChangesGuard(true).dialog;
+  }
+  const view = render(
+    <SectorTravelHost isGuidedTutorial={false}>
+      <Editor />
+    </SectorTravelHost>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
+  expect(replace).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+  expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });
 
 it("keeps one session across travel, direct building entries, back and forward", async () => {

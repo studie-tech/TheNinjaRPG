@@ -28,7 +28,10 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
-import { PortalContainerContext } from "@/components/ui/portal-container";
+import {
+  PortalContainerContext,
+  usePortalContainer,
+} from "@/components/ui/portal-container";
 import {
   COMBAT_BIOMES,
   MAP_SECTOR_ID_MAX,
@@ -192,6 +195,7 @@ function Workspace({
   registry,
 }: WorkspaceProps) {
   const utils = api.useUtils();
+  const parentPortal = usePortalContainer();
   const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
   const [preview, compare] = useState<string>();
   const reference = api.worldMap.getSectorMapById.useQuery(
@@ -366,7 +370,9 @@ function Workspace({
           "fixed inset-0 z-[100] h-dvh w-screen overflow-y-auto bg-[#101d2c]",
       )}
     >
-      <PortalContainerContext.Provider value={isFullscreen ? element : null}>
+      <PortalContainerContext.Provider
+        value={isFullscreen ? element : (parentPortal ?? null)}
+      >
         {guard.dialog}
         <div className="overflow-hidden rounded-xl border border-[#42526a] bg-[#19283b] text-slate-100 [color-scheme:dark]">
           <fieldset
