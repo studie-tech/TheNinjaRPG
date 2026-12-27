@@ -334,7 +334,10 @@ export const SilentBladeOverlay = (props: {
       </div>
       {/* Banners sit low, so they never hide the outlaws near the top of the view. */}
       {props.announcement && !props.paused && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-10 px-20 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+        <div
+          data-blade-announcement
+          className="pointer-events-none absolute inset-x-0 bottom-12 z-10 px-20 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
+        >
           <Announcement announcement={props.announcement} />
         </div>
       )}

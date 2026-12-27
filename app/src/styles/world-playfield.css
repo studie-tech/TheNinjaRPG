@@ -682,11 +682,28 @@ body:has([data-world-stage])
   box-shadow: 0 3px 12px #0005;
   padding: 6px 12px;
 }
+/* Let notices wrap beside Smoke, keeping the centre of the camp clear. */
+.world-scene [data-arena]:has(> [data-blade-smoke]) {
+  --smoke-size: 72px;
+  --smoke-right: max(min(4.75rem, 5vw), env(safe-area-inset-right));
+  --smoke-space: calc(var(--smoke-right) + var(--smoke-size) + 8px);
+}
+.world-scene [data-blade-announcement] {
+  bottom: max(3rem, env(safe-area-inset-bottom));
+  padding-right: var(--smoke-space, max(1rem, env(safe-area-inset-right)));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  overflow-wrap: anywhere;
+}
+@media (min-width: 600px) {
+  .world-scene [data-blade-announcement] {
+    padding-left: var(--smoke-space, max(1rem, env(safe-area-inset-left)));
+  }
+}
 .world-scene [data-blade-smoke] {
-  right: max(4.75rem, env(safe-area-inset-right));
+  right: var(--smoke-right);
   bottom: max(1.5rem, env(safe-area-inset-bottom));
-  width: 72px;
-  height: 72px;
+  width: var(--smoke-size);
+  height: var(--smoke-size);
   box-shadow: var(--arena-rim);
   color: #ffdc99;
 }
