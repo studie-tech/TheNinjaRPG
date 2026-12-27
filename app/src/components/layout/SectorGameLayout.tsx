@@ -12,7 +12,6 @@ import { useActivityDock } from "@/hooks/useActivityDock";
 import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useGameLocation } from "@/hooks/useGameMenu";
-import Footer from "@/layout/Footer";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
@@ -193,7 +192,6 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
                 <div className="world-community">{community}</div>
                 {signedInIcons}
                 {leftSideBar}
-                <Footer compact />
               </PopoverContent>
             </Popover>
           </div>

@@ -10,12 +10,7 @@ import {
 import * as client from "@/app/_trpc/client";
 import { SectorPlayerStatus } from "@/components/layout/SectorPlayerStatus";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import {
-  getCombatStatCap,
-  getUserCaps,
-  MAX_PVP_BRACKET,
-  MISSIONS_PER_DAY,
-} from "@/drizzle/constants";
+import { getCombatStatCap, getUserCaps, MISSIONS_PER_DAY } from "@/drizzle/constants";
 import * as sleep from "@/hooks/sleep";
 import * as Avatar from "@/layout/Avatar";
 import * as routing from "@/utils/routing";
@@ -213,7 +208,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
     view.getByRole("link", { name: "Shinobi's profile" }).getAttribute("href"),
   ).toBe("/profile");
   expect(view.getByRole("button", { name: /^Awake/ })).toBeTruthy();
-  expect(view.getByRole("link", { name: "Horizon" }).getAttribute("href")).toBe(
+  expect(view.getByRole("link", { name: "Village Horizon" }).getAttribute("href")).toBe(
     "/village",
   );
   expect(
@@ -271,7 +266,7 @@ it("dismisses character shortcuts before the open game screen on Escape", () => 
   );
   const button = view.getByRole("button", { name: "Character shortcuts" });
   fireEvent.click(button);
-  const village = view.getByRole("link", { name: "Horizon" });
+  const village = view.getByRole("link", { name: "Village Horizon" });
   act(() => village.focus());
   fireEvent.keyDown(village, { key: "Escape" });
   expect(changeScreen).not.toHaveBeenCalled();
@@ -301,7 +296,7 @@ it("dismisses shortcuts when focus or a touch moves outside the disclosure", () 
   );
   const button = view.getByRole("button", { name: "Character shortcuts" });
   fireEvent.click(button);
-  const village = view.getByRole("link", { name: "Horizon" });
+  const village = view.getByRole("link", { name: "Village Horizon" });
   act(() => village.focus());
   fireEvent.pointerDown(village, { pointerType: "touch" });
   act(() => button.focus());
@@ -351,9 +346,12 @@ it("shows the bracket and game clock alongside the other character shortcuts", (
   const view = render(<SectorPlayerStatus hasLocation />);
   fireEvent.click(view.getByRole("button", { name: "Character shortcuts" }));
   const shortcuts = within(view.getByRole("region", { name: "Character shortcuts" }));
-  expect(
-    shortcuts.getByRole("button", { name: `PvP bracket: 0/${MAX_PVP_BRACKET}` }),
-  ).toBeTruthy();
+  expect(shortcuts.getByRole("button", { name: "PvP bracket: 0" })).toBeTruthy();
+  expect(shortcuts.getByText("Game time (UTC)")).toBeTruthy();
+  expect(shortcuts.getByText("PvP bracket")).toBeTruthy();
+  expect(shortcuts.getByText("Missions")).toBeTruthy();
+  expect(shortcuts.getByRole("link", { name: "Discord" })).toBeTruthy();
+  expect(shortcuts.getByRole("link", { name: "Terms" })).toBeTruthy();
   expect(shortcuts.getByRole("timer", { name: "Game time (UTC)" }).textContent).toMatch(
     /\d{2}:\d{2}:\d{2}/,
   );

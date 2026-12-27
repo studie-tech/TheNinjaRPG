@@ -129,28 +129,35 @@ const MenuBoxProfile: React.FC<MenuBoxProfileProps> = ({ presentation = "full" }
           </>
         )}
       </div>
-      <hr className="my-2" />
-      <div className="flex justify-center px-2 pt-2 align-center" data-profile-social>
-        {SOCIAL_LINKS.map((social) => {
-          return (
-            <a
-              target="_blank"
-              href={social.url}
-              key={social.url}
-              title={social.alt}
-              className="hover:opacity-80"
-              rel="noopener"
-            >
-              <Image src={social.image} width={64} height={64} alt={social.alt}></Image>
-            </a>
-          );
-        })}
-      </div>
+      {!isSupplemental && (
+        <>
+          <hr className="my-2" />
+          <ProfileSocialLinks />
+        </>
+      )}
     </>
   );
 };
 
 export default MenuBoxProfile;
+
+/** Community channels shared by the profile sidebar and World Centric shortcuts. */
+export const ProfileSocialLinks = () => (
+  <div className="flex justify-center px-2 pt-2" data-profile-social>
+    {SOCIAL_LINKS.map((social) => (
+      <a
+        target="_blank"
+        href={social.url}
+        key={social.url}
+        title={social.alt}
+        className="hover:opacity-80"
+        rel="noopener"
+      >
+        <Image src={social.image} width={64} height={64} alt={social.alt} />
+      </a>
+    ))}
+  </div>
+);
 
 /** Pools and effects follow the field. Energy recovery and result healing use live state. */
 const useProfileBattle = () => {
@@ -342,13 +349,10 @@ export const ProfileBracket: React.FC<{ compact?: boolean }> = ({
       <Tooltip>
         <TooltipTrigger asChild>
           {compact ? (
-            <button
-              type="button"
-              aria-label={`PvP bracket: ${userData.bracket}/${MAX_PVP_BRACKET}`}
-            >
+            <button type="button" aria-label={`PvP bracket: ${userData.bracket}`}>
               <Swords aria-hidden />
-              <span data-player-summary-label>Bracket</span>
-              {userData.bracket}/{MAX_PVP_BRACKET}
+              <span data-player-summary-label>PvP bracket</span>
+              {userData.bracket}
             </button>
           ) : (
             <p className="cursor-default">
@@ -767,7 +771,7 @@ export const ProfileDailyActivities: React.FC<{ compact?: boolean }> = ({
           },
           {
             icon: Swords,
-            name: "PvP",
+            name: "PvP missions",
             done: userData.dailyPvpMissions ?? 0,
             limit: PVP_MISSIONS_PER_DAY,
             tooltip: "Daily PvP missions to complete",

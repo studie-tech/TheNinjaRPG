@@ -152,6 +152,7 @@ const mount = () => {
 describe("profile sidebar sections", () => {
   it("keeps supplemental details without duplicating the character HUD", () => {
     const view = render(<MenuBoxProfile presentation="supplemental" />);
+    expect(view.container.querySelector("[data-profile-social]")).toBeNull();
     expect(Avatar.default).not.toHaveBeenCalled();
     expect(view.container.textContent).not.toContain("Bracket:");
     expect(view.container.textContent).not.toContain("Time:");

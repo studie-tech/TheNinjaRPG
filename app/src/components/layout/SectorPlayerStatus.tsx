@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Clock } from "lucide-react";
+import { ChevronDown, Clock, Landmark } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { CombatStatNames, MasteryNames } from "@/drizzle/constants";
 import AvatarImage from "@/layout/Avatar";
+import Footer from "@/layout/Footer";
 import Link from "@/layout/Link";
 import {
   GameClock,
@@ -19,6 +20,7 @@ import {
   ProfileMoney,
   ProfilePools,
   ProfileReputation,
+  ProfileSocialLinks,
   ProfileTimers,
   StatusLink,
 } from "@/layout/MenuBoxProfile";
@@ -55,6 +57,8 @@ export function SectorPlayerStatus({
   }, [isPlayerMenuOpen]);
   useEffect(() => {
     if (!expanded) return;
+    // Short screens can scroll all the way past the character details to the footer.
+    if (shortcutsPanel.current) shortcutsPanel.current.scrollTop = 0;
     const isInside = (target: EventTarget | null) =>
       target instanceof Node &&
       (shortcutsTrigger.current?.contains(target) ||
@@ -169,32 +173,38 @@ export function SectorPlayerStatus({
             event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
           }
         >
-          {identity.village && (
-            <Link
-              href="/village"
-              className="player-status-village"
-              aria-label={identity.village}
-              title={identity.village}
-            >
-              <span data-player-summary-label>Village:</span>
-              {identity.village}
-            </Link>
-          )}
-          <ProfileDailyActivities compact />
-          <ProfileReputation compact />
-          <ProfileTimers compact />
-          <ProfileBracket compact />
+          <div className="player-status-grid player-status-summary">
+            {identity.village && (
+              <Link href="/village" aria-label={`Village ${identity.village}`}>
+                <span>
+                  <Landmark aria-hidden /> Village
+                </span>
+                <strong>{identity.village}</strong>
+              </Link>
+            )}
+            <div role="timer" aria-live="off" aria-label="Game time (UTC)">
+              <span>
+                <Clock aria-hidden /> Game time (UTC)
+              </span>
+              <GameClock />
+            </div>
+          </div>
+          <div className="player-status-grid player-status-values">
+            <ProfileReputation compact />
+            <ProfileBracket compact />
+          </div>
+          <section className="player-status-daily">
+            <h3>Daily progress</h3>
+            <div className="player-status-grid player-status-values">
+              <ProfileDailyActivities compact />
+            </div>
+          </section>
+          <div className="player-status-timers">
+            <ProfileTimers compact />
+          </div>
           <SectorCombatStats />
-          <span
-            role="timer"
-            aria-live="off"
-            aria-label="Game time (UTC)"
-            title="Game time (UTC)"
-          >
-            <Clock aria-hidden />
-            <span data-player-summary-label>Time</span>
-            <GameClock />
-          </span>
+          <ProfileSocialLinks />
+          <Footer compact />
         </section>
       </section>
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -265,7 +275,7 @@ function SectorCombatStats() {
     ];
   });
   return (
-    <div className="player-status-combat">
+    <div className="player-status-grid player-status-combat">
       {data?.map(({ title, stats }) => (
         <section key={title} aria-label={title}>
           <h3>{title}</h3>
