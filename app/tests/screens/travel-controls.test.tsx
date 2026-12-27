@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.spyOn(itemLoadout, "default").mockReturnValue(null);
   vi.spyOn(war, "WarFieldActions").mockReturnValue(null);
   Object.assign(vi.spyOn(client, "api" as never), {
+    village: { getAll: { useQuery: () => ({ data: [] }) } },
     stealth: {
       activateStealth: { useMutation: () => ({ mutate: activate, isPending: false }) },
       deactivateStealth: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
