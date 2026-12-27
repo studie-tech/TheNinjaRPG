@@ -1221,7 +1221,7 @@ it("keeps verge satellites clear of every cactus without moving other shoots", (
   const patch = at(-1, 0);
   const twigs = undergrowth("dry-twigs").shoots(patch);
   expect(twigs).toHaveLength(2);
-  expect(undergrowth("dry-twigs", at(0.5, -0.5)).shoots(patch)).toEqual([twigs[1]]);
+  expect(undergrowth("dry-twigs", at(0.5, -0.5)).shoots(patch)).toEqual(twigs.slice(1));
 });
 
 it("keeps the regional verge stones inside a single grounded cover batch", async () => {
