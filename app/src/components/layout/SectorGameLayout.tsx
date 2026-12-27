@@ -222,6 +222,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           >
             <SectorMenu
               links={[...(props.systems ?? []), ...props.navbarMenuItems]}
+              notifications={props.shownNotifications}
               onSelect={() => onRightSideBarOpenChange(false)}
             >
               {rightSideBar}

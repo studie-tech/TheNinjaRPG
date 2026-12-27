@@ -47,7 +47,7 @@ interface NotificationListProps {
   onNavigate?: () => void;
 }
 
-const NotificationList: React.FC<NotificationListProps> = ({
+export const NotificationList: React.FC<NotificationListProps> = ({
   notifications,
   layout,
   onNavigate,

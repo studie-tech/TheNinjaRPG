@@ -26,6 +26,7 @@ import {
   useBuildingLink,
 } from "@/screens/travel/TravelNavigationContext";
 import { usePublicPathname } from "@/utils/routing";
+import { NotificationList } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import { useBottomNavInset } from "./shared/MobileGameNav";
 import { TravelCompass } from "./shared/TravelCompass";
@@ -370,10 +371,12 @@ function VillageDirectory({ onSelect }: { onSelect: () => void }) {
 /** Search the same status-aware routes as the standard game and community menus. */
 export function SectorMenu({
   links,
+  notifications,
   children,
   onSelect,
 }: {
   links: NavBarDropdownLink[];
+  notifications: NavBarDropdownLink[];
   children: React.ReactNode;
   onSelect: () => void;
 }) {
@@ -381,6 +384,8 @@ export function SectorMenu({
   const term = query.trim().toLowerCase();
   const buildingLink = useBuildingLink();
   const buildings = useContext(TravelNavigationContext)?.buildings;
+  const matches = (link: NavBarDropdownLink) => link.name.toLowerCase().includes(term);
+  const notices = term ? notifications.filter(matches) : [];
   const results: (NavBarDropdownLink & { structure?: VillageStructure })[] = term
     ? [
         ...links,
@@ -390,7 +395,7 @@ export function SectorMenu({
           structure: s,
           icon: <Landmark />,
         })),
-      ].filter((l) => l.name.toLowerCase().includes(term))
+      ].filter(matches)
     : [];
   return (
     <>
@@ -404,11 +409,17 @@ export function SectorMenu({
         onChange={(e) => setQuery(e.target.value)}
       />
       {term ? (
-        <div className="grid gap-1">
+        <div className="grid gap-1" data-spotlight-panel>
+          <NotificationList
+            notifications={notices}
+            layout="mobile"
+            onNavigate={onSelect}
+          />
           {results.map((l) => (
             <Link
               className="hover:bg-muted flex items-center gap-2 rounded-md border p-2"
               key={l.structure?.id ?? l.name + l.href}
+              id={l.id}
               {...buildingLink(l.href, l.structure)}
               onClick={onSelect}
             >
@@ -416,7 +427,7 @@ export function SectorMenu({
               {l.name}
             </Link>
           ))}
-          {!results.length && <p>No results</p>}
+          {!results.length && !notices.length && <p>No results</p>}
         </div>
       ) : (
         children

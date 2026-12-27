@@ -735,6 +735,44 @@ describe("responsive sector menus", () => {
     expect(view.queryByText("Player statistics")).toBeNull();
   });
 
+  it.each([
+    { name: "Travel", id: "tutorial-travel", href: "/travel" },
+    { name: "Assign XP", id: "tutorial-unassigned-stats", href: "/profile/experience" },
+  ])(
+    "keeps one $name tutorial target when filtering the game menu",
+    ({ name, id, href }) => {
+      const input = props();
+      const target = { name, id, href };
+      if (name === "Travel") input.systems = [target];
+      else input.shownNotifications = [target];
+      input.rightSideBar = (
+        <a href={href} id={id}>
+          {name}
+        </a>
+      );
+      const router = testRouter("sector-tutorial");
+      const view = render(
+        <RouterContext.Provider value={router as never}>
+          <Layout {...input} rightSideBarOpen />
+        </RouterContext.Provider>,
+      );
+      const menu = input.rightSideBarRef.current!;
+      const search = view.getByRole("searchbox", { name: "Search menu" });
+      for (const value of [name.toLowerCase(), "", name]) {
+        fireEvent.change(search, { target: { value } });
+        expect(document.querySelectorAll(`#${id}`)).toHaveLength(1);
+        expect(document.querySelectorAll("#tutorial-village")).toHaveLength(1);
+        expect(menu.querySelector(`#${id}`)?.getAttribute("href")).toBe(href);
+      }
+      const result = menu.querySelector(`#${id}`)!;
+      expect(result.closest("[data-spotlight-panel]")).toBeTruthy();
+      fireEvent.click(result);
+      expect(router.push).toHaveBeenCalledTimes(1);
+      expect(router.push.mock.calls[0]?.[0]).toBe(href);
+      expect(view.queryByRole("searchbox")).toBeNull();
+    },
+  );
+
   it("keeps menu searches and wheel shortcuts out of running games", async () => {
     isDesktop = true;
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/minigames");
