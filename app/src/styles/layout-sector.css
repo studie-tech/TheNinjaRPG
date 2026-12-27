@@ -403,8 +403,9 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 .sector-screen-portals > :is([role="dialog"], [role="alertdialog"]) {
   max-height: calc(100% - 2rem);
 }
+/* Persistent desktop drawers portal to the body at 50, below the tutorial at 60. */
 .sector-screen-layer:has(.sector-screen-portals > :is([role="dialog"], [role="alertdialog"])) {
-  z-index: 50;
+  z-index: 51;
 }
 .sector-screen-frame {
   max-height: calc(100% - 1rem - var(--corner-room, 0px));
