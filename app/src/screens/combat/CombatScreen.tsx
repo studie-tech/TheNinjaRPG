@@ -898,7 +898,7 @@ export function CombatScreen() {
               className="p-1"
               showBgColor={!worldBattle}
               eagerImages={true}
-              showLabels={layout.labels}
+              showLabels={!worldBattle && layout.labels}
               selectedId={actionId}
               combatMode={true}
               userActionPoints={availableActionPoints}
@@ -1157,7 +1157,7 @@ export function CombatScreen() {
             {!isAutoCombatActive && isInBattle && (
               <div
                 ref={actionsRef}
-                className="battle-abilities world-glass"
+                className="battle-abilities"
                 data-compact={config.useSmallActions || undefined}
                 data-map-hud
               >

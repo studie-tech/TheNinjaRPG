@@ -458,6 +458,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {settings.showInfoIcon && (
           <Popover>
             <PopoverTrigger
+              aria-label={`Details for ${name}`}
               className="absolute bottom-1 left-1 z-10"
               onClick={(e) => {
                 e.stopPropagation();
@@ -516,14 +517,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         // biome-ignore lint/a11y/useKeyWithClickEvents: pointer shortcut for the action control above, which handles keyboard selection
         // biome-ignore lint/a11y/noStaticElementInteractions: a span avoids nesting buttons in catalogs that wrap the tile
         <span className="w-full break-words" onClick={handleClick}>
-          {settings.combatMode && item.id === "replacementTechnique" ? (
-            <>
-              <span className="action-name">{name}</span>
-              <span className="action-short hidden">Replace</span>
-            </>
-          ) : (
-            name
-          )}
+          {name}
         </span>
       )}
     </div>

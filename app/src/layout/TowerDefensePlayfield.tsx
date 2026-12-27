@@ -308,7 +308,7 @@ export const TowerDefensePlayfield = (props: {
               </div>
               <div className="tower-dock" data-map-hud>
                 {shop && <TowerDefenseShop {...shop} compact />}
-                <div className="scene-abilities world-glass">
+                <div className="scene-abilities">
                   {run.unsaved && <UnsavedNotice />}
                   {actions}
                 </div>

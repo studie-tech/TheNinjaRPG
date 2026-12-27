@@ -5,6 +5,7 @@ import {
   Coins,
   Crosshair,
   Droplet,
+  Eclipse,
   FastForward,
   Flag,
   Flame,
@@ -15,6 +16,7 @@ import {
   Minimize,
   Mountain,
   MoveUpRight,
+  Orbit,
   Pause,
   Play,
   Plus,
@@ -26,6 +28,8 @@ import {
   Sword,
   Target,
   Timer,
+  Tornado,
+  Users,
   Volume2,
   VolumeX,
   Waves,
@@ -378,7 +382,15 @@ export const TowerDefenseOverlay = (props: {
   );
 };
 
-/** Hand seals, defensive moves and ultimates in one row beneath the arena. */
+const ultimateIcons = {
+  clones: Users,
+  tempest: Tornado,
+  amaterasu: Flame,
+  tsukuyomi: Eclipse,
+  cataclysm: Orbit,
+};
+
+/** Hand seals, defensive moves and ultimates share controls across arena layouts. */
 export const TowerDefenseActionBar = (props: {
   state: TdState;
   mode: TowerDefenseInputMode;
@@ -403,7 +415,6 @@ export const TowerDefenseActionBar = (props: {
       hotkey={SEAL_HOTKEYS[seal]}
     >
       <span className="text-lg leading-none">{SEAL_GLYPHS[seal]}</span>
-      {world && <span className="seal-name">{capitalizeFirstLetter(seal)}</span>}
     </ActionButton>
   ));
   const moves = (
@@ -416,8 +427,11 @@ export const TowerDefenseActionBar = (props: {
         total={TD_HERO_BASE.substitutionTicks}
         wide
       >
-        {world && <ShieldCheck aria-hidden className="mx-auto size-5" />}
-        <span className="text-xs font-semibold">{world ? "Dodge" : "Sub"}</span>
+        {world ? (
+          <ShieldCheck aria-hidden />
+        ) : (
+          <span className="text-xs font-semibold">Sub</span>
+        )}
       </ActionButton>
       <ActionButton
         title="Blink: tap a spot near the centre to teleport (B)"
@@ -428,19 +442,30 @@ export const TowerDefenseActionBar = (props: {
         total={state.stats.blinkTicks}
         wide
       >
-        {world && <MoveUpRight aria-hidden className="mx-auto size-5" />}
-        <span className="text-xs font-semibold">Blink</span>
+        {world ? (
+          <MoveUpRight aria-hidden />
+        ) : (
+          <span className="text-xs font-semibold">Blink</span>
+        )}
       </ActionButton>
       <ActionButton
-        title="Explosive tag: tap where to place it (T)"
+        title={`Explosive tag: tap where to place it (T) · ${hero.trapCharges} left`}
         onClick={() => props.onMode(tdToggledMode(state, props.mode, "trap"))}
         hotkey="T"
         active={props.mode === "trap"}
         disabled={!tdMoveReady(state, "trap")}
         wide
       >
-        {world && <Bomb aria-hidden className="mx-auto size-5" />}
-        <span className="text-xs font-semibold">Tag ×{hero.trapCharges}</span>
+        {world ? (
+          <>
+            <Bomb aria-hidden />
+            <span className="absolute -right-3 -bottom-3 rounded-full border border-amber-200/60 bg-slate-950 px-1.5 text-sm font-bold">
+              {hero.trapCharges}
+            </span>
+          </>
+        ) : (
+          <span className="text-xs font-semibold">Tag ×{hero.trapCharges}</span>
+        )}
       </ActionButton>
     </>
   );
@@ -448,6 +473,7 @@ export const TowerDefenseActionBar = (props: {
     <>
       {ultimates.map((ultimate) => {
         const info = TD_ULTIMATE_INFO[ultimate];
+        const Icon = ultimateIcons[ultimate];
         const remaining = tdUltimateCooldown(state, ultimate);
         return (
           <ActionButton
@@ -460,9 +486,13 @@ export const TowerDefenseActionBar = (props: {
             highlight={remaining <= 0}
             wide
           >
-            <span className="text-xs font-semibold">
-              {capitalizeFirstLetter(ultimate)}
-            </span>
+            {world ? (
+              <Icon aria-hidden />
+            ) : (
+              <span className="text-xs font-semibold">
+                {capitalizeFirstLetter(ultimate)}
+              </span>
+            )}
           </ActionButton>
         );
       })}
@@ -511,11 +541,12 @@ export const TowerDefenseActionBar = (props: {
       </div>
     );
   return (
-    <div className="@container flex w-full flex-wrap gap-1">
+    <div className={cn("flex flex-wrap gap-1", !world && "@container w-full")}>
       {seals}
       {moves}
+      {world && targeting}
       {specials}
-      <div className="flex min-w-28 flex-[1.5]">{targeting}</div>
+      {!world && <div className="flex min-w-28 flex-[1.5]">{targeting}</div>}
     </div>
   );
 };
@@ -1106,6 +1137,7 @@ const ActionButton = (props: {
       type="button"
       title={props.title}
       aria-label={props.title}
+      aria-pressed={props.active}
       disabled={props.disabled || (cooling && !props.active)}
       onClick={props.onClick}
       className={cn(

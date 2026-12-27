@@ -256,12 +256,6 @@ body:has([data-world-stage])
   color: var(--arena-gold);
   border-color: currentColor;
 }
-.scene-abilities .seal-name {
-  font:
-    700 12px Georgia,
-    serif;
-  display: block;
-}
 .scene-abilities .action-key {
   position: absolute;
   top: 2px;
@@ -280,25 +274,41 @@ body:has([data-world-stage])
     display: none;
   }
 }
-.scene-abilities button:has(.seal-name) {
-  border-radius: 24px 24px 10px 10px;
-  border-color: #ffc97f;
-}
-.scene-abilities.world-glass {
-  width: min(56rem, 100%);
+.scene-abilities {
+  --slot: clamp(44px, 6vw, 56px);
+  width: fit-content;
+  max-width: 100%;
   padding: 5px;
   max-height: 40%;
   overflow: auto;
   scrollbar-width: thin;
 }
+.scene-abilities > div {
+  justify-content: center;
+  gap: 5px;
+}
+.scene-abilities > p {
+  background: #132136;
+  color: #fff2cf;
+}
 .scene-abilities button,
-.scene-abilities label:has(select) {
-  height: 54px;
+.scene-abilities label {
+  height: var(--slot);
   border-radius: 9px;
-  border-color: #cca77085;
+  border-color: #e4be84;
   color: #ffdd9f;
   background: linear-gradient(#2a3c55, #101a2b);
-  box-shadow: inset 0 0 0 2px #0e162450;
+  box-shadow:
+    0 2px 4px #0008,
+    inset 0 0 0 2px #0e162450;
+}
+.scene-abilities button {
+  flex: none;
+  width: var(--slot);
+  min-width: 0;
+}
+.scene-abilities label {
+  width: 96px;
 }
 .scene-abilities button:nth-child(1) {
   background: linear-gradient(#a84129, #491e18);
@@ -312,14 +322,20 @@ body:has([data-world-stage])
 .scene-abilities button:nth-child(4) {
   background: linear-gradient(#614386, #2b2348);
 }
-.scene-abilities button:is(.bg-primary, :hover:not(:disabled)) {
+.scene-abilities button[aria-pressed="true"],
+.scene-abilities button:focus-visible,
+.scene-abilities label:focus-within {
+  outline: 2px solid #ffdc9d;
+  outline-offset: 1px;
+}
+.scene-abilities button:is([aria-pressed="true"], :hover:not(:disabled)) {
   color: white;
   border-color: #ffdc9d;
   filter: brightness(1.25);
 }
 .scene-abilities button .text-lg {
   font:
-    700 1.65rem Georgia,
+    700 24px/1 Georgia,
     serif;
 }
 .scene-abilities select {
@@ -386,10 +402,6 @@ body:has([data-world-stage])
     display: block;
     font-size: 10px;
   }
-  .tower-dock .scene-abilities.world-glass label:has(select) {
-    grid-column: auto;
-    min-width: 0;
-  }
   .world-scene [data-arena-hud="tower"] > div:first-child {
     padding: 5px;
   }
@@ -398,9 +410,6 @@ body:has([data-world-stage])
   .tower-dock {
     bottom: max(9px, env(safe-area-inset-bottom));
   }
-}
-.tower-dock .scene-abilities.world-glass label:has(select) {
-  flex: 1;
 }
 .world-scene [data-storm-hint] {
   bottom: calc(112px + env(safe-area-inset-bottom));
@@ -554,12 +563,13 @@ body:has([data-world-stage])
   .tower-dock {
     inset-inline: 5px;
   }
-  .scene-abilities.world-glass > div:last-child {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .scene-abilities.world-glass > div:last-child > * {
-    min-width: 0;
+}
+/* Keep the four seals together above the movement and targeting controls. */
+@media (max-width: 520px) {
+  .scene-abilities {
+    --slot: clamp(48px, 14vw, 56px);
+    /* Three moves, the 96px targeting control, three gaps and outer padding. */
+    max-width: calc(3 * var(--slot) + 121px);
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
@@ -571,7 +581,8 @@ body:has([data-world-stage])
     width: 205px;
     height: 100%;
   }
-  .scene-abilities.world-glass {
+  .scene-abilities {
+    --slot: 44px;
     position: absolute;
     left: 0;
     bottom: 0;
@@ -580,10 +591,6 @@ body:has([data-world-stage])
   }
   .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
     top: calc(5rem + env(safe-area-inset-top));
-  }
-  .scene-abilities button,
-  .scene-abilities label:has(select) {
-    height: 44px;
   }
 }
 .storm-arts {
@@ -839,39 +846,18 @@ body:has([data-world-stage])
 }
 .battle-abilities [data-action-tile] {
   background: #132136;
-  color: #ffe4b2;
-  box-shadow: inset 0 0 0 1px #e6ba7766;
+  box-shadow:
+    0 2px 4px #0008,
+    inset 0 0 0 1px #e6ba77aa;
   padding: 2px;
-  line-height: 1.15;
+  border-radius: 10px;
+}
+.battle-abilities [data-action-tile]:is(:hover, :focus-within) {
+  background: #ffdc9d;
 }
 .battle-abilities [data-action-tile]:has([aria-pressed="true"]) {
-  background: #47321f;
-  box-shadow: inset 0 0 0 2px #ffc55a;
-}
-.battle-abilities [data-action-tile] > span {
-  overflow-wrap: anywhere;
-  hyphens: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  font-size: 11px;
-  padding-top: 3px;
-  font-weight: 600;
-}
-.battle-abilities .action-name {
-  font-size: 10px;
-  letter-spacing: -0.3px;
-}
-.battle-abilities [data-action-tile]:hover {
-  box-shadow: inset 0 0 0 1px #ffcd72;
-  background: #31465a;
-}
-.battle-abilities [id="tutorial-combat-action-wait"] [data-action-tile] {
-  background: linear-gradient(#7a3418, #581f15);
-  color: #fff1cf;
-  border-radius: 11px;
+  background: #ffc55a;
+  outline: 1px solid #ffc55a;
 }
 .battle-abilities [id="tutorial-combat-action-wait"] button[aria-pressed] {
   border-radius: 50%;
@@ -880,6 +866,14 @@ body:has([data-world-stage])
 }
 .battle-abilities {
   --cooldown-shade: #0a162bc4;
+}
+.battle-abilities [data-action-tile] button[aria-haspopup="dialog"] {
+  bottom: -2px;
+  left: -2px;
+  padding: 4px;
+}
+.battle-abilities [data-action-tile] button[aria-haspopup="dialog"] svg {
+  fill: #0d1524;
 }
 .battle-abilities [data-cooldown-count] {
   left: auto;
@@ -988,16 +982,6 @@ body:has([data-world-stage])
   .battle-abilities [id^="tutorial-combat-action-"] {
     width: clamp(42px, calc((100vw - 98px) / 6), 62px);
   }
-  .battle-abilities .action-name {
-    display: none;
-  }
-  .battle-abilities .action-short {
-    display: inline;
-  }
-  .battle-abilities [data-action-tile] > span {
-    letter-spacing: -0.25px;
-    font-size: 9px;
-  }
 }
 /* Let the eleven basic actions share two rows on the smallest phones.
    The left gutter still holds the warning and log controls. */
@@ -1009,10 +993,6 @@ body:has([data-world-stage])
   }
   .battle-abilities [id^="tutorial-combat-action-"] {
     width: calc((100vw - 79px) / 6);
-  }
-  .battle-abilities [data-action-tile] > span {
-    font-size: 8.5px;
-    letter-spacing: -0.4px;
   }
 }
 @media (max-height: 510px) and (orientation: landscape) {
@@ -1036,9 +1016,6 @@ body:has([data-world-stage])
   }
   .battle-abilities [id^="tutorial-combat-action-"] {
     width: 45px;
-  }
-  .battle-abilities [data-action-tile] > span {
-    display: none;
   }
 }
 
@@ -1259,13 +1236,6 @@ body:has([data-world-stage])
   .scene-abilities button:nth-child(5):has(.action-key) > span:nth-child(2) {
     transform: translateY(-5px);
   }
-}
-.scene-abilities button .text-xs {
-  font-size: 11px;
-}
-.scene-abilities button:has(.seal-name) .action-key {
-  top: 5px;
-  left: 5px;
 }
 .tower-shop .tower-stock button {
   font-size: 12px;

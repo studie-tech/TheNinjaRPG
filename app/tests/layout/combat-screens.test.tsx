@@ -178,7 +178,13 @@ beforeEach(() => {
   stub(navigation, "useNavigationRouter", () => ({ push: state.push }));
   stub(pageActive, "usePageActive", () => true);
   stub(gameScene, "useGameScene", () => ({
-    scene: { current: { isPresenting: () => state.presenting, refresh: () => {} } },
+    scene: {
+      current: {
+        isPresenting: () => state.presenting,
+        refresh: () => {},
+        setCameraTurn: () => {},
+      },
+    },
     isReady: true,
     error: false,
   }));
