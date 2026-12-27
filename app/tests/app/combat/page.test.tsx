@@ -8,7 +8,6 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import type { ReactNode, Ref } from "react";
 import { Suspense, useImperativeHandle } from "react";
@@ -38,6 +37,7 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../../setup/combat";
+import { CombatPage } from "../../setup/combatPage";
 import { dungeonBattleState } from "../../setup/dungeon";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -45,7 +45,6 @@ import { mockUserContextValue } from "../../setup/userContext";
 const loadingEvents: string[] = [];
 const endTurn = vi.fn();
 const completeTutorialAction = vi.fn(async (_trigger: string) => {});
-const actualDynamic = dynamic.default;
 const CombatScene = (({
   ref,
   battleState,
@@ -71,15 +70,7 @@ const CombatScene = (({
     </>
   );
 }) as never;
-const scene = vi.spyOn(dynamic, "default").mockImplementation((loader, options) => {
-  if (typeof loader === "function" && loader.name === "loadCombat") {
-    return CombatScene;
-  }
-  return actualDynamic(loader, options);
-});
-const { default: CombatPage } = await import("@/app/[shell]/combat/page");
 const { default: BattleLog } = await import("@/app/[shell]/battlelog/[battleid]/page");
-scene.mockRestore();
 
 type Response = RouterOutputs["combat"]["getBattle"];
 const empty: Response = { battle: null, result: null };

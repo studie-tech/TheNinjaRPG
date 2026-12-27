@@ -1198,7 +1198,14 @@ const Combat: React.FC<CombatProps> = (props) => {
         (!hasGameAssets || !combat.isReady) &&
         !webglError &&
         (hasGameAssetsError ? (
-          <div className="p-3 text-center" role="alert">
+          <div
+            className={
+              props.fillViewport
+                ? "world-glass absolute top-1/2 left-1/2 z-20 -translate-1/2 space-y-2 rounded-lg p-3 text-center"
+                : "p-3 text-center"
+            }
+            role="alert"
+          >
             <p>Unable to load battlefield assets.</p>
             <Button
               onClick={() => void refetchGameAssets()}

@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "@/layout/Link";
 import {
+  COMBAT_TIMELINE_SELECTOR,
   type GuidedLessonStep,
   guidedLessonAtom,
 } from "@/layout/tutorial/guidedLesson";
@@ -101,6 +102,13 @@ export function useCombatLesson(
         ? "Move back to the marked tile."
         : "Close the gap on the marked tile.";
     };
+    const markField = !tile && conditions.tile.length > 0;
+    const markTimeline =
+      !markField &&
+      (observing ||
+        (lesson === "First Spar" && index === 2) ||
+        (lesson === "Pierce" && index === 1) ||
+        (lesson === "Control" && index === 2));
     const step: GuidedLessonStep = {
       id: `${battle.id}-${battle.round}-${index}-${prompt?.id}-${!!tile}`,
       eyebrow: `${plan.chapter} · Round ${battle.round} of ${plan.rounds}`,
@@ -130,20 +138,18 @@ export function useCombatLesson(
         ? `#${TUTORIAL_COMBAT_TILE_ID}`
         : prompt
           ? `#tutorial-combat-action-${prompt.id}`
-          : undefined,
-      marks:
-        !tile && conditions.tile.length
-          ? [{ selector: "#tutorial-combat-field", label: "" }]
-          : observing ||
-              (lesson === "First Spar" && index === 2) ||
-              (lesson === "Pierce" && index === 1) ||
-              (lesson === "Control" && index === 2)
-            ? [{ selector: "[data-combat-timeline]", label: "Timeline" }]
-            : prompt &&
-                !tile &&
-                ["First Spar", "Supplies", "Sequence", "Instant"].includes(lesson)
-              ? [{ selector: "#tutorial-combat-action-timer", label: "Turn and AP" }]
-              : undefined,
+          : markTimeline
+            ? COMBAT_TIMELINE_SELECTOR
+            : undefined,
+      marks: markField
+        ? [{ selector: "#tutorial-combat-field", label: "" }]
+        : markTimeline && prompt
+          ? [{ selector: COMBAT_TIMELINE_SELECTOR, label: "Timeline" }]
+          : prompt &&
+              !tile &&
+              ["First Spar", "Supplies", "Sequence", "Instant"].includes(lesson)
+            ? [{ selector: "#tutorial-combat-action-timer", label: "Turn and AP" }]
+            : undefined,
       footer:
         plan.chapter !== "Genin" ? (
           <Button size="sm" onClick={() => setHint(guided ? undefined : battle.id)}>

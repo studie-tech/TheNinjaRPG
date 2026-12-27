@@ -596,6 +596,20 @@ export const useTowerDefenseSession = (backend: TowerDefenseBackend) => {
   }, [claim]);
 
   const leave = useCallback(() => {
+    if (phase === "claiming") return;
+    if (phase === "playing") {
+      // The lobby resumes from storage, including commands inside the autosave interval.
+      persist(true);
+      // A failure discovered on this click hasn't gone through the leave guard yet.
+      if (session.current?.unsaved && !unsaved) {
+        showMutationToast({
+          success: false,
+          message:
+            "Could not save your run. Finish it here or go back again to leave without saving.",
+        });
+        return;
+      }
+    }
     session.current = null;
     published.current = null;
     resuming.current = null;
@@ -607,7 +621,7 @@ export const useTowerDefenseSession = (backend: TowerDefenseBackend) => {
     setHud(null);
     setPhase("lobby");
     refreshSaved();
-  }, [refreshSaved]);
+  }, [persist, phase, refreshSaved, unsaved]);
 
   // Publish a fresh snapshot a few times a second while the run is on screen, skipping
   // refreshes while nothing moved (a draft, the claim or the results).

@@ -189,6 +189,7 @@ export function TowerDefenseScreen() {
     <ContentBox
       className="minigame-run"
       onBack={world ? run.leave : undefined}
+      backDisabled={!!world && run.phase === "claiming"}
       title={state?.config.challenge ? "Hold Your Ground" : "Tower Defense"}
       subtitle={state ? `Wave ${state.wave}` : "Run"}
       defaultBackHref="/minigames"

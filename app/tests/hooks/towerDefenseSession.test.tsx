@@ -4,6 +4,7 @@ import {
   type TowerDefenseBackend,
   useTowerDefenseSession,
 } from "@/hooks/useTowerDefenseSession";
+import * as toast from "@/libs/toast";
 import { readSavedRunHead } from "@/libs/towerDefense/savedRun";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
@@ -13,6 +14,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   restoreBrowserGlobals();
 });
@@ -65,6 +67,64 @@ describe("useTowerDefenseSession", () => {
     );
     // A settled run leaves no save behind.
     expect(readSavedRunHead(STORAGE_KEY)).toBeNull();
+  });
+
+  it("resumes a wave called just before leaving for the lobby", async () => {
+    const backend = fakeBackend("wave");
+    const { result } = renderHook(() => useTowerDefenseSession(backend));
+    await act(() => result.current.start(1));
+    act(() => {
+      expect(result.current.act(["call"])).toBe(true);
+      result.current.advance(0.5);
+    });
+    const tick = result.current.getSession()!.state.tick;
+    expect(tick).toBeGreaterThan(0);
+    expect(readSavedRunHead(STORAGE_KEY)?.actions).toBe(0);
+    act(() => result.current.leave());
+    expect(result.current.phase).toBe("lobby");
+    expect(result.current.saved).toMatchObject({ tick, actions: 1 });
+    act(() => result.current.resume());
+    expect(result.current.getSession()?.state.tick).toBe(tick);
+    expect(result.current.getSession()?.log.count).toBe(1);
+    expect(backend.claimRun).not.toHaveBeenCalled();
+  });
+
+  it("retries saving the latest commands after a failed lobby save", async () => {
+    const backend = fakeBackend("full-storage");
+    vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result } = renderHook(() => useTowerDefenseSession(backend));
+    await act(() => result.current.start(1));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("Quota exceeded");
+    });
+    act(() => {
+      result.current.act(["call"]);
+      result.current.leave();
+    });
+    expect(result.current.phase).toBe("playing");
+    expect(result.current.unsaved).toBe(true);
+    expect(readSavedRunHead(STORAGE_KEY)?.actions).toBe(0);
+    act(() => result.current.leave());
+    expect(result.current.saved?.actions).toBe(1);
+  });
+
+  it("keeps a run open for confirmation if the final save loses ownership", async () => {
+    const backend = fakeBackend("lost-save");
+    const warning = vi
+      .spyOn(toast, "showMutationToast")
+      .mockImplementation(() => undefined);
+    const { result } = renderHook(() => useTowerDefenseSession(backend));
+    await act(() => result.current.start(1));
+    window.localStorage.removeItem(STORAGE_KEY);
+    act(() => result.current.leave());
+    expect(result.current.phase).toBe("playing");
+    expect(result.current.unsaved).toBe(true);
+    expect(warning).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+    expect(readSavedRunHead(STORAGE_KEY)).toBeNull();
+    // The guard replays the header action after the player accepts the warning.
+    act(() => result.current.leave());
+    expect(result.current.phase).toBe("lobby");
   });
 
   it("keeps a host pause through a new run and refuses commands until it ends", async () => {

@@ -15,6 +15,7 @@ export function ScenePanel({
   icon: Icon,
   children,
   trigger,
+  triggerId,
   iconOnly,
   onInspect,
 }: {
@@ -22,6 +23,7 @@ export function ScenePanel({
   icon: LucideIcon;
   children: ReactNode;
   trigger?: ReactNode;
+  triggerId?: string;
   iconOnly?: boolean;
   /** Hold a solo simulation only while its reference panel is mounted. */
   onInspect?: (reading: boolean) => void;
@@ -37,6 +39,7 @@ export function ScenePanel({
   return (
     <Popover>
       <PopoverTrigger
+        id={triggerId}
         title={label}
         aria-label={label}
         className={

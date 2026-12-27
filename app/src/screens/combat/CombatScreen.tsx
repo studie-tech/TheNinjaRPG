@@ -42,6 +42,10 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PyramidRun } from "@/layout/PyramidRunBoundary";
 import { ScenePanel } from "@/layout/ScenePanel";
+import {
+  COMBAT_TIMELINE_SELECTOR,
+  guidedLessonAtom,
+} from "@/layout/tutorial/guidedLesson";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -757,6 +761,7 @@ export function CombatScreen() {
       userId,
       config,
       userData,
+      worldBattle,
       renderAutoControl,
       showAwayNotice,
       isTogglingAutoCombat,
@@ -1078,6 +1083,11 @@ export function CombatScreen() {
     />
   );
 
+  // Keep the battlefield in the same keyed list when the world releases the viewport.
+  // Combat holds the quest notice and cache revisions until final playback ends.
+  const renderPanels = (order: CombatLayoutComponentId[]) =>
+    order.map((id) => <div key={id}>{renderComponent(id)}</div>);
+
   if (worldBattle) {
     return (
       <div
@@ -1086,7 +1096,7 @@ export function CombatScreen() {
         data-spotlight-panel
         tabIndex={-1}
       >
-        {renderBattlefield()}
+        {renderPanels(["battlefield"])}
         {!isBattleLoading && battle && (
           <>
             <div className="battle-clock" ref={timerRef} data-map-hud>
@@ -1100,16 +1110,10 @@ export function CombatScreen() {
                 !isAutoCombatActive && (
                   <CombatNoJutsuNotice compact battle={battle} userId={userId} />
                 )}
-              <ScenePanel icon={ScrollText} label="History">
-                <Tabs defaultValue="log">
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="log">Battle log</TabsTrigger>
-                    <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="log">{renderBattleLog(true)}</TabsContent>
-                  <TabsContent value="timeline">{renderTimeline(true)}</TabsContent>
-                </Tabs>
-              </ScenePanel>
+              <WorldBattleHistory
+                log={renderBattleLog(true)}
+                timeline={renderTimeline(true)}
+              />
             </div>
             {!isAutoCombatActive && isInBattle && (
               <div
@@ -1165,9 +1169,10 @@ export function CombatScreen() {
     );
   }
 
-  // Determine which components are tabbed vs standalone
   const tabbedIds: CombatLayoutComponentId[] = ["actions", "timeline", "battlelog"];
-
+  const panels = config.useTabs
+    ? config.layoutOrder.filter((id) => !tabbedIds.includes(id))
+    : config.layoutOrder;
   return (
     <div
       ref={layoutRef}
@@ -1175,20 +1180,8 @@ export function CombatScreen() {
       data-spotlight-panel=""
       className="flex flex-col gap-1 sm:container"
     >
-      {config.useTabs ? (
-        // Tabs mode: render non-tabbed components in order, then tabs
-        <>
-          {config.layoutOrder
-            .filter((id) => !tabbedIds.includes(id))
-            .map((id) => (
-              <div key={id}>{renderComponent(id)}</div>
-            ))}
-          {renderTabbedContent()}
-        </>
-      ) : (
-        // Non-tabs mode: render all components in order
-        config.layoutOrder.map((id) => <div key={id}>{renderComponent(id)}</div>)
-      )}
+      {renderPanels(panels)}
+      {config.useTabs && renderTabbedContent()}
 
       {!isAutoCombatActive && (
         <div className="flex flex-row">
@@ -1212,6 +1205,34 @@ export function CombatScreen() {
       )}
       {hotkeyDialog}
     </div>
+  );
+}
+
+/** Open the reference the active lesson names, keeping the other tab available. */
+function WorldBattleHistory({
+  log,
+  timeline,
+}: {
+  log: ReactNode;
+  timeline: ReactNode;
+}) {
+  const step = useAtomValue(guidedLessonAtom)?.step;
+  const showTimeline =
+    step?.target === COMBAT_TIMELINE_SELECTOR ||
+    step?.marks?.some((mark) => mark.selector === COMBAT_TIMELINE_SELECTOR);
+  return (
+    <ScenePanel icon={ScrollText} label="History" triggerId="combat-history">
+      <Tabs defaultValue={showTimeline ? "timeline" : "log"}>
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="log">Battle log</TabsTrigger>
+          <TabsTrigger value="timeline" data-combat-timeline-tab>
+            Timeline
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="log">{log}</TabsContent>
+        <TabsContent value="timeline">{timeline}</TabsContent>
+      </Tabs>
+    </ScenePanel>
   );
 }
 
