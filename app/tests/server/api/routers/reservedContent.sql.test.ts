@@ -31,6 +31,7 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
+import { chunkArray } from "@/utils/array";
 import { QuestValidator, SimpleObjective } from "@/validators/objectives";
 import {
   insertItems,
@@ -134,11 +135,16 @@ describeWithDatabase("reserved content deletion guards", () => {
       "quest",
       "ai",
     ] as const) {
-      for (const id of new Set(RESERVED_CONTENT_IDS[type])) {
-        expect(await callers[type].delete({ id })).toEqual({
-          success: false,
-          message: expect.stringContaining("reserved content"),
-        });
+      // Each guard is read-only. Bound concurrent lookups across the character catalog.
+      for (const ids of chunkArray([...new Set(RESERVED_CONTENT_IDS[type])], 8)) {
+        const responses = await Promise.all(
+          ids.map((id) => callers[type].delete({ id })),
+        );
+        for (const response of responses)
+          expect(response).toEqual({
+            success: false,
+            message: expect.stringContaining("reserved content"),
+          });
       }
     }
   });
