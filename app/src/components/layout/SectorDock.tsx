@@ -143,14 +143,6 @@ export function SectorDock({
           >
             <CircleDotDashed />
           </button>
-          <button
-            type="button"
-            aria-label="Edit shortcuts"
-            title="Edit shortcuts"
-            onClick={() => setPanel("edit")}
-          >
-            <SlidersHorizontal />
-          </button>
         </div>
         <nav className="world-pins world-glass" aria-label="Shortcuts">
           {slots.slice(0, 4).map(shortcut)}

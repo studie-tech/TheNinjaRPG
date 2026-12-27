@@ -317,7 +317,7 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   expect(mutation.mutate).not.toHaveBeenCalled();
 });
 
-it.each(["Edit shortcuts", "Shortcut wheel", "R"])(
+it.each(["Shortcut wheel", "R"])(
   "returns focus to the opener after cancelling %s",
   async (name) => {
     const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
@@ -336,7 +336,8 @@ it.each(["Edit shortcuts", "Shortcut wheel", "R"])(
 
 it.each(["bank", "profile"])("keeps focus on Shortcut 8 when assigning %s", (value) => {
   const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
-  fireEvent.click(view.getByRole("button", { name: "Edit shortcuts" }));
+  fireEvent.click(view.getByRole("button", { name: "Shortcut wheel" }));
+  fireEvent.click(view.getByRole("button", { name: "Edit pins" }));
   const slot = view.getByLabelText("Shortcut 8");
   slot.focus();
   fireEvent.change(slot, { target: { value } });

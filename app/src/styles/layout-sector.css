@@ -1099,8 +1099,7 @@ body:has(.sector-drawer) .sector-chat-launcher,
   }
   .world-pins
     .world-slot:is([data-key="2"], [data-key="3"], [data-key="7"], [data-key="8"]),
-  .world-actions > a,
-  .world-tools > button:last-child {
+  .world-actions > a {
     display: none;
   }
   .world-actions .sector-tool {
