@@ -9,6 +9,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { useWorldStage } from "@/hooks/useWorldStage";
 import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
@@ -26,6 +27,8 @@ import {
 } from "@/screens/battlelog/BattleReplay";
 import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import { useRequiredUserData } from "@/utils/UserContext";
+import "../../styles/layout-sector.css";
+import "../../styles/world-playfield.css";
 
 /** Spectate saved public actions without mounting combat drivers or touching a fighter's state. */
 export function BattleLogScreen({ params }: { params: { battleid: string } }) {
@@ -74,6 +77,10 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const privacy =
     privateBattleReason(replay.query.error) || privateBattleReason(history.error);
 
+  // Release the sector renderer while the public battlefield owns the world stage.
+  const staged = useWorldStage(isFullscreen && !privacy);
+  const immersive = isFullscreen && tab === "Replay";
+
   // A refused private battle replaces the stage with a page notice, so hand the screen back.
   useEffect(() => {
     if (privacy) exit();
@@ -113,8 +120,9 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
       <div
         ref={setStageElement}
         className={cn(
-          isFullscreen &&
-            "bg-background fixed inset-0 z-[100] h-dvh overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]",
+          isFullscreen && "world-scene world-preview overflow-hidden",
+          isFullscreen && !staged && "fixed inset-0 z-[100] h-dvh",
+          isFullscreen && !immersive && "p-3",
         )}
       >
         <div className={cn(isFullscreen && "h-full min-h-0")}>
@@ -125,11 +133,14 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
           >
             <ContentBox
               title="Spectate"
+              hideTitle={immersive}
               className={cn(
+                immersive && "replay-window world-battle relative",
                 isFullscreen && "flex h-full min-h-0 max-w-none flex-col sm:max-w-none",
               )}
               contentClassName={cn(
                 isFullscreen && "min-h-0 flex-1 overflow-hidden shadow-none",
+                immersive && "bg-transparent",
               )}
               padding={!isFullscreen}
               noBorder={isFullscreen}
@@ -144,7 +155,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                         ? "Loading..."
                         : "Battle not found"
               }
-              defaultBackHref="/profile"
+              defaultBackHref={immersive ? undefined : "/profile"}
               topRightItems={[
                 {
                   key: "views",
@@ -169,6 +180,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                         config={config}
                         userData={userData}
                         spectator
+                        world={immersive}
                         supportsBattleFocus={false}
                       />
                     </div>
@@ -184,8 +196,8 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                         variant="outline"
                         size="icon"
                         className="h-10 w-10"
-                        aria-label={isFullscreen ? "Exit full screen" : "Full screen"}
-                        title={isFullscreen ? "Exit full screen" : "Full screen"}
+                        aria-label={isFullscreen ? "Exit full window" : "Full window"}
+                        title={isFullscreen ? "Exit full window" : "Full window"}
                         aria-pressed={isFullscreen}
                         onClick={toggle}
                       >
@@ -285,6 +297,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 {/* Wait for the replay read so recorded battles reuse its entries and private spars are rejected first. */}
                 {!replay.query.isPending && (
                   <CombatHistory
+                    defaultDark={isFullscreen}
                     key={battleId}
                     battleId={battleId}
                     entries={replay.query.isFetchNextPageError ? undefined : logEntries}

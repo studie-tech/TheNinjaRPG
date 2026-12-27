@@ -50,6 +50,7 @@ export const CombatResourceBars = ({
     <div
       ref={ref}
       data-map-hud
+      data-combat-resources
       className={cn(
         "pointer-events-none absolute inset-x-2 bottom-2 z-10 max-w-md select-none",
         visibility === "mobile-only" && "md:hidden",

@@ -408,20 +408,54 @@ export function BattleSides({
   const battle = frame?.id === live.id ? frame : live;
   const viewer = battle.usersState.find((u) => u.userId === viewerId);
   if (!viewer) return null;
-  const fighters = sideFighters(battle.usersState, controlledActorId);
+  return (
+    <BattleTeams
+      battle={battle}
+      fighters={sideFighters(battle.usersState, controlledActorId)}
+      allyDirection={viewer.direction}
+    />
+  );
+}
+
+/** Replay frames supply their own visible roster and public details, independent of live combat state. */
+export function BattleTeams({
+  battle,
+  fighters,
+  allyDirection,
+  renderDetails,
+}: {
+  battle: NonNullable<BattleState["battle"]>;
+  fighters: ReturnedUserState[];
+  allyDirection?: ReturnedUserState["direction"];
+  renderDetails?: (user: ReturnedUserState) => ReactNode;
+}) {
   return (
     <>
-      {[true, false].map((ally) => (
+      {[true, false].map((left) => (
         <aside
           data-map-hud
-          key={String(ally)}
-          className={ally ? "battle-team battle-allies" : "battle-team battle-enemies"}
-          aria-label={ally ? "Allies" : "Opponents"}
+          key={String(left)}
+          className={left ? "battle-team battle-allies" : "battle-team battle-enemies"}
+          aria-label={
+            allyDirection
+              ? left
+                ? "Allies"
+                : "Opponents"
+              : left
+                ? "Blue side"
+                : "Red side"
+          }
         >
           {fighters
-            .filter((u) => (u.direction === viewer.direction) === ally)
+            .filter((u) => (u.direction === (allyDirection ?? "left")) === left)
             .map((user) => (
-              <FighterCard key={user.userId} user={user} battle={battle} field />
+              <FighterCard
+                key={user.userId}
+                user={user}
+                battle={battle}
+                field
+                renderDetails={renderDetails}
+              />
             ))}
         </aside>
       ))}
@@ -437,6 +471,7 @@ function FighterCard({
   compact,
   extra = 0,
   field,
+  renderDetails,
 }: {
   battle: BattleState["battle"];
   user: ReturnedUserState;
@@ -444,6 +479,7 @@ function FighterCard({
   compact?: boolean;
   extra?: number;
   field?: boolean;
+  renderDetails?: (user: ReturnedUserState) => ReactNode;
 }) {
   const { timeDiff } = useUserInfo();
   const [expanded, setExpanded] = useState(false);
@@ -544,13 +580,20 @@ function FighterCard({
                 ))}
               </dl>
             )}
-            <BattleUserTraits
-              battle={battle}
-              battleUser={user}
-              className="my-2 text-sm"
-              iconClassName="mr-1 size-4"
-            />
-            <FighterEffects battle={battle} user={user} />
+            {renderDetails ? (
+              renderDetails(user)
+            ) : (
+              <>
+                {" "}
+                <BattleUserTraits
+                  battle={battle}
+                  battleUser={user}
+                  className="my-2 text-sm"
+                  iconClassName="mr-1 size-4"
+                />
+                <FighterEffects battle={battle} user={user} />{" "}
+              </>
+            )}
           </>
         )}
       </details>

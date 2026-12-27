@@ -646,6 +646,99 @@ body:has([data-world-stage])
   width: min(46%, 35rem);
   top: max(env(safe-area-inset-top), 0.75rem);
 }
+/* Spectate uses the same scene and team rails. The timeline replaces the action dock. */
+.replay-window {
+  --battle-header-inset: 56px;
+}
+.replay-window > [data-content-box-header] {
+  position: absolute;
+  z-index: 13;
+  left: 50%;
+  translate: -50% 0;
+  top: max(env(safe-area-inset-top), 8px);
+  width: min(94%, 22rem);
+  border: 1px solid #cfa86fb0;
+  background: var(--arena-ink);
+  border-radius: 12px;
+  padding: 3px 6px;
+}
+.replay-window [data-content-box-header] button,
+.replay-audio button,
+.replay-camera button {
+  color: var(--arena-gold);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.replay-window [data-content-box-header] button:hover,
+.replay-audio button:hover,
+.replay-camera button:hover {
+  background: #ffffff19;
+}
+/* Keep this grid static so the absolute canvas fills the window. Its measured
+   height reserves exactly the visible controls for camera framing. */
+.replay-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(44%, 32rem)) minmax(0, 1fr);
+  grid-template-areas: "audio turn camera" "bars bars bars" "dock dock dock";
+  align-items: end;
+  gap: 6px;
+  padding: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.replay-field .replay-dock {
+  position: static;
+  grid-area: dock;
+  min-width: 0;
+  max-height: none;
+}
+.replay-field [data-combat-resources] {
+  grid-area: bars;
+  position: static;
+  justify-self: center;
+  width: 100%;
+}
+.replay-audio {
+  grid-area: audio;
+  justify-self: start;
+}
+.replay-camera {
+  grid-area: camera;
+  justify-self: end;
+}
+.replay-turn {
+  grid-area: turn;
+  z-index: 11;
+}
+.replay-turn > section {
+  border: none;
+  background: none;
+}
+.replay-turn [role="status"]:empty {
+  display: none;
+}
+.replay-turn:has([role="status"]:empty) {
+  justify-self: center;
+  max-width: 100%;
+}
+.replay-updates {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 13;
+  width: min(94%, 32rem);
+  top: calc(60px + env(safe-area-inset-top));
+}
+@media (max-width: 560px) {
+  .replay-field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "turn turn" "audio camera" "bars bars" "dock dock";
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .replay-position {
+    display: none;
+  }
+}
 /* Measure both rows together so the camera and optional resource bars clear them. */
 .battle-dock {
   position: absolute;

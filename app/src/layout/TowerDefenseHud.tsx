@@ -283,7 +283,7 @@ export const TowerDefenseOverlay = (props: {
           </Confirm>
           {props.onFullscreen && (
             <OverlayButton
-              label={props.isFullscreen ? "Exit full screen" : "Full screen"}
+              label={props.isFullscreen ? "Exit full window" : "Full window"}
               onClick={props.onFullscreen}
             >
               {props.isFullscreen ? (

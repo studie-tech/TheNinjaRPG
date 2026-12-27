@@ -14,15 +14,15 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import type { useBattleReplay } from "@/hooks/useBattleReplay";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { GameSettingsUser } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { replayTimelineEntries } from "@/libs/combat/replayView";
 import { combatReplayAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
-import { ReplayDetails, ReplaySideDetails } from "@/screens/battlelog/ReplayDetails";
+import { ReplayDetails } from "@/screens/battlelog/ReplayDetails";
 import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import {
   ReplayNotifications,
@@ -55,13 +55,7 @@ export const BattleReplayPlayer = ({
     isSyncing,
     isLiveConnected,
   } = replay;
-  // At least 1600px and a landscape aspect leave readable rails around the height-fitted map.
-  const wideScreen = useMediaQuery("(min-width: 1600px) and (min-aspect-ratio: 3/2)");
-  const shortLandscape = useMediaQuery(
-    "(orientation: landscape) and (max-height: 600px)",
-  );
-  const hasSidePanels = isFullscreen && wideScreen;
-  const compact = isFullscreen && shortLandscape && !hasSidePanels;
+  const { controlRef: dockRef, inset: dockInset } = useBattlefieldInset("bottom");
   const { fetchNextPage } = query;
   const [index, setIndex] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
@@ -217,14 +211,14 @@ export const BattleReplayPlayer = ({
 
   if (query.isError && !query.data)
     return (
-      <div role="alert">
+      <div role="alert" className={isFullscreen ? "pt-24" : undefined}>
         Could not load the replay.{" "}
         <Button onClick={() => void query.refetch()}>Retry</Button>
       </div>
     );
   if (query.isPending || (query.hasNextPage && !battle))
     return (
-      <div>
+      <div className={isFullscreen ? "pt-24" : undefined}>
         <Loader explanation="Loading Replay" />
         {query.isFetchNextPageError && (
           <Button onClick={() => void fetchNextPage()}>Retry</Button>
@@ -236,7 +230,7 @@ export const BattleReplayPlayer = ({
       <div
         className={cn(
           "flex flex-col gap-3",
-          isFullscreen && "h-full overflow-y-auto overscroll-contain",
+          isFullscreen && "h-full overflow-y-auto overscroll-contain pt-24",
         )}
       >
         <p className="text-muted-foreground text-sm">
@@ -253,312 +247,274 @@ export const BattleReplayPlayer = ({
 
   return (
     <div
-      className={cn(
-        "flex flex-col gap-3",
-        isFullscreen && "h-full min-h-0 gap-2 overflow-hidden",
-      )}
+      className={
+        isFullscreen
+          ? "relative flex h-full flex-col justify-end"
+          : "flex flex-col gap-3"
+      }
     >
-      <div className="shrink-0 empty:hidden">
+      <div
+        className={
+          isFullscreen ? "replay-updates world-glass empty:hidden" : "empty:hidden"
+        }
+      >
         <BattleReplayUpdates replay={replay} />
       </div>
-      <div className="shrink-0">
-        <ReplayNotifications
-          battle={battle}
-          entry={entry}
-          playing={playing && isActive}
-          isFinished={complete && visiblePosition === last}
-          previousBattle={frames[visiblePosition - 1]}
-          seek={seek}
-        />
-      </div>
-      <div className={isFullscreen ? "min-h-0 flex-1" : "contents"}>
-        {/* On short landscapes the field needs the full stage height for camera controls and
-            announcements. The remaining 45% holds playback above the scrollable details. */}
+      <div
+        ref={isFullscreen ? dockRef : undefined}
+        className={isFullscreen ? "replay-field" : "contents"}
+      >
         <div
-          className={cn(
-            hasSidePanels
-              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,60%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
-              : compact
-                ? "grid h-full min-h-0 grid-cols-[minmax(0,55%)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2"
-                : isFullscreen
-                  ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] gap-2 min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] min-[720px]:landscape:grid-rows-[minmax(0,1fr)]"
-                  : "contents",
-          )}
+          className={isFullscreen ? "replay-turn world-glass" : undefined}
+          data-map-hud
         >
-          {hasSidePanels && (
-            <ReplaySideDetails
-              key="left"
-              battle={battle}
-              side="left"
-              outcomes={outcomes}
-              isFinished={complete && visiblePosition === last}
-            />
-          )}
-          <div
-            key="battlefield"
+          <ReplayNotifications
+            battle={battle}
+            entry={entry}
+            playing={playing && isActive}
+            isFinished={complete && visiblePosition === last}
+            previousBattle={frames[visiblePosition - 1]}
+            seek={seek}
+          />
+        </div>
+        <div className={isFullscreen ? "contents" : "h-[clamp(240px,48dvh,540px)]"}>
+          <ReplayField
+            key={battleId}
+            dockInset={isFullscreen ? dockInset : undefined}
+            completedFrames={complete ? frames : undefined}
+            recordedPrevious={(steps) => frames[position - steps]}
+            entries={entries}
+            seek={seek}
+            battle={desiredBattle}
+            resourceBattle={battle}
+            userData={userData}
+            assetIds={assetIds}
+            onPresent={present}
+            actorId={entries[position]?.userId}
+            actionEntry={entries[position]}
+            isActive={isActive}
+            animate={isActive && playing && position > 0 && position < last + 1}
+          />
+        </div>
+        <div
+          className={isFullscreen ? "battle-dock replay-dock" : undefined}
+          data-map-hud
+        >
+          <section
+            aria-label="Playback controls"
             className={cn(
-              isFullscreen && !compact
-                ? "flex min-h-0 min-w-0 flex-col gap-2"
-                : "contents",
+              "flex min-w-0 flex-col gap-1",
+              isFullscreen && "world-glass w-full max-w-[66rem] p-1",
             )}
           >
-            {/* The perspective field fits its fighters to the space left by playback controls. */}
-            <div
-              className={cn(
-                isFullscreen ? "min-h-0 flex-1" : "h-[clamp(240px,48dvh,540px)]",
-                compact && "row-span-2 min-w-0",
-              )}
-            >
-              <ReplayField
-                key={battleId}
-                completedFrames={complete ? frames : undefined}
-                recordedPrevious={(steps) => frames[position - steps]}
-                entries={entries}
-                seek={seek}
-                battle={desiredBattle}
-                resourceBattle={battle}
-                userData={userData}
-                assetIds={assetIds}
-                onPresent={present}
-                actorId={entries[position]?.userId}
-                actionEntry={entries[position]}
-                isActive={isActive}
-                animate={isActive && playing && position > 0 && position < last + 1}
-              />
-            </div>
-            <div className="min-w-0 shrink-0">
-              <section
-                aria-label="Playback controls"
-                className="flex min-w-0 flex-col gap-1"
+            <div className="bg-muted/20 flex min-w-0 flex-1 items-stretch overflow-hidden rounded-lg border">
+              <Button
+                variant="ghost"
+                className="bg-muted/30 h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-r p-0 focus-visible:z-10 focus-visible:ring-inset"
+                aria-label={isPlaying ? "Pause replay" : "Play replay"}
+                title={isPlaying ? "Pause" : "Play"}
+                onClick={togglePlayback}
+                disabled={complete && last === 0}
               >
-                <div className="bg-muted/20 flex min-w-0 flex-1 items-stretch overflow-hidden rounded-lg border">
+                {isPlaying ? <Pause className="size-5" /> : <Play className="size-5" />}
+              </Button>
+              <ReplayTimeline
+                entries={entries}
+                frames={frames}
+                position={visiblePosition}
+                onSelect={jump}
+                isActive={isActive && !isPlaying}
+              />
+              <Popover>
+                <PopoverTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="bg-muted/30 h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-r p-0 focus-visible:z-10 focus-visible:ring-inset"
-                    aria-label={isPlaying ? "Pause replay" : "Play replay"}
-                    title={isPlaying ? "Pause" : "Play"}
-                    onClick={togglePlayback}
-                    disabled={complete && last === 0}
+                    className="bg-muted/30 data-[state=open]:bg-accent h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-l p-0 focus-visible:z-10 focus-visible:ring-inset"
+                    aria-label="More playback options"
+                    title="Playback options"
                   >
-                    {isPlaying ? (
-                      <Pause className="size-5" />
-                    ) : (
-                      <Play className="size-5" />
-                    )}
+                    <Ellipsis className="size-5" />
                   </Button>
-                  <ReplayTimeline
-                    entries={entries}
-                    frames={frames}
-                    position={visiblePosition}
-                    onSelect={jump}
-                    isActive={isActive && !isPlaying}
-                  />
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        className="bg-muted/30 data-[state=open]:bg-accent h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-l p-0 focus-visible:z-10 focus-visible:ring-inset"
-                        aria-label="More playback options"
-                        title="Playback options"
-                      >
-                        <Ellipsis className="size-5" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="end"
-                      aria-label="Playback options"
-                      className="max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
-                    >
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          className="h-11 flex-1 gap-1 px-2"
-                          aria-label="Previous action"
-                          onClick={() => jump(visiblePosition - 1)}
-                          disabled={visiblePosition === 0}
-                        >
-                          <SkipBack className="size-4" />
-                          Previous
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="h-11 flex-1 gap-1 px-2"
-                          aria-label="Next action"
-                          onClick={() => jump(visiblePosition + 1)}
-                          disabled={visiblePosition === last}
-                        >
-                          Next
-                          <SkipForward className="size-4" />
-                        </Button>
-                      </div>
-                      <label className="flex h-11 items-center justify-between gap-3 px-2 text-sm">
-                        Speed
-                        <select
-                          aria-label="Playback speed"
-                          className="bg-background text-foreground h-11 rounded-md border px-2"
-                          value={speed}
-                          onChange={(event) => setSpeed(Number(event.target.value))}
-                        >
-                          {[0.5, 1, 2, 4].map((value) => (
-                            <option key={value} value={value}>
-                              {value}×
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <Button
-                        variant="ghost"
-                        className="h-11 w-full justify-start gap-2 px-2"
-                        aria-label="Restart replay"
-                        onClick={() => jump(0)}
-                        disabled={position === 0}
-                      >
-                        <RotateCcw className="size-4" />
-                        Restart replay
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="h-11 w-full justify-start gap-2 px-2"
-                        aria-label="Share replay"
-                        onClick={async () => {
-                          const url = new URL(window.location.href);
-                          url.hash = `replay=${visiblePosition}`;
-                          window.history.replaceState(null, "", url);
-                          try {
-                            await navigator.clipboard.writeText(url.href);
-                            setShareMessage("Replay link copied.");
-                          } catch {
-                            setShareMessage(
-                              "Copy the replay link from your address bar.",
-                            );
-                          }
-                        }}
-                      >
-                        <Share2 className="size-4" />
-                        Copy action link
-                      </Button>
-                      {shareMessage && (
-                        <p
-                          role="status"
-                          className="text-muted-foreground px-2 pt-2 text-sm"
-                        >
-                          {shareMessage}
-                        </p>
-                      )}
-                    </PopoverContent>
-                  </Popover>
-                </div>
-                <div
-                  className={
-                    compact && complete && !isCatchUpVisible
-                      ? "sr-only"
-                      : "flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm"
-                  }
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  aria-label="Playback options"
+                  className="max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
                 >
-                  <span
-                    className="min-w-0 truncate tabular-nums"
-                    title={
-                      visiblePosition === 0
-                        ? "Battle start"
-                        : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`
-                    }
-                  >
-                    {visiblePosition === 0
-                      ? "Battle start"
-                      : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
-                  </span>
-
-                  <span
-                    role="status"
-                    className={
-                      isCatchUpVisible
-                        ? "sr-only"
-                        : "text-muted-foreground flex shrink-0 items-center gap-1"
-                    }
-                  >
-                    {query.hasNextPage ? (
-                      "Loading actions…"
-                    ) : complete ? (
-                      visiblePosition === last ? (
-                        "Battle finished"
-                      ) : (
-                        "Recorded battle"
-                      )
-                    ) : following ? (
-                      <>
-                        <span className="size-2 rounded-full bg-green-600" />
-                        {isLiveConnected
-                          ? position === last
-                            ? "Live · Waiting for action"
-                            : "Live"
-                          : "Live updates disconnected"}
-                      </>
-                    ) : playing ? (
-                      "Playing recording"
-                    ) : (
-                      "Paused from live"
-                    )}
-                  </span>
-
-                  {isCatchUpVisible && (
+                  <div className="flex gap-1">
                     <Button
-                      variant={newActions > 0 ? "default" : "outline"}
-                      className="h-8 min-w-0 shrink-0 gap-1 px-2 text-xs"
-                      aria-label={complete ? "Go to latest action" : "Go live"}
-                      title={
-                        newActions > 0
-                          ? `${newActions} new actions · ${complete ? "Go to latest action" : "Go live"}`
-                          : "Go live"
-                      }
-                      onClick={followLive}
+                      variant="ghost"
+                      className="h-11 flex-1 gap-1 px-2"
+                      aria-label="Previous action"
+                      onClick={() => jump(visiblePosition - 1)}
+                      disabled={visiblePosition === 0}
                     >
-                      <Radio className="size-3 shrink-0" />
-                      {newActions > 0
-                        ? `${newActions} new · ${complete ? "Latest" : "Live"}`
-                        : "Go live"}
+                      <SkipBack className="size-4" />
+                      Previous
                     </Button>
-                  )}
-                </div>
-                {newActions > 0 && (
-                  <p role="status" className="sr-only">
-                    {newActions} new {newActions === 1 ? "action" : "actions"}{" "}
-                    available. Your position is unchanged.
-                  </p>
-                )}
-                {!complete && !isLiveConnected && (
+                    <Button
+                      variant="ghost"
+                      className="h-11 flex-1 gap-1 px-2"
+                      aria-label="Next action"
+                      onClick={() => jump(visiblePosition + 1)}
+                      disabled={visiblePosition === last}
+                    >
+                      Next
+                      <SkipForward className="size-4" />
+                    </Button>
+                  </div>
+                  <label className="flex h-11 items-center justify-between gap-3 px-2 text-sm">
+                    Speed
+                    <select
+                      aria-label="Playback speed"
+                      className="bg-background text-foreground h-11 rounded-md border px-2"
+                      value={speed}
+                      onChange={(event) => setSpeed(Number(event.target.value))}
+                    >
+                      {[0.5, 1, 2, 4].map((value) => (
+                        <option key={value} value={value}>
+                          {value}×
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <Button
-                    size="sm"
-                    variant="link"
-                    className="h-auto self-end p-0"
-                    disabled={isSyncing}
-                    onClick={() => void sync()}
+                    variant="ghost"
+                    className="h-11 w-full justify-start gap-2 px-2"
+                    aria-label="Restart replay"
+                    onClick={() => jump(0)}
+                    disabled={position === 0}
                   >
-                    Check for updates
+                    <RotateCcw className="size-4" />
+                    Restart replay
                   </Button>
-                )}
-              </section>
+                  <Button
+                    variant="ghost"
+                    className="h-11 w-full justify-start gap-2 px-2"
+                    aria-label="Share replay"
+                    onClick={async () => {
+                      const url = new URL(window.location.href);
+                      url.hash = `replay=${visiblePosition}`;
+                      window.history.replaceState(null, "", url);
+                      try {
+                        await navigator.clipboard.writeText(url.href);
+                        setShareMessage("Replay link copied.");
+                      } catch {
+                        setShareMessage("Copy the replay link from your address bar.");
+                      }
+                    }}
+                  >
+                    <Share2 className="size-4" />
+                    Copy action link
+                  </Button>
+                  {shareMessage && (
+                    <p
+                      role="status"
+                      className="text-muted-foreground px-2 pt-2 text-sm"
+                    >
+                      {shareMessage}
+                    </p>
+                  )}
+                </PopoverContent>
+              </Popover>
             </div>
-          </div>
-          {hasSidePanels ? (
-            <ReplaySideDetails
-              key="right"
-              battle={battle}
-              side="right"
-              outcomes={outcomes}
-              isFinished={complete && visiblePosition === last}
-            />
-          ) : (
-            <ReplayDetails
-              key="details"
-              battle={battle}
-              outcomes={outcomes}
-              isFinished={complete && visiblePosition === last}
-              isFullscreen={isFullscreen}
-              scrollWithTabs={compact}
-            />
-          )}
+            <div
+              className={
+                isFullscreen && complete && !isCatchUpVisible
+                  ? "replay-position flex items-center justify-between px-2 text-xs"
+                  : "flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm"
+              }
+            >
+              <span
+                className="min-w-0 truncate tabular-nums"
+                title={
+                  visiblePosition === 0
+                    ? "Battle start"
+                    : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`
+                }
+              >
+                {visiblePosition === 0
+                  ? "Battle start"
+                  : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
+              </span>
+
+              <span
+                role="status"
+                className={
+                  isCatchUpVisible
+                    ? "sr-only"
+                    : "text-muted-foreground flex shrink-0 items-center gap-1"
+                }
+              >
+                {query.hasNextPage ? (
+                  "Loading actions…"
+                ) : complete ? (
+                  visiblePosition === last ? (
+                    "Battle finished"
+                  ) : (
+                    "Recorded battle"
+                  )
+                ) : following ? (
+                  <>
+                    <span className="size-2 rounded-full bg-green-600" />
+                    {isLiveConnected
+                      ? position === last
+                        ? "Live · Waiting for action"
+                        : "Live"
+                      : "Live updates disconnected"}
+                  </>
+                ) : playing ? (
+                  "Playing recording"
+                ) : (
+                  "Paused from live"
+                )}
+              </span>
+
+              {isCatchUpVisible && (
+                <Button
+                  variant={newActions > 0 ? "default" : "outline"}
+                  className="h-8 min-w-0 shrink-0 gap-1 px-2 text-xs"
+                  aria-label={complete ? "Go to latest action" : "Go live"}
+                  title={
+                    newActions > 0
+                      ? `${newActions} new actions · ${complete ? "Go to latest action" : "Go live"}`
+                      : "Go live"
+                  }
+                  onClick={followLive}
+                >
+                  <Radio className="size-3 shrink-0" />
+                  {newActions > 0
+                    ? `${newActions} new · ${complete ? "Latest" : "Live"}`
+                    : "Go live"}
+                </Button>
+              )}
+            </div>
+            {newActions > 0 && (
+              <p role="status" className="sr-only">
+                {newActions} new {newActions === 1 ? "action" : "actions"} available.
+                Your position is unchanged.
+              </p>
+            )}
+            {!complete && !isLiveConnected && (
+              <Button
+                size="sm"
+                variant="link"
+                className="h-auto self-end p-0"
+                disabled={isSyncing}
+                onClick={() => void sync()}
+              >
+                Check for updates
+              </Button>
+            )}
+          </section>
         </div>
       </div>
+      <ReplayDetails
+        battle={battle}
+        outcomes={outcomes}
+        isFinished={complete && visiblePosition === last}
+        isFullscreen={isFullscreen}
+      />
     </div>
   );
 };

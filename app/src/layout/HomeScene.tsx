@@ -1072,7 +1072,7 @@ export const HomeScene = ({
                   variant="outline"
                   size="sm"
                   className="shadow-md"
-                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  aria-label={isFullscreen ? "Exit full window" : "Full window"}
                   onClick={toggle}
                 >
                   {isFullscreen ? (

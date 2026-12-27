@@ -144,11 +144,12 @@ export function SectorTravelHost({
                 target?.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(event) => {
-                if (staged) {
+                dismissFullscreenStageOnEscape(event, contentRef.current);
+                if (staged && !event.defaultPrevented) {
                   // Radix only calls the top layer. Nested panels consume their own Escape.
                   stageEscape.current?.(event);
                   event.preventDefault();
-                } else dismissFullscreenStageOnEscape(event, contentRef.current);
+                }
               }}
               onInteractOutside={(event) => {
                 // Navigation and tutorial controls stay usable without dismissing the page first.

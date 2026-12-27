@@ -450,9 +450,9 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   background-image: linear-gradient(160deg, hsl(var(--card)), transparent 22rem);
   box-shadow: 0 12px 40px #0006;
 }
-/* Without native fullscreen the stage must be fixed to the browser viewport.
+/* An expanded stage is fixed to the browser viewport.
    Both layout containment and the dialog's centering translation would offset it. */
-.sector-screen-layer:has([data-fullscreen-stage]:not(:fullscreen)) {
+.sector-screen-layer:has([data-fullscreen-stage]) {
   z-index: 100;
   & .sector-screen-viewport {
     contain: none;

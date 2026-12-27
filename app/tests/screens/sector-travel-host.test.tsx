@@ -352,6 +352,36 @@ it("reserves Escape for a nested dialog before pausing and resuming a world game
   expect(replace).not.toHaveBeenCalled();
 });
 
+it("returns a windowed replay to its dialog before Escape closes the sector page", async () => {
+  pathname = "/battlelog/recording";
+  function Replay() {
+    const { setStageElement, isFullscreen, toggle } = useFullscreenStage();
+    useWorldStage(isFullscreen);
+    return (
+      <div ref={setStageElement}>
+        <button type="button" onClick={toggle}>
+          Toggle replay
+        </button>
+      </div>
+    );
+  }
+  const view = render(
+    <SectorTravelHost isGuidedTutorial={false}>
+      <Replay />
+    </SectorTravelHost>,
+  );
+  await act(async () => flushRadixFocus());
+  const toggle = view.getByText("Toggle replay");
+  fireEvent.click(toggle);
+  expect(toggle.closest("[data-world-stage]")).toBeTruthy();
+  fireEvent.keyDown(toggle, { key: "Escape" });
+  expect(toggle.closest("[data-world-stage]")).toBeNull();
+  expect(view.getByText("Toggle replay")).toBe(toggle);
+  expect(replace).not.toHaveBeenCalled();
+  fireEvent.keyDown(toggle, { key: "Escape" });
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
 it("leaves a nested dialog, fallback fullscreen and the page on separate Escapes", async () => {
   pathname = "/home";
   const setPaused = vi.fn();

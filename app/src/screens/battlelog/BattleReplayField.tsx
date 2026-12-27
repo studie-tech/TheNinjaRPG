@@ -29,6 +29,7 @@ import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils
 /** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
   battle,
+  dockInset,
   completedFrames,
   recordedPrevious,
   entries,
@@ -43,6 +44,7 @@ export default function BattleReplayField({
   userData,
 }: {
   battle: ReturnedBattle;
+  dockInset?: number;
   completedFrames?: readonly ReturnedBattle[];
   recordedPrevious?: CombatSceneSnapshot["recordedPrevious"];
   entries?: readonly Pick<BattleAction, "replay">[];
@@ -75,8 +77,12 @@ export default function BattleReplayField({
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
-  const { controlRef, inset: topInset } = useBattlefieldInset("top");
-  const { controlRef: cameraRef, inset: bottomInset } = useBattlefieldInset("bottom");
+  const expanded = dockInset !== undefined;
+  const { controlRef, inset: audioInset } = useBattlefieldInset("top");
+  const { controlRef: cameraRef, inset: cameraInset } = useBattlefieldInset("bottom");
+  // In window view the shared dock measurement includes camera, sound and resource rows.
+  const topInset = expanded ? 56 : audioInset;
+  const bottomInset = dockInset ?? cameraInset;
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
@@ -216,14 +222,24 @@ export default function BattleReplayField({
     config.showHexOutlines,
   ]);
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-md border">
+    <div
+      className={
+        expanded
+          ? "contents"
+          : "relative h-full w-full overflow-hidden rounded-md border"
+      }
+    >
       <div ref={mount} className="absolute inset-0" />
       {scene.isReady && (
         <fieldset
-          ref={controlRef}
+          ref={expanded ? undefined : controlRef}
           aria-label="Battlefield audio"
           data-map-hud
-          className="absolute top-2 right-2 z-10 flex gap-1"
+          className={
+            expanded
+              ? "replay-audio world-glass z-10 flex"
+              : "absolute top-2 right-2 z-10 flex gap-1"
+          }
         >
           <Button
             type="button"
@@ -279,17 +295,22 @@ export default function BattleReplayField({
       {scene.isReady && (
         // Include the responsive clearance above the gauges in the observed height.
         <div
-          ref={cameraRef}
-          className="pointer-events-none absolute right-2 bottom-2 z-10 flex"
+          ref={expanded ? undefined : cameraRef}
+          className={
+            expanded
+              ? "replay-camera z-10 flex"
+              : "pointer-events-none absolute right-2 bottom-2 z-10 flex"
+          }
         >
           <fieldset
             data-map-hud
             aria-label="Battlefield camera"
             title="Drag or use Q/E to rotate. Right-drag to pan. Scroll or pinch to zoom."
             className={cn(
-              "bg-background/95 pointer-events-auto flex items-center overflow-hidden rounded-md border shadow-sm",
-              config.resourceBarsVisibility !== "off" && "mb-8",
-              config.resourceBarsVisibility === "mobile-only" && "md:mb-0",
+              "pointer-events-auto flex items-center overflow-hidden",
+              expanded ? "world-glass" : "bg-background/95 rounded-md border shadow-sm",
+              !expanded && config.resourceBarsVisibility !== "off" && "mb-8",
+              !expanded && config.resourceBarsVisibility === "mobile-only" && "md:mb-0",
             )}
           >
             <Button
@@ -337,14 +358,26 @@ export default function BattleReplayField({
         </div>
       )}
       {assets.isError ? (
-        <div role="alert" className="bg-background/95 relative p-3">
+        <div
+          role="alert"
+          className={cn(
+            "bg-background/95 relative p-3",
+            expanded && "absolute inset-x-0 top-1/3 z-20",
+          )}
+        >
           Could not load replay artwork.{" "}
           <Button onClick={() => void assets.refetch()}>Retry</Button>
         </div>
       ) : scene.error ? (
-        <p role="alert" className="bg-background/95 relative p-3">
+        <p
+          role="alert"
+          className={cn(
+            "bg-background/95 relative p-3",
+            expanded && "absolute inset-x-0 top-1/3 z-20",
+          )}
+        >
           The battlefield could not be displayed. The recorded HP, effects and action
-          text remain available below.
+          text remain available.
         </p>
       ) : (
         !scene.isReady && (

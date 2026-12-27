@@ -549,8 +549,8 @@ function Workspace({
                   <button
                     type="button"
                     className={control}
-                    aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                    title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                    aria-label={isFullscreen ? "Exit full window" : "Full window"}
+                    title={isFullscreen ? "Exit full window" : "Full window"}
                     onClick={toggle}
                   >
                     {isFullscreen ? <Minimize2 /> : <Maximize2 />}

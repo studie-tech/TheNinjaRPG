@@ -9,8 +9,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  Reflect.deleteProperty(document, "fullscreenElement");
-  Reflect.deleteProperty(document, "exitFullscreen");
   restoreBrowserGlobals();
   vi.restoreAllMocks();
 });
@@ -33,16 +31,16 @@ const Stage = () => {
 };
 
 describe("useFullscreenStage", () => {
-  it("fills the screen above a confining ancestor and hands everything back on exit", () => {
+  it("fills the window above a confining ancestor without changing browser mode and hands everything back on exit", () => {
     const view = render(<Stage />);
     const stage = view.getByTestId("stage");
     const frame = view.getByTestId("frame");
-    const request = vi.fn(() => Promise.reject(new Error("not allowed")));
+    const request = vi.fn();
     Object.assign(stage, { requestFullscreen: request });
 
     fireEvent.click(view.getByText("toggle"));
     expect(stage.dataset.full).toBe("true");
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
     expect(document.body.style.overflow).toBe("hidden");
     // The z-indexed ancestor stands down so the stage can cover the site's header.
     expect(frame.style.zIndex).toBe("auto");
@@ -53,7 +51,7 @@ describe("useFullscreenStage", () => {
     expect(frame.style.zIndex).toBe("10");
   });
 
-  it("leaves on Escape when the browser did not enter fullscreen", () => {
+  it("restores the embedded stage on Escape", () => {
     const view = render(<Stage />);
     fireEvent.click(view.getByText("toggle"));
     act(() => {
@@ -62,34 +60,10 @@ describe("useFullscreenStage", () => {
     expect(view.getByTestId("stage").dataset.full).toBe("false");
   });
 
-  it("hands back a fullscreen request that lands after the player left", async () => {
+  it("restores scrolling when an expanded stage is removed", () => {
     const view = render(<Stage />);
-    const stage = view.getByTestId("stage");
-    let grant: () => void = () => undefined;
-    const request = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          grant = () => {
-            Object.defineProperty(document, "fullscreenElement", {
-              configurable: true,
-              value: stage,
-            });
-            resolve();
-          };
-        }),
-    );
-    const release = vi.fn(() => Promise.resolve());
-    Object.assign(stage, { requestFullscreen: request });
-    Object.assign(document, { exitFullscreen: release });
-
     fireEvent.click(view.getByText("toggle"));
-    fireEvent.click(view.getByText("toggle"));
-    expect(release).not.toHaveBeenCalled();
-    await act(async () => {
-      grant();
-      await Promise.resolve();
-    });
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(stage.dataset.full).toBe("false");
+    view.unmount();
+    expect(document.body.style.overflow).toBe("");
   });
 });
