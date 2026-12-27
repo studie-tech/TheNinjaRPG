@@ -259,6 +259,8 @@ function Workspace({
   const refresh = () => utils.worldMap.listSectorMaps.invalidate({ sector });
   const refreshWorld = () =>
     Promise.all([
+      // Published moves also freeze the starting layout on revisions without a snapshot.
+      utils.worldMap.getSectorMapById.invalidate(),
       utils.travel.getSectorData.invalidate(),
       utils.travel.getSectorVillage.invalidate({ sector }),
       utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
@@ -304,6 +306,7 @@ function Workspace({
     setHistory(false);
     setTool(next);
     move(target);
+    setError("");
   };
   const step = (redo: boolean) => {
     const next = redo ? future[0] : past.at(-1);
@@ -572,7 +575,7 @@ function Workspace({
                     tool,
                     grid,
                     wide: wide && (tool === "paint" || tool === "erase"),
-                    selected,
+                    selected: preview ? undefined : selected,
                     onStroke: stroke,
                     onFacings,
                     onHover,

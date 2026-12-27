@@ -18,6 +18,7 @@ import {
   createWorldSector,
   type SectorPreviewData,
 } from "@/libs/rendering/world3d/sector";
+import { structureFootprint } from "@/libs/rendering/world3d/structureLayout";
 import {
   worldGroundCorners,
   worldGroundHeight,
@@ -79,11 +80,58 @@ export const createWorldSectorPreview = async (options: {
   const grid = outline(0xcbe4f3, 0.28, 100);
   const focus = outline(0xffbf4b, 1, 101);
   const cursor = outline(0xffffff, 0.95, 102);
+  // Show the real rotated footprint and point out from the entrance, even behind a roof.
+  const buildingOutline = (cell: SectorCoordinate) => {
+    const building = data.structures?.find(
+      (s) => s.longitude === cell.x && s.latitude === cell.y,
+    );
+    const site =
+      building && sector?.sites.find((s) => s.structureIds.includes(building.id));
+    if (!site?.definition) return;
+    const { point, yaw, definition } = site;
+    const box = structureFootprint(point, definition, yaw);
+    const at = (x: number, z: number) =>
+      new Vector3(
+        box.x + x * box.dz + z * box.dx,
+        point.y + 0.1,
+        box.z - x * box.dx + z * box.dz,
+      );
+    const w = box.halfWidth + 0.18,
+      h = box.halfDepth + 0.18;
+    const entrance = (x: number, z: number) =>
+      new Vector3(
+        point.x + x * box.dz + z * box.dx,
+        point.y + 0.1,
+        point.z - x * box.dx + z * box.dz,
+      );
+    const tip = entrance(0, 2.4);
+    return [
+      at(-w, -h),
+      at(w, -h),
+      at(w, -h),
+      at(w, h),
+      at(w, h),
+      at(-w, h),
+      at(-w, h),
+      at(-w, -h),
+      entrance(0, 0),
+      tip,
+      tip,
+      entrance(0.7, 1.5),
+      tip,
+      entrance(-0.7, 1.5),
+    ];
+  };
   const draw = (line: typeof grid, cells: Iterable<SectorCoordinate>) => {
     const points: Vector3[] = [];
     for (const cell of cells) {
       const tile = sector?.grid.getHex({ col: cell.x, row: cell.y });
       if (!tile) continue;
+      const bounds = line === focus && buildingOutline(cell);
+      if (bounds) {
+        points.push(...bounds);
+        continue;
+      }
       const corners = worldGroundCorners(tile).map(
         (p) => new Vector3(p.x, worldGroundHeight(tile) + 0.04, p.z),
       );
