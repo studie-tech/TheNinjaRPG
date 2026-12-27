@@ -385,7 +385,10 @@ export function SectorMenu({
   const buildingLink = useBuildingLink();
   const buildings = useContext(TravelNavigationContext)?.buildings;
   const matches = (link: NavBarDropdownLink) => link.name.toLowerCase().includes(term);
-  const notices = term ? notifications.filter(matches) : [];
+  // Show matching names directly. Opening a group would dismiss the mobile combat drawer.
+  const notices = term
+    ? notifications.filter(matches).map(({ group: _, ...notice }) => notice)
+    : [];
   const results: (NavBarDropdownLink & { structure?: VillageStructure })[] = term
     ? [
         ...links,

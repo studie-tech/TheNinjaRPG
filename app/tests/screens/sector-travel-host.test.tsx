@@ -5,7 +5,9 @@ import * as dynamic from "next/dynamic";
 import { createRef, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import * as playerStatus from "@/components/layout/SectorPlayerStatus";
+import { NotificationList } from "@/components/layout/shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
+import { shouldCloseRightSidebar } from "@/components/layout/shared/layoutUtils";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
 import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -545,6 +547,11 @@ describe("responsive sector menus", () => {
         rightSideBarOpen={right}
         onLeftSideBarOpenChange={setLeft}
         onRightSideBarOpenChange={setRight}
+        handleRightSidebarClick={(event) => {
+          input.handleRightSidebarClick(event);
+          if (!isDesktop && shouldCloseRightSidebar(event.target as HTMLElement))
+            setRight(false);
+        }}
       />
     );
   }
@@ -772,6 +779,41 @@ describe("responsive sector menus", () => {
       expect(view.queryByRole("searchbox")).toBeNull();
     },
   );
+
+  it("opens a matching boost directly from mobile combat menu search", async () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    const input = props();
+    input.isCombatPage = true;
+    input.userData = {
+      ...input.userData,
+      status: "BATTLE",
+      tutorialOn: false,
+    } as never;
+    const name = "War: +10% regen | 2 days";
+    input.shownNotifications = [
+      { name, href: "/profile", color: "green", group: "Active boosts" },
+    ];
+    input.rightSideBar = (
+      <NotificationList notifications={input.shownNotifications} layout="desktop" />
+    );
+    const router = testRouter("sector-combat");
+    const view = render(
+      <RouterContext.Provider value={router as never}>
+        <Layout {...input} />
+      </RouterContext.Provider>,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Open game menu" }));
+    await act(flushRadixFocus);
+    expect(view.getByRole("button", { name: "Active boosts (1)" })).toBeTruthy();
+    const search = view.getByRole("searchbox", { name: "Search menu" });
+    fireEvent.click(search);
+    expect(search.isConnected).toBe(true);
+    fireEvent.change(search, { target: { value: "regen" } });
+    fireEvent.click(view.getByRole("link", { name }));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push.mock.calls[0]?.[0]).toBe("/profile");
+    expect(view.queryByRole("searchbox")).toBeNull();
+  });
 
   it("keeps menu searches and wheel shortcuts out of running games", async () => {
     isDesktop = true;
