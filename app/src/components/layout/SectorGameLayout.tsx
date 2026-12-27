@@ -209,7 +209,17 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         <Suspense fallback={<Loader explanation="Loading game menu" />}>
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: Sheet owns keyboard interaction. */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: delegated navigation dismissal. */}
-          <div ref={rightSideBarRef} onClick={handleRightSidebarClick}>
+          <div
+            ref={rightSideBarRef}
+            onClick={(event) => {
+              // Outside combat only links navigate. Account popovers also bubble clicks here.
+              if (
+                isCombatPage ||
+                (event.target instanceof Element && event.target.closest("a[href]"))
+              )
+                handleRightSidebarClick(event);
+            }}
+          >
             <SectorMenu
               links={[...(props.systems ?? []), ...props.navbarMenuItems]}
               onSelect={() => onRightSideBarOpenChange(false)}

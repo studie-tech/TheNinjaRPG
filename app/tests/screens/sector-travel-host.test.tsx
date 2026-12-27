@@ -9,6 +9,7 @@ import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTyp
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
 import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
 import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
@@ -547,6 +548,34 @@ describe("responsive sector menus", () => {
       />
     );
   }
+
+  it("keeps the mobile game menu open for account popover controls and delegates navigation", async () => {
+    const input = props();
+    input.userData = { ...input.userData, tutorialOn: false } as never;
+    input.leftSideBarMainMenu = (
+      <Popover>
+        <PopoverTrigger>Settings</PopoverTrigger>
+        <PopoverContent>
+          <button type="button">Music</button>
+        </PopoverContent>
+      </Popover>
+    );
+    const view = render(<Layout {...input} rightSideBarOpen />);
+    await act(flushRadixFocus);
+    const settings = view.getByRole("button", { name: "Settings" });
+    expect(input.rightSideBarRef.current?.contains(settings)).toBe(true);
+    fireEvent.click(settings);
+    await act(flushRadixFocus);
+    const music = view.getByRole("button", { name: "Music" });
+    expect(input.rightSideBarRef.current?.contains(music)).toBe(false);
+    fireEvent.click(music);
+    expect(input.handleRightSidebarClick).not.toHaveBeenCalled();
+    fireEvent.click(settings);
+    const profile = view.getByRole("link", { name: "Profile" });
+    profile.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(profile);
+    expect(input.handleRightSidebarClick).toHaveBeenCalledTimes(1);
+  });
 
   it("switches drawers on tablets and allows both on wide desktops", async () => {
     let wide = false;
