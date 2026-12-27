@@ -1,4 +1,4 @@
-import { Color, Container, type RenderLayer, Sprite, Texture } from "pixi.js";
+import { Container, type RenderLayer, Sprite, type Texture } from "pixi.js";
 import { sampleAnimationClip } from "@/libs/rendering/animation";
 import {
   createSceneAssets,
@@ -7,13 +7,9 @@ import {
   textureGroundContact,
   textureOpaqueFrame,
 } from "@/libs/rendering/assets";
-import { worldLighting } from "@/libs/rendering/color";
 import { acquireMaskedTexture } from "@/libs/rendering/maskedTextures";
 import { createClipTextures } from "@/libs/rendering/primitives/animation";
-import {
-  acquirePixelLightTexture,
-  acquireSoftShadowTexture,
-} from "@/libs/rendering/primitives/shadow";
+import { acquireSoftShadowTexture } from "@/libs/rendering/primitives/shadow";
 import {
   createWindSprite,
   isWindSprite,
@@ -24,11 +20,6 @@ import type {
   WorldMotionDirection,
   WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
-import {
-  boundsOverlap,
-  type WorldBounds,
-  worldSpriteBounds,
-} from "@/libs/rendering/visibility";
 import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import {
@@ -37,8 +28,6 @@ import {
   type WorldShadows,
 } from "@/libs/rendering/worldShadows";
 import {
-  MAX_SMALL_WORLD_WIND,
-  MAX_WORLD_WIND,
   sampleWorldWind,
   type WorldWind,
   worldWindGroup,
@@ -46,22 +35,13 @@ import {
 
 /**
  * Owns upright artwork in a Y-up world. Resolves after all art attempts, counting
- * skipped images in missing; cancellation rejects. Viewport bounds/padding are
- * container-local world units, and animate's zoom is renderer pixels per world unit.
- * staticScenery retains fixed child poses for lighting; layer/owner movement and wind
- * remain live. Call worldShadows.invalidate() after other direct child pose changes.
+ * skipped images in missing. Cancellation rejects. Zoom is renderer pixels per world unit.
  */
 export const createWorldSprites = async (
   game: GameRenderer,
   descriptions: WorldSpriteDescription[],
   worldShadows?: WorldShadows,
-  staticScenery = false,
 ) => {
-  /** Only fixed, non-character scenery can share a retained lighting owner. */
-  const sceneryOwner = (description: WorldSpriteDescription) =>
-    staticScenery && !description.motion && description.shadowCaster !== "character"
-      ? container
-      : undefined;
   /** Physical casters provide their own footprint. */
   const needsContactShadow = (description: WorldSpriteDescription) =>
     description.shadow && !(worldShadows && description.shadowCaster);
@@ -82,24 +62,18 @@ export const createWorldSprites = async (
   const releasePreparedMaterials = () => {
     for (const lease of preparedMaterials.splice(0)) lease.release();
   };
-  let lightTexture: Texture | null = null,
-    lightLease: ReturnType<typeof acquirePixelLightTexture> | null = null,
-    shadowLease: ReturnType<typeof acquireSoftShadowTexture> | null = null;
+  let shadowLease: ReturnType<typeof acquireSoftShadowTexture> | null = null;
   const container = new Container();
   const entries: {
     sprite: Sprite;
     shadow?: Sprite;
-    light?: Sprite;
     description: WorldSpriteDescription;
-    bounds: WorldBounds;
     groundY: number;
     motion: Awaited<ReturnType<typeof createClipTextures>> | null;
     idleTexture: Texture;
     motionFrame: number;
   }[] = [];
   let disposed = false;
-  let lastBrightness = Number.NaN;
-  let lastDayNight: boolean | undefined;
   let motionElapsed = 0;
   const dispose = () => {
     if (disposed) return;
@@ -110,7 +84,6 @@ export const createWorldSprites = async (
     if (!container.destroyed)
       container.destroy({ children: true, texture: false, textureSource: false });
     for (const entry of entries) entry.motion?.dispose();
-    lightLease?.release();
     shadowLease?.release();
     assets.dispose();
     for (const lease of masked) lease.release();
@@ -172,27 +145,12 @@ export const createWorldSprites = async (
       throw error;
     }
   }
-  if (
-    !disposed &&
-    !game.signal.aborted &&
-    !worldShadows &&
-    descriptions.some((description) => description.light)
-  ) {
-    lightLease = acquirePixelLightTexture();
-    try {
-      lightTexture = await lightLease.resource;
-    } catch (error) {
-      dispose();
-      throw error;
-    }
-  }
   if (disposed || game.signal.aborted) {
     dispose();
     throw new DOMException("Scenery cancelled", "AbortError");
   }
   let missing = 0;
-  let shadows: Container | null = null,
-    lights: Container | null = null;
+  let shadows: Container | null = null;
   const sourcePixels = new Map<Texture["source"], Uint8Array>();
   /** Decode each shared sheet once per scenery load; only occupied metadata survives this batch. */
   const readSourcePixels = (texture: Texture) => {
@@ -309,8 +267,6 @@ export const createWorldSprites = async (
             sprite,
             result.value.motion ? description : { ...description, motion: undefined },
             result.value.motion?.views,
-            undefined,
-            sceneryOwner(description),
           ),
         );
       if (needsContactShadow(description) && description.shadow && shadowTexture) {
@@ -332,47 +288,14 @@ export const createWorldSprites = async (
         shadow.label = `shadow:${description.id}`;
         shadows.addChild(shadow);
       }
-      let light: Sprite | undefined;
-      if (description.light && !worldShadows) {
-        if (!lights) {
-          lights = new Container();
-          lights.label = "scenery-lights";
-          lights.alpha = 0;
-          container.addChildAt(lights, shadows ? 1 : 0);
-        }
-        light = new Sprite(lightTexture ?? Texture.EMPTY);
-        light.anchor.set(0.5);
-        light.position.set(characterFoot?.x ?? description.x, footY);
-        light.width = description.size * description.light;
-        light.height = light.width * 0.5;
-        light.tint = 0xffaa52;
-        light.blendMode = "add";
-        lights.addChild(light);
-      }
       const entry: (typeof entries)[number] = {
         sprite,
         shadow,
-        light,
         description,
         groundY,
         motion: result.value.motion,
         idleTexture: texture,
         motionFrame: -1,
-        bounds: worldSpriteBounds({
-          x: sprite.x,
-          y: sprite.y,
-          width: isCharacterCutout
-            ? sprite.width
-            : (description.width ??
-              (description.preserveAspect
-                ? (description.size * texture.width) / texture.height
-                : description.size)),
-          height: isCharacterCutout ? sprite.height : description.size,
-          anchorX: isCharacterCutout ? sprite.anchor.x : (description.anchorX ?? 0.5),
-          anchorY: isCharacterCutout ? sprite.anchor.y : (description.anchorY ?? 0.5),
-          rotation: sprite.rotation,
-          shearY: description.shearY,
-        }),
       };
       entries.push(entry);
       container.addChild(sprite);
@@ -418,16 +341,13 @@ export const createWorldSprites = async (
   const groundDetails = entries.filter((entry) => entry.description.small);
   let flatGround: Container | null = null;
   let detailZoom = Number.NaN;
-  let viewport:
-    | (WorldBounds & { padding: number; width: number; height: number })
-    | null = null;
   let attached: {
     ground?: RenderLayer;
     world: RenderLayer;
     ui: RenderLayer;
     offsetY: number;
   } | null = null;
-  const softEffects = entries.filter((entry) => entry.shadow || entry.light);
+  const contacts = entries.filter((entry) => entry.shadow);
   return {
     container,
     entries,
@@ -450,9 +370,8 @@ export const createWorldSprites = async (
       worldShadows?.invalidate();
       if (flatGround) flatGround.zIndex = -offsetY;
       for (const entry of entries) {
-        // Contact masks and emitter pools must draw after terrain, before upright artwork.
+        // Draw contact masks after terrain, before upright artwork.
         if (entry.shadow) layers.ground?.attach(entry.shadow);
-        if (entry.light) layers.ground?.attach(entry.light);
         entry.sprite.zIndex = -(entry.groundY + offsetY);
         // Ground cover stays below actors at every zoom; screen size controls only its fade.
         if (
@@ -481,97 +400,6 @@ export const createWorldSprites = async (
       layers.world.sortRenderLayerChildren();
       layers.ui.sortRenderLayerChildren();
     },
-    setLighting: (brightness: number) => {
-      if (worldShadows) return;
-      if (shadows) shadows.visible = game.visualEffects?.shadows !== false;
-      if (lights)
-        lights.visible = lights.alpha > 0 && game.visualEffects?.localLights !== false;
-      brightness = Math.round(brightness * 256) / 256;
-      const dayNight = game.visualEffects?.dayNight !== false;
-      if (lastBrightness === brightness && lastDayNight === dayNight) return;
-      lastBrightness = brightness;
-      lastDayNight = dayNight;
-      const { night, tint } = worldLighting(brightness);
-      // Lamps follow the clock even when ambient colors and contact-shadow fading are disabled.
-      const contactNight = dayNight ? night : 0;
-      if (lights) {
-        lights.alpha = night * 0.3;
-        // Zero-opacity emitters must leave the draw list, including actor scopes without scenery animation.
-        lights.visible = lights.alpha > 0 && game.visualEffects?.localLights !== false;
-      }
-      for (const entry of entries) {
-        if (!entry.description.mask && !entry.description.unlit)
-          entry.sprite.tint = Color.shared
-            .setValue(entry.description.tint ?? 0xffffff)
-            .multiply(dayNight ? tint : 0xffffff)
-            .toNumber();
-        if (entry.shadow) entry.shadow.alpha = 0.6 * (1 - contactNight * 0.75);
-      }
-    },
-    setViewport: (bounds: WorldBounds, padding: number) => {
-      const width = bounds.maxX - bounds.minX,
-        height = bounds.maxY - bounds.minY;
-      // A spare world-space cell prevents camera motion from repeatedly changing batch membership.
-      if (
-        viewport &&
-        viewport.padding === padding &&
-        Math.abs(viewport.width - width) <= Math.max(1, width) * 1e-6 &&
-        Math.abs(viewport.height - height) <= Math.max(1, height) * 1e-6 &&
-        bounds.minX >= viewport.minX &&
-        bounds.maxX <= viewport.maxX &&
-        bounds.minY >= viewport.minY &&
-        bounds.maxY <= viewport.maxY
-      )
-        return;
-      const next = {
-        minX: (Math.floor(bounds.minX / 64) - 1) * 64,
-        minY: (Math.floor(bounds.minY / 64) - 1) * 64,
-        maxX: (Math.ceil(bounds.maxX / 64) + 1) * 64,
-        maxY: (Math.ceil(bounds.maxY / 64) + 1) * 64,
-        width,
-        height,
-        padding,
-      };
-      viewport = next;
-      let membershipChanged = false;
-      // Offscreen sprites keep their decoded lease but do not upload or join a GPU batch.
-      for (const entry of entries) {
-        entry.sprite.renderable =
-          boundsOverlap(
-            entry.bounds,
-            viewport,
-            padding +
-              (entry.description.wind == null
-                ? 0
-                : entry.description.small
-                  ? MAX_SMALL_WORLD_WIND
-                  : MAX_WORLD_WIND),
-          ) && entry.sprite.alpha > 0;
-        if (entry.shadow) entry.shadow.renderable = entry.sprite.renderable;
-        if (entry.light) entry.light.renderable = entry.sprite.renderable;
-        if (
-          attached &&
-          !entry.description.mask &&
-          !entry.description.unlit &&
-          entry.sprite.parent === container
-        ) {
-          const layer = attached.world;
-          if (entry.sprite.renderable && entry.sprite.parentRenderLayer !== layer) {
-            layer.attach(entry.sprite);
-            membershipChanged = true;
-          } else if (
-            !entry.sprite.renderable &&
-            entry.sprite.parentRenderLayer === layer
-          ) {
-            layer.detach(entry.sprite);
-            membershipChanged = true;
-          }
-        }
-      }
-      if (membershipChanged) {
-        attached?.world.sortRenderLayerChildren();
-      }
-    },
     animate: (
       frame: GameFrame,
       zoom: number,
@@ -579,15 +407,10 @@ export const createWorldSprites = async (
       sampledWind?: WorldWind,
     ) => {
       if (disposed) return;
-      for (const entry of softEffects) {
+      for (const entry of contacts) {
         if (entry.shadow)
           entry.shadow.visible =
             entry.sprite.visible && game.visualEffects?.shadows !== false;
-        if (entry.light)
-          entry.light.visible =
-            entry.sprite.visible &&
-            (lights?.alpha ?? 0) > 0 &&
-            game.visualEffects?.localLights !== false;
       }
       if (zoom !== detailZoom && groundDetails.length) {
         detailZoom = zoom;
@@ -600,16 +423,8 @@ export const createWorldSprites = async (
               : 1;
           entry.sprite.alpha =
             (entry.description.opacity ?? 1) * fade * fade * (3 - 2 * fade);
-          entry.sprite.renderable =
-            entry.sprite.alpha > 0 &&
-            (!viewport ||
-              boundsOverlap(
-                entry.bounds,
-                viewport,
-                viewport.padding + MAX_SMALL_WORLD_WIND,
-              ));
+          entry.sprite.renderable = entry.sprite.alpha > 0;
           if (entry.shadow) entry.shadow.renderable = entry.sprite.renderable;
-          if (entry.light) entry.light.renderable = entry.sprite.renderable;
         }
         if (flatGround && !flatGround.children.length) {
           flatGround.destroy();
@@ -618,7 +433,6 @@ export const createWorldSprites = async (
         flatGround?.sortChildren();
         attached?.ground?.sortRenderLayerChildren();
         attached?.world.sortRenderLayerChildren();
-        // Fixed scenery owns retained material poses; a zoom-driven fade changes that snapshot.
         worldShadows?.invalidate();
       }
       const direction =

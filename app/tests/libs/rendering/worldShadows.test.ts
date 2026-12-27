@@ -7,7 +7,6 @@ import {
   type Geometry,
   type Mesh,
   Rectangle,
-  RenderLayer,
   Shader,
   Sprite,
   Texture,
@@ -523,23 +522,17 @@ describe("physical world lighting", () => {
           sprite.scale.set(20, -20);
           sprite.position.set(10 + i * 20, 50);
           f.parent.addChild(sprite);
-          const registration = f.shadows.register(
-            sprite,
-            {
-              id: `fixture-${i}`,
-              kind: "structure",
-              image: `fixture-emitter-${i}.png`,
-              size: 40,
-              x: sprite.x,
-              y: 50,
-              groundY: 30,
-              shadowCaster: "building",
-              small: flat,
-            },
-            [],
-            undefined,
-            flat ? f.parent : undefined,
-          );
+          const registration = f.shadows.register(sprite, {
+            id: `fixture-${i}`,
+            kind: "structure",
+            image: `fixture-emitter-${i}.png`,
+            size: 40,
+            x: sprite.x,
+            y: 50,
+            groundY: 30,
+            shadowCaster: "building",
+            small: flat,
+          });
           registrations.push(registration);
           await registration.ready;
         }
@@ -597,7 +590,6 @@ describe("physical world lighting", () => {
           },
         ],
         f.shadows,
-        true,
       );
       f.parent.addChild(art.container);
       f.shadows.update(worldSunlight(), viewport);
@@ -782,7 +774,6 @@ describe("physical world lighting", () => {
       },
       [],
       root,
-      undefined,
       atlas,
     );
     try {
@@ -2092,22 +2083,16 @@ describe("physical world lighting", () => {
         return sprite;
       });
       const registrations = sprites.map((sprite, index) =>
-        f.shadows.register(
-          sprite,
-          {
-            id: `cross-batch:${index}`,
-            kind: index === 0 ? "character" : "decoration",
-            image: `cross-batch-${instanced}-${index}.png`,
-            size: 20,
-            x: sprite.x,
-            y: sprite.y,
-            groundY: 0,
-            shadowCaster: index === 0 ? "character" : "building",
-          },
-          [],
-          undefined,
-          index === 0 ? undefined : f.parent,
-        ),
+        f.shadows.register(sprite, {
+          id: `cross-batch:${index}`,
+          kind: index === 0 ? "character" : "decoration",
+          image: `cross-batch-${instanced}-${index}.png`,
+          size: 20,
+          x: sprite.x,
+          y: sprite.y,
+          groundY: 0,
+          shadowCaster: index === 0 ? "character" : "building",
+        }),
       );
       try {
         await Promise.all(registrations.map((r) => r.ready));
@@ -2162,22 +2147,16 @@ describe("physical world lighting", () => {
       return sprite;
     });
     const releases = sprites.map((sprite, index) =>
-      f.shadows.register(
-        sprite,
-        {
-          id: `retained:${index}`,
-          kind: index === 1 ? "character" : "decoration",
-          image: `retained:${index}.png`,
-          size: 20,
-          x: sprite.x,
-          y: sprite.y,
-          groundY: 0,
-          shadowCaster: index === 1 ? "character" : "building",
-        },
-        [],
-        undefined,
-        index === 1 ? undefined : f.parent,
-      ),
+      f.shadows.register(sprite, {
+        id: `retained:${index}`,
+        kind: index === 1 ? "character" : "decoration",
+        image: `retained:${index}.png`,
+        size: 20,
+        x: sprite.x,
+        y: sprite.y,
+        groundY: 0,
+        shadowCaster: index === 1 ? "character" : "building",
+      }),
     );
     try {
       await Promise.all(releases.map((release) => release.ready));
@@ -2210,22 +2189,16 @@ describe("physical world lighting", () => {
     sprite.width = 2400;
     sprite.height = 40;
     f.parent.addChild(sprite);
-    const release = f.shadows.register(
-      sprite,
-      {
-        id: "wide-wall",
-        kind: "decoration",
-        image: "wide-wall.png",
-        size: 40,
-        x: 0,
-        y: 40,
-        groundY: 0,
-        shadowCaster: "building",
-      },
-      [],
-      undefined,
-      f.parent,
-    );
+    const release = f.shadows.register(sprite, {
+      id: "wide-wall",
+      kind: "decoration",
+      image: "wide-wall.png",
+      size: 40,
+      x: 0,
+      y: 40,
+      groundY: 0,
+      shadowCaster: "building",
+    });
     try {
       await release.ready;
       f.shadows.update(worldSunlight(), viewport);
@@ -2259,7 +2232,7 @@ describe("physical world lighting", () => {
       source.dispose();
     }
   });
-  it("retains fixed caster batches while the camera moves within its prepared scenery window", async () => {
+  it("retains offscreen caster batches while their shadows can reach the viewport", async () => {
     const f = fixture(),
       source = materialSourceFixture();
     const sprite = new Sprite(source.texture);
@@ -2267,22 +2240,16 @@ describe("physical world lighting", () => {
     sprite.width = 20;
     sprite.height = 80;
     f.parent.addChild(sprite);
-    const release = f.shadows.register(
-      sprite,
-      {
-        id: "sunward-tree",
-        kind: "decoration",
-        image: "sunward-tree.png",
-        size: 80,
-        x: -365,
-        y: 40,
-        groundY: 0,
-        shadowCaster: "building",
-      },
-      [],
-      undefined,
-      f.parent,
-    );
+    const release = f.shadows.register(sprite, {
+      id: "sunward-tree",
+      kind: "decoration",
+      image: "sunward-tree.png",
+      size: 80,
+      x: -365,
+      y: 40,
+      groundY: 0,
+      shadowCaster: "building",
+    });
     try {
       await release.ready;
       const sunlight = { x: -1, y: 0, z: 0.1, day: 1 };
@@ -2297,8 +2264,12 @@ describe("physical world lighting", () => {
         f.render.mock.calls.filter(([call]) => call.container === layer).length;
       const initial = draws();
       expect(layer.children).toHaveLength(1);
-      f.shadows.update(sunlight, { ...viewport, minX: 45, maxX: 145 });
+      f.shadows.update(sunlight, { ...viewport, minX: 35, maxX: 135 });
       expect(draws()).toBe(initial);
+      expect(layer.children).toHaveLength(1);
+      f.shadows.update(sunlight, { ...viewport, minX: 45, maxX: 145 });
+      expect(layer.children).toHaveLength(0);
+      f.shadows.update(sunlight, { ...viewport, minX: 30, maxX: 130 });
       expect(layer.children).toHaveLength(1);
     } finally {
       release();
@@ -2306,114 +2277,44 @@ describe("physical world lighting", () => {
       source.dispose();
     }
   });
-  it("matches mutable scenery across camera anchors, owner transforms, visibility and explicit child invalidation", async () => {
+  it("tracks a dragged building and its parent through movement and visibility changes", async () => {
     const source = materialSourceFixture(),
-      cached = fixture(),
-      mutable = fixture();
-    const fixtures = [cached, mutable];
-    const sprites = fixtures.map((f) => {
-      const sprite = new Sprite(source.texture);
-      sprite.position.set(40, 40);
-      sprite.width = sprite.height = 20;
-      f.parent.addChild(sprite);
-      return sprite;
+      f = fixture();
+    const sprite = new Sprite(source.texture);
+    sprite.position.set(40, 40);
+    sprite.width = sprite.height = 20;
+    f.parent.addChild(sprite);
+    const release = f.shadows.register(sprite, {
+      id: "building",
+      kind: "structure",
+      image: "scenery-pose.png",
+      size: 20,
+      x: sprite.x,
+      y: sprite.y,
+      groundY: 0,
+      shadowCaster: "building",
     });
-    const distant = fixtures.map((f) => {
-      const sprite = new Sprite(source.texture);
-      sprite.position.set(2040, 40);
-      sprite.width = sprite.height = 20;
-      f.parent.addChild(sprite);
-      return sprite;
-    });
-    const releases = fixtures.flatMap((f, index) =>
-      [sprites[index]!, distant[index]!].map((sprite, object) =>
-        f.shadows.register(
-          sprite,
-          {
-            id: `scenery-pose:${object}`,
-            kind: "decoration",
-            image: "scenery-pose.png",
-            size: 20,
-            x: sprite.x,
-            y: 40,
-            groundY: 0,
-            shadowCaster: "building",
-            small: true,
-          },
-          [],
-          undefined,
-          index === 0 ? f.parent : undefined,
-        ),
-      ),
-    );
     try {
-      await Promise.all(releases.map((release) => release.ready));
-      const layers: Container[] = [];
-      const compare = (bounds = viewport) => {
-        fixtures.forEach((f, index) => {
-          f.shadows.update(worldSunlight(), bounds);
-          layers[index] ??= f.render.mock.calls[1]![0]!.container;
-        });
-        const values = layers.map((layer) =>
-          layer.children.map((mesh) =>
-            Array.from(
-              (mesh as unknown as { geometry: Geometry }).geometry.getBuffer(
-                "aPosition",
-              ).data,
-            ),
-          ),
-        );
-        expect(values[0]).toEqual(values[1]);
-      };
-      compare();
-      compare();
-      compare({ minX: 30.125, maxX: 130.125, minY: 0, maxY: 100 });
-      fixtures.forEach((f) => f.parent.position.set(150.25, 10.125));
-      compare({ minX: 129.125, maxX: 229.125, minY: 0, maxY: 100 });
-      fixtures.forEach((f) => {
-        f.parent.visible = false;
-      });
-      compare();
-      fixtures.forEach((f) => {
-        f.parent.visible = true;
-        f.parent.position.set(0, 0);
-      });
-      compare();
-      sprites.forEach((sprite) => {
-        sprite.x += 1.125;
-        sprite.alpha = 0.5;
-      });
-      cached.shadows.invalidate();
-      compare();
-      sprites.forEach((sprite) => {
-        sprite.alpha = 1;
-      });
-      cached.shadows.invalidate();
-      compare();
-      for (const scale of [0.25, 2, 0.25, 1]) {
-        fixtures.forEach((f) => f.world.scale.set(scale));
-        compare();
-        expect(layers[0]!.children.length).toBe(scale === 0.25 ? 0 : 1);
-        compare({ minX: 2020, maxX: 2120, minY: 0, maxY: 100 });
-        expect(layers[0]!.children.length).toBe(scale === 0.25 ? 0 : 1);
-        compare();
-        if (scale === 0.25) {
-          compare({ minX: 30.125, maxX: 130.125, minY: 0, maxY: 100 });
-          fixtures.forEach((f) => f.parent.scale.set(4));
-          compare({ minX: 128, maxX: 328, minY: 64, maxY: 264 });
-          expect(layers[0]!.children.length).toBe(1);
-          fixtures.forEach((f) => f.parent.scale.set(1));
-          compare();
-          expect(layers[0]!.children.length).toBe(0);
-        }
-      }
-      cached.restore();
-      compare();
-      releases.forEach((release) => release());
-      compare();
+      await release.ready;
+      f.shadows.update(worldSunlight(), viewport);
+      const layer = f.render.mock.calls[1]![0]!.container as Container;
+      const receiverX = () =>
+        (layer.children[0] as Mesh<Geometry>).geometry.getBuffer("aPosition").data[0]!;
+      const start = receiverX();
+      sprite.x += 1.125;
+      f.shadows.invalidate();
+      f.shadows.update(worldSunlight(), viewport);
+      expect(receiverX()).toBeCloseTo(start + 1.125);
+      f.parent.visible = false;
+      f.shadows.update(worldSunlight(), viewport);
+      expect(layer.children).toHaveLength(0);
+      f.parent.visible = true;
+      f.parent.x = 10.25;
+      f.shadows.update(worldSunlight(), viewport);
+      expect(receiverX()).toBeCloseTo(start + 1.125 + 10.25);
     } finally {
-      releases.forEach((release) => release());
-      fixtures.forEach((f) => f.dispose());
+      release();
+      f.dispose();
       source.dispose();
     }
   });
@@ -2524,52 +2425,5 @@ describe("physical world lighting", () => {
       release();
       release();
     }).not.toThrow();
-  });
-});
-
-describe("scenery draw membership", () => {
-  it("removes offscreen artwork from depth scans and restores its owned sprite when panning back", async () => {
-    const f = fixture(),
-      source = materialSourceFixture();
-    try {
-      const art = await createWorldSprites(f.game, [
-        {
-          id: "near",
-          kind: "decoration",
-          image: "near.png",
-          x: 0,
-          y: 0,
-          size: 10,
-          groundY: 0,
-        },
-        {
-          id: "far",
-          kind: "decoration",
-          image: "far.png",
-          x: 400,
-          y: 0,
-          size: 10,
-          groundY: 0,
-        },
-      ]);
-      const depth = new RenderLayer(),
-        ui = new RenderLayer();
-      f.world.addChild(depth, ui);
-      f.parent.addChild(art.container);
-      art.attachLayers({ world: depth, ui });
-      const near = art.entries[0]!.sprite,
-        far = art.entries[1]!.sprite;
-      art.setViewport({ minX: -20, maxX: 20, minY: -20, maxY: 20 }, 0);
-      expect(depth.renderLayerChildren).toEqual([near]);
-      expect(far.parent).toBe(art.container);
-      expect(far.destroyed).toBe(false);
-      art.setViewport({ minX: 380, maxX: 420, minY: -20, maxY: 20 }, 0);
-      expect(depth.renderLayerChildren).toEqual([far]);
-      art.setViewport({ minX: -20, maxX: 20, minY: -20, maxY: 20 }, 0);
-      expect(depth.renderLayerChildren).toEqual([near]);
-    } finally {
-      f.dispose();
-      source.dispose();
-    }
   });
 });

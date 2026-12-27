@@ -8,7 +8,6 @@ import {
   type Sprite,
   Texture,
 } from "pixi.js";
-import { WORLD_DAY_BRIGHTNESS, WORLD_NIGHT_BRIGHTNESS } from "@/drizzle/constants";
 import {
   createSceneAssets,
   NEAREST_TEXTURE_UV_BIAS,
@@ -108,44 +107,6 @@ describe("world sprite atlas ownership", () => {
     expect(view.uvs.x0).toBe(0.5 / 8 + NEAREST_TEXTURE_UV_BIAS);
     expect(view.uvs.y2).toBe(5 / 8 + NEAREST_TEXTURE_UV_BIAS);
   });
-  it("keeps clock-driven lamps independent of ambient/contact shading and updates a live preference at the same brightness", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
-    const visualEffects = { dayNight: false, shadows: true, localLights: true };
-    const game = {
-      visualEffects,
-      own() {},
-      signal: new AbortController().signal,
-    } as unknown as GameRenderer;
-    const art = await createWorldSprites(game, [
-      {
-        id: "lamp",
-        kind: "avatar",
-        image: "lamp-test.png",
-        size: 20,
-        x: 0,
-        y: 0,
-        groundY: 0,
-        shadow: 0.2,
-        light: 0.6,
-      },
-    ]);
-    cleanups.push(art.dispose);
-    const light = art.entries[0]!.light!.parent!,
-      shadow = art.entries[0]!.shadow!;
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(light.visible).toBe(true);
-    expect(light.alpha).toBeCloseTo(0.3);
-    expect(shadow.alpha).toBeCloseTo(0.6);
-    visualEffects.dayNight = true;
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(light.alpha).toBeCloseTo(0.3);
-    expect(shadow.alpha).toBeCloseTo(0.15);
-    visualEffects.dayNight = false;
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(shadow.alpha).toBeCloseTo(0.6);
-  });
-
   it("retires one derived texture binding without releasing another scene's active lease", async () => {
     const resource = new Texture({
       source: new BufferImageSource({
@@ -184,86 +145,7 @@ describe("world sprite atlas ownership", () => {
       resource.destroy(true);
     }
   });
-  it("removes daylight emitter batches and applies independent effect switches without animation", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
-    const visualEffects = { shadows: true, localLights: true };
-    const game = {
-      visualEffects,
-      own() {},
-      signal: new AbortController().signal,
-    } as unknown as GameRenderer;
-    const art = await createWorldSprites(game, [
-      {
-        id: "emitter",
-        kind: "avatar",
-        image: "actor-emitter.png",
-        size: 20,
-        x: 0,
-        y: 0,
-        groundY: 0,
-        shadow: 0.2,
-        light: 0.6,
-      },
-    ]);
-    cleanups.push(art.dispose);
-    const light = art.entries[0]!.light!.parent!;
-    const shadow = art.entries[0]!.shadow!.parent!;
-    art.setLighting(WORLD_DAY_BRIGHTNESS);
-    expect(light.visible).toBe(false);
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(light.visible).toBe(true);
-    expect(light.alpha).toBeGreaterThan(0);
-    visualEffects.localLights = false;
-    visualEffects.shadows = false;
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(light.visible).toBe(false);
-    expect(shadow.visible).toBe(false);
-    visualEffects.localLights = true;
-    art.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(light.visible).toBe(true);
-    expect(shadow.visible).toBe(false);
-    art.setLighting(WORLD_DAY_BRIGHTNESS);
-    expect(light.visible).toBe(false);
-  });
-  it("keeps boundary scenery visible while panning and removes scenery beyond the retained view", async () => {
-    const game = {
-      own() {},
-      signal: new AbortController().signal,
-    } as unknown as GameRenderer;
-    vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
-    const art = await createWorldSprites(game, [
-      {
-        id: "edge",
-        kind: "decoration",
-        image: "viewport-edge.png",
-        size: 16,
-        x: 62,
-        y: 30,
-        groundY: 0,
-      },
-      {
-        id: "next",
-        kind: "decoration",
-        image: "viewport-next.png",
-        size: 16,
-        x: 194,
-        y: 30,
-        groundY: 0,
-      },
-    ]);
-    cleanups.push(() => art.dispose());
-    art.setViewport({ minX: 60, maxX: 64, minY: 16, maxY: 48 }, 0);
-    expect(art.entries[0]!.sprite.renderable).toBe(true);
-    expect(art.entries[1]!.sprite.renderable).toBe(false);
-    art.setViewport({ minX: 64, maxX: 96, minY: 16, maxY: 48 }, 0);
-    expect(art.entries[0]!.sprite.renderable).toBe(true);
-    art.setViewport({ minX: 124, maxX: 128, minY: 16, maxY: 48 }, 0);
-    expect(art.entries[1]!.sprite.renderable).toBe(true);
-    art.setViewport({ minX: 384, maxX: 416, minY: 16, maxY: 48 }, 0);
-    expect(art.entries.every((entry) => !entry.sprite.renderable)).toBe(true);
-  });
-  it("fades barely resolved ground cover smoothly, restores it on zoom and keeps offscreen props culled", async () => {
+  it("fades barely resolved ground cover smoothly and restores it on zoom", async () => {
     const game = {
       own() {},
       signal: new AbortController().signal,
@@ -308,10 +190,6 @@ describe("world sprite atlas ownership", () => {
     expect(sprite.parent?.zIndex).toBe(-25);
     art.container.position.set(40, -30);
     expect(sprite.getGlobalPosition()).toMatchObject({ x: 50, y: -20 });
-    art.setViewport({ minX: 200, minY: 200, maxX: 300, maxY: 300 }, 0);
-    art.animate(frame, 2);
-    expect(sprite.alpha).toBe(0.8);
-    expect(sprite.renderable).toBe(false);
     expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
     expect(sprite.parent?.parent).toBe(owner);
     expect(layers.ground.renderLayerChildren).toHaveLength(1);
@@ -450,7 +328,7 @@ describe("world sprite atlas ownership", () => {
       texture.destroy(true);
     });
     expect((art.entries[0]!.sprite as Sprite).texture).toBe(texture);
-    expect(art.entries[0]!.bounds).toMatchObject({
+    expect(art.entries[0]!.sprite.getBounds()).toMatchObject({
       minX: 2,
       maxX: 18,
       minY: 12,
@@ -489,7 +367,7 @@ describe("world sprite atlas ownership", () => {
       sprite = entry.sprite as Sprite;
     expect(sprite.texture.frame).toMatchObject({ x: 1, y: 1, width: 3, height: 5 });
     expect(sprite.scale).toMatchObject({ x: 2, y: -2 });
-    expect(entry.bounds).toMatchObject({ minX: 4, maxX: 10, minY: 16, maxY: 26 });
+    expect(sprite.getBounds()).toMatchObject({ minX: 4, maxX: 10, minY: 16, maxY: 26 });
     for (const facing of [1, -1]) {
       sprite.scale.x = 2 * facing;
       sprite.updateLocalTransform();
@@ -737,8 +615,7 @@ describe("world sprite atlas ownership", () => {
       "location:near:far",
     ]);
     expect(layers.ui.renderLayerChildren.at(-2)).toBe(pin);
-    near.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    expect(near.entries[0]!.sprite.tint).not.toBe(0xffffff);
+    expect(near.entries[0]!.sprite.tint).toBe(0xffffff);
     expect(near.entries[1]!.sprite.tint).toBe(0xffdf66);
     expect(near.entries[2]!.sprite.tint).toBe(0x9acddd);
     far.dispose();
@@ -813,9 +690,6 @@ describe("world sprite atlas ownership", () => {
     const matrix = shadow?.localTransform.clone();
     art.animate({ now: 1000, delta: 1 / 60, reducedMotion: false }, 1);
     expect(shadow?.localTransform).toEqual(matrix);
-    art.setViewport({ minX: 1000, minY: 1000, maxX: 2000, maxY: 2000 }, 0);
-    expect(art.entries[0]?.sprite.renderable).toBe(false);
-    expect(shadow?.renderable).toBe(false);
     // Retiring an art set leaves the shared views to the next one; the source destroys them.
     const again = await createWorldSprites(game, [
       { ...base, id: "left-again", frame: { x: 0, y: 0, width: 16, height: 16 } },
@@ -876,7 +750,6 @@ describe("world sprite atlas ownership", () => {
         },
       ],
       provider,
-      true,
     );
     await Promise.resolve();
     // The material download starts while the artwork itself is still loading.
@@ -936,7 +809,6 @@ describe("world sprite atlas ownership", () => {
         },
       ],
       provider,
-      true,
     );
     try {
       expect(provider.register).toHaveBeenCalledTimes(1);
@@ -986,10 +858,6 @@ describe("world sprite atlas ownership", () => {
     expect(second.entries[0]!.shadow!.texture).toBe(mask);
     expect(first.entries[0]!.shadow!.x).toBe(recipe.x);
     expect(first.entries[0]!.shadow!.y).toBe(recipe.entrance.y);
-    first.setLighting(WORLD_NIGHT_BRIGHTNESS);
-    const night = first.entries[0]!.shadow!.alpha;
-    first.setLighting(WORLD_DAY_BRIGHTNESS);
-    expect(first.entries[0]!.shadow!.alpha).toBeGreaterThan(night);
     first.dispose();
     expect(mask.destroyed).toBe(false);
     second.dispose();

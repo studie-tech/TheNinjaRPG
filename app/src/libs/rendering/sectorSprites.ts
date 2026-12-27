@@ -277,7 +277,6 @@ export const sectorSpriteDescriptions = (options: {
         anchorY: 1,
         shadow: 0.1,
         shadowCaster: "column",
-        light: 1.8,
         x: tile.x + tile.width * 0.35,
         y: tile.y,
         groundY: tile.y,
@@ -337,7 +336,6 @@ export const sectorSpriteDescriptions = (options: {
         : undefined,
       shadow: art?.shadow,
       shadowCaster: art ? "building" : undefined,
-      light: art ? 0.6 : undefined,
       preserveAspect: true,
       nearest: true,
       anchorY: art ? WORLD_STRUCTURE_ANCHOR_Y : undefined,
@@ -666,7 +664,6 @@ const villageGardenDescriptions = (
           asset.shadow || asset.windAffected
             ? decorationShadowShape(asset.key)
             : undefined,
-        light: asset.key === "woodland.lantern" ? 1.8 : undefined,
         wind: asset.windAffected ? ((index % 4) * Math.PI) / 2 : null,
         x,
         y,
@@ -1021,8 +1018,6 @@ export type WorldSpriteDescription = {
   shadow?: number;
   /** Opt-in shadow casting/occlusion profile; unmasked artwork receives light independently. */
   shadowCaster?: WorldShadowShape;
-  /** Ground light-pool diameter in sprite-height units; strength follows the world cycle. */
-  light?: number;
   /** Known stair contact for a short decorative approach; never changes navigation. */
   entrance?: {
     x: number;

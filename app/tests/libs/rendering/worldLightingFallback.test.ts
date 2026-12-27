@@ -56,7 +56,6 @@ const scenery: WorldSpriteDescription[] = [
     groundY: 40,
     anchorY: 1,
     shadow: 0.18,
-    light: 0.6,
     shadowCaster: "column",
   },
   {
@@ -190,6 +189,15 @@ describe("world lighting precision fallback", () => {
     expect(
       (fixture.game.stage.getChildByLabel("fixture-pin", true) as Sprite).tint,
     ).toBe(0xffcc77);
+    const shadow = fixture.game.stage.getChildByLabel(
+      "shadow:fixture-body",
+      true,
+    ) as Sprite;
+    expect(shadow.visible).toBe(true);
+    expect(shadow.alpha).toBeCloseTo(0.6);
+    fixture.game.visualEffects.shadows = false;
+    fixture.tick();
+    expect(shadow.visible).toBe(false);
     expectAmbientOnly();
   });
 });

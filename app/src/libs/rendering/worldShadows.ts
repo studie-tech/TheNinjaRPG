@@ -204,25 +204,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
   const retired: (() => void)[] = [];
   const records = new Set<Caster>(),
     terrains = new Set<TerrainReceiver>();
-  let orderedRecords: Caster[] | null = null;
-  let liveRecords: Caster[] = [];
-  let sceneryOwners: Container[] = [];
-  let sceneryCache: {
-    bounds: WorldBounds;
-    scale: number;
-    receivers: VisibleCaster[];
-    sun: SunCaster[];
-    occluders: Occluder[];
-    emitters: Caster[];
-    candidates: Caster[];
-    owners: {
-      owner: Container;
-      matrix: Matrix;
-      visible: boolean;
-      order?: number;
-      group?: number;
-    }[];
-  } | null = null;
   const origins = new Map<
     Container,
     { x: number; y: number; matrix: Matrix; visible: boolean; drawRoot?: Container }
@@ -301,8 +282,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
   let receiverRevision = 0;
   let previousReceivers: VisibleCaster[] = [];
   const invalidate = () => {
-    orderedRecords = null;
-    sceneryCache = null;
     receiverKey = pointKey = "";
     sun.invalidate();
   };
@@ -359,10 +338,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       for (const lease of record.leases) lease.release();
     }
     records.clear();
-    liveRecords = [];
-    sceneryOwners = [];
-    orderedRecords = null;
-    sceneryCache = null;
     for (const release of retired.splice(0)) release();
     staticField.dispose();
     dynamicField.dispose();
@@ -372,17 +347,12 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
   });
   return {
     container,
-    /**
-     * Shares decoded materials and releases pending leases when an owner disappears.
-     * sceneryOwner promises fixed child poses; its transform/visibility remain live.
-     * Direct child edits must invalidate the retained scenery (wind uses its registered base pose).
-     */
+    /** Shares decoded materials and releases pending leases when an owner disappears. */
     register: (
       sprite: Sprite,
       description: WorldSpriteDescription,
       motionTextures: readonly Texture[] = [],
       character?: Container,
-      sceneryOwner?: Container,
       materialTexture?: Texture,
     ) => {
       const id = String(++serial);
@@ -398,7 +368,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         id,
         sprite,
         character,
-        sceneryOwner,
         description,
         leases,
         materials: [],
@@ -414,7 +383,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         ]),
         active: true,
         cached: null,
-        selectionBounds: null,
         occluder: null,
         occlusionKey: "",
         wind: undefined,
@@ -542,22 +510,22 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
               maxY: world.y / scale,
             }
           : fallbackViewport;
-      const nextRecords = orderedRecords ?? [...records];
       // Animated passes need a fresh image anyway; keep their raster work at screen size.
       // Still scenes can reuse a small border while the camera moves.
       const windMoves =
         breeze.large.some((value) => value !== 0) ||
         breeze.small.some((value) => value !== 0);
-      const animated = nextRecords.some((record) =>
-        record.wind
+      let animated = false;
+      for (const record of records) {
+        const pose = record.cached?.pose;
+        animated = record.wind
           ? windMoves
           : record.description.shadowCaster === "character" &&
-            (!record.cached ||
-              record.cached.pose.texture !== record.sprite.texture ||
-              !record.cached.pose.parentMatrix.equals(
-                origin(record.sprite.parent).matrix,
-              )),
-      );
+            (!pose ||
+              pose.texture !== record.sprite.texture ||
+              !pose.parentMatrix.equals(origin(record.sprite.parent).matrix));
+        if (animated) break;
+      }
       const padding = animated ? 0 : 16;
       const screenSpanX = globalViewport.maxX - globalViewport.minX,
         screenSpanY = globalViewport.maxY - globalViewport.minY;
@@ -672,76 +640,13 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         if (record.character) litCharacters.add(record.character);
         lights.push(...candidates);
       };
-      if (!orderedRecords) {
-        orderedRecords = nextRecords;
-        liveRecords = orderedRecords.filter((record) => !record.sceneryOwner);
-        // Registrations own membership; camera selection only resnapshots owner poses.
-        sceneryOwners = [
-          ...new Set(
-            orderedRecords.flatMap((record) =>
-              record.sceneryOwner ? [record.sceneryOwner] : [],
-            ),
-          ),
-        ];
-      }
-      // Fixed scenery shares one coarse visibility/pose snapshot. Wind remains a live shader input.
-      const sceneryBounds = {
-        minX: Math.floor(coverage.bounds.minX / 128) * 128,
-        maxX: Math.ceil(coverage.bounds.maxX / 128) * 128,
-        minY: Math.floor(coverage.bounds.minY / 128) * 128,
-        maxY: Math.ceil(coverage.bounds.maxY / 128) * 128,
-      };
-      const sceneryViewport = {
-        minX: sceneryBounds.minX - anchorX,
-        maxX: sceneryBounds.maxX - anchorX,
-        minY: sceneryBounds.minY - anchorY,
-        maxY: sceneryBounds.maxY - anchorY,
-      };
-      const retainedPoses =
-        sceneryCache &&
-        sceneryCache.scale === scale &&
-        sceneryCache.owners.every((previous) => {
-          const current = origin(previous.owner);
-          return (
-            previous.matrix.equals(current.matrix) &&
-            previous.visible === current.visible &&
-            previous.order === current.drawRoot?.zIndex &&
-            previous.group === current.drawRoot?.uid
-          );
-        })
-          ? sceneryCache
-          : null;
-      const retainedScenery =
-        retainedPoses &&
-        retainedPoses.bounds.minX === sceneryBounds.minX &&
-        retainedPoses.bounds.maxX === sceneryBounds.maxX &&
-        retainedPoses.bounds.minY === sceneryBounds.minY &&
-        retainedPoses.bounds.maxY === sceneryBounds.maxY;
-      const candidates = retainedPoses?.candidates ?? orderedRecords;
-      const scenery: Caster[] = [];
-      if (retainedScenery)
-        for (const record of sceneryCache?.emitters ?? [])
-          if (
-            record.cached &&
-            boundsOverlap(record.cached.receiver.bounds, viewport, 384)
-          )
-            appendLights(record, record.cached.lights);
-      for (const record of retainedScenery ? liveRecords : candidates) {
-        if (
-          retainedPoses &&
-          record.sceneryOwner &&
-          !record.cached &&
-          record.selectionBounds &&
-          !boundsOverlap(record.selectionBounds, sceneryBounds, 384)
-        )
-          continue;
+      for (const record of records) {
         const { sprite, description } = record;
         const sourcePose = record.wind?.pose ?? sprite;
         if (sprite.destroyed || !sprite.visible || !record.materials.length) continue;
         const p = origin(sprite.parent);
         if (!p.visible) continue;
         const margin = 384;
-        const recordViewport = record.sceneryOwner ? sceneryViewport : viewport;
         const dynamic = description.shadowCaster === "character";
         // Combat sheets replace the portrait's texture source after registration.
         // Their shadows must follow the live cell, never sample the old portrait material.
@@ -788,14 +693,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           pose.ay === sprite.anchor.y &&
           record.cached
         ) {
-          if (!boundsOverlap(record.cached.receiver.bounds, recordViewport, margin))
-            continue;
-          if (record.sceneryOwner) {
-            scenery.push(record);
-            if (boundsOverlap(record.cached.receiver.bounds, viewport, 384))
-              appendLights(record, record.cached.lights);
-            continue;
-          }
+          if (!boundsOverlap(record.cached.receiver.bounds, viewport, margin)) continue;
           visible.push(record.cached.receiver);
           if (record.cached.sun) sunCasters.push(record.cached.sun);
           if (record.occluder)
@@ -813,16 +711,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           minY: position.y - radius,
           maxY: position.y + radius,
         };
-        if (record.sceneryOwner && !record.cached)
-          record.selectionBounds = selectionBounds;
-        if (
-          !boundsOverlap(
-            selectionBounds,
-            record.sceneryOwner ? sceneryBounds : globalViewport,
-            margin,
-          )
-        )
-          continue;
+        if (!boundsOverlap(selectionBounds, globalViewport, margin)) continue;
         const recordLights: PointLight[] = [];
         const material =
           record.cell?.material ??
@@ -892,7 +781,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           bounds.minX -= margin;
           bounds.maxX += margin;
         }
-        if (!boundsOverlap(bounds, recordViewport, margin)) continue;
+        if (!boundsOverlap(bounds, viewport, margin)) continue;
         // Retained passes use the stored Float32 pose, including movement smaller than a screen pixel.
         const prepared = record.cached?.receiver;
         const receiverEntry = {
@@ -922,7 +811,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           rootOrder: p.drawRoot?.uid ?? sprite.uid,
           layerOrder: sprite.zIndex,
         };
-        if (!record.sceneryOwner) visible.push(receiverEntry);
+        visible.push(receiverEntry);
         let sunEntry: SunCaster | null = null;
         // Receiving authored surface light does not make a small prop a sun or local-light occluder.
         if (description.shadowCaster) {
@@ -944,7 +833,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
             dynamic,
             wind: record.wind?.group,
           };
-          if (!record.sceneryOwner) sunCasters.push(sunEntry);
+          sunCasters.push(sunEntry);
           const fieldKey = `${record.id}:${sprite.texture.uid}:${frameRect.x}:${frameRect.y}:${frameRect.width}:${frameRect.height}:${[stable[0], stable[1], stable[2], stable[3], Math.fround((stable[4] ?? 0) + anchorX), Math.fround((stable[5] ?? 0) + anchorY)]}:${casterHeight}`;
           if (record.occlusionKey !== fieldKey) {
             // Instances share authored local geometry; the field inverts this same source transform per ray.
@@ -1003,7 +892,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
             };
             record.occlusionKey = fieldKey;
           }
-          if (record.occluder && !record.sceneryOwner)
+          if (record.occluder)
             (dynamic ? dynamicOccluders : staticOccluders).push(record.occluder);
         }
         if (dynamic && record.occluder) {
@@ -1044,7 +933,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
               castsShadows: true,
             });
           }
-        record.selectionBounds = null;
         record.cached = {
           pose: {
             parentMatrix: p.matrix,
@@ -1069,78 +957,8 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           sun: sunEntry,
           lights: recordLights,
         };
-        if (record.sceneryOwner) {
-          scenery.push(record);
-          if (boundsOverlap(bounds, viewport, 384)) appendLights(record, recordLights);
-        } else appendLights(record, recordLights);
+        appendLights(record, recordLights);
       }
-      if (!retainedScenery) {
-        // Fixed passes share the same conservative selection; wind deforms retained geometry on the GPU.
-        const receivers: VisibleCaster[] = [],
-          sun: SunCaster[] = [],
-          occluders: Occluder[] = [],
-          emitters: Caster[] = [];
-        const detailed = scenery
-          .filter(
-            (record) =>
-              !record.description.small ||
-              (record.cached?.receiver.height ?? 0) * scale >
-                WORLD_DETAIL.groundLightingPixels[0] ||
-              !!record.cached?.lights.length,
-          )
-          .sort((a, b) =>
-            a.cached && b.cached
-              ? receiverOrder(a.cached.receiver, b.cached.receiver)
-              : 0,
-          );
-        for (const record of detailed) {
-          const cached = record.cached;
-          if (!cached) continue;
-          if (cached.lights.length) emitters.push(record);
-          if (
-            record.description.small &&
-            cached.receiver.height * scale <= WORLD_DETAIL.groundLightingPixels[0]
-          )
-            continue;
-          if (
-            record.sprite.alpha >= 0.75 &&
-            boundsOverlap(cached.receiver.bounds, sceneryViewport, 2)
-          )
-            receivers.push(cached.receiver);
-          if (cached.sun) sun.push(cached.sun);
-          if (record.occluder) occluders.push(record.occluder);
-        }
-        sceneryCache = {
-          bounds: sceneryBounds,
-          scale,
-          receivers,
-          sun,
-          occluders,
-          emitters,
-          // Flat, non-emitting poses stay excluded until their owners, scale or registrations change.
-          // Unseen records remain candidates so entering the selection always prepares their material.
-          candidates: candidates.filter(
-            (record) =>
-              !record.sceneryOwner ||
-              !record.cached ||
-              !record.description.small ||
-              record.cached.receiver.height * scale >
-                WORLD_DETAIL.groundLightingPixels[0] ||
-              record.cached.lights.length > 0,
-          ),
-          owners: sceneryOwners.map((owner) => {
-            const pose = origin(owner);
-            return {
-              owner,
-              matrix: pose.matrix,
-              visible: pose.visible,
-              order: pose.drawRoot?.zIndex,
-              group: pose.drawRoot?.uid,
-            };
-          }),
-        };
-      }
-      // Keep a conservative static batch while panning; the viewport clips it at full screen density.
       const flatDetails = new Set<string>(),
         flatOccluders = new Set<Occluder>();
       const receivers = visible.filter((entry) => {
@@ -1153,12 +971,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
           return false;
         }
         return (
-          entry.record.sprite.alpha >= 0.75 &&
-          boundsOverlap(
-            entry.bounds,
-            entry.record.sceneryOwner ? sceneryViewport : viewport,
-            2,
-          )
+          entry.record.sprite.alpha >= 0.75 && boundsOverlap(entry.bounds, viewport, 2)
         );
       });
       const detailedSunCasters = sunCasters.filter(
@@ -1167,9 +980,6 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       const detailedOccluders = staticOccluders.filter(
         (caster) => !flatOccluders.has(caster),
       );
-      receivers.push(...(sceneryCache?.receivers ?? []));
-      detailedSunCasters.push(...(sceneryCache?.sun ?? []));
-      detailedOccluders.push(...(sceneryCache?.occluders ?? []));
       receivers.sort(receiverOrder);
       const viewKey = `${viewport.minX}:${viewport.minY}:${spanX}:${spanY}`;
       let nextTerrainKey = "";
@@ -1905,7 +1715,6 @@ export const acquireCasterSurfaces = (
 export type WorldShadows = ReturnType<typeof createWorldShadows>;
 type Caster = {
   character?: Container;
-  sceneryOwner?: Container;
   id: string;
   sprite: Sprite;
   description: WorldSpriteDescription;
@@ -1919,8 +1728,6 @@ type Caster = {
   };
   sources: Map<Texture["source"], number>;
   active: boolean;
-  /** Fixed, unprepared poses retain their conservative world bounds until owner invalidation. */
-  selectionBounds: WorldBounds | null;
   cached: {
     pose: CachedPose;
     receiver: VisibleCaster;

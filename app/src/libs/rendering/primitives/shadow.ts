@@ -1,29 +1,5 @@
-import { BufferImageSource, Texture } from "pixi.js";
+import { Texture } from "pixi.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
-
-/** A tiny palette-stepped light pool gives lanterns a pixel edge without a blur pass. */
-export const createPixelLightTexture = () => {
-  const size = 64;
-  const pixels = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const distance = Math.hypot(x - size / 2, y - size / 2) / (size / 2);
-      const falloff = Math.max(0, 1 - distance);
-      const alpha = Math.floor(falloff * falloff * 24) / 24;
-      const index = (y * size + x) * 4;
-      pixels[index] = pixels[index + 1] = pixels[index + 2] = 255;
-      pixels[index + 3] = Math.round(alpha * 255);
-    }
-  return new Texture({
-    source: new BufferImageSource({
-      resource: pixels,
-      width: size,
-      height: size,
-      format: "rgba8unorm",
-      scaleMode: "nearest",
-    }),
-  });
-};
 
 /** Creates a soft ellipse to share within a scene; its owner must destroy the texture/source. */
 export const createSoftShadowTexture = () => {
@@ -58,20 +34,3 @@ const contacts = createLeaseCache<Texture>({
 
 /** Actors and scenery lease one contact mask; the final release destroys its texture and source. */
 export const acquireSoftShadowTexture = () => contacts.acquire("contact");
-
-let lightTexture: Texture | null = null;
-const lights = createLeaseCache<Texture>({
-  load: async () => {
-    lightTexture = createPixelLightTexture();
-    return lightTexture;
-  },
-  unload: async () => {
-    lightTexture?.destroy(true);
-    lightTexture = null;
-  },
-  bytes: (texture) => texture.width * texture.height * 4,
-  idleBudget: 0,
-});
-
-/** Lamps and actors share one light pool texture, so their additive pools batch together. */
-export const acquirePixelLightTexture = () => lights.acquire("light");
