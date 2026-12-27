@@ -200,7 +200,10 @@ export const ChakraStormOverlay = (props: {
                 survive={hud.config.challenge?.seconds}
               />
             )}
-            <span className="flex items-center gap-1 text-sm font-bold text-white/90 tabular-nums">
+            <span
+              data-scout-kills
+              className="flex items-center gap-1 text-sm font-bold text-white/90 tabular-nums"
+            >
               <Skull className="h-3.5 w-3.5 shrink-0" />
               {hud.kills.toLocaleString()}
             </span>
@@ -270,7 +273,10 @@ const RunProgress = (props: {
   const end = props.survive ?? CS_RUN_SECONDS;
   return (
     <>
-      <div className="relative my-0.5 h-1.5 w-28 rounded-full border border-white/25 bg-black/55">
+      <div
+        data-scout-progress
+        className="relative my-0.5 h-1.5 w-28 rounded-full border border-white/25 bg-black/55"
+      >
         <div
           className="h-full rounded-full bg-amber-300"
           style={{ width: `${Math.min(100, (100 * seconds) / end)}%` }}

@@ -981,6 +981,15 @@ body:has([data-world-stage])
   .world-scene [data-arena-hud="blade"] [role="img"] {
     flex-wrap: wrap;
   }
+  /* Give the wider scouting strip a second row before it squeezes the meters. */
+  .world-scene [data-arena-hud="storm"] .arena-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .world-scene [data-scout-clock] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+  }
 }
 /* A second row keeps clocks clear of the meters and both sets of controls on small phones. */
 @media (max-width: 480px) {
@@ -988,7 +997,7 @@ body:has([data-world-stage])
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(var(--exit-size), auto) auto;
   }
-  .world-scene :is([data-blade-clock], [data-scout-clock]) {
+  .world-scene [data-blade-clock] {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: center;
@@ -1224,6 +1233,41 @@ body:has([data-world-stage])
   width: 38px;
   padding: 0;
 }
+/* Reserve space for the meters and controls before fitting the scouting strip. */
+@media (min-width: 541px) and (max-width: 760px) {
+  .world-scene [data-arena-hud="storm"] .arena-header {
+    grid-template-columns: minmax(160px, 1fr) minmax(0, max-content) minmax(96px, 1fr);
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  .world-scene [data-scout-clock] {
+    position: relative;
+    flex-flow: row wrap;
+    justify-content: center;
+    gap: 2px 8px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 19px;
+  }
+  .world-scene [data-scout-clock]:has([data-scout-progress]) {
+    padding-bottom: 11px;
+  }
+  .world-scene [data-scout-progress] {
+    position: absolute;
+    bottom: 6px;
+    margin: 0;
+    width: calc(100% - 36px);
+    height: 4px;
+  }
+  /* Keep the two counters together when a longer objective wraps. */
+  .world-scene [data-scout-clock] > span:first-child,
+  .world-scene [data-scout-kills] {
+    order: -1;
+  }
+  .world-scene [data-scout-clock] > span:first-child {
+    font-size: 14px;
+  }
+}
 /* Keep the compact strip centred on wide phones and below the meters on narrow ones. */
 @media (max-width: 760px), (max-height: 540px) {
   .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
@@ -1302,9 +1346,6 @@ body:has([data-world-stage])
   }
   .world-scene [data-blade-clock] {
     padding: 6px;
-  }
-  .world-scene [data-scout-clock] {
-    padding-inline: 6px;
   }
 }
 
