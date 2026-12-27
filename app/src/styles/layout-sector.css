@@ -389,13 +389,25 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   container-type: size;
 }
 .sector-screen-backdrop,
-.sector-screen-viewport > * {
+.sector-screen-viewport > *,
+.sector-screen-portals > * {
   pointer-events: auto;
 }
-.sector-screen-layer :is([role="dialog"], [role="alertdialog"]) {
-  max-height: calc(100% - 1rem - var(--corner-room, 0px));
+/* A confirmation covers the navigation and can use the whole safe viewport. */
+.sector-screen-portals {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  contain: layout;
+}
+.sector-screen-portals > :is([role="dialog"], [role="alertdialog"]) {
+  max-height: calc(100% - 2rem);
+}
+.sector-screen-layer:has(.sector-screen-portals > :is([role="dialog"], [role="alertdialog"])) {
+  z-index: 50;
 }
 .sector-screen-frame {
+  max-height: calc(100% - 1rem - var(--corner-room, 0px));
   /* Centering must switch immediately on both entry to and exit from fullscreen. */
   transition-property: none;
   display: flex;
@@ -440,7 +452,7 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   :is([data-content-box-header] :is(h1, h2), button.active.border-primary) {
   color: hsl(var(--primary));
 }
-:is(.sector-screen-viewport, .sector-drawer) {
+:is(.sector-screen-viewport, .sector-screen-portals, .sector-drawer) {
   &::-webkit-scrollbar,
   & ::-webkit-scrollbar {
     width: 7px;

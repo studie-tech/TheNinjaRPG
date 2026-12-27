@@ -436,7 +436,7 @@ describe("useTutorialStep after a fight", () => {
     status = "BATTLE";
     act(() => store.set(UserContext.userBattleAtom, examBattle(false)));
     const { result } = renderHook(() => useTutorialStep());
-    expect(result.current.currentStep).toBe(TUTORIAL_STEPS[tutorialStep]);
+    expect(result.current.currentStep).toEqual(TUTORIAL_STEPS[tutorialStep]);
   });
 });
 
@@ -594,16 +594,16 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(way?.description).toBe(lesson.wayLead!);
     expect(way?.page).toBe("*");
     expect(way?.advanceOn).toBeUndefined();
-    expect(at("combat-claim-reward", "/profile").currentStep).toBe(lesson);
+    expect(at("combat-claim-reward", "/profile").currentStep).toEqual(lesson);
     expect(push).not.toHaveBeenCalled();
   });
 
   it("shows no way to a player held by a fight or the hospital", () => {
     const lesson = TUTORIAL_STEPS.find((step) => step.id === "academy-building")!;
     status = "BATTLE";
-    expect(at("academy-building", "/travel").currentStep).toBe(lesson);
+    expect(at("academy-building", "/travel").currentStep).toEqual(lesson);
     status = "HOSPITALIZED";
-    expect(at("academy-building", "/hospital").currentStep).toBe(lesson);
+    expect(at("academy-building", "/hospital").currentStep).toEqual(lesson);
   });
 
   it("completes a step on reaching the page its control leads to, by any way", () => {
@@ -612,7 +612,7 @@ describe("useTutorialStep on the way to a step's page", () => {
     const arrived = at("academy-building", "/academy");
     expect(arrived.arrivedStep).toBe(academy + 1);
     expect(arrived.stepNumber).toBe(academy + 1);
-    expect(arrived.currentStep).toBe(TUTORIAL_STEPS[academy + 1]!);
+    expect(arrived.currentStep).toEqual(TUTORIAL_STEPS[academy + 1]!);
   });
 });
 

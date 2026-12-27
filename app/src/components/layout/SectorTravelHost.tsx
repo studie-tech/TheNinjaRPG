@@ -42,6 +42,7 @@ export function SectorTravelHost({
   );
   const isScreenOpen = pathname !== "/travel";
   const contentRef = useRef<HTMLDivElement>(null);
+  const [pageTarget, setPageTarget] = useState<HTMLDivElement | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLDivElement | null>(null);
 
   // Each destination starts at its own heading; query-string filters keep their scroll.
@@ -64,14 +65,15 @@ export function SectorTravelHost({
             aria-hidden="true"
           />
         )}
+        <div ref={setPageTarget} className="sector-screen-viewport" />
         <div
           ref={setPortalTarget}
-          className="sector-screen-viewport"
+          className="sector-screen-portals"
           data-sector-screen-viewport
         />
       </div>
-      <PortalContainerContext value={portalTarget}>
-        {portalTarget && (
+      <PortalContainerContext value={pageTarget}>
+        {pageTarget && portalTarget && (
           <Dialog
             open={isScreenOpen}
             modal={false}
@@ -118,7 +120,9 @@ export function SectorTravelHost({
               </DialogDescription>
               <div ref={contentRef} className="sector-screen-dialog">
                 <ScreenNavigationProvider onBack={closeScreen}>
-                  {isScreenOpen ? children : null}
+                  <PortalContainerContext value={portalTarget}>
+                    {isScreenOpen ? children : null}
+                  </PortalContainerContext>
                 </ScreenNavigationProvider>
               </div>
               <DialogClose className="sector-screen-close" aria-label="Close">

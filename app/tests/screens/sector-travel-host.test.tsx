@@ -11,6 +11,7 @@ import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
+import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
@@ -198,7 +199,7 @@ it("keeps page and nested dialogs inside the sector while navigation remains rea
   const layer = view.container.querySelector("[data-sector-screen-layer]");
   const page = view.getByRole("dialog", { name: "Game screen" });
   expect(page.closest("[data-sector-screen-layer]")).toBe(layer);
-  expect(page.closest("[data-sector-screen-viewport]")).toBeTruthy();
+  expect(page.closest(".sector-screen-viewport")).toBeTruthy();
   const mainNavigation = view.getByRole("button", { name: "Main navigation" });
   expect(view.getByRole("button", { name: "Bottom navigation" })).toBeTruthy();
   fireEvent.pointerDown(mainNavigation);
@@ -208,11 +209,14 @@ it("keeps page and nested dialogs inside the sector while navigation remains rea
   expect(replace).not.toHaveBeenCalled();
   fireEvent.click(view.getByRole("button", { name: "Transfer" }));
   await act(async () => flushRadixFocus());
-  expect(
-    view
-      .getByRole("dialog", { name: "Confirm transfer" })
-      .closest("[data-sector-screen-layer]"),
-  ).toBe(layer);
+  const confirmation = view.getByRole("dialog", { name: "Confirm transfer" });
+  expect(confirmation.closest("[data-sector-screen-layer]")).toBe(layer);
+  expect(confirmation.closest(".sector-screen-viewport")).toBeNull();
+  // TutorialAssistant watches this portal for modal mounts and dismissals.
+  expect(confirmation.parentElement?.hasAttribute("data-sector-screen-viewport")).toBe(
+    true,
+  );
+  expect(confirmation.contains(document.activeElement)).toBe(true);
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await act(async () => flushRadixFocus());
   expect(replace).not.toHaveBeenCalled();
@@ -221,7 +225,15 @@ it("keeps page and nested dialogs inside the sector while navigation remains rea
 
 it("leaves a nested dialog, fallback fullscreen and the page on separate Escapes", async () => {
   pathname = "/home";
+  const setPaused = vi.fn();
   function Stage() {
+    useChakraStormSteering({
+      playing: true,
+      steering: false,
+      paused: true,
+      setMove: vi.fn(),
+      setPaused,
+    });
     const { setStageElement, isFullscreen, toggle } = useFullscreenStage();
     return (
       <div ref={setStageElement}>
@@ -255,6 +267,9 @@ it("leaves a nested dialog, fallback fullscreen and the page on separate Escapes
     view.getByText("Enter fullscreen").closest("[data-fullscreen-stage]"),
   ).toBeNull();
   expect(replace).not.toHaveBeenCalled();
+  expect(setPaused).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.activeElement!, { key: "p" });
+  expect(setPaused).toHaveBeenCalledWith(false);
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });
