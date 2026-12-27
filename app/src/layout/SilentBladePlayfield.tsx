@@ -119,7 +119,7 @@ export const SilentBladePlayfield = (props: {
     toggle: toggleFullscreen,
     fill,
     isWorld,
-  } = useMinigameStage(run.phase === "lobby", run.runId);
+  } = useMinigameStage(run.runId);
   // Starting a contract plays a short dash once per run; the sound plays only once a run
   // exists.
   const dashed = useRef<string | null>(null);

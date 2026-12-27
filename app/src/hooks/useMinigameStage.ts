@@ -3,14 +3,11 @@ import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { useWorldStage } from "@/hooks/useWorldStage";
 
 /** The world already fills the viewport. Only embedded touch games need to expand on start. */
-export function useMinigameStage(inLobby: boolean, touchRunId?: string | null) {
+export function useMinigameStage(touchRunId?: string | null) {
   const fullscreen = useFullscreenStage();
-  const { element, isFullscreen, toggle, exit } = fullscreen;
-  const isWorld = useWorldStage(!inLobby);
+  const { element, isFullscreen, toggle } = fullscreen;
+  const isWorld = useWorldStage();
   const staged = useRef<string | null>(null);
-  useEffect(() => {
-    if (inLobby) exit();
-  }, [inLobby, exit]);
   useEffect(() => {
     if (isWorld || !element || !touchRunId || staged.current === touchRunId) return;
     staged.current = touchRunId;

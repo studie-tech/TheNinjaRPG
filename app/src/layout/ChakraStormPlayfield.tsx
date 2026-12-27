@@ -114,7 +114,7 @@ export const ChakraStormPlayfield = (props: {
     toggle: toggleFullscreen,
     fill,
     isWorld,
-  } = useMinigameStage(run.phase === "lobby", run.runId);
+  } = useMinigameStage(run.runId);
   const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 

@@ -177,7 +177,7 @@ export const TowerDefensePlayfield = (props: {
     toggle: toggleFullscreen,
     fill,
     isWorld,
-  } = useMinigameStage(run.phase === "lobby");
+  } = useMinigameStage();
 
   // A run this device holds no save of is lost with the tab until its claim succeeds.
   const isOnlyInTab =
