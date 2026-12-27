@@ -61,7 +61,10 @@ export function CharacterAssetEditor({
   onBusyChange: (busy: boolean) => void;
 }) {
   const reference = useWatch({ control: form.control, name: "characterManifest" });
-  const { errors } = useFormState({ control: form.control, name: "characterManifest" });
+  const { errors, dirtyFields } = useFormState({
+    control: form.control,
+    name: "characterManifest",
+  });
   const [draft, setDraft] = useState<{
     model: CharacterModelProfile;
     preparedSha256?: string;
@@ -343,7 +346,9 @@ export function CharacterAssetEditor({
                   <span role="status" className="text-muted-foreground text-xs">
                     {needsPrepare
                       ? "Prepare the model before saving the asset."
-                      : "Model prepared · save the asset to apply it."}
+                      : dirtyFields.characterManifest
+                        ? "Model prepared · save the asset to apply it."
+                        : "No unsaved model changes."}
                   </span>
                 </div>
               </>

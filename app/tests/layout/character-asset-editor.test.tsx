@@ -64,12 +64,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
-const setup = () => {
+const setup = (characterManifest: ZodGameAssetInput["characterManifest"] = null) => {
   const asset: ZodGameAssetInput = {
     name: "Shirt",
     type: "CHARACTER",
     characterConfig: null,
-    characterManifest: null,
+    characterManifest,
     image: "https://uploadthing.b-cdn.net/f/native-poster",
     frames: 1,
     speed: 1,
@@ -96,6 +96,16 @@ const setup = () => {
   );
   return { view, form: result.current, refetch: rerender };
 };
+it("does not prompt to save a model that is already on the asset", () => {
+  const { view } = setup({
+    url: "https://uploadthing.b-cdn.net/f/native-saved-fixture",
+    sha256: "a".repeat(64),
+    bytes: 200,
+    category: "equipment",
+    format: "model",
+  });
+  expect(view.getByText("No unsaved model changes.")).toBeDefined();
+});
 it("previews native metadata on either body and publishes it before the asset can be saved", async () => {
   const { view, form } = setup();
   await waitFor(() =>
@@ -104,6 +114,7 @@ it("previews native metadata on either body and publishes it before the asset ca
         .disabled,
     ).toBe(false),
   );
+  expect(view.getByText("Prepare the model before saving the asset.")).toBeDefined();
   expect(models.useCharacterModelProfile).toHaveBeenLastCalledWith("shirt", null, true);
   expect(gameAssetValidator.safeParse(form.getValues()).success).toBe(false);
   fireEvent.click(view.getByRole("button", { name: "Female" }));
@@ -145,8 +156,10 @@ it("blocks saving a different manifest returned by a same-asset refetch", async 
     name: "Prepare changes",
   }) as HTMLButtonElement;
   await act(async () => fireEvent.click(prepare));
+  expect(view.getByText(/save the asset to apply it/i)).toBeDefined();
   const values = form.getValues();
   refetch(values);
+  expect(view.getByText("No unsaved model changes.")).toBeDefined();
   expect(prepare.disabled).toBe(true);
   await act(async () =>
     refetch({
