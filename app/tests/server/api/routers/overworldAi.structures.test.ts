@@ -86,7 +86,6 @@ describeWithDatabase("NPC placement structure bindings", () => {
         objects: [],
         anchors: [],
         exits: [],
-        metadata: { importedAt: new Date().toISOString(), source: "tiled" },
       },
     });
     await insertQuests([

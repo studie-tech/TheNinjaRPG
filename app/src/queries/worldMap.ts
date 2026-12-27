@@ -143,7 +143,7 @@ export const listSectorMapForListSectorMaps = (
       },
     },
     where: conditions.length > 0 ? and(...conditions) : undefined,
-    orderBy: (table, { desc }) => [desc(table.createdAt)],
+    orderBy: (table, { desc }) => [desc(table.version)],
   });
 
 /** Build the `sectorMap` lookup for `getSectorMapById`, using predicates on `id`. */
@@ -155,31 +155,28 @@ export const findSectorMapForGetSectorMapById = (
     where: eq(sectorMap.id, input.id),
   });
 
-/** Build the `sectorMap` insert for `saveTiledSectorMap`. */
-export const insertSectorMapForSaveTiledSectorMap = (
+/** Append a complete revision. The sector/version key serializes concurrent saves. */
+export const insertSectorMapVersion = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-  input: { sector: number; name: string; tiledJson: unknown; publish: false | true },
-  normalizedMap: NormalizedSectorMap,
-  status: "DRAFT" | "PUBLISHED",
+  map: NormalizedSectorMap,
   version: number,
   sourceHash: string,
   now: Date,
-  ctx: { userId: string },
+  publisher: string | null,
 ) =>
   client.insert(sectorMap).values({
     id,
-    sector: input.sector,
-    name: input.name,
-    width: normalizedMap.width,
-    height: normalizedMap.height,
-    status,
+    sector: map.sector,
+    name: map.name,
+    width: map.width,
+    height: map.height,
+    status: publisher ? "PUBLISHED" : "DRAFT",
     version,
     sourceHash,
-    rawTiledJson: input.tiledJson,
-    normalizedJson: normalizedMap,
-    publishedAt: input.publish ? now : null,
-    publishedByUserId: input.publish ? ctx.userId : null,
+    normalizedJson: map,
+    publishedAt: publisher ? now : null,
+    publishedByUserId: publisher,
     createdAt: now,
     updatedAt: now,
   });
@@ -202,39 +199,6 @@ export const archiveOlderPublishedSectorMaps = (
       ),
     );
 
-/** Build the `sectorMap` lookup for `publishSectorMap`, using predicates on `id`. */
-export const findSectorMapForPublishSectorMap = (
-  client: Pick<DrizzleClient, "query">,
-  input: { id: string },
-) =>
-  client.query.sectorMap.findFirst({
-    columns: { sector: true, name: true, sourceHash: true, rawTiledJson: true },
-    where: eq(sectorMap.id, input.id),
-  });
-
-/** Build the `sectorMap` update for `publishSectorMap`, using predicates on `id`. */
-export const updateSectorMapForPublishSectorMap = (
-  client: Pick<DrizzleClient, "update">,
-  version: number,
-  result: { map: NormalizedSectorMap },
-  now: Date,
-  ctx: { userId: string },
-  input: { id: string },
-) =>
-  client
-    .update(sectorMap)
-    .set({
-      status: "PUBLISHED",
-      version,
-      normalizedJson: result.map,
-      width: result.map.width,
-      height: result.map.height,
-      publishedAt: now,
-      publishedByUserId: ctx.userId,
-      updatedAt: now,
-    })
-    .where(eq(sectorMap.id, input.id));
-
 /** Build the `sectorMap` update for `archiveSectorMap`, setting `status` and `updatedAt`, using predicates on `id`. */
 export const updateSectorMapForArchiveSectorMap = (
   client: Pick<DrizzleClient, "update">,
@@ -243,7 +207,7 @@ export const updateSectorMapForArchiveSectorMap = (
   client
     .update(sectorMap)
     .set({ status: "ARCHIVED", updatedAt: new Date() })
-    .where(eq(sectorMap.id, input.id));
+    .where(and(eq(sectorMap.id, input.id), eq(sectorMap.status, "DRAFT")));
 
 /** Build the `villageStructure` lookup for `moveStructure`, using predicates on `id`. */
 export const findVillageStructureForMoveStructure = (

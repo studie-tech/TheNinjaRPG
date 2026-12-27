@@ -92,7 +92,6 @@ const mapFor = (sector: number) => ({
   objects: [],
   anchors: [],
   exits: [],
-  metadata: { importedAt: new Date().toISOString(), source: "tiled" as const },
 });
 const prepare = async (queue = entries) => {
   const db = await getTestDatabase();

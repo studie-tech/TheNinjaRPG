@@ -748,10 +748,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves staff edits to existing authored designs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL(
-          "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-          import.meta.url,
-        ),
+        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
         "utf8",
       );
     await db.insert(gameAsset).values([
@@ -1049,10 +1046,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("advances exact model publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL(
-          "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-          import.meta.url,
-        ),
+        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = modelPublications.map((row) => ({
@@ -1096,10 +1090,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves edited model URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL(
-          "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-          import.meta.url,
-        ),
+        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = modelPublications.map((row, index) => ({
@@ -1130,10 +1121,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL(
-          "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-          import.meta.url,
-        ),
+        new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
         "utf8",
       );
     const revisions = [
@@ -1238,10 +1226,7 @@ describeWithDatabase("native character catalog migration", () => {
 
 const readNativeMigration = async () => {
   const migration = await readFile(
-    new URL(
-      "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-      import.meta.url,
-    ),
+    new URL("../../drizzle/migrations/0235_sudden_shiva.sql", import.meta.url),
     "utf8",
   );
   const native = migration.slice(migration.indexOf("-- Native character definitions"));

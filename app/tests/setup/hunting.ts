@@ -71,7 +71,6 @@ export const huntingMap =
     objects: [],
     anchors: [{ key: "spawn.default", x: 0, y: 0 }],
     exits: [],
-    metadata: { importedAt: "2026-01-01T00:00:00Z", source: "tiled" },
   });
 
 /** The `forest` habitat and the published map of its sector. */

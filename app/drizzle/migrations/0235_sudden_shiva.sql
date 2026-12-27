@@ -5663,3 +5663,8 @@ LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
 WHERE (fit.dyeId IS NULL OR dye.id IS NOT NULL)
   AND (anchor.userId IS NOT NULL OR worn.userId IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+
+-- Keep every playable revision, without editor-specific export metadata.
+UPDATE SectorMap SET normalizedJson = JSON_REMOVE(normalizedJson, '$.metadata') WHERE JSON_CONTAINS_PATH(normalizedJson, 'one', '$.metadata');
+ALTER TABLE `SectorMap` DROP COLUMN `rawTiledJson`;

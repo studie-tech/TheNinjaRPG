@@ -4,7 +4,7 @@ import type { NormalizedSectorObject } from "@/libs/sector-map/types";
  * The decoration asset registry: every scenery sprite that can appear on a
  * sector map, addressed by a stable semantic key. Authored maps reference
  * these keys (never raw URLs), so art can be swapped without republishing
- * maps and the content team sees meaningful names in the Tiled editor.
+ * maps and the content team sees meaningful names in the sector editor.
  */
 export interface DecorationAsset {
   key: string;
@@ -22,7 +22,7 @@ export interface DecorationAsset {
   /** Deterministic sprite rotation (used for ice floes) */
   randomRotation?: boolean;
   /** Default rendered height in hex-height units for objects without an
-   *  explicit size (a Tiled resize or scale property always wins) */
+   *  explicit size (an explicit scale always wins) */
   renderScale?: number;
 }
 
@@ -166,7 +166,7 @@ export const DECORATION_ASSETS_BY_KEY = new Map(
 
 /**
  * Per-terrain species tables used by the map GENERATOR to bake decoration
- * placements into the authored Tiled JSON. `chance` gates whether a tile can
+ * placements into the sector map. `chance` gates whether a tile can
  * host the species at all; `scale`/`scaleVariation` produce the stored
  * per-object size; `posVariation` produces the stored horizontal offset.
  */
@@ -388,7 +388,7 @@ export interface MapAssetRecord {
  * Decoration registry used at render time: the built-in assets overlaid with
  * the MapAsset DB rows (the creator-managed library). DB rows win on key
  * collisions, so the content team can re-skin built-ins without a deploy;
- * new DB keys become placeable assets in the Tiled kit automatically.
+ * new DB keys become placeable assets in the sector editor automatically.
  */
 export const mergeDecorationAssets = (
   dbAssets: MapAssetRecord[],

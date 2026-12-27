@@ -78,7 +78,6 @@ const entry = (sector = 724, dx = 0, dy = 0): TravelWindowEntry => ({
     anchors: [],
     exits: [],
     objects: [],
-    metadata: { importedAt: "", source: "tiled" },
   },
 });
 const emptyScenery = () => {

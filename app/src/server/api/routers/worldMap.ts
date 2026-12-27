@@ -2,10 +2,16 @@ import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getMoveStructureUserUpdate } from "@/deltas/worldMap";
-import { type SectorMapStatus, SectorMapStatuses } from "@/drizzle/constants";
+import {
+  COMBAT_BIOMES,
+  SECTOR_MAP_MAX_DIMENSION,
+  SECTOR_MAP_VERSION,
+  SectorMapStatuses,
+} from "@/drizzle/constants";
 import { sectorMap } from "@/drizzle/schema";
 import { packSectorMap } from "@/libs/sector-map/packing";
-import { normalizeTiledSectorMap } from "@/libs/sector-map/tiled";
+import { SECTOR_MAP_OBJECT_TYPES, SECTOR_MAP_ZONES } from "@/libs/sector-map/types";
+import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
 import {
   isVillageStructurePlacementAllowed,
   usesVillageWalls,
@@ -16,13 +22,11 @@ import {
   fetchTerrainRegistry,
   findSectorMapForGetNextSectorMapVersion,
   findSectorMapForGetSectorMapById,
-  findSectorMapForPublishSectorMap,
   findVillageStructureForMoveStructure,
   insertActionLogForMoveStructure,
-  insertSectorMapForSaveTiledSectorMap,
+  insertSectorMapVersion,
   listSectorMapForListSectorMaps,
   updateSectorMapForArchiveSectorMap,
-  updateSectorMapForPublishSectorMap,
   updateVillageStructureForMoveStructure,
 } from "@/queries/worldMap";
 import {
@@ -42,19 +46,82 @@ import {
   fetchPublishedSectorMaps,
   fetchSectorWindowEntries,
   getSectorNeighborIds,
-  hashTiledJson,
+  hashSectorMap,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
+import { isFirstPartyMediaUrl } from "@/utils/image";
 import { canChangeContent } from "@/utils/permissions";
 import { sectorIdSchema as sectorSchema } from "@/validators/travel";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
+const cell = { x: z.int().nonnegative(), y: z.int().nonnegative() };
+const key = z.string().trim().min(1).max(191);
+const assetKey = z
+  .string()
+  .max(512)
+  .refine(
+    (value) => /^[a-zA-Z0-9._-]+$/.test(value) || isFirstPartyMediaUrl(value),
+    "Choose a map asset from the library",
+  )
+  .optional();
+const maxTiles = SECTOR_MAP_MAX_DIMENSION ** 2;
+const mapSchema = z.object({
+  formatVersion: z.literal(SECTOR_MAP_VERSION),
+  sector: sectorSchema,
+  name: key,
+  width: z.int().positive().max(SECTOR_MAP_MAX_DIMENSION),
+  height: z.int().positive().max(SECTOR_MAP_MAX_DIMENSION),
+  tiles: z
+    .array(
+      z.object({
+        ...cell,
+        terrain: key,
+        zone: z.enum(SECTOR_MAP_ZONES),
+        battleBiome: z.enum(COMBAT_BIOMES),
+        walkCost: z.number().nonnegative(),
+        blocked: z.boolean(),
+        assetKey,
+        decoration: z.boolean().optional(),
+      }),
+    )
+    .max(maxTiles),
+  objects: z
+    .array(
+      z.object({
+        ...cell,
+        id: key,
+        type: z.enum(SECTOR_MAP_OBJECT_TYPES),
+        assetKey,
+        anchorKey: key.optional(),
+        route: z
+          .string()
+          .regex(/^\/(?![/\\])[^\\]*$/)
+          .max(512)
+          .optional(),
+        scale: z.number().positive().max(10).optional(),
+        offsetX: z.number().min(-1).max(1).optional(),
+        offsetY: z.number().min(-1).max(1).optional(),
+      }),
+    )
+    .max(maxTiles * 2),
+  anchors: z.array(z.object({ ...cell, key })).max(maxTiles),
+  exits: z
+    .array(
+      z.object({
+        fromAnchor: key,
+        targetSector: sectorSchema,
+        targetAnchor: key,
+        travelCost: z.number().nonnegative().optional(),
+      }),
+    )
+    .max(maxTiles),
+});
 const sectorMapStatusSchema = z.enum(SectorMapStatuses);
 
 export const worldMapRouter = createTRPCRouter({
   /**
    * List sector map rows for the editor (content staff only). Returns metadata
-   * columns only — the raw/normalized JSON blobs are deliberately excluded to
+   * columns only — the map contents are deliberately excluded to
    * keep the listing light. Optional sector/status filters run in SQL against
    * the SectorMap_sector_status_idx index.
    */
@@ -175,14 +242,12 @@ export const worldMapRouter = createTRPCRouter({
     }),
 
   /**
-   * Full sector map row including the heavy rawTiledJson and normalizedJson
-   * blobs — editor use only (content staff).
+   * Load one immutable sector revision for content staff.
    */
   getSectorMapById: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
-      // Guard (kept before the query: the row carries heavy raw/normalized JSON
-      // blobs we don't want to fetch for an unauthorized caller)
+      // Guard (kept before the query: the row carries a full scene we don't want to fetch for an unauthorized caller)
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned) throw serverError("FORBIDDEN", "You are banned");
       if (!canChangeContent(user.role)) throw serverError("FORBIDDEN", "Not allowed");
@@ -192,209 +257,67 @@ export const worldMapRouter = createTRPCRouter({
       return map;
     }),
 
-  /**
-   * Dry-run validation of a Tiled JSON upload against the terrain registry.
-   * Never writes to the database; success simply means the normalization
-   * produced zero errors (warnings may still be present).
-   */
-  previewTiledSectorMap: protectedProcedure
+  /** Saving, publishing and restoring all append a revision. A stale editor cannot replace a newer map. */
+  saveSectorMap: protectedProcedure
     .input(
       z.object({
-        sector: sectorSchema,
-        name: z.string().min(1).max(191),
-        tiledJson: z.unknown(),
+        map: mapSchema,
+        latestVersion: z.int().nonnegative(),
+        publish: z.boolean(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      // Queries (parallel: editor identity + terrain registry)
-      const [user, terrainRegistry] = await Promise.all([
+      const { map, publish } = input;
+      const [user, registry, version, locations] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchTerrainRegistry(ctx.drizzle),
-      ]);
-      // Guards
-      if (user.isBanned) return errorResponse("You are banned");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
-
-      // Dry-run normalization against the terrain registry; never writes
-      const result = normalizeTiledSectorMap({
-        sector: input.sector,
-        name: input.name,
-        tiledJson: input.tiledJson,
-        terrainRegistry,
-      });
-
-      return {
-        success: result.errors.length === 0,
-        message: result.errors.length === 0 ? "Map is valid" : "Map is invalid",
-        errors: result.errors,
-        warnings: result.warnings,
-        map: result.map,
-      };
-    }),
-
-  /**
-   * Normalize a Tiled JSON upload and insert it as a NEW versioned row, either
-   * as a draft or published immediately; see `archiveOlderPublishedMaps`.
-   */
-  saveTiledSectorMap: protectedProcedure
-    .input(
-      z.object({
-        sector: sectorSchema,
-        name: z.string().min(1).max(191),
-        publish: z.boolean().default(false),
-        tiledJson: z.unknown(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      // Fetch independent publication inputs together, including scheduled public
-      // entrances so a new map cannot block landmarks when their event starts.
-      const [user, terrainRegistry, version, locations] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchTerrainRegistry(ctx.drizzle),
-        getNextSectorMapVersion(ctx.drizzle, input.sector),
-        input.publish
+        getNextSectorMapVersion(ctx.drizzle, map.sector),
+        publish
           ? fetchPublicQuestLocations(ctx.drizzle, {
               fresh: true,
               includeScheduled: true,
             })
           : [],
       ]);
-      // Guards
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
-
-      // Derived: normalize the upload; abort with the validation errors if invalid
-      const sourceHash = hashTiledJson(input.tiledJson);
-      const result = normalizeTiledSectorMap({
-        sector: input.sector,
-        name: input.name,
-        sourceHash,
-        tiledJson: input.tiledJson,
-        terrainRegistry,
-      });
-      if (!result.map) {
-        return {
-          success: false,
-          message: "Map is invalid",
-          errors: result.errors,
-          warnings: result.warnings,
-        };
-      }
-
-      const normalizedMap = result.map;
-      const status: SectorMapStatus = input.publish ? "PUBLISHED" : "DRAFT";
-      const locationError = validateMapLocationTiles(
-        locations.filter((location) => location.sector === input.sector),
-        new Map([[input.sector, result.map]]),
+      const conflict =
+        "Someone saved a newer version. Open History and review it before saving.";
+      if (version !== input.latestVersion + 1) return errorResponse(conflict);
+      const validation = validateNormalizedSectorMap(map, registry);
+      if (!validation.success)
+        return errorResponse(validation.errors[0] ?? "Invalid sector map");
+      const problem = validateMapLocationTiles(
+        locations.filter((location) => location.sector === map.sector),
+        new Map([[map.sector, map]]),
       );
-      if (locationError) return errorResponse(locationError);
+      if (problem) return errorResponse(problem);
       const id = nanoid();
       const now = new Date();
-
-      // Mutation. A same-version race collides on the unique index and is caught below.
       try {
-        await insertSectorMapForSaveTiledSectorMap(
+        await insertSectorMapVersion(
           ctx.drizzle,
           id,
-          input,
-          normalizedMap,
-          status,
+          map,
           version,
-          sourceHash,
+          hashSectorMap(map),
           now,
-          ctx,
+          publish ? ctx.userId : null,
         );
       } catch (error) {
         if (!isMysqlDuplicateKeyError(error)) throw error;
-        return errorResponse(
-          "A newer version was saved at the same time. Please reload and try again.",
-        );
+        return errorResponse(conflict);
       }
-      if (input.publish) {
-        await archiveOlderPublishedMaps(ctx.drizzle, now, input, version);
-      }
-
+      if (publish) await archiveOlderPublishedMaps(ctx.drizzle, now, map, version);
       return {
         success: true,
-        message: input.publish ? "Map published" : "Map saved as draft",
+        message: publish ? "Map published" : "Draft saved",
         id,
         version,
-        errors: result.errors,
-        warnings: result.warnings,
-        map: normalizedMap,
       };
     }),
 
-  /**
-   * Promote an EXISTING row to published (including re-publishing an older
-   * version). The row's raw Tiled JSON is re-normalized through the current
-   * importer first, so republishing also picks up importer improvements.
-   * Promotes to a new highest version; see `archiveOlderPublishedMaps`.
-   */
-  publishSectorMap: protectedProcedure
-    .input(z.object({ id: z.string().min(1) }))
-    .mutation(async ({ ctx, input }) => {
-      // Fetch the candidate, terrain registry and all public entrances together;
-      // future event entrances must remain reachable on the promoted map too.
-      const [user, candidate, terrainRegistry, locations] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        findSectorMapForPublishSectorMap(ctx.drizzle, input),
-        fetchTerrainRegistry(ctx.drizzle),
-        fetchPublicQuestLocations(ctx.drizzle, { fresh: true, includeScheduled: true }),
-      ]);
-      if (user.isBanned) return errorResponse("You are banned");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
-      if (!candidate) return errorResponse("Map does not exist");
-
-      // Derived: re-normalize the stored raw through the CURRENT importer, so
-      // promoting an older version also picks up importer improvements (the
-      // stored normalizedJson is a snapshot from whenever the row was saved)
-      const result = normalizeTiledSectorMap({
-        sector: candidate.sector,
-        name: candidate.name,
-        sourceHash: candidate.sourceHash ?? undefined,
-        tiledJson: candidate.rawTiledJson,
-        terrainRegistry,
-      });
-      if (!result.map) {
-        return errorResponse(
-          `This version no longer passes import validation: ${result.errors.slice(0, 3).join("; ")}`,
-        );
-      }
-
-      const locationError = validateMapLocationTiles(
-        locations.filter((location) => location.sector === candidate.sector),
-        new Map([[candidate.sector, result.map]]),
-      );
-      if (locationError) return errorResponse(locationError);
-      const now = new Date();
-      // Mutation: re-publishing an older version makes it the new highest.
-      const version = await getNextSectorMapVersion(ctx.drizzle, candidate.sector);
-      try {
-        await updateSectorMapForPublishSectorMap(
-          ctx.drizzle,
-          version,
-          { map: result.map },
-          now,
-          ctx,
-          input,
-        );
-      } catch (error) {
-        if (!isMysqlDuplicateKeyError(error)) throw error;
-        return errorResponse(
-          "Another version was published at the same time. Please retry.",
-        );
-      }
-      await archiveOlderPublishedMaps(ctx.drizzle, now, candidate, version);
-
-      return { success: true, message: "Map published" };
-    }),
-
-  /**
-   * Archive a sector map row. Unlike publishing, this may intentionally leave
-   * the sector with no published map (admin escape hatch), so it clears the
-   * entire published-map cache rather than a single sector.
-   */
+  /** Retire an unused draft without ever unpublishing a playable sector. */
   archiveSectorMap: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
@@ -405,9 +328,8 @@ export const worldMapRouter = createTRPCRouter({
 
       // Mutation (rowsAffected doubles as the existence check)
       const result = await updateSectorMapForArchiveSectorMap(ctx.drizzle, input);
-      if (result.rowsAffected === 0) return errorResponse("Map does not exist");
-      // Archiving may unpublish a sector; clear the whole cache (rare admin op).
-      invalidatePublishedMapCache();
+      if (result.rowsAffected === 0)
+        return errorResponse("Only drafts can be archived");
       return { success: true, message: "Map archived" };
     }),
 

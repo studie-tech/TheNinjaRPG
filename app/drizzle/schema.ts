@@ -4736,7 +4736,6 @@ export const sectorMap = mysqlTable(
     status: mysqlEnum("status", consts.SectorMapStatuses).notNull(),
     version: int("version", { unsigned: true }).default(1).notNull(),
     sourceHash: varchar("sourceHash", { length: 191 }),
-    rawTiledJson: json("rawTiledJson").$type<unknown>(),
     normalizedJson: json("normalizedJson").$type<NormalizedSectorMap>().notNull(),
     publishedAt: datetime("publishedAt", { mode: "date", fsp: 3 }),
     publishedByUserId: varchar("publishedByUserId", { length: 191 }),
@@ -4781,7 +4780,7 @@ export const mapAsset = mysqlTable(
     small: boolean("small").default(false).notNull(),
     randomRotation: boolean("randomRotation").default(false).notNull(),
     // Default rendered sprite height in hex-height units for objects without an
-    // explicit size; a per-object size authored in Tiled always wins
+    // explicit size; a per-object size authored in the map editor always wins
     renderScale: double("renderScale").default(1).notNull(),
     licenseDetails: text("licenseDetails").default("TNR").notNull(),
     createdByUserId: varchar("createdByUserId", { length: 191 }),
@@ -4812,14 +4811,14 @@ export const mapTerrain = mysqlTable(
     colors: json("colors").$type<[string, string, string]>().notNull(),
     // Optional texture blended over the palette (e.g. ocean waves, ice sheen)
     textureUrl: varchar("textureUrl", { length: 512 }),
-    // Solid color representing this terrain in the Tiled editor palette
+    // Solid color representing this terrain in the terrain palette
     swatchColor: varchar("swatchColor", { length: 16 }).notNull(),
     // Which combat arena background battles on this terrain use
     battleBiome: mysqlEnum("battleBiome", consts.COMBAT_BIOMES)
       .default("ground")
       .notNull(),
     // Water terrain: recessed + animated waves. Standard water is walkable;
-    // the Tiled palette can still provide an explicitly blocked obstacle tile.
+    // the terrain palette can still provide an explicitly blocked obstacle tile.
     isWater: boolean("isWater").default(false).notNull(),
     // How deep the tile face is sunk below ground level, as a fraction of the
     // tile edge (ocean 0.5, ice sheet 0.25, solid ground 0)

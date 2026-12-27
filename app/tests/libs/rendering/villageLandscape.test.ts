@@ -3,11 +3,8 @@ import alea from "alea";
 import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
 import type { VillageStructure } from "@/drizzle/schema";
 import { PathCalculator, type TerrainHex } from "@/libs/hexgrid";
-import { buildSectorTerrainData } from "@/libs/rendering/sectorData";
-import {
-  sectorSpriteDescriptions,
-  type WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
+
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import {
   getVillageRoadLayout,
   isOnVillageRoad,
@@ -27,7 +24,6 @@ import {
   getVillageWallSpriteSpec,
   STONE_VILLAGE_WALL_KIT,
 } from "@/libs/sector-map/village-wall-assets";
-import { planVillageWalls } from "@/libs/sector-map/village-walls";
 
 /** A dry town split by a river with one crossing exercises decorative route planning. */
 const town = () => {
@@ -54,7 +50,6 @@ const town = () => {
     objects: [],
     anchors: [],
     exits: [],
-    metadata: { importedAt: "2026-01-01T00:00:00Z", source: "tiled" },
   };
   const { grid } = prepareSectorGrid(
     1024,
@@ -164,61 +159,6 @@ describe("village landscape", () => {
     ).toMatchObject(entrance);
     expect(entrance.x).toBeLessThan(getWorldStructureEntrance(tile, height).x);
     expect(entrance.y).toBeGreaterThan(getWorldStructureEntrance(tile, height).y);
-  });
-  it("blends grove materials without extra terrain geometry or changes to custom materials and navigation", () => {
-    const { grid } = town();
-    const tile = grid.getHex({ col: 2, row: 3 })!;
-    const tree: WorldSpriteDescription = {
-      id: "grove",
-      kind: "decoration",
-      image: "/world-art/woodland-village.webp",
-      size: tile.height * 3,
-      x: tile.x,
-      y: tile.y,
-      groundY: tile.y,
-    };
-    const options = { sector: 555, roads: new Set<string>() };
-    const before = grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec]);
-    const plain = buildSectorTerrainData(grid, alea(1), false, options);
-    const grove = buildSectorTerrainData(grid, alea(1), false, {
-      ...options,
-      sprites: [tree],
-    });
-    expect(grove.segments.map((segment) => segment.positions)).toEqual(
-      plain.segments.map((segment) => segment.positions),
-    );
-    expect(grove.segments.map((segment) => segment.colors)).not.toEqual(
-      plain.segments.map((segment) => segment.colors),
-    );
-    const lifted = buildSectorTerrainData(grid, alea(1), false, {
-      ...options,
-      sprites: [
-        {
-          ...tree,
-          groundPoint: { x: tile.x, y: tile.y },
-          y: tile.y + tile.height,
-          groundY: tile.y + tile.height,
-        },
-      ],
-    });
-    expect(lifted.segments.map((segment) => segment.colors)).toEqual(
-      grove.segments.map((segment) => segment.colors),
-    );
-    expect(grove.surface).toEqual(plain.surface);
-    expect(grove.faceOffsets).toEqual(plain.faceOffsets);
-    expect(grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec])).toEqual(
-      before,
-    );
-    for (const tile of grid)
-      if (tile.spec?.key === "ground")
-        tile.spec = { ...tile.spec, colors: ["#614126", "#614126", "#614126"] };
-    const custom = buildSectorTerrainData(grid, alea(1), false, options);
-    expect(
-      buildSectorTerrainData(grid, alea(1), false, {
-        ...options,
-        sprites: [tree],
-      }).segments.map((segment) => segment.colors),
-    ).toEqual(custom.segments.map((segment) => segment.colors));
   });
   it("clears bundled tree canopies from landmark approaches while retaining custom artwork", () => {
     const { grid, structures, map } = town();
@@ -607,9 +547,6 @@ describe("village landscape", () => {
       .toArray()
       .find((tile) => tile.spec?.isWater && roads.has(`${tile.col},${tile.row}`));
     expect(crossing).toBeDefined();
-    const data = buildSectorTerrainData(grid, alea(1), false, { roads });
-    expect(data.faceOffsets.get(`${crossing!.col},${crossing!.row}`)).toBeLessThan(0);
-    expect(data.surface.length).toBeGreaterThan(0);
     expect(grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec])).toEqual(
       before,
     );
@@ -642,151 +579,5 @@ describe("village landscape", () => {
         routeGrid.getHex({ col: 7, row: 2 })!,
       ),
     ).toBeDefined();
-  });
-  it("keeps landmark paving on dry ground without moving terrain faces or navigation", () => {
-    const { grid } = town();
-    const tile = grid.getHex({ col: 3, row: 4 })!;
-    const sprite: WorldSpriteDescription = {
-      id: "court",
-      kind: "structure",
-      image: "hall.png",
-      size: 100,
-      x: tile.x,
-      y: tile.y,
-      groundY: tile.y,
-      entrance: { x: tile.x, y: tile.y, width: tile.height * 0.6 },
-    };
-    const before = grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec]);
-    const options = { sector: 724, sprites: [sprite], roads: new Set<string>() };
-    const plain = buildSectorTerrainData(grid, alea(1), false, options);
-    sprite.entrance!.hasCourt = true;
-    const paved = buildSectorTerrainData(grid, alea(1), false, options);
-    const added = paved.surface.slice(plain.surface.length);
-    expect(added.length).toBeGreaterThan(0);
-    // Stone courses follow the front facade; their receding edges share the diagonal approach.
-    for (let index = 0; index < added.length; index += 12) {
-      const dx = added[index + 2]! - added[index]!,
-        dy = added[index + 3]! - added[index + 1]!;
-      expect(dx).toBeGreaterThan(0);
-      expect(Math.abs(dy + dx * 0.18)).toBeLessThanOrEqual(1);
-      expect(added[index + 10]!).toBeLessThan(added[index]!);
-      expect(added[index + 11]!).toBeLessThan(added[index + 1]!);
-    }
-    for (let index = 0; index < added.length; index += 2)
-      expect(
-        grid.pointToHex({ x: added[index]!, y: added[index + 1]! })?.spec?.isWater,
-      ).toBe(false);
-    expect(paved.faceOffsets).toEqual(plain.faceOffsets);
-    expect(grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec])).toEqual(
-      before,
-    );
-    expect(buildSectorTerrainData(grid, alea(1), true, options).surface.length).toBe(0);
-  });
-  it("retains narrow through-paths across a shrine precinct without copying full terrain faces", () => {
-    const { grid } = town();
-    const tile = grid.getHex({ col: 2, row: 3 })!;
-    const sprite: WorldSpriteDescription = {
-      id: "shrine",
-      kind: "structure",
-      image: "shrine.png",
-      size: 100,
-      x: tile.x,
-      y: tile.y,
-      groundY: tile.y,
-      entrance: {
-        x: tile.x,
-        y: tile.y + tile.height,
-        width: tile.height * 0.6,
-        hasCourt: true,
-      },
-    };
-    const options = { sector: 555, sprites: [sprite], roads: new Set(["2,3"]) };
-    const plain = buildSectorTerrainData(grid, alea(1), false, options);
-    sprite.entrance!.hasPrecinct = true;
-    const precinct = buildSectorTerrainData(grid, alea(1), false, options);
-    const batch = plain.segments.find((segment) =>
-      segment.tiles.some((tile) => tile.key === "2,3"),
-    )!;
-    const road = batch.tiles.find((tile) => tile.key === "2,3")!;
-    const face = batch.positions.slice(road.start * 2, (road.start + road.count) * 2);
-    expect(
-      precinct.surface.some((_, index) =>
-        face.every((value, offset) => precinct.surface[index + offset] === value),
-      ),
-    ).toBe(false);
-    const path = buildSectorTerrainData(grid, alea(1), false, { roads: options.roads });
-    expect(
-      precinct.surface.some((_, index) =>
-        path.surface.every(
-          (value, offset) => precinct.surface[index + offset] === value,
-        ),
-      ),
-    ).toBe(true);
-    expect(precinct.segments.map((segment) => segment.positions)).toEqual(
-      plain.segments.map((segment) => segment.positions),
-    );
-    expect(precinct.faceOffsets).toEqual(plain.faceOffsets);
-  });
-  it("keeps civic flagstones inside the village enclosure", () => {
-    const { grid, map } = town();
-    const tile = grid.getHex({ col: 3, row: 3 })!;
-    const wall = planVillageWalls(map, [{ longitude: 3, latitude: 3, hasPage: 1 }]);
-    const interior = new Set(wall.interior.map((point) => `${point.x},${point.y}`));
-    const sprite: WorldSpriteDescription = {
-      id: "hall",
-      kind: "structure",
-      image: "hall.png",
-      size: tile.height * 4.4,
-      x: tile.x,
-      y: tile.y,
-      groundY: tile.y,
-      entrance: {
-        ...getWorldStructureEntrance(tile, tile.height * 4.4),
-        hasCourt: true,
-      },
-    };
-    const options = { wall, roads: new Set<string>() };
-    const plain = buildSectorTerrainData(grid, alea(1), false, options);
-    const paved = buildSectorTerrainData(grid, alea(1), false, {
-      ...options,
-      sprites: [sprite],
-    });
-    const added = paved.surface.slice(plain.surface.length);
-    expect(added.length).toBeGreaterThan(0);
-    for (let index = 0; index < added.length; index += 2) {
-      const point = grid.pointToHex({ x: added[index]!, y: added[index + 1]! })!;
-      expect(interior.has(`${point.col},${point.row}`)).toBe(true);
-    }
-  });
-  it("retains complete surface geometry for a dense authored snow and ice map", () => {
-    const map: NormalizedSectorMap = {
-      ...town().map,
-      width: 26,
-      height: 26,
-      tiles: Array.from({ length: 26 * 26 }, (_, index) => ({
-        x: index % 26,
-        y: Math.floor(index / 26),
-        terrain: index % 2 ? "snow" : "ice",
-        walkCost: 1,
-        blocked: false,
-        zone: "wilderness",
-        battleBiome: "ice",
-      })),
-    };
-    const { grid } = prepareSectorGrid(
-      1024,
-      alea(1),
-      3,
-      [],
-      map,
-      mergeTerrainSpecs([]),
-      null,
-    );
-    const data = buildSectorTerrainData(grid, alea(1), false);
-    expect(data.surface.length).toBeGreaterThan(131072);
-    expect(data.surfaceColors.length).toBe((data.surface.length / 2) * 3);
-    expect(
-      data.segments.reduce((count, segment) => count + segment.tiles.length, 0),
-    ).toBe(676);
   });
 });

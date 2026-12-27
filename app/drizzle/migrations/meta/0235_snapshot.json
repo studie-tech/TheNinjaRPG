@@ -1,8 +1,8 @@
 {
-  "id": "d6320c15-d355-4ab8-ab84-96676e33f176",
-  "prevId": "8f47c666-143d-4593-af5c-579721377c9f",
   "version": "5",
   "dialect": "mysql",
+  "id": "b0545585-a864-46c8-b09f-4f699d7f1c33",
+  "prevId": "8f47c666-143d-4593-af5c-579721377c9f",
   "tables": {
     "AbEvent": {
       "name": "AbEvent",
@@ -2564,8 +2564,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `type` = 'NATURAL' THEN `userId` ELSE NULL END"
+            "as": "CASE WHEN `type` = 'NATURAL' THEN `userId` ELSE NULL END",
+            "type": "stored"
           }
         }
       },
@@ -10942,8 +10942,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `status` IN ('QUEUED','SCHEDULED','STARTING','BATTLE') THEN `userId` ELSE NULL END"
+            "as": "CASE WHEN `status` IN ('QUEUED','SCHEDULED','STARTING','BATTLE') THEN `userId` ELSE NULL END",
+            "type": "stored"
           }
         },
         "createdAt": {
@@ -14600,8 +14600,8 @@
           "notNull": true,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "SHA2(JSON_ARRAY(\n        `name`, `image`, `description`, `successDescription`, `questRank`,\n        `medicalRank`, `huntingRank`, `gatheringRank`, `petTaskMinutes`,\n        `requiredLevel`, `requiredFarmingLevel`, `prerequisiteQuestId`,\n        `tierLevel`, `questType`, `content`, `hidden`,\n        `consecutiveObjectives`, `teamEnabled`, `teamMaxPlayers`,\n        `publicLocations`, `requiredVillage`, `requiredBloodlineId`,\n        `requiredSageModeId`, `requiredSageRank`, `requiredNinjutsuMastery`,\n        `requiredGenjutsuMastery`, `requiredTaijutsuMastery`,\n        `requiredBukijutsuMastery`, `requiredBloodlineMastery`,\n        `requiredSageMastery`, `maxLevel`, `maxAttempts`, `maxCompletes`,\n        `retryDelay`, `attemptDelay`, `createdAt`, `updatedAt`, `endsAt`,\n        `startsAt`, `raidMaxPlayers`, `raidBossMaxHealth`\n      ), 256)"
+            "as": "SHA2(JSON_ARRAY(\n        `name`, `image`, `description`, `successDescription`, `questRank`,\n        `medicalRank`, `huntingRank`, `gatheringRank`, `petTaskMinutes`,\n        `requiredLevel`, `requiredFarmingLevel`, `prerequisiteQuestId`,\n        `tierLevel`, `questType`, `content`, `hidden`,\n        `consecutiveObjectives`, `teamEnabled`, `teamMaxPlayers`,\n        `publicLocations`, `requiredVillage`, `requiredBloodlineId`,\n        `requiredSageModeId`, `requiredSageRank`, `requiredNinjutsuMastery`,\n        `requiredGenjutsuMastery`, `requiredTaijutsuMastery`,\n        `requiredBukijutsuMastery`, `requiredBloodlineMastery`,\n        `requiredSageMastery`, `maxLevel`, `maxAttempts`, `maxCompletes`,\n        `retryDelay`, `attemptDelay`, `createdAt`, `updatedAt`, `endsAt`,\n        `startsAt`, `raidMaxPlayers`, `raidBossMaxHealth`\n      ), 256)",
+            "type": "stored"
           }
         }
       },
@@ -16674,13 +16674,6 @@
         "sourceHash": {
           "name": "sourceHash",
           "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rawTiledJson": {
-          "name": "rawTiledJson",
-          "type": "json",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -24845,8 +24838,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "`aiInterpretation` = '' AND JSON_LENGTH(`additionalContext`) > 0 AND `system` <> 'user_profile'"
+            "as": "`aiInterpretation` = '' AND JSON_LENGTH(`additionalContext`) > 0 AND `system` <> 'user_profile'",
+            "type": "stored"
           }
         },
         "embeddedTextHash": {
@@ -24863,8 +24856,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "`aiInterpretation` <> '' AND JSON_LENGTH(`additionalContext`) > 0 AND `system` <> 'user_profile' AND `status` <> 'UNVIEWED' AND NOT (`embeddedTextHash` <=> SHA2(`aiInterpretation`, 256))"
+            "as": "`aiInterpretation` <> '' AND JSON_LENGTH(`additionalContext`) > 0 AND `system` <> 'user_profile' AND `status` <> 'UNVIEWED' AND NOT (`embeddedTextHash` <=> SHA2(`aiInterpretation`, 256))",
+            "type": "stored"
           }
         }
       },
@@ -25115,8 +25108,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `type` = 'HOME' AND `status` IN ('PENDING', 'ACCEPTED') THEN `receiverId` ELSE NULL END"
+            "as": "CASE WHEN `type` = 'HOME' AND `status` IN ('PENDING', 'ACCEPTED') THEN `receiverId` ELSE NULL END",
+            "type": "stored"
           }
         },
         "pendingAnbuSenderId": {
@@ -25126,8 +25119,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `type` = 'ANBU' AND `status` = 'PENDING' THEN `senderId` ELSE NULL END"
+            "as": "CASE WHEN `type` = 'ANBU' AND `status` = 'PENDING' THEN `senderId` ELSE NULL END",
+            "type": "stored"
           }
         },
         "pendingKessenPair": {
@@ -25137,8 +25130,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `type` = 'KESSEN' AND `status` = 'PENDING' THEN CONCAT(LEAST(`senderId`, `receiverId`), ':', GREATEST(`senderId`, `receiverId`)) ELSE NULL END"
+            "as": "CASE WHEN `type` = 'KESSEN' AND `status` = 'PENDING' THEN CONCAT(LEAST(`senderId`, `receiverId`), ':', GREATEST(`senderId`, `receiverId`)) ELSE NULL END",
+            "type": "stored"
           }
         },
         "useRankedRules": {
@@ -26539,8 +26532,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `status` = 'PENDING' THEN 1 ELSE NULL END"
+            "as": "CASE WHEN `status` = 'PENDING' THEN 1 ELSE NULL END",
+            "type": "stored"
           }
         },
         "createdAt": {
@@ -27507,8 +27500,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `endedAt` IS NULL THEN `villageId` ELSE NULL END"
+            "as": "CASE WHEN `endedAt` IS NULL THEN `villageId` ELSE NULL END",
+            "type": "stored"
           }
         },
         "joinedAt": {
@@ -27934,8 +27927,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `endedAt` IS NULL THEN `slot` ELSE NULL END"
+            "as": "CASE WHEN `endedAt` IS NULL THEN `slot` ELSE NULL END",
+            "type": "stored"
           }
         },
         "activeUserId": {
@@ -27945,8 +27938,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `acceptedAt` IS NOT NULL AND `endedAt` IS NULL THEN `userId` ELSE NULL END"
+            "as": "CASE WHEN `acceptedAt` IS NOT NULL AND `endedAt` IS NULL THEN `userId` ELSE NULL END",
+            "type": "stored"
           }
         },
         "invitedUserId": {
@@ -27956,8 +27949,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "type": "stored",
-            "as": "CASE WHEN `endedAt` IS NULL THEN `userId` ELSE NULL END"
+            "as": "CASE WHEN `endedAt` IS NULL THEN `userId` ELSE NULL END",
+            "type": "stored"
           }
         }
       },
@@ -28479,9 +28472,9 @@
   },
   "views": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "tables": {},

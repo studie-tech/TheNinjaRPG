@@ -16,7 +16,6 @@ import {
   WOODLAND_DECORATIONS,
   WORLD_UNDERSTORY,
 } from "@/libs/rendering/worldArt";
-import type { WorldShadowShape } from "@/libs/rendering/worldShadows";
 import {
   getWorldForecourtBounds,
   getWorldForecourtSize,
@@ -1047,3 +1046,5 @@ export type WorldSpriteDescription = {
   structureId?: string;
   locationId?: string;
 };
+
+export type WorldShadowShape = "canopy" | "conifer" | "building" | "wall" | "column";

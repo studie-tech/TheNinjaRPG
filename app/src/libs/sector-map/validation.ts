@@ -284,6 +284,14 @@ export const validateNormalizedSectorMap = (
     }
   });
 
+  const ids = new Set<string>();
+  for (const object of map.objects) {
+    if (ids.has(object.id)) errors.push(`Duplicate object ${object.id}`);
+    ids.add(object.id);
+    if (!isCoordinateInSectorMap(map, object))
+      errors.push(`Object ${object.id} is outside sector bounds`);
+  }
+
   const anchorsByKey = new Map<string, NormalizedSectorAnchor>();
   map.anchors.forEach((anchor) => {
     if (anchorsByKey.has(anchor.key)) {

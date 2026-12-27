@@ -1,6 +1,6 @@
 import alea from "alea";
 import { Group } from "three";
-import type { SectorPreviewData } from "@/libs/rendering/scenes/sectorPreview";
+import type { MapAsset, VillageStructure } from "@/drizzle/schema";
 import {
   applySectorTiles,
   type GeneratedSurface,
@@ -27,8 +27,23 @@ import {
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
+import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
+import type { TerrainSpec } from "@/libs/sector-map/terrains";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { VillageWallPlan } from "@/libs/sector-map/village-walls";
+import type { MapLocation } from "@/validators/mapLocation";
+
+export type SectorPreviewData = {
+  map: NormalizedSectorMap;
+  locations?: MapLocation[];
+  mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  sector: number;
+  decorationAssets: Map<string, DecorationAsset>;
+  terrainRegistry: Map<string, TerrainSpec>;
+  structures?: VillageStructure[];
+  villageType?: string | null;
+};
 
 type SectorGroundOptions = {
   data: SectorPreviewData;

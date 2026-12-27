@@ -86,7 +86,6 @@ describe("canonical village plots", () => {
       objects: [],
       anchors: [{ key: "shrine.default", x: 13, y: 5 }],
       exits: [],
-      metadata: { source: "tiled", importedAt: "2026-01-01T00:00:00Z" },
     };
     const structures = layout.structures.map(([route, x, y]) => {
       const art = Object.values(WORLD_STRUCTURE_ART).find(

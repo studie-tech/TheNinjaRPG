@@ -1,90 +1,120 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useGameScene } from "@/hooks/game-scene";
 import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
-import {
-  createSectorPreview,
-  type SectorPreviewData,
-} from "@/libs/rendering/scenes/sectorPreview";
+import type { SectorPreviewData } from "@/libs/rendering/world3d/sector";
+import type { SectorEditing } from "@/libs/rendering/world3d/sectorPreview";
 
-type SectorPreviewProps = SectorPreviewData & {
-  /** Inspect physical terrain while retaining the placement editor's authored-map inputs. */
-  threeDimensional?: boolean;
-  onMoveStructure?: (
-    structure: { id: string; name: string },
-    target: { x: number; y: number },
-  ) => void;
-};
-
-/** Staff previews share the terrain and scenery used by the game renderers. */
-const SectorPreview = (props: SectorPreviewProps) => {
-  const mount = useRef<HTMLDivElement | null>(null);
-  const current = useRef(props);
-  current.current = props;
-  const canMove = !!props.onMoveStructure;
-  const key = useMemo(
-    () => ({}),
+/** The same interactive terrain serves the sector workspace and read-only quest previews. */
+const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) => {
+  const mount = useRef<HTMLDivElement>(null);
+  const [attempt, retry] = useState(0);
+  const {
+    map,
+    sector,
+    decorationAssets,
+    terrainRegistry,
+    structures,
+    villageType,
+    locations,
+    mapAssets,
+    editing,
+  } = props;
+  const data = useMemo(
+    () => ({
+      map,
+      sector,
+      decorationAssets,
+      terrainRegistry,
+      structures,
+      villageType,
+      locations,
+      mapAssets,
+    }),
     [
-      props.map,
-      props.sector,
-      props.decorationAssets,
-      props.terrainRegistry,
-      props.structures,
-      props.villageType,
-      props.locations,
-      props.mapAssets,
-      props.threeDimensional,
-      canMove,
+      map,
+      sector,
+      decorationAssets,
+      terrainRegistry,
+      structures,
+      villageType,
+      locations,
+      mapAssets,
     ],
   );
-  const { scene, error, isReady } = useGameScene(
+  const { scene, isReady, error } = useGameScene(
     "sector-preview",
     mount,
     async (element, signal, onError) => {
-      if (current.current.threeDimensional) {
-        const { createWorldSectorPreview } = await import(
-          "@/libs/rendering/world3d/sectorPreview"
-        );
-        return createWorldSectorPreview({
-          mount: element,
-          signal,
-          onError,
-          data: current.current,
-        });
-      }
-      return createSectorPreview({
+      const { createWorldSectorPreview } = await import(
+        "@/libs/rendering/world3d/sectorPreview"
+      );
+      signal.throwIfAborted();
+      return createWorldSectorPreview({
         mount: element,
         signal,
         onError,
-        data: current.current,
-        canMove: () => !!current.current.onMoveStructure,
-        onMove: (structure, target) =>
-          current.current.onMoveStructure?.(structure, target),
+        data,
+        editing,
       });
     },
-    key,
+    `${sector}-${attempt}`,
   );
-  const isLoading = !error && !isReady;
+  useEffect(() => {
+    if (isReady) scene.current?.update(data, editing);
+  }, [scene, isReady, data, editing]);
   return (
-    <div className="relative w-full" aria-busy={isLoading}>
-      <div ref={mount} className="w-full" />
-      {error && <WebGlError />}
-      {isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Loader explanation="Loading sector preview" />
+    <div
+      className={editing ? "absolute inset-0" : "relative w-full"}
+      aria-busy={!error && !isReady}
+    >
+      <div ref={mount} className={editing ? "absolute inset-0" : "w-full"} />
+      {error ? (
+        <div className="relative grid justify-items-center gap-2 p-6">
+          <WebGlError />
+          <Button variant="outline" onClick={() => retry((n) => n + 1)}>
+            <RotateCcw />
+            Retry
+          </Button>
+        </div>
+      ) : !isReady ? (
+        <div className="absolute inset-0 grid place-items-center">
+          <Loader explanation="Loading sector" />
+        </div>
+      ) : null}
+      {isReady && editing && (
+        <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-lg border border-white/15 bg-slate-950/85 p-1 text-slate-100 shadow-lg">
+          {[
+            { icon: Plus, label: "Zoom in", factor: 1.35 },
+            { icon: Minus, label: "Zoom out", factor: 1 / 1.35 },
+            { icon: Maximize, label: "Fit sector", factor: 0 },
+          ].map(({ icon: Icon, label, factor }) => (
+            <Button
+              type="button"
+              key={label}
+              size="icon"
+              variant="ghost"
+              title={label}
+              aria-label={label}
+              onClick={() =>
+                factor ? scene.current?.zoom(factor) : scene.current?.home()
+              }
+            >
+              <Icon className="size-5" />
+            </Button>
+          ))}
         </div>
       )}
       {isReady && !!scene.current?.missingAssets && (
-        <p className="text-sm">
-          {props.threeDimensional
-            ? "Some 3D structures are unavailable."
-            : "Some scenery could not be loaded. Refresh to try again."}
+        <p className="absolute top-2 right-2 rounded bg-black/80 p-1 text-xs text-white">
+          Some models are unavailable.
         </p>
       )}
     </div>
   );
 };
-
 export default SectorPreview;

@@ -34,13 +34,9 @@ import {
 
 const globalMap = globalMapData as unknown as GlobalMapData;
 
-/**
- * sha256 hex digest of the JSON.stringify'd upload, stored as the row's
- * sourceHash. Not canonicalized, so the same logical document with different
- * key ordering hashes differently.
- */
-export const hashTiledJson = (json: unknown) =>
-  createHash("sha256").update(JSON.stringify(json)).digest("hex");
+/** Record the exact map contents used for a saved revision. */
+export const hashSectorMap = (map: NormalizedSectorMap) =>
+  createHash("sha256").update(JSON.stringify(map)).digest("hex");
 
 // A published row never changes: publishing writes a new version and archives the old
 // one. Each instance keeps decoded maps and, after a short TTL, compares the highest
@@ -454,7 +450,7 @@ export const fetchPublishedSectorMap = async (
   const published = (await fetchPublishedSectorMaps(client, [sector])).get(sector);
   if (!published) {
     throw new Error(
-      `No published sector map for sector ${sector}; run scripts/publish-sector-maps.ts`,
+      `No published sector map for sector ${sector}; publish it in Sector Maps`,
     );
   }
 

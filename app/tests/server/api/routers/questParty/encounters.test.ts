@@ -98,7 +98,6 @@ describeWithDatabase("quest team encounter location claims", () => {
         objects: [],
         anchors: [],
         exits: [],
-        metadata: { importedAt: new Date().toISOString(), source: "tiled" },
       },
     });
     await insertQuestTeamWorld({

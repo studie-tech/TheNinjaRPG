@@ -580,7 +580,6 @@ describeWithDatabase("confirmed quest cache responses", () => {
             objects: [],
             anchors: [],
             exits: [],
-            metadata: { importedAt: new Date().toISOString(), source: "tiled" },
           },
         });
 

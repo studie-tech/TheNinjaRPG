@@ -41,7 +41,6 @@ export const sectorMap = (
   objects: [],
   anchors: [{ key: "spawn.default", x: 0, y: 0 }],
   exits: [],
-  metadata: { importedAt: "2026-01-01T00:00:00.000Z", source: "tiled" },
   ...overrides,
 });
 

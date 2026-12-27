@@ -1,55 +1,20 @@
-/**
- * Procedurally generate authored sector maps as Tiled JSON files.
- *
- * The output matches the format consumed by `normalizeTiledSectorMap`
- * (hexagonal orientation, flat-top hexes, odd-q stagger) and can be
- * uploaded directly on /manual/world/sector-maps or imported via the
- * worldMap.saveTiledSectorMap endpoint.
- *
- * Usage (from the /app directory):
- *   bun run scripts/generate-sector-map.ts --sectors 105,106 --village
- *   bun run scripts/generate-sector-map.ts --sectors 300 --out generated-maps
- *
- * Options:
- *   --sectors          Comma-separated sector ids (required)
- *   --village          Village sector: village zone everywhere, roads and
- *                      structure anchors, only light scenery accents
- *   --ensure-walkable  Semicolon-separated "x,y" tiles that must stay walkable
- *                      (use for tiles occupied by users/structures when
- *                      publishing to a live sector)
- *   --out              Output directory (default: generated-maps)
- *   --width            Map width in tiles (default: SECTOR_WIDTH)
- *   --height           Map height in tiles (default: SECTOR_HEIGHT)
- *   --seed             Extra seed string mixed into the per-sector RNG
- */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import alea from "alea";
 import { createNoise2D } from "simplex-noise";
 import * as globalMapData from "@/data/hexasphere.json";
 import {
-  MAP_WAKE_ISLAND_SECTOR,
+  type CombatBiome,
   SECTOR_HEIGHT,
-  SECTOR_MAP_MAX_DIMENSION,
+  SECTOR_MAP_VERSION,
   SECTOR_WIDTH,
 } from "@/drizzle/constants";
 import { generateDecorationPlacements } from "@/libs/sector-map/decorations";
 import {
   BUILTIN_TERRAINS_BY_KEY,
-  mergeTerrainSpecs,
   resolveTerrainSpec,
 } from "@/libs/sector-map/terrains";
-import { isValidSectorId } from "@/libs/sector-map/sector-ids";
-import {
-  hexTileToPixel,
-  normalizeTiledSectorMap,
-  TILED_HEX_SIDE_LENGTH,
-  TILED_TILE_HEIGHT,
-  TILED_TILE_WIDTH,
-} from "@/libs/sector-map/tiled";
+import type { NormalizedSectorMap, SectorMapZone } from "@/libs/sector-map/types";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
-import { getBiomeFromTileType } from "@/libs/travel";
-import { getFlagValue, parseIntList } from "./cli";
+import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import {
   createSectorGridLandScore,
   globalBiomeType,
@@ -58,8 +23,7 @@ import {
   tilePosition,
   type Vec3,
 } from "@/libs/sector-map/worldgen";
-import type { SectorMapZone } from "@/libs/sector-map/types";
-import type { GlobalMapData } from "@/libs/sector-map/world-types";
+import { getBiomeFromTileType } from "@/libs/travel";
 
 const globalMap = globalMapData as unknown as GlobalMapData;
 
@@ -68,7 +32,7 @@ interface CellSpec {
   zone: SectorMapZone;
   blocked: boolean;
   walkCost: number;
-  battleBiome?: string;
+  battleBiome?: CombatBiome;
   decoration?: boolean;
 }
 
@@ -78,7 +42,6 @@ export interface GeneratorOptions {
   height: number;
   village: boolean;
   seed: string;
-  ensureWalkable: { x: number; y: number }[];
 }
 
 interface AnchorSpec {
@@ -132,7 +95,7 @@ const buildAnchors = (options: GeneratorOptions): AnchorSpec[] => {
  * (alea RNG). Worldgen fields are sampled at each tile's true 3D globe
  * position so terrain and biomes line up with neighbouring sectors across
  * every shared edge. Walkability is guaranteed for the full perimeter, the
- * road spine, all anchors, and the ensureWalkable tiles. A final pass turns
+ * road spine and all anchors. A final pass turns
  * walkable grass shorelines into sand.
  */
 const generateCells = (options: GeneratorOptions) => {
@@ -169,7 +132,9 @@ const generateCells = (options: GeneratorOptions) => {
       const voteTerrain = getBiomeFromTileType(
         globalBiomeType(position, worldLandScore(position) > 0, elevation),
       );
-      const landTerrain = getBiomeFromTileType(globalBiomeType(position, true, elevation));
+      const landTerrain = getBiomeFromTileType(
+        globalBiomeType(position, true, elevation),
+      );
       let cell: CellSpec = {
         terrain: landTerrain,
         zone: "wilderness",
@@ -190,7 +155,12 @@ const generateCells = (options: GeneratorOptions) => {
           sea = true;
         } else {
           const high = elevation > 0.68;
-          cell = { terrain: voteTerrain, zone: "village", blocked: high, walkCost: high ? 0 : 1 };
+          cell = {
+            terrain: voteTerrain,
+            zone: "village",
+            blocked: high,
+            walkCost: high ? 0 : 1,
+          };
         }
         landRow.push(landTerrain);
       } else if (voteTerrain === "ocean") {
@@ -198,7 +168,12 @@ const generateCells = (options: GeneratorOptions) => {
         cell = { terrain: "ocean", zone: "wilderness", blocked: false, walkCost: 1 };
         sea = true;
         if (elevation > 0.42) {
-          cell = { terrain: landTerrain, zone: "wilderness", blocked: false, walkCost: 1 };
+          cell = {
+            terrain: landTerrain,
+            zone: "wilderness",
+            blocked: false,
+            walkCost: 1,
+          };
           sea = false;
         }
         landRow.push(landTerrain);
@@ -209,7 +184,12 @@ const generateCells = (options: GeneratorOptions) => {
         if (elevation < lakeLevel) {
           cell = { terrain: "ocean", zone: "water", blocked: false, walkCost: 1 };
         } else if (elevation > (voteTerrain === "dessert" ? 0.55 : 0.58)) {
-          cell = { terrain: voteTerrain, zone: "wilderness", blocked: true, walkCost: 0 };
+          cell = {
+            terrain: voteTerrain,
+            zone: "wilderness",
+            blocked: true,
+            walkCost: 0,
+          };
         } else if (voteTerrain === "ice" && feature > 0.35) {
           cell = { terrain: "snow", zone: "wilderness", blocked: false, walkCost: 2 };
         }
@@ -280,7 +260,7 @@ const generateCells = (options: GeneratorOptions) => {
   };
 
   // Force anchor tiles walkable and connect them to the vertical carve
-  anchors.forEach((anchor) => carveToSpine(anchor.x, anchor.y));
+  for (const anchor of anchors) carveToSpine(anchor.x, anchor.y);
 
   // The full perimeter stays walkable: global travel drops players on the
   // edge coordinates they left the previous sector from, so any border tile
@@ -293,11 +273,6 @@ const generateCells = (options: GeneratorOptions) => {
     setWalkable(0, y);
     setWalkable(width - 1, y);
   }
-
-  // Occupied tiles (users/structures) must stay walkable and connected
-  options.ensureWalkable
-    .filter((tile) => tile.x >= 0 && tile.y >= 0 && tile.x < width && tile.y < height)
-    .forEach((tile) => carveToSpine(tile.x, tile.y));
 
   // Sandy shorelines: walkable grass tiles bordering water become sand,
   // keeping their original battle biome and without sprite decorations so
@@ -320,7 +295,7 @@ const generateCells = (options: GeneratorOptions) => {
           body.push(n);
         }
       }
-      body.forEach((tile) => waterBodySize.set(`${tile.x},${tile.y}`, body.length));
+      for (const tile of body) waterBodySize.set(`${tile.x},${tile.y}`, body.length);
     }
   }
   for (let y = 0; y < height; y++) {
@@ -348,266 +323,56 @@ const generateCells = (options: GeneratorOptions) => {
   return { cells, anchors };
 };
 
-/**
- * Dedup key for the embedded tileset: cells with identical
- * terrain/zone/blocked/walkCost/battleBiome/decoration share a single tileset
- * tile in buildTiledJson.
- */
-const cellSignature = (cell: CellSpec) => {
-  return [
-    cell.terrain,
-    cell.zone,
-    cell.blocked,
-    cell.walkCost,
-    cell.battleBiome ?? "",
-    cell.decoration ?? "",
-  ].join("|");
-};
-
-/**
- * Emit a Tiled 1.10 hexagonal map (flat-top, odd-q stagger via staggeraxis
- * "x") in the exact shape normalizeTiledSectorMap consumes. The embedded
- * tileset is deduped by cell signature, and layer data gids are tileId + 1
- * (Tiled reserves gid 0 for empty). Anchors and decorations are point objects
- * on the hex under their pixel position.
- */
-export const buildTiledJson = (options: GeneratorOptions) => {
-  const { width, height } = options;
-  const { cells, anchors } = generateCells(options);
-
-  // Build an embedded tileset with one tile per unique cell signature
-  const tileIdBySignature = new Map<string, number>();
-  const tilesetTiles: {
-    id: number;
-    type: string;
-    properties: { name: string; type: string; value: string | number | boolean }[];
-  }[] = [];
-  const data: number[] = [];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const cell = cells[y]![x]!;
-      const signature = cellSignature(cell);
-      let tileId = tileIdBySignature.get(signature);
-      if (tileId === undefined) {
-        tileId = tilesetTiles.length;
-        tileIdBySignature.set(signature, tileId);
-        const properties: { name: string; type: string; value: string | number | boolean }[] = [
-          { name: "terrain", type: "string", value: cell.terrain },
-          { name: "zone", type: "string", value: cell.zone },
-          { name: "blocked", type: "bool", value: cell.blocked },
-          { name: "walkCost", type: "float", value: cell.walkCost },
-          {
-            name: "battleBiome",
-            type: "string",
-            value:
-              cell.battleBiome ??
-              resolveTerrainSpec(cell.terrain, BUILTIN_TERRAINS_BY_KEY).battleBiome,
-          },
-        ];
-        if (cell.decoration !== undefined) {
-          properties.push({ name: "decoration", type: "bool", value: cell.decoration });
-        }
-        tilesetTiles.push({
-          id: tileId,
-          type: cell.terrain,
-          properties,
-        });
-      }
-      data.push(tileId + 1);
-    }
-  }
-
-  // Anchor point objects; pixel coordinates use the odd-q stagger layout.
-
-  const anchorObjects = anchors.map((anchor, index) => ({
-    id: index + 1,
-    name: anchor.key,
-    type: "anchor",
-    point: true,
-    visible: true,
-    rotation: 0,
-    width: 0,
-    height: 0,
-    ...hexTileToPixel(anchor.x, anchor.y),
-  }));
-
-  // Scenery baked as first-class Tiled objects so the content team can add,
-  // move or delete every tree and rock directly in the map editor
-  const decorationPrng = alea(`sector-${options.sector}-${options.seed}-decorations`);
-  const decorationTiles = cells.flatMap((row, y) =>
-    row.map((cell, x) => ({
-      x,
-      y,
-      terrain: cell.terrain,
-      zone: cell.zone,
-      blocked: cell.blocked,
-      walkCost: cell.walkCost,
-      decoration: cell.decoration,
-    })),
-  );
-  const decorationObjects = generateDecorationPlacements(
-    decorationPrng,
-    decorationTiles,
-  ).map((placement, index) => ({
-    id: anchorObjects.length + index + 1,
-    name: placement.assetKey,
-    type: "decoration",
-    point: true,
-    visible: true,
-    rotation: 0,
-    width: 0,
-    height: 0,
-    ...hexTileToPixel(placement.x, placement.y),
-    properties: [
-      { name: "assetKey", type: "string", value: placement.assetKey },
-      { name: "scale", type: "float", value: placement.scale },
-      { name: "offsetX", type: "float", value: placement.offsetX },
-    ],
-  }));
-  const objects = [...anchorObjects, ...decorationObjects];
-
-  return {
-    type: "map",
-    version: "1.10",
-    tiledversion: "1.11.0",
-    orientation: "hexagonal",
-    renderorder: "right-down",
-    infinite: false,
+/** Seed an unmapped sector from the same world field as its neighbours. */
+export const generateSectorMap = (
+  sector: number,
+  village: boolean,
+): NormalizedSectorMap => {
+  const width = SECTOR_WIDTH,
+    height = SECTOR_HEIGHT;
+  const { cells, anchors } = generateCells({
+    sector,
     width,
     height,
-    tilewidth: TILED_TILE_WIDTH,
-    tileheight: TILED_TILE_HEIGHT,
-    hexsidelength: TILED_HEX_SIDE_LENGTH,
-    staggeraxis: "x",
-    staggerindex: "odd",
-    nextlayerid: 3,
-    nextobjectid: objects.length + 1,
-    layers: [
-      {
-        id: 1,
-        name: "terrain",
-        type: "tilelayer",
-        visible: true,
-        opacity: 1,
-        x: 0,
-        y: 0,
-        width,
-        height,
-        data,
-      },
-      {
-        id: 2,
-        name: "objects",
-        type: "objectgroup",
-        visible: true,
-        opacity: 1,
-        x: 0,
-        y: 0,
-        draworder: "topdown",
-        objects,
-      },
-    ],
-    tilesets: [
-      {
-        firstgid: 1,
-        name: "terrain",
-        tilewidth: TILED_TILE_WIDTH,
-        tileheight: TILED_TILE_HEIGHT,
-        tilecount: tilesetTiles.length,
-        columns: 0,
-        margin: 0,
-        spacing: 0,
-        tiles: tilesetTiles,
-      },
-    ],
-  };
-};
-
-/**
- * Parse CLI flags. The --ensure-walkable format is semicolon-separated "x,y" pairs (e.g.
- * "3,4;5,6"); malformed pairs are silently dropped. Width/height default to
- * SECTOR_WIDTH/SECTOR_HEIGHT and seed to "v1".
- */
-const parseArgs = (argv: string[]) => {
-  const getValue = (flag: string) => getFlagValue(argv, flag);
-  const sectors = parseIntList(getValue("--sectors"));
-  const ensureWalkable = (getValue("--ensure-walkable") ?? "")
-    .split(";")
-    .map((pair) => pair.split(",").map((value) => Number(value.trim())))
-    .filter((pair) => pair.length === 2 && pair.every((v) => Number.isInteger(v)))
-    .map(([x, y]) => ({ x: x!, y: y! }));
+    village,
+    seed: "v1",
+  });
+  const tiles = cells.flatMap((row, y) =>
+    row.map((cell, x) => ({
+      ...cell,
+      x,
+      y,
+      battleBiome:
+        cell.battleBiome ??
+        resolveTerrainSpec(cell.terrain, BUILTIN_TERRAINS_BY_KEY).battleBiome,
+    })),
+  );
+  const scenery = generateDecorationPlacements(
+    alea(`sector-${sector}-v1-decorations`),
+    tiles,
+  );
   return {
-    sectors,
-    village: argv.includes("--village"),
-    out: getValue("--out") ?? "generated-maps",
-    width: Number(getValue("--width") ?? SECTOR_WIDTH),
-    height: Number(getValue("--height") ?? SECTOR_HEIGHT),
-    seed: getValue("--seed") ?? "v1",
-    ensureWalkable,
+    sector,
+    width,
+    height,
+    name: `Sector ${sector}`,
+    formatVersion: SECTOR_MAP_VERSION,
+    tiles,
+    anchors,
+    exits: [],
+    objects: [
+      ...anchors.map(({ key, x, y }, i) => ({
+        id: String(i + 1),
+        type: "anchor" as const,
+        anchorKey: key,
+        x,
+        y,
+      })),
+      ...scenery.map((item, i) => ({
+        ...item,
+        id: String(anchors.length + i + 1),
+        type: "decoration" as const,
+      })),
+    ],
   };
 };
-
-/** CLI entry: parse flags, generate each requested sector's Tiled JSON, write to disk */
-const main = () => {
-  const args = parseArgs(process.argv.slice(2));
-  if (args.sectors.length === 0) {
-    console.error("Usage: bun run scripts/generate-sector-map.ts --sectors 105,106");
-    process.exit(1);
-  }
-  if (
-    Number.isNaN(args.width) ||
-    Number.isNaN(args.height) ||
-    args.width < 4 ||
-    args.height < 4 ||
-    args.width > SECTOR_MAP_MAX_DIMENSION ||
-    args.height > SECTOR_MAP_MAX_DIMENSION
-  ) {
-    console.error(`Dimensions must be 4-${SECTOR_MAP_MAX_DIMENSION}`);
-    process.exit(1);
-  }
-
-  mkdirSync(args.out, { recursive: true });
-  let hasErrors = false;
-  for (const sector of args.sectors) {
-    if (!isValidSectorId(sector)) {
-      console.error(`Skipping invalid sector id ${sector}`);
-      hasErrors = true;
-      continue;
-    }
-    const tiledJson = buildTiledJson({
-      sector,
-      width: args.width,
-      height: args.height,
-      village: args.village,
-      seed: args.seed,
-      ensureWalkable: args.ensureWalkable,
-    });
-
-    // Round-trip through the real importer so files are known-good
-    const result = normalizeTiledSectorMap({
-      sector,
-      name: `Sector ${sector}`,
-      tiledJson,
-      terrainRegistry: mergeTerrainSpecs([]),
-    });
-    if (result.errors.length > 0 || !result.map) {
-      console.error(`Sector ${sector}: FAILED validation`, result.errors);
-      hasErrors = true;
-      continue;
-    }
-
-    const filePath = join(args.out, `sector-${sector}.json`);
-    writeFileSync(filePath, JSON.stringify(tiledJson, null, 2));
-    const blockedCount = result.map.tiles.filter((tile) => tile.blocked).length;
-    console.log(
-      `Sector ${sector}: wrote ${filePath} (${result.map.width}x${result.map.height}, ` +
-        `${blockedCount} dense tiles, ${result.map.anchors.length} anchors)` +
-        (result.warnings.length > 0 ? ` warnings: ${result.warnings.join("; ")}` : ""),
-    );
-  }
-  process.exit(hasErrors ? 1 : 0);
-};
-
-if (import.meta.main) {
-  main();
-}

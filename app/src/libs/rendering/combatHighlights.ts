@@ -8,7 +8,6 @@ import type {
 } from "@/libs/combat/types";
 import { getPossibleActionTiles, type TerrainHex } from "@/libs/hexgrid";
 import { hoveredCombatant } from "@/libs/rendering/combatHover";
-import type { TerrainTint } from "@/libs/rendering/primitives/terrain";
 
 /** One snapshot produces complete targeting colors, including restored and newly added tiles. */
 export const combatHighlightPlan = (info: {
@@ -82,3 +81,5 @@ export const combatHighlightPlan = (info: {
   }
   return { tints, edges, valid };
 };
+
+export type TerrainTint = { color: string; strength: number };

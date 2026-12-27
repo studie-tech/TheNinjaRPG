@@ -1,57 +1,288 @@
-import { Box3 } from "three";
-import type { SectorPreviewData } from "@/libs/rendering/scenes/sectorPreview";
+import {
+  Box3,
+  BufferGeometry,
+  Color,
+  LineBasicMaterial,
+  LineSegments,
+  Vector3,
+} from "three";
 import {
   lightOutdoorScene,
   outdoorSunlight,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { sceneryRange } from "@/libs/rendering/world3d/scenery";
-import { createWorldSector } from "@/libs/rendering/world3d/sector";
+import {
+  createWorldSector,
+  type SectorPreviewData,
+} from "@/libs/rendering/world3d/sector";
+import {
+  worldGroundCorners,
+  worldGroundHeight,
+} from "@/libs/rendering/world3d/terrain";
+import type { SectorCoordinate } from "@/libs/sector-map/types";
+import { getSectorTileKey } from "@/libs/sector-map/validation";
 
-/** Inspect the same physical sector geometry and model ownership used by travel. */
+export type SectorTool = "inspect" | "paint" | "place" | "erase" | "move";
+export interface SectorEditing {
+  tool: SectorTool;
+  grid: boolean;
+  selected?: SectorCoordinate;
+  onStroke: (cells: SectorCoordinate[], structureId?: string) => void;
+  onHover: (cell?: SectorCoordinate) => void;
+}
+
+/** Keep one camera and WebGL context across edits. Swap in a complete landscape only once its assets are ready. */
 export const createWorldSectorPreview = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
   data: SectorPreviewData;
+  editing?: SectorEditing;
 }) => {
-  const game = createWorldScene({ ...options, surface: "sector-preview" });
+  const { signal } = options;
+  let editing = options.editing;
+  const game = createWorldScene({
+    ...options,
+    surface: "sector-preview",
+    height: editing ? () => options.mount.clientHeight : undefined,
+  });
+  const { camera, controls, canvas } = game;
+  game.scene.background = new Color("#101d2c");
+  game.scene.fog = null;
+  let data = options.data;
   let sector: Awaited<ReturnType<typeof createWorldSector>> | undefined;
-  const dispose = () => {
-    sector?.dispose();
-    game.dispose();
-    options.signal.removeEventListener("abort", dispose);
+  let pending: AbortController | undefined;
+  const outline = (color: number, opacity: number, order: number) => {
+    const line = new LineSegments(
+      new BufferGeometry(),
+      new LineBasicMaterial({
+        color,
+        opacity,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    line.renderOrder = order;
+    line.visible = false;
+    game.scene.add(line);
+    return line;
   };
-  options.signal.addEventListener("abort", dispose, { once: true });
+  const grid = outline(0xcbe4f3, 0.28, 100);
+  const focus = outline(0xffbf4b, 1, 101);
+  const cursor = outline(0xffffff, 0.95, 102);
+  const draw = (line: typeof grid, cells: Iterable<SectorCoordinate>) => {
+    const points: Vector3[] = [];
+    for (const cell of cells) {
+      const tile = sector?.grid.getHex({ col: cell.x, row: cell.y });
+      if (!tile) continue;
+      const corners = worldGroundCorners(tile).map(
+        (p) => new Vector3(p.x, worldGroundHeight(tile) + 0.04, p.z),
+      );
+      for (const [i, p] of corners.entries()) points.push(p, corners[(i + 1) % 6]!);
+    }
+    line.visible = points.length > 0;
+    line.geometry.dispose();
+    line.geometry = new BufferGeometry().setFromPoints(points);
+    game.invalidate();
+  };
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    pending?.abort();
+    sector?.dispose();
+    for (const line of [grid, focus, cursor]) {
+      line.geometry.dispose();
+      line.material.dispose();
+    }
+    game.dispose();
+    signal.removeEventListener("abort", dispose);
+  };
+  signal.addEventListener("abort", dispose, { once: true });
+  const home = () => {
+    if (!sector) return;
+    camera.zoom = 1.13;
+    game.fit(new Box3().setFromObject(sector.container), new Vector3(12, 48, 36));
+    game.invalidate();
+  };
+  const zoom = (factor: number) => {
+    camera.zoom = Math.max(
+      controls.minZoom,
+      Math.min(controls.maxZoom, camera.zoom * factor),
+    );
+    camera.updateProjectionMatrix();
+    game.invalidate();
+  };
+  const highlight = () => draw(focus, editing?.selected ? [editing.selected] : []);
+  const refreshGrid = () => draw(grid, editing?.grid ? data.map.tiles : []);
+  const build = async (next: SectorPreviewData) => {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    try {
+      const fresh = await createWorldSector({ data: next, signal: controller.signal });
+      if (controller.signal.aborted) {
+        fresh.dispose();
+        return;
+      }
+      const first = !sector;
+      sector?.dispose();
+      sector = fresh;
+      game.scene.add(fresh.container);
+      if (first) home();
+      refreshGrid();
+      highlight();
+      game.invalidate();
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      if (pending === controller) pending = undefined;
+    }
+  };
+  const noon = outdoorSunlight();
+  const updateLight = () => lightOutdoorScene(game, controls.target, noon);
+  game.setOnChange(updateLight);
+  game.setBeforeRender((view, shadow) => {
+    const detail = game.detail.scenery;
+    const density = Math.abs(view.projectionMatrix.elements[5]) * canvas.height * 0.5;
+    sector?.structures.updateDetail(
+      () => density * (detail === "sparse" ? 0.67 : detail === "dense" ? 1.24 : 1),
+      0,
+      view.position,
+      false,
+      view,
+    );
+    sector?.scenery.updateCulling(view, shadow, sceneryRange(detail), canvas.height);
+    sector?.walls.updateCulling(view, shadow);
+  });
+  // Let OrbitControls handle navigation. A brush owns only a primary stroke, never a camera drag.
+  if (editing) {
+    const pick = (event: PointerEvent) => {
+      const tile = sector?.terrain.pick(game.rayAt(event));
+      return tile ? { x: tile.col, y: tile.row } : undefined;
+    };
+    const stroke = new Map<string, SectorCoordinate>();
+    let start: PointerEvent | undefined;
+    let building: string | undefined;
+    let hover: SectorCoordinate | undefined;
+    const trace = (cell?: SectorCoordinate) => {
+      if (cell?.x === hover?.x && cell?.y === hover?.y) return;
+      hover = cell;
+      editing?.onHover(cell);
+      if (cell && start && editing?.tool !== "inspect") {
+        if (editing?.tool === "move") stroke.clear();
+        stroke.set(getSectorTileKey(cell.x, cell.y), cell);
+      }
+      draw(cursor, stroke.size ? stroke.values() : cell ? [cell] : []);
+    };
+    const reset = () => {
+      start = undefined;
+      building = undefined;
+      stroke.clear();
+      hover = undefined;
+      editing?.onHover();
+      draw(cursor, []);
+    };
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!event.isPrimary) {
+          reset();
+          return;
+        }
+        if (event.button !== 0 || event.altKey || !editing || !sector) return;
+        start = event;
+        if (editing.tool === "inspect") {
+          const hits = game
+            .rayAt(event)
+            .intersectObject(sector.structures.container, true);
+          for (let node = hits[0]?.object; node; node = node.parent ?? undefined) {
+            if (node.userData.structureId) {
+              building = node.userData.structureId;
+              break;
+            }
+          }
+          return;
+        }
+        event.stopImmediatePropagation();
+        canvas.setPointerCapture(event.pointerId);
+        hover = undefined;
+        trace(pick(event));
+      },
+      { signal, capture: true },
+    );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        if (
+          !event.isPrimary ||
+          (event.buttons && (!start || editing?.tool === "inspect"))
+        )
+          return;
+        trace(pick(event));
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "pointerup",
+      (event) => {
+        if (!start || start.pointerId !== event.pointerId || !editing) return;
+        const cell = pick(event);
+        if (editing.tool === "inspect") {
+          if (
+            Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5
+          ) {
+            const structure = data.structures?.find((s) => s.id === building);
+            const target = structure
+              ? { x: structure.longitude, y: structure.latitude }
+              : cell;
+            if (target) editing.onStroke([target], building);
+          }
+        } else {
+          trace(cell);
+          if (stroke.size && (cell || editing.tool !== "move"))
+            editing.onStroke([...stroke.values()]);
+        }
+        reset();
+      },
+      { signal },
+    );
+    canvas.addEventListener("pointercancel", reset, { signal });
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        if (!start) reset();
+      },
+      { signal },
+    );
+  }
   try {
-    sector = await createWorldSector(options);
-    options.signal.throwIfAborted();
-    game.scene.add(sector.container);
-    game.setBeforeRender((camera, shadow) => {
-      const detail = game.detail.scenery;
-      const density =
-        Math.abs(camera.projectionMatrix.elements[5]) * game.canvas.height * 0.5;
-      sector?.structures.updateDetail(
-        () => density * (detail === "sparse" ? 0.67 : detail === "dense" ? 1.24 : 1),
-        0,
-        camera.position,
-        false,
-        camera,
-      );
-      sector?.scenery.updateCulling(
-        camera,
-        shadow,
-        sceneryRange(detail),
-        game.canvas.height,
-      );
-      sector?.walls.updateCulling(camera, shadow);
-    });
-    game.fit(new Box3().setFromObject(sector.container));
-    const noon = outdoorSunlight();
-    const updateLight = () => lightOutdoorScene(game, game.controls.target, noon);
+    await build(data);
+    signal.throwIfAborted();
     updateLight();
-    game.setOnChange(updateLight);
-    return { dispose, missingAssets: sector.missingAssets };
+    return {
+      dispose,
+      home,
+      zoom,
+      get missingAssets() {
+        return sector?.missingAssets ?? 0;
+      },
+      update(next: SectorPreviewData, mode?: SectorEditing) {
+        const previous = editing;
+        editing = mode;
+        canvas.style.cursor = mode && mode.tool !== "inspect" ? "crosshair" : "grab";
+        if (data !== next) {
+          data = next;
+          void build(next).catch(options.onError);
+        } else {
+          if (previous?.grid !== mode?.grid) refreshGrid();
+          if (previous?.selected !== mode?.selected) highlight();
+        }
+      },
+    };
   } catch (error) {
     dispose();
     throw error;

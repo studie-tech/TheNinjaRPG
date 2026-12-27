@@ -23,7 +23,6 @@ const makeMap = (sector: number, name = "map"): NormalizedSectorMap => ({
   objects: [],
   anchors: [],
   exits: [],
-  metadata: { importedAt: "2026-01-01T00:00:00.000Z", source: "tiled" },
 });
 
 type MapRow = {
