@@ -5,7 +5,7 @@ import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
 // Metres travelled by a planted foot over one walk cycle, measured on the
 // unscaled rigs. The size multiplier preserves the placement's authored scale.
 const species = new Map([
-  ["dune-camel", { size: 0.84, stride: 0.48, cadence: 1.35 }],
+  ["dune-camel", { size: 1.5, stride: 0.48, cadence: 1.35 }],
   ["ice-bear", { size: 0.9, stride: 0.48, cadence: 1.25 }],
   ["red-deer", { size: 0.82, stride: 0.475, cadence: 1.45 }],
   ["tundra-reindeer", { size: 0.84, stride: 0.48, cadence: 1.4 }],

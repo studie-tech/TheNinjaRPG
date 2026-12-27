@@ -254,8 +254,10 @@ it("pivots a herd member before departure and advances its walk by scaled hoof t
   await settle();
   const animal = [...f.actors.records.values()][0]!;
   const root = animal.model!.root;
-  expect(animal.root.scale.x).toBeCloseTo(0.8 * 0.84);
-  expect(animal.roam?.config.stepMs).toBeGreaterThan(5000);
+  expect(animal.root.scale.x).toBeCloseTo(0.8 * 1.5);
+  expect(animal.roam?.config.stepMs).toBe(
+    Math.round((1000 * 2 * Math.sqrt(3)) / (0.48 * 0.8 * 1.5 * 1.35)),
+  );
   animal.yaw = -Math.PI / 2;
   update(100);
   update(2000 - wander.WILDLIFE_TURN_MS);
@@ -271,7 +273,7 @@ it("pivots a herd member before departure and advances its walk by scaled hoof t
   // Dropped frames still sample exactly the pose for the distance covered.
   update(3900);
   expect(animal.gait - phase).toBeCloseTo(
-    (animal.root.position.x - x) / (0.48 * 0.8 * 0.84),
+    (animal.root.position.x - x) / (0.48 * 0.8 * 1.5),
   );
   update(8000);
   update(8000 + wander.WILDLIFE_TURN_MS / 2);
