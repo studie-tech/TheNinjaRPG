@@ -64,7 +64,7 @@ import {
 } from "@/queries/contentReview";
 import { fetchUser } from "@/queries/profile";
 import { deleteSplashEntry } from "@/queries/splash";
-import { gameAssetRouter } from "@/routers/asset";
+import { gameAssetRouter, type ModelReview } from "@/routers/asset";
 import { badgeRouter } from "@/routers/badge";
 import { bloodlineRouter } from "@/routers/bloodline";
 import { itemRouter } from "@/routers/item";
@@ -550,6 +550,7 @@ export const contentReviewRouter = createTRPCRouter({
               revertedPayload(entity, change),
               entity.payload,
               `Restore reviewed suggestion after a failed revert: ${proposal.title}`,
+              "restore",
             ),
           );
           if (!outcome.success) {
@@ -582,6 +583,7 @@ export const contentReviewRouter = createTRPCRouter({
                   entity.payload,
                   revertedPayload(entity, change),
                   `Revert reviewed suggestion: ${proposal.title}`,
+                  "restore",
                 );
           if (!outcome.success) {
             await restore(undone);
@@ -790,6 +792,10 @@ const applyProposal = async (
               ...plan.editable,
             },
             `${proposal.title}: ${proposal.rationale}`,
+            (image) => {
+              // Rollback must expect the verified poster, even on a manifest-only suggestion.
+              plan.editable.image = image;
+            },
           )
         : await createEntity(
             ctx,
@@ -823,11 +829,24 @@ const applyProposal = async (
             stored && field in stored ? stored[field] : plan.fields[field],
           ]),
         );
+        // Record the guarded model write itself so the reload cannot adopt another editor's image.
+        let before: Record<string, unknown> | undefined;
+        if (
+          plan.entity &&
+          plan.change.entityType === "GAME_ASSET" &&
+          plan.editable.characterManifest
+        ) {
+          before = { ...plan.change.before, image: plan.entity.payload.image };
+          applied.image = plan.editable.image;
+          if ("characterManifest" in applied)
+            applied.characterManifest = plan.editable.characterManifest;
+        }
         return updateContentProposalChangeForApplyProposal(
           ctx.drizzle,
           applied,
           entityId,
           plan,
+          before,
         );
       }),
       chosenMedia.length
@@ -876,6 +895,7 @@ const rollback = async (
             plan.editable,
             plan.entity.payload,
             `Restore content after failed suggestion ${proposalId}`,
+            "restore",
           )
         : type === "SPLASH"
           ? deleteSplashEntry(ctx.drizzle, entityId).then(() => ({
@@ -927,6 +947,7 @@ const updateEntity = (
   baseline: Record<string, unknown>,
   data: Record<string, unknown>,
   publicNote: string,
+  modelImage?: "restore" | ((image: string) => void),
 ): Promise<Outcome> => {
   // The length guard counts UTF-16 units; discard an emoji's first half if the cut splits it.
   const changeNote = ["JUTSU", "ITEM", "BLOODLINE"].includes(type)
@@ -961,13 +982,21 @@ const updateEntity = (
       return titleRouter
         .createCaller(ctx)
         .update({ id, data: data as z.input<typeof TitleValidator> });
-    case "GAME_ASSET":
-      return gameAssetRouter.createCaller(ctx).update({
+    case "GAME_ASSET": {
+      const expected = baseline as typeof gameAsset.$inferSelect;
+      const asset = data as z.input<typeof gameAssetValidator>;
+      const modelReview: ModelReview = {
+        expectedImage: expected.image,
+        restoreImage: modelImage === "restore" ? asset.image : undefined,
+        onSaved: typeof modelImage === "function" ? modelImage : undefined,
+      };
+      const context = { ...ctx, modelReview };
+      return gameAssetRouter.createCaller(context).update({
         id,
-        expectedManifestSha256:
-          (baseline as typeof gameAsset.$inferSelect).characterManifest?.sha256 ?? null,
-        data: data as z.input<typeof gameAssetValidator>,
+        expectedManifestSha256: expected.characterManifest?.sha256 ?? null,
+        data: asset,
       });
+    }
     case "AI":
       return profileRouter
         .createCaller(ctx)

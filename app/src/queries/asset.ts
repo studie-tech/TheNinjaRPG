@@ -316,7 +316,7 @@ export const listGameAssetForGetSceneAssets = (
 export const updateGameAssetForUpdate = (
   client: Pick<DrizzleClient, "update">,
   input: { data: ZodGameAssetType; expectedManifestSha256?: string | null },
-  entry: { id: string },
+  entry: { id: string; image: string },
 ) =>
   client
     .update(gameAsset)
@@ -330,7 +330,10 @@ export const updateGameAssetForUpdate = (
       and(
         eq(gameAsset.id, entry.id),
         input.data.characterManifest
-          ? sql`JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.sha256')) <=> ${input.expectedManifestSha256 ?? null}`
+          ? and(
+              sql`JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.sha256')) <=> ${input.expectedManifestSha256 ?? null}`,
+              sql`BINARY ${gameAsset.image} = ${entry.image}`,
+            )
           : sql`JSON_EXTRACT(${gameAsset.characterManifest}, '$.format') IS NULL`,
       ),
     );

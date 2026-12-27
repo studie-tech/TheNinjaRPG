@@ -65,6 +65,13 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import { characterModelProfileValidator } from "@/validators/characterModel";
 import { idSchema } from "@/validators/misc";
 
+/** Only a server-side reviewer can restore the asset image from a saved snapshot. */
+export type ModelReview = {
+  expectedImage: string;
+  restoreImage?: string;
+  onSaved?: (image: string) => void;
+};
+
 // Metadata pages retain the public catalog envelope without packing each row.
 const emptyAssetCatalog = packCharacterDesigns([]).catalog;
 
@@ -303,10 +310,13 @@ export const gameAssetRouter = createTRPCRouter({
         return errorResponse(`Not allowed to edit gameAsset`);
       }
       const native = input.data.characterManifest;
+      const { modelReview }: typeof ctx & { modelReview?: ModelReview } = ctx;
       const changed = "The asset changed. Reload it before saving again.";
       if (
         native &&
-        input.expectedManifestSha256 !== (storedEntry.characterManifest?.sha256 ?? null)
+        (input.expectedManifestSha256 !==
+          (storedEntry.characterManifest?.sha256 ?? null) ||
+          (modelReview && modelReview.expectedImage !== storedEntry.image))
       )
         return errorResponse(changed);
       const entry = native ? storedEntry : await resolveCharacterAsset(storedEntry);
@@ -341,7 +351,8 @@ export const gameAssetRouter = createTRPCRouter({
             return errorResponse(
               "Prepare the model to refresh its surface controls before saving.",
             );
-          input.data.image = model.presentation?.poster ?? entry.image;
+          input.data.image =
+            modelReview?.restoreImage ?? model.presentation?.poster ?? entry.image;
           input.data.licenseDetails = "";
           input.data.url = "";
         } catch (error) {
@@ -381,6 +392,8 @@ export const gameAssetRouter = createTRPCRouter({
       });
       const updated = await updateGameAssetForUpdate(ctx.drizzle, input, entry);
       if (!updated.rowsAffected) return errorResponse(changed);
+      // Keep rollback possible even when a post-write side effect throws.
+      if (native) modelReview?.onSaved?.(input.data.image);
       // Earlier snapshots cannot prove eligibility after overlapping staff writes.
       const writes = await Promise.allSettled([
         entry.type === "CHARACTER" || input.data.type === "CHARACTER"

@@ -5,6 +5,10 @@ import { gzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
 import {
   actionLog,
+  contentProposal,
+  contentProposalBasis,
+  contentProposalChange,
+  contentProposalMedia,
   gameAsset,
   item,
   itemVariant,
@@ -13,6 +17,7 @@ import {
 } from "@/drizzle/schema";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { gameAssetRouter } from "@/server/api/routers/asset";
+import { contentReviewRouter } from "@/server/api/routers/contentReview";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import {
   type CharacterManifestReference,
@@ -42,6 +47,7 @@ const staff = "native-asset-staff",
   originalFetch = globalThis.fetch;
 const source = nativeCharacterModel();
 source.presentation!.poster = "https://uploadthing.b-cdn.net/f/native-poster";
+const posterless = gzipSync(JSON.stringify(nativeCharacterModel()));
 const saved = gzipSync(JSON.stringify(source)),
   revised = gzipSync(
     JSON.stringify({
@@ -71,7 +77,15 @@ const asset = {
 };
 describeWithDatabase("native character model persistence", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, gameAsset, userData);
+    await resetTables(
+      actionLog,
+      gameAsset,
+      userData,
+      contentProposal,
+      contentProposalBasis,
+      contentProposalChange,
+      contentProposalMedia,
+    );
     await invalidateCharacterSceneCatalog();
     await insertUsers([
       { userId: staff, role: "CONTENT-ADMIN" },
@@ -81,6 +95,8 @@ describeWithDatabase("native character model persistence", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const limited = rateLimitResponse(init);
       if (limited) return limited;
+      if (String(input) === "https://uploadthing.b-cdn.net/f/native-posterless")
+        return new Response(posterless);
       if (String(input) === asset.characterManifest.url) return new Response(saved);
       if (String(input) === "https://uploadthing.b-cdn.net/f/native-revised")
         return new Response(revised);
@@ -107,6 +123,87 @@ describeWithDatabase("native character model persistence", () => {
     expect(row?.image).toBe(source.presentation!.poster);
     expect((await selectCharacterLibrary(db))[0]?.characterManifest).toEqual(next);
   });
+  it("keeps the catalog image on a direct save without a verified poster", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(gameAssetRouter, staff, db);
+    const input = {
+      id: asset.id,
+      expectedManifestSha256: asset.characterManifest.sha256,
+      data: {
+        ...asset,
+        image: "https://example.com/forged",
+        characterManifest: reference(posterless, "native-posterless"),
+      },
+      modelReview: { restoreImage: "https://example.com/forged" },
+    };
+    const result = await caller.update(input);
+    expect(result.success, result.message).toBe(true);
+    expect((await caller.get({ id: asset.id })).image).toBe(asset.image);
+  });
+  it.each(["revert", "edit", "race", "rollback"] as const)(
+    "guards the independent catalog image of a posterless model during %s",
+    async (scenario) => {
+      const db = await getTestDatabase();
+      const original = {
+        image: "https://uploadthing.b-cdn.net/f/catalog-image",
+        characterManifest: reference(posterless, "native-posterless"),
+      };
+      await db.update(gameAsset).set(original).where(eq(gameAsset.id, asset.id));
+      const read = () =>
+        db.query.gameAsset.findFirst({ where: eq(gameAsset.id, asset.id) });
+      const review = callerForDatabase(contentReviewRouter, staff, db);
+      const submitted = await review.create({
+        entityType: "GAME_ASSET",
+        entityId: asset.id,
+        category: "GRAMMAR",
+        title: "Replace the shirt model",
+        rationale: "Use the fitted shirt design.",
+        data: { characterManifest: asset.characterManifest },
+      });
+      expect(submitted.success, submitted.message).toBe(true);
+      const { id } = (await db.query.contentProposal.findFirst())!;
+      if (scenario === "rollback") {
+        const failed = beforeStatements(db, contentProposalChange, [
+          () => {
+            throw new Error("Cannot record approval");
+          },
+        ]);
+        await expect(
+          callerForDatabase(contentReviewRouter, staff, failed).approve({ id }),
+        ).rejects.toThrow("Cannot record approval");
+        expect((await db.query.contentProposal.findFirst())?.status).toBe("PENDING");
+      } else {
+        const approval = await review.approve({ id });
+        expect(approval.success, approval.message).toBe(true);
+        expect(await read()).toMatchObject({
+          image: asset.image,
+          characterManifest: asset.characterManifest,
+        });
+        if (scenario === "edit" || scenario === "race") {
+          const image = asset.image.replace("poster", "Poster");
+          const edit = () =>
+            db.update(gameAsset).set({ image }).where(eq(gameAsset.id, asset.id));
+          if (scenario === "edit") await edit();
+          const client =
+            scenario === "race" ? beforeStatements(db, gameAsset, [edit]) : db;
+          const result = await callerForDatabase(
+            contentReviewRouter,
+            staff,
+            client,
+          ).revert({ id });
+          expect(result.success).toBe(false);
+          expect(await read()).toMatchObject({
+            image,
+            characterManifest: asset.characterManifest,
+          });
+          return;
+        }
+        const revert = await review.revert({ id });
+        expect(revert.success, revert.message).toBe(true);
+      }
+      expect(await read()).toMatchObject(original);
+    },
+  );
   it.each(["before", "during"] as const)(
     "rejects a stale rename when a different model is published %s validation",
     async (timing) => {
