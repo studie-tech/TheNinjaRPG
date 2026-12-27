@@ -1033,9 +1033,8 @@ export type WorldSpriteDescription = {
   preserveAspect?: boolean;
   rendition?: number;
   nearest?: boolean;
+  /** Masked location pins bypass physical lighting and material registration. */
   mask?: string;
-  /** UI artwork bypasses physical lighting and material registration; masks always do so. */
-  unlit?: boolean;
   tint?: number;
   /** Partial coverage lets the animated water remain visible over submerged scenery. */
   opacity?: number;

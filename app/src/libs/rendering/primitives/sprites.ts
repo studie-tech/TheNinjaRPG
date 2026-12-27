@@ -45,7 +45,7 @@ export const createWorldSprites = async (
   // registration reuses these leases.
   const preparedMaterials = worldShadows
     ? descriptions
-        .filter((description) => !description.mask && !description.unlit)
+        .filter((description) => !description.mask)
         .flatMap((description) => {
           const surfaces = acquireCasterSurfaces(description);
           const material = acquireCasterMaterial(description);
@@ -133,16 +133,15 @@ export const createWorldSprites = async (
       let { texture } = result.value;
       if (texture && description.frame)
         texture = sharedFrameTexture(texture.source, description.frame);
-      const sprite =
-        description.mask || description.unlit
-          ? new Sprite(texture)
-          : createWindSprite(
-              game.renderer,
-              texture,
-              description.wind == null
-                ? 0
-                : worldWindGroup(description.wind, description.small) + 1,
-            );
+      const sprite = description.mask
+        ? new Sprite(texture)
+        : createWindSprite(
+            game.renderer,
+            texture,
+            description.wind == null
+              ? 0
+              : worldWindGroup(description.wind, description.small) + 1,
+          );
       sprite.label = description.id;
       sprite.anchor.set(description.anchorX ?? 0.5, description.anchorY ?? 0.5);
       sprite.position.set(description.x, description.y);
@@ -168,7 +167,6 @@ export const createWorldSprites = async (
       if (
         !description.small &&
         !description.mask &&
-        !description.unlit &&
         !description.entrance &&
         (description.kind === "decoration" || description.kind === "garden")
       ) {
@@ -183,7 +181,7 @@ export const createWorldSprites = async (
         groundY = foot.y;
       }
       let shadow: Sprite | undefined;
-      if (worldShadows && !description.mask && !description.unlit)
+      if (worldShadows && !description.mask)
         materials.push(worldShadows.register(sprite, description));
       if (needsContactShadow(description) && description.shadow && shadowTexture) {
         if (!shadows) {
@@ -255,7 +253,7 @@ export const createWorldSprites = async (
       worldShadows?.invalidate();
       for (const { sprite, description, groundY } of entries) {
         sprite.zIndex = -groundY;
-        (description.mask || description.unlit ? ui : world).attach(sprite);
+        (description.mask ? ui : world).attach(sprite);
       }
       world.sortRenderLayerChildren();
       ui.sortRenderLayerChildren();

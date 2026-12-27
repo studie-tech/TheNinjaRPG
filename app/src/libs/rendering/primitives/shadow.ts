@@ -18,19 +18,12 @@ export const createSoftShadowTexture = () => {
   return Texture.from(canvas, true);
 };
 
-let contactTexture: Texture | null = null;
 const contacts = createLeaseCache<Texture>({
-  load: async () => {
-    contactTexture = createSoftShadowTexture();
-    return contactTexture;
-  },
-  unload: async () => {
-    contactTexture?.destroy(true);
-    contactTexture = null;
-  },
+  load: async () => createSoftShadowTexture(),
+  unload: async (_key, texture) => texture.destroy(true),
   bytes: (texture) => texture.width * texture.height * 4,
   idleBudget: 0,
 });
 
-/** Actors and scenery lease one contact mask; the final release destroys its texture and source. */
+/** Previews lease one contact mask; the final release destroys its texture and source. */
 export const acquireSoftShadowTexture = () => contacts.acquire("contact");

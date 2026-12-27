@@ -42,22 +42,15 @@ const textures = createLeaseCache<Texture>({
         pixels.data[index] =
           ((pixels.data[index] ?? 0) * (alpha.data[index - 2] ?? 0)) / 255;
       imageContext.putImageData(pixels, 0, 0);
-      const texture = Texture.from(canvas);
-      loaded.set(key, texture);
-      return texture;
+      return Texture.from(canvas);
     } finally {
       assets.dispose();
     }
   },
-  unload: async (key) => {
-    const texture = loaded.get(key);
-    loaded.delete(key);
-    texture?.destroy(true);
-  },
+  unload: async (_key, texture) => texture.destroy(true),
   bytes: (texture) => texture.width * texture.height * 4,
   idleBudget: 4 * 1024 * 1024,
 });
-const loaded = new Map<string, Texture>();
 
 /**
  * Leases a shared 128px composite using the mask's green coverage. width selects
@@ -65,6 +58,5 @@ const loaded = new Map<string, Texture>();
  */
 export const acquireMaskedTexture = (image: string, mask: string, width = 50) => {
   const key = JSON.stringify({ image, mask, width });
-  const lease = textures.acquire(key);
-  return lease;
+  return textures.acquire(key);
 };

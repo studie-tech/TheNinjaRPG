@@ -1173,7 +1173,7 @@ describe("physical world lighting", () => {
     }
   });
 
-  it("registers buildings without assigning receivers to masked pins or unmasked UI icons", async () => {
+  it("registers buildings without assigning receivers to masked location pins", async () => {
     const f = fixture(),
       source = materialSourceFixture();
     const mask = vi
@@ -1200,14 +1200,12 @@ describe("physical world lighting", () => {
         game,
         [
           { ...base, id: "body", kind: "structure", shadowCaster: "building" },
-          { ...base, id: "pin", kind: "marker", mask: "receiver-pin-mask.png" },
-          { ...base, id: "action", kind: "attack", unlit: true },
-          { ...base, id: "star", kind: "star", unlit: true },
+          { ...base, id: "pin", kind: "questStructure", mask: "receiver-pin-mask.png" },
         ],
         f.shadows,
       );
       f.parent.addChild(art.container);
-      expect(art.entries).toHaveLength(4);
+      expect(art.entries).toHaveLength(2);
       expect(register.mock.calls.map(([, description]) => description.id)).toEqual([
         "body",
       ]);

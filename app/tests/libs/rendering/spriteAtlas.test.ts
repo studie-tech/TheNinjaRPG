@@ -8,6 +8,7 @@ import {
   type Sprite,
   Texture,
 } from "pixi.js";
+import { IMG_SECTOR_USER_MARKER } from "@/drizzle/constants";
 import {
   createSceneAssets,
   NEAREST_TEXTURE_UV_BIAS,
@@ -442,7 +443,7 @@ describe("world sprite atlas ownership", () => {
     },
   );
 
-  it("sorts location pins and unlit actions outside preview lighting while preserving sprite ownership", async () => {
+  it("sorts masked location pins outside preview lighting while preserving tint and ownership", async () => {
     const texture = new Texture({
       source: new BufferImageSource({
         resource: new Uint8Array(16 * 16 * 4),
@@ -467,15 +468,15 @@ describe("world sprite atlas ownership", () => {
       y: 12,
       groundY: 12,
     };
+    const marker = {
+      ...base,
+      image: IMG_SECTOR_USER_MARKER,
+      mask: IMG_SECTOR_USER_MARKER,
+    };
     const recipes: WorldSpriteDescription[] = [
       { ...base, id: "location" },
-      {
-        ...base,
-        id: "location-pin",
-        mask: "location-layer-mask.png",
-        tint: 0xffdf66,
-      },
-      { ...base, id: "action", groundY: 20, unlit: true, tint: 0x9acddd },
+      { ...marker, id: "location-pin:active", tint: 0xffdf66 },
+      { ...marker, id: "location-pin:inactive", groundY: 20, tint: 0x9acddd },
     ];
     const art = await createWorldSprites(game, recipes);
     const world = new Container(),
@@ -493,8 +494,8 @@ describe("world sprite atlas ownership", () => {
       "location",
     ]);
     expect(layers.ui.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "action",
-      "location-pin",
+      "location-pin:inactive",
+      "location-pin:active",
     ]);
     const pin = art.entries[1]!.sprite;
     expect(pin.parent).toBe(art.container);

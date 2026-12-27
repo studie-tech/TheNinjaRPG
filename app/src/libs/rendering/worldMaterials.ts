@@ -11,7 +11,6 @@ import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import type { WorldShadowShape } from "@/libs/rendering/worldShadows";
 import { transformImageUrl } from "@/utils/image";
 
-const loaded = new Map<string, WorldMaterial>();
 const materials = createLeaseCache<WorldMaterial>({
   load: async (key) => {
     const {
@@ -86,7 +85,7 @@ const materials = createLeaseCache<WorldMaterial>({
           scaleMode: "nearest",
         }),
       });
-      const result = {
+      return {
         texture,
         pixels,
         width,
@@ -97,16 +96,11 @@ const materials = createLeaseCache<WorldMaterial>({
         surfaceBytes: hasAuthoredMaterial ? surfaces.bytes : 0,
         frames: new Map<string, MaterialFrame>(),
       };
-      loaded.set(key, result);
-      return result;
     } finally {
       assets.dispose();
     }
   },
-  unload: async (key) => {
-    loaded.get(key)?.texture.destroy(true);
-    loaded.delete(key);
-  },
+  unload: async (_key, material) => material.texture.destroy(true),
   bytes: ({ width, height, surfaceBytes = 0 }) => width * height * 8 + surfaceBytes,
   idleBudget: 8 * 1024 * 1024,
 });
