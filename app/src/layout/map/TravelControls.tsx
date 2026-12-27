@@ -90,6 +90,7 @@ export const TravelStick = ({
       {jump && (
         <button
           type="button"
+          data-sector-jump=""
           aria-label="Jump or double jump"
           className="pointer-events-auto ml-auto hidden size-16 touch-none place-items-center rounded-full border border-white/50 bg-black/50 text-white shadow-md select-none active:bg-black/70 any-pointer-coarse:grid"
           onPointerDown={(event) => {

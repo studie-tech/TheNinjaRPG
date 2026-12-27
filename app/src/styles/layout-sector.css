@@ -107,7 +107,8 @@ html[data-game-layout="sector"] {
 }
 .sector-travel {
   /* The 44px Chat launcher can occupy either bottom corner. */
-  --sector-corner-bottom: calc(var(--sector-bottom-nav-space) + 44px + 2rem);
+  --sector-chat-space: calc(44px + 1rem);
+  --sector-corner-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-chat-space) + 1rem);
   display: flex;
   height: 100%;
   min-height: 0;
@@ -161,8 +162,9 @@ html[data-game-layout="sector"] {
     min-width: 44px;
     min-height: 44px;
   }
-  .sector-travel [data-sector-touch-controls] {
-    bottom: var(--sector-corner-bottom);
+  /* Only the control above Chat needs room for the launcher. */
+  .sector-game:has(.sector-chat-launcher.right-4 .sector-tool) [data-sector-jump] {
+    margin-bottom: var(--sector-chat-space);
   }
 }
 .sector-game:has([data-travel-minimap]) {
@@ -314,13 +316,10 @@ button.minimap-control:hover,
     inset: -16px 0 0;
   }
 }
+/* The north marker extends half its diameter beyond the stick's rim. */
 .sector-game:has(.sector-chat-launcher.left-4 .sector-tool)
-  [data-sector-touch-controls] {
-  bottom: var(--sector-corner-bottom);
-  /* The north marker extends half its diameter beyond the stick's rim. */
-  & [data-travel-stick] {
-    margin-bottom: 0.75rem;
-  }
+  [data-sector-touch-controls] [data-travel-stick] {
+  margin-bottom: calc(var(--sector-chat-space) + 0.75rem);
 }
 /* Every sector wrapper must inherit height so the observed scene mount follows it. */
 .sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
@@ -333,6 +332,7 @@ button.minimap-control:hover,
    actions. The map controls then only need their inset from the scene edge. */
 .sector-travel:has(> [data-travel-actions]) {
   padding-bottom: var(--sector-bottom-nav-space);
+  --sector-chat-space: 0px;
   --sector-corner-bottom: 1rem;
   --sector-map-bottom: var(--sector-map-inset);
 
