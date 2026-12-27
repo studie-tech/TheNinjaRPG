@@ -1,4 +1,5 @@
 import type { GlobeQuestGoal } from "@/libs/mapLocations";
+import { type MinimapMarker, minimapSymbols } from "@/libs/minimapMarkers";
 import type { createWorldSector } from "@/libs/rendering/world3d/sector";
 import { structureFootprint } from "@/libs/rendering/world3d/structureLayout";
 import { WORLD_HEX_RADIUS, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -13,6 +14,7 @@ type Sectors = ReadonlyMap<
 export type MinimapView = {
   canvas: HTMLCanvasElement;
   goals: readonly GlobeQuestGoal[];
+  markers: readonly MinimapMarker[];
   northUp: boolean;
   guiding: boolean;
 };
@@ -128,21 +130,31 @@ const paintSector = (model: Model) => {
 };
 
 /** Camera yaw rotates north clockwise on the HUD. A distant destination stays on the rim. */
-export const minimapPin = (dx: number, dz: number, rotation: number, zoom = scale) => {
+export const minimapPin = (
+  dx: number,
+  dz: number,
+  rotation: number,
+  zoom = scale,
+  kind?: MinimapMarker["kind"],
+) => {
   const distance = Math.hypot(dx, dz) * zoom;
   const angle = Math.atan2(dx, -dz) + rotation;
-  const reach = Math.min(distance, radius - 23);
+  // Badges can reach the last visible tile. Direction arrows need room below north.
+  const edge = distance > (kind ? radius - 11 : radius - 23);
+  const reach = edge ? radius - (kind ? 26 : 23) : distance;
   return {
     x: Math.sin(angle) * reach,
     y: -Math.cos(angle) * reach,
     angle,
-    edge: distance > reach,
+    edge,
   };
 };
 
 /** Blit visible sector charts on the existing travel clock. No extra scene, frame loop or React updates. */
 export const createTravelMinimap = (sectors: Sectors) => {
   const charts = new WeakMap<Model, ReturnType<typeof paintSector>>();
+  const symbols = new Map<string, Path2D>();
+  const occupied: { x: number; y: number }[] = [];
   let view: MinimapView | null = null;
   let previousSector: number | undefined;
   let previousX = 0,
@@ -160,7 +172,7 @@ export const createTravelMinimap = (sectors: Sectors) => {
     },
     draw(player: Footing, yaw: number, sector: number, focus?: Footing) {
       if (!view) return;
-      const { canvas, northUp, goals, guiding } = view;
+      const { canvas, northUp, goals, guiding, markers } = view;
       const target = guiding ? focus : undefined;
       // Ignore subpixel drift without allocating a render key for every frame.
       if (
@@ -226,13 +238,41 @@ export const createTravelMinimap = (sectors: Sectors) => {
       ctx.arc(0, 0, 49, -2.14, -1);
       ctx.fill();
       ctx.restore();
-      const mark = (dx: number, dz: number) => {
-        const pin = minimapPin(dx, dz, rotation, zoom);
+      // Draw quests first. Keep service badges clear of objectives, the player and one another.
+      occupied.length = 0;
+      const mark = (dx: number, dz: number, kind?: MinimapMarker["kind"]) => {
+        const pin = minimapPin(dx, dz, rotation, zoom, kind);
+        if (kind) {
+          if (pin.edge && kind !== "village") return;
+          if (pin.x ** 2 + pin.y ** 2 < 16 ** 2) return;
+          for (const other of occupied)
+            if ((other.x - pin.x) ** 2 + (other.y - pin.y) ** 2 < 17 ** 2) return;
+        }
+        occupied.push(pin);
         ctx.save();
         ctx.translate(pin.x, pin.y);
-        ctx.strokeStyle = "#4a2617";
+        if (kind && !pin.edge) {
+          const symbol = minimapSymbols[kind];
+          let path = symbols.get(kind);
+          if (!path) {
+            path = new Path2D(symbol.path);
+            symbols.set(kind, path);
+          }
+          ctx.fillStyle = "#121c2c";
+          ctx.strokeStyle = symbol.color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.5, 0, tau);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = symbol.color;
+          ctx.fill(path);
+          ctx.restore();
+          return;
+        }
+        ctx.strokeStyle = kind ? "#121c2c" : "#4a2617";
         ctx.lineWidth = 2;
-        ctx.fillStyle = "#ffcc47";
+        ctx.fillStyle = minimapSymbols[kind ?? "quests"].color;
         if (pin.edge) {
           ctx.rotate(pin.angle);
           ctx.beginPath();
@@ -251,7 +291,8 @@ export const createTravelMinimap = (sectors: Sectors) => {
         }
         ctx.restore();
       };
-      for (const goal of goals) {
+      const locate = (goal: GlobeQuestGoal | MinimapMarker) => {
+        const kind = "kind" in goal ? goal.kind : undefined;
         const model = sectors.get(goal.sector)?.model;
         const tile = goal.tile && model?.grid.getHex(goal.tile);
         if (tile && model) {
@@ -259,14 +300,20 @@ export const createTravelMinimap = (sectors: Sectors) => {
           mark(
             p.x + model.container.position.x - player.x,
             p.z + model.container.position.z - player.z,
+            kind,
           );
         } else {
+          if (kind && goal.tile) return;
           const bearing = getSectorCompassBearing(sector, goal.sector);
-          if (!bearing || bearing.arrived) continue;
+          if (!bearing || bearing.arrived) return;
           const angle = (bearing.angle * Math.PI) / 180;
-          mark(100 * Math.sin(angle), -100 * Math.cos(angle));
+          mark(100 * Math.sin(angle), -100 * Math.cos(angle), kind);
         }
-      }
+      };
+      for (const goal of goals) locate(goal);
+      const north = { x: 72 * Math.sin(rotation), y: -72 * Math.cos(rotation) };
+      occupied.push(north);
+      for (const marker of markers) locate(marker);
       if (target) mark(target.x - player.x, target.z - player.z);
       ctx.save();
       ctx.rotate(rotation - yaw);
@@ -283,7 +330,7 @@ export const createTravelMinimap = (sectors: Sectors) => {
       ctx.fillStyle = "#fff9df";
       ctx.fill();
       ctx.restore();
-      ctx.translate(72 * Math.sin(rotation), -72 * Math.cos(rotation));
+      ctx.translate(north.x, north.y);
       ctx.fillStyle = "#41291f";
       ctx.beginPath();
       ctx.arc(0, 0, 8, 0, tau);

@@ -32,6 +32,20 @@ export const parseCompassDestination = (stored: unknown): CompassDestination => 
   return { type: "home" };
 };
 
+export type CompassVillage = { id: string; name: string; sector: number };
+
+/** The minimap follows the same explicit selection as the destination compass. */
+export const getCompassTarget = (
+  destination: CompassDestination,
+  home?: Pick<CompassVillage, "name" | "sector"> | null,
+  villages?: readonly CompassVillage[],
+) => {
+  if (destination.type === "home") return home;
+  if (destination.type === "village")
+    return villages?.find((village) => village.id === destination.villageId);
+  return { name: `Sector ${destination.sector}`, sector: destination.sector };
+};
+
 /** Screen-space bearing toward a sector, using the world's shortest wrapped longitude. */
 export const getSectorCompassBearing = (fromSector: number, toSector: number) => {
   const from = sectorGridPosition(fromSector);

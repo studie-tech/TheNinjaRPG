@@ -174,7 +174,7 @@ html[data-game-layout="sector"] {
   /* The sector, objective and time can span more than a small dial. */
   --sector-caption-width: 128px;
   --sector-controls-right: calc(
-    max(var(--sector-minimap-size), var(--sector-caption-width)) +
+    max(var(--sector-minimap-size) + 12px, var(--sector-caption-width)) +
     2 *
     var(--sector-map-inset)
   );
@@ -210,7 +210,10 @@ html[data-game-layout="sector"] {
     right: calc(env(safe-area-inset-right) + var(--sector-controls-right));
   }
 }
-/* The three controls follow the dial rim, leaving north and quest markers visible. */
+/* Center the dial over the caption and reserve room for the outer touch targets. */
+[data-travel-minimap="expanded"] {
+  min-width: calc(var(--sector-controls-right) - 2 * var(--sector-map-inset));
+}
 .minimap-control.world-glass {
   pointer-events: auto;
   display: grid;
@@ -227,13 +230,19 @@ html[data-game-layout="sector"] {
   }
 }
 [data-travel-minimap="expanded"] .minimap-control {
-  /* Center each button 10px beyond the rim at 0° or ±45°, overlapping it by 5px. */
-  --rim-gap: 10px;
-  --rim-inset: calc(50% - (50% + var(--rim-gap)) * sin(45deg));
+  /* Mirror two pairs around north. Keep the outside pair inside the corner inset. */
+  --rim-angle: 60deg;
+  --rim-radius: calc(50% + 9px);
+  --rim-inset: max(4px, 50% - var(--rim-radius) * sin(var(--rim-angle)));
+  top: calc(50% - var(--rim-radius) * cos(var(--rim-angle)));
   position: absolute;
   width: 30px;
   height: 30px;
   margin: -15px;
+
+  &.minimap-inner {
+    --rim-angle: 20deg;
+  }
 
   &[aria-pressed="true"] {
     background: #f4cf90;
@@ -1060,7 +1069,7 @@ body:has(.sector-drawer) .sector-chat-launcher,
   /* The right-aligned dock shares the minimap's corner on smaller screens. */
   .sector-game:has([data-travel-minimap]) {
     --sector-map-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-map-inset));
-    --sector-minimap-size: clamp(88px, 24vmin, 116px);
+    --sector-minimap-size: clamp(106px, 28vmin, 116px);
   }
   .world-dock {
     justify-content: flex-end;

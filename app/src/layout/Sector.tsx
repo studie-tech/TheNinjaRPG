@@ -172,6 +172,7 @@ import {
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
+import type { CompassVillage } from "@/libs/travelCompass";
 import {
   announceTutorialLayout,
   getMapConversationObjectiveIds,
@@ -3517,6 +3518,11 @@ const Sector = (props: SectorProps) => {
               userId={profile.userId}
               sector={sector}
               goals={minimapGoals}
+              buildings={structures}
+              locations={questLocations}
+              home={profile.village}
+              villages={props.compassVillages}
+              tutorial={isTutorialActive(profile)}
               clock={clock}
               onOpenWorldMap={props.onOpenWorldMap}
               guide={storyScene.target ? currentStep?.title : undefined}
@@ -3747,6 +3753,7 @@ type NpcDialog = NonNullable<
 interface SectorProps {
   /** World Centric opens the globe directly from the local map. */
   onOpenWorldMap?: (sector?: number) => void;
+  compassVillages?: readonly CompassVillage[];
   sector: number;
   tile: GlobalTile;
   sectorWindow: SectorWindowData;

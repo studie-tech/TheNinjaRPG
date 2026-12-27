@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { minimapMarkers } from "@/libs/minimapMarkers";
 import { minimapPin } from "@/libs/rendering/world3d/minimap";
 
 it("keeps north above the player or to their right when looking west", () => {
@@ -17,4 +18,38 @@ it("keeps a distant objective on the same bearing as it reaches the rim", () => 
   expect(x / y).toBeCloseTo(3 / 4);
   expect(Math.hypot(x, y)).toBeLessThan(80);
   expect(minimapPin(3, 4, 0).edge).toBe(false);
+});
+
+it("uses the current village doors and avoids duplicate dungeon and quest pins", () => {
+  const door = { longitude: 4, latitude: 7, hasPage: 1 };
+  const location = {
+    sector: 301,
+    longitude: 1,
+    latitude: 2,
+    name: "Ruins",
+    scale: 1,
+    description: "",
+    assetId: "ruins",
+  };
+  expect(
+    minimapMarkers(
+      301,
+      [
+        { ...door, route: "/townhall" },
+        { ...door, route: "/hospital", hasPage: 0 },
+        { ...door, route: "/dungeon", hasPage: 0, longitude: 8 },
+      ],
+      [
+        { ...location, id: "dungeon:custom" },
+        { ...location, id: "quest:active", active: true },
+        { ...location, id: "far", sector: 302 },
+        { ...location, id: "here" },
+      ],
+      301,
+    ),
+  ).toEqual([
+    { kind: "village", sector: 301, tile: { col: 4, row: 7 } },
+    { kind: "dungeon", sector: 301, tile: { col: 8, row: 7 } },
+    { kind: "landmark", sector: 301, tile: { col: 1, row: 2 } },
+  ]);
 });

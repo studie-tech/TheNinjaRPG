@@ -27,6 +27,8 @@ import { mapToolClassName } from "@/layout/travel/styles";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import {
   type CompassDestination,
+  type CompassVillage,
+  getCompassTarget,
   getSectorCompassBearing,
   parseCompassDestination,
 } from "@/libs/travelCompass";
@@ -71,12 +73,7 @@ function CharacterTravelCompass({ user }: { user: CompassUser }) {
     mode: "onSubmit",
   });
   const sector = useWatch({ control: form.control, name: "sector" });
-  const target =
-    destination.type === "home"
-      ? user.home
-      : destination.type === "village"
-        ? villages?.find((village) => village.id === destination.villageId)
-        : { name: `Sector ${destination.sector}`, sector: destination.sector };
+  const target = getCompassTarget(destination, user.home, villages);
   const bearing = target ? getSectorCompassBearing(user.sector, target.sector) : null;
   const destinationName =
     target?.name ??
@@ -228,5 +225,5 @@ function CharacterTravelCompass({ user }: { user: CompassUser }) {
 type CompassUser = {
   userId: string;
   sector: number;
-  home: { id: string; name: string; sector: number } | null;
+  home: CompassVillage | null;
 };

@@ -15,6 +15,8 @@ afterEach(async () => {
   localStorage.removeItem("travelMinimapCollapsed");
   localStorage.removeItem("travelMinimapNorthUp");
   localStorage.removeItem("travelMinimapObjective:viewer");
+  localStorage.removeItem("travelMinimapLayers:viewer");
+  localStorage.removeItem("travelCompass:viewer");
   restoreBrowserGlobals();
 });
 
@@ -104,4 +106,44 @@ it("opens the world map directly and keeps empty objective controls off the dial
   click(/Open world map/);
   expect(props.onOpenWorldMap).toHaveBeenCalledWith(undefined);
   expect(view.queryByRole("dialog")).toBeNull();
+});
+
+it("remembers marker filters without losing a tracked quest or hiding a lesson", () => {
+  const { view, props, current, click } = setup();
+  click(/Quest objectives/);
+  click(/Lost cart/);
+  click(/Minimap markers/);
+  fireEvent.click(view.getByRole("switch", { name: "Quest objectives" }));
+  expect(current()?.goals).toEqual([]);
+  click(/Close markers/);
+  click(/Open world map/);
+  expect(props.onOpenWorldMap).toHaveBeenCalledWith(undefined);
+  view.unmount();
+  const resumed = render(<TravelMinimap {...props} />);
+  expect(current()?.goals).toEqual([]);
+  resumed.rerender(<TravelMinimap {...props} guide="Meet the guide" tutorial />);
+  expect(current()).toMatchObject({ guiding: true, goals: [], markers: [] });
+  resumed.rerender(<TravelMinimap {...props} />);
+  fireEvent.click(resumed.getByRole("button", { name: "Minimap markers" }));
+  fireEvent.click(resumed.getByRole("switch", { name: "Quest objectives" }));
+  expect(current()?.goals).toEqual([distant]);
+});
+
+it("follows the compass selection and lets the village layer hide its bearing", () => {
+  localStorage.setItem(
+    "travelCompass:viewer",
+    JSON.stringify({ type: "village", villageId: "harbor" }),
+  );
+  const { view, props, current, click } = setup();
+  view.rerender(
+    <TravelMinimap
+      {...props}
+      villages={[{ id: "harbor", name: "Harbor", sector: 0 }]}
+    />,
+  );
+  expect(current()?.markers).toEqual([{ kind: "village", sector: 0 }]);
+  click(/Minimap markers/);
+  fireEvent.click(view.getByRole("switch", { name: "Village & compass" }));
+  expect(current()?.markers).toEqual([]);
+  expect(current()?.goals).toEqual(props.goals);
 });

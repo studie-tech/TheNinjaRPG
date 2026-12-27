@@ -3,22 +3,47 @@ import {
   Compass,
   Diamond,
   Globe,
+  Info,
   Map as MapIcon,
   Minimize2,
   X,
 } from "lucide-react";
-import { type ReactNode, useCallback, useContext } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useId,
+  useRef,
+} from "react";
 import {
   Popover,
+  PopoverAnchor,
   PopoverClose,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import type { VillageStructure } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { GlobeQuestGoal } from "@/libs/mapLocations";
+import {
+  type MinimapLayer,
+  minimapMarkers,
+  minimapSymbols,
+} from "@/libs/minimapMarkers";
 import type { MinimapView } from "@/libs/rendering/world3d/minimap";
-import { getSectorCompassBearing } from "@/libs/travelCompass";
+import { cn } from "@/libs/shadui";
+import {
+  type CompassDestination,
+  type CompassVillage,
+  getCompassTarget,
+  getSectorCompassBearing,
+  parseCompassDestination,
+} from "@/libs/travelCompass";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import type { MapLocation } from "@/validators/mapLocation";
 
 /** The scene draws into the dial directly so walking and orbiting never rerender the HUD. */
 export function TravelMinimap({
@@ -26,6 +51,11 @@ export function TravelMinimap({
   sector,
   clock,
   goals,
+  buildings,
+  locations,
+  home,
+  villages,
+  tutorial,
   guide,
   attach,
   onOpenWorldMap,
@@ -34,32 +64,71 @@ export function TravelMinimap({
   sector: number;
   clock?: ReactNode;
   goals: readonly GlobeQuestGoal[];
+  buildings?: readonly VillageStructure[];
+  locations?: readonly MapLocation[];
+  home?: { name: string; sector: number } | null;
+  villages?: readonly CompassVillage[];
+  tutorial?: boolean;
   guide?: string;
   attach: (view: MinimapView | null) => void;
   onOpenWorldMap: (sector?: number) => void;
 }) {
   const navigation = useContext(TravelNavigationContext);
+  const dial = useRef<HTMLElement>(null);
+  // Landscape phones have room beside the dial but little space above it.
+  const beside = useMediaQuery("(min-width: 560px) and (max-height: 660px)");
   const [collapsed, setCollapsed] = useLocalStorage("travelMinimapCollapsed", false);
   const [northUp, setNorthUp] = useLocalStorage("travelMinimapNorthUp", false);
   const [trackedId, setTrackedId] = useLocalStorage<string | null>(
     `travelMinimapObjective:${userId}`,
     null,
   );
-  const tracked = guide ? undefined : goals.find((goal) => goal.id === trackedId);
+  const [layers, setLayers] = useLocalStorage<LayerSettings>(
+    `travelMinimapLayers:${userId}`,
+    {},
+  );
+  const [stored] = useLocalStorage<CompassDestination>(`travelCompass:${userId}`, {
+    type: "home",
+  });
+  const compass = parseCompassDestination(stored);
+  const target = getCompassTarget(compass, home, villages);
+  const destination = target?.sector;
+  const showGoals = !guide && (tutorial || layers?.quests !== false);
+  const tracked = showGoals ? goals.find((goal) => goal.id === trackedId) : undefined;
   const canvasRef = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       attach(
         canvas
           ? {
               canvas,
-              goals: guide ? [] : tracked ? [tracked] : goals,
+              goals: !showGoals ? [] : tracked ? [tracked] : goals,
+              markers: guide
+                ? []
+                : minimapMarkers(
+                    sector,
+                    buildings ?? [],
+                    locations ?? [],
+                    destination,
+                  ).filter((marker) => layers?.[marker.kind] !== false),
               northUp,
               guiding: !!guide,
             }
           : null,
       );
     },
-    [attach, goals, northUp, guide, tracked],
+    [
+      attach,
+      goals,
+      northUp,
+      guide,
+      tracked,
+      showGoals,
+      sector,
+      buildings,
+      locations,
+      destination,
+      layers,
+    ],
   );
   const worldLabel = tracked
     ? `Show sector ${tracked.sector} on world map`
@@ -68,6 +137,7 @@ export function TravelMinimap({
   const sectorLabel = `Minimap, sector ${sector}`;
   return (
     <aside
+      ref={dial}
       aria-label="Local navigation"
       data-travel-minimap={collapsed ? "collapsed" : "expanded"}
       className="pointer-events-none flex flex-col items-center"
@@ -89,7 +159,7 @@ export function TravelMinimap({
             aria-label={`${worldLabel} · ${sectorLabel}`}
             aria-description={
               guide ??
-              "The white arrow shows your view. Gold diamonds mark nearby goals and gold arrows point to distant ones."
+              "The white arrow shows your view. Open Minimap markers for the key and filters."
             }
             title={guide ? `${guide} · ${worldLabel}` : worldLabel}
             onClick={() => onOpenWorldMap(tracked?.sector)}
@@ -104,14 +174,14 @@ export function TravelMinimap({
             <span
               ref={navigation?.setMinimapGlobe}
               id="tutorial-Global"
-              className="minimap-control world-glass -top-(--rim-gap) left-1/2"
+              className="minimap-control world-glass minimap-inner left-(--rim-inset)"
             >
               <Globe aria-hidden />
             </span>
           </button>
           <button
             type="button"
-            className="minimap-control world-glass top-(--rim-inset) left-(--rim-inset)"
+            className="minimap-control world-glass left-(--rim-inset)"
             aria-label="North up"
             aria-pressed={northUp}
             title={orientationLabel}
@@ -119,9 +189,33 @@ export function TravelMinimap({
           >
             <Compass aria-hidden />
           </button>
+          <MinimapFilters
+            dial={dial}
+            beside={beside}
+            layers={layers}
+            setLayers={setLayers}
+            guide={guide}
+            tutorial={tutorial}
+            details={{
+              quests: tutorial
+                ? "Tutorial guidance"
+                : !showGoals
+                  ? "Hidden"
+                  : goals.length
+                    ? `${goals.length} active · Tap sector to track`
+                    : "No mapped objectives",
+              village: !target
+                ? "Town Hall"
+                : target.sector !== sector
+                  ? `Arrow to ${target.name}`
+                  : compass.type === "sector"
+                    ? "Destination reached"
+                    : `${target.name} · Town Hall`,
+            }}
+          />
           <button
             type="button"
-            className="minimap-control world-glass top-(--rim-inset) right-(--rim-inset)"
+            className="minimap-control world-glass right-(--rim-inset)"
             aria-label="Hide map"
             title="Hide map"
             onClick={() => setCollapsed(true)}
@@ -132,13 +226,14 @@ export function TravelMinimap({
       )}
       {(!collapsed || clock) && (
         <div className="minimap-caption world-glass">
-          {collapsed ? null : guide || !goals.length ? (
+          {collapsed ? null : !showGoals || !goals.length ? (
             <span className="minimap-sector">
               {guide && <Diamond aria-hidden />}
               {sector}
             </span>
           ) : (
             <Popover>
+              <PopoverAnchor virtualRef={dial} />
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -152,14 +247,17 @@ export function TravelMinimap({
               </PopoverTrigger>
               <PopoverContent
                 align="end"
-                side="top"
+                side={beside ? "left" : "top"}
                 collisionPadding={10}
                 sideOffset={10}
                 aria-label="Quest objectives"
-                className="world-glass z-[70] max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
+                data-map-hud=""
+                className="world-glass world-preview z-[70] max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
               >
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold">Quest objectives</h2>
+                  <h2 className="text-primary font-serif text-lg font-bold">
+                    Quest objectives
+                  </h2>
                   <PopoverClose
                     aria-label="Close quest objectives"
                     className="grid size-10 place-items-center rounded-full"
@@ -215,5 +313,113 @@ export function TravelMinimap({
         </div>
       )}
     </aside>
+  );
+}
+
+type LayerSettings = Partial<Record<MinimapLayer, boolean>>;
+
+/** The key stays open while players adjust multiple layers and watch the dial. */
+function MinimapFilters({
+  dial,
+  beside,
+  layers,
+  setLayers,
+  guide,
+  tutorial,
+  details,
+}: {
+  layers: LayerSettings;
+  dial: RefObject<HTMLElement | null>;
+  beside: boolean;
+  setLayers: (layers: LayerSettings) => void;
+  guide?: string;
+  tutorial?: boolean;
+  details: Partial<Record<MinimapLayer, string>>;
+}) {
+  const prefix = useId();
+  return (
+    <Popover>
+      <PopoverAnchor virtualRef={dial} />
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="minimap-control world-glass minimap-inner right-(--rim-inset)"
+          aria-label="Minimap markers"
+          title="Minimap markers"
+        >
+          <Info aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side={beside ? "left" : "top"}
+        align="end"
+        collisionPadding={10}
+        sideOffset={10}
+        aria-label="Minimap markers"
+        data-map-hud=""
+        className={cn(
+          "world-glass world-preview z-[70] max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-2rem)] [scrollbar-width:thin] overflow-y-auto overscroll-contain p-3",
+          beside ? "w-[min(36rem,calc(100vw-184px))]" : "w-80",
+        )}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-primary font-serif text-lg font-bold">Minimap markers</h2>
+          <PopoverClose
+            aria-label="Close markers"
+            className="grid size-10 place-items-center rounded-full"
+          >
+            <X className="size-5" />
+          </PopoverClose>
+        </div>
+        {guide && (
+          <p className="text-muted-foreground text-sm">
+            Following {guide}. Your filters resume after this step.
+          </p>
+        )}
+        <div
+          className={
+            beside ? "grid grid-cols-2 gap-x-4" : "divide-y divide-amber-100/10"
+          }
+        >
+          {(Object.keys(minimapSymbols) as MinimapLayer[]).map((kind) => {
+            const { label, color, path } = minimapSymbols[kind];
+            const required = kind === "quests" && tutorial;
+            return (
+              <label
+                key={kind}
+                htmlFor={`${prefix}-${kind}`}
+                className="flex min-h-[44px] cursor-pointer items-center gap-3 px-1 hover:bg-amber-100/5"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="-10 -10 20 20"
+                  className="size-7 shrink-0"
+                >
+                  <circle r="9" fill="#121c2c" stroke={color} />
+                  <path d={path} fill={color} />
+                </svg>
+                <span className="flex-1 font-semibold">
+                  {label}
+                  {details[kind] && (
+                    <span className="text-muted-foreground block text-xs font-normal">
+                      {details[kind]}
+                    </span>
+                  )}
+                </span>
+                <Switch
+                  id={`${prefix}-${kind}`}
+                  aria-label={label}
+                  disabled={required}
+                  checked={required || layers?.[kind] !== false}
+                  onCheckedChange={(checked) =>
+                    setLayers({ ...layers, [kind]: checked })
+                  }
+                />
+              </label>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

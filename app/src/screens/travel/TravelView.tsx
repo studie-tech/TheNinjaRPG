@@ -298,6 +298,7 @@ export function TravelView({
           showSorrounding={showSorrounding}
           showActive={showOtherUsers}
           onOpenWorldMap={immersive ? openWorldMap : undefined}
+          compassVillages={villageData}
           isActive={isSectorActive}
           isTraveling={isTraveling}
           autoAttackMode={autoAttackMode}
@@ -327,7 +328,7 @@ export function TravelView({
     isSectorActive,
     isTraveling,
     cameraFocusRevision,
-    villages,
+    villageData,
     hasUser,
     setShowSorrounding,
     openWorldMap,

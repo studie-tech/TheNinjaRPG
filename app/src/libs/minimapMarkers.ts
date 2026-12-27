@@ -1,0 +1,99 @@
+import type { VillageStructure } from "@/drizzle/schema";
+import type { MapLocation } from "@/validators/mapLocation";
+
+/** One set of small, filled silhouettes for both the canvas and its filter key. */
+export const minimapSymbols = {
+  quests: { label: "Quest objectives", color: "#ffcc47", path: "M0 -7L7 0 0 7 -7 0Z" },
+  village: {
+    label: "Village & compass",
+    color: "#76efff",
+    path: "M-7 0L0 -6 7 0H5V6H1.5V1H-1.5V6H-5V0Z",
+  },
+  mission: {
+    label: "Mission Hall",
+    color: "#ffda73",
+    path: "M-2 -6H2L1 2H-1ZM-1.5 3.5H1.5V6H-1.5Z",
+  },
+  hospital: {
+    label: "Hospital",
+    color: "#ff8992",
+    path: "M-2 -6H2V-2H6V2H2V6H-2V2H-6V-2H-2Z",
+  },
+  shops: {
+    label: "Shops",
+    color: "#a1f2ba",
+    path: "M-6 0L-5 -3H5L6 0V1H-6ZM-5 2H-3V4H0V2H5V6H-5ZM-5 -6H5V-4H-5Z",
+  },
+  arena: {
+    label: "Battle Arena",
+    color: "#ffac74",
+    path: "M-5 -6L0 -4 5 -6V0Q5 4 0 7Q-5 4 -5 0Z",
+  },
+  shrine: {
+    label: "Shrines",
+    color: "#e5baff",
+    path: "M-7 -6Q0 -4 7 -6L6 -3H4V-1H6V1H4V6H2V1H-2V6H-4V1H-6V-1H-4V-3H-6ZM-2 -3V-1H2V-3Z",
+  },
+  dungeon: {
+    label: "Dungeons",
+    color: "#ff916c",
+    path: "M-6 6V0A6 6 0 0 1 6 0V6H3V0A3 3 0 0 0 -3 0V6Z",
+  },
+  landmark: { label: "Landmarks", color: "#fff1cd", path: "M-5 6V-6H6L3 -2 6 1H-3V6Z" },
+};
+
+export type MinimapLayer = keyof typeof minimapSymbols;
+export type MinimapMarker = {
+  kind: Exclude<MinimapLayer, "quests">;
+  sector: number;
+  tile?: { col: number; row: number };
+};
+
+const routes: Partial<Record<string, MinimapMarker["kind"]>> = {
+  "/townhall": "village",
+  "/missionhall": "mission",
+  "/hospital": "hospital",
+  "/itemshop": "shops",
+  "/blackmarket": "shops",
+  "/battlearena": "arena",
+  "/shrine": "shrine",
+  "/dungeon": "dungeon",
+};
+
+/** Use published door tiles and visible scenery. Active quest locations have their own pins. */
+export function minimapMarkers(
+  sector: number,
+  buildings: readonly Pick<
+    VillageStructure,
+    "route" | "hasPage" | "longitude" | "latitude"
+  >[],
+  locations: readonly MapLocation[],
+  destination?: number,
+) {
+  const markers: MinimapMarker[] = [];
+  if (destination !== undefined && destination !== sector)
+    markers.push({ kind: "village", sector: destination });
+  for (const building of buildings) {
+    const kind = routes[building.route];
+    if (!kind || (building.hasPage === 0 && kind !== "dungeon")) continue;
+    markers.push({
+      kind,
+      sector,
+      tile: { col: building.longitude, row: building.latitude },
+    });
+  }
+  for (const location of locations) {
+    if (
+      location.sector !== sector ||
+      location.active ||
+      location.id.startsWith("dungeon:")
+    )
+      continue;
+    markers.push({
+      kind: "landmark",
+      sector,
+      tile: { col: location.longitude, row: location.latitude },
+    });
+  }
+  return markers;
+}
