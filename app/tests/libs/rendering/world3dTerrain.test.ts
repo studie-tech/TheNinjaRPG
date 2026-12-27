@@ -259,6 +259,39 @@ describe("physical hex terrain", () => {
     expect(lips.size).toBe(6);
   });
 
+  it("matches unsplit ground colours across sectors with different altitude swatches", () => {
+    const sector = () => ({
+      grid: terrain(4, 4),
+      roads: new Set<string>(),
+      winter: false,
+    });
+    const west = sector(),
+      east = sector();
+    const full = terrain(8, 4);
+    const revisions = new Set<string>();
+    for (const level of [0.4, 0.8]) {
+      for (const tile of west.grid) tile.level = level;
+      for (const tile of full) if (tile.col < 4) tile.level = level;
+      const whole = buildWorldTerrain(full);
+      const sectors = [west, east];
+      for (const [index, local] of sectors.entries()) {
+        const { border, revision } = worldTerrainBorder(local, 4, 4, (dx, dy) =>
+          dy === 0 ? sectors[index + dx] : undefined,
+        );
+        if (local === east) revisions.add(revision);
+        const joined = buildWorldTerrain(local.grid, local.roads, border);
+        const expected = whole.solid.colours.filter((_, i) => {
+          const owner = whole.solid.tileIndices[Math.floor(i / 9)]!;
+          return Math.floor(whole.tiles[owner]!.col / 4) === index;
+        });
+        expect(joined.solid.colours).toEqual(expected);
+      }
+    }
+    expect(revisions.size).toBe(2);
+    for (const tile of west.grid) tile.level = 0.45;
+    expect(worldTerrainBorder(east, 4, 4, () => west).border.size).toBe(0);
+  });
+
   it("matches an unsplit ice bank across staggered rows and a diagonal sector corner", () => {
     const ground = (width: number) => ({
       grid: terrain(width, width),

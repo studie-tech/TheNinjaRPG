@@ -74,6 +74,8 @@ const paletteFor = (tile: TerrainHex, winter: boolean) => {
     : spec;
 };
 
+const landColourBand = (level: number) => (level < 0.45 ? 0 : level < 0.8 ? 1 : 2);
+
 /** Include all owners of a mixed corner, even across a diagonal sector boundary.
  * Uniform runs need no extra samples or rebuild when the window moves. */
 export const worldTerrainBorder = (
@@ -88,7 +90,9 @@ export const worldTerrainBorder = (
       continue;
     const outside: BorderTile[] = [];
     let mixed = false;
-    const key = paletteFor(tile, ground.winter).key;
+    const palette = paletteFor(tile, ground.winter);
+    const band =
+      palette.isWater || palette.key === "ice" ? undefined : landColourBand(tile.level);
     for (const { x, y } of getNeighborCoordinates({ x: tile.col, y: tile.row })) {
       const dx = Math.floor(x / width),
         dy = Math.floor(y / height);
@@ -96,7 +100,8 @@ export const worldTerrainBorder = (
       const other = owner?.grid.getHex({ col: x - dx * width, row: y - dy * height });
       if (!other || !owner) continue;
       if (
-        key !== paletteFor(other, owner.winter).key ||
+        palette.key !== paletteFor(other, owner.winter).key ||
+        (band !== undefined && band !== landColourBand(other.level)) ||
         tile.frozen !== other.frozen ||
         worldTerrainHeight(tile) !== worldTerrainHeight(other)
       )
@@ -168,7 +173,7 @@ export const buildWorldTerrain = (
         ];
         palettes.set(palette, colours);
       }
-      colour = colours[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2];
+      colour = colours[landColourBand(tile.level)];
     }
     const surface: Surface = {
       key: palette.key,
