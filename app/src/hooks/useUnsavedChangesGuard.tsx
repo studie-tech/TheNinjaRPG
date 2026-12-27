@@ -6,6 +6,14 @@ import { useNavigationRouter } from "@/hooks/navigation";
 import Modal from "@/layout/Modal";
 import { ScreenDismissContext } from "@/screens/ScreenNavigationContext";
 
+const LAYOUT_CHANGE = "before-game-layout-change";
+
+/** Layout changes remount the page even when the route stays the same. */
+export function confirmLayoutChange(change: () => void) {
+  const event = new CustomEvent(LAYOUT_CHANGE, { cancelable: true, detail: change });
+  if (document.dispatchEvent(event)) change();
+}
+
 /**
  * Ask before discarding an editor's unsaved work. While `isDirty`, closing or reloading
  * the tab triggers the browser's leave prompt. Internal links, ContentBox back buttons
@@ -23,7 +31,7 @@ export const useUnsavedChangesGuard = (
   const router = useNavigationRouter();
   const dismissGuardRef = useContext(ScreenDismissContext);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
-  // Set while a confirmed button click is replayed, so the guard lets it through.
+  // Set while a confirmed click is replayed, so the guard lets it through.
   const isReplaying = useRef(false);
 
   useEffect(() => {
@@ -35,34 +43,45 @@ export const useUnsavedChangesGuard = (
       event.preventDefault();
       event.returnValue = "";
     };
-    /** Layout changes remount the page even when the route stays the same. */
+    const onLayoutChange = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const change = (event as CustomEvent<() => void>).detail;
+      setPendingAction(() => change);
+    };
     const onClick = (event: MouseEvent) => {
       if (isReplaying.current || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
-      const button = target?.closest<HTMLElement>(
-        "[data-content-box-back], [data-layout-switch]",
-      );
-      if (button) {
-        event.preventDefault();
-        event.stopPropagation();
-        setPendingAction(() => () => {
-          isReplaying.current = true;
-          button.click();
-          isReplaying.current = false;
-        });
-        return;
-      }
-      if (!isPlainClick(event)) return;
-      const href = leavingHref(target?.closest<HTMLAnchorElement>("a[href]"));
-      if (!href) return;
+      const back = target?.closest<HTMLElement>("[data-content-box-back]");
+      const anchor = isPlainClick(event)
+        ? target?.closest<HTMLAnchorElement>("a[href]")
+        : null;
+      const href = leavingHref(anchor);
+      if (!back && !href) return;
       event.preventDefault();
       event.stopPropagation();
-      setPendingAction(() => () => router.push(href));
+      // Replay link actions so a menu can close and onNavigate can handle a visit.
+      const control =
+        back ?? (anchor?.hasAttribute("data-link-action") ? anchor : null);
+      setPendingAction(() => () => {
+        if (!control?.isConnected) {
+          if (href) router.push(href);
+          return;
+        }
+        isReplaying.current = true;
+        try {
+          control.click();
+        } finally {
+          isReplaying.current = false;
+        }
+      });
     };
+    document.addEventListener(LAYOUT_CHANGE, onLayoutChange);
     window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("click", onClick, true);
     return () => {
       if (dismissGuardRef) dismissGuardRef.current = null;
+      document.removeEventListener(LAYOUT_CHANGE, onLayoutChange);
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };

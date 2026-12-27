@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
+import { UnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { GameLayoutPicker } from "@/layout/GameLayoutPicker";
 import { GAME_LAYOUTS, type GameLayoutId } from "@/libs/gameLayouts";
 import { LAYOUT_PREFERENCE_COOKIE } from "@/libs/layoutPreference";
@@ -121,6 +122,46 @@ describe("game layout picker", () => {
     );
     expect(router.refresh).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBe('"3-sakura-courtyard"');
+  });
+
+  it("defers keyboard selections and preference writes until the draft is discarded", async () => {
+    const router = getRouter();
+    router.refresh.mockClear();
+    const changeLayout = vi.fn();
+    function Settings() {
+      const selectLayout = useSelectGameLayout();
+      return <GameLayoutPicker layout="sector" onLayoutChange={selectLayout} />;
+    }
+    const view = render(
+      <LayoutContextProvider
+        value="sector"
+        onLayoutChange={changeLayout}
+        isPixelLanding={false}
+      >
+        <Settings />
+        <UnsavedChangesGuard isDirty />
+      </LayoutContextProvider>,
+    );
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Game layout" }), {
+      key: "ArrowDown",
+    });
+    await act(async () =>
+      fireEvent.keyDown(
+        await view.findByRole("option", { name: "Management Centric" }),
+        {
+          key: "Enter",
+        },
+      ),
+    );
+    expect(changeLayout).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBeNull();
+    expect(document.cookie).not.toContain(`${LAYOUT_PREFERENCE_COOKIE}=`);
+    fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+    expect(changeLayout).toHaveBeenCalledWith("default");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBe('"default"');
+    expect(document.cookie).toContain(`${LAYOUT_PREFERENCE_COOKIE}=default`);
   });
 
   it.each([

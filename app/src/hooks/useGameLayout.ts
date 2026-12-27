@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { confirmLayoutChange } from "@/hooks/useUnsavedChangesGuard";
 import {
   GAME_LAYOUT_ATTRIBUTE,
   GAME_LAYOUT_FRAME_ATTRIBUTE,
@@ -67,11 +68,13 @@ export const useSelectGameLayout = () => {
   return useCallback(
     (layout: GameLayoutId) => {
       if (layout === "sector" && !canUseSectorLayout) return;
-      safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
-      persistLayoutPreferenceCookie(layout);
-      changeLayout(layout);
-      router.refresh();
-      if (layout === "sector" && !keepPage) router.replace("/travel");
+      confirmLayoutChange(() => {
+        safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
+        persistLayoutPreferenceCookie(layout);
+        changeLayout(layout);
+        router.refresh();
+        if (layout === "sector" && !keepPage) router.replace("/travel");
+      });
     },
     [changeLayout, router, canUseSectorLayout, keepPage],
   );

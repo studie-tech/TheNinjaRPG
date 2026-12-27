@@ -45,6 +45,7 @@ const Link = ({
   return (
     <NextLink
       {...props}
+      data-link-action={onClick || onNavigate ? true : undefined}
       prefetch={
         prefetch === undefined ? (intentHref === hrefKey ? null : false) : prefetch
       }

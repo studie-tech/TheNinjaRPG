@@ -33,6 +33,7 @@ import {
   TravelNavigationContext,
   useBuildingLink,
 } from "@/screens/travel/TravelNavigationContext";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import {
   flushRadixFocus,
@@ -99,6 +100,7 @@ beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true });
   vi.spyOn(routing, "usePublicPathname").mockImplementation(() => pathname);
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+    refresh: vi.fn(),
     replace,
     push,
   } as never);
@@ -708,15 +710,18 @@ describe("responsive sector menus", () => {
 
   it("keeps a dirty draft until the player confirms switching layouts", async () => {
     const selectLayout = vi.fn();
-    vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
     function Editor() {
       return useUnsavedChangesGuard(true).dialog;
     }
     const view = render(
-      <>
+      <LayoutContextProvider
+        value="sector"
+        onLayoutChange={selectLayout}
+        isPixelLanding={false}
+      >
         <SectorGameLayout {...props()} />
         <Editor />
-      </>,
+      </LayoutContextProvider>,
     );
     const shortcut = view.getByText("Manage");
     fireEvent.click(shortcut);
@@ -874,6 +879,50 @@ describe("responsive sector menus", () => {
     expect(action).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "1" });
     expect(action).toHaveBeenCalledWith(0);
+  });
+
+  it("closes the wheel and walks to a selected building after discarding a draft", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/manual/hunting");
+    function Editor() {
+      const travel = useContext(TravelNavigationContext);
+      const setBuildings = travel?.setBuildings;
+      useEffect(() => {
+        setBuildings?.([
+          {
+            id: "bank",
+            route: "/bank",
+            longitude: 3,
+            latitude: 20,
+          } as VillageStructure,
+        ]);
+      }, [setBuildings]);
+      const guard = useUnsavedChangesGuard(true);
+      return (
+        <>
+          {guard.dialog}
+          <output>{travel?.destination}</output>
+        </>
+      );
+    }
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Editor);
+    const router = testRouter("sector-wheel");
+    const view = render(
+      <RouterContext.Provider value={router as never}>
+        <SectorGameLayout
+          {...props()}
+          systems={[{ id: "bank", name: "Bank", href: "/bank" }]}
+        />
+      </RouterContext.Provider>,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Shortcut wheel" }));
+    const wheel = view.getByRole("dialog", { name: "Shortcut wheel" });
+    fireEvent.click(wheel.querySelector("a")!);
+    expect(wheel.isConnected).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+    expect(wheel.isConnected).toBe(false);
+    expect(push).toHaveBeenCalledWith("/travel");
+    expect(view.getByRole("status").textContent).toBe("bank");
   });
 
   it("opens the twelve game links before personalized pins and leaves typing alone", async () => {

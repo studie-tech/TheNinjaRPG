@@ -99,7 +99,6 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
               <button
                 type="button"
                 className="sector-tool"
-                data-layout-switch
                 aria-label="Switch to Management Centric"
                 title="Switch to Management Centric"
                 onClick={() => selectLayout("default")}

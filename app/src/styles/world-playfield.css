@@ -159,6 +159,23 @@ body:has([data-world-stage])
   }
 }
 
+/* A pause or draft covers the entire arena. Give recovery its own row above
+   that overlay so even a wrapped warning leaves the choices scrollable. */
+.world-scene
+  .minigame-run:has([data-protection-warning]):has([data-art-choice], [data-run-summary]) {
+  > [data-content-box-inner] {
+    height: 100%;
+  }
+  [data-protection-warning] {
+    position: static;
+    margin: env(safe-area-inset-top) auto 0;
+  }
+  [data-arena] {
+    position: relative;
+    min-height: 0;
+  }
+}
+
 /* Purchases and hand seals stay live together. The rail becomes a swipe strip on phones. */
 .tower-dock {
   position: absolute;
