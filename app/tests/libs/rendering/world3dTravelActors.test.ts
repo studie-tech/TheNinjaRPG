@@ -38,8 +38,10 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+import { WORLD_WATER_DROP } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import * as field from "@/libs/rendering/world3d/travelRig";
+import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -98,12 +100,13 @@ const fixture = (
   const approachPixelsPerMetre = vi.fn(() => 0);
   const zoomingOut = vi.fn(() => false);
   const modelCeiling = vi.fn((): CharacterModelDetail => "full");
+  const trackSurface = vi.fn<TrackSurface>(() => "snow");
   const actors = createWorldTravelActors({
     zoomingOut,
     approachPixelsPerMetre,
     modelCeiling,
     footContacts: () => true,
-    trackSurface: () => "snow",
+    trackSurface,
     signal: controller.signal,
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
@@ -144,6 +147,7 @@ const fixture = (
   actors.sync(snapshot);
   return {
     actors,
+    trackSurface,
     zoomingOut,
     approachPixelsPerMetre,
     modelCeiling,
@@ -1893,6 +1897,52 @@ it("anchors only close viewer contacts to the planted feet in the existing shado
   f.update(1400);
   expect(contacts.count).toBe(1);
 });
+
+it.each([true, false])(
+  "batches planted water contacts only at close range and clears them on ice (viewer %s)",
+  async (own) => {
+    const f = fixture(own, () => -WORLD_WATER_DROP);
+    f.trackSurface.mockReturnValue("ocean");
+    const snapshot = { ...f.snapshot, thirdPerson: true };
+    f.actors.sync(snapshot);
+    f.visible("near");
+    f.pixels(220);
+    f.update(1000);
+    await settle();
+    const model = f.actors.records.get(own ? "user:viewer" : "user:other")!.model!;
+    model.groundPose = () => {};
+    const ankle = new Bone(),
+      toe = new Bone();
+    toe.name = "LeftToeBase";
+    ankle.position.y = 0.12;
+    toe.position.set(0, -0.07, 0.14);
+    ankle.add(toe);
+    model.root.add(ankle);
+    f.update(1100);
+    f.update(1200);
+    const batch = f.actors.container.getObjectByName(
+      "ground-contacts",
+    ) as InstancedMesh;
+    expect(batch.count).toBe(2);
+    // The second instance encodes the planted sole's glow in its vertical scale.
+    expect(batch.instanceMatrix.array[16 + 5]).toBeGreaterThan(1);
+    expect(f.trackSurface).toHaveBeenCalledTimes(1);
+    expect(f.actors.container.getObjectByName("travel-tracks")).toBeUndefined();
+    ankle.position.y += 0.25;
+    f.update(1300);
+    expect(batch.count).toBe(1);
+    ankle.position.y -= 0.25;
+    f.pixels(16);
+    f.update(1400);
+    expect(batch.count).toBe(1);
+    f.pixels(220);
+    f.trackSurface.mockReturnValue("ice");
+    f.actors.sync(snapshot);
+    f.update(1500);
+    expect(batch.count).toBe(own ? 2 : 1);
+    if (own) expect(batch.instanceMatrix.array[16 + 5]).toBe(1);
+  },
+);
 
 it("leaves one stationary print per planted foot and retires it with the viewer effects", async () => {
   const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };

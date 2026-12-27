@@ -11,7 +11,11 @@ import {
 } from "three";
 
 /** One batched falloff under the feet keeps actors grounded in shade and at night. */
-export const createGroundContacts = (container: Group, renderOrder = 0) => {
+export const createGroundContacts = (
+  container: Group,
+  renderOrder = 0,
+  waterClock?: { value: number },
+) => {
   const shape = new CircleGeometry(1, 16).rotateX(-Math.PI / 2);
   const colours = new Float32BufferAttribute(
     new Float32Array(shape.getAttribute("position").count * 4),
@@ -25,6 +29,46 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
     depthWrite: false,
     toneMapped: false,
   });
+  if (waterClock) {
+    // The disk lies in XZ. Its unused vertical scale carries the water contact
+    // strength above 1, so ordinary shadows and ripples share one instance buffer.
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.waterClock = waterClock;
+      shader.vertexShader = `uniform float waterClock;
+        varying vec4 vSole;
+        ${shader.vertexShader}`.replace(
+        "#include <begin_vertex>",
+        `
+        #include <begin_vertex>
+        float phase = fract(waterClock + dot(instanceMatrix[3].xz, vec2(.37,.21)));
+        vSole = vec4(position.xz, instanceMatrix[1].y - 1., phase);`,
+      );
+      shader.fragmentShader = `varying vec4 vSole;
+        ${shader.fragmentShader}`.replace(
+        "#include <color_fragment>",
+        `
+        #include <color_fragment>
+        if (vSole.z > 0.) {
+          // A narrow blue cushion hugs the sole. Two pale crests travel
+          // independently of the stance, fading before the disk's edge.
+          vec2 p = vSole.xy;
+          float d = length(p * vec2(1.34,.83));
+          float glow = 1. - smoothstep(.14,.49,d);
+          float core = 1. - smoothstep(.15,.295,d);
+          float r = length(p);
+          float wave = r + .012 * sin(13.*p.x - 6.*p.y + 5.*r);
+          float aa = max(.012, fwidth(r));
+          vec2 age = fract(vSole.ww + vec2(0.,.5));
+          vec2 line = 1. - smoothstep(vec2(.003), vec2(.013 + aa), abs(wave - .21 - .74*age));
+          float crest = dot(line, smoothstep(vec2(0.), vec2(.16), age) * (1.-age));
+          crest *= .74 + .26 * sin(8.*p.x + 11.*p.y);
+          vec3 blue = mix(vec3(.004,.19,1.), vec3(.17,1.,1.), core);
+          diffuseColor = vec4(mix(blue, vec3(.67,.98,1.), 1.-glow),
+            vSole.z * min(.94, .93*glow + .91*crest));
+        }`,
+      );
+    };
+  }
   const transform = new Matrix4();
   const tip = new Vector3(),
     ankle = new Vector3(),
@@ -39,6 +83,7 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
     return mesh;
   };
   let mesh = batch(8);
+  const range = { start: 0, count: 0 };
   return {
     begin: (size: number) => {
       if (size > mesh.instanceMatrix.count) {
@@ -52,7 +97,14 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
       transform.makeScale(0.55 * scale, 1, 0.5 * scale).setPosition(x, y + 0.016, z);
       mesh.setMatrixAt(mesh.count++, transform);
     },
-    foot: (toe: Object3D, foot: Object3D, y: number, scale: number, pixels: number) => {
+    foot: (
+      toe: Object3D,
+      foot: Object3D,
+      y: number,
+      scale: number,
+      pixels: number,
+      water = false,
+    ) => {
       tip.setFromMatrixPosition(toe.matrixWorld);
       ankle.setFromMatrixPosition(foot.matrixWorld);
       const yaw = Math.atan2(tip.x - ankle.x, tip.z - ankle.z);
@@ -63,9 +115,11 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
         MathUtils.smoothstep(pixels, 176, 230) *
         (1 - MathUtils.smoothstep(lift, 0.09, 0.16));
       if (weight <= 0) return;
+      if (water) size.set(0.56 * scale, 1 + weight, 0.56 * scale);
+      else size.set(0.134 * scale * weight, 1, 0.244 * scale * weight);
       transform
         .makeRotationY(yaw)
-        .scale(size.set(0.134 * scale * weight, 1, 0.244 * scale * weight))
+        .scale(size)
         .setPosition(ankle.x, y + 0.016, ankle.z);
       mesh.setMatrixAt(mesh.count++, transform);
       // A raised foot can still cast a soft shadow. Only the sole leaves a mark.
@@ -73,7 +127,16 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
     },
     finish: () => {
       mesh.visible = mesh.count > 0;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.visible) {
+        // Reserve room for two soles per actor, but upload only visible contacts.
+        const attribute = mesh.instanceMatrix;
+        attribute.clearUpdateRanges();
+        if (mesh.count < attribute.count) {
+          range.count = mesh.count * attribute.itemSize;
+          attribute.updateRanges.push(range);
+        }
+        attribute.needsUpdate = true;
+      }
     },
     dispose: () => {
       mesh.removeFromParent();

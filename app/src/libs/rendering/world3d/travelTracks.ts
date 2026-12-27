@@ -105,6 +105,8 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
   });
   const mesh = new InstancedMesh(shape, material, capacity);
   mesh.name = "travel-tracks";
+  // Keep the moving wake above the translucent water and the contact shadows.
+  mesh.renderOrder = 2;
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.count = 0;

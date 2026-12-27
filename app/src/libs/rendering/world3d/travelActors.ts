@@ -59,6 +59,7 @@ import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfil
 import {
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
+  WORLD_WATER_DROP,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -138,7 +139,9 @@ export const createWorldTravelActors = (options: {
   // held pose to recompute its joint transforms on camera-only frames.
   container.matrixAutoUpdate = false;
   const records = new Map<string, Actor>();
-  const contacts = createGroundContacts(container);
+  const waterClock = { value: 0 };
+  // The translucent water sheet sorts by sector centre. Draw contacts after it at every yaw.
+  const contacts = createGroundContacts(container, 1, waterClock);
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
   const characterGeometry = new CapsuleGeometry(0.325, 1.25, 2, 8);
@@ -370,6 +373,7 @@ export const createWorldTravelActors = (options: {
             cancelLoad(record);
             record.signature = signature;
           }
+          record.onWater = undefined;
           record.placement = placement;
           record.upright = upright;
           record.animal = animal;
@@ -436,7 +440,9 @@ export const createWorldTravelActors = (options: {
       const ceiling = options.modelCeiling?.();
       let showTracks = false;
       const showFeet = ceiling === "full" && options.footContacts?.();
-      contacts.begin(records.size + (showFeet ? 2 : 0));
+      // Share the scene cadence, including its lower idle rate.
+      waterClock.value = reducedMotion ? 0 : (now % 1800) / 1800;
+      contacts.begin(records.size * (showFeet ? 3 : 1));
       const viewer =
         snapshot.thirdPerson && snapshot.viewer
           ? options.footing?.(snapshot.viewer.userId)
@@ -782,6 +788,14 @@ export const createWorldTravelActors = (options: {
           walking && !air && !reducedMotion && record.model?.groundPose
             ? sprintSweep(record.sweep, record.speed, delta)
             : 0;
+        // Reuse the surface lookup until the player moves or the map refreshes.
+        if (
+          record.onWater !== undefined &&
+          (record.root.position.x !== x ||
+            record.root.position.z !== z ||
+            y !== -WORLD_WATER_DROP)
+        )
+          record.onWater = undefined;
         // Lift the spectate shortcut above nearby players.
         const battlePin = !!placement.battleId;
         record.root.position.set(x, battlePin ? y + 2 : y, z);
@@ -954,25 +968,40 @@ export const createWorldTravelActors = (options: {
               container.add(record.occlusion.container);
             }
             record.occlusion.render();
-            // The stencil pass has already updated the viewer's final joint matrices.
-            if (
-              !air &&
-              showFeet &&
-              model.groundPose &&
-              record.detail === "full" &&
-              height > 176
-            ) {
+          }
+          if (
+            !air &&
+            showFeet &&
+            model.groundPose &&
+            record.detail === "full" &&
+            height > 176
+          ) {
+            const standing =
+              snapshot.thirdPerson &&
+              !walking &&
+              user &&
+              !user.isNpc &&
+              y === -WORLD_WATER_DROP;
+            if (standing)
+              record.onWater ??= options.trackSurface?.(sector, x, y, z) === "ocean";
+            const water = standing && record.onWater;
+            if (own || water) {
               record.toes ??= ["LeftToeBase", "RightToeBase"].map((name) =>
                 model.root.getObjectByName(name),
               );
-              showTracks = !!snapshot.thirdPerson && !reducedMotion;
-              if (showTracks && walking && options.trackSurface)
-                tracks ??= createTravelTracks(container, options.trackSurface);
+              if (own) {
+                showTracks = !!snapshot.thirdPerson && !reducedMotion;
+                if (showTracks && walking && options.trackSurface)
+                  tracks ??= createTravelTracks(container, options.trackSurface);
+              }
               for (const [side, toe] of record.toes.entries()) {
                 if (!toe?.parent) continue;
+                // The viewer's stencil already updated its joints. For nearby
+                // players on water only the two leg chains need current matrices.
+                if (!own) toe.updateWorldMatrix(true, false);
                 const scale = record.root.scale.y;
-                const contact = contacts.foot(toe, toe.parent, y, scale, height);
-                if (showTracks)
+                const contact = contacts.foot(toe, toe.parent, y, scale, height, water);
+                if (own && showTracks)
                   tracks?.foot(
                     side,
                     walking ? contact : undefined,
@@ -1154,6 +1183,7 @@ type Actor = {
   modelSignature?: string;
   model?: TravelActorModel;
   toes?: (Object3D | undefined)[];
+  onWater?: boolean;
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
   marker?: Mesh;
