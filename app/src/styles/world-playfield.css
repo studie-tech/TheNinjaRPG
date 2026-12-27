@@ -574,6 +574,31 @@ body:has([data-world-stage])
   color: #ffe2ae;
   font-size: 10px;
 }
+@media (max-width: 760px), (max-height: 540px) and (max-width: 960px) {
+  .storm-arts {
+    left: max(3vw, env(safe-area-inset-left));
+    right: max(3vw, env(safe-area-inset-right));
+    bottom: max(9px, env(safe-area-inset-bottom));
+    translate: none;
+  }
+  .scene-loadout.world-glass {
+    --art-slots: repeat(5, minmax(0, clamp(24px, 7vw, 32px)));
+    width: 100%;
+    grid-template-columns: auto var(--art-slots) auto;
+    justify-content: space-between;
+    padding: 7px 10px;
+    gap: 5px;
+  }
+  /* Once both groups fit side by side, leave more room to steer. */
+  @media (min-width: 541px) {
+    .scene-loadout.world-glass {
+      grid-template-columns: auto var(--art-slots) auto var(--art-slots) auto;
+    }
+    .scene-loadout .build-label {
+      grid-area: auto;
+    }
+  }
+}
 .world-scene [data-blade-clock],
 .world-scene [data-blade-smoke] {
   border-color: #f6cb80;
@@ -1334,15 +1359,6 @@ body:has([data-world-stage])
   }
   .tower-stock button {
     min-height: 64px;
-  }
-  .world-scene .scene-loadout {
-    padding: 7px;
-    gap: 4px;
-    grid-template-columns: auto repeat(5, clamp(23px, 7vw, 32px));
-  }
-  .scene-loadout .build-label {
-    padding-left: 4px;
-    font-size: 11px;
   }
   .world-scene [data-blade-clock] {
     padding: 6px;

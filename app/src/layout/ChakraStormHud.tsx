@@ -528,7 +528,7 @@ export const StormLoadout = ({ hud }: { hud: ChakraStormHud }) => (
       </span>
     ))}
     <VacantArts count={CS_SLOTS - hud.jutsu.length} />
-    <span className="col-start-1">Passive</span>
+    <span>Passive</span>
     {hud.passives.map(({ id, level }) => (
       <span className="relative" key={id} title={CS_PASSIVE_INFO[id].name}>
         <ChakraStormIcon id={id} color={CS_PASSIVE_COLOR} className="size-full" />
