@@ -43,7 +43,7 @@ import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Loader from "@/layout/Loader";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import type { ColumnDefinitionType } from "@/layout/Table";
 import Table from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";

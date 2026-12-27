@@ -42,7 +42,7 @@ import GraphBankLedger from "@/layout/GraphBankLedger";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";

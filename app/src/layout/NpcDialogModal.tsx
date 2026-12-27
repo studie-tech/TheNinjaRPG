@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { IMG_SCENE_BACKGROUND } from "@/drizzle/constants";
 import { QuestDialogScene } from "@/layout/Logbook";
 import Modal from "@/layout/Modal";
-import { usePageArt } from "@/layout/PageArt";
 
 /**
  * A conversation with a character on the map: the scene with their words, over the map they
@@ -32,14 +31,13 @@ export const NpcDialogModal = ({
   isPending: boolean;
   onClose: () => void;
 }) => {
-  const showArt = usePageArt();
   const assetIds = [
     dialog.sceneBackground ?? "",
     ...(dialog.sceneCharacters ?? []),
   ].filter(Boolean);
   const { data: assets } = api.gameAsset.getSceneAssets.useQuery(
     { assetIds },
-    { enabled: showArt && assetIds.length > 0 },
+    { enabled: assetIds.length > 0 },
   );
   return (
     <Modal

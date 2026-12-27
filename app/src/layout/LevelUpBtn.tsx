@@ -11,7 +11,6 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
-import { PageArt } from "@/layout/PageArt";
 import { calcCP, calcHP, calcSP, levelUpBlockMessage } from "@/libs/profile";
 import { showMutationToast, triggerConfetti } from "@/libs/toast";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -112,16 +111,14 @@ const LevelUpBtn: React.FC<LevelUpBtnProps> = ({ id, className = "mt-2" }) => {
           proceed_label="Awesome!"
           onAccept={() => levelUp()}
         >
-          <PageArt>
-            <div className="absolute top-0 right-0 basis-1/2 opacity-20">
-              <Image
-                alt="Level up graphic"
-                src={IMG_PROFILE_LEVELUPGUY}
-                width={375}
-                height={436}
-              />
-            </div>
-          </PageArt>
+          <div className="absolute top-0 right-0 basis-1/2 opacity-20">
+            <Image
+              alt="Level up graphic"
+              src={IMG_PROFILE_LEVELUPGUY}
+              width={375}
+              height={436}
+            />
+          </div>
           {isLevelling && <Loader explanation="Leveling up..." />}
           {!isLevelling && (
             <>

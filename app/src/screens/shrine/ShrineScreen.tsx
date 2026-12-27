@@ -18,7 +18,6 @@ import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { PageArt } from "@/layout/PageArt";
 import RaidBrowser from "@/layout/RaidBrowser";
 import RamenShop from "@/layout/RamenShop";
 import { ResourceSilo } from "@/layout/ResourceSilo";
@@ -247,15 +246,13 @@ export function ShrineScreen() {
             initialBreak={hasResourceSilo}
           >
             <div className="space-y-4 text-center">
-              <PageArt>
-                <Image
-                  src={WAR_SHRINE_IMAGE}
-                  alt="War Shrine"
-                  width={200}
-                  height={200}
-                  className="mx-auto opacity-50 grayscale"
-                />
-              </PageArt>
+              <Image
+                src={WAR_SHRINE_IMAGE}
+                alt="War Shrine"
+                width={200}
+                height={200}
+                className="mx-auto opacity-50 grayscale"
+              />
               <h3 className="font-bold text-2xl">Victory!</h3>
               <p>
                 The shrine has been defeated! Return to your village&apos;s Town Hall to
@@ -723,15 +720,13 @@ const WarCard = ({
 
         {/* Shrine */}
         <div className="flex flex-col items-center">
-          <PageArt>
-            <Image
-              src={WAR_SHRINE_IMAGE}
-              alt="War Shrine"
-              width={200}
-              height={200}
-              className={`${isShrineDefeated ? "opacity-50 grayscale" : ""}`}
-            />
-          </PageArt>
+          <Image
+            src={WAR_SHRINE_IMAGE}
+            alt="War Shrine"
+            width={200}
+            height={200}
+            className={`${isShrineDefeated ? "opacity-50 grayscale" : ""}`}
+          />
           <div className="w-full max-w-md space-y-4">
             <div>
               <p className="font-medium text-sm">

@@ -32,7 +32,7 @@ import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
-import { PageArt, PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { QueryError } from "@/layout/QueryError";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { cn } from "@/libs/shadui";
@@ -69,18 +69,13 @@ export const WarehouseOverview = ({
         <div className="grid gap-3 @lg:grid-cols-[auto_1fr]">
           <div className="flex items-center gap-3">
             {structure && (
-              <PageArt>
-                <Image
-                  alt=""
-                  src={structure.image}
-                  width={160}
-                  height={120}
-                  className={cn(
-                    "h-16 w-auto shrink-0",
-                    !built && "opacity-50 grayscale",
-                  )}
-                />
-              </PageArt>
+              <Image
+                alt=""
+                src={structure.image}
+                width={160}
+                height={120}
+                className={cn("h-16 w-auto shrink-0", !built && "opacity-50 grayscale")}
+              />
             )}
             <div>
               <p className="text-lg font-bold">

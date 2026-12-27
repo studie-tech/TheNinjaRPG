@@ -16,7 +16,7 @@ import {
   HealPercentageButtons,
 } from "@/layout/HealPercentageButtons";
 import Loader from "@/layout/Loader";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import StatusBar from "@/layout/StatusBar";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { WarTornRevival } from "@/layout/WarTornRevival";

@@ -118,7 +118,7 @@ afterEach(() => {
 });
 
 describe("Mission Hall tiles", () => {
-  it("keeps actionable text and the lesson target when switching to World Centric", () => {
+  it("keeps illustrated mission tiles and the lesson target without the World Centric banner", () => {
     const hall = (value: "default" | "sector") => (
       <LayoutContextProvider value={value} isPixelLanding={false}>
         <MissionHall userData={user()} />
@@ -127,8 +127,9 @@ describe("Mission Hall tiles", () => {
     const view = render(hall("default"));
     expect(view.getByAltText("welcome")).toBeTruthy();
     view.rerender(hall("sector"));
-    expect(view.container.querySelector("img")).toBeNull();
+    expect(view.queryByAltText("welcome")).toBeNull();
     const errand = view.getByRole("button", { name: /Errand/ });
+    expect(errand.querySelector("img")).toBeTruthy();
     expect(errand.id).toBe("tutorial-missionhall-errand");
     expect(errand.textContent).toContain("1 available · random");
     expect(errand.hasAttribute("disabled")).toBe(false);

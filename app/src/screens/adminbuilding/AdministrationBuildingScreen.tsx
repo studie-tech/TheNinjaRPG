@@ -10,7 +10,7 @@ import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { QuestEntryStock, TakeQuestButton } from "@/layout/TakeQuestButton";
 import { nameQuestEntryStock } from "@/libs/questRun";

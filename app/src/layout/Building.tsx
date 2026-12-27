@@ -19,7 +19,6 @@ import type { Village, VillageStructure } from "@/drizzle/schema";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
-import { usePageArt } from "@/layout/PageArt";
 import StatusBar from "@/layout/StatusBar";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -40,7 +39,6 @@ import {
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
   const { structure, village, showBar, showUpgrade } = props;
-  const showArt = usePageArt();
   const buildingLink = useBuildingLink();
 
   // State
@@ -94,20 +92,11 @@ const Building: React.FC<BuildingProps> = (props) => {
   );
   // Render
   return (
-    <div
-      className={cn(
-        "relative flex min-w-0 flex-col items-center justify-center text-center",
-        !showArt && "bg-card rounded-lg border px-1 pt-3 pb-2",
-      )}
-    >
+    <div className="relative flex min-w-0 flex-col items-center justify-center text-center">
       {/* Only damaged structures show their health, in a softer colour than danger red.
           The bar overlays the top of the art so damaged tiles keep the grid's row heights. */}
       {showBar && structure.curSp < structure.maxSp && (
-        <div
-          className={
-            showArt ? "absolute top-0 left-1/2 z-10 w-2/3 -translate-x-1/2" : "w-full"
-          }
-        >
+        <div className="absolute top-0 left-1/2 z-10 w-2/3 -translate-x-1/2">
           <StatusBar
             key={structure.curSp}
             title=""
@@ -120,25 +109,18 @@ const Building: React.FC<BuildingProps> = (props) => {
       )}
       <div className="grid min-w-0 items-center">
         <Link {...buildingLink(structure.route, structure)} className="group block">
-          {showArt && (
-            <Image
-              className={cn(
-                "aspect-square w-full object-contain object-bottom",
-                structure.level > 0 ? "hover:opacity-80" : "opacity-30",
-              )}
-              src={structure.image}
-              alt={structure.name}
-              width={200}
-              height={200}
-              loading={props.eager ? "eager" : "lazy"}
-            />
-          )}
-          <p
+          <Image
             className={cn(
-              "flex items-center justify-center leading-tight font-bold group-hover:underline",
-              showArt ? "min-h-8 text-xs" : "text-primary min-h-12",
+              "aspect-square w-full object-contain object-bottom",
+              structure.level > 0 ? "hover:opacity-80" : "opacity-30",
             )}
-          >
+            src={structure.image}
+            alt={structure.name}
+            width={200}
+            height={200}
+            loading={props.eager ? "eager" : "lazy"}
+          />
+          <p className="flex min-h-8 items-center justify-center font-bold text-xs leading-tight group-hover:underline">
             {structure.name}
           </p>
         </Link>

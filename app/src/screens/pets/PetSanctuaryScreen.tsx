@@ -7,7 +7,7 @@ import {
 } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { PetAcquisition } from "@/layout/PetAcquisition";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { useRequireInVillage } from "@/utils/UserContext";

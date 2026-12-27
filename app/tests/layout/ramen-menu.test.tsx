@@ -66,7 +66,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   isPending = false;
   user.status = "AWAKE";
-  user.isOutlaw = false;
+  user.curStamina = 20;
+  user.curChakra = 20;
   user.autoWakeUp = true;
   user.activeWars = [];
   sectorVillage = { id: "host", name: "Shroud", structures: [] };
@@ -215,14 +216,27 @@ describe("ramen menu", () => {
     expect(purchase).not.toHaveBeenCalled();
   });
 
-  it("orders by bowl name in World Centric without loading the shop or bowl art", async () => {
+  it("shares the full-pools explanation across all disabled bowls", () => {
+    user.curStamina = user.maxStamina;
+    user.curChakra = user.maxChakra;
+    const view = render(<RamenShop.RamenMenu />);
+    const status = view.getByRole("status");
+    expect(status.textContent).toContain("stamina and chakra are full");
+    for (const bowl of view.getAllByRole("button", { name: /Bowl/ })) {
+      expect(bowl.hasAttribute("disabled")).toBe(true);
+      expect(bowl.getAttribute("aria-describedby")).toBe(status.id);
+    }
+  });
+
+  it("keeps illustrated bowls and ordering without the World Centric shop banner", async () => {
     const view = render(
       <LayoutContextProvider value="sector" isPixelLanding={false}>
         <RamenShop.default showImage />
       </LayoutContextProvider>,
     );
-    expect(view.container.querySelector("img")).toBeNull();
+    expect(view.queryByAltText("Ramen shop")).toBeNull();
     const bowl = view.getByRole("button", { name: /Small Bowl/ });
+    expect(bowl.querySelector("img")).toBeTruthy();
     expect(bowl.closest("#tutorial-ramen-menu")).toBeTruthy();
     await act(async () => fireEvent.click(bowl));
     expect(purchase).toHaveBeenCalledWith({ ramen: "small" });

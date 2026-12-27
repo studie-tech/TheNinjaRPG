@@ -645,7 +645,7 @@ describe("quest update travel", () => {
   });
 });
 
-it("keeps dialogue readable over the world without a second illustrated scene", () => {
+it("shows the speaker, scene and dialogue together in World Centric", () => {
   const view = render(
     <LayoutContextProvider value="sector" isPixelLanding={false}>
       <logbook.QuestDialogScene
@@ -656,5 +656,6 @@ it("keeps dialogue readable over the world without a second illustrated scene", 
     </LayoutContextProvider>,
   );
   expect(view.container.textContent).toContain("Meet the scout.");
-  expect(view.container.querySelector("img")).toBeNull();
+  expect(view.getByAltText("SceneBackground")).toBeTruthy();
+  expect(view.getByAltText("Character")).toBeTruthy();
 });

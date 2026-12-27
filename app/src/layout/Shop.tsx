@@ -75,7 +75,7 @@ import { WaxSealGlyph } from "@/layout/kessen/glyphs";
 import { kessenPackArt, kessenRenditionWidth } from "@/layout/kessen/kessenArt";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
 import { BloodlineOdds } from "@/layout/shop/BloodlineOdds";

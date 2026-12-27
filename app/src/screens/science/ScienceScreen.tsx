@@ -8,7 +8,7 @@ import { CurrentBloodline, PurchaseBloodline, RollBloodline } from "@/layout/Blo
 import { BloodlineStatistics } from "@/layout/BloodlineStatistics";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
-import { PageBanner } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { CurrentSageMode } from "@/layout/SageMode";
 import { useRequireInVillage } from "@/utils/UserContext";
 

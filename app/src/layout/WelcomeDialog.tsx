@@ -13,9 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { IMG_WELCOME_DISPATCH } from "@/drizzle/constants";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
-import { PageArt } from "@/layout/PageArt";
+import { PageBanner } from "@/layout/PageBanner";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 import type { SplashEntry } from "@/libs/splash";
 
@@ -50,17 +49,15 @@ export function WelcomeDialog({
       >
         <div className="splash-dialog-scroll">
           <DialogHeader className="splash-masthead">
-            <PageArt>
-              <Image
-                src={IMG_WELCOME_DISPATCH}
-                alt=""
-                width={1200}
-                height={240}
-                sizes="(max-width: 600px) 100vw, 1120px"
-                loading="eager"
-                className="splash-masthead-art"
-              />
-            </PageArt>
+            <PageBanner
+              src={IMG_WELCOME_DISPATCH}
+              alt=""
+              width={1200}
+              height={240}
+              sizes="(max-width: 600px) 100vw, 1120px"
+              loading="eager"
+              className="splash-masthead-art"
+            />
             <div className="splash-masthead-title">
               <span className="splash-brand">TheNinja-RPG</span>
               <DialogTitle className="splash-title">

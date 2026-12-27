@@ -5,6 +5,7 @@ import * as combatHooks from "@/hooks/combat";
 import * as loadoutNames from "@/hooks/useLoadoutNames";
 import { ArenaOverview } from "@/layout/battlearena/ArenaOverview";
 import * as setupPanel from "@/layout/battlearena/BattleSetupPanel";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let towers: unknown[] = [];
@@ -106,8 +107,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("lists the six modes with their status", () => {
-  render(<ArenaOverview onOpen={vi.fn()} />);
+it("lists the six modes with their art and status in World Centric", () => {
+  render(
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <ArenaOverview onOpen={vi.fn()} />
+    </LayoutContextProvider>,
+  );
+  for (const card of screen.getAllByRole("article")) {
+    expect(card.querySelector("img")).toBeTruthy();
+  }
   expect(
     screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
   ).toEqual([
