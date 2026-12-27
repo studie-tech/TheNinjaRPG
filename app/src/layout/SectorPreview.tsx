@@ -12,6 +12,7 @@ import type { SectorEditing } from "@/libs/rendering/world3d/sectorPreview";
 /** The same interactive terrain serves the sector workspace and read-only quest previews. */
 const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) => {
   const mount = useRef<HTMLDivElement>(null);
+  const [missing, setMissing] = useState(0);
   const [attempt, retry] = useState(0);
   const {
     map,
@@ -56,6 +57,7 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
       signal.throwIfAborted();
       return createWorldSectorPreview({
         mount: element,
+        onMissingAssets: setMissing,
         signal,
         onError,
         data,
@@ -109,7 +111,7 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
           ))}
         </div>
       )}
-      {isReady && !!scene.current?.missingAssets && (
+      {isReady && !!missing && (
         <p className="absolute top-2 right-2 rounded bg-black/80 p-1 text-xs text-white">
           Some models are unavailable.
         </p>

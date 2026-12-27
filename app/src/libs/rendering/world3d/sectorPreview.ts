@@ -1,3 +1,4 @@
+import { line } from "honeycomb-grid";
 import {
   Box3,
   BufferGeometry,
@@ -6,6 +7,7 @@ import {
   LineSegments,
   Vector3,
 } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
 import {
   lightOutdoorScene,
   outdoorSunlight,
@@ -20,6 +22,7 @@ import {
   worldGroundCorners,
   worldGroundHeight,
 } from "@/libs/rendering/world3d/terrain";
+import { brushCells } from "@/libs/sector-map/editing";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 
@@ -27,6 +30,7 @@ export type SectorTool = "inspect" | "paint" | "place" | "erase" | "move";
 export interface SectorEditing {
   tool: SectorTool;
   grid: boolean;
+  wide: boolean;
   selected?: SectorCoordinate;
   onStroke: (cells: SectorCoordinate[], structureId?: string) => void;
   onHover: (cell?: SectorCoordinate) => void;
@@ -38,6 +42,7 @@ export const createWorldSectorPreview = async (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   data: SectorPreviewData;
+  onMissingAssets: (count: number) => void;
   editing?: SectorEditing;
 }) => {
   const { signal } = options;
@@ -81,7 +86,7 @@ export const createWorldSectorPreview = async (options: {
       const corners = worldGroundCorners(tile).map(
         (p) => new Vector3(p.x, worldGroundHeight(tile) + 0.04, p.z),
       );
-      for (const [i, p] of corners.entries()) points.push(p, corners[(i + 1) % 6]!);
+      for (const [i, p] of corners.entries()) points.push(p, corners[(i + 1) % 6] ?? p);
     }
     line.visible = points.length > 0;
     line.geometry.dispose();
@@ -104,8 +109,8 @@ export const createWorldSectorPreview = async (options: {
   signal.addEventListener("abort", dispose, { once: true });
   const home = () => {
     if (!sector) return;
-    camera.zoom = 1.13;
-    game.fit(new Box3().setFromObject(sector.container), new Vector3(12, 48, 36));
+    camera.zoom = canvas.width > canvas.height * 1.12 ? 1.2 : 1.07;
+    game.fit(new Box3().setFromObject(sector.container), new Vector3(10, 43, 41));
     game.invalidate();
   };
   const zoom = (factor: number) => {
@@ -131,6 +136,7 @@ export const createWorldSectorPreview = async (options: {
       const first = !sector;
       sector?.dispose();
       sector = fresh;
+      options.onMissingAssets(fresh.missingAssets);
       game.scene.add(fresh.container);
       if (first) home();
       refreshGrid();
@@ -170,13 +176,29 @@ export const createWorldSectorPreview = async (options: {
     let hover: SectorCoordinate | undefined;
     const trace = (cell?: SectorCoordinate) => {
       if (cell?.x === hover?.x && cell?.y === hover?.y) return;
+      const previous = hover;
       hover = cell;
       editing?.onHover(cell);
       if (cell && start && editing?.tool !== "inspect") {
         if (editing?.tool === "move") stroke.clear();
+        // Browser pointer events can span several hexes during a quick drag.
+        else if (previous && sector) {
+          const path = sector.grid.traverse(
+            line<TerrainHex>({
+              start: { col: previous.x, row: previous.y },
+              stop: { col: cell.x, row: cell.y },
+            }),
+          );
+          for (const tile of path)
+            stroke.set(getSectorTileKey(tile.col, tile.row), {
+              x: tile.col,
+              y: tile.row,
+            });
+        }
         stroke.set(getSectorTileKey(cell.x, cell.y), cell);
       }
-      draw(cursor, stroke.size ? stroke.values() : cell ? [cell] : []);
+      const path = stroke.size ? [...stroke.values()] : cell ? [cell] : [];
+      draw(cursor, editing?.wide ? brushCells(data.map, path, true).values() : path);
     };
     const reset = () => {
       start = undefined;
@@ -267,9 +289,6 @@ export const createWorldSectorPreview = async (options: {
       dispose,
       home,
       zoom,
-      get missingAssets() {
-        return sector?.missingAssets ?? 0;
-      },
       update(next: SectorPreviewData, mode?: SectorEditing) {
         const previous = editing;
         editing = mode;

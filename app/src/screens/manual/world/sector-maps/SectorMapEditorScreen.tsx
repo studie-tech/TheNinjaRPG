@@ -24,6 +24,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { NumberInput } from "@/components/ui/number-input";
 import {
   COMBAT_BIOMES,
   MAP_SECTOR_ID_MAX,
@@ -50,6 +51,7 @@ import {
   getSectorTile,
   validateNormalizedSectorMap,
 } from "@/libs/sector-map/validation";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -97,7 +99,7 @@ function SectorLoader({ sector, changeSector }: SectorProps) {
     () => mergeTerrainSpecs(terrains.data ?? []),
     [terrains.data],
   );
-  const [revision, open] = useState<{ id: string; latest: number }>();
+  const [revision, open] = useState<{ id: string; latest: number; view?: number }>();
   const rows = versions.data;
   // Pin the chosen base. Refetching history must never replace a working copy.
   useEffect(() => {
@@ -109,35 +111,22 @@ function SectorLoader({ sector, changeSector }: SectorProps) {
     { id: revision?.id ?? "" },
     { enabled: !!revision?.id, staleTime: Infinity },
   );
-  if (
-    versions.isError ||
-    village.isError ||
-    terrains.isError ||
-    assets.isError ||
-    saved.isError
-  ) {
-    if (
-      !rows ||
-      !revision ||
-      (!village.isSuccess && !village.data) ||
-      !terrains.data ||
-      !assets.data ||
-      (revision.id && !saved.data)
-    )
-      return (
-        <div role="alert">
-          Could not load sector {sector}.{" "}
-          <Button
-            onClick={() => {
-              for (const query of [versions, village, terrains, assets, saved])
-                if (query.isError) void query.refetch();
-            }}
-          >
-            Retry
-          </Button>
-        </div>
-      );
-  }
+  const failed = [versions, village, terrains, assets, saved].filter(
+    (query) => query.isError && query.data === undefined,
+  );
+  if (failed.length)
+    return (
+      <div role="alert">
+        Could not load sector {sector}.{" "}
+        <Button
+          onClick={() => {
+            for (const query of failed) void query.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
   if (
     !rows ||
     !revision ||
@@ -149,14 +138,16 @@ function SectorLoader({ sector, changeSector }: SectorProps) {
     return <Loader explanation={`Opening sector ${sector}`} />;
   return (
     <Workspace
-      key={revision.id}
+      key={revision.view ?? 0}
       sector={sector}
       changeSector={changeSector}
       versions={rows}
       initial={saved.data?.normalizedJson}
       version={saved.data?.version ?? 0}
       latest={revision.latest}
-      open={(id) => open({ id, latest: rows[0]?.version ?? 0 })}
+      open={(id) =>
+        open({ id, latest: rows[0]?.version ?? 0, view: (revision.view ?? 0) + 1 })
+      }
       village={village.data}
       decorations={decorations}
       registry={registry}
@@ -178,7 +169,7 @@ const tools = [
 const field =
   "h-9 w-full min-w-0 rounded-md border border-white/15 bg-[#0e1b2b] px-2 text-sm text-slate-50 outline-none focus:border-[#ffcd80]";
 const control =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 font-semibold text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-35 disabled:pointer-events-none aria-pressed:bg-[#ffd28d] aria-pressed:text-[#281907] [&_svg]:size-4.5";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 font-semibold text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-50 disabled:pointer-events-none aria-pressed:bg-[#ffd28d] aria-pressed:text-[#281907] [&_svg]:size-4.5";
 const label = "text-xs font-bold uppercase tracking-widest text-slate-400";
 const pretty = (s: string) => s.replace(/[._-]/g, " ");
 
@@ -219,7 +210,7 @@ function Workspace({
   const [wide, setWide] = useState(false);
   const [ground, setGround] = useState("ground");
   const [asset, setAsset] = useState("tree.green.round");
-  const [search, filter] = useState("");
+
   const [selected, select] = useState<SectorCoordinate>();
   const [hover, onHover] = useState<SectorCoordinate>();
   const [moving, move] = useState<MoveTarget>();
@@ -231,13 +222,8 @@ function Workspace({
     () => validateNormalizedSectorMap(map, registry),
     [map, registry],
   );
-  const tile = selected && getSectorTile(map, selected);
-  const atTile = (point: SectorCoordinate) =>
-    point.x === selected?.x && point.y === selected?.y;
+
   const terrain = registry.get(ground);
-  const objects = map.objects.filter(
-    (item) => item.type === "decoration" && atTile(item),
-  );
   const refresh = () => utils.worldMap.listSectorMaps.invalidate({ sector });
   const refreshWorld = () =>
     Promise.all([
@@ -372,20 +358,24 @@ function Workspace({
             onSubmit={(event) => {
               event.preventDefault();
               const next = Number(new FormData(event.currentTarget).get("sector"));
+              event.currentTarget.reset();
               if (isValidSectorId(next) && next !== sector)
                 guard.confirmDiscard(() => changeSector(next));
             }}
           >
-            <label className="flex items-center gap-2 pl-1 text-sm font-medium text-slate-300">
+            <label
+              htmlFor="sector-editor-id"
+              className="flex items-center gap-2 pl-1 text-sm font-medium text-slate-300"
+            >
               Sector
-              <input
+              <NumberInput
+                id="sector-editor-id"
                 name="sector"
                 required
-                type="number"
                 defaultValue={sector}
                 min={MAP_SECTOR_ID_MIN}
                 max={MAP_SECTOR_ID_MAX}
-                className={`${field}w-[6rem]`}
+                className={cn(field, "w-[6rem]")}
               />
             </label>
             <button
@@ -402,7 +392,7 @@ function Workspace({
             maxLength={191}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className={`${field}flex-1 basis-32`}
+            className={cn(field, "max-w-80 flex-1 basis-24")}
           />
           <span className="mr-auto px-1 text-sm font-medium text-amber-200">
             {dirty
@@ -428,7 +418,7 @@ function Workspace({
             disabled={
               invalid || (!dirty && base.version > 0 && current?.status !== "ARCHIVED")
             }
-            className={`${control}border border-white/20`}
+            className={cn(control, "border border-white/20")}
             onClick={() => persist(false)}
           >
             <Save />
@@ -437,7 +427,10 @@ function Workspace({
           <button
             type="button"
             disabled={invalid || (!dirty && current?.status === "PUBLISHED")}
-            className={`${control}bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]`}
+            className={cn(
+              control,
+              "bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]",
+            )}
             onClick={() => setConfirm({ kind: "publish" })}
           >
             <Send />
@@ -456,15 +449,18 @@ function Workspace({
                 <button
                   type="button"
                   key={key}
-                  className={control}
+                  className={cn(
+                    control,
+                    "flex-1 flex-col gap-1 px-1 py-1 @min-[438px]:flex-none @min-[438px]:flex-row @min-[438px]:px-2",
+                  )}
                   aria-pressed={!history && tool === key}
                   onClick={() => choose(key)}
                 >
                   <Icon />
-                  {name}
+                  <span className="text-xs @min-[438px]:text-sm">{name}</span>
                 </button>
               ))}
-              <div className="ml-auto flex gap-1">
+              <div className="ml-auto flex gap-1 border-l border-white/10 pl-1">
                 <button
                   className={control}
                   type="button"
@@ -497,7 +493,7 @@ function Workspace({
                 </button>
               </div>
             </div>
-            <div className="relative h-[clamp(280px,41dvh,460px)] @min-[600px]:h-[clamp(340px,53dvh,580px)]">
+            <div className="relative h-[clamp(235px,34dvh,390px)] @min-[600px]:h-[clamp(340px,53dvh,580px)]">
               <SectorPreview
                 map={map}
                 sector={sector}
@@ -505,7 +501,14 @@ function Workspace({
                 terrainRegistry={registry}
                 structures={village?.structures}
                 villageType={village?.type ?? null}
-                editing={{ tool, grid, selected, onStroke: stroke, onHover }}
+                editing={{
+                  tool,
+                  grid,
+                  wide: wide && (tool === "paint" || tool === "erase"),
+                  selected,
+                  onStroke: stroke,
+                  onHover,
+                }}
               />
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs text-slate-300">
@@ -513,7 +516,7 @@ function Workspace({
                 {moving
                   ? `Select destination for ${moving.name}`
                   : tools.find((t) => t.key === tool)?.hint}
-                {tool !== "inspect" && !moving && " · Alt-drag to orbit"}
+                {tool !== "inspect" && !moving && " · Inspect to orbit"}
               </span>
               <span className="shrink-0 font-mono text-amber-200">
                 {cursor
@@ -524,89 +527,19 @@ function Workspace({
           </div>
 
           <aside className="relative min-w-0 border-t border-white/10 @min-[600px]:border-t-0 @min-[600px]:border-l">
-            <div className="max-h-[34dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none">
+            <div
+              key={history ? "history" : tool}
+              className="max-h-[30dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none"
+            >
               {history ? (
-                <>
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold">Version history</h3>
-                    <button
-                      type="button"
-                      className={control}
-                      aria-label="Close history"
-                      onClick={() => setHistory(false)}
-                    >
-                      <X />
-                    </button>
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    Open a version to inspect it. Publishing creates a new live version.
-                  </p>
-                  {!versions.length && <p>No versions saved yet.</p>}
-                  {versions.map((row) => (
-                    <div
-                      key={row.id}
-                      className="flex items-center gap-1 border-b border-white/10 pb-2"
-                    >
-                      <button
-                        className="min-w-0 flex-1 rounded p-1 text-left hover:bg-white/10 aria-current:text-amber-200"
-                        aria-current={base.version === row.version}
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          guard.confirmDiscard(() => {
-                            if (base.version === row.version) {
-                              setTimeline({ map: base.map, past: [], future: [] });
-                              setName(base.map.name);
-                              setBase({ ...base, latest: versions[0]?.version ?? 0 });
-                              setError("");
-                              setHistory(false);
-                            } else open(row.id);
-                          })
-                        }
-                      >
-                        <span className="flex items-center gap-2 font-semibold">
-                          v{row.version}{" "}
-                          <span
-                            className={
-                              row.status === "PUBLISHED"
-                                ? "text-emerald-300"
-                                : "text-slate-300"
-                            }
-                          >
-                            {row.status === "PUBLISHED"
-                              ? "Live"
-                              : row.status === "DRAFT"
-                                ? "Draft"
-                                : "Archived"}
-                          </span>
-                          {base.version === row.version && <Check className="size-4" />}
-                        </span>
-                        <span className="block truncate">{row.name}</span>
-                        <span className="text-xs text-slate-400">
-                          {row.createdAt.toLocaleDateString()}{" "}
-                          {row.publishedBy?.username}
-                        </span>
-                      </button>
-                      {row.status === "DRAFT" && (
-                        <button
-                          type="button"
-                          className={control}
-                          aria-label={`Archive v${row.version}`}
-                          title="Archive draft"
-                          onClick={() =>
-                            setConfirm({
-                              kind: "archive",
-                              id: row.id,
-                              version: row.version,
-                            })
-                          }
-                        >
-                          <Archive />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </>
+                <VersionHistory
+                  versions={versions}
+                  current={base.version}
+                  close={() => setHistory(false)}
+                  archive={setConfirm}
+                  open={(id) => guard.confirmDiscard(() => open(id))}
+                  busy={busy}
+                />
               ) : moving ? (
                 <>
                   <p className={label}>Move to hex</p>
@@ -614,41 +547,14 @@ function Workspace({
                   <p className="text-slate-300">Select a destination on the map.</p>
                   <button
                     type="button"
-                    className={`${control}border border-white/20`}
+                    className={cn(control, "border border-white/20")}
                     onClick={() => choose("inspect")}
                   >
                     Cancel move
                   </button>
                 </>
               ) : tool === "place" ? (
-                <>
-                  <p className={label}>Scenery</p>
-                  <input
-                    aria-label="Find scenery"
-                    placeholder="Find scenery…"
-                    className={field}
-                    value={search}
-                    onChange={(event) => filter(event.target.value)}
-                  />
-                  <div className="grid grid-cols-2 gap-1 @min-[600px]:grid-cols-1">
-                    {Array.from(decorations.keys())
-                      .filter((key) =>
-                        pretty(key).toLowerCase().includes(search.trim().toLowerCase()),
-                      )
-                      .map((key) => (
-                        <button
-                          key={key}
-                          type="button"
-                          className={`${control}justify-start text-left capitalize`}
-                          aria-pressed={key === asset}
-                          onClick={() => setAsset(key)}
-                        >
-                          {pretty(key)}
-                          {asset === key && <Check className="ml-auto" />}
-                        </button>
-                      ))}
-                  </div>
-                </>
+                <SceneryPalette {...{ decorations, asset, setAsset }} />
               ) : tool === "paint" || tool === "erase" ? (
                 <>
                   <p className={label}>Brush size</p>
@@ -658,7 +564,7 @@ function Workspace({
                         type="button"
                         key={String(big)}
                         aria-pressed={wide === big}
-                        className={`${control}flex-1`}
+                        className={cn(control, "flex-1")}
                         onClick={() => setWide(big)}
                       >
                         {big ? "7 hexes" : "1 hex"}
@@ -674,7 +580,7 @@ function Workspace({
                             type="button"
                             key={spec.key}
                             aria-pressed={ground === spec.key}
-                            className={`${control}justify-start gap-2 py-1.5`}
+                            className={cn(control, "justify-start gap-2 py-1.5")}
                             onClick={() => setGround(spec.key)}
                           >
                             <span
@@ -697,291 +603,18 @@ function Workspace({
                   )}
                 </>
               ) : (
-                <>
-                  {tile ? (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-base font-bold">
-                          Hex {tile.x}, {tile.y}
-                        </h3>
-                        <button
-                          type="button"
-                          className={control}
-                          aria-label="Clear selection"
-                          onClick={() => select(undefined)}
-                        >
-                          <X />
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        className={`${control}w-full justify-start border border-white/15`}
-                        onClick={() => {
-                          setGround(tile.terrain);
-                          choose("paint");
-                        }}
-                      >
-                        <span
-                          className="size-4 rounded"
-                          style={{
-                            background: registry.get(tile.terrain)?.swatchColor,
-                          }}
-                        />
-                        {registry.get(tile.terrain)?.name}
-                        <Brush className="ml-auto" />
-                      </button>
-                      <div className="grid grid-cols-2 gap-2 @min-[600px]:grid-cols-1">
-                        <label>
-                          Zone
-                          <select
-                            className={field}
-                            value={tile.zone}
-                            onChange={(event) =>
-                              commit({
-                                ...map,
-                                tiles: map.tiles.map((t) =>
-                                  t === tile
-                                    ? {
-                                        ...tile,
-                                        zone: event.target.value as typeof tile.zone,
-                                      }
-                                    : t,
-                                ),
-                              })
-                            }
-                          >
-                            {SECTOR_MAP_ZONES.map((zone) => (
-                              <option key={zone}>{zone}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Battle biome
-                          <select
-                            className={field}
-                            value={tile.battleBiome}
-                            onChange={(event) =>
-                              commit({
-                                ...map,
-                                tiles: map.tiles.map((t) =>
-                                  t === tile
-                                    ? {
-                                        ...tile,
-                                        battleBiome: event.target
-                                          .value as typeof tile.battleBiome,
-                                      }
-                                    : t,
-                                ),
-                              })
-                            }
-                          >
-                            {COMBAT_BIOMES.map((b) => (
-                              <option key={b}>{b}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Walk cost
-                          <input
-                            className={field}
-                            type="number"
-                            step="any"
-                            min={0}
-                            key={`${tile.x},${tile.y},${tile.walkCost}`}
-                            defaultValue={tile.walkCost}
-                            onBlur={(event) => {
-                              const input = event.currentTarget;
-                              if (!input.value || !input.validity.valid) {
-                                input.value = String(tile.walkCost);
-                                return;
-                              }
-                              if (tile.walkCost !== input.valueAsNumber)
-                                commit({
-                                  ...map,
-                                  tiles: map.tiles.map((t) =>
-                                    t === tile
-                                      ? { ...tile, walkCost: input.valueAsNumber }
-                                      : t,
-                                  ),
-                                });
-                            }}
-                          />
-                        </label>
-                      </div>
-                      {objects.map((item) => (
-                        <div
-                          key={item.id}
-                          className="space-y-1 border-t border-white/10 pt-2"
-                        >
-                          <div className="flex items-center">
-                            <span className="mr-auto capitalize">
-                              {pretty(item.assetKey ?? "Scenery")}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Move scenery"
-                              className={control}
-                              onClick={() =>
-                                choose("move", {
-                                  kind: "object",
-                                  key: item.id,
-                                  name: item.assetKey ?? "Scenery",
-                                })
-                              }
-                            >
-                              <Move />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Remove scenery"
-                              className={control}
-                              onClick={() =>
-                                commit({
-                                  ...map,
-                                  objects: map.objects.filter((obj) => obj !== item),
-                                })
-                              }
-                            >
-                              <Trash2 />
-                            </button>
-                          </div>
-                          <div className="flex gap-1">
-                            {(["scale", "offsetX", "offsetY"] as const).map((prop) => (
-                              <label
-                                key={prop}
-                                className="min-w-0 flex-1 text-xs text-slate-300"
-                              >
-                                {prop === "scale"
-                                  ? "Scale"
-                                  : prop === "offsetX"
-                                    ? "Shift X"
-                                    : "Shift Y"}
-                                <input
-                                  type="number"
-                                  className={`${field}px-1`}
-                                  min={prop === "scale" ? 0.01 : -1}
-                                  max={prop === "scale" ? 10 : 1}
-                                  step="any"
-                                  key={item[prop]}
-                                  defaultValue={item[prop]}
-                                  placeholder="Auto"
-                                  onBlur={(event) => {
-                                    const input = event.currentTarget;
-                                    if (!input.validity.valid) {
-                                      input.value = String(item[prop] ?? "");
-                                      return;
-                                    }
-                                    const value = input.value
-                                      ? input.valueAsNumber
-                                      : undefined;
-                                    if (item[prop] !== value)
-                                      commit({
-                                        ...map,
-                                        objects: map.objects.map((obj) =>
-                                          obj === item
-                                            ? { ...item, [prop]: value }
-                                            : obj,
-                                        ),
-                                      });
-                                  }}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      <p className={label}>Overview</p>
-                      <div className="space-y-1">
-                        <h3 className="text-lg font-bold">{village?.name ?? name}</h3>
-                        <p className="text-slate-300">
-                          {map.tiles.length} hexes ·{" "}
-                          {map.objects.filter((o) => o.type === "decoration").length}{" "}
-                          props
-                        </p>
-                      </div>
-                      <p className="text-slate-300">
-                        Select a hex to edit its properties or choose a brush above.
-                      </p>
-                    </>
-                  )}
-                  {village?.structures.length ? (
-                    <>
-                      <p className={label}>Buildings · Live</p>
-                      {village.structures
-                        .filter(
-                          (s) =>
-                            !tile || (s.longitude === tile.x && s.latitude === tile.y),
-                        )
-                        .map((s) => (
-                          <div key={s.id} className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              className={`${control}min-w-0 flex-1 justify-start text-left`}
-                              onClick={() => select({ x: s.longitude, y: s.latitude })}
-                            >
-                              {s.name}
-                            </button>
-                            <button
-                              type="button"
-                              className={control}
-                              title={`Move ${s.name}`}
-                              aria-label={`Move ${s.name}`}
-                              onClick={() =>
-                                choose("move", {
-                                  kind: "structure",
-                                  key: s.id,
-                                  name: s.name,
-                                })
-                              }
-                            >
-                              <Move />
-                            </button>
-                          </div>
-                        ))}
-                    </>
-                  ) : null}
-                  <p className={label}>Anchors</p>
-                  {map.anchors
-                    .filter((a) => !tile || atTile(a))
-                    .map((anchor) => (
-                      <div key={anchor.key} className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          className={`${control}min-w-0 flex-1 justify-start`}
-                          onClick={() => select({ x: anchor.x, y: anchor.y })}
-                        >
-                          <MapPin />
-                          <span className="truncate">{anchor.key}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={control}
-                          title={`Move ${anchor.key}`}
-                          aria-label={`Move ${anchor.key}`}
-                          onClick={() =>
-                            choose("move", {
-                              kind: "anchor",
-                              key: anchor.key,
-                              name: anchor.key,
-                            })
-                          }
-                        >
-                          <Move />
-                        </button>
-                      </div>
-                    ))}
-                  {tile && (
-                    <AnchorEditor
-                      key={`${tile.x},${tile.y}`}
-                      map={map}
-                      cell={tile}
-                      commit={commit}
-                    />
-                  )}
-                </>
+                <Inspector
+                  {...{
+                    map,
+                    registry,
+                    village,
+                    selected,
+                    select,
+                    choose,
+                    commit,
+                    setGround,
+                  }}
+                />
               )}
             </div>
           </aside>
@@ -1030,27 +663,433 @@ function Workspace({
   );
 }
 
-type SectorProps = { sector: number; changeSector: (sector: number) => void };
-type WorkspaceProps = SectorProps & {
-  versions: RouterOutputs["worldMap"]["listSectorMaps"];
-  initial?: NormalizedSectorMap;
-  version: number;
-  latest: number;
-  open: (id: string) => void;
-  village: RouterOutputs["travel"]["getVillageInSector"] | undefined;
-  decorations: ReturnType<typeof mergeDecorationAssets>;
-  registry: ReturnType<typeof mergeTerrainSpecs>;
-};
-type MoveTarget = {
-  kind: "structure" | "object" | "anchor";
-  key: string;
-  name: string;
-};
-type Confirmation =
-  | { kind: "publish" }
-  | { kind: "archive"; id: string; version: number }
-  | ({ kind: "move"; id: string; name: string } & SectorCoordinate);
+function VersionHistory({
+  versions,
+  current,
+  close,
+  open,
+  archive,
+  busy,
+}: Pick<WorkspaceProps, "versions" | "open"> & {
+  current: number;
+  close: () => void;
+  archive: (action: Confirmation) => void;
+  busy: boolean;
+}) {
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <h3 className="font-bold">Version history</h3>
+        <button
+          type="button"
+          className={control}
+          aria-label="Close history"
+          onClick={() => close()}
+        >
+          <X />
+        </button>
+      </div>
+      <p className="text-xs text-slate-300">
+        Open a version to inspect it. Publishing creates a new live version.
+      </p>
+      {!versions.length && <p>No versions saved yet.</p>}
+      {versions.map((row) => (
+        <div
+          key={row.id}
+          className="flex items-center gap-1 border-b border-white/10 pb-2"
+        >
+          <button
+            className="min-w-0 flex-1 rounded p-1 text-left hover:bg-white/10 aria-current:text-amber-200"
+            aria-current={current === row.version}
+            type="button"
+            disabled={busy}
+            onClick={() => open(row.id)}
+          >
+            <span className="flex items-center gap-2 font-semibold">
+              v{row.version}{" "}
+              <span
+                className={
+                  row.status === "PUBLISHED" ? "text-emerald-300" : "text-slate-300"
+                }
+              >
+                {row.status === "PUBLISHED"
+                  ? "Live"
+                  : row.status === "DRAFT"
+                    ? "Draft"
+                    : "Archived"}
+              </span>
+              {current === row.version && <Check className="size-4" />}
+            </span>
+            <span className="block truncate">{row.name}</span>
+            <span className="text-xs text-slate-400">
+              {row.createdAt.toLocaleDateString()} {row.publishedBy?.username}
+            </span>
+          </button>
+          {row.status === "DRAFT" && (
+            <button
+              type="button"
+              className={control}
+              aria-label={`Archive v${row.version}`}
+              title="Archive draft"
+              onClick={() =>
+                archive({
+                  kind: "archive",
+                  id: row.id,
+                  version: row.version,
+                })
+              }
+            >
+              <Archive />
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
 
+function SceneryPalette({
+  decorations,
+  asset,
+  setAsset,
+}: Pick<WorkspaceProps, "decorations"> & {
+  asset: string;
+  setAsset: (value: string) => void;
+}) {
+  const [search, filter] = useState("");
+  return (
+    <>
+      <p className={label}>Scenery</p>
+      <input
+        aria-label="Find scenery"
+        placeholder="Find scenery…"
+        className={field}
+        value={search}
+        onChange={(event) => filter(event.target.value)}
+      />
+      <div className="grid grid-cols-2 gap-1 @min-[600px]:grid-cols-1">
+        {Array.from(decorations.keys())
+          .filter((key) =>
+            pretty(key).toLowerCase().includes(search.trim().toLowerCase()),
+          )
+          .map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={cn(control, "justify-start text-left capitalize")}
+              aria-pressed={key === asset}
+              onClick={() => setAsset(key)}
+            >
+              {pretty(key)}
+              {asset === key && <Check className="ml-auto" />}
+            </button>
+          ))}
+      </div>
+    </>
+  );
+}
+
+function Inspector({
+  map,
+  registry,
+  village,
+  selected,
+  select,
+  choose,
+  commit,
+  setGround,
+}: Pick<WorkspaceProps, "registry" | "village"> & {
+  map: NormalizedSectorMap;
+  selected?: SectorCoordinate;
+  select: (cell?: SectorCoordinate) => void;
+  choose: (tool: SectorTool, target?: MoveTarget) => void;
+  commit: (map: NormalizedSectorMap) => void;
+  setGround: (value: string) => void;
+}) {
+  const tile = selected && getSectorTile(map, selected);
+  const atTile = (point: SectorCoordinate) =>
+    point.x === selected?.x && point.y === selected?.y;
+  const objects = map.objects.filter(
+    (item) => item.type === "decoration" && atTile(item),
+  );
+  const buildings =
+    village?.structures.filter(
+      (s) => !tile || (s.longitude === tile.x && s.latitude === tile.y),
+    ) ?? [];
+  return (
+    <>
+      {tile ? (
+        <>
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold">
+              Hex {tile.x}, {tile.y}
+            </h3>
+            <button
+              type="button"
+              className={control}
+              aria-label="Clear selection"
+              onClick={() => select(undefined)}
+            >
+              <X />
+            </button>
+          </div>
+          <button
+            type="button"
+            className={cn(control, "w-full justify-start border border-white/15")}
+            onClick={() => {
+              setGround(tile.terrain);
+              choose("paint");
+            }}
+          >
+            <span
+              className="size-4 rounded"
+              style={{
+                background: registry.get(tile.terrain)?.swatchColor,
+              }}
+            />
+            {registry.get(tile.terrain)?.name}
+            <Brush className="ml-auto" />
+          </button>
+          <div className="grid grid-cols-2 gap-2 @min-[600px]:grid-cols-1">
+            <label>
+              Zone
+              <select
+                className={field}
+                value={tile.zone}
+                onChange={(event) =>
+                  commit({
+                    ...map,
+                    tiles: map.tiles.map((t) =>
+                      t === tile
+                        ? {
+                            ...tile,
+                            zone: event.target.value as typeof tile.zone,
+                          }
+                        : t,
+                    ),
+                  })
+                }
+              >
+                {SECTOR_MAP_ZONES.map((zone) => (
+                  <option key={zone}>{zone}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Battle biome
+              <select
+                className={field}
+                value={tile.battleBiome}
+                onChange={(event) =>
+                  commit({
+                    ...map,
+                    tiles: map.tiles.map((t) =>
+                      t === tile
+                        ? {
+                            ...tile,
+                            battleBiome: event.target.value as typeof tile.battleBiome,
+                          }
+                        : t,
+                    ),
+                  })
+                }
+              >
+                {COMBAT_BIOMES.map((b) => (
+                  <option key={b}>{b}</option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="sector-editor-cost">
+              Walk cost
+              <NumberInput
+                id="sector-editor-cost"
+                className={field}
+                step="any"
+                min={0}
+                key={`${tile.x},${tile.y},${tile.walkCost}`}
+                defaultValue={tile.walkCost}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  if (!input.value || !input.validity.valid) {
+                    input.value = String(tile.walkCost);
+                    return;
+                  }
+                  if (tile.walkCost !== input.valueAsNumber)
+                    commit({
+                      ...map,
+                      tiles: map.tiles.map((t) =>
+                        t === tile ? { ...tile, walkCost: input.valueAsNumber } : t,
+                      ),
+                    });
+                }}
+              />
+            </label>
+          </div>
+          {objects.map((item) => (
+            <div key={item.id} className="space-y-1 border-t border-white/10 pt-2">
+              <div className="flex items-center">
+                <span className="mr-auto capitalize">
+                  {pretty(item.assetKey ?? "Scenery")}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Move scenery"
+                  className={control}
+                  onClick={() =>
+                    choose("move", {
+                      kind: "object",
+                      key: item.id,
+                      name: item.assetKey ?? "Scenery",
+                    })
+                  }
+                >
+                  <Move />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove scenery"
+                  className={control}
+                  onClick={() =>
+                    commit({
+                      ...map,
+                      objects: map.objects.filter((obj) => obj !== item),
+                    })
+                  }
+                >
+                  <Trash2 />
+                </button>
+              </div>
+              <div className="flex gap-1">
+                {(["scale", "offsetX", "offsetY"] as const).map((prop) => (
+                  <label
+                    htmlFor={`prop-${item.id}-${prop}`}
+                    key={prop}
+                    className="min-w-0 flex-1 text-xs text-slate-300"
+                  >
+                    {prop === "scale"
+                      ? "Scale"
+                      : prop === "offsetX"
+                        ? "Shift X"
+                        : "Shift Y"}
+                    <NumberInput
+                      id={`prop-${item.id}-${prop}`}
+                      optional
+                      className={cn(field, "px-1")}
+                      min={prop === "scale" ? 0.01 : -1}
+                      max={prop === "scale" ? 10 : 1}
+                      step="any"
+                      key={item[prop]}
+                      defaultValue={item[prop]}
+                      placeholder="Auto"
+                      onBlur={(event) => {
+                        const input = event.currentTarget;
+                        if (!input.validity.valid) {
+                          input.value = String(item[prop] ?? "");
+                          return;
+                        }
+                        const value = input.value ? input.valueAsNumber : undefined;
+                        if (item[prop] !== value)
+                          commit({
+                            ...map,
+                            objects: map.objects.map((obj) =>
+                              obj === item ? { ...item, [prop]: value } : obj,
+                            ),
+                          });
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <p className={label}>Overview</p>
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold">{village?.name ?? map.name}</h3>
+            <p className="text-slate-300">
+              {map.tiles.length} hexes ·{" "}
+              {map.objects.filter((o) => o.type === "decoration").length} props
+            </p>
+          </div>
+          <p className="text-slate-300">
+            Select a hex to edit its properties or choose a brush above.
+          </p>
+        </>
+      )}
+      {buildings.length ? (
+        <>
+          <p className={label}>Buildings · Live</p>
+          {buildings.map((s) => (
+            <div key={s.id} className="flex items-center gap-1">
+              <button
+                type="button"
+                className={cn(control, "min-w-0 flex-1 justify-start text-left")}
+                onClick={() => select({ x: s.longitude, y: s.latitude })}
+              >
+                {s.name}
+              </button>
+              <button
+                type="button"
+                className={control}
+                title={`Move ${s.name}`}
+                aria-label={`Move ${s.name}`}
+                onClick={() =>
+                  choose("move", {
+                    kind: "structure",
+                    key: s.id,
+                    name: s.name,
+                  })
+                }
+              >
+                <Move />
+              </button>
+            </div>
+          ))}
+        </>
+      ) : null}
+      {(!tile || map.anchors.some(atTile)) && <p className={label}>Anchors</p>}
+      {map.anchors
+        .filter((a) => !tile || atTile(a))
+        .map((anchor) => (
+          <div key={anchor.key} className="flex items-center gap-1">
+            <button
+              type="button"
+              className={cn(control, "min-w-0 flex-1 justify-start")}
+              onClick={() => select({ x: anchor.x, y: anchor.y })}
+            >
+              <MapPin />
+              <span className="truncate">{anchor.key}</span>
+            </button>
+            <button
+              type="button"
+              className={control}
+              title={`Move ${anchor.key}`}
+              aria-label={`Move ${anchor.key}`}
+              onClick={() =>
+                choose("move", {
+                  kind: "anchor",
+                  key: anchor.key,
+                  name: anchor.key,
+                })
+              }
+            >
+              <Move />
+            </button>
+          </div>
+        ))}
+      {tile && (
+        <AnchorEditor
+          key={`${tile.x},${tile.y}`}
+          map={map}
+          cell={tile}
+          commit={commit}
+        />
+      )}
+    </>
+  );
+}
 /** Edit travel links at their source. An anchor with an outgoing link must be unlinked first. */
 function AnchorEditor({
   map,
@@ -1152,12 +1191,11 @@ function AnchorEditor({
                 form.reset();
               }}
             >
-              <input
+              <NumberInput
                 className={field}
                 name="target"
                 aria-label="Target sector"
                 placeholder="Target sector"
-                type="number"
                 min={MAP_SECTOR_ID_MIN}
                 max={MAP_SECTOR_ID_MAX}
                 required
@@ -1170,12 +1208,12 @@ function AnchorEditor({
                 maxLength={191}
                 required
               />
-              <input
+              <NumberInput
+                optional
                 className={field}
                 name="cost"
                 aria-label="Travel cost"
                 placeholder="Travel cost"
-                type="number"
                 min={0}
                 step="any"
               />
@@ -1208,3 +1246,24 @@ function AnchorEditor({
     </div>
   );
 }
+
+type SectorProps = { sector: number; changeSector: (sector: number) => void };
+type WorkspaceProps = SectorProps & {
+  versions: RouterOutputs["worldMap"]["listSectorMaps"];
+  initial?: NormalizedSectorMap;
+  version: number;
+  latest: number;
+  open: (id: string) => void;
+  village: RouterOutputs["travel"]["getVillageInSector"] | undefined;
+  decorations: ReturnType<typeof mergeDecorationAssets>;
+  registry: ReturnType<typeof mergeTerrainSpecs>;
+};
+type MoveTarget = {
+  kind: "structure" | "object" | "anchor";
+  key: string;
+  name: string;
+};
+type Confirmation =
+  | { kind: "publish" }
+  | { kind: "archive"; id: string; version: number }
+  | ({ kind: "move"; id: string; name: string } & SectorCoordinate);

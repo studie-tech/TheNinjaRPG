@@ -6,9 +6,8 @@ import { describeWithDatabase } from "../setup/testDatabase";
 const sourceId = "RJl-uOXFYoHlxcgkptJF3";
 const sourceHash = "5885bdf64db8d6304bb156113f3c8bc7f9f278a87dfdbc95254557aa15dd6bb8";
 const fittedId = "WorldSkyglassFitV1";
-const statements = (await readMigration("0235_sudden_shiva.sql"))
-  .split(/;\n/)
-  .filter((statement) => statement.includes(`'${fittedId}'`));
+const migration = (await readMigration("0235_sudden_shiva.sql")).split(/;\n/);
+const statements = migration.filter((statement) => statement.includes(`'${fittedId}'`));
 if (statements.length !== 2)
   throw new Error("Expected the two map revision statements");
 const insert = statements[0]!;
@@ -140,6 +139,29 @@ const sourceValues = () => {
 };
 
 describeWithDatabase("immutable wreck map revision", () => {
+  it("retires the source file without losing a saved map or its status", async () => {
+    await withMigrationSandbox(
+      { snapshot: "0219", baseline: ["SectorMap"] },
+      async ({ query }) => {
+        await query(insertSource, sourceValues());
+        const [before] = await query<mysql.RowDataPacket[]>(readRows);
+        for (const statement of migration.filter(
+          (sql) =>
+            sql.includes("JSON_REMOVE(normalizedJson") ||
+            sql.includes("DROP COLUMN `rawTiledJson`"),
+        ))
+          await query(statement);
+        const [after] = await query<mysql.RowDataPacket[]>("SELECT * FROM SectorMap");
+        expect(after).toHaveLength(1);
+        const { rawTiledJson, normalizedJson, ...revision } = before[0]!;
+        expect(rawTiledJson).toBeDefined();
+        delete normalizedJson.metadata;
+        expect(after[0]).not.toHaveProperty("rawTiledJson");
+        expect(after[0]).toMatchObject(revision);
+        expect(after[0]!.normalizedJson).toEqual(normalizedJson);
+      },
+    );
+  });
   it("publishes before archiving the source and can resume or repeat", async () => {
     await withMigrationSandbox(
       { snapshot: "0219", baseline: ["SectorMap"] },
