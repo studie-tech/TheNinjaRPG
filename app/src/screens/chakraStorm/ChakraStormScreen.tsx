@@ -12,6 +12,7 @@ import { ChakraStormPlayfield } from "@/layout/ChakraStormPlayfield";
 import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { CS_STAGE_INFO, CS_STAGES, type CsStage } from "@/libs/chakraStorm/content";
@@ -177,13 +178,10 @@ export function ChakraStormScreen() {
   }
 
   return (
-    <ContentBox
-      className="minigame-run"
+    <MinigameRun
       title={run.hud?.config.challenge ? "Survive the Storm" : "Chakra Storm"}
       subtitle={run.hud ? CS_STAGE_INFO[run.hud.config.stage].name : "Scouting"}
-      defaultBackHref="/minigames"
       onBack={run.leave}
-      padding={false}
     >
       <ChakraStormPlayfield
         run={run}
@@ -197,7 +195,7 @@ export function ChakraStormScreen() {
           void run.start(next);
         }}
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

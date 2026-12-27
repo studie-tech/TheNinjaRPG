@@ -14,6 +14,7 @@ import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { TowerDefenseChallenge } from "@/layout/TowerDefenseChallenge";
@@ -185,15 +186,11 @@ export function TowerDefenseScreen() {
   }
 
   return (
-    <ContentBox
-      className="minigame-run"
+    <MinigameRun
       onBack={world ? run.leave : undefined}
       backDisabled={!!world && run.phase === "claiming"}
       title={state?.config.challenge ? "Hold Your Ground" : "Tower Defense"}
       subtitle={state ? `Wave ${state.wave}` : "Run"}
-      defaultBackHref="/minigames"
-      noRightAlign
-      padding={false}
     >
       <TowerDefensePlayfield
         run={run}
@@ -221,7 +218,7 @@ export function TowerDefenseScreen() {
           )
         }
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

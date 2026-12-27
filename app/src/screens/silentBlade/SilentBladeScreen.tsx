@@ -9,6 +9,7 @@ import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SilentBladeChallenge } from "@/layout/SilentBladeChallenge";
 import { LeaderboardButton, sbContractName } from "@/layout/SilentBladeHud";
@@ -204,13 +205,10 @@ export function SilentBladeScreen() {
   }
 
   return (
-    <ContentBox
-      className="minigame-run"
+    <MinigameRun
       title={run.hud?.challenge ? "Silent Infiltration" : "Silent Blade"}
       subtitle={run.hud ? sbContractName(run.hud.config.level) : "Infiltrating"}
-      defaultBackHref="/minigames"
       onBack={run.leave}
-      padding={false}
     >
       <SilentBladePlayfield
         run={run}
@@ -231,7 +229,7 @@ export function SilentBladeScreen() {
           )
         }
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

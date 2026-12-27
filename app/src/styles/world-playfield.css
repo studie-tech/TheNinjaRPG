@@ -87,6 +87,10 @@ body:has([data-world-stage])
   font-weight: 700;
 }
 .world-scene .minigame-run {
+  --exit-size: 40px;
+  --exit-space: calc(var(--exit-size) + 6px);
+  --hud-top: max(env(safe-area-inset-top), 0.75rem);
+  --hud-left: max(env(safe-area-inset-left), 0.75rem);
   position: relative;
   max-width: none;
   height: 100%;
@@ -107,37 +111,20 @@ body:has([data-world-stage])
   height: 100%;
   object-fit: cover;
 }
-.world-scene .minigame-run > [data-content-box-header],
+.world-scene .minigame-run > [data-content-box-header] {
+  position: absolute;
+  z-index: 9;
+  top: var(--hud-top);
+  left: var(--hud-left);
+}
+.world-scene .minigame-run .scene-exit {
+  width: var(--exit-size);
+  height: var(--exit-size);
+}
 .scene-utilities {
   position: absolute;
   z-index: 9;
   top: calc(env(safe-area-inset-top) + 6.5rem);
-}
-@media (max-width: 500px) {
-  .world-scene .minigame-run:has([data-scout-clock]) > [data-content-box-header],
-  .world-scene .minigame-run:has([data-scout-clock]) .scene-utilities {
-    top: calc(env(safe-area-inset-top) + 8.5rem);
-  }
-}
-.world-scene .minigame-run > [data-content-box-header] {
-  left: max(1rem, env(safe-area-inset-left));
-  padding: 0.55rem 0.95rem 0.55rem 0.1rem;
-  border: 1px solid #d6ad6eaa;
-  border-radius: 2rem;
-  color: #f4d396;
-  background: linear-gradient(145deg, #213247ef, #0e1624f5);
-  box-shadow: 0 3px 12px #0005;
-}
-.world-scene .minigame-run [data-content-box-title-text] {
-  font:
-    700 1.15rem Georgia,
-    serif;
-  color: #f4d396;
-}
-.world-scene .minigame-run [data-content-box-subtitle] {
-  display: none;
-}
-.scene-utilities {
   right: max(1rem, env(safe-area-inset-right));
 }
 
@@ -395,21 +382,6 @@ body:has([data-world-stage])
   .world-scene [data-arena-hud="tower"] ~ .top-16 {
     top: 125px;
   }
-  .world-scene .minigame-run > [data-content-box-header] {
-    padding: 4px;
-  }
-  .world-scene .minigame-run [data-content-box-title-text] {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    overflow: hidden;
-  }
-  .world-scene .minigame-run [data-content-box-back] {
-    margin: 0;
-    min-width: 32px;
-    min-height: 32px;
-    justify-content: center;
-  }
   .tower-stock button > span > span > span {
     display: block;
     font-size: 10px;
@@ -446,7 +418,7 @@ body:has([data-world-stage])
 }
 .world-scene [data-storm-meter="XP"] {
   position: absolute;
-  top: calc(29px + env(safe-area-inset-top));
+  top: calc(var(--hud-top) + 20px);
   width: 25%;
 }
 .world-scene [data-storm-meter]::before {
@@ -486,9 +458,7 @@ body:has([data-world-stage])
 .world-scene [data-arena-hud="storm"] > div:nth-child(2) > div:first-child > span {
   margin-top: 20px;
 }
-.world-scene
-  .minigame-run:has([data-blade-briefing])
-  :is([data-content-box-header], .scene-utilities) {
+.world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities {
   top: max(env(safe-area-inset-top), 10px);
 }
 .blade-awareness,
@@ -608,9 +578,7 @@ body:has([data-world-stage])
     width: calc(100% - 211px);
     max-height: 70%;
   }
-  .world-scene
-    .minigame-run:has([data-arena-hud="tower"])
-    :is([data-content-box-header], .scene-utilities) {
+  .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
     top: calc(5rem + env(safe-area-inset-top));
   }
   .scene-abilities button,
@@ -935,8 +903,37 @@ body:has([data-world-stage])
   border-color: #d6ad6eaa;
 }
 .world-scene [data-arena-hud] {
-  padding: max(env(safe-area-inset-top), 0.75rem)
-    max(env(safe-area-inset-right), 0.75rem) 0 max(env(safe-area-inset-left), 0.75rem);
+  padding: var(--hud-top) max(env(safe-area-inset-right), 0.75rem) 0
+    var(--hud-left);
+}
+/* Reserve only the left edge so the clock stays centred between the two HUD columns. */
+.world-scene [data-arena-hud="tower"] > div:first-child,
+.world-scene [data-arena-hud="blade"] > div > div:first-child,
+.world-scene [data-arena-hud="storm"] > div:nth-child(2) > div:first-child,
+.world-scene [data-storm-meter="XP"] {
+  margin-left: var(--exit-space);
+}
+@media (max-width: 540px) {
+  .world-scene [data-arena-hud="storm"] > div:nth-child(2),
+  .world-scene [data-arena-hud="blade"] > div:first-child {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .world-scene [data-arena-hud="blade"] [role="img"] {
+    flex-wrap: wrap;
+  }
+}
+/* A second row keeps clocks clear of the meters and both sets of controls on small phones. */
+@media (max-width: 400px) {
+  .world-scene [data-arena-hud="storm"] > div:nth-child(2),
+  .world-scene [data-arena-hud="blade"] > div:first-child {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(var(--exit-size), auto) auto;
+  }
+  .world-scene :is([data-blade-clock], [data-scout-clock]) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+  }
 }
 .world-scene [data-arena-hud="tower"] > div:first-child {
   max-width: 20rem;
@@ -950,6 +947,18 @@ body:has([data-world-stage])
   justify-content: space-between;
 }
 
+/* Allow the centred wave counter to grow as the tally gains digits. */
+@media (min-width: 761px) {
+  .world-scene .minigame-run {
+    --wave-width: 296px;
+  }
+  .world-scene [data-wave-rewards] {
+    max-width: var(--wave-width);
+  }
+  .world-scene [data-arena-hud="tower"] > div:first-child {
+    max-width: min(20rem, (100vw - var(--wave-width)) / 2 - var(--hud-left) - var(--exit-space) - 6px);
+  }
+}
 @media (max-width: 870px) {
   .world-battle .battle-header {
     width: min(96%, 32rem);
@@ -1058,6 +1067,7 @@ body:has([data-world-stage])
   color: var(--arena-gold);
 }
 .world-battle .battle-clock button,
+.world-scene .scene-exit,
 .world-scene [data-arena-hud] button {
   width: 36px;
   height: 36px;
@@ -1067,6 +1077,7 @@ body:has([data-world-stage])
   border: 1px solid #ca9f61;
   box-shadow: var(--arena-rim);
 }
+.world-scene .scene-exit svg,
 .world-scene [data-arena-hud] button svg,
 .world-battle .battle-clock button svg {
   width: 16px;
@@ -1075,6 +1086,7 @@ body:has([data-world-stage])
 .world-scene
   :is([data-arena-hud], .battle-clock, .battle-history, .scene-utilities)
   button:is(:hover, :focus-visible):enabled,
+.world-scene .scene-exit:is(:hover, :focus-visible):enabled,
 .kessen-return:hover {
   filter: brightness(1.3);
   cursor: pointer;
