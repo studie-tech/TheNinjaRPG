@@ -391,7 +391,8 @@ describe("streak date note", () => {
     expect(note).toBe(
       `Your streak counts from ${utcDay(startedAt)}, when you started it. Days before that can't be caught up.`,
     );
-    expect(note).toMatch(/\b21\b/);
+    // The UTC day, not the next day it already is in Copenhagen.
+    expect(note).not.toContain(utcDay("2026-12-22T12:00:00Z"));
   });
 
   it("explains the first claim to a player who has not started a recurring streak", () => {
