@@ -46,6 +46,7 @@ import { ENTITY_LABELS } from "./labels";
 import { collectCandidates, deleteStoredFiles, type MediaBudget } from "./media";
 import {
   directMediaValue,
+  getAtPath,
   isMediaPath,
   mediaPlaceholder,
   topLevelField,
@@ -303,13 +304,11 @@ export const createStaffProposal = async (
       ([field, value]) => !(entity && value === "" && (base[field] ?? null) === null),
     ),
   );
-  const parsed = config.validator.safeParse(
-    entity ? { ...entity.payload, ...proposed } : proposed,
-  );
+  const parsed = parseProposalChange(input.entityType, entity?.payload, proposed);
   if (!parsed.success) {
     return {
       ok: false,
-      reason: `The suggestion is invalid: ${firstIssue(parsed.error)}`,
+      reason: `The suggestion is invalid: ${parsed.reason}`,
     };
   }
   // Forms send "" where the database holds null and the validator stores one as the other,
@@ -370,10 +369,34 @@ export const createStaffProposal = async (
   return { ok: true, id: proposalId };
 };
 
-/** First issue that makes `payload` invalid, as "path: message"; null when it is valid. */
-export const validationError = (validator: z.ZodType, payload: unknown) => {
-  const parsed = validator.safeParse(payload);
-  return parsed.success ? null : firstIssue(parsed.error);
+/** Validate the merged proposal at submission and after the reviewer's final choices. */
+export const parseProposalChange = (
+  type: ContentProposalEntityType,
+  before: Record<string, unknown> | undefined,
+  fields: Record<string, unknown>,
+) => {
+  const payload = before ? { ...before, ...fields } : fields;
+  const parsed = ENTITY_CONFIG[type].validator.safeParse(payload);
+  if (!parsed.success)
+    return { success: false, reason: firstIssue(parsed.error) } as const;
+  // Revert and failed approvals restore the previous row through gameAsset.update,
+  // which can only replace a saved native model with another native model.
+  if (
+    type === "GAME_ASSET" &&
+    before &&
+    payload.type === "CHARACTER" &&
+    payload.characterManifest &&
+    (before.type !== "CHARACTER" ||
+      getAtPath(before, "characterManifest.format") !== "model" ||
+      before.characterConfig)
+  ) {
+    return {
+      success: false,
+      reason:
+        "Review cannot undo this conversion. Save the first native model directly in the asset editor.",
+    } as const;
+  }
+  return parsed;
 };
 
 /**
@@ -516,12 +539,9 @@ const planAgentProposal = async (
     const diff = changedFields(base, next);
     if (Object.keys(diff.after).length === 0)
       return `${ENTITY_LABELS[change.entityType]} change has no effect`;
-    const invalid = validationError(
-      config.validator,
-      entity ? { ...entity.payload, ...next } : next,
-    );
-    if (invalid)
-      return `${ENTITY_LABELS[change.entityType]} would be invalid: ${invalid}`;
+    const parsed = parseProposalChange(change.entityType, entity?.payload, next);
+    if (!parsed.success)
+      return `${ENTITY_LABELS[change.entityType]} would be invalid: ${parsed.reason}`;
     if (
       entity &&
       guards.rejected.some(

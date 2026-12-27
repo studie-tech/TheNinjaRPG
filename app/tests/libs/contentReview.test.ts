@@ -29,6 +29,7 @@ import {
   leadingRowsWithin,
   resolveFocus,
 } from "@/libs/contentReview/snapshot";
+import { parseProposalChange } from "@/libs/contentReview/submit";
 import { contentVersion, sameValue } from "@/libs/contentReview/version";
 import * as replicate from "@/libs/replicate";
 import type { DrizzleClient } from "@/server/db";
@@ -89,6 +90,59 @@ describe("paths", () => {
       }),
     ).toEqual(["background", "old", "next"]);
     expect(questSceneAssetIds(null)).toEqual([]);
+  });
+});
+
+describe("character asset suggestions", () => {
+  const draft = {
+    type: "CHARACTER",
+    name: "Guard",
+    image: "https://uploadthing.b-cdn.net/f/guard",
+    licenseDetails: "",
+    frames: 1,
+    speed: 1,
+    onInitialBattleField: false,
+    characterConfig: null,
+    characterManifest: null,
+  };
+  const sheet = {
+    category: "body",
+    bytes: 64,
+    sha256: "a".repeat(64),
+    url: "https://uploadthing.b-cdn.net/f/sheet",
+  };
+  const model = {
+    ...sheet,
+    format: "model",
+    sha256: "b".repeat(64),
+    url: "https://uploadthing.b-cdn.net/f/model",
+  };
+
+  it("refuses a first native model when review cannot restore the stored asset", () => {
+    for (const before of [
+      draft,
+      { ...draft, characterManifest: sheet },
+      { ...draft, characterConfig: { version: 2 } },
+      { ...draft, type: "STATIC", licenseDetails: "TNR" },
+    ]) {
+      const result = parseProposalChange("GAME_ASSET", before, {
+        type: "CHARACTER",
+        characterConfig: null,
+        characterManifest: model,
+      });
+      expect(result).toMatchObject({
+        success: false,
+        reason: expect.stringContaining("cannot undo"),
+      });
+    }
+  });
+
+  it("allows model replacements and metadata changes on a saved native design", () => {
+    const saved = { ...draft, characterManifest: model };
+    const replacement = { ...model, sha256: "c".repeat(64) };
+    for (const fields of [{ characterManifest: replacement }, { name: "Scout" }]) {
+      expect(parseProposalChange("GAME_ASSET", saved, fields).success).toBe(true);
+    }
   });
 });
 

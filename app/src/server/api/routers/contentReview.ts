@@ -42,7 +42,7 @@ import {
   topLevelField,
 } from "@/libs/contentReview/paths";
 import { buildReviewStats } from "@/libs/contentReview/stats";
-import { createStaffProposal, validationError } from "@/libs/contentReview/submit";
+import { createStaffProposal, parseProposalChange } from "@/libs/contentReview/submit";
 import { sameValue } from "@/libs/contentReview/version";
 import {
   deleteGameAssetForRollback,
@@ -701,7 +701,6 @@ const applyProposal = async (
   const assets: (typeof gameAsset.$inferInsert)[] = [];
   const chosenMedia: string[] = [];
   for (const change of proposal.changes) {
-    const config = ENTITY_CONFIG[change.entityType];
     const entity = entityOfChange(entities, change);
     if (change.operation === "UPDATE" && !entity) {
       return errorResponse(
@@ -746,13 +745,10 @@ const applyProposal = async (
       ...(entity?.editable ?? {}),
       ...fields,
     });
-    const invalid = validationError(
-      config.validator,
-      entity ? { ...entity.payload, ...editable } : editable,
-    );
-    if (invalid)
+    const parsed = parseProposalChange(change.entityType, entity?.payload, editable);
+    if (!parsed.success)
       return errorResponse(
-        `${ENTITY_LABELS[change.entityType]} would be invalid: ${invalid}`,
+        `${ENTITY_LABELS[change.entityType]} would be invalid: ${parsed.reason}`,
       );
     plans.push({ change, entity, fields, editable });
   }
