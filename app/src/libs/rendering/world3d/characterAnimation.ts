@@ -8,6 +8,7 @@ import {
   Vector3,
 } from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
+import { createComposedClipCache } from "@/libs/rendering/world3d/characterClipCache";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
 import type { Drape } from "@/libs/rendering/world3d/characterDrape";
 import {
@@ -33,7 +34,7 @@ import type {
   CharacterDirection,
 } from "@/validators/characterSprites";
 
-const gripped = new WeakMap<AnimationClip, GripCache>();
+const getGripCacheEntry = createComposedClipCache<CharacterModelGrip>();
 
 /** Lease one requested motion clip independently of an actor's clothes and geometry. */
 export const acquireCharacterModelAnimation = (
@@ -1163,19 +1164,7 @@ export const composeCharacterGripMotion = (
   const poses = [...new Set(grips)].sort((a, b) =>
     (a[0]?.bone ?? "").localeCompare(b[0]?.bone ?? ""),
   );
-  let cache = gripped.get(body);
-  if (!cache) {
-    cache = { next: new WeakMap() };
-    gripped.set(body, cache);
-  }
-  for (const pose of poses) {
-    let child = cache.next.get(pose);
-    if (!child) {
-      child = { next: new WeakMap() };
-      cache.next.set(pose, child);
-    }
-    cache = child;
-  }
+  const cache = getGripCacheEntry(body, poses);
   if (cache.clip) return cache.clip;
   const handTracks = new Map<string, QuaternionKeyframeTrack>();
   for (const grip of poses)
@@ -1261,5 +1250,3 @@ export const characterModelYaw = (direction: CharacterDirection) =>
   [Math.PI, -Math.PI / 3, 0, Math.PI / 3, (-Math.PI * 2) / 3, (Math.PI * 2) / 3][
     direction
   ] ?? 0;
-
-type GripCache = { next: WeakMap<CharacterModelGrip, GripCache>; clip?: AnimationClip };

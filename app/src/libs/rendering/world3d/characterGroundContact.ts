@@ -12,6 +12,7 @@ import {
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
+import { createComposedClipCache } from "@/libs/rendering/world3d/characterClipCache";
 import { characterMotionNames } from "@/validators/characterSprites";
 
 export const characterGroundNode = "character_ground_contact";
@@ -80,7 +81,7 @@ const contactValidator = z
     "Looping ground contact must return to its starting height.",
   );
 const inspected = new WeakMap<GLTF, CharacterGroundContact | null>();
-const composed = new WeakMap<AnimationClip, ClipCache>();
+const getGroundCacheEntry = createComposedClipCache<z.infer<typeof curveValidator>>();
 const ungrounded = new WeakMap<AnimationClip, AnimationClip>();
 
 /** Read baked outfit clearance once per media lease, without scanning animated geometry. */
@@ -136,19 +137,7 @@ export const composeCharacterGroundMotion = (
     }
     return plain;
   }
-  let cache = composed.get(base);
-  if (!cache) {
-    cache = { next: new WeakMap() };
-    composed.set(base, cache);
-  }
-  for (const curve of new Set(curves)) {
-    let child = cache.next.get(curve);
-    if (!child) {
-      child = { next: new WeakMap() };
-      cache.next.set(curve, child);
-    }
-    cache = child;
-  }
+  const cache = getGroundCacheEntry(base, new Set(curves));
   if (cache.clip) return cache.clip;
   const times = [
     ...new Set(
@@ -230,7 +219,3 @@ const turnNeck = (
 };
 
 export type CharacterGroundContact = z.infer<typeof contactValidator>;
-type ClipCache = {
-  next: WeakMap<z.infer<typeof curveValidator>, ClipCache>;
-  clip?: AnimationClip;
-};

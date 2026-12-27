@@ -1,6 +1,7 @@
 import { AnimationClip, Bone, InterpolateDiscrete, SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
+import { createComposedClipCache } from "@/libs/rendering/world3d/characterClipCache";
 import { type Drape, drapeFall } from "@/libs/rendering/world3d/characterDrape";
 import type { CharacterModelAnimations } from "@/validators/characterModel";
 import { characterMotionNames } from "@/validators/characterSprites";
@@ -18,7 +19,7 @@ const variantsValidator = z.partialRecord(
     .refine((hashes) => new Set(hashes).size === hashes.length),
 );
 const inspected = new WeakMap<GLTF, CharacterClothMotions | null>();
-const composed = new WeakMap<AnimationClip, ClipCache>();
+const getClothCacheEntry = createComposedClipCache<AnimationClip>();
 
 /** Inspect baked garment and rigid-prop tracks once per leased model, without fetching body clips or simulating cloth. */
 export const readCharacterClothMotions = (model: GLTF) => {
@@ -224,19 +225,7 @@ export const composeCharacterClothMotion = (
   ].sort((a, b) => a.uuid.localeCompare(b.uuid));
   if (body.name === "die") for (const part of drapes) clips.push(drapeFall(body, part));
   if (!clips.length) return body;
-  let cache = composed.get(body);
-  if (!cache) {
-    cache = { next: new WeakMap() };
-    composed.set(body, cache);
-  }
-  for (const clip of clips) {
-    let child = cache.next.get(clip);
-    if (!child) {
-      child = { next: new WeakMap() };
-      cache.next.set(clip, child);
-    }
-    cache = child;
-  }
+  const cache = getClothCacheEntry(body, clips);
   if (cache.clip) return cache.clip;
   const tracks = [...body.tracks];
   const bindings = new Map(tracks.map((track) => [track.name, track]));
@@ -271,4 +260,3 @@ type CharacterClothMotions = {
   sources: z.infer<typeof sourcesValidator>;
   variants: ReadonlyMap<string, AnimationClip>;
 };
-type ClipCache = { next: WeakMap<AnimationClip, ClipCache>; clip?: AnimationClip };
