@@ -1,7 +1,7 @@
 "use client";
 
 import { type LucideIcon, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import {
   Popover,
   PopoverClose,
@@ -16,13 +16,24 @@ export function ScenePanel({
   children,
   trigger,
   iconOnly,
+  onInspect,
 }: {
   label: string;
   icon: LucideIcon;
   children: ReactNode;
   trigger?: ReactNode;
   iconOnly?: boolean;
+  /** Hold a solo simulation only while its reference panel is mounted. */
+  onInspect?: (reading: boolean) => void;
 }) {
+  const hold = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || !onInspect) return;
+      onInspect(true);
+      return () => onInspect(false);
+    },
+    [onInspect],
+  );
   return (
     <Popover>
       <PopoverTrigger
@@ -47,11 +58,19 @@ export function ScenePanel({
         aria-label={label}
         className="scene-details world-preview world-glass z-[110] max-h-[var(--radix-popover-content-available-height)] w-[min(94vw,34rem)] [scrollbar-width:thin] space-y-3 overflow-y-auto overscroll-contain rounded-xl p-3 text-[#fff6e6]"
       >
-        <div className="flex items-center justify-between border-b border-amber-200/20 pb-2 font-serif text-xl font-bold text-[#f3ce8e]">
+        <div
+          ref={hold}
+          className="flex items-center justify-between border-b border-amber-200/20 pb-2 font-serif text-xl font-bold text-[#f3ce8e]"
+        >
           <span className="flex items-center gap-2">
             <Icon className="size-5" aria-hidden />
             {label}
           </span>
+          {onInspect && (
+            <span className="mr-3 ml-auto font-sans text-sm font-medium text-amber-100">
+              Paused
+            </span>
+          )}
           <PopoverClose
             className="grid size-9 place-items-center rounded-full hover:bg-white/10"
             aria-label="Close"

@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import type { useChakraStormRun } from "@/hooks/useChakraStormRun";
@@ -55,7 +56,9 @@ export const ChakraStormPlayfield = (props: {
   const playing = run.phase === "playing" && hud;
 
   // Interrupt a drag while the pause menu or an art choice owns the field.
-  const steering = Boolean(playing && !hud.draft && !run.paused);
+  const [inspecting, setInspecting] = useState(false);
+  const paused = run.paused || inspecting;
+  const steering = Boolean(playing && !hud.draft && !paused);
   const {
     stickView,
     handlers: stickHandlers,
@@ -64,7 +67,7 @@ export const ChakraStormPlayfield = (props: {
   } = useChakraStormSteering({
     playing: run.phase === "playing",
     steering,
-    paused: run.paused,
+    paused,
     setMove,
     setPaused,
   });
@@ -167,7 +170,7 @@ export const ChakraStormPlayfield = (props: {
                   onFrame={onFrame}
                   playSound={props.playSound}
                   getView={getView}
-                  paused={run.paused}
+                  paused={paused}
                 />
               )}
               {steering && stickView && <MiniGameJoystick {...stickView} />}
@@ -242,6 +245,7 @@ export const ChakraStormPlayfield = (props: {
               !hud.draft && (
                 <div className="storm-arts" data-map-hud>
                   <ScenePanel
+                    onInspect={setInspecting}
                     icon={Flame}
                     label="Build"
                     trigger={<StormLoadout hud={hud} />}

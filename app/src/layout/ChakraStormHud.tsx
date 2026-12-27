@@ -123,7 +123,10 @@ export const ChakraStormOverlay = (props: {
         className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
       >
         {/* Experience */}
-        <div className="relative h-4 overflow-hidden rounded-full border border-white/25 bg-black/55">
+        <div
+          data-storm-meter="XP"
+          className="relative h-4 overflow-hidden rounded-full border border-white/25 bg-black/55"
+        >
           <div
             className="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-150"
             style={{
@@ -138,7 +141,10 @@ export const ChakraStormOverlay = (props: {
             the sides share what is left, so nothing pushes past the edge on narrow screens. */}
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <div className="min-w-0">
-            <div className="relative h-5 max-w-64 overflow-hidden rounded-md border border-white/25 bg-black/55">
+            <div
+              data-storm-meter="HP"
+              className="relative h-5 max-w-64 overflow-hidden rounded-md border border-white/25 bg-black/55"
+            >
               <div
                 className={cn(
                   "h-full transition-[width] duration-150",
@@ -388,7 +394,10 @@ export const ChakraStormDraft = (props: {
   }, [canReroll, draft, onPick, onReroll, onSkip]);
   if (!draft) return null;
   return (
-    <div className="@container absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/65 p-2 backdrop-blur-[2px]">
+    <div
+      data-art-choice
+      className="@container absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/65 p-2 backdrop-blur-[2px]"
+    >
       <div className="animate-in fade-in zoom-in-95 w-full max-w-4xl space-y-2 duration-200">
         <h3 className="text-center text-xl font-black text-white [text-shadow:0_2px_4px_rgba(0,0,0,0.8)] @[45rem]:text-2xl">
           Level {props.hud.hero.level}: choose an art
@@ -504,6 +513,7 @@ export const StormLoadout = ({ hud }: { hud: ChakraStormHud }) => (
       </span>
     ))}
     <VacantArts count={CS_SLOTS - hud.passives.length} />
+    <span className="build-label">Build</span>
   </>
 );
 
@@ -658,49 +668,55 @@ export const ChakraStormPaused = (props: {
   const pending = props.goal && seconds < props.goal.seconds ? props.goal : null;
   const survive = props.hud.config.challenge?.seconds;
   return (
-    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/70 p-4 text-center text-white">
-      <span className="text-3xl font-black">Paused</span>
-      <div className="space-y-1 text-base font-semibold">
-        {pending && (
-          <p className="text-balance text-emerald-300">
-            <Unlock className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
-            {formatClock(pending.seconds - seconds)} more opens{" "}
-            {CS_STAGE_INFO[pending.stage].name}
-          </p>
-        )}
-        {endless ? (
-          props.record !== null &&
-          props.record > seconds && (
-            <p className="text-balance text-amber-200">
-              <Trophy className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
-              {formatClock(props.record - seconds)} more beats your best of{" "}
-              {formatClock(props.record)}
+    <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-4 text-center text-white">
+      <div data-run-summary className="flex flex-col items-center gap-3">
+        <h3 className="text-3xl font-black">Paused</h3>
+        <div className="space-y-1 text-base font-semibold">
+          {pending && (
+            <p className="text-balance text-emerald-300">
+              <Unlock className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
+              {formatClock(pending.seconds - seconds)} more opens{" "}
+              {CS_STAGE_INFO[pending.stage].name}
             </p>
-          )
-        ) : survive ? (
-          <p className="text-balance text-amber-200">
-            <Timer className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
-            Survive {formatClock(Math.max(0, survive - seconds))} more to weather the
-            storm
+          )}
+          {endless ? (
+            props.record !== null &&
+            props.record > seconds && (
+              <p className="text-balance text-amber-200">
+                <Trophy className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
+                {formatClock(props.record - seconds)} more beats your best of{" "}
+                {formatClock(props.record)}
+              </p>
+            )
+          ) : survive ? (
+            <p className="text-balance text-amber-200">
+              <Timer className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
+              Survive {formatClock(Math.max(0, survive - seconds))} more to weather the
+              storm
+            </p>
+          ) : (
+            <p className="text-balance text-amber-200">
+              <Users className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
+              Reinforcements arrive in {formatClock(CS_RUN_SECONDS - seconds)} to bring
+              your report home
+            </p>
+          )}
+          <p className="text-sm font-normal text-white/75">
+            {survive
+              ? "Giving up abandons the storm without surviving it."
+              : "Giving up ends the run and banks the intel scouted so far."}
           </p>
-        ) : (
-          <p className="text-balance text-amber-200">
-            <Users className="mr-1.5 inline h-4 w-4 align-[-0.15em]" />
-            Reinforcements arrive in {formatClock(CS_RUN_SECONDS - seconds)} to bring
-            your report home
-          </p>
-        )}
-        <p className="text-sm font-normal text-white/75">
-          {survive
-            ? "Giving up abandons the storm without surviving it."
-            : "Giving up ends the run and banks the intel scouted so far."}
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" className="text-foreground" onClick={props.onGiveUp}>
-          Give up
-        </Button>
-        <Button onClick={props.onResume}>Resume</Button>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="text-foreground"
+            onClick={props.onGiveUp}
+          >
+            Give up
+          </Button>
+          <Button onClick={props.onResume}>Resume</Button>
+        </div>
       </div>
     </div>
   );
@@ -725,8 +741,11 @@ export const ChakraStormResults = (props: {
   const shortOf =
     !opened && props.goal && outcome.seconds < props.goal.seconds ? props.goal : null;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/70 p-2">
-      <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300">
+    <div className="absolute inset-0 z-30 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
+      <div
+        data-run-summary
+        className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300"
+      >
         <div>
           <p className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
             {stage.name}
@@ -773,7 +792,7 @@ export const ChakraStormResults = (props: {
             {outcome.retryable && (
               <Button size="sm" variant="outline" onClick={props.onRetry}>
                 <RotateCcw className="mr-1.5 h-4 w-4" />
-                Try again
+                Retry verification
               </Button>
             )}
           </div>

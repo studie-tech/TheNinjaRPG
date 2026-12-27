@@ -32,6 +32,7 @@ import { keepSheetOpenForClerk } from "./shared/layoutUtils";
 import { WorldShortcutsProvider } from "./WorldShortcuts";
 
 import "../../styles/layout-sector.css";
+import "../../styles/world-playfield.css";
 
 /** Keep the sector behind route-backed screens, with shared player and game controls. */
 export function SectorGameLayout(props: GameLayoutRenderProps) {

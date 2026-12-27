@@ -49,7 +49,7 @@ import {
 } from "@/libs/rendering/world3d/minimap";
 import {
   lightOutdoorScene,
-  outdoorSunlight,
+  prepareOutdoorLight,
   villageLightLevel,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createPolarVeil } from "@/libs/rendering/world3d/polarVeil";
@@ -998,13 +998,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.camera.updateProjectionMatrix();
       }
       const target = chase?.target ?? game.controls.target;
-      const street = !!chase && game.quality === "high" && effects.sunlight;
-      const direction = outdoorSunlight(
-        effects.dayNight ? snapshot.lightDate : null,
-        street,
-      );
-      // Soften the close cast within the existing three-texel guard band.
-      game.lighting.sun.shadow.radius = street ? 1 + 0.75 * direction.day : 1;
+      const direction = prepareOutdoorLight(game, snapshot.lightDate ?? null, !!chase);
       const biome =
         entry?.biome ??
         getBiomeFromTileType(
@@ -1045,9 +1039,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         entry?.model.grid,
         entry?.model.structures.atmosphere,
       );
-      game.scene.userData.characterSunlight =
-        effects.sunlight && game.detail.materials === "detailed";
-      game.scene.userData.characterDaylight = street && direction.day > 0;
       lightOutdoorScene(
         game,
         target,

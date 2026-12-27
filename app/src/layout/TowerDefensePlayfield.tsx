@@ -199,7 +199,7 @@ export const TowerDefensePlayfield = (props: {
       onMode={setMode}
       act={act}
       aim={aim}
-      layout={stage && !isWorld ? "grid" : "bar"}
+      layout={isWorld ? "world" : stage ? "grid" : "bar"}
     />
   );
   const shop = playing && { state: playing, act, buyMax, onBuyMax: setBuyMax };
@@ -258,6 +258,7 @@ export const TowerDefensePlayfield = (props: {
             )}
             {playing && (
               <TowerDefenseOverlay
+                world={isWorld}
                 state={playing}
                 speed={run.speed}
                 soundOn={props.sfxOn}
@@ -351,8 +352,11 @@ const Results = (props: {
     props.outcome.retryable &&
     !props.isGuest;
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-2">
-      <div className="bg-background w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl">
+    <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
+      <div
+        data-run-summary
+        className="bg-background w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl"
+      >
         {props.phase === "claiming" || !props.outcome ? (
           <Loader explanation="Verifying your run..." />
         ) : (

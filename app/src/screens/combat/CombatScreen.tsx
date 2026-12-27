@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { Loader2, Maximize2, ScrollText, Shield } from "lucide-react";
+import { Focus, Loader2, Maximize2, ScrollText, Shield } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -671,6 +671,7 @@ export function CombatScreen() {
           id="tutorial-combat-action-timer"
         >
           <ActionTimer
+            world={worldBattle}
             action={actions.find((a) => getActionSelectionId(a) === actionId)}
             user={{
               userId: controlledActorId,
@@ -682,7 +683,21 @@ export function CombatScreen() {
             options={
               <>
                 {focusExit}
-                {!config.battleFocus && (
+                {worldBattle && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    ref={battleFocusButtonRef}
+                    aria-label="Center on fighters"
+                    title="Center on fighters and resume camera tracking"
+                    inert={resultShown}
+                    onClick={() => combatRef.current?.resetCamera()}
+                  >
+                    <Focus aria-hidden />
+                  </Button>
+                )}
+                {!worldBattle && !config.battleFocus && (
                   <Button
                     ref={battleFocusButtonRef}
                     type="button"
@@ -691,7 +706,7 @@ export function CombatScreen() {
                     className="h-10 w-10 gap-1 @min-[360px]/timer:max-md:w-auto @min-[360px]/timer:max-md:px-2"
                     aria-label="Battle focus"
                     inert={resultShown}
-                    title="Battle focus: open the battle dialog"
+                    title="Open detailed battle view"
                     onClick={() => config.setBattleFocus(true)}
                   >
                     <Maximize2 className="h-5 w-5" />
@@ -702,6 +717,7 @@ export function CombatScreen() {
                 )}
                 <div className="flex" inert={resultShown}>
                   <UserCombatSettings
+                    world={worldBattle}
                     config={config}
                     userData={userData}
                     autoCombatControl={renderAutoControl()}
@@ -1099,6 +1115,7 @@ export function CombatScreen() {
               <div
                 ref={actionsRef}
                 className="battle-abilities world-glass"
+                data-compact={config.useSmallActions || undefined}
                 data-map-hud
               >
                 {renderActions(true)}

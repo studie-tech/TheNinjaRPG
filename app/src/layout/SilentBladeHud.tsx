@@ -228,12 +228,16 @@ export const SilentBladeOverlay = (props: {
           </div>
           {/* Targets, the clock against par and whether anyone has seen you, on one small,
               see-through plate, so outlaws behind it still show. */}
-          <div className="flex flex-col items-center gap-0.5 rounded-xl bg-black/40 px-2.5 py-0.5 leading-tight">
+          <div
+            data-blade-clock
+            className="flex flex-col items-center gap-0.5 rounded-xl bg-black/40 px-2.5 py-0.5 leading-tight"
+          >
             <span
               className="flex items-center gap-1.5 text-xl font-black tabular-nums"
               title="Targets taken down"
             >
               <Crosshair className="h-5 w-5 shrink-0 text-red-400" />
+              <span className="blade-goal">Targets</span>
               {hud.targets - hud.targetsLeft}/{hud.targets}
             </span>
             <span className="flex items-center gap-1.5">
@@ -360,6 +364,7 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
       className="absolute right-3 bottom-3 z-10 flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-white shadow-lg transition active:scale-95 disabled:bg-slate-900/90 disabled:[&>*]:opacity-35"
     >
       <Wind className="h-7 w-7" />
+      <span className="blade-goal">Smoke</span>
       <span className="smoke-key">Space</span>
       <span className="text-sm leading-none font-black tabular-nums">{count}</span>
     </button>
@@ -463,7 +468,10 @@ export const SilentBladePaused = (props: {
   onResume: () => void;
 }) => (
   <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
-    <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-sm space-y-3 rounded-xl border p-5 text-center shadow-xl duration-200">
+    <div
+      data-run-summary
+      className="bg-background animate-in fade-in zoom-in-95 w-full max-w-sm space-y-3 rounded-xl border p-5 text-center shadow-xl duration-200"
+    >
       <h3 className="text-2xl font-black">Paused</h3>
       <p className="text-base font-semibold text-balance">
         {props.hud.targetsLeft} {props.hud.targetsLeft === 1 ? "target" : "targets"}{" "}
@@ -522,7 +530,10 @@ export const SilentBladeResults = (props: {
   const ranked = daily || elusive;
   return (
     <div className="absolute inset-0 z-30 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
-      <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300">
+      <div
+        data-run-summary
+        className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300"
+      >
         <div>
           <p className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
             {sbContractName(outcome.level)}
@@ -615,7 +626,7 @@ export const SilentBladeResults = (props: {
             {outcome.retryable && (
               <Button size="sm" variant="outline" onClick={props.onRetry}>
                 <RotateCcw className="mr-1.5 h-4 w-4" />
-                Try again
+                Retry verification
               </Button>
             )}
           </div>

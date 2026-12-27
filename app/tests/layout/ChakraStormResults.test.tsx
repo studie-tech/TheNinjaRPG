@@ -46,7 +46,7 @@ it("explains why a claim is unconfirmed and how to retry", () => {
   expect(view.getByText("Intel and region progress not confirmed")).toBeTruthy();
   expect(view.getByText("Chakra Storm rewards are temporarily paused.")).toBeTruthy();
   expect(view.getByText(/Try again before leaving this screen/)).toBeTruthy();
-  expect(view.getByRole("button", { name: /Try again/ })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Retry verification" })).toBeTruthy();
   expect(view.queryByText(/report delivered/)).toBeNull();
   expect(view.getByText("Scouting complete")).toBeTruthy();
 });
@@ -57,7 +57,7 @@ it("explains a refusal for good without offering a retry", () => {
   );
   expect(view.getByText("Intel and region progress not confirmed")).toBeTruthy();
   expect(view.getByText(/Only runs the server verifies earn intel/)).toBeTruthy();
-  expect(view.queryByRole("button", { name: /^Try again$/ })).toBeNull();
+  expect(view.queryByRole("button", { name: "Retry verification" })).toBeNull();
 });
 
 it.each([false, true])(
@@ -80,7 +80,7 @@ it.each([false, true])(
       ),
     ).toBeTruthy();
     expect(view.getByText(message)).toBeTruthy();
-    expect(view.getByRole("button", { name: /^Try again$/ })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Retry verification" })).toBeTruthy();
     expect(
       view.queryByText(/not recorded|No intel or region progress saved/),
     ).toBeNull();

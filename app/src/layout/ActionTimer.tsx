@@ -24,6 +24,7 @@ interface ActionTimerProps {
   battle: ReturnedBattle;
   isPending: boolean;
   options?: React.ReactNode;
+  world?: boolean;
 }
 
 /** Shows turn timing, projected AP and layout controls within the available width. */
@@ -166,7 +167,7 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
             <div className="flex flex-wrap items-center gap-3 font-semibold text-[11px] text-slate-200 uppercase tracking-wide">
               <div className="flex w-full items-center gap-1 whitespace-nowrap @min-[400px]/timer:gap-3">
                 {/* Compact labels leave room for both controls in narrow timers. */}
-                <span title={`Round ${battle.round}`}>
+                <span data-round title={`Round ${battle.round}`}>
                   <span className="hidden @min-[400px]/timer:inline">Round </span>
                   <span className="@min-[400px]/timer:hidden">R</span>
                   {battle.round}
@@ -224,29 +225,30 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
               </div>
             </div>
           </div>
-          {/* Cost before & after */}
-          <div className="flex flex-col items-center gap-1 pt-1 pr-1 @min-[400px]/timer:pr-2">
-            <span className="flex w-full items-center gap-1 rounded-full bg-slate-800/70 px-2 font-semibold @min-[400px]/timer:px-2.5">
-              <span className="text-[11px] text-slate-400 uppercase tracking-wide">
-                Cost
+          {(!props.world || cost > 0) && (
+            <div className="flex flex-col items-center gap-1 pt-1 pr-1 @min-[400px]/timer:pr-2">
+              <span className="flex w-full items-center gap-1 rounded-full bg-slate-800/70 px-2 font-semibold @min-[400px]/timer:px-2.5">
+                <span className="text-[11px] tracking-wide text-slate-400 uppercase">
+                  Cost
+                </span>
+                <div className="grow"></div>
+                <span className={isProjectedNegative ? "text-red-300" : "text-sky-200"}>
+                  {cost ? `${cost.toFixed(1)}%` : "N/A"}
+                </span>
               </span>
-              <div className="grow"></div>
-              <span className={isProjectedNegative ? "text-red-300" : "text-sky-200"}>
-                {cost ? `${cost.toFixed(1)}%` : "N/A"}
+              <span className="flex w-full items-center gap-1 rounded-full bg-slate-800/70 px-2 font-semibold @min-[400px]/timer:px-2.5">
+                <span className="text-[11px] tracking-wide text-slate-400 uppercase">
+                  After
+                </span>
+                <div className="grow"></div>
+                <span
+                  className={isProjectedNegative ? "text-red-300" : "text-emerald-200"}
+                >
+                  {cost ? `${Math.max(actionAfter, 0).toFixed(1)}%` : "N/A"}
+                </span>
               </span>
-            </span>
-            <span className="flex w-full items-center gap-1 rounded-full bg-slate-800/70 px-2 font-semibold @min-[400px]/timer:px-2.5">
-              <span className="text-[11px] text-slate-400 uppercase tracking-wide">
-                After
-              </span>
-              <div className="grow"></div>
-              <span
-                className={isProjectedNegative ? "text-red-300" : "text-emerald-200"}
-              >
-                {cost ? `${Math.max(actionAfter, 0).toFixed(1)}%` : "N/A"}
-              </span>
-            </span>
-          </div>
+            </div>
+          )}
           {props?.options && (
             // Layout controls stay reachable while an action response is pending.
             <div className="relative z-10 flex shrink-0 items-center justify-center gap-2 pt-1 pr-2">

@@ -53,6 +53,8 @@ export const createWorldScene = (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   presentation?: "world" | "portrait";
+  /** Apply the sector pipeline to the tactical battlefield camera. */
+  worldBattle?: boolean;
   /** Enable a stencil attachment only for scenes that mask occluded player geometry. */
   stencil?: boolean;
   surface?: RendererSurface;
@@ -65,9 +67,10 @@ export const createWorldScene = (options: {
   const surface = options.surface ?? (portrait ? "character-preview" : "travel");
   const isScene = !surface.endsWith("-preview");
   // Direct game canvases take the player's sample count when the WebGL context
-  // opens. Previews keep smooth edges. Travel uses a switchable render target.
+  // opens. Full world views resolve antialiasing on their switchable target.
   const antialias =
     surface !== "travel" &&
+    !options.worldBattle &&
     (!isScene ||
       worldDetails(readRenderQuality(), readWorldDetailChoices()).antialias === "msaa");
   const renderer = new WebGLRenderer({
@@ -169,7 +172,9 @@ export const createWorldScene = (options: {
     if (options.stencil)
       activeRenderer.state.buffers.stencil.setClear(characterStencilClear);
     beforeRender(
-      active instanceof PerspectiveCamera ? active : viewCamera,
+      active instanceof PerspectiveCamera || active instanceof OrthographicCamera
+        ? active
+        : viewCamera,
       sun.shadow.camera,
       // The mirror samples the same map for receivers outside the main view.
       active === viewCamera &&
@@ -264,15 +269,16 @@ export const createWorldScene = (options: {
       try {
         reflections.render(
           quality.detail.reflections === "planar" &&
-            viewCamera instanceof PerspectiveCamera
+            (options.worldBattle || viewCamera instanceof PerspectiveCamera)
             ? viewCamera
             : undefined,
         );
         presentation.render(
           scene,
           viewCamera,
-          viewCamera instanceof PerspectiveCamera &&
-            (surface === "travel" || surface === "home")
+          options.worldBattle ||
+            (viewCamera instanceof PerspectiveCamera &&
+              (surface === "travel" || surface === "home"))
             ? quality.detail
             : undefined,
           quality.mode === "high" ? sun.intensity * sun.color.r : 0,

@@ -437,10 +437,13 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
                 lesson ? "opacity-40" : "opacity-90",
               )}
               style={{
-                background: `conic-gradient(#ededed ${cooldownPerc}%, rgba(0, 0, 0, 0.1) 0deg)`,
+                background: `conic-gradient(var(--cooldown-shade, #ededed) ${cooldownPerc}%, rgba(0, 0, 0, 0.1) 0deg)`,
               }}
             ></div>
-            <div className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 flex h-7 w-7 flex-row items-center justify-center rounded-full border-2 border-slate-400 bg-slate-300 font-bold text-base text-black">
+            <div
+              data-cooldown-count
+              className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 flex h-7 w-7 flex-row items-center justify-center rounded-full border-2 border-slate-400 bg-slate-300 text-base font-bold text-black"
+            >
               {remainingCooldown}
             </div>
           </>
@@ -513,7 +516,14 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         // biome-ignore lint/a11y/useKeyWithClickEvents: pointer shortcut for the action control above, which handles keyboard selection
         // biome-ignore lint/a11y/noStaticElementInteractions: a span avoids nesting buttons in catalogs that wrap the tile
         <span className="w-full break-words" onClick={handleClick}>
-          {name}
+          {settings.combatMode && item.id === "replacementTechnique" ? (
+            <>
+              <span className="action-name">{name}</span>
+              <span className="action-short hidden">Replace</span>
+            </>
+          ) : (
+            name
+          )}
         </span>
       )}
     </div>

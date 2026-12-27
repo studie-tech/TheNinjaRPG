@@ -16,7 +16,7 @@ import {
   ShaderMaterial,
   UnsignedInt248Type,
   Vector2,
-  Vector3,
+  Vector4,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -166,6 +166,7 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
             projection[10],
             projection[14],
             projection[5] * size.y * 0.5,
+            projection[15],
           );
         }
         // The outdoor key also lights moonlit scenes. Only direct sun spills into shade.
@@ -198,9 +199,11 @@ const availableSamples = (gl: WebGLRenderingContext | WebGL2RenderingContext) =>
 // Reject gaps between unrelated objects and fade subpixel details in the overview.
 const contactShader = `
   uniform sampler2D sceneDepth;
-  uniform vec3 lens;
+  uniform vec4 lens;
   float metres(vec2 uv) {
-    return lens.y / (texture2D(sceneDepth, uv).x * 2. - 1. + lens.x);
+    // Orthographic depth is linear and its scale does not fall off with distance.
+    float ndc = texture2D(sceneDepth, uv).x * 2. - 1.;
+    return lens.w == 1. ? (lens.y - ndc) / lens.x : lens.y / (ndc + lens.x);
   }
   float horizon(float dz, float radius) {
     return dz * inversesqrt(dz*dz + radius*radius) * (1.-smoothstep(.22,.62,abs(dz)));
@@ -212,7 +215,7 @@ const contactShader = `
   }
   float contactShade() {
     float z = metres(coord);
-    float scale = lens.z / z;
+    float scale = lens.w == 1. ? lens.z : lens.z / z;
     if (scale < 9.) return 1.;
     vec2 pixel = 1. / vec2(textureSize(sceneDepth,0));
     float inner = clamp(floor(.052*scale+.5),1.,6.);
@@ -226,7 +229,7 @@ const contactShader = `
 `;
 
 const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
-  const lens = { value: new Vector3() };
+  const lens = { value: new Vector4() };
   const depthTexture = contacts ? new DepthTexture(1, 1, UnsignedInt248Type) : null;
   if (depthTexture) depthTexture.format = DepthStencilFormat;
   const source = new WebGLRenderTarget(1, 1, {

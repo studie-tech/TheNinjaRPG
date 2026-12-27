@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bomb,
   Coins,
   Crosshair,
   Droplet,
@@ -13,11 +14,14 @@ import {
   Maximize,
   Minimize,
   Mountain,
+  MoveUpRight,
   Pause,
   Play,
+  Plus,
   Scan,
   ScrollText,
   Shield,
+  ShieldCheck,
   Skull,
   Sword,
   Target,
@@ -127,6 +131,7 @@ const TARGET_LABELS: Record<TdTargetMode, string> = {
 /** Run status drawn over the top and bottom edges of the arena. */
 export const TowerDefenseOverlay = (props: {
   state: TdState;
+  world?: boolean;
   speed: number;
   soundOn: boolean;
   mode: TowerDefenseInputMode;
@@ -170,6 +175,26 @@ export const TowerDefenseOverlay = (props: {
     state.tick - state.hero.lastSealAt <= TD_SEAL_GAP_TICKS
       ? state.hero.seals.length
       : 0;
+  const wave = (
+    <div className="flex flex-wrap items-center gap-1 text-sm">
+      <span data-wave-number className="rounded bg-black/50 px-1.5 font-bold">
+        Wave {state.wave}
+        {finalWave !== null && ` of ${finalWave}`}
+      </span>
+      <span className="opacity-80">{stage.name}</span>
+      {state.eras
+        .filter((era) => era !== "calm")
+        .map((era) => (
+          <span
+            key={era}
+            title={TD_ERA_INFO[era].description}
+            className="pointer-events-auto rounded bg-red-600/80 px-1.5"
+          >
+            {TD_ERA_INFO[era].name}
+          </span>
+        ))}
+    </div>
+  );
   return (
     <>
       <div
@@ -177,24 +202,7 @@ export const TowerDefenseOverlay = (props: {
         className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-start gap-2 bg-gradient-to-b from-black/70 to-transparent p-1.5 pb-6 text-white"
       >
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1 text-sm">
-            <span data-wave-number className="rounded bg-black/50 px-1.5 font-bold">
-              Wave {state.wave}
-              {finalWave !== null && ` of ${finalWave}`}
-            </span>
-            <span className="opacity-80">{stage.name}</span>
-            {state.eras
-              .filter((era) => era !== "calm")
-              .map((era) => (
-                <span
-                  key={era}
-                  title={TD_ERA_INFO[era].description}
-                  className="pointer-events-auto rounded bg-red-600/80 px-1.5"
-                >
-                  {TD_ERA_INFO[era].name}
-                </span>
-              ))}
-          </div>
+          {!props.world && wave}
           <Meter
             label="Health"
             value={state.hero.hp}
@@ -220,14 +228,16 @@ export const TowerDefenseOverlay = (props: {
               <Pause className="h-4 w-4" />
             )}
           </OverlayButton>
-          <OverlayButton
-            label={`Game speed ${props.speed}x`}
-            onClick={() => props.onSpeed(nextSpeed)}
-            disabled={speeds.length < 2}
-          >
-            <FastForward className="h-4 w-4" />
-            <span className="text-xs">{props.speed}x</span>
-          </OverlayButton>
+          {(!props.world || speeds.length > 1) && (
+            <OverlayButton
+              label={`Game speed ${props.speed}x`}
+              onClick={() => props.onSpeed(nextSpeed)}
+              disabled={speeds.length < 2}
+            >
+              <FastForward className="h-4 w-4" />
+              <span className="text-xs">{props.speed}x</span>
+            </OverlayButton>
+          )}
           {props.onSound && (
             <OverlayButton
               label={props.soundOn ? "Mute combat sounds" : "Unmute combat sounds"}
@@ -294,6 +304,7 @@ export const TowerDefenseOverlay = (props: {
         <div className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center bg-black/30">
           <button
             type="button"
+            data-wave-resume
             onClick={() => props.onPause(false)}
             className="pointer-events-auto flex items-center gap-2 rounded-lg bg-black/75 px-4 py-2 text-lg font-semibold text-white shadow-lg"
           >
@@ -313,8 +324,12 @@ export const TowerDefenseOverlay = (props: {
         data-wave-rewards
         className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex items-end gap-2 bg-gradient-to-t from-black/70 to-transparent p-1.5 pt-6 text-sm text-white"
       >
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="flex items-center gap-1 font-semibold">
+        {props.world && wave}
+        <div
+          data-wave-tally
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5"
+        >
+          <span data-wave-funds className="flex items-center gap-1 font-semibold">
             <Coins className="h-4 w-4 text-amber-400" />
             {formatTdNumber(state.ryo)}
           </span>
@@ -371,7 +386,7 @@ export const TowerDefenseActionBar = (props: {
   act: (command: TdCommand) => void;
   aim: () => [number, number];
   /** `grid` lays the controls out in fixed rows for a side column or the space under a full-screen arena. */
-  layout?: "bar" | "grid";
+  layout?: "bar" | "grid" | "world";
 }) => {
   const { state, act } = props;
   const tick = state.tick;
@@ -379,6 +394,7 @@ export const TowerDefenseActionBar = (props: {
   const ultimates = TD_ULTIMATES.filter((ultimate) =>
     tdUltimateUnlocked(state.config, ultimate),
   );
+  const world = props.layout === "world";
   const seals = TD_SEALS.map((seal) => (
     <ActionButton
       key={seal}
@@ -387,6 +403,7 @@ export const TowerDefenseActionBar = (props: {
       hotkey={SEAL_HOTKEYS[seal]}
     >
       <span className="text-lg leading-none">{SEAL_GLYPHS[seal]}</span>
+      {world && <span className="seal-name">{capitalizeFirstLetter(seal)}</span>}
     </ActionButton>
   ));
   const moves = (
@@ -399,7 +416,8 @@ export const TowerDefenseActionBar = (props: {
         total={TD_HERO_BASE.substitutionTicks}
         wide
       >
-        <span className="text-xs font-semibold">Sub</span>
+        {world && <ShieldCheck aria-hidden className="mx-auto size-5" />}
+        <span className="text-xs font-semibold">{world ? "Dodge" : "Sub"}</span>
       </ActionButton>
       <ActionButton
         title="Blink: tap a spot near the centre to teleport (B)"
@@ -410,6 +428,7 @@ export const TowerDefenseActionBar = (props: {
         total={state.stats.blinkTicks}
         wide
       >
+        {world && <MoveUpRight aria-hidden className="mx-auto size-5" />}
         <span className="text-xs font-semibold">Blink</span>
       </ActionButton>
       <ActionButton
@@ -420,6 +439,7 @@ export const TowerDefenseActionBar = (props: {
         disabled={!tdMoveReady(state, "trap")}
         wide
       >
+        {world && <Bomb aria-hidden className="mx-auto size-5" />}
         <span className="text-xs font-semibold">Tag ×{hero.trapCharges}</span>
       </ActionButton>
     </>
@@ -533,6 +553,7 @@ export const TowerDefenseShop = (props: ShopProps & { compact?: boolean }) => {
         size="sm"
         variant="outline"
         className="h-8 px-2"
+        aria-pressed={buyMax}
         onClick={() => props.onBuyMax(!buyMax)}
         title="Buy one level per tap, or as many as you can afford"
       >
@@ -593,7 +614,11 @@ export const TowerDefenseShop = (props: ShopProps & { compact?: boolean }) => {
               )}
             </span>
             <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">
+              {compact && !maxed && <Coins aria-hidden className="size-4" />}
               {maxed ? "Max" : formatTdNumber(cost)}
+              {compact && !maxed && state.ryo >= cost && (
+                <Plus aria-hidden className="upgrade-plus" />
+              )}
             </span>
           </button>
         );
@@ -634,12 +659,17 @@ export const TowerDefensePanel = (props: ShopProps & { toolsOnly?: boolean }) =>
             key={art}
             className={cn(
               "flex items-center gap-2 rounded-md border px-2 py-1",
-              !open && "opacity-40",
+              !open && (props.toolsOnly ? "opacity-75" : "opacity-40"),
               open && state.hero.chakra >= info.chakra && "border-sky-500",
             )}
           >
             <span className="shrink-0 text-base tracking-widest">
               {info.seals.map((seal) => SEAL_GLYPHS[seal]).join("")}
+              {props.toolsOnly && (
+                <span className="block text-center font-mono text-xs tracking-widest text-amber-200 pointer-coarse:hidden">
+                  {info.seals.map((seal) => SEAL_HOTKEYS[seal]).join(" ")}
+                </span>
+              )}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block">{info.name}</span>
@@ -683,7 +713,10 @@ export const TowerDefenseDraft = ({
 }) => {
   if (!state.offer) return null;
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-2">
+    <div
+      data-art-choice
+      className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-2"
+    >
       <div className="bg-background max-h-full w-full max-w-3xl space-y-3 overflow-y-auto rounded-xl border p-4 shadow-xl">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-bold">Choose a perk</h3>
@@ -805,7 +838,7 @@ const Sentries = ({
 );
 
 const Meter = (props: { label: string; value: number; max: number; color: string }) => (
-  <div className="relative max-w-72">
+  <div className="relative max-w-72" data-pool={props.label}>
     <Progress
       value={calculatePercent(props.value, props.max)}
       aria-label={props.label}
@@ -1099,7 +1132,7 @@ const ActionButton = (props: {
         </span>
       ) : (
         props.hotkey && (
-          <span className="relative text-[0.7rem] leading-none opacity-60">
+          <span className="action-key relative text-[0.7rem] leading-none opacity-60">
             {props.hotkey}
           </span>
         )

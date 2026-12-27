@@ -97,7 +97,7 @@ const AUTONOMOUS_ACTION_MS = 1100;
 const DRIVER_TICK_MS = 200;
 const BATTLE_CHECK_MS = 1000;
 
-export type CombatHandle = { endTurn: () => void };
+export type CombatHandle = { endTurn: () => void; resetCamera: () => void };
 
 interface CombatProps {
   ref?: React.Ref<CombatHandle>;
@@ -651,7 +651,10 @@ const Combat: React.FC<CombatProps> = (props) => {
       latitude: actor.latitude,
     });
   };
-  useImperativeHandle(ref, () => ({ endTurn }));
+  useImperativeHandle(ref, () => ({
+    endTurn,
+    resetCamera: () => combat.scene.current?.resetCamera(),
+  }));
 
   // Handle key-presses
   const onDocumentKeyDown = (event: KeyboardEvent) => {

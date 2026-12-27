@@ -483,7 +483,7 @@ function FighterCard({
     const effects = [...active.debuffs, ...active.buffs, ...active.other];
     return (
       <details
-        className="world-glass"
+        className="world-glass fighter-status"
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         <summary className="cursor-pointer list-none" title="Inspect stats and effects">
@@ -506,14 +506,22 @@ function FighterCard({
                   }}
                 />
                 <b>
-                  {bar.title} {Math.round(bar.cur)} / {bar.max}
+                  <span>{bar.title}</span> {Math.round(bar.cur)} / {bar.max}
                 </b>
               </span>
             ))
           )}
           {effects.length > 0 && (
-            <span className="mt-1 block truncate text-xs text-amber-100">
-              {effects.map(fighterEffectLabel).join(" · ")}
+            <span className="fighter-conditions">
+              {effects.slice(0, 3).map((effect, index) => (
+                <span
+                  key={effect.id}
+                  title={fighterEffectLabel(effect)}
+                  data-harmful={index < active.debuffs.length || undefined}
+                >
+                  {fighterEffectLabel(effect)}
+                </span>
+              ))}
             </span>
           )}
         </summary>

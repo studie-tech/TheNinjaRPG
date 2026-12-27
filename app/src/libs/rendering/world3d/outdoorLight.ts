@@ -34,6 +34,23 @@ export const outdoorSunlight = (date: Date | null = null, street = false) => {
   return { x: key.x, y: -key.z, z: key.y, day: sun.day };
 };
 
+/** Tie the character rim, daylight and shadow filtering to the same outdoor key. */
+export const prepareOutdoorLight = (
+  game: ReturnType<typeof createWorldScene>,
+  date: Date | null,
+  closeView: boolean,
+) => {
+  const effects = game.visualEffects;
+  const close = closeView && game.quality === "high" && effects.sunlight;
+  const direction = outdoorSunlight(effects.dayNight ? date : null, close);
+  game.scene.userData.characterSunlight =
+    effects.sunlight && game.detail.materials === "detailed";
+  game.scene.userData.characterDaylight = close && direction.day > 0;
+  // Soften the close cast within the existing three-texel guard band.
+  game.lighting.sun.shadow.radius = close ? 1 + 0.75 * direction.day : 1;
+  return direction;
+};
+
 type Landscape = ReturnType<typeof landscapeClimate>;
 
 const lowSunlight = (elevation: number) =>

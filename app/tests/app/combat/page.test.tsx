@@ -57,7 +57,7 @@ const CombatScene = (({
   arenaActions?: ReactNode;
   config?: { showAggro?: boolean; resourceBarsVisibility?: string };
 }) => {
-  useImperativeHandle(ref, () => ({ endTurn }));
+  useImperativeHandle(ref, () => ({ endTurn, resetCamera: () => undefined }));
   loadingEvents.push(`scene:${battleState.battle?.id}`);
   return (
     <>

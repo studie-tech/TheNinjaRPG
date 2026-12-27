@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test";
-import { PerspectiveCamera, Vector3 } from "three";
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
 import { createIceCamera } from "@/libs/rendering/world3d/iceReflection";
 
 it("maps the actual mirrored image into ice UVs and clips the lake bed", () => {
@@ -27,4 +27,21 @@ it("maps the actual mirrored image into ice UVs and clips the lake bed", () => {
     expect(new Vector3(1, height - 0.1, 1).project(mirror.camera).z).toBeLessThan(-1);
   }
   expect(mirror.update(view, 4)).toBe(false);
+});
+
+it("clips the ice bed and aligns reflections along parallel battle camera rays", () => {
+  const view = new OrthographicCamera(-12, 12, 8, -8, 0.1, 400);
+  view.position.set(6, 12, 9);
+  view.lookAt(0, 0, 0);
+  const mirror = createIceCamera();
+  expect(mirror.update(view, 0)).toBe(true);
+  const direction = view.getWorldDirection(new Vector3());
+  const hit = new Vector3(3, -2, 1)
+    .addScaledVector(direction, 2 / direction.y)
+    .applyMatrix4(mirror.matrix);
+  const actor = new Vector3(3, 2, 1).applyMatrix4(mirror.matrix);
+  expect(actor.x).toBeCloseTo(hit.x, 6);
+  expect(actor.y).toBeCloseTo(hit.y, 6);
+  expect(actor.z).toBeGreaterThan(0);
+  expect(new Vector3(3, -1, 1).applyMatrix4(mirror.matrix).z).toBeLessThan(0);
 });

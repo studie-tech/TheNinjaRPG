@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { SB_REGION_IMAGE_URLS } from "@/drizzle/constants";
@@ -73,7 +74,9 @@ export const SilentBladePlayfield = (props: {
   const hud = run.hud;
   const playing = run.phase === "playing" && hud;
 
-  const steering = Boolean(playing && !run.paused);
+  const [inspecting, setInspecting] = useState(false);
+  const paused = run.paused || inspecting;
+  const steering = Boolean(playing && !paused);
   const {
     stickView,
     handlers: stickHandlers,
@@ -82,7 +85,7 @@ export const SilentBladePlayfield = (props: {
   } = useChakraStormSteering({
     playing: run.phase === "playing",
     steering,
-    paused: run.paused,
+    paused,
     setMove,
     setPaused,
   });
@@ -181,7 +184,7 @@ export const SilentBladePlayfield = (props: {
                   onFrame={onFrame}
                   playSound={props.playSound}
                   getView={getView}
-                  paused={run.paused}
+                  paused={paused}
                 />
               )}
               {steering && stickView && <MiniGameJoystick {...stickView} />}
@@ -203,7 +206,7 @@ export const SilentBladePlayfield = (props: {
             )}
             {playing &&
               hud.started &&
-              !run.paused &&
+              !paused &&
               !hud.modifiers.includes("emptyPouch") && (
                 <SmokeButton count={hud.smokes} onSmoke={smoke} />
               )}
@@ -236,7 +239,7 @@ export const SilentBladePlayfield = (props: {
             ? playing &&
               !run.paused && (
                 <div className="scene-utilities" data-map-hud>
-                  <ScenePanel icon={ScrollText} label="Intel">
+                  <ScenePanel onInspect={setInspecting} icon={ScrollText} label="Intel">
                     {props.stageHeader}
                     {panel}
                   </ScenePanel>

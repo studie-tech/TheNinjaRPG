@@ -49,6 +49,7 @@ import {
 import {
   lightOutdoorScene,
   outdoorSunlight,
+  prepareOutdoorLight,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { instanceWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
@@ -58,6 +59,7 @@ import {
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
+import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 
 const MAX_STEP_MS = 100;
@@ -72,9 +74,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   const captureWidth = options.viewport
     ? options.viewport.width * (options.viewport.magnify ?? 1)
     : undefined;
+  const live = options.initialZoom === null;
   const game = createWorldScene({
     ...options,
     stencil: true,
+    worldBattle: live,
     surface: options.surface ?? "combat",
     signal: owner.signal,
     width: captureWidth,
@@ -100,6 +104,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.dispose();
     };
     const preferences = game.visualEffects;
+    const landscape = live ? landscapeClimate(data.grid) : undefined;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false,
       dirty = true,
@@ -142,8 +147,13 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (snapshot.active && snapshot.sound && sound?.url)
         options.play(sound.url, snapshot.volume * gain);
     };
-    const live = options.initialZoom === null;
-    const opening = live ? formationAngle(initial, data.grid) : new Vector3(0, 40, 35);
+    const opening = live
+      ? formationAngle(
+          initial,
+          data.grid,
+          options.fillViewport ? options.mount : undefined,
+        )
+      : new Vector3(0, 40, 35);
     const { layout, positions } = prepareCombatScenery(data, opening);
     // Detached previews have no layout box. Keep magnification in logical pixels
     // so model detail accounts for the drawing buffer density only once.
@@ -241,7 +251,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     game.controls.touches.TWO = TOUCH.DOLLY_ROTATE;
     if (options.fillViewport) game.controls.maxPolarAngle = 1;
     game.controls.minZoom = Math.min(1, game.camera.zoom);
-    game.controls.maxZoom = live ? 5 : 3;
+    game.controls.maxZoom = live ? (options.fillViewport ? 6 : 5) : 3;
     game.canvas.setAttribute(
       "aria-label",
       initial.recordedVersion !== undefined
@@ -404,7 +414,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       // Reserve the action controls and a stack of meters, including on narrow screens.
       const upper = Math.min(
         0.33,
-        ((snapshot.presentationTopInset ?? 0) + 16) / viewport.height,
+        ((snapshot.presentationTopInset ?? 0) +
+          16 +
+          (options.fillViewport && viewport.width < viewport.height ? 90 : 0)) /
+          viewport.height,
       );
       const lower = Math.min(
         0.33,
@@ -888,7 +901,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         (snapshot.cycleEnabled
           ? new Date(Date.now() - snapshot.timeDiff - (snapshot.sky?.shiftMs ?? 0))
           : null);
-      const sun = outdoorSunlight(preferences.dayNight ? lightDate : null);
+      const sun = landscape
+        ? prepareOutdoorLight(game, lightDate, true)
+        : outdoorSunlight(preferences.dayNight ? lightDate : null);
       const brightness =
         preferences.dayNight && lightDate ? getWorldCycleBrightness(lightDate) : 1;
       weather.update({
@@ -910,7 +925,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         shadows: preferences.shadows && preferences.sunlight,
         pixelsPerMetre: scale,
       });
-      lightOutdoorScene(game, game.controls.target, sun, weather.light, brightness);
+      lightOutdoorScene(
+        game,
+        game.controls.target,
+        sun,
+        weather.light,
+        brightness,
+        landscape,
+      );
       sky.copy(moonSky).lerp(clearSky, sun.day);
       // Keep tactical silhouettes distinct on dark tiles at night.
       game.lighting.ambient.intensity += (1 - sun.day) * 0.18;
@@ -1309,19 +1331,45 @@ const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 
 const formationAngle = (
   snapshot: CombatSceneSnapshot,
   grid: ReturnType<typeof prepareWorldCombatTerrain>["grid"],
+  field?: HTMLElement,
 ) => {
   const centre = new Vector3();
   const feet = [];
+  let viewer: ReturnType<typeof worldGroundPoint> | undefined;
   for (const user of snapshot.battle.usersState) {
     if (user.hidden || user.leftBattle || !stillInBattle(user)) continue;
     const tile = grid.getHex({ col: user.longitude, row: user.latitude });
     if (!tile) continue;
     const foot = worldGroundPoint(tile, tile.width);
     feet.push(foot);
+    if (user.userId === snapshot.userId) viewer = foot;
     centre.x += foot.x;
     centre.z += foot.z;
   }
   centre.divideScalar(feet.length || 1);
+  // Put the player in the left foreground. On tall screens use the depth of
+  // the field for long duels, keeping adjacent targets far enough apart to tap.
+  if (field && viewer && feet.length === 2) {
+    const dx = viewer.x - centre.x,
+      dz = viewer.z - centre.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 0) {
+      const aspect = field.clientWidth / Math.max(1, field.clientHeight);
+      const side = MathUtils.clamp(
+        Math.max(aspect * 0.46, WORLD_HEX_RADIUS / distance),
+        0.32,
+        0.88,
+      );
+      const depth = Math.sqrt(1 - side * side);
+      return new Vector3(
+        dx * depth + dz * side,
+        distance * 0.67,
+        dz * depth - dx * side,
+      )
+        .normalize()
+        .multiplyScalar(59);
+    }
+  }
   // The axis with greater spread gets more screen width. The sign of
   // the covariance tells which diagonal puts the fighters side by side.
   let covariance = 0,

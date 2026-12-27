@@ -1,6 +1,7 @@
 import {
   HalfFloatType,
   Matrix4,
+  OrthographicCamera,
   PerspectiveCamera,
   Plane,
   type Scene,
@@ -16,14 +17,17 @@ import type { WorldIceReflection } from "@/libs/rendering/world3d/terrainSurface
 
 /** Reflect the view about a horizontal sheet and replace the near plane with the ice. */
 export const createIceCamera = () => {
-  const camera = new PerspectiveCamera();
-  camera.userData.worldReflection = true;
+  const perspective = new PerspectiveCamera();
+  const orthographic = new OrthographicCamera();
+  let camera: PerspectiveCamera | OrthographicCamera = perspective;
+  perspective.userData.worldReflection = orthographic.userData.worldReflection = true;
   const view = new Vector3(),
     plane = new Plane(),
     clip = new Vector4(),
     corner = new Vector4();
   const matrix = new Matrix4();
-  const update = (source: PerspectiveCamera, height: number) => {
+  const update = (source: PerspectiveCamera | OrthographicCamera, height: number) => {
+    camera = source instanceof OrthographicCamera ? orthographic : perspective;
     source.updateWorldMatrix(true, false);
     camera.position.setFromMatrixPosition(source.matrixWorld);
     if (camera.position.y <= height) return false;
@@ -52,8 +56,9 @@ export const createIceCamera = () => {
     const e = projection.elements;
     e[2] = clip.x;
     e[6] = clip.y;
-    e[10] = clip.z + 1;
-    e[14] = clip.w;
+    // Replace row three with the clip plane minus row four for either projection.
+    e[10] = clip.z - e[11];
+    e[14] = clip.w - e[15];
     camera.projectionMatrixInverse.copy(projection).invert();
     matrix
       .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -61,7 +66,13 @@ export const createIceCamera = () => {
       .multiply(camera.matrixWorldInverse);
     return true;
   };
-  return { camera, matrix, update };
+  return {
+    get camera() {
+      return camera;
+    },
+    matrix,
+    update,
+  };
 };
 
 /** One linear render target for the dominant visible sheet. Never sample it while writing. */
@@ -78,7 +89,7 @@ export const createIceReflection = (renderer: WebGLRenderer, scene: Scene) => {
   return {
     dispose,
     current: () => result,
-    render: (source: PerspectiveCamera | undefined) => {
+    render: (source: PerspectiveCamera | OrthographicCamera | undefined) => {
       result = undefined;
       if (!source) return dispose();
       const sheet = visibleWorldIce(scene, source);

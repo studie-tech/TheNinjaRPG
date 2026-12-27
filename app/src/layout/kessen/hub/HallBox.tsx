@@ -79,6 +79,7 @@ function MinimizeTable() {
     <Button
       variant="outline"
       size="sm"
+      className="world-glass kessen-minimize"
       onClick={minimize}
       title="Return to the world. Duel timers keep running."
     >

@@ -35,6 +35,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
   autoCombatControl,
   supportsBattleFocus = true,
   spectator = false,
+  world = false,
 }) => {
   const { sfxOn, setSfxEnabled, lightLayout, setLightLayout } =
     useGameSettings(userData);
@@ -49,6 +50,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
   const lightLayoutChanged = lightLayout !== initialLightLayout;
   const resourceBarsId = React.useId();
   const battleFocus = supportsBattleFocus && config.battleFocus;
+  const embedded = !world && !battleFocus;
   const isHiddenPanel = (id: CombatLayoutComponentId) =>
     (id === "timeline" && !config.showTimeline) ||
     (id === "battlelog" && !config.showBattleLog);
@@ -69,7 +71,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
       <PopoverContent
         aria-label="Combat settings"
         collisionPadding={8}
-        className="max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+        className={`max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-[min(27rem,calc(100vw-2rem))] overflow-y-auto ${world ? "scene-details world-preview world-glass" : ""}`}
         sideOffset={8}
       >
         <Tabs
@@ -190,7 +192,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
             )}
             {!spectator && (
               <div className="divide-border/50 divide-y">
-                {!battleFocus && (
+                {embedded && (
                   <>
                     <SettingsToggle
                       label="Show battle log"
@@ -210,10 +212,10 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
                   label="Show basic actions"
                   description="Include basic actions in the timeline"
                   checked={config.showBasicActions}
-                  disabled={!battleFocus && !config.showTimeline}
+                  disabled={embedded && !config.showTimeline}
                   onCheckedChange={config.toggleBasicActions}
                 />
-                {!battleFocus && (
+                {embedded && (
                   <SettingsToggle
                     label="Use tabs"
                     description="Group actions, timeline and log in tabs"
@@ -223,7 +225,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
                 )}
               </div>
             )}
-            {!spectator && !battleFocus && (
+            {!spectator && embedded && (
               <div className="space-y-2 border-t pt-3">
                 <div className="flex min-h-8 items-center justify-between gap-2">
                   <p className="text-sm font-medium">Panel order</p>
@@ -294,6 +296,7 @@ interface UserCombatSettingsProps {
   config: CombatPreferences;
   /** Recorded viewers expose graphics and audio without live action or panel controls. */
   spectator?: boolean;
+  world?: boolean;
   /** Embedded viewers keep their layout controls without changing the saved live preference. */
   supportsBattleFocus?: boolean;
   /** The page owns the mutation and checks whether the battle permits switching control. */
