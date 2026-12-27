@@ -6,10 +6,13 @@ import { createRuntimeCache } from "@/server/utils/caches/runtimeCache";
 const overworldSectorPlacements = createRuntimeCache({
   name: "overworld-sector-placements",
   ttlSeconds: 5 * 60,
+  // Sector polls filter into a new array and derive appearances without editing
+  // the templates, so they can skip cloning equipment for the entire world.
+  cloneReads: false,
   load: selectActiveSectorPlacements,
 });
 
-/** Every active placement with its AI template, ordered by id. */
+/** Active placements ordered by id. Treat the shared rows and their AI templates as read-only. */
 export const fetchOverworldSectorPlacements = overworldSectorPlacements.read;
 
 /**
