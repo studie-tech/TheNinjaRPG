@@ -7,10 +7,7 @@ import {
 } from "@/libs/rendering/world3d/characterAppearance";
 import { hasCombatBase } from "@/libs/rendering/world3d/characterRig";
 import casters from "@/libs/rendering/world3d/fittedCasters.json";
-import {
-  fittedModelReferences,
-  resolveWornOutfit,
-} from "@/libs/rendering/world3d/fittedModelReferences";
+import { resolveWornOutfit } from "@/libs/rendering/world3d/fittedModelReferences";
 import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import {
   acquireCharacterModelProfile,
@@ -63,13 +60,16 @@ export const preloadCombatCharacter = async (
     ids: required,
     publishedReference: lookup,
   } = await resolveCharacterModelSources(saved, await sources());
+  const outfit = await resolveWornOutfit(appearance, lookup);
   // Field fighters share both motion banks across stowed and drawn grips.
-  // Leave the grip and its action clips to the encounter.
-  if (hasCombatBase(appearance, true) && fittedModelReferences(appearance, lookup)) {
+  // A partial fit still needs the catalogue media for the remaining layers.
+  if (
+    hasCombatBase(appearance, true) &&
+    outfit?.appearance.layers.length === appearance.layers.length
+  ) {
     const { body } = appearance;
     return prefetchMedia({ textures: [movement[body].travel.url, casters[body].url] });
   }
-  const outfit = await resolveWornOutfit(appearance, lookup);
   const fitted = outfit?.references;
   const ids = fitted ? [...fitted.keys()] : required;
   const releases: (() => void)[] = [];

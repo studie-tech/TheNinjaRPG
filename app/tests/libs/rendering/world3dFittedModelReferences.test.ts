@@ -785,7 +785,7 @@ it.each(["Male", "Female"])(
         const id = trait.toLowerCase();
         expect(
           await resolveFittedModelReferences(look, (k) =>
-            k === id ? lookup("shirt") : published(k),
+            k === id ? undefined : published(k),
           ),
         ).toBeUndefined();
         const recolored = {

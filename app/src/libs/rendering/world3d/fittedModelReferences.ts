@@ -730,6 +730,28 @@ const fittings = new Map(
   ]),
 );
 
+// These traits are painted on the fitted skin and have no separate fitted mesh.
+const skinMarks = new Map([
+  [
+    "scar",
+    {
+      source: "195d276397fc1a86ce888b222522f3654788bdd0cc31a401c73ed10564c11158",
+      artwork: ["2052db3f373b43935c1fd8dfeef5d35dab95354b5df8075ab8bf29f9749f1be9"],
+      defaultColor: "gray",
+    },
+  ],
+  [
+    "tattoo",
+    {
+      source: "da15ddbb9cf4a174b2fa94bc981ceef3deb79c16b2fb2657a8f4a8255fae8a29",
+      artwork: ["2868d3f900c67d00f0509c7ee7f8cd6c57d8f642da92612fe8f58347a44310c1"],
+      defaultColor: "gray",
+    },
+  ],
+]);
+
+const fittedSource = (id: string) => fittings.get(id) ?? skinMarks.get(id);
+
 // Layered locks extend past the temples and nape into the headgear and collar area.
 const layeredHair = new Map<string, CharacterManifestReference>();
 const starterHair = new Map<string, CharacterManifestReference>();
@@ -4629,8 +4651,8 @@ export const fittedModelReferences = (
 ) => {
   const outfit = fittedOutfit(appearance, reference);
   if (!outfit) return;
-  for (const id of outfit.keys()) {
-    const fit = fittings.get(id);
+  for (const { profile: id } of appearance.layers) {
+    const fit = fittedSource(id);
     if (fit && reference(id)?.sha256 !== fit.source) return;
   }
   return outfit;
@@ -4808,15 +4830,13 @@ export const resolveFittedModelReferences = async (
   if (!outfit) return;
   const checks: (() => Promise<boolean>)[] = [];
   for (const { profile, color } of appearance.layers) {
-    const fit = fittings.get(profile);
+    const fit = fittedSource(profile);
     if (!fit) continue;
     const source = reference(profile);
     if (!source) return;
     if (source.sha256 === fit.source) continue;
     if (source.format !== "model") return;
-    checks.push(() =>
-      checkPublishedDye(profile, source, color, fit.artwork, fit.defaultColor),
-    );
+    checks.push(() => matchesFittedRevision(profile, source, color));
   }
   if (!checks.length) return outfit;
   return (await Promise.all(checks.map((check) => check()))).every(Boolean)
@@ -4824,22 +4844,37 @@ export const resolveFittedModelReferences = async (
     : undefined;
 };
 
-const checkPublishedDye = async (
+/** Field-only designs have no bundled fingerprint. Compare their immutable source on revision. */
+export const matchesFittedRevision = async (
   id: string,
   source: CharacterManifestReference,
   color: string,
-  artwork: readonly string[],
-  defaultColor: string | undefined,
+  baseline?: CharacterManifestReference,
 ) => {
+  const fit = fittedSource(id);
+  if (!fit && !baseline) return false;
   const lease = acquireCharacterModelProfile(id, source);
+  const original =
+    baseline && baseline.sha256 !== fit?.source
+      ? acquireCharacterModelProfile(id, baseline)
+      : undefined;
   try {
+    const [model, initial] = await Promise.all([lease.resource, original?.resource]);
+    const expected = initial
+      ? {
+          artwork: [await fittedArtworkFingerprint(initial)],
+          defaultColor: initial.metadata.defaultColor,
+        }
+      : fit;
+    if (!expected) return false;
     return await matchesFittedArtwork(
-      await lease.resource,
+      model,
       color,
-      artwork,
-      defaultColor,
+      expected.artwork,
+      expected.defaultColor,
     );
   } finally {
+    original?.release();
     lease.release();
   }
 };
@@ -4987,23 +5022,16 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   return outfit;
 };
 
-// These published traits use the fitted skin itself. A revised or recolored
-// design keeps its authored surface and must load through the original rig.
-const skinMarks = new Map([
-  ["scar", "195d276397fc1a86ce888b222522f3654788bdd0cc31a401c73ed10564c11158"],
-  ["tattoo", "da15ddbb9cf4a174b2fa94bc981ceef3deb79c16b2fb2657a8f4a8255fae8a29"],
-]);
 const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   let source = recipe;
-  for (const [id, digest] of skinMarks) {
+  for (const id of skinMarks.keys()) {
     const mark = recipe.layers.find(({ slot }) => slot === id);
     if (!mark) continue;
     if (
       mark.profile !== id ||
       mark.color !== "black" ||
       mark.mirror ||
-      mark.materialColors ||
-      reference(id)?.sha256 !== digest
+      mark.materialColors
     )
       return;
     source = { ...source, layers: source.layers.filter((layer) => layer !== mark) };

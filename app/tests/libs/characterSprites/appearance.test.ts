@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import {
   anonymousSpriteAppearance,
   resolveItemSprite,
@@ -16,9 +16,15 @@ import {
   characterPlaygroundAppearance,
   parseCharacterPlaygroundRecipe,
 } from "@/libs/characterSprites/playground";
+import { preloadCombatCharacter } from "@/libs/rendering/world3d/characterPreload";
 import { readFittedAppearance } from "@/libs/rendering/world3d/fittedAppearance";
+import casters from "@/libs/rendering/world3d/fittedCasters.json";
+import { resolveWornOutfit } from "@/libs/rendering/world3d/fittedModelReferences";
+import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
+import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
+import * as images from "@/utils/image";
 import { characterConfigValidator } from "@/validators/characterAsset";
 import { attributes, colors, skin_colors } from "@/validators/register";
 import {
@@ -164,6 +170,82 @@ describe("character appearances", () => {
       await readFittedAppearance(look, signal, async () => omitted),
     ).toBeUndefined();
   });
+  it.each(["Male", "Female"])(
+    "retains the %s field rig, skin marks and combat banks through poster and dye label edits",
+    async (gender) => {
+      const look = withSpriteEquipment(
+        resolveSpriteAppearance({ gender, attributes: ["Scar", "Tattoo"] }),
+        [{ slot: "HAND_1", profile: "katana", color: "black" }],
+      );
+      const signal = AbortSignal.timeout(30000);
+      const original = await readFittedAppearance(look, signal);
+      expect(original?.marks).toEqual([{ profile: "scar" }, { profile: "tattoo" }]);
+      const { profiles: index } = await profiles.readCharacterModelIndex();
+      const sources = Object.fromEntries(
+        look.layers.map(({ profile }) => [profile, index[profile]!.manifest]),
+      );
+      const revisions = new Map(
+        await Promise.all(
+          ["scar", "tattoo", "shirt", "katana"].map(async (id) => {
+            const reference = sources[id]!;
+            const lease = profiles.acquireCharacterModelProfile(id, reference);
+            try {
+              const model = structuredClone(await lease.resource);
+              if (id === "katana")
+                model.metadata.materialLabels = {
+                  ...model.metadata.materialLabels,
+                  metal: "Steel blade",
+                };
+              else delete model.presentation;
+              sources[id] = { ...reference, sha256: "a".repeat(64) };
+              return [id, model] as const;
+            } finally {
+              lease.release();
+            }
+          }),
+        ),
+      );
+      const release = vi.fn();
+      const acquire = vi
+        .spyOn(profiles, "acquireCharacterModelProfile")
+        .mockImplementation((id) => ({
+          resource: Promise.resolve(revisions.get(id)!),
+          release,
+        }));
+      const prefetch = vi.spyOn(images, "prefetchMedia").mockResolvedValue();
+      try {
+        expect(await readFittedAppearance(look, signal, async () => sources)).toEqual(
+          original,
+        );
+        expect(
+          (await resolveWornOutfit(look, (id) => sources[id]))?.appearance,
+        ).toEqual(look);
+        await preloadCombatCharacter(look, async () => sources);
+        expect(prefetch).toHaveBeenCalledWith({
+          textures: [movement[look.body].travel.url, casters[look.body].url],
+        });
+        expect(acquire).toHaveBeenCalledTimes(3 * revisions.size);
+        for (const [id, model] of revisions) {
+          const edited = structuredClone(model);
+          edited.variants[look.body].main[0]!.media.sha256 = "b".repeat(64);
+          revisions.set(id, edited);
+          expect(
+            await readFittedAppearance(look, signal, async () => sources),
+          ).toBeUndefined();
+          expect(
+            (
+              await resolveWornOutfit(look, (key) => sources[key])
+            )?.appearance.layers.some((layer) => layer.profile === id),
+          ).toBeFalsy();
+          revisions.set(id, model);
+        }
+        expect(release).toHaveBeenCalledTimes(acquire.mock.calls.length);
+      } finally {
+        acquire.mockRestore();
+        prefetch.mockRestore();
+      }
+    },
+  );
   it("keeps the fitted body and colours when saved traits are missing from the scene", async () => {
     const signal = AbortSignal.timeout(30_000);
     const original = resolveSpriteAppearance({

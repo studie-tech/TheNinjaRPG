@@ -57,6 +57,7 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
 /** Apply wardrobe replacements before choosing meshes, dyes and baked markings. */
@@ -282,6 +283,7 @@ export const readFittedAppearance = async (
     (id) => references?.[id] === null,
   );
   const ids = new Set(["body", ...appearance.layers.map((layer) => layer.profile)]);
+  let revisions: [string, CharacterManifestReference][] | undefined;
   // An explicit null awaits publication. An omitted design is unavailable on this scene.
   for (const id of ids) {
     if (!available(id)) return;
@@ -289,10 +291,32 @@ export const readFittedAppearance = async (
     if (
       revision?.format === "model" &&
       revision.sha256 !== library.references[id]?.manifest.sha256
-    )
-      return;
+    ) {
+      revisions ??= [];
+      revisions.push([id, revision]);
+    }
   }
-  return completeFittedAppearance(appearance, library, beltDagger);
+  const look = completeFittedAppearance(appearance, library, beltDagger);
+  if (!look || !revisions) return look;
+  // Load the outfit catalogue only when a scene overrides an otherwise supported look.
+  const { matchesFittedRevision } = await import(
+    "@/libs/rendering/world3d/fittedModelReferences"
+  );
+  signal.throwIfAborted();
+  const checks = await Promise.all(
+    revisions.flatMap(([id, revision]) => {
+      const colors = appearance.layers
+        .filter((layer) => layer.profile === id)
+        .map((layer) => layer.color);
+      // The base rig is also required by looks with a replacement body.
+      if (!colors.length) colors.push("original");
+      return colors.map((color) =>
+        matchesFittedRevision(id, revision, color, library.references[id]?.manifest),
+      );
+    }),
+  );
+  signal.throwIfAborted();
+  if (checks.every(Boolean)) return look;
 };
 
 /** Standing height in metres used to frame the selected body. */
