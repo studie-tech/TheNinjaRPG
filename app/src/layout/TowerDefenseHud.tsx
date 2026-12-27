@@ -197,6 +197,11 @@ export const TowerDefenseOverlay = (props: {
       />
     </>
   );
+  const upcomingEra = nextEras.length > 0 && nextBlock > state.wave && (
+    <span data-next-era className="opacity-75">
+      Wave {nextBlock}: {nextEras.map((era) => TD_ERA_INFO[era].name).join(" + ")}
+    </span>
+  );
   const wave = (
     <div className="flex flex-wrap items-center gap-1 text-sm">
       <span data-wave-number className="rounded bg-black/50 px-1.5 font-bold">
@@ -228,7 +233,14 @@ export const TowerDefenseOverlay = (props: {
           {player ? <ArenaStatus player={player}>{pools}</ArenaStatus> : pools}
         </div>
         <div className="pointer-events-auto flex shrink-0 gap-1">
-          <BoostsButton state={state} onOpenChange={props.onPanel} />
+          <BoostsButton state={state} onOpenChange={props.onPanel}>
+            {props.world && (
+              <div className="tower-wave-details hidden space-y-1">
+                {wave}
+                {upcomingEra}
+              </div>
+            )}
+          </BoostsButton>
           <OverlayButton
             label={props.pausedByPlayer ? "Resume (P)" : "Pause (P)"}
             onClick={() => props.onPause(!props.pausedByPlayer)}
@@ -355,12 +367,7 @@ export const TowerDefenseOverlay = (props: {
             <Skull className="h-4 w-4" />
             {formatTdNumber(state.kills)}
           </span>
-          {nextEras.length > 0 && nextBlock > state.wave && (
-            <span data-next-era className="opacity-75">
-              Wave {nextBlock}:{" "}
-              {nextEras.map((era) => TD_ERA_INFO[era].name).join(" + ")}
-            </span>
-          )}
+          {upcomingEra}
         </div>
         <button
           type="button"
@@ -375,7 +382,11 @@ export const TowerDefenseOverlay = (props: {
           }
           className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-md bg-amber-500 px-2 py-1 font-semibold text-black disabled:bg-black/50 disabled:text-white/80"
         >
-          <Zap className="h-4 w-4" />
+          {props.world && !canCall ? (
+            <Timer className="h-4 w-4" />
+          ) : (
+            <Zap className="h-4 w-4" />
+          )}
           {canCall
             ? opening
               ? "Start now"
@@ -897,9 +908,11 @@ function Meter(props: { label: string; value: number; max: number; color: string
 
 /** Everything currently shaping the run: timed effects, effective stats, perks and eras. */
 const BoostsButton = ({
+  children,
   state,
   onOpenChange,
 }: {
+  children?: ReactNode;
   state: TdState;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -1029,6 +1042,7 @@ const BoostsButton = ({
         <p className="flex items-center gap-1 text-muted-foreground text-xs">
           <Pause className="h-3 w-3" /> The run is paused while this is open.
         </p>
+        {children}
         <BoostSection title="Right now">
           {timed.length === 0 ? (
             <p className="text-muted-foreground">No timed effects.</p>

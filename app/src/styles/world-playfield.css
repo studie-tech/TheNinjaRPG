@@ -384,20 +384,6 @@ body:has([data-world-stage])
   }
 }
 @media (max-width: 760px) {
-  .world-scene [data-wave-rewards] {
-    top: calc(66px + env(safe-area-inset-top));
-    padding: 4px 8px;
-    gap: 2px;
-    max-width: 46%;
-    border-radius: 12px;
-  }
-  .world-scene [data-wave-rewards] [data-next-era] {
-    font-size: 9px;
-    line-height: 1;
-  }
-  .world-scene [data-arena-hud="tower"] ~ .top-16 {
-    top: 125px;
-  }
   .tower-stock button > span > span > span {
     display: block;
     font-size: 10px;
@@ -531,9 +517,6 @@ body:has([data-world-stage])
     bottom: 0;
     width: calc(100% - 211px);
     max-height: 70%;
-  }
-  .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
-    top: calc(5rem + env(safe-area-inset-top));
   }
 }
 .storm-arts {
@@ -1241,6 +1224,60 @@ body:has([data-world-stage])
   width: 38px;
   padding: 0;
 }
+/* Keep the compact strip centred on wide phones and below the meters on narrow ones. */
+@media (max-width: 760px), (max-height: 540px) {
+  .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
+    top: calc(var(--hud-top) + 56px);
+  }
+  .world-scene [data-wave-rewards] {
+    grid-template-columns: auto auto auto;
+    gap: 8px;
+    min-height: 38px;
+    padding: 2px 3px 2px 10px;
+    border-radius: 19px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The boosts popover is portaled outside the scene. */
+  .tower-wave-details {
+    display: block;
+  }
+  .world-scene [data-wave-rewards] > div:first-child > :not([data-wave-number]),
+  .world-scene [data-next-era] {
+    display: none;
+  }
+  .world-scene [data-wave-number] {
+    text-align: center;
+    text-wrap: balance;
+    font-size: 14px;
+  }
+  .world-scene [data-wave-tally] {
+    min-width: min-content;
+    column-gap: 6px;
+  }
+  .world-scene [data-wave-rewards] button {
+    grid-column: auto;
+    white-space: nowrap;
+    min-height: 32px;
+    padding-inline: 8px;
+  }
+  .world-scene [data-wave-rewards] button:disabled {
+    padding-left: 0;
+    background: none;
+    border: none;
+    color: #ffdd9b;
+  }
+}
+@media (max-width: 760px) {
+  .world-scene [data-wave-rewards] {
+    top: calc(var(--hud-top) + 56px);
+    left: var(--hud-left);
+    translate: none;
+    max-width: calc(100% - var(--hud-left) - max(1rem, env(safe-area-inset-right)) - var(--tactics-space, 86px));
+  }
+  .world-scene [data-arena-hud="tower"] ~ .top-16 {
+    top: calc(var(--hud-top) + 100px);
+  }
+}
 @media (max-width: 540px) {
   .world-scene [data-arena-hud] button {
     width: 34px;
@@ -1248,30 +1285,11 @@ body:has([data-world-stage])
     min-width: 34px;
     min-height: 34px;
   }
-  .world-scene [data-wave-rewards] {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 2px;
-    width: min(42vw, 176px);
-  }
-  .world-scene [data-wave-rewards] > div {
-    gap: 4px;
-  }
-  .world-scene [data-wave-rewards] button {
-    min-height: 32px;
-    padding-inline: 6px;
-  }
   .tower-stock button > span > span > span {
     display: inline;
   }
   .tower-stock button {
     min-height: 64px;
-  }
-  .world-scene [data-wave-rewards] [data-wave-tally] {
-    flex-wrap: wrap;
-  }
-  .world-scene [data-arena-hud="tower"] ~ .top-16 {
-    top: 147px;
   }
   .world-scene .scene-loadout {
     padding: 7px;
@@ -1321,6 +1339,10 @@ body:has([data-world-stage])
   }
 }
 @media (max-width: 360px) {
+  .world-scene [data-wave-rewards] {
+    --tactics-space: 74px;
+    gap: 5px;
+  }
   .world-scene .scene-utilities > button {
     gap: 3px;
     padding-inline: 6px;
