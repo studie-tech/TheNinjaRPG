@@ -99,11 +99,13 @@ function TravelFixture({
   global = false,
   tutorial = false,
   immersive = false,
+  isInteractive = true,
   sessionOverrides,
 }: {
   global?: boolean;
   tutorial?: boolean;
   immersive?: boolean;
+  isInteractive?: boolean;
   sessionOverrides?: Partial<TravelSession>;
 }) {
   const quickTravelForm = useForm({ defaultValues: { sector: 1 } });
@@ -137,7 +139,11 @@ function TravelFixture({
   return (
     <ApiProvider client={transport} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <TravelView session={session} immersive={immersive} />
+        <TravelView
+          session={session}
+          immersive={immersive}
+          isInteractive={isInteractive}
+        />
       </QueryClientProvider>
     </ApiProvider>
   );
@@ -261,6 +267,29 @@ it("keeps labeled map actions behind World Centric's own bottom-menu trigger", (
   expect(view.getByText("Sensory scan")).toBeTruthy();
   expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
   expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
+});
+
+it("hides the patrol status behind buildings and during action recovery", () => {
+  const view = render(
+    <TravelFixture
+      immersive
+      isInteractive={false}
+      sessionOverrides={{ autoAttackMode: true }}
+    />,
+  );
+  expect(view.queryByText(/Scanning for enemies/)).toBeNull();
+  for (const status of ["ASLEEP", "HOSPITALIZED", "QUEUED"] as const) {
+    view.rerender(
+      <TravelFixture
+        immersive
+        sessionOverrides={{
+          autoAttackMode: true,
+          userData: { ...user, status, autoWakeUp: true },
+        }}
+      />,
+    );
+    expect(view.queryByText(/Scanning for enemies/)).toBeNull();
+  }
 });
 
 it("reserves the world dock only for visible travel actions and scrolls meals in one row", () => {

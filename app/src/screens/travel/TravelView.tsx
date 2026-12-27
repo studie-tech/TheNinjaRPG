@@ -73,8 +73,8 @@ import { getItemConsumeInput } from "@/libs/itemConsumption";
 import { hasRequiredRank } from "@/libs/rank";
 import {
   calcGlobalTravelTime,
+  canScanForEnemies,
   describeGlobalTravelTime,
-  isAutoAttackActive,
 } from "@/libs/travel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getReadableVillageHexColor } from "@/utils/color";
@@ -281,6 +281,7 @@ export function TravelView({
   ]);
 
   // Retain the sector scene while the view switches map tabs.
+  const isSectorActive = !!showSector && isInteractive;
   const SectorComponent = useMemo(() => {
     return (
       hasUser &&
@@ -296,7 +297,7 @@ export function TravelView({
           showSorrounding={showSorrounding}
           showActive={showOtherUsers}
           onOpenWorldMap={immersive ? openWorldMap : undefined}
-          isActive={!!showSector && isInteractive}
+          isActive={isSectorActive}
           isTraveling={isTraveling}
           autoAttackMode={autoAttackMode}
           cameraFocusRevision={cameraFocusRevision}
@@ -322,9 +323,8 @@ export function TravelView({
     showSorrounding,
     showOtherUsers,
     autoAttackMode,
-    showSector,
+    isSectorActive,
     isTraveling,
-    isInteractive,
     cameraFocusRevision,
     villages,
     hasUser,
@@ -350,9 +350,8 @@ export function TravelView({
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
   const showAutoAttackStatus =
-    showSector &&
     currentSector !== undefined &&
-    isAutoAttackActive(autoAttackMode, userData, currentSector);
+    canScanForEnemies(isSectorActive && autoAttackMode, userData, currentSector);
   const subtitle =
     currentSector !== undefined && !isGlobal ? (
       <TravelSectorLabel sector={currentSector} />

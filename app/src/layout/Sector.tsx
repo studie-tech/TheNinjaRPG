@@ -160,6 +160,7 @@ import { isStoryPlacementId } from "@/libs/storyActors";
 import { showMutationToast } from "@/libs/toast";
 import {
   canBatchTravelTile,
+  canScanForEnemies,
   isAutoAttackActive,
   isSectorPresenceStatus,
   isTravelKeyBlocked,
@@ -410,12 +411,13 @@ const Sector = (props: SectorProps) => {
   } = useRequiredUserDataSelector(selectUserWithoutPosition);
   const userData = profile ? userRef.current : undefined;
   const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
-  const publishSurroundingsRef = useRef(false);
-  publishSurroundingsRef.current =
+  // Protection can expire between renders. Check it when a roster event arrives.
+  const shouldPublishSurroundings = useRef<() => boolean>(() => false);
+  shouldPublishSurroundings.current = () =>
     props.showSorrounding ||
-    isAutoAttackActive(autoAttackMode, userData, sector) ||
     !!healTargetUser ||
-    !!characterSelection.key;
+    !!characterSelection.key ||
+    canScanForEnemies(props.isActive && autoAttackMode, userRef.current, sector);
   // Guided lessons frame the speaker and the next required tile together.
   const thirdPerson = !isTutorialActive(profile);
   const shareFooting = useSceneMutation({
@@ -899,7 +901,7 @@ const Sector = (props: SectorProps) => {
 
   /** Copy the live user list into React while something displays or acts on it. */
   const publishSurroundings = () => {
-    if (publishSurroundingsRef.current) setSorrounding([...usersRef.current]);
+    if (shouldPublishSurroundings.current()) setSorrounding([...usersRef.current]);
   };
 
   // Convenience method for updating user list
@@ -2486,10 +2488,8 @@ const Sector = (props: SectorProps) => {
   const maybeAutoAttack = () => {
     const userData = userRef.current;
     if (
-      isActiveRef.current &&
-      isAutoAttackActive(autoAttackMode, userData, sector) &&
-      userData?.status === "AWAKE" &&
-      !hasLiveMinigameProtection(userData) &&
+      userData &&
+      canScanForEnemies(isActiveRef.current && autoAttackMode, userData, sector) &&
       originRef.current &&
       !movePendingRef.current &&
       !walkAnimatingRef.current &&

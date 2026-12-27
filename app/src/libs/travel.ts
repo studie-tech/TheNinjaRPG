@@ -5,6 +5,7 @@ import {
 } from "@/drizzle/constants";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isQuestComplete } from "@/libs/objectives";
 import type { FootingEvent, TravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -290,6 +291,16 @@ export const isAutoAttackActive = (
   user: UserWithRelations | undefined,
   sector: number,
 ) => enabled && !!user?.anbuId && user.village?.sector === sector;
+
+/** Only an interactive patrol can scan, even if movement still needs per-tile checks. */
+export const canScanForEnemies = (
+  enabled: boolean,
+  user: UserWithRelations | undefined,
+  sector: number,
+) =>
+  isAutoAttackActive(enabled, user, sector) &&
+  user?.status === "AWAKE" &&
+  !hasLiveMinigameProtection(user);
 
 /** Keep border, location and patrol checks unless a home street is already behind the runner. */
 export const canBatchTravelTile = (

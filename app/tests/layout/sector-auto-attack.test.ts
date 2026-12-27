@@ -1,26 +1,17 @@
 import { expect, it, vi } from "bun:test";
-import { readFileSync } from "node:fs";
-import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { isAutoAttackActive } from "@/libs/travel";
+import { canScanForEnemies } from "@/libs/travel";
+import { readSource, runInScope } from "../setup/sourceSlice";
 
 // Exercise the ANBU auto-attack without mounting its WebGL scene, as in sector-movement-feedback.test.ts.
-const source = readFileSync(
-  new URL("../../src/layout/Sector.tsx", import.meta.url),
-  "utf8",
-);
-const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
-  transformSync(source: string): string;
-};
+const source = readSource("layout/Sector.tsx");
 const block = (startMarker: string, endMarker: string) => {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
   if (start < 0 || end < 0) throw new Error(`Missing auto-attack code: ${startMarker}`);
   return source.slice(start, end);
 };
-const evaluate = (code: string, scope: object) =>
-  new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`)(scope);
 
 const enemy = { userId: "enemy", longitude: 4, latitude: 6 };
 const setup = (origin: { col: number; row: number }) => {
@@ -32,10 +23,9 @@ const setup = (origin: { col: number; row: number }) => {
       },
     },
     prepareUserUpdate: vi.fn(),
-    hasLiveMinigameProtection,
     isActiveRef: { current: true },
     autoAttackMode: true,
-    isAutoAttackActive,
+    canScanForEnemies,
     sector: 3,
     userRef: { current: { anbuId: "anbu", status: "AWAKE", village: { sector: 3 } } },
     originRef: { current: { ...origin, battleBiome: "forest" } },
@@ -51,7 +41,7 @@ const setup = (origin: { col: number; row: number }) => {
     pusher: { connection: { socket_id: "socket-1" } },
     sectorRef: { current: 3 },
   };
-  const maybeAutoAttack = evaluate(
+  const maybeAutoAttack = runInScope(
     `${block("  const { mutate: attack, isPending: isAttacking } =", "  const { mutate: interactNpc")}
 ${block("  const maybeAutoAttack = () => {", "  autoAttackRef.current = maybeAutoAttack;")}
 return maybeAutoAttack;`,
@@ -126,7 +116,7 @@ it("only steps by hex on a visible guided map, including at a sector border", ()
     pathFinderRef: { current: {} },
     setTarget: vi.fn(),
   };
-  const onKeyDown = evaluate(
+  const onKeyDown = runInScope(
     `${block("  const onDocumentKeyDown =", "  const checkQuest =")}\nreturn onDocumentKeyDown;`,
     scope,
   ) as (event: { key: string }) => void;
@@ -186,7 +176,7 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     lastPromptedPlacementIdRef: { current: null },
     setArrivalNpc: vi.fn(),
   };
-  const updatePositionActions = evaluate(
+  const updatePositionActions = runInScope(
     `${block("  const updatePositionActions =", "  positionChangedRef.current =")}\nreturn updatePositionActions;`,
     scope,
   ) as () => void;

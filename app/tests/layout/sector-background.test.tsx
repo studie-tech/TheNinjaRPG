@@ -29,7 +29,7 @@ import {
 } from "@/libs/sector-map/footing";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
-  isAutoAttackActive,
+  canScanForEnemies,
   isSectorPresenceStatus,
   keepEarlyFooting,
   SECTOR_ARRIVAL_BATCH_LIMIT,
@@ -386,13 +386,50 @@ const setup = (
   };
 };
 
-it("updates a pinned player's actions as another player enters and leaves the tile", async () => {
-  const start = source.indexOf("  const [sorrounding, setSorrounding]");
-  const end = source.indexOf("  const thirdPerson =", start);
-  const publish = source.indexOf("  const publishSurroundings = () =>");
-  const bindPresence = compileInScope(
-    `${source.slice(start, end)}${source.slice(publish, updateStart)}\nreturn publishSurroundings;`,
+const rosterStart = source.indexOf("  const [sorrounding, setSorrounding]");
+const rosterEnd = source.indexOf("  const thirdPerson =", rosterStart);
+const publishStart = source.indexOf("  const publishSurroundings = () =>");
+const bindPresence = compileInScope(
+  `${source.slice(rosterStart, rosterEnd)}${source.slice(publishStart, updateStart)}\nreturn publishSurroundings;`,
+);
+
+it("resumes roster updates on the first event after patrol protection expires", () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const user = {
+    status: "AWAKE",
+    village: { sector: 3 },
+    anbuId: "anbu",
+    minigameRunId: "run",
+    minigameProtectionUntil: new Date(2000),
+  };
+  const userRef = { current: user };
+  const { result } = renderHook(() =>
+    bindPresence({
+      useRef,
+      useState,
+      usersRef: { current: [] },
+      characterSelection: {},
+      props: { isActive: true, showSorrounding: false },
+      autoAttackMode: true,
+      canScanForEnemies,
+      sector: 3,
+      userRef,
+      healTargetUser: null,
+    }),
   );
+  const onEvent = result.current;
+  act(() => onEvent());
+  expect(result.current).toBe(onEvent);
+  clock.mockReturnValue(2000);
+  userRef.current = { ...user, status: "ASLEEP" };
+  act(() => onEvent());
+  expect(result.current).toBe(onEvent);
+  userRef.current = user;
+  act(() => onEvent());
+  expect(result.current).not.toBe(onEvent);
+});
+
+it("updates a pinned player's actions as another player enters and leaves the tile", async () => {
   const target = {
     userId: "target",
     status: "AWAKE",
@@ -409,11 +446,13 @@ it("updates a pinned player's actions as another player enters and leaves the ti
       useState,
       usersRef,
       characterSelection,
-      props: { showSorrounding: false },
+      props: { showSorrounding: false, isActive: true },
       autoAttackMode: true,
-      isAutoAttackActive,
+      canScanForEnemies,
       sector: 3,
-      userData: { userId: "actor", village: { sector: 3 } },
+      userRef: {
+        current: { userId: "actor", status: "AWAKE", village: { sector: 3 } },
+      },
       healTargetUser: null,
     });
     const { updateUsersList } = presenceMerge({
