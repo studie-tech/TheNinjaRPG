@@ -131,9 +131,7 @@ describe("game settings sections", () => {
       </section>,
     );
     expect(screen.getAllByText("Game layout")).toHaveLength(1);
-    expect(
-      screen.getByRole("link", { name: "Explore layouts" }).getAttribute("href"),
-    ).toBe("/layouts");
+    expect(layoutPicker.GameLayoutPicker).toHaveBeenCalled();
     expect(screen.getByLabelText("Lighter layout")).toBeTruthy();
     expect(screen.getByLabelText(SIDEBARS)).toBeTruthy();
     expect(screen.queryByLabelText(LIGHTING)).toBeNull();

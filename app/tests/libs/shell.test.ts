@@ -158,7 +158,7 @@ describe("chooseShell", () => {
       expect(chooseShell(request({ cookies, userId: "user_1" })).variant.layout).toBe(
         id,
       );
-      expect(publicPathForShellPath(`/web-${id}-in/layouts`)).toBe("/layouts");
+      expect(publicPathForShellPath(`/web-${id}-in/guide`)).toBe("/guide");
     },
   );
 

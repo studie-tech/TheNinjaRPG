@@ -297,13 +297,6 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     ),
     layout: (
       <div className="space-y-3 pt-2">
-        <Link
-          href="/layouts"
-          onClick={onNavigate}
-          className="text-primary inline-flex min-h-9 items-center text-xs underline underline-offset-2"
-        >
-          Explore layouts
-        </Link>
         <GameLayoutPicker layout={activeLayout} onLayoutChange={handleLayoutChange} />
         <div className="divide-border/50 divide-y">
           {isClassicLayout && (
