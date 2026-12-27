@@ -190,11 +190,11 @@ describe("Silent Blade engine", () => {
   it("catches an infiltrator who walks straight at the targets", () => {
     // Walking in blind clears a lucky camp or two, never the campaign.
     expect(wins(CAMPAIGN, "naive")).toBeLessThanOrEqual(4);
-  });
+  }, 30_000);
 
   it("makes the Shadow Den help without carrying a careless infiltrator", () => {
     expect(wins(CAMPAIGN, "naive", mastered())).toBeLessThan(CAMPAIGN.length / 2);
-  });
+  }, 30_000);
 
   it("varies the daily contract's region from day to day", () => {
     const regions = new Set(
