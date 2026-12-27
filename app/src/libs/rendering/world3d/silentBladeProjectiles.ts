@@ -33,7 +33,7 @@ export const createSilentBladeProjectiles = async (
 ) => {
   signal.throwIfAborted();
   const container = new Group();
-  const releases: (() => void)[] = [];
+  const releases: ReturnType<typeof acquireModelMedia>["release"][] = [];
   let geometry: Mesh["geometry"] | undefined,
     material: MeshStandardMaterial | undefined,
     mesh: InstancedMesh | undefined,
@@ -47,7 +47,7 @@ export const createSilentBladeProjectiles = async (
     mesh?.dispose();
     geometry?.dispose();
     material?.dispose();
-    for (const release of releases) release();
+    for (const release of releases) release(signal);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

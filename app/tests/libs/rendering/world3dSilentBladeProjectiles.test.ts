@@ -216,6 +216,8 @@ it("releases pending media on cancellation without constructing a late projectil
   await started.promise;
   expect(f.load).toHaveBeenCalledTimes(1);
   f.owner.abort();
+  expect(f.releaseProfile).toHaveBeenCalledWith(f.owner.signal);
+  expect(f.releaseSource).toHaveBeenCalledWith(f.owner.signal);
   pending.resolve(f.gltf);
   await expect(loading).rejects.toMatchObject({ name: "AbortError" });
   expect(f.releaseSource).toHaveBeenCalledTimes(1);

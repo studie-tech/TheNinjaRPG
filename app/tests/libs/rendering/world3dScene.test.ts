@@ -140,6 +140,7 @@ const fixture = (
     game,
     renderer,
     signal: owner.signal,
+    owner,
     environment,
     releaseEnvironment,
     gpu,
@@ -211,7 +212,8 @@ it("keeps direct lighting usable on a failed environment download and ignores la
       { isPMREMTexture: true },
     );
   cleanups.push(() => texture.dispose());
-  late.game.dispose();
+  late.owner.abort();
+  expect(late.releaseEnvironment).toHaveBeenCalledWith(late.signal);
   late.environment.resolve(texture);
   await late.environment.promise;
   expect(late.game.scene.environment).toBeNull();

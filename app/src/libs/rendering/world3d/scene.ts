@@ -437,7 +437,7 @@ export const createWorldScene = (options: {
     reflections.dispose();
     presentation.dispose();
     terrainSurface.dispose();
-    environment.release();
+    environment.release(options.signal);
     releaseShadowTarget();
     renderer.dispose();
     renderer.forceContextLoss();

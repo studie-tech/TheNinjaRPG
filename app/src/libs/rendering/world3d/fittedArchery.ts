@@ -47,7 +47,9 @@ export const loadFittedArcher = async (
     look.attachments[0]?.profile !== "bow"
   )
     return;
+  signal.throwIfAborted();
   const lease = acquireModelMedia(archery[look.body]);
+  const releaseKit = () => lease.release(signal);
   const root = new Group();
   const mixer = new AnimationMixer(root);
   let wearer: Awaited<ReturnType<typeof createFittedLook>> | undefined;
@@ -62,8 +64,10 @@ export const loadFittedArcher = async (
     skeleton?.dispose();
     geometry?.dispose();
     wearer?.dispose();
-    lease.release();
+    releaseKit();
   };
+  // Only release the kit here. A late wearer still needs disposal after both loads settle.
+  signal.addEventListener("abort", releaseKit, { once: true });
   try {
     const [model, kit] = await Promise.allSettled([
       createFittedLook(
@@ -154,6 +158,8 @@ export const loadFittedArcher = async (
   } catch (error) {
     dispose();
     throw error;
+  } finally {
+    signal.removeEventListener("abort", releaseKit);
   }
 };
 

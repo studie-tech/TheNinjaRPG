@@ -4,7 +4,10 @@ import { createChakraStormModels } from "@/libs/rendering/world3d/chakraStormMod
 import storm from "@/libs/rendering/world3d/chakraStormModels.json";
 import { createWorldEffectClip } from "@/libs/rendering/world3d/effectClip";
 import { createWorldEffectSprites } from "@/libs/rendering/world3d/effectSprites";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import { loadFittedArcher } from "@/libs/rendering/world3d/fittedArchery";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { createTowerDefenseModels } from "@/libs/rendering/world3d/towerDefenseModels";
 import defense from "@/libs/rendering/world3d/towerDefenseModels.json";
 import { deferred } from "../../setup/deferred";
@@ -70,7 +73,19 @@ it("skips both minigames' queued models while preserving a shared live lease", a
       }),
     );
   await downloads.full;
+  const { appearance } = towerDefenseEnemyLooks()[3]!;
+  const look = fitted.completeFittedAppearance(appearance, { designs: {} });
+  expect(look?.attachments?.[0]?.profile).toBe("bow");
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
   const previous = new AbortController(),
+    archer = loadFittedArcher(
+      appearance,
+      "full",
+      previous.signal,
+      undefined,
+      vi.fn(),
+      vi.fn(),
+    ),
     tower = createTowerDefenseModels(defense, previous.signal),
     chakra = createChakraStormModels(storm, previous.signal),
     shared = acquireModelMedia(defense.shuriken);
@@ -78,7 +93,12 @@ it("skips both minigames' queued models while preserving a shared live lease", a
   previous.abort();
   downloads.resume();
   const leases = [...blockers, shared];
-  await Promise.allSettled([tower, chakra, ...leases.map((lease) => lease.resource)]);
+  await Promise.allSettled([
+    archer,
+    tower,
+    chakra,
+    ...leases.map((lease) => lease.resource),
+  ]);
   for (const lease of leases) lease.release();
   expect(downloads.urls).toHaveLength(5);
   expect(downloads.urls.at(-1)).toBe(defense.shuriken.url);
