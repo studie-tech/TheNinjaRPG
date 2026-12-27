@@ -21,10 +21,13 @@ export const dismissFullscreenStageOnEscape = (
  * viewport above the site's chrome instead. Leaving browser fullscreen (Escape, the system
  * back gesture) leaves the stage too.
  */
-export const useFullscreenStage = <T extends HTMLElement = HTMLDivElement>() => {
+export const useFullscreenStage = <T extends HTMLElement = HTMLDivElement>(
+  initiallyExpanded = false,
+) => {
   /** The stage element, attached through `setStageElement`. */
   const [element, setStageElement] = useState<T | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // Opening a screen has no browser activation, so start with the viewport layout.
+  const [isFullscreen, setIsFullscreen] = useState(initiallyExpanded);
   /** Whether this stage put its element into browser fullscreen. */
   const ownsFullscreen = useRef(false);
   /**

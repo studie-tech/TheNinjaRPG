@@ -10,10 +10,11 @@ import {
   overworldAiPlacement,
   quest,
   sectorMap,
+  village,
   villageStructure,
 } from "@/drizzle/schema";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorBuilding } from "@/libs/sector-map/types";
 import type { DrizzleClient } from "@/server/db";
 
 /** Build the `quest` listing for `fetchPublicQuestLocations`, using predicates on `publicLocations` and `hidden`. */
@@ -209,55 +210,106 @@ export const updateSectorMapForArchiveSectorMap = (
     .set({ status: "ARCHIVED", updatedAt: new Date() })
     .where(and(eq(sectorMap.id, input.id), eq(sectorMap.status, "DRAFT")));
 
-/** Build the `villageStructure` lookup for `moveStructure`, using predicates on `id`. */
-export const findVillageStructureForMoveStructure = (
-  client: Pick<DrizzleClient, "query">,
-  input: { structureId: string },
-) =>
-  client.query.villageStructure.findFirst({
-    where: eq(villageStructure.id, input.structureId),
-    with: { village: { with: { structures: true } } },
+/** Only mapped entrances participate in a sector revision. */
+export const findSectorBuildings = (client: DrizzleClient, sector: number) =>
+  client.query.village.findFirst({
+    where: eq(village.sector, sector),
+    columns: { id: true, name: true, type: true },
+    with: {
+      structures: {
+        columns: {
+          id: true,
+          name: true,
+          hasPage: true,
+          longitude: true,
+          latitude: true,
+          image: true,
+        },
+      },
+    },
   });
 
-/**
- * Build the `villageStructure` update for `moveStructure`, setting `longitude` and
- * `latitude`, using predicates on `id`, `longitude`, `latitude`.
- */
-export const updateVillageStructureForMoveStructure = (
-  client: Pick<DrizzleClient, "update">,
-  input: { longitude: number; latitude: number },
-  structure: { id: string; longitude: number; latitude: number },
+/** Freeze the shared starting positions once, before the first change to live coordinates. */
+export const snapshotMissingBuildings = (
+  client: DrizzleClient,
+  sector: number,
+  version: number,
+  buildings: SectorBuilding[],
 ) =>
   client
-    .update(villageStructure)
-    .set({ longitude: input.longitude, latitude: input.latitude })
+    .update(sectorMap)
+    .set({
+      normalizedJson: sql`JSON_SET(${sectorMap.normalizedJson}, '$.buildings', CAST(${JSON.stringify(buildings)} AS JSON))`,
+    })
     .where(
       and(
-        eq(villageStructure.id, structure.id),
-        eq(villageStructure.longitude, structure.longitude),
-        eq(villageStructure.latitude, structure.latitude),
+        eq(sectorMap.sector, sector),
+        lt(sectorMap.version, version),
+        sql`JSON_CONTAINS_PATH(${sectorMap.normalizedJson}, 'one', '$.buildings') = 0`,
       ),
     );
 
-/** Build the `actionLog` insert for `moveStructure`. */
-export const insertActionLogForMoveStructure = (
-  client: Pick<DrizzleClient, "insert">,
-  ctx: { userId: string },
-  structure: { name: string; village: { name: string }; id: string; image: string },
-  from: string,
-  to: string,
+/** Promote the draft and move its service entrances in one statement. The roster
+ * check rejects a relocated village or stale coordinates without moving a subset.
+ * A newer publication must never be overwritten by a delayed publisher. */
+export const publishVillageMap = (
+  client: DrizzleClient,
+  id: string,
+  villageId: string,
+  publisher: string,
+  now: Date,
+  before: SectorBuilding[],
 ) =>
-  client.insert(actionLog).values({
-    id: nanoid(),
-    userId: ctx.userId,
-    tableName: "villageStructure",
-    changes: [
-      `Moved ${structure.name} of ${structure.village.name} from ${from} to ${to}`,
-    ],
-    relatedId: structure.id,
-    relatedMsg: `Move: ${structure.name}`,
-    relatedImage: structure.image,
-  });
+  client.execute(sql`
+ UPDATE ${sectorMap} AS revision
+ JOIN ${village} AS v ON v.sector = revision.sector AND v.id = ${villageId}
+ JOIN ${villageStructure} AS b ON b.villageId = v.id
+ JOIN JSON_TABLE(revision.normalizedJson, '$.buildings[*]' COLUMNS(
+   buildingId VARCHAR(191) PATH '$.id', x INT PATH '$.x', y INT PATH '$.y'
+ )) AS layout ON BINARY layout.buildingId = BINARY b.id
+ JOIN (
+   SELECT villageId FROM ${villageStructure}
+   WHERE villageId = ${villageId} AND hasPage = 1 AND longitude >= 0 AND latitude >= 0
+   GROUP BY villageId HAVING COUNT(*) = ${before.length}
+   AND SUM((id,longitude,latitude) IN (${sql.join(
+     before.map((b) => sql`(${b.id},${b.x},${b.y})`),
+     sql`,`,
+   )})) = ${before.length}
+ ) AS roster ON roster.villageId = v.id
+ LEFT JOIN ${sectorMap} AS newer ON newer.sector = revision.sector AND newer.version > revision.version
+ SET revision.status = 'PUBLISHED', revision.publishedAt = ${now}, revision.publishedByUserId = ${publisher},
+     b.longitude = layout.x, b.latitude = layout.y
+ WHERE revision.id = ${id} AND revision.status = 'DRAFT' AND newer.id IS NULL
+`);
+
+/** Keep the per-building staff audit trail for a published village layout. */
+export const logVillageLayout = (
+  client: DrizzleClient,
+  userId: string,
+  villageName: string,
+  changes: {
+    id: string;
+    name: string;
+    image: string;
+    longitude: number;
+    latitude: number;
+    x: number;
+    y: number;
+  }[],
+) =>
+  client.insert(actionLog).values(
+    changes.map((b) => ({
+      id: nanoid(),
+      userId,
+      tableName: "villageStructure",
+      changes: [
+        `Moved ${b.name} of ${villageName} from (${b.longitude}, ${b.latitude}) to (${b.x}, ${b.y})`,
+      ],
+      relatedId: b.id,
+      relatedMsg: `Move: ${b.name}`,
+      relatedImage: b.image,
+    })),
+  );
 
 /** Build the `sectorMap` lookup for `getNextSectorMapVersion`, selecting only `version`, using predicates on `sector`. */
 export const findSectorMapForGetNextSectorMapVersion = (

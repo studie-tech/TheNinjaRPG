@@ -32,6 +32,7 @@ export interface SectorEditing {
   grid: boolean;
   wide: boolean;
   selected?: SectorCoordinate;
+  onFacings?: (angles: Map<string, number>) => void;
   onStroke: (cells: SectorCoordinate[], structureId?: string) => void;
   onHover: (cell?: SectorCoordinate) => void;
 }
@@ -136,6 +137,13 @@ export const createWorldSectorPreview = async (options: {
       const first = !sector;
       sector?.dispose();
       sector = fresh;
+      editing?.onFacings?.(
+        new Map(
+          fresh.sites.flatMap(({ structureIds, yaw }) =>
+            structureIds.map((id) => [id, Math.round((yaw * 180) / Math.PI)] as const),
+          ),
+        ),
+      );
       options.onMissingAssets(fresh.missingAssets);
       game.scene.add(fresh.container);
       if (first) home();

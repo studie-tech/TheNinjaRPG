@@ -74,7 +74,14 @@ export interface NormalizedSectorExit {
   travelCost?: number;
 }
 
+/** The hex is the entrance. An omitted facing lets the settlement planner choose it. */
+export interface SectorBuilding extends SectorCoordinate {
+  id: string;
+  rotation?: number;
+}
+
 export interface NormalizedSectorMap {
+  buildings?: SectorBuilding[];
   formatVersion: number;
   sector: number;
   name: string;

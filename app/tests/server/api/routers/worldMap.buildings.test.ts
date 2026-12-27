@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
+import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
 import {
   actionLog,
   sectorMap,
@@ -40,6 +41,7 @@ describeWithDatabase("structure relocation profile updates", () => {
       villageId: "move-cache-village",
       name: "Hall",
       route: "/hall",
+      hasPage: 1,
       image: "",
       longitude: 0,
       latitude: 0,
@@ -60,13 +62,23 @@ describeWithDatabase("structure relocation profile updates", () => {
     });
   });
 
-  it("returns only the committed structure identity and new coordinates", async () => {
+  const buildings = [{ id: "move-cache-structure", x: 1, y: 0, rotation: 90 }];
+  const editor = async () => {
     const db = await getTestDatabase();
-    const result = await callerForDatabase(
-      worldMapRouter,
-      "move-cache-staff",
-      db,
-    ).moveStructure({ structureId: "move-cache-structure", longitude: 1, latitude: 0 });
+    const api = callerForDatabase(worldMapRouter, "move-cache-staff", db);
+    const read = async (id: string) =>
+      ({
+        ...(await api.getSectorMapById({ id })).normalizedJson,
+        formatVersion: SECTOR_MAP_VERSION,
+      }) as const;
+    const map = { ...(await read("move-cache-map")), buildings };
+    return { api, read, map, db };
+  };
+
+  it("returns only the committed structure identity and new coordinates", async () => {
+    const { db, api, map } = await editor();
+    const result = await api.saveSectorMap({ map, latestVersion: 1, publish: true });
+    if (!result.success) throw new Error(result.message);
     expect(result).toMatchObject({
       success: true,
       userDelta: {
@@ -117,16 +129,57 @@ describeWithDatabase("structure relocation profile updates", () => {
       .update(userData)
       .set({ villageId: null })
       .where(eq(userData.userId, "move-cache-staff"));
-    const result = await callerForDatabase(
-      worldMapRouter,
-      "move-cache-staff",
-      db,
-    ).moveStructure({ structureId: "move-cache-structure", longitude: 1, latitude: 0 });
+    const { api, map } = await editor();
+    const result = await api.saveSectorMap({ map, latestVersion: 1, publish: true });
     expect(result).toMatchObject({ success: true, userPatch: {}, userDelta: {} });
     expect(
       await db.query.villageStructure.findFirst({
         where: eq(villageStructure.id, "move-cache-structure"),
       }),
     ).toMatchObject({ longitude: 1, latitude: 0 });
+  });
+  it("saves complete drafts without moving entrances, then publishes and restores the original village", async () => {
+    const { db, api, read, map } = await editor();
+    const entrance = () => db.query.villageStructure.findFirst();
+    const draft = await api.saveSectorMap({ map, latestVersion: 1, publish: false });
+    if (!draft.success) throw new Error(draft.message);
+    expect(await entrance()).toMatchObject({ longitude: 0, latitude: 0 });
+    const saved = await read(draft.id);
+    expect(saved.buildings).toEqual(buildings);
+    const published = await api.saveSectorMap({
+      map: saved,
+      latestVersion: 2,
+      publish: true,
+    });
+    if (!published.success) throw new Error(published.message);
+    expect(await entrance()).toMatchObject({ longitude: 1, latitude: 0 });
+    const original = await read("move-cache-map");
+    expect(original.buildings).toEqual([{ id: "move-cache-structure", x: 0, y: 0 }]);
+    expect(
+      (await api.saveSectorMap({ map: original, latestVersion: 3, publish: true }))
+        .success,
+    ).toBe(true);
+    expect(await entrance()).toMatchObject({ longitude: 0, latitude: 0 });
+    expect((await read(published.id)).buildings).toEqual(buildings);
+  });
+
+  it("rejects foreign, missing and out-of-bounds buildings without consuming a version", async () => {
+    const { api, map } = await editor();
+    for (const bad of [
+      [],
+      [{ id: "other", x: 0, y: 0 }],
+      [{ id: "move-cache-structure", x: 2, y: 0 }],
+    ]) {
+      expect(
+        (
+          await api.saveSectorMap({
+            map: { ...map, buildings: bad },
+            latestVersion: 1,
+            publish: true,
+          })
+        ).success,
+      ).toBe(false);
+    }
+    expect(await api.listSectorMaps({ sector: 0 })).toHaveLength(1);
   });
 });

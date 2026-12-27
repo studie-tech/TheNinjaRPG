@@ -237,6 +237,30 @@ describe("3D structure placement", () => {
   });
 });
 
+it("reserves manually rotated buildings, including zero, while planning their neighbours", () => {
+  const ground = createHexGrid(40, 18, 18, { x: 0, y: 0 });
+  const a = structure("a");
+  const b = { ...structure("b"), longitude: 11 };
+  const c = { ...structure("c"), latitude: 12 };
+  const streets = {
+    roads: new Set<string>(),
+    walls: new Set<string>(),
+    rotations: new Map([
+      ["a", 0],
+      ["b", 105],
+    ]),
+  };
+  for (const order of [[a, b, c], [c, b, a], [b]]) {
+    const sites = worldStructureLayout(order, ground, streets);
+    for (const site of sites) {
+      const expected = streets.rotations.get(site.structureIds[0]!);
+      if (expected !== undefined)
+        expect(site.yaw).toBeCloseTo((expected * Math.PI) / 180);
+    }
+    expect(sites).toHaveLength(order.length);
+  }
+});
+
 it("varies village facades while keeping off-axis doors on their service tiles", () => {
   const ground = createHexGrid(40, 18, 18, { x: 0, y: 0 });
   const houses = [

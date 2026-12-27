@@ -53,6 +53,7 @@ export const planWorldSettlement = (
     ? getVillageWallDecorationClearanceKeys(villageWallPlan)
     : new Set<string>();
   const sites = worldStructureLayout(structures, grid, {
+    rotations: new Map(map.buildings?.map(({ id, rotation }) => [id, rotation])),
     roads,
     walls: wallsToClear,
     spawns: new Set(
@@ -94,8 +95,9 @@ export const worldStructureLayout = (
       campus.structureIds.push(structure.id);
       continue;
     }
+    const rotation = streets?.rotations?.get(structure.id);
     const site = {
-      yaw: 0,
+      yaw: ((rotation ?? 0) * Math.PI) / 180,
       point: { ...worldGroundPoint(tile, tile.width), y: worldGroundHeight(tile) },
       structureIds: [structure.id],
       definition: byArtwork.get(`${artRoute}:${image}`),
@@ -220,9 +222,17 @@ const orientVillage = (
       spawn: streets.spawns?.has(key),
     };
   });
+  // Reserve authored fronts before scoring automatic neighbours, including an explicit 0°.
+  const fixed = (site: StructureSite) =>
+    streets.rotations?.get(site.structureIds[0] ?? "") !== undefined;
   const buildings = sites
     .filter((site) => site.definition)
-    .sort((a, b) => a.point.x - b.point.x || a.point.z - b.point.z);
+    .sort(
+      (a, b) =>
+        Number(fixed(b)) - Number(fixed(a)) ||
+        a.point.x - b.point.x ||
+        a.point.z - b.point.z,
+    );
   if (buildings.length < 2) return;
   const placed = new Map<StructureSite, { bounds: Footprint; approach: Footprint }>();
   // Reserve one walkable hex in front of the centre of each set of stairs.
@@ -244,8 +254,9 @@ const orientVillage = (
       let chosen:
         | { bounds: Footprint; approach: Footprint; obstructed: boolean }
         | undefined;
-      for (let i = 0; i < 24; i++) {
-        const yaw = (i * Math.PI) / 12;
+      const locked = fixed(site);
+      for (let i = 0; i < (locked ? 1 : 24); i++) {
+        const yaw = locked ? site.yaw : (i * Math.PI) / 12;
         const candidate = structureFootprint(p, definition, yaw);
         const { x, z, dx, dz } = candidate;
         const approach = {
@@ -315,6 +326,7 @@ const orientVillage = (
 };
 
 type VillageStreets = {
+  rotations?: ReadonlyMap<string, number | undefined>;
   roads: ReadonlySet<string>;
   walls: ReadonlySet<string>;
   gates?: ReadonlySet<string>;

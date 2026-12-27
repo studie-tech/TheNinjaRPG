@@ -16,6 +16,8 @@ import {
   MousePointer2,
   Move,
   Redo2,
+  RotateCcw,
+  RotateCw,
   Save,
   Send,
   Trash2,
@@ -45,6 +47,12 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
 import type { SectorTool } from "@/libs/rendering/world3d/sectorPreview";
+import {
+  buildingProblem,
+  placeVillageBuildings,
+  villageBuildings,
+  withVillageBuildings,
+} from "@/libs/sector-map/buildings";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { applyBrush, brushCells, moveAnchor } from "@/libs/sector-map/editing";
 import { generateSectorMap } from "@/libs/sector-map/generate";
@@ -181,7 +189,7 @@ const control =
 const label = "text-xs font-bold uppercase tracking-widest text-slate-400";
 const pretty = (s: string) => s.replace(/[._-]/g, " ");
 
-/** Local edits never touch live terrain. Only publication and confirmed village moves affect players. */
+/** Terrain and village edits share one undo history and one publication boundary. */
 function Workspace({
   sector,
   changeSector,
@@ -196,7 +204,7 @@ function Workspace({
 }: WorkspaceProps) {
   const utils = api.useUtils();
   const parentPortal = usePortalContainer();
-  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
+  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage(true);
   const [preview, compare] = useState<string>();
   const reference = api.worldMap.getSectorMapById.useQuery(
     { id: preview ?? "" },
@@ -206,7 +214,10 @@ function Workspace({
     (profile) => profile.role,
   );
   const [base, setBase] = useState(() => ({
-    map: initial ?? generateSectorMap(sector, !!village),
+    map: withVillageBuildings(
+      initial ?? generateSectorMap(sector, !!village),
+      village?.structures ?? [],
+    ),
     version,
     latest,
   }));
@@ -217,6 +228,12 @@ function Workspace({
     future: [] as NormalizedSectorMap[],
   }));
   const { map, past, future } = timeline;
+  const displayMap = reference.data?.normalizedJson ?? map;
+  const structures = useMemo(
+    () => village && placeVillageBuildings(village.structures, displayMap),
+    [village, displayMap],
+  );
+  const [facings, onFacings] = useState(() => new Map<string, number>());
   const dirty = map !== base.map || name !== base.map.name;
   const guard = useUnsavedChangesGuard(dirty);
   const [tool, setTool] = useState<SectorTool>("inspect");
@@ -243,17 +260,21 @@ function Workspace({
   const refreshWorld = () =>
     Promise.all([
       utils.travel.getSectorData.invalidate(),
+      utils.travel.getSectorVillage.invalidate({ sector }),
+      utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
       utils.worldMap.getPackedSectorWindow.invalidate(),
       utils.worldMap.getPackedSectorEntries.invalidate(),
     ]);
   const save = api.worldMap.saveSectorMap.useMutation({
-    onSuccess: async (data, input) => {
+    onMutate: prepareUserUpdate,
+    onSuccess: async (data, input, revision) => {
       setConfirm(undefined);
       if (data.success && "version" in data) {
         const savedMap = { ...map, name: input.map.name };
         setBase({ map: savedMap, version: data.version, latest: data.version });
         setName(input.map.name);
         setTimeline({ ...timeline, map: savedMap });
+        if (data.userDelta.village) await updateUser(data, { revision });
         showMutationToast(data);
       } else setError(data.message);
       await Promise.all([refresh(), data.success && input.publish && refreshWorld()]);
@@ -271,20 +292,7 @@ function Workspace({
       await refresh();
     },
   });
-  const relocate = api.worldMap.moveStructure.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: async (data, _input, revision) => {
-      setConfirm(undefined);
-      showMutationToast(data);
-      if (data.success)
-        await Promise.all([
-          updateUser(data, { revision }),
-          utils.travel.getVillageInSector.invalidate(),
-          refreshWorld(),
-        ]);
-    },
-  });
-  const busy = save.isPending || archive.isPending || relocate.isPending;
+  const busy = save.isPending || archive.isPending;
   const invalid = busy || !name.trim() || !validation.success;
   const commit = (next: NormalizedSectorMap) => {
     if (next === map || busy) return;
@@ -333,12 +341,28 @@ function Workspace({
     const cell = path.at(-1);
     if (!cell || busy || preview) return;
     setHistory(false);
+    setError("");
     select(cell);
     if (tool === "inspect") return;
     if (tool === "move" && moving) {
-      if (moving.kind === "structure")
-        setConfirm({ kind: "move", ...cell, id: moving.key, name: moving.name });
-      else if (moving.kind === "anchor") commit(moveAnchor(map, moving.key, cell));
+      if (moving.kind === "structure") {
+        const next = {
+          ...map,
+          buildings: map.buildings?.map((b) =>
+            b.id === moving.key ? { ...b, ...cell } : b,
+          ),
+        };
+        const problem = buildingProblem(
+          next,
+          villageBuildings(village?.structures ?? []),
+          village?.type,
+        );
+        if (problem) {
+          setError(problem);
+          return;
+        }
+        commit(next);
+      } else if (moving.kind === "anchor") commit(moveAnchor(map, moving.key, cell));
       else
         commit({
           ...map,
@@ -538,11 +562,11 @@ function Workspace({
                 )}
               >
                 <SectorPreview
-                  map={reference.data?.normalizedJson ?? map}
+                  map={displayMap}
                   sector={sector}
                   decorationAssets={decorations}
                   terrainRegistry={registry}
-                  structures={village?.structures}
+                  structures={structures ?? undefined}
                   villageType={village?.type ?? null}
                   editing={{
                     tool,
@@ -550,6 +574,7 @@ function Workspace({
                     wide: wide && (tool === "paint" || tool === "erase"),
                     selected,
                     onStroke: stroke,
+                    onFacings,
                     onHover,
                   }}
                 />
@@ -591,7 +616,13 @@ function Workspace({
 
             <aside className="relative min-w-0 border-t border-white/10 @min-[600px]:border-t-0 @min-[600px]:border-l">
               <div
-                key={history ? "history" : tool}
+                key={
+                  history
+                    ? "history"
+                    : tool === "inspect" && selected
+                      ? `hex-${selected.x}-${selected.y}`
+                      : tool
+                }
                 className="max-h-[30dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none"
               >
                 {history ? (
@@ -672,7 +703,9 @@ function Workspace({
                     {...{
                       map,
                       registry,
-                      village,
+                      structures,
+                      villageName: village?.name,
+                      facings,
                       selected,
                       select,
                       choose,
@@ -692,36 +725,16 @@ function Workspace({
               if (!open) setConfirm(undefined);
             }}
             isLoading={busy}
-            title={
-              confirm.kind === "move"
-                ? "Move live building"
-                : confirm.kind === "archive"
-                  ? "Archive draft"
-                  : "Publish sector"
-            }
-            proceed_label={
-              confirm.kind === "move"
-                ? "Move building"
-                : confirm.kind === "archive"
-                  ? "Archive"
-                  : "Publish"
-            }
+            title={confirm.kind === "archive" ? "Archive draft" : "Publish sector"}
+            proceed_label={confirm.kind === "archive" ? "Archive" : "Publish"}
             onAccept={() => {
               if (confirm.kind === "publish") persist(true);
               if (confirm.kind === "archive") archive.mutate({ id: confirm.id });
-              if (confirm.kind === "move")
-                relocate.mutate({
-                  structureId: confirm.id,
-                  longitude: confirm.x,
-                  latitude: confirm.y,
-                });
             }}
           >
-            {confirm.kind === "move"
-              ? `Move ${confirm.name} to (${confirm.x}, ${confirm.y}) for all players now? Building positions are independent of map versions.`
-              : confirm.kind === "archive"
-                ? `Archive v${confirm.version}? You can still open it from History.`
-                : `Publish ${name} as v${base.latest + 1} in sector ${sector} for all players? ${live ? `The current live version v${live.version} will remain in History.` : ""}`}
+            {confirm.kind === "archive"
+              ? `Archive v${confirm.version}? You can still open it from History.`
+              : `Publish ${name} as v${base.latest + 1} in sector ${sector} for all players?${map.buildings?.length ? " This includes building positions and rotations." : ""} ${live ? `The current live version v${live.version} will remain in History.` : ""}`}
           </Modal>
         )}
       </PortalContainerContext.Provider>
@@ -873,13 +886,18 @@ function SceneryPalette({
 function Inspector({
   map,
   registry,
-  village,
+  structures,
+  villageName,
+  facings,
   selected,
   select,
   choose,
   commit,
   setGround,
-}: Pick<WorkspaceProps, "registry" | "village"> & {
+}: Pick<WorkspaceProps, "registry"> & {
+  structures?: NonNullable<WorkspaceProps["village"]>["structures"] | null;
+  villageName?: string;
+  facings: Map<string, number>;
   map: NormalizedSectorMap;
   selected?: SectorCoordinate;
   select: (cell?: SectorCoordinate) => void;
@@ -894,11 +912,118 @@ function Inspector({
     (item) => item.type === "decoration" && atTile(item),
   );
   const buildings =
-    village?.structures.filter(
-      (s) => !tile || (s.longitude === tile.x && s.latitude === tile.y),
+    structures?.filter(
+      (s) =>
+        s.hasPage &&
+        s.longitude >= 0 &&
+        s.latitude >= 0 &&
+        (!tile || (s.longitude === tile.x && s.latitude === tile.y)),
     ) ?? [];
   return (
     <>
+      {!!buildings.length && (
+        <div className="space-y-1">
+          <p className={label}>
+            {tile
+              ? "Building"
+              : `${villageName ?? "Village"} · ${buildings.length} buildings`}
+          </p>
+          {buildings.map((s) => {
+            const placement = map.buildings?.find((b) => b.id === s.id);
+            if (!placement) return null;
+            const degrees = placement.rotation ?? facings.get(s.id) ?? 0;
+            const rotate = (rotation?: number) =>
+              commit({
+                ...map,
+                buildings: map.buildings?.map((b) =>
+                  b === placement ? { id: b.id, x: b.x, y: b.y, rotation } : b,
+                ),
+              });
+            return (
+              <div
+                key={s.id}
+                className={
+                  tile
+                    ? "space-y-2 rounded-lg border border-[#ffd28d]/40 bg-[#0e1b2b] p-2"
+                    : ""
+                }
+              >
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    className={cn(control, "min-w-0 flex-1 justify-start text-left")}
+                    onClick={() => select(placement)}
+                  >
+                    {s.name}
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(control, "text-[#ffd28d]")}
+                    title={`Move ${s.name}`}
+                    aria-label={`Move ${s.name}`}
+                    onClick={() =>
+                      choose("move", { kind: "structure", key: s.id, name: s.name })
+                    }
+                  >
+                    <Move />
+                    {tile && "Move"}
+                  </button>
+                </div>
+                {tile && (
+                  <>
+                    <div className="flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        className={control}
+                        aria-label="Rotate left 15 degrees"
+                        title="Rotate left 15°"
+                        onClick={() => rotate((degrees + 15) % 360)}
+                      >
+                        <RotateCcw />
+                      </button>
+                      <select
+                        className={cn(field, "min-w-16 text-center")}
+                        aria-label="Building rotation"
+                        value={placement.rotation ?? "auto"}
+                        onChange={(event) =>
+                          rotate(
+                            event.target.value === "auto"
+                              ? undefined
+                              : Number(event.target.value),
+                          )
+                        }
+                      >
+                        <option value="auto">
+                          {placement.rotation === undefined
+                            ? `Auto · ${degrees}°`
+                            : "Automatic"}
+                        </option>
+                        {Array.from({ length: 24 }, (_, i) => (
+                          <option key={i} value={i * 15}>
+                            {i * 15}°
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className={control}
+                        aria-label="Rotate right 15 degrees"
+                        title="Rotate right 15°"
+                        onClick={() => rotate((degrees + 345) % 360)}
+                      >
+                        <RotateCw />
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Rotates around the entrance. Changes go live on publish.
+                    </p>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {tile ? (
         <>
           <div className="flex items-center justify-between">
@@ -1088,7 +1213,7 @@ function Inspector({
         <>
           <p className={label}>Overview</p>
           <div className="space-y-1">
-            <h3 className="text-lg font-bold">{village?.name ?? map.name}</h3>
+            <h3 className="text-lg font-bold">{villageName ?? map.name}</h3>
             <p className="text-slate-300">
               {map.tiles.length} hexes ·{" "}
               {map.objects.filter((o) => o.type === "decoration").length} props
@@ -1099,37 +1224,6 @@ function Inspector({
           </p>
         </>
       )}
-      {buildings.length ? (
-        <>
-          <p className={label}>Buildings · Live</p>
-          {buildings.map((s) => (
-            <div key={s.id} className="flex items-center gap-1">
-              <button
-                type="button"
-                className={cn(control, "min-w-0 flex-1 justify-start text-left")}
-                onClick={() => select({ x: s.longitude, y: s.latitude })}
-              >
-                {s.name}
-              </button>
-              <button
-                type="button"
-                className={control}
-                title={`Move ${s.name}`}
-                aria-label={`Move ${s.name}`}
-                onClick={() =>
-                  choose("move", {
-                    kind: "structure",
-                    key: s.id,
-                    name: s.name,
-                  })
-                }
-              >
-                <Move />
-              </button>
-            </div>
-          ))}
-        </>
-      ) : null}
       {(!tile || map.anchors.some(atTile)) && <p className={label}>Anchors</p>}
       {map.anchors
         .filter((a) => !tile || atTile(a))
@@ -1346,5 +1440,4 @@ type MoveTarget = {
 };
 type Confirmation =
   | { kind: "publish" }
-  | { kind: "archive"; id: string; version: number }
-  | ({ kind: "move"; id: string; name: string } & SectorCoordinate);
+  | { kind: "archive"; id: string; version: number };

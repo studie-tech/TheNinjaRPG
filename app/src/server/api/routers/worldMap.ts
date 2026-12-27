@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMoveStructureUserUpdate } from "@/deltas/worldMap";
+import { getPublishedVillageUpdate } from "@/deltas/worldMap";
 import {
   COMBAT_BIOMES,
   SECTOR_MAP_MAX_DIMENSION,
@@ -9,25 +9,23 @@ import {
   SectorMapStatuses,
 } from "@/drizzle/constants";
 import { sectorMap } from "@/drizzle/schema";
+import { buildingProblem, villageBuildings } from "@/libs/sector-map/buildings";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import { SECTOR_MAP_OBJECT_TYPES, SECTOR_MAP_ZONES } from "@/libs/sector-map/types";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
-import {
-  isVillageStructurePlacementAllowed,
-  usesVillageWalls,
-} from "@/libs/sector-map/village-walls";
 import { fetchUser } from "@/queries/profile";
 import {
   archiveOlderPublishedSectorMaps,
   fetchTerrainRegistry,
+  findSectorBuildings,
   findSectorMapForGetNextSectorMapVersion,
   findSectorMapForGetSectorMapById,
-  findVillageStructureForMoveStructure,
-  insertActionLogForMoveStructure,
   insertSectorMapVersion,
   listSectorMapForListSectorMaps,
+  logVillageLayout,
+  publishVillageMap,
+  snapshotMissingBuildings,
   updateSectorMapForArchiveSectorMap,
-  updateVillageStructureForMoveStructure,
 } from "@/queries/worldMap";
 import {
   createTRPCRouter,
@@ -43,7 +41,6 @@ import {
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import {
   buildSectorWindowLayout,
-  fetchPublishedSectorMaps,
   fetchSectorWindowEntries,
   getSectorNeighborIds,
   hashSectorMap,
@@ -52,7 +49,6 @@ import {
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { canChangeContent } from "@/utils/permissions";
 import { sectorIdSchema as sectorSchema } from "@/validators/travel";
-import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const cell = { x: z.int().nonnegative(), y: z.int().nonnegative() };
 const key = z.string().trim().min(1).max(191);
@@ -71,6 +67,16 @@ const mapSchema = z.object({
   name: key,
   width: z.int().positive().max(SECTOR_MAP_MAX_DIMENSION),
   height: z.int().positive().max(SECTOR_MAP_MAX_DIMENSION),
+  buildings: z
+    .array(
+      z.object({
+        ...cell,
+        id: z.string().min(1).max(191),
+        rotation: z.int().min(0).max(345).multipleOf(15).optional(),
+      }),
+    )
+    .max(maxTiles)
+    .optional(),
   tiles: z
     .array(
       z.object({
@@ -268,10 +274,11 @@ export const worldMapRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { map, publish } = input;
-      const [user, registry, version, locations] = await Promise.all([
+      const [user, registry, version, village, locations] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchTerrainRegistry(ctx.drizzle),
         getNextSectorMapVersion(ctx.drizzle, map.sector),
+        findSectorBuildings(ctx.drizzle, map.sector),
         publish
           ? fetchPublicQuestLocations(ctx.drizzle, {
               fresh: true,
@@ -284,6 +291,9 @@ export const worldMapRouter = createTRPCRouter({
       const conflict =
         "Someone saved a newer version. Open History and review it before saving.";
       if (version !== input.latestVersion + 1) return errorResponse(conflict);
+      const before = villageBuildings(village?.structures ?? []);
+      const issue = buildingProblem(map, before, village?.type);
+      if (issue) return errorResponse(issue);
       const validation = validateNormalizedSectorMap(map, registry);
       if (!validation.success)
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
@@ -302,16 +312,48 @@ export const worldMapRouter = createTRPCRouter({
           version,
           hashSectorMap(map),
           now,
-          publish ? ctx.userId : null,
+          publish && !before.length ? ctx.userId : null,
         );
       } catch (error) {
         if (!isMysqlDuplicateKeyError(error)) throw error;
         return errorResponse(conflict);
       }
-      if (publish) await archiveOlderPublishedMaps(ctx.drizzle, now, map, version);
+      // Stage a village revision as a draft until its entrances can go live with it.
+      const moves = publish
+        ? (map.buildings ?? []).flatMap((b) => {
+            const prior = village?.structures.find((s) => s.id === b.id);
+            return prior && (prior.longitude !== b.x || prior.latitude !== b.y)
+              ? [{ ...prior, ...b }]
+              : [];
+          })
+        : [];
+      if (publish && village && before.length) {
+        if (moves.length)
+          await snapshotMissingBuildings(ctx.drizzle, map.sector, version, before);
+        const result = await publishVillageMap(
+          ctx.drizzle,
+          id,
+          village.id,
+          ctx.userId,
+          now,
+          before,
+        );
+        if (!result.rowsAffected)
+          return errorResponse(
+            "Village or version changed. Saved as a draft instead. Reopen it from History.",
+          );
+      }
+      if (publish)
+        await Promise.all([
+          archiveOlderPublishedMaps(ctx.drizzle, now, map, version),
+          village && moves.length
+            ? logVillageLayout(ctx.drizzle, ctx.userId, village.name, moves)
+            : undefined,
+        ]);
       return {
         success: true,
         message: publish ? "Map published" : "Draft saved",
+        ...getPublishedVillageUpdate(user.villageId, village?.id, moves),
         id,
         version,
       };
@@ -331,96 +373,6 @@ export const worldMapRouter = createTRPCRouter({
       if (result.rowsAffected === 0)
         return errorResponse("Only drafts can be archived");
       return { success: true, message: "Map archived" };
-    }),
-
-  /**
-   * Admin drag-and-drop relocation of a village structure. Validates the
-   * target tile is inside the sector's published map bounds and unoccupied,
-   * then guards the UPDATE on the structure's previously-read position
-   * (compare-and-swap) to reject stale moves, and only writes the actionLog
-   * audit entry if the move actually happened.
-   */
-  moveStructure: protectedProcedure
-    .input(
-      z.object({
-        structureId: z.string().min(1),
-        longitude: z.number().int().min(0),
-        latitude: z.number().int().min(0),
-      }),
-    )
-    .output(userDeltaResponseSchema)
-    .mutation(async ({ ctx, input }) => {
-      // Query + guard (parallel: the user fetch and the structure lookup keyed
-      // on input.structureId — no dependency between them)
-      const [user, structure] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        findVillageStructureForMoveStructure(ctx.drizzle, input),
-      ]);
-      if (user.isBanned) return errorResponse("You are banned");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
-      if (!structure?.village) return errorResponse("Structure not found");
-
-      // Guards: the target tile must be inside the sector's published map bounds
-      // and not already occupied by another structure (the map read depends on
-      // the structure's sector)
-      const maps = await fetchPublishedSectorMaps(ctx.drizzle, [
-        structure.village.sector,
-      ]);
-      const map = maps.get(structure.village.sector);
-      if (!map) return errorResponse("The village sector has no published map");
-      if (input.longitude >= map.width || input.latitude >= map.height) {
-        return errorResponse(
-          `Target tile is outside the ${map.width}x${map.height} sector map`,
-        );
-      }
-      if (
-        usesVillageWalls(structure.village.type) &&
-        !isVillageStructurePlacementAllowed(map, {
-          x: input.longitude,
-          y: input.latitude,
-        })
-      ) {
-        return errorResponse(
-          "Structures must stay at least three hexes away from the sector border",
-        );
-      }
-      const occupant = structure.village.structures.find(
-        (candidate) =>
-          candidate.id !== structure.id &&
-          candidate.longitude === input.longitude &&
-          candidate.latitude === input.latitude,
-      );
-      if (occupant) {
-        return errorResponse(`That tile is already occupied by ${occupant.name}`);
-      }
-
-      const from = `(${structure.longitude}, ${structure.latitude})`;
-      const to = `(${input.longitude}, ${input.latitude})`;
-      // CAS on the previously-read position rejects a stale move: if the row was
-      // deleted or moved since we read it, the update matches nothing and we skip
-      // the audit log rather than record a move that never happened.
-      const moved = await updateVillageStructureForMoveStructure(
-        ctx.drizzle,
-        input,
-        structure,
-      );
-      if (moved.rowsAffected === 0) {
-        return errorResponse(
-          "The structure changed since you loaded it; reload and try again",
-        );
-      }
-      await insertActionLogForMoveStructure(ctx.drizzle, ctx, structure, from, to);
-      return {
-        success: true,
-        message: `${structure.name} moved to ${to}`,
-        ...getMoveStructureUserUpdate({
-          userVillageId: user.villageId,
-          structureVillageId: structure.villageId,
-          structureId: structure.id,
-          inputLongitude: input.longitude,
-          inputLatitude: input.latitude,
-        }),
-      };
     }),
 });
 
