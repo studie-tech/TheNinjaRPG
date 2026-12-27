@@ -397,11 +397,6 @@ body:has([data-world-stage])
 .world-scene [data-storm-hint] {
   bottom: calc(112px + env(safe-area-inset-bottom));
 }
-@media (max-width: 380px) {
-  .world-scene .minigame-run:has([data-blade-clock]) .scene-utilities {
-    top: calc(92px + env(safe-area-inset-top));
-  }
-}
 .world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities {
   top: max(env(safe-area-inset-top), 10px);
 }
@@ -422,7 +417,7 @@ body:has([data-world-stage])
   width: 100%;
   margin-top: 3px;
   background: #050914;
-  height: 6px;
+  height: 4px;
   border-radius: 3px;
   overflow: hidden;
 }
@@ -600,39 +595,57 @@ body:has([data-world-stage])
     grid-area: auto;
   }
 }
+.world-scene [data-arena]:has([data-blade-clock]) {
+  --blade-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  --blade-side: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+/* Keep the objective opposite Smoke and leave the centre clear for sight lines. */
+.world-scene [data-arena-hud="blade"] {
+  bottom: 0;
+}
+.world-scene [data-arena-hud="blade"] .arena-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.world-scene [data-arena-hud="blade"] button[aria-haspopup="dialog"] {
+  width: auto;
+  border-radius: 20px;
+}
 .world-scene [data-blade-clock],
 .world-scene [data-blade-smoke] {
-  border-color: #f6cb80;
-  border-style: solid;
-  border-width: 1px;
-  background: linear-gradient(#213247ee, #101825ee);
-  box-shadow: 0 3px 12px #0005;
-  padding: 6px 12px;
+  position: absolute;
+  bottom: var(--blade-bottom);
+  border: 1px solid var(--arena-gold);
+  background: var(--arena-ink);
+  box-shadow: var(--arena-rim);
 }
-/* Let notices wrap beside Smoke, keeping the centre of the camp clear. */
-.world-scene [data-arena]:has(> [data-blade-smoke]) {
-  --smoke-size: 72px;
-  --smoke-right: max(min(4.75rem, 5vw), env(safe-area-inset-right));
-  --smoke-space: calc(var(--smoke-right) + var(--smoke-size) + 8px);
+.world-scene [data-blade-clock] {
+  left: var(--blade-side);
+  min-width: 188px;
+  min-height: 72px;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 11px;
+  border-radius: 14px;
 }
+.world-scene [data-blade-smoke] {
+  right: var(--blade-side);
+  width: 72px;
+  height: 72px;
+  color: #ffdc99;
+}
+/* Leave room for the optional dawn deadline on phones. Wider screens fit notices between the controls. */
 .world-scene [data-blade-announcement] {
-  bottom: max(3rem, env(safe-area-inset-bottom));
-  padding-right: var(--smoke-space, max(1rem, env(safe-area-inset-right)));
-  padding-left: max(1rem, env(safe-area-inset-left));
+  bottom: calc(var(--blade-bottom) + 96px);
+  padding-inline: var(--blade-side);
   overflow-wrap: anywhere;
 }
 @media (min-width: 600px) {
   .world-scene [data-blade-announcement] {
-    padding-left: var(--smoke-space, max(1rem, env(safe-area-inset-left)));
+    bottom: calc(var(--blade-bottom) + 12px);
+    padding-left: calc(var(--blade-side) + 204px);
+    padding-right: calc(var(--blade-side) + 88px);
   }
-}
-.world-scene [data-blade-smoke] {
-  right: var(--smoke-right);
-  bottom: max(1.5rem, env(safe-area-inset-bottom));
-  width: var(--smoke-size);
-  height: var(--smoke-size);
-  box-shadow: var(--arena-rim);
-  color: #ffdc99;
 }
 .world-scene [data-blade-briefing] {
   padding-bottom: max(2rem, env(safe-area-inset-bottom));
@@ -1001,9 +1014,6 @@ body:has([data-world-stage])
   margin-left: var(--exit-space);
 }
 @media (max-width: 540px) {
-  .world-scene .arena-header {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
   .world-scene [data-arena-hud="blade"] [role="img"] {
     flex-wrap: wrap;
   }
@@ -1012,18 +1022,6 @@ body:has([data-world-stage])
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .world-scene [data-scout-clock] {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: center;
-  }
-}
-/* A second row keeps clocks clear of the meters and both sets of controls on small phones. */
-@media (max-width: 480px) {
-  .world-scene .arena-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(var(--exit-size), auto) auto;
-  }
-  .world-scene [data-blade-clock] {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: center;
@@ -1142,7 +1140,7 @@ body:has([data-world-stage])
   box-shadow: 0 2px 6px #0004;
 }
 
-.world-scene :is([data-wave-rewards], [data-scout-clock], [data-blade-clock]),
+.world-scene :is([data-wave-rewards], [data-scout-clock]),
 .world-battle .battle-clock #tutorial-combat-action-timer > div > div {
   background: var(--arena-ink);
   border: 1px solid var(--arena-gold);
@@ -1360,9 +1358,6 @@ body:has([data-world-stage])
   }
   .tower-stock button {
     min-height: 64px;
-  }
-  .world-scene [data-blade-clock] {
-    padding: 6px;
   }
 }
 

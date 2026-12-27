@@ -175,6 +175,7 @@ export const SbModifierChips = (props: {
 
 /** The meters, banners and buttons laid over the camp while a contract is on. */
 export const SilentBladeOverlay = (props: {
+  intel?: React.ReactNode;
   hud: SilentBladeHud;
   paused: boolean;
   soundOn: boolean;
@@ -231,8 +232,6 @@ export const SilentBladeOverlay = (props: {
               </span>
             )}
           </div>
-          {/* Targets, the clock against par and whether anyone has seen you, on one small,
-              see-through plate, so outlaws behind it still show. */}
           <div
             data-blade-clock
             className="flex flex-col items-center gap-0.5 rounded-xl bg-black/40 px-2.5 py-0.5 leading-tight"
@@ -245,12 +244,12 @@ export const SilentBladeOverlay = (props: {
               <span className="blade-goal">Targets</span>
               {hud.targets - hud.targetsLeft}/{hud.targets}
               {hud.alarms > 0 && (
-                <span className="text-sm font-bold text-red-200">
+                <span className="ml-auto text-sm font-bold text-red-200">
                   {hud.alarms} {hud.alarms === 1 ? "alarm" : "alarms"}
                 </span>
               )}
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center justify-between gap-1.5">
               <span
                 className={cn(
                   "flex items-center gap-1 text-sm font-bold tabular-nums",
@@ -312,6 +311,7 @@ export const SilentBladeOverlay = (props: {
             )}
           </div>
           <div className="pointer-events-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {props.intel}
             {props.onSound && (
               <OverlayButton
                 label={props.soundOn ? "Mute sound" : "Turn sound on"}

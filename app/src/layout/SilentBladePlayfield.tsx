@@ -142,6 +142,12 @@ export const SilentBladePlayfield = (props: {
       )}
     />
   );
+  const intel = isWorld && playing && !run.paused && (
+    <ScenePanel onInspect={setInspecting} icon={ScrollText} label="Intel">
+      {protection.panel}
+      {panel}
+    </ScenePanel>
+  );
   return (
     <div
       ref={setStageElement}
@@ -191,6 +197,7 @@ export const SilentBladePlayfield = (props: {
             </div>
             {playing && hud.started && (
               <SilentBladeOverlay
+                intel={intel}
                 hud={hud}
                 paused={run.paused}
                 soundOn={props.sfxOn}
@@ -235,17 +242,12 @@ export const SilentBladePlayfield = (props: {
               />
             )}
           </div>
-          {isWorld
-            ? playing &&
-              !run.paused && (
-                <div className="scene-utilities" data-map-hud>
-                  <ScenePanel onInspect={setInspecting} icon={ScrollText} label="Intel">
-                    {protection.panel}
-                    {panel}
-                  </ScenePanel>
-                </div>
-              )
-            : panel}
+          {intel && !hud.started && (
+            <div className="scene-utilities" data-map-hud>
+              {intel}
+            </div>
+          )}
+          {!isWorld && panel}
         </div>
       </PortalContainerContext.Provider>
     </div>
