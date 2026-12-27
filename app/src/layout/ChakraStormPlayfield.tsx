@@ -24,6 +24,7 @@ import {
   StormLoadout,
 } from "@/layout/ChakraStormHud";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { getPlayfieldProtection } from "@/layout/MinigameProtection";
 import { ScenePanel } from "@/layout/ScenePanel";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { ChakraStormSceneView } from "@/libs/rendering/scenes/chakraStorm";
@@ -45,8 +46,6 @@ export const ChakraStormPlayfield = (props: {
   playSound: ArenaProps["playSound"];
   /** Start a run in a region, keeping the lobby's choice in step. */
   onScout: (stage: CsStage) => void;
-  /** Host controls that remain above the arena in full screen. */
-  stageHeader?: ReactNode;
   /** Shown under the results, such as an invitation to sign in. */
   resultsFooter?: ReactNode;
 }) => {
@@ -116,6 +115,7 @@ export const ChakraStormPlayfield = (props: {
     fill,
     isWorld,
   } = useMinigameStage(run.phase === "lobby", run.runId);
+  const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 
   const panel = hud && (
@@ -141,7 +141,7 @@ export const ChakraStormPlayfield = (props: {
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
-        {!isWorld && props.stageHeader}
+        {protection.header}
         <div
           className={
             fill
@@ -250,7 +250,7 @@ export const ChakraStormPlayfield = (props: {
                     label="Build"
                     trigger={<StormLoadout hud={hud} />}
                   >
-                    {props.stageHeader}
+                    {protection.panel}
                     {panel}
                   </ScenePanel>
                 </div>

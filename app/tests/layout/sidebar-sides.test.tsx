@@ -322,7 +322,9 @@ it("offers the hand seal shortcut only after character creation", () => {
     status: "AWAKE",
   } as GameLayoutRenderProps["userData"];
   view.rerender(<ClassicGameLayout {...props} userData={userData} />);
-  fireEvent.click(view.getByRole("button", { name }));
+  const shortcut = view.getByRole("button", { name });
+  expect(shortcut.hasAttribute("data-layout-switch")).toBe(true);
+  fireEvent.click(shortcut);
   expect(selectLayout).toHaveBeenCalledWith("sector");
 });
 

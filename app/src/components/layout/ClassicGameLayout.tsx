@@ -430,6 +430,7 @@ const WorldLayoutButton = ({ src }: { src: string }) => {
   return (
     <button
       type="button"
+      data-layout-switch
       aria-label="Switch to World Centric"
       className="group relative block w-full cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 motion-safe:transition-transform motion-safe:hover:scale-105 motion-safe:focus-visible:scale-105 motion-safe:active:scale-95"
       onClick={() => selectLayout("sector")}

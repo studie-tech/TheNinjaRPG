@@ -314,6 +314,42 @@ it("keeps page and nested dialogs inside the sector while navigation remains rea
   expect(view.getByRole("dialog", { name: "Game screen" })).toBe(page);
 });
 
+it("reserves Escape for a nested dialog before pausing and resuming a world game", async () => {
+  pathname = "/silentBlade";
+  const toggle = vi.fn();
+  function Stage() {
+    useWorldStage();
+    const [paused, setPaused] = useState(false);
+    useChakraStormSteering({
+      playing: true,
+      steering: !paused,
+      paused,
+      setMove: vi.fn(),
+      setPaused: (next) => {
+        toggle(next);
+        setPaused(next);
+      },
+    });
+    return <Building />;
+  }
+  const view = render(
+    <SectorTravelHost isGuidedTutorial={false}>
+      <Stage />
+    </SectorTravelHost>,
+  );
+  fireEvent.click(view.getByText("Transfer"));
+  await act(flushRadixFocus);
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await act(flushRadixFocus);
+  expect(view.queryByText("Confirm transfer")).toBeNull();
+  expect(toggle).not.toHaveBeenCalled();
+  fireEvent.keyDown(view.getByText("Transfer"), { key: "Escape" });
+  fireEvent.keyDown(view.getByText("Transfer"), { key: "Escape", repeat: true });
+  fireEvent.keyDown(view.getByText("Transfer"), { key: "Escape" });
+  expect(toggle.mock.calls).toEqual([[true], [false]]);
+  expect(replace).not.toHaveBeenCalled();
+});
+
 it("leaves a nested dialog, fallback fullscreen and the page on separate Escapes", async () => {
   pathname = "/home";
   const setPaused = vi.fn();
@@ -667,6 +703,31 @@ describe("responsive sector menus", () => {
     vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
     const view = render(<SectorGameLayout {...props()} />);
     fireEvent.click(view.getByRole("button", { name: "Switch to Management Centric" }));
+    expect(selectLayout).toHaveBeenCalledWith("default");
+  });
+
+  it("keeps a dirty draft until the player confirms switching layouts", async () => {
+    const selectLayout = vi.fn();
+    vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+    function Editor() {
+      return useUnsavedChangesGuard(true).dialog;
+    }
+    const view = render(
+      <>
+        <SectorGameLayout {...props()} />
+        <Editor />
+      </>,
+    );
+    const shortcut = view.getByText("Manage");
+    fireEvent.click(shortcut);
+    expect(selectLayout).not.toHaveBeenCalled();
+    fireEvent.keyDown(view.getByText("Discard unsaved changes?"), { key: "Escape" });
+    await act(flushRadixFocus);
+    expect(selectLayout).not.toHaveBeenCalled();
+    expect(view.queryByText("Discard unsaved changes?")).toBeNull();
+    fireEvent.click(shortcut);
+    fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+    expect(selectLayout).toHaveBeenCalledTimes(1);
     expect(selectLayout).toHaveBeenCalledWith("default");
   });
 

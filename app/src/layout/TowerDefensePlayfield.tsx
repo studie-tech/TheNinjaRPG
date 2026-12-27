@@ -12,12 +12,14 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { PortalContainerContext } from "@/components/ui/portal-container";
+import type { MinigameProtection } from "@/hooks/useMinigameProtection";
 import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type {
   TowerDefenseOutcome,
   useTowerDefenseSession,
 } from "@/hooks/useTowerDefenseSession";
 import Loader from "@/layout/Loader";
+import { getPlayfieldProtection } from "@/layout/MinigameProtection";
 import { ScenePanel } from "@/layout/ScenePanel";
 import type { TowerDefenseArena } from "@/layout/TowerDefense";
 import {
@@ -46,7 +48,7 @@ type ArenaProps = ComponentProps<typeof TowerDefenseArena>;
  * applies in full screen, and a standalone build always uses it.
  */
 export const TowerDefensePlayfield = (props: {
-  run: ReturnType<typeof useTowerDefenseSession>;
+  run: ReturnType<typeof useTowerDefenseSession> & { protection?: MinigameProtection };
   /** The arena, loaded however the host loads its renderer. */
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
@@ -65,8 +67,6 @@ export const TowerDefensePlayfield = (props: {
   guardDialog?: ReactNode;
   /** Leave the run, after any confirmation the host needs. */
   confirmLeave?: (leave: () => void) => void;
-  /** Host controls that remain above the arena in full screen. */
-  stageHeader?: ReactNode;
   /** Shown under a guest's results, such as an invitation to sign in. */
   guestNote?: ReactNode;
   /** Extra content at the bottom of the results, such as a link to the full game. */
@@ -190,6 +190,7 @@ export const TowerDefensePlayfield = (props: {
   const stage = fill || !!props.standalone;
   const leave = () =>
     props.confirmLeave ? props.confirmLeave(run.leave) : run.leave();
+  const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 
   const actions = playing && (
@@ -221,7 +222,7 @@ export const TowerDefensePlayfield = (props: {
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
         {props.guardDialog}
-        {!isWorld && props.stageHeader}
+        {protection.header}
         <div
           className={
             stage
@@ -301,7 +302,7 @@ export const TowerDefensePlayfield = (props: {
             <>
               <div className="scene-utilities" data-map-hud>
                 <ScenePanel icon={Swords} label="Tactics">
-                  {props.stageHeader}
+                  {protection.panel}
                   {panel}
                 </ScenePanel>
               </div>

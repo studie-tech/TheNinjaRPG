@@ -25,6 +25,7 @@ import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type { SilentBladeHud, SilentBladeRun } from "@/hooks/useSilentBladeRun";
 import Image from "@/layout/Image";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { getPlayfieldProtection } from "@/layout/MinigameProtection";
 import { ScenePanel } from "@/layout/ScenePanel";
 import type { SilentBladeArena } from "@/layout/SilentBlade";
 import {
@@ -64,8 +65,6 @@ export const SilentBladePlayfield = (props: {
   playSound: ArenaProps["playSound"];
   /** Start a contract, keeping the lobby's choice in step. */
   onContract: (level: SbLevelRef) => void;
-  /** Host controls that remain above the arena in full screen. */
-  stageHeader?: ReactNode;
   /** Shown under the results, such as an invitation to sign in. */
   resultsFooter?: ReactNode;
 }) => {
@@ -129,6 +128,7 @@ export const SilentBladePlayfield = (props: {
     dashed.current = run.runId;
     playSound("dash", 0.3);
   }, [hud?.started, playSound, run.runId]);
+  const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 
   const panel = hud && (
@@ -155,7 +155,7 @@ export const SilentBladePlayfield = (props: {
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
-        {!isWorld && props.stageHeader}
+        {protection.header}
         <div
           className={
             fill
@@ -240,7 +240,7 @@ export const SilentBladePlayfield = (props: {
               !run.paused && (
                 <div className="scene-utilities" data-map-hud>
                   <ScenePanel onInspect={setInspecting} icon={ScrollText} label="Intel">
-                    {props.stageHeader}
+                    {protection.panel}
                     {panel}
                   </ScenePanel>
                 </div>

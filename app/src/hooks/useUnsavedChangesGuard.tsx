@@ -8,8 +8,8 @@ import { ScreenDismissContext } from "@/screens/ScreenNavigationContext";
 
 /**
  * Ask before discarding an editor's unsaved work. While `isDirty`, closing or reloading
- * the tab triggers the browser's leave prompt, and clicks on internal links or a
- * ContentBox back button open a "Discard unsaved changes?" dialog that continues the
+ * the tab triggers the browser's leave prompt. Internal links, ContentBox back buttons
+ * and layout switches open a "Discard unsaved changes?" dialog that continues the
  * navigation only once confirmed. `confirmDiscard` runs an in-page action that replaces
  * the draft (New, load another entry) through the same dialog. Render `dialog` once.
  *
@@ -23,7 +23,7 @@ export const useUnsavedChangesGuard = (
   const router = useNavigationRouter();
   const dismissGuardRef = useContext(ScreenDismissContext);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
-  // Set while a confirmed back-button click is replayed, so the guard lets it through.
+  // Set while a confirmed button click is replayed, so the guard lets it through.
   const isReplaying = useRef(false);
 
   useEffect(() => {
@@ -35,21 +35,24 @@ export const useUnsavedChangesGuard = (
       event.preventDefault();
       event.returnValue = "";
     };
-    /** Defer in-app links and toolbar-back navigation until draft discard is confirmed. */
+    /** Layout changes remount the page even when the route stays the same. */
     const onClick = (event: MouseEvent) => {
-      if (isReplaying.current || event.defaultPrevented || !isPlainClick(event)) return;
+      if (isReplaying.current || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
-      const back = target?.closest<HTMLElement>("[data-content-box-back]");
-      if (back) {
+      const button = target?.closest<HTMLElement>(
+        "[data-content-box-back], [data-layout-switch]",
+      );
+      if (button) {
         event.preventDefault();
         event.stopPropagation();
         setPendingAction(() => () => {
           isReplaying.current = true;
-          back.click();
+          button.click();
           isReplaying.current = false;
         });
         return;
       }
+      if (!isPlainClick(event)) return;
       const href = leavingHref(target?.closest<HTMLAnchorElement>("a[href]"));
       if (!href) return;
       event.preventDefault();

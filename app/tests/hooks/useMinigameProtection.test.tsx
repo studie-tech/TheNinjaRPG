@@ -5,7 +5,10 @@ import { type ReactNode, useEffect } from "react";
 import * as clientModule from "@/app/_trpc/client";
 import { MINIGAME_RENEW_INTERVAL_MS } from "@/drizzle/constants";
 import { useMinigameProtection } from "@/hooks/useMinigameProtection";
-import { MinigameProtection } from "@/layout/MinigameProtection";
+import {
+  getPlayfieldProtection,
+  MinigameProtection,
+} from "@/layout/MinigameProtection";
 import * as userContext from "@/utils/UserContext";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -316,6 +319,60 @@ it("keeps resumed protection after a delayed end event is disproved by renewal",
   await answer(2, confirmed());
   expect(result.current.protected).toBe(true);
 });
+
+it.each(["towerDefense", "chakraStorm", "silentBlade"] as const)(
+  "brings a single recovery control onto the %s field when protection fails",
+  async (game) => {
+    const Harness = () => {
+      const protection = useMinigameProtection(game);
+      useEffect(() => protection.track("one"), [protection.track]);
+      const { header, panel } = getPlayfieldProtection(protection, true);
+      return (
+        <>
+          <div data-testid="field">{header}</div>
+          {panel}
+        </>
+      );
+    };
+    const ui = render(<Harness />, { wrapper });
+    const field = ui.getByTestId("field");
+    await act(async () => {});
+    expect(field.textContent).toBe("");
+    await answer(0, stopped);
+    const resume = ui.getByRole("button", { name: "Resume protection" });
+    expect(field.contains(resume)).toBe(true);
+    await act(async () => {
+      fireEvent.click(resume);
+    });
+    expect(field.textContent).toBe("");
+    await answer(1, confirmed());
+    expect(field.textContent).toBe("");
+    await act(async () => {
+      now += MINIGAME_RENEW_INTERVAL_MS;
+      vi.advanceTimersByTime(MINIGAME_RENEW_INTERVAL_MS);
+    });
+    await act(async () => {
+      calls[2]!.result.reject(new Error("Offline"));
+    });
+    expect(field.textContent).toContain("Could not confirm attack protection");
+    expect(field.contains(ui.getByRole("button", { name: "Resume protection" }))).toBe(
+      true,
+    );
+    await act(async () => {
+      fireEvent.click(ui.getByRole("button", { name: "Resume protection" }));
+    });
+    await answer(3, confirmed());
+    await act(async () => {
+      fireEvent.click(ui.getByRole("button", { name: "Leave protection" }));
+    });
+    await act(async () => {
+      calls[4]!.result.reject(new Error("Offline"));
+    });
+    expect(field.contains(ui.getByRole("button", { name: "Retry leaving" }))).toBe(
+      true,
+    );
+  },
+);
 
 it("offers a working leave retry after an unconfirmed manual leave without renewing", async () => {
   const Harness = () => {

@@ -141,6 +141,24 @@ body:has([data-world-stage])
   right: max(1rem, env(safe-area-inset-right));
 }
 
+/* Protection can lapse during play. Keep recovery below the back control and clear
+   of the shop rail, including while a reference panel is closed. */
+.world-scene [data-protection-warning] {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 10.5rem);
+  left: max(1rem, env(safe-area-inset-left));
+  z-index: 9;
+  width: min(30rem, calc(100% - 2rem));
+  color: #ffe4b2;
+  background: var(--arena-ink);
+  border-color: var(--arena-gold);
+}
+@media (max-width: 760px) {
+  .world-scene [data-protection-warning] {
+    top: calc(env(safe-area-inset-top) + 13.5rem);
+  }
+}
+
 /* Purchases and hand seals stay live together. The rail becomes a swipe strip on phones. */
 .tower-dock {
   position: absolute;
@@ -685,6 +703,16 @@ body:has([data-world-stage])
   z-index: 12;
   bottom: max(env(safe-area-inset-bottom), 1rem);
   left: max(env(safe-area-inset-left), 1rem);
+}
+
+/* Keep History opposite an open or collapsed lesson. Phones
+   reserve the left gutter beside the action bar for this control. */
+@media (width > 870px) {
+  body:has([data-dock-side="left"][data-battle-focus-layer])
+    .world-battle .battle-history {
+    left: auto;
+    right: max(env(safe-area-inset-right), 1rem);
+  }
 }
 
 .battle-team {

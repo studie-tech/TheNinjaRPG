@@ -1102,7 +1102,13 @@ export function CombatScreen() {
             <div className="battle-clock" ref={timerRef} data-map-hud>
               {renderTimer()}
             </div>
-            {!resultShown && <BattleSides live={battle} viewerId={userId} />}
+            {!resultShown && (
+              <BattleSides
+                live={battle}
+                viewerId={userId}
+                controlledActorId={controlledActorId}
+              />
+            )}
             <div className="battle-history flex gap-1" data-map-hud>
               {!isTutorialRunning &&
                 !battle.extraState.combatLesson &&

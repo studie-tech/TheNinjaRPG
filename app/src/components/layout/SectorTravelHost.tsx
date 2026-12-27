@@ -14,7 +14,12 @@ import {
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
-import { MinimizeKessenContext, WorldStageContext } from "@/hooks/useWorldStage";
+import {
+  MinimizeKessenContext,
+  WorldStageContext,
+  type WorldStageEscape,
+  WorldStageEscapeContext,
+} from "@/hooks/useWorldStage";
 import Loader from "@/layout/Loader";
 import {
   type ScreenDismissGuard,
@@ -40,6 +45,7 @@ export function SectorTravelHost({
   const pathname = usePublicPathname();
   const router = useNavigationRouter();
   const dismissGuard = useRef<ScreenDismissGuard | null>(null);
+  const stageEscape = useRef<WorldStageEscape | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeScreen = useCallback(
     () => router.replace("/travel", { scroll: false }),
@@ -135,8 +141,11 @@ export function SectorTravelHost({
                 target?.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(event) => {
-                if (staged) event.preventDefault();
-                else dismissFullscreenStageOnEscape(event, contentRef.current);
+                if (staged) {
+                  // Radix only calls the top layer. Nested panels consume their own Escape.
+                  stageEscape.current?.(event);
+                  event.preventDefault();
+                } else dismissFullscreenStageOnEscape(event, contentRef.current);
               }}
               onInteractOutside={(event) => {
                 // Navigation and tutorial controls stay usable without dismissing the page first.
@@ -162,9 +171,11 @@ export function SectorTravelHost({
                 >
                   <PortalContainerContext value={portalTarget}>
                     <WorldStageContext value={setPlaying}>
-                      <MinimizeKessenContext value={minimizeTable}>
-                        {isScreenOpen ? children : null}
-                      </MinimizeKessenContext>
+                      <WorldStageEscapeContext value={stageEscape}>
+                        <MinimizeKessenContext value={minimizeTable}>
+                          {isScreenOpen ? children : null}
+                        </MinimizeKessenContext>
+                      </WorldStageEscapeContext>
                     </WorldStageContext>
                   </PortalContainerContext>
                 </ScreenNavigationProvider>

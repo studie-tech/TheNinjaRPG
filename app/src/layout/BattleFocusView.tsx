@@ -130,9 +130,7 @@ export function BattleFocusView({
     };
   }, [viewElement]);
 
-  const fighters = (battle?.usersState ?? []).filter(
-    (user) => !user.isSummon || user.userId === controlledActorId,
-  );
+  const fighters = sideFighters(battle?.usersState ?? [], controlledActorId);
   const allies = viewer
     ? fighters.filter((user) => user.direction === viewer.direction)
     : [];
@@ -392,19 +390,25 @@ export function BattleFocusView({
   );
 }
 
+/** A piloted summon needs its own pools alongside the regular fighters. */
+const sideFighters = (users: ReturnedUserState[], controlledActorId?: string) =>
+  users.filter((user) => !user.isSummon || user.userId === controlledActorId);
+
 /** Side lists follow the displayed playback frame and the viewer's team, even during puppet control. */
 export function BattleSides({
   live,
   viewerId,
+  controlledActorId,
 }: {
   live: NonNullable<BattleState["battle"]>;
   viewerId?: string;
+  controlledActorId?: string;
 }) {
   const frame = useAtomValue(combatPresentedBattleAtom);
   const battle = frame?.id === live.id ? frame : live;
   const viewer = battle.usersState.find((u) => u.userId === viewerId);
   if (!viewer) return null;
-  const fighters = battle.usersState.filter((u) => !u.isSummon || u === viewer);
+  const fighters = sideFighters(battle.usersState, controlledActorId);
   return (
     <>
       {[true, false].map((ally) => (

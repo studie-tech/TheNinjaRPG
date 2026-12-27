@@ -14,7 +14,6 @@ import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { MinigameProtection } from "@/layout/MinigameProtection";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { TowerDefenseChallenge } from "@/layout/TowerDefenseChallenge";
@@ -197,7 +196,6 @@ export function TowerDefenseScreen() {
       padding={false}
     >
       <TowerDefensePlayfield
-        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={TowerDefenseArena}
         appearance={appearance}

@@ -3,10 +3,12 @@
 import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { WorldStageEscapeContext } from "@/hooks/useWorldStage";
 
 /** Pointer travel, in CSS pixels, before a drag starts walking. */
 export const JOYSTICK_DEADZONE = 10;
@@ -51,6 +53,7 @@ export const useChakraStormSteering = (props: {
   setPaused: (paused: boolean) => void;
 }) => {
   const { playing, steering, paused, setMove, setPaused } = props;
+  const stageEscape = useContext(WorldStageEscapeContext);
   const bearing = useRef(0);
   const input = useRef({ x: 0, y: 0 });
   // Rotate before rounding so a thumbstick can still reach all sixteen headings.
@@ -137,17 +140,19 @@ export const useChakraStormSteering = (props: {
       releaseStick();
       updateKeyMove();
     };
+    if (stageEscape) stageEscape.current = onDown;
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      if (stageEscape) stageEscape.current = null;
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [paused, playing, releaseStick, setPaused, updateKeyMove]);
+  }, [paused, playing, releaseStick, setPaused, stageEscape, updateKeyMove]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
