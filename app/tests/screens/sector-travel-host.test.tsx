@@ -661,6 +661,8 @@ describe("responsive sector menus", () => {
       "/bank",
     );
     expect(wheel.querySelectorAll("[data-key]")).toHaveLength(8);
+    fireEvent.keyDown(document.activeElement!, { key: "r", repeat: true });
+    expect(wheel.isConnected).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "Menu" }));
     expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
   });

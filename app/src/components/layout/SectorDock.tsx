@@ -236,7 +236,15 @@ export function SectorDock({
               returnFocus.current.focus({ preventScroll: true });
           }}
           onKeyDown={(event) => {
-            if (panel !== "wheel" || event.metaKey || event.ctrlKey || event.altKey)
+            if (
+              panel !== "wheel" ||
+              event.repeat ||
+              event.shiftKey ||
+              event.defaultPrevented ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.altKey
+            )
               return;
             if (event.key.toLowerCase() === "r") setPanel(null);
             if (/^[1-8]$/.test(event.key))
