@@ -1042,47 +1042,12 @@ body:has([data-world-stage])
   box-shadow: 0 2px 6px #0004;
 }
 
-/* One crest for the objective or turn. The side flourishes stay outside hit targets. */
-.world-scene
-  :is([data-wave-rewards], [data-scout-clock], [data-blade-clock], .battle-clock) {
-  --edge: #eac484;
-}
-.world-scene :is([data-scout-clock], [data-blade-clock]) {
-  position: relative;
-}
 .world-scene :is([data-wave-rewards], [data-scout-clock], [data-blade-clock]),
 .world-battle .battle-clock #tutorial-combat-action-timer > div > div {
   background: var(--arena-ink);
   border: 1px solid var(--arena-gold);
   box-shadow: var(--arena-rim);
   border-radius: 14px 14px 22px 22px;
-}
-@media (min-width: 880px) {
-  .world-scene
-    :is([data-wave-rewards], [data-scout-clock], [data-blade-clock], .battle-clock) {
-    &::before,
-    &::after {
-      content: "";
-      pointer-events: none;
-      position: absolute;
-      top: 50%;
-      right: 100%;
-      width: 36px;
-      height: 6px;
-      background: linear-gradient(#ffedb9, #bd8135);
-      border: 1px solid #462e1b;
-      border-radius: 9px;
-      box-shadow:
-        -8px -7px 0 -1px var(--edge),
-        10px 7px 0 -1px var(--edge);
-      filter: drop-shadow(0 1px 1px #372003);
-    }
-    &::after {
-      right: auto;
-      left: 100%;
-      transform: scaleX(-1);
-    }
-  }
 }
 .world-battle .battle-clock [data-round] {
   font:
