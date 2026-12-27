@@ -220,10 +220,13 @@ html[data-game-layout="sector"] {
   }
 }
 [data-travel-minimap="expanded"] .minimap-control {
+  /* Center each button 10px beyond the rim at 0° or ±45°, overlapping it by 5px. */
+  --rim-gap: 10px;
+  --rim-inset: calc(50% - (50% + var(--rim-gap)) * sin(45deg));
   position: absolute;
   width: 30px;
   height: 30px;
-  transform: translate(-50%, -50%);
+  margin: -15px;
 
   &[aria-pressed="true"] {
     background: #f4cf90;

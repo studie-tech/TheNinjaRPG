@@ -83,7 +83,7 @@ export function TravelMinimap({
           <MapIcon aria-hidden />
         </button>
       ) : (
-        <div className="relative mt-[38px] size-(--sector-minimap-size)">
+        <div className="relative mt-[32px] size-(--sector-minimap-size)">
           <button
             type="button"
             aria-label={`${worldLabel} · ${sectorLabel}`}
@@ -104,14 +104,14 @@ export function TravelMinimap({
             <span
               ref={navigation?.setMinimapGlobe}
               id="tutorial-Global"
-              className="minimap-control world-glass -top-[18px] left-1/2"
+              className="minimap-control world-glass -top-(--rim-gap) left-1/2"
             >
               <Globe aria-hidden />
             </span>
           </button>
           <button
             type="button"
-            className="minimap-control world-glass top-0 left-[9%]"
+            className="minimap-control world-glass top-(--rim-inset) left-(--rim-inset)"
             aria-label="North up"
             aria-pressed={northUp}
             title={orientationLabel}
@@ -121,7 +121,7 @@ export function TravelMinimap({
           </button>
           <button
             type="button"
-            className="minimap-control world-glass top-0 left-[91%]"
+            className="minimap-control world-glass top-(--rim-inset) right-(--rim-inset)"
             aria-label="Hide map"
             title="Hide map"
             onClick={() => setCollapsed(true)}
