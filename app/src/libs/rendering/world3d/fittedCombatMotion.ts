@@ -16,6 +16,8 @@ import {
 import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
 import type { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import type { DrawGrip } from "@/libs/rendering/world3d/characterWalk";
+import type { CombinationPose } from "@/libs/rendering/world3d/combatCombinations";
+import { bindCombination } from "@/libs/rendering/world3d/combatCombinations";
 import {
   drawFittedBlade,
   fittedHeight,
@@ -368,6 +370,7 @@ export const createFittedCombatMotion = async ({
         (item) => item.socket === "LeftForeArm" && item.profile === "weapon-f08fab6aa1",
       );
     let contact: "feet" | "stride" | "fall" = "feet";
+    let combination: ReturnType<typeof bindCombination> | undefined;
     let kickLift = 0;
     const hasGroundEffect = look.attachments?.some(({ socket }) => socket === "Ground");
     const groundPose = () => {
@@ -534,7 +537,16 @@ export const createFittedCombatMotion = async ({
         fitted.flexibleWeapon?.sample(root, stroke);
       },
       dispose,
-      render: (name, seconds, loop = true, stride, path?: KickPath) => {
+      render: (
+        name,
+        seconds,
+        loop = true,
+        stride,
+        strike?: KickPath | CombinationPose,
+      ) => {
+        combination?.restore();
+        const path = typeof strike === "function" ? strike : undefined;
+        const accent = typeof strike === "object" ? strike : undefined;
         const sample =
           kick && (name === "punch" || name === "slash") ? path?.(seconds) : undefined;
         const pose = sample ? kick : poses[name];
@@ -613,6 +625,11 @@ export const createFittedCombatMotion = async ({
         scene.rotation.x = sample?.pitch ?? 0;
         kickLift = sample?.lift ?? 0;
         scene.rotation.y = sample?.yaw ?? (step ? step.yaw * weight : 0);
+        if (accent) {
+          combination ??= bindCombination(fitted.skeleton);
+          combination.apply(accent);
+          scene.rotation.y += accent.spin * Math.PI * 2;
+        }
         bow?.show(name === "shoot" ? time : undefined, fitted.currentDetail());
         contact = name === "die" ? "fall" : name === "walk" ? "stride" : "feet";
         starTime = name === "throw" ? time : undefined;
@@ -1184,7 +1201,7 @@ export type GuardDistance = (
 ) => number;
 type ModelMotion = Awaited<ReturnType<typeof createCharacterModelMotion>>;
 export type CombatRender = (
-  ...args: [...Parameters<ModelMotion["render"]>, KickPath?]
+  ...args: [...Parameters<ModelMotion["render"]>, (KickPath | CombinationPose)?]
 ) => boolean;
 type CombatRig = {
   root: Group;

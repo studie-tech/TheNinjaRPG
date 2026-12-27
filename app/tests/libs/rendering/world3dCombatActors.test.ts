@@ -3902,52 +3902,87 @@ it.each(["uphill", "downhill"])(
   },
 );
 
-it("raises a guard through jab contact, then yields to recoil or a replay seek", async () => {
-  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
-  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
-  const distance = vi.fn(() => 1.4);
-  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
-    async ({ signal }) => ({
-      ...makeMotion(signal),
-      contact: () => 0.45,
-      finishPoseBlend: vi.fn(),
-      humanBody: "male" as const,
-      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
-      guardDistance: distance,
-      jabGuard: { male: 1.164, female: 1.134 },
-    }),
-  );
-  const f = fixture(undefined, 8, 8, "live");
-  await f.actors.ready();
-  const defender = f.user("b", { longitude: 2, direction: "right" });
-  f.snapshot.battle.usersState = [defender, f.user("a")];
-  f.actors.sync(f.snapshot, true);
-  f.actors.snap(true);
-  f.update(0);
-  const guard = f.actors.records.get("b")!;
-  const render = guard.visual!.motion!.render;
-  f.snapshot.battle.usersState = [
-    defender,
-    f.user("a", {
-      spriteAction: { id: "jab", longitude: 2, latitude: 2, animation: "punch" },
-    }),
-  ];
-  f.actors.sync(f.snapshot);
-  f.update(100);
-  f.update(238);
-  expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.3, 6), false);
-  expect(guard.cue).toBeUndefined();
-  expect(distance).not.toHaveBeenCalled();
-  f.actors.contact("a", "jab", 347);
-  f.actors.react("b", { x: 1, z: 0 }, "light", 347);
-  f.update(347);
-  expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.45, 6), false);
-  f.update(377);
-  expect(render).toHaveBeenLastCalledWith("hurt", expect.any(Number), false);
-  f.actors.snap(true);
-  f.update(0);
-  expect(render).toHaveBeenLastCalledWith("combat", expect.any(Number), true);
-});
+it.each([
+  ["basic", undefined, 0],
+  ["arena-3", "cross", 165],
+  ["arena-15", "spin", 305],
+  ["arena-5", "dive", 235],
+  ["arena-0", "flurry", 360],
+] as const)(
+  "holds the guard for %s until the finishing hit, then releases it on seek",
+  async (id, kind, lead) => {
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+    const distance = vi.fn(() => 1.4);
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal }) => ({
+        ...makeMotion(signal),
+        contact: () => 0.45,
+        finishPoseBlend: vi.fn(),
+        humanBody: "male" as const,
+        punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+        guardDistance: distance,
+        jabGuard: { male: 1.164, female: 1.134 },
+      }),
+    );
+    const f = fixture(undefined, 8, 8, "live");
+    await f.actors.ready();
+    const defender = f.user("b", { longitude: 2, direction: "right" });
+    f.snapshot.battle.usersState = [defender, f.user("a")];
+    f.actors.sync(f.snapshot, true);
+    f.actors.snap(true);
+    f.update(0);
+    const guard = f.actors.records.get("b")!;
+    const render = guard.visual!.motion!.render;
+    f.snapshot.battle.usersState = [
+      defender,
+      f.user("a", {
+        spriteAction: { id, longitude: 2, latitude: 2, animation: "punch" },
+      }),
+    ];
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    const attacker = f.actors.records.get("a")!;
+    expect(attacker.timing?.combo?.kind).toBe(kind);
+    const clock = f.actors.cueTiming("a", id)!;
+    expect(clock.durationMs).toBe(460 + lead);
+    expect(clock.impact * clock.durationMs).toBeCloseTo(207 + lead);
+    if (kind) {
+      // Inspect a preliminary beat before skipping directly past the finisher.
+      const beat = kind === "cross" ? 0.32 : 0.66;
+      f.update(100 + (207 + lead) * beat);
+      const accent = kind === "dive" ? "tuck" : kind === "spin" ? "kick" : "cross";
+      expect(attacker.visual!.motion!.render).toHaveBeenLastCalledWith(
+        "punch",
+        expect.any(Number),
+        false,
+        undefined,
+        expect.objectContaining({ [accent]: expect.closeTo(1, 1) }),
+      );
+    }
+    f.update(100 + ((207 + lead) * 2) / 3);
+    if (kind === "dive") expect(attacker.art.position.y).toBeGreaterThan(1);
+    expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.3, 6), false);
+    expect(guard.cue).toBeUndefined();
+    expect(distance).not.toHaveBeenCalled();
+    const late = 347 + lead;
+    f.actors.contact("a", id, late);
+    f.actors.react("b", { x: 1, z: 0 }, "light", late);
+    f.update(late);
+    expect(attacker.art.position.y).toBeCloseTo(0);
+    expect(attacker.visual!.motion!.render).toHaveBeenLastCalledWith(
+      "punch",
+      expect.closeTo(0.45, 6),
+      false,
+    );
+    expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.45, 6), false);
+    f.update(late + 30);
+    expect(render).toHaveBeenLastCalledWith("hurt", expect.any(Number), false);
+    f.actors.snap(true);
+    f.update(0);
+    expect(render).toHaveBeenLastCalledWith("combat", expect.any(Number), true);
+  },
+);
 
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
