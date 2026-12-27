@@ -1,7 +1,10 @@
 import { MathUtils } from "three";
 import type { JumpSample } from "@/libs/sector-map/footing";
 
+/** An accepted local impulse, anchored before integrating the first airborne frame. */
+export type JumpImpulse = { y: number; midair: boolean };
 export type AirPose = { phase: number; second: boolean };
+export type TravelFlight = { y: number; pose?: AirPose; impulse?: JumpImpulse };
 /** Maximum rise from one footing to the next, including sloping roof tiles. */
 export const stepRise = 0.55;
 const gravity = 68;
@@ -59,7 +62,7 @@ export const createTravelJump = () => {
     feet: () => (airborne || raised ? y : undefined),
     // Camera damping applies to the jump arc, never to the height of its roof.
     lift: () => (airborne ? Math.max(0, y - takeoff) : undefined),
-    advance: (delta: number, ground: number, support?: number) => {
+    advance: (delta: number, ground: number, support?: number): TravelFlight => {
       // A downward ray also sees overhangs above a jump. Land only from above.
       const floor =
         support !== undefined && support <= y + stepRise
@@ -72,7 +75,9 @@ export const createTravelJump = () => {
         } else y = floor;
         takeoff = y;
       }
+      let impulse: JumpImpulse | undefined;
       if (requested && jumps < 2) {
+        impulse = { y, midair: airborne };
         jumps++;
         airborne = true;
         pending = true;
@@ -91,7 +96,7 @@ export const createTravelJump = () => {
       }
       raised = y > ground + 0.01;
       const pose = airborne ? airPose(speed, jumps === 2) : undefined;
-      return { y, pose };
+      return { y, pose, impulse };
     },
   };
 };

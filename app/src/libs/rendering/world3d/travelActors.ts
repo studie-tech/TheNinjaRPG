@@ -66,6 +66,7 @@ import {
 import {
   type AirPose,
   projectTravelJump,
+  type TravelFlight,
   vaultProgress,
 } from "@/libs/rendering/world3d/travelJump";
 import {
@@ -115,11 +116,7 @@ export const createWorldTravelActors = (options: {
   turnTarget?: () => number | undefined;
   footing?: (id: string) => TravelFooting | undefined;
   standingOffset?: (cell: TravelCell) => Footing | undefined;
-  flight?: (
-    delta: number,
-    point: Footing,
-    ground: number,
-  ) => { y: number; pose?: AirPose };
+  flight?: (delta: number, point: Footing, ground: number) => TravelFlight;
   blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
   point: (
@@ -720,7 +717,7 @@ export const createWorldTravelActors = (options: {
         }
         y = options.surface?.(x, z, y) ?? y;
         const ground = y;
-        const flight = local
+        const flight: TravelFlight | undefined = local
           ? options.flight?.(delta, { x, z }, ground)
           : shared
             ? projectTravelJump(shared, (now - shared.receivedAt) / 1000, ground)
@@ -960,6 +957,20 @@ export const createWorldTravelActors = (options: {
             }
             record.occlusion.render();
           }
+          if (
+            own &&
+            showFeet &&
+            snapshot.thirdPerson &&
+            !reducedMotion &&
+            options.trackSurface
+          ) {
+            // Keep the launch point and preceding footprints alive throughout the arc.
+            const impulse = flight?.impulse;
+            showTracks = true;
+            if (impulse || (walking && !air && record.detail === "full"))
+              tracks ??= createTravelTracks(container, options.trackSurface);
+            if (impulse) tracks?.jump(sector, x, z, impulse, record.root.scale.y, now);
+          }
           if (!air && showFeet && model.groundPose && record.detail === "full") {
             // The tile distinguishes water from ice. The resolved height excludes decks.
             const water =
@@ -972,11 +983,6 @@ export const createWorldTravelActors = (options: {
               record.toes ??= ["LeftToeBase", "RightToeBase"].map((name) =>
                 model.root.getObjectByName(name),
               );
-              if (own) {
-                showTracks = !!snapshot.thirdPerson && !reducedMotion;
-                if (showTracks && walking && options.trackSurface)
-                  tracks ??= createTravelTracks(container, options.trackSurface);
-              }
               for (const [side, toe] of record.toes.entries()) {
                 if (!toe?.parent) continue;
                 // The viewer's stencil already updated its joints. For nearby

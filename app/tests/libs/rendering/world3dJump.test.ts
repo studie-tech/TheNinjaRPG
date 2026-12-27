@@ -6,6 +6,19 @@ import {
 } from "@/libs/rendering/world3d/travelJump";
 import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
 
+it("emits one takeoff at the original height per accepted jump", () => {
+  const jump = createTravelJump();
+  jump.request();
+  const first = jump.advance(0.1, 2);
+  expect(first.impulse).toEqual({ y: 2, midair: false });
+  const next = jump.advance(0.1, 2);
+  expect(next.impulse).toBeUndefined();
+  jump.request();
+  expect(jump.advance(0.1, 2).impulse).toEqual({ y: next.y, midair: true });
+  jump.request();
+  expect(jump.advance(0.1, 2).impulse).toBeUndefined();
+});
+
 it("allows one extra impulse, lands on a roof and falls when its support ends", () => {
   const jump = createTravelJump();
   jump.request();
@@ -24,6 +37,7 @@ it("allows one extra impulse, lands on a roof and falls when its support ends", 
   expect(drop.y).toBeLessThan(8);
   expect(drop.y).toBeGreaterThan(5);
   expect(drop.pose).toBeDefined();
+  expect(drop.impulse).toBeUndefined();
   for (let i = 0; i < 5; i++) jump.advance(0.1, 0);
   expect(jump.feet()).toBeUndefined();
   jump.request();

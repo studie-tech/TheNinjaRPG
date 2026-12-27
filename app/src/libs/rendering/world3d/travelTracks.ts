@@ -7,6 +7,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import type { JumpImpulse } from "@/libs/rendering/world3d/travelJump";
 
 const surfaces = {
   ground: { kind: 0, duration: 1.4 },
@@ -15,10 +16,16 @@ const surfaces = {
   ice: { kind: 3, duration: 0.65 },
   ocean: { kind: 4, duration: 0.94 },
 };
-// Pair each ground mark with a brief spray in the same draw.
+// Pairs share the footstep buffer. The last attribute is a side for tracks and
+// an emission angle for dust. Air jumps use a pair of counter-rotating crests.
+const dust = 5,
+  sand = 6,
+  powder = 7,
+  chakra = 8,
+  spark = 9;
 const capacity = 20 * 2;
 
-/** One transient batch for the viewer. Only a landing writes instance data. */
+/** One transient batch for the viewer. Only foot plants and jump impulses write instance data. */
 export const createTravelTracks = (container: Group, surface: TrackSurface) => {
   const shape = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const stamp = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -40,6 +47,29 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
         spray = float(gl_InstanceID % 2);
         if (age >= 1.) {
           gl_Position = vec4(0.,0.,2.,1.);
+          return;
+        }
+        if (kind >= ${dust}.) {
+          p = position.xz * 2.;
+          float spread = 1. - (1.-age)*(1.-age);
+          if (kind == ${chakra}.) {
+            float width = mix(.58, 2.85, spread) * (1.-.24*spray);
+            vec3 point = vec3(position.x * width, .08 + spray*(.12 + 2.45*spread), position.z * width);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(point, 1.);
+          } else {
+            // Billboards fan out from the push-off, with a higher arc for the air burst.
+            float a = stamp.w;
+            bool rising = kind == ${spark}.;
+            float drift = (.17 + 1.02*spread) * (1.-.23*spray);
+            if (rising) drift += .13*p.y + .11*spread;
+            float lift = rising ? (.16 + (1.64 + 1.1*spray)*spread) : .08 + (.23 + .51*spray)*spread;
+            vec2 extent = rising ? vec2(.093, .44) : vec2(.94,.74) * (.49+spread) * (1.-.25*spray);
+            vec4 centre = modelViewMatrix * instanceMatrix *
+              vec4(cos(a)*drift, lift, sin(a)*drift, 1.);
+            p.y = -p.y;
+            centre.xy += .5 * p * extent;
+            gl_Position = projectionMatrix * centre;
+          }
           return;
         }
         if (spray > .5) {
@@ -64,7 +94,28 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
       void main() {
         float fade = 1. - smoothstep(.16, 1., age);
         float radius = length(p);
-        if (spray > .5) {
+        if (kind == ${chakra}.) {
+          float theta = atan(p.y,p.x) + (spray-.5)*age*5.;
+          float arc = .5 + .5*sin(3.*theta + 2.6*spray);
+          float d = abs(radius - .70 - .12*arc);
+          float edge = max(.01, fwidth(radius));
+          float stroke = 1.-smoothstep(.012, .018 + .065*arc + edge, d);
+          float glow = 1.-smoothstep(.01,.19,d);
+          vec3 colour = mix(vec3(.01,.34,1.), vec3(.40,.98,1.), stroke);
+          gl_FragColor = vec4(colour, fade * smoothstep(.02,.38,arc) * (.35*glow + .65*stroke));
+        } else if (kind == ${spark}.) {
+          float slash = abs(p.x) + abs(p.y);
+          gl_FragColor = vec4(.19,.87,1., fade*(1.-smoothstep(.17,.95,slash)));
+        } else if (kind >= ${dust}.) {
+          // Overlapping lobes soften and disperse. Light catches the upper edge.
+          vec2 q = vec2(p.x*(1.-2.*spray), p.y);
+          float d = min(length(q)-.57, min(length(q-vec2(.45,-.17))-.34,
+            length(q+vec2(.46,.13))-.41));
+          float cloud = 1.-smoothstep(-.18, .07+.16*age, d);
+          float fleck = 1.-smoothstep(.025,.073,length(q-vec2(.67,.29+.35*age)));
+          vec3 tint = kind == ${powder}. ? vec3(.75,.91,1.) : kind == ${sand}. ? vec3(1.,.61,.26) : vec3(.53,.40,.26);
+          gl_FragColor = vec4(tint*(.8+.42*q.y), fade * (.55*cloud + .87*fleck));
+        } else if (spray > .5) {
           vec2 q = p;
           q.y -= .35*age*q.x;
           vec3 tint = kind < .5 ? vec3(.38,.57,.058) : kind < 1.5 ? vec3(.93,.57,.23) : vec3(.81,.95,1.);
@@ -119,7 +170,46 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
   let next = 0,
     expires = 0;
   const planted = [false, false];
+  const emit = (kind: number, duration: number, direction: number, now: number) => {
+    mesh.setMatrixAt(next, transform);
+    stamp.setXYZW(next, now / 1000, duration, kind, direction);
+    mesh.count = Math.min(capacity, mesh.count + 1);
+    mesh.instanceMatrix.needsUpdate = stamp.needsUpdate = true;
+    next = (next + 1) % capacity;
+    expires = Math.max(expires, now + duration * 1000);
+  };
   return {
+    /** Launch once from the support point, independent of movement and the pose cadence. */
+    jump: (
+      sector: number,
+      x: number,
+      z: number,
+      impulse: JumpImpulse,
+      scale: number,
+      now: number,
+    ) => {
+      planted.fill(false);
+      const { y, midair } = impulse;
+      transform.makeScale(scale, scale, scale).setPosition(x, y + 0.016, z);
+      if (midair) {
+        emit(chakra, 0.34, 1, now);
+        emit(chakra, 0.25, 1, now);
+        for (let i = 0; i < 6; i++)
+          emit(spark, 0.2 + 0.047 * (i % 3), (i * Math.PI) / 3, now);
+        return;
+      }
+      const key = surface(sector, x, y, z);
+      if (key === "ocean") {
+        transform.scale(size.setScalar(1.7));
+        emit(surfaces.ocean.kind, 0.58, 1, now);
+        emit(surfaces.ocean.kind, 0.31, 1, now);
+        return;
+      }
+      const kind =
+        key === "snow" || key === "ice" ? powder : key === "dessert" ? sand : dust;
+      for (let i = 0; i < 6; i++)
+        emit(kind, 0.36 + 0.05 * (i % 3), (i * Math.PI) / 3, now);
+    },
     /** Consume the same ankle-to-toe transform as the contact shadow, once per stance. */
     foot: (
       side: number,
@@ -142,14 +232,8 @@ export const createTravelTracks = (container: Group, surface: TrackSurface) => {
         .extractRotation(contact)
         .scale(size.setScalar(scale))
         .setPosition(x, y + 0.003, z);
-      mesh.setMatrixAt(next, transform);
-      stamp.setXYZW(next, now / 1000, duration, kind, side ? 1 : -1);
-      mesh.setMatrixAt(next + 1, transform);
-      stamp.setXYZW(next + 1, now / 1000, 0.35, kind, side ? 1 : -1);
-      mesh.count = Math.min(capacity, mesh.count + 2);
-      mesh.instanceMatrix.needsUpdate = stamp.needsUpdate = true;
-      next = (next + 2) % capacity;
-      expires = Math.max(expires, now + duration * 1000);
+      emit(kind, duration, side ? 1 : -1, now);
+      emit(kind, 0.35, side ? 1 : -1, now);
     },
     update: (now: number, enabled: boolean) => {
       clock.value = now / 1000;

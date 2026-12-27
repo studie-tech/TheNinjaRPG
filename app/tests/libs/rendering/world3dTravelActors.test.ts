@@ -40,6 +40,7 @@ import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { WORLD_WATER_DROP } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import * as field from "@/libs/rendering/world3d/travelRig";
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -73,6 +74,7 @@ const fixture = (
   surface?: Parameters<typeof createWorldTravelActors>[0]["surface"],
   footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
   useField = false,
+  flight?: Parameters<typeof createWorldTravelActors>[0]["flight"],
 ) => {
   if (!useField) vi.spyOn(rigs, "hasFittedBody").mockReturnValue(false);
   const controller = new AbortController();
@@ -113,6 +115,7 @@ const fixture = (
     pixelsPerMetre: () => pixelsPerMetre,
     surface,
     footing,
+    flight,
     point: (_sector, x, y) => ({
       x: x * 3,
       y: 0,
@@ -1968,6 +1971,45 @@ it.each([true, false])(
     if (own) expect(batch.instanceMatrix.array[16 + 5]).toBe(1);
   },
 );
+
+it("shares launch effects across a double jump and skips reduced motion", async () => {
+  const leap = createTravelJump();
+  const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(
+    true,
+    undefined,
+    () => point,
+    false,
+    (dt, _, y) => leap.advance(dt, y),
+  );
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  leap.request();
+  f.update(1020);
+  const batch = f.actors.container.getObjectByName("travel-tracks") as InstancedMesh;
+  expect(batch.visible).toBeTrue();
+  const first = batch.count;
+  expect(first).toBeGreaterThan(0);
+  point.x += 0.1;
+  f.update(1040);
+  expect(batch.count).toBe(first);
+  const origin = batch.instanceMatrix.array[12];
+  leap.request();
+  f.update(1060);
+  expect(batch.count).toBeGreaterThan(first);
+  expect(batch.instanceMatrix.array[12]).toBe(origin);
+  expect(batch.instanceMatrix.array[first * 16 + 13]).toBeGreaterThan(0.5);
+  expect(f.trackSurface).toHaveBeenCalledTimes(1);
+  f.update(1600);
+  expect(batch.visible).toBeFalse();
+  leap.reset();
+  leap.request();
+  f.actors.update(1700, 0.016, true);
+  expect(f.trackSurface).toHaveBeenCalledTimes(1);
+  expect(batch.visible).toBeFalse();
+});
 
 it("leaves one stationary print per planted foot and retires it with the viewer effects", async () => {
   const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
