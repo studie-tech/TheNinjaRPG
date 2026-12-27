@@ -195,31 +195,6 @@ describe("Modal", () => {
     });
   }
 
-  it("ignores Enter bubbling from the layout option that opened a discard dialog", () => {
-    const accept = vi.fn();
-    const view = render(
-      <>
-        <select>
-          <option>Management Centric</option>
-        </select>
-        <Modal
-          isOpen
-          setIsOpen={vi.fn()}
-          title="Discard unsaved changes?"
-          proceed_label="Discard changes"
-          onAccept={accept}
-        >
-          Unsaved draft
-        </Modal>
-      </>,
-    );
-    // The dialog can mount before the option's keydown reaches document.
-    fireEvent.keyDown(view.getByRole("option"), { key: "Enter" });
-    expect(accept).not.toHaveBeenCalled();
-    fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
-    expect(accept).toHaveBeenCalledTimes(1);
-  });
-
   it("leaves Enter to multi-line, rich text and opted-out fields", () => {
     const accept = vi.fn();
     const close = vi.fn();

@@ -145,14 +145,11 @@ describe("game layout picker", () => {
     fireEvent.keyDown(view.getByRole("combobox", { name: "Game layout" }), {
       key: "ArrowDown",
     });
-    await act(async () =>
-      fireEvent.keyDown(
-        await view.findByRole("option", { name: "Management Centric" }),
-        {
-          key: "Enter",
-        },
-      ),
-    );
+    const option = await view.findByRole("option", { name: "Management Centric" });
+    await act(async () => {
+      // The browser would activate the newly focused discard button on keypress.
+      expect(fireEvent.keyDown(option, { key: "Enter" })).toBe(false);
+    });
     expect(changeLayout).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBeNull();

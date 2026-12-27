@@ -31,7 +31,12 @@ export function GameLayoutPicker({
       <SelectTrigger aria-label="Game layout" className={className}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent
+        onKeyDown={(event) => {
+          // Radix has selected the option. Keep Enter from clicking a newly focused discard button.
+          if (event.key === "Enter") event.preventDefault();
+        }}
+      >
         {layouts.map((option) => (
           <SelectItem key={option.id} value={option.id}>
             {option.name}

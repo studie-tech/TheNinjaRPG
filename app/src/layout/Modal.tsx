@@ -165,9 +165,6 @@ export const Modal: React.FC<ModalProps> = (props) => {
       if (
         event.key === "Enter" &&
         !event.isComposing &&
-        // A selection can open this dialog before its Enter reaches document.
-        event.target instanceof Node &&
-        bodyRef.current?.closest('[role="dialog"]')?.contains(event.target) &&
         props.proceed_label &&
         props.onAccept &&
         !isProceedDisabled
