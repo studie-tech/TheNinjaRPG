@@ -112,11 +112,12 @@ export const createHomeScene = async (options: {
     propertyRoot?.removeFromParent();
     for (const material of materials) material.dispose();
     for (const geometry of geometries) geometry.dispose();
+    const mode = options.signal.aborted ? "cancelQueued" : undefined;
     for (const entry of textures.values()) {
       entry.texture?.dispose();
-      entry.lease.release();
+      entry.lease.release(mode);
     }
-    lease.release();
+    lease.release(mode);
     game.dispose();
     options.signal.removeEventListener("abort", dispose);
   };

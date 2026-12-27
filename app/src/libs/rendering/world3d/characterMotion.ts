@@ -158,7 +158,8 @@ export const createCharacterModelMotion = async (options: {
     silhouette.restore();
     for (const model of models) releaseModel(model);
     models.length = 0;
-    for (const clip of clips.values()) clip.lease.release();
+    const mode = options.signal.aborted ? "cancelQueued" : undefined;
+    for (const clip of clips.values()) clip.lease.release(mode);
     clips.clear();
     root.removeFromParent();
     options.signal.removeEventListener("abort", dispose);

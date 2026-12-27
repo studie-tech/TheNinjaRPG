@@ -56,7 +56,8 @@ export const createChakraStormModels = async (
     disposed = true;
     container.removeFromParent();
     for (const pool of pools.values()) pool.dispose();
-    for (const lease of leases) lease.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const lease of leases) lease.release(mode);
     starDetail?.dispose();
     energyGeometry.dispose();
     energyMaterial.dispose();

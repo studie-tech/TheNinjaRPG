@@ -145,7 +145,7 @@ export const createWorldCombatFeedback = (options: {
     geometry.dispose();
     material.dispose();
     texture?.dispose();
-    lease?.release();
+    lease?.release(options.signal.aborted ? "cancelQueued" : undefined);
     container.removeFromParent();
     options.signal.removeEventListener("abort", dispose);
   };

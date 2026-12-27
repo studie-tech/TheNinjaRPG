@@ -61,7 +61,7 @@ export const createWorldCloudShadows3d = (options: {
     disposed = true;
     if (skies.get(options.scene) === state) skies.delete(options.scene);
     state.texture?.dispose();
-    lease?.release();
+    lease?.release(options.signal.aborted ? "cancelQueued" : undefined);
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });

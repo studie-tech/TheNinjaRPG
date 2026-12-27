@@ -1135,7 +1135,7 @@ export const createWorldCombatActors = (options: {
     records.clear();
     meleeMeasurements.clear();
     graves?.dispose();
-    graveLease?.release();
+    graveLease?.release(options.signal.aborted ? "cancelQueued" : undefined);
     contacts.dispose();
     meters.dispose();
     summons.dispose();

@@ -66,7 +66,8 @@ export const createCharacterMotionCrowds = async (
     disposed = true;
     for (const family of families) family?.pending?.controller.abort();
     for (const geometry of owned) release(geometry);
-    for (const lease of leases) lease.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const lease of leases) lease.release(mode);
     container.removeFromParent();
     signal.removeEventListener("abort", dispose);
   };

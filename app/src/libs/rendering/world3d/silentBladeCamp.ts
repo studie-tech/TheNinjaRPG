@@ -118,7 +118,8 @@ export const createWorldSilentBladeCamp = async (
     pouches?.dispose();
     terrain?.dispose();
     for (const batch of batches) batch.dispose();
-    for (const lease of leases) lease.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const lease of leases) lease.release(mode);
     container.removeFromParent();
     signal.removeEventListener("abort", dispose);
   };

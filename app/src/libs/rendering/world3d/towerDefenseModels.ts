@@ -60,7 +60,8 @@ export const createTowerDefenseModels = async (
     container.removeFromParent();
     for (const sentry of sentries.values()) sentry.release();
     for (const pool of pools.values()) pool.dispose();
-    for (const lease of leases) lease.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const lease of leases) lease.release(mode);
     flights.length = 0;
     signal.removeEventListener("abort", dispose);
   };

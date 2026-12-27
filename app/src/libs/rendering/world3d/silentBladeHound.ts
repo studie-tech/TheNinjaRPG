@@ -33,7 +33,7 @@ export const createSilentBladeHound = async (signal: AbortSignal) => {
     }
     releaseLighting?.();
     for (const skin of skins) skin.dispose();
-    lease.release();
+    lease.release(signal.aborted ? "cancelQueued" : undefined);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });
