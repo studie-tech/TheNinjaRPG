@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import TravelPage from "@/app/[shell]/travel/page";
 import { SectorDock } from "@/components/layout/SectorDock";
+import { WorldShortcutsProvider } from "@/components/layout/WorldShortcuts";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import { BLACKSTEEL_CHAPTERS, TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import * as gameScene from "@/hooks/game-scene";
@@ -931,14 +932,15 @@ function TravelNavigationHarness({ children }: { children: ReactNode }) {
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>
-      <SectorDock
-        userData={actor}
-        location={{ id: "tutorial-village", name: "Horizon", href: "/village" }}
-        mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
-        onRightSideBarOpenChange={vi.fn()}
-        leftSideBarOpen={false}
-        rightSideBarOpen={false}
-      />
+      <WorldShortcutsProvider config={DEFAULT_MOBILE_NAV_CONFIG} userId={actor.userId}>
+        <SectorDock
+          userData={actor}
+          location={{ id: "tutorial-village", name: "Horizon", href: "/village" }}
+          onRightSideBarOpenChange={vi.fn()}
+          leftSideBarOpen={false}
+          rightSideBarOpen={false}
+        />
+      </WorldShortcutsProvider>
     </TravelNavigationContext>
   );
 }

@@ -3,6 +3,7 @@
 import { Loader2, RefreshCw, Settings, Volume2, VolumeX } from "lucide-react";
 import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { WorldShortcutEditor } from "@/components/layout/WorldShortcuts";
 import { NativeSettingsEntry } from "@/components/native/NativeSettingsEntry";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -102,12 +103,6 @@ export const useGameSettings = (
     false,
   );
 
-  // Swapped sidebars apply immediately in every layout through GameLayoutController
-  const [swapSidebars, setSwapSidebars] = useLocalStorage<boolean>(
-    SWAP_SIDEBARS_STORAGE_KEY,
-    false,
-  );
-
   // Embedded iframe mute state
   const { isIframesMuted, setIframesMuted } = useIframeMute();
 
@@ -155,8 +150,6 @@ export const useGameSettings = (
     setSfxVolume,
     lightLayout,
     setLightLayout,
-    swapSidebars,
-    setSwapSidebars,
     isIframesMuted,
     setIframesMuted,
     requiresInteraction,
@@ -185,8 +178,6 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     setSfxVolume,
     lightLayout,
     setLightLayout,
-    swapSidebars,
-    setSwapSidebars,
     isIframesMuted,
     setIframesMuted,
     requiresInteraction,
@@ -240,7 +231,6 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
   };
 
   const handleLayoutChange = useSelectGameLayout();
-  const { prefersSwapSides: swapSides, setSwapSides } = useActivityDock();
 
   const sections = {
     audio: (
@@ -298,33 +288,19 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     layout: (
       <div className="space-y-3 pt-2">
         <GameLayoutPicker layout={activeLayout} onLayoutChange={handleLayoutChange} />
-        <div className="divide-border/50 divide-y">
-          {isClassicLayout && (
-            <SettingsToggle
-              label="Lighter layout"
-              checked={!!lightLayout}
-              onCheckedChange={setLightLayout}
-            />
-          )}
-          <SettingsToggle
-            label="Swap sidebars"
-            description={
-              swapSidebars
-                ? "Player and world panels on opposite sides"
-                : "Layout default"
-            }
-            checked={!!swapSidebars}
-            onCheckedChange={setSwapSidebars}
-          />
-          <SettingsToggle
-            label="Swap Chat and Activity sides"
-            description={
-              swapSides ? "Chat left · Activity right" : "Chat right · Activity left"
-            }
-            checked={swapSides}
-            onCheckedChange={setSwapSides}
-          />
-        </div>
+        {activeLayout === "sector" ? (
+          <WorldShortcutEditor />
+        ) : (
+          <SidebarSettings>
+            {isClassicLayout && (
+              <SettingsToggle
+                label="Lighter layout"
+                checked={!!lightLayout}
+                onCheckedChange={setLightLayout}
+              />
+            )}
+          </SidebarSettings>
+        )}
         {lightLayoutChanged && (
           <Button
             onClick={handleRefreshPage}
@@ -369,6 +345,36 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     </Tabs>
   );
 };
+/** Subscribe to panel placement preferences only for layouts that expose them. */
+function SidebarSettings({ children }: { children: React.ReactNode }) {
+  const [swapSidebars, setSwapSidebars] = useLocalStorage<boolean>(
+    SWAP_SIDEBARS_STORAGE_KEY,
+    false,
+  );
+  const { prefersSwapSides: swapSides, setSwapSides } = useActivityDock();
+
+  return (
+    <div className="divide-border/50 divide-y">
+      {children}
+      <SettingsToggle
+        label="Swap sidebars"
+        description={
+          swapSidebars ? "Player and world panels on opposite sides" : "Layout default"
+        }
+        checked={!!swapSidebars}
+        onCheckedChange={setSwapSidebars}
+      />
+      <SettingsToggle
+        label="Swap Chat and Activity sides"
+        description={
+          swapSides ? "Chat left · Activity right" : "Chat right · Activity left"
+        }
+        checked={swapSides}
+        onCheckedChange={setSwapSides}
+      />
+    </div>
+  );
+}
 
 /** Graphics controls share one device preference across game and combat settings. */
 export const VisualEffectsSettings = () => {

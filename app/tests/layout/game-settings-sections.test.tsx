@@ -3,6 +3,7 @@ import * as clerk from "@clerk/nextjs";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { SignedInIcons } from "@/components/layout/shared/LayoutSidebars";
+import { WorldShortcutsProvider } from "@/components/layout/WorldShortcuts";
 import * as nativeEntry from "@/components/native/NativeSettingsEntry";
 import * as audioHook from "@/hooks/useAudio";
 import * as gameLayoutHook from "@/hooks/useGameLayout";
@@ -12,11 +13,13 @@ import { GameSettingsPanel, GameSettingsPopover } from "@/layout/GameSettings";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import { hasTutorialReminder, TutorialSettings } from "@/layout/TutorialSettings";
 import * as audioPreferences from "@/libs/audioPreferences";
+import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { publishRenderQualityStatus } from "@/libs/rendering/renderQuality";
 import * as toast from "@/libs/toast";
 import { readChosenVisualEffects, setWorldDetail } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import * as audioUtils from "@/utils/audio";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -137,6 +140,31 @@ describe("game settings sections", () => {
     expect(screen.queryByLabelText(LIGHTING)).toBeNull();
     expect(screen.queryByLabelText(MUSIC)).toBeNull();
     expect(screen.queryByLabelText(SFX)).toBeNull();
+  });
+
+  it("edits World Centric pins in place instead of offering sidebar controls", () => {
+    renderInAudio(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <WorldShortcutsProvider userId="actor" config={DEFAULT_MOBILE_NAV_CONFIG}>
+          <GameSettingsPanel section="display" />
+        </WorldShortcutsProvider>
+      </LayoutContextProvider>,
+    );
+    expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
+    expect(screen.queryByLabelText("Swap Chat and Activity sides")).toBeNull();
+    expect(screen.queryByLabelText("Shortcut 4")).toBeNull();
+    expect(screen.getByText("Activity")).toBeTruthy();
+    const first = screen.getByLabelText<HTMLSelectElement>("Shortcut 1");
+    const second = screen.getByLabelText<HTMLSelectElement>("Shortcut 2");
+    fireEvent.change(first, { target: { value: "jutsus" } });
+    expect(first.value).toBe("jutsus");
+    expect(second.value).toBe("profile");
+    expect(
+      JSON.parse(window.localStorage.getItem("world-dock-actor") ?? "[]").slice(0, 2),
+    ).toEqual(["jutsus", "profile"]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }));
+    expect(first.value).toBe("profile");
+    expect(second.value).toBe("jutsus");
   });
 
   it("exposes each graphics preference in the visual effects section", () => {

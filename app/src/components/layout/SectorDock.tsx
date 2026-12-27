@@ -2,7 +2,6 @@
 
 import { useAtomValue } from "jotai";
 import {
-  Atom,
   CircleDotDashed,
   Globe,
   Landmark,
@@ -15,13 +14,11 @@ import {
 import { useContext, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { VillageStructure } from "@/drizzle/schema";
-import { useLocalStorage } from "@/hooks/localstorage";
 import { DISMISS_HEADER_ACTIONS } from "@/hooks/useHeaderActionsFocus";
 import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
-import { getExtraShortcut, MOBILE_NAV_OPTIONS } from "@/libs/mobileNavConfig";
 import { isTravelKeyBlocked } from "@/libs/travel";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import {
@@ -33,15 +30,16 @@ import { NotificationList } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import { useBottomNavInset } from "./shared/MobileGameNav";
 
-const options = [
-  ...MOBILE_NAV_OPTIONS,
-  { id: "jutsus", name: "Jutsus", href: "/jutsus", icon: Atom },
-];
+import {
+  WorldShortcutEditor,
+  WorldShortcutsContext,
+  worldShortcutOptions,
+} from "./WorldShortcuts";
+
 type Panel = "village" | "wheel" | "pins" | "edit";
 
 /** Number keys always follow the personal dock, even while the game wheel is open. */
 export function SectorDock({
-  mobileNavConfig: config,
   location,
   systems,
   onRightSideBarOpenChange,
@@ -50,7 +48,6 @@ export function SectorDock({
   rightSideBarOpen,
 }: Pick<
   GameLayoutRenderProps,
-  | "mobileNavConfig"
   | "location"
   | "systems"
   | "onRightSideBarOpenChange"
@@ -70,25 +67,7 @@ export function SectorDock({
   useBottomNavInset(dock);
   const [panel, setPanel] = useState<Panel | null>(null);
   const isWheel = panel === "wheel" || panel === "pins";
-  const [saved, save] = useLocalStorage<string[]>(`world-dock-${userData?.userId}`, []);
-  const defaults = [
-    ...config.left,
-    "jutsus",
-    getExtraShortcut(config),
-    ...config.right,
-  ];
-  const free = ["travel", "profile", "inbox", "items", "settings", "tavern"].find(
-    (id) => !defaults.includes(id),
-  );
-  defaults.splice(5, 0, free ?? "bank");
-  const pins =
-    Array.isArray(saved) &&
-    saved.length === 7 &&
-    new Set(saved).size === 7 &&
-    saved.every((id) => options.some((o) => o.id === id))
-      ? saved
-      : defaults;
-  const slots = [...pins.slice(0, 3), "activity", ...pins.slice(3)];
+  const slots = useContext(WorldShortcutsContext)?.slots ?? [];
   const closeForSelection = () => {
     returnFocus.current = null;
     setPanel(null);
@@ -121,7 +100,7 @@ export function SectorDock({
   }, [pathname, leftSideBarOpen, rightSideBarOpen, panel, onRightSideBarOpenChange]);
 
   const shortcut = (id: string, index: number) => {
-    const option = options.find((o) => o.id === id);
+    const option = worldShortcutOptions.find((o) => o.id === id);
     const system = systems?.find((s) => s.name === option?.name);
     return (
       <div
@@ -267,7 +246,7 @@ export function SectorDock({
                 ?.click();
           }}
         >
-          <DialogTitle className={isWheel ? "sr-only" : ""}>
+          <DialogTitle className={isWheel || panel === "edit" ? "sr-only" : ""}>
             {panel === "edit"
               ? "Edit shortcuts"
               : panel === "village"
@@ -330,46 +309,7 @@ export function SectorDock({
               </div>
             </>
           )}
-          {panel === "edit" && (
-            <>
-              <p>
-                Choose your dock shortcuts. Press R and select Pins to see them on the
-                wheel, or use 1–8 directly.
-              </p>
-              <div className="world-grid">
-                {slots.map((id, i) => (
-                  <div key={i + 1}>
-                    {i + 1}
-                    {id === "activity" ? (
-                      <span>Activity</span>
-                    ) : (
-                      <select
-                        value={id}
-                        aria-label={`Shortcut ${i + 1}`}
-                        onChange={(event) => {
-                          const next = event.target.value;
-                          save(
-                            pins.map((pin) =>
-                              pin === id ? next : pin === next ? id : pin,
-                            ),
-                          );
-                        }}
-                      >
-                        {options.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <button type="button" className="underline" onClick={() => save([])}>
-                Restore defaults
-              </button>
-            </>
-          )}
+          {panel === "edit" && <WorldShortcutEditor />}
           {panel === "village" && <VillageDirectory onSelect={closeForSelection} />}
         </DialogContent>
       </Dialog>
@@ -398,7 +338,8 @@ function VillageDirectory({ onSelect }: { onSelect: () => void }) {
       <p>Choose a building to walk there and enter.</p>
       <div className="world-grid">
         {buildings.map((s) => {
-          const Icon = options.find((o) => o.href === s.route)?.icon ?? Landmark;
+          const Icon =
+            worldShortcutOptions.find((o) => o.href === s.route)?.icon ?? Landmark;
           const link = buildingLink(s.route, s);
           return (
             <Link key={s.id} {...link} onClick={onSelect}>

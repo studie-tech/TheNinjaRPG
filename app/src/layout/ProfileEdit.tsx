@@ -81,6 +81,7 @@ import UserBlacklistControl from "@/layout/UserBlacklistControl";
 import { hasDiamondBloodlineSwaps } from "@/libs/bloodline";
 import { getRedistributableStatTotal } from "@/libs/profile";
 import { getBloodlineElements } from "@/libs/userElements";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { round } from "@/utils/math";
 import {
   canSwapVillage,
@@ -96,6 +97,7 @@ import { useRequiredUserData } from "@/utils/UserContext";
  */
 export function ProfileEdit() {
   const { data: userData, updateUser } = useRequiredUserData();
+  const isWorld = useActiveLayout() === "sector";
   const cookieSetting = useCookieSetting();
   const { data: emailReminder, isError: isEmailReminderError } =
     api.misc.getPersonalEmailReminder.useQuery(undefined, {
@@ -285,8 +287,12 @@ export function ProfileEdit() {
         {
           id: "layout",
           title: "Game layout",
-          description: "Layout, lighter layout, and sidebars",
-          keywords: "theme template skin design sidebar",
+          description: isWorld
+            ? "Layout and dock shortcuts"
+            : "Layout, lighter layout, and sidebars",
+          keywords: isWorld
+            ? "theme template skin design pins wheel"
+            : "theme template skin design sidebar",
           icon: LayoutTemplate,
           content: (
             <GameSettingsPanel

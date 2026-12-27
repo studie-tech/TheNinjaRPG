@@ -30,6 +30,7 @@ import { SectorTravelHost } from "./SectorTravelHost";
 import { CHAT_BUTTON_LAYER } from "./shared/LayoutChrome";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import { keepSheetOpenForClerk } from "./shared/layoutUtils";
+import { WorldShortcutsProvider } from "./WorldShortcuts";
 
 import "../../styles/layout-sector.css";
 
@@ -78,7 +79,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
     ? `Notifications (${gameMenuNotificationCount})`
     : "Notifications";
 
-  return (
+  const frame = (
     <TravelNavigationContext value={travelNavigation}>
       <div className="sector-game sector-game-map">
         <a href="#game-content" className="theme-skip-link">
@@ -220,6 +221,17 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         {userData && <SectorDock {...props} />}
       </div>
     </TravelNavigationContext>
+  );
+  return userData ? (
+    <WorldShortcutsProvider
+      key={userData.userId}
+      userId={userData.userId}
+      config={props.mobileNavConfig}
+    >
+      {frame}
+    </WorldShortcutsProvider>
+  ) : (
+    frame
   );
 }
 

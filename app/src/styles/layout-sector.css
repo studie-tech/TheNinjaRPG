@@ -780,6 +780,19 @@ body:has(.sector-drawer) .sector-chat-launcher,
   min-width: 0;
   font-weight: 600;
 }
+.world-shortcuts {
+  min-width: 0;
+}
+.world-shortcuts .world-grid > div {
+  padding: 3px 4px 3px 8px;
+  gap: 6px;
+}
+.world-shortcuts select {
+  padding: 7px 4px;
+}
+.world-shortcuts button {
+  color: var(--theme-accent, #edc580);
+}
 .world-grid small {
   display: block;
   color: #e8c994;
