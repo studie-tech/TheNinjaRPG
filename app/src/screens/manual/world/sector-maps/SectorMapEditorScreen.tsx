@@ -2,6 +2,7 @@
 
 import {
   Archive,
+  ArrowLeft,
   ArrowRight,
   Brush,
   Check,
@@ -924,13 +925,23 @@ function Inspector({
     ) ?? [];
   return (
     <>
+      {tile && !!map.buildings?.length && (
+        <button
+          type="button"
+          className={cn(control, "w-full justify-start text-[#ffd28d]")}
+          onClick={() => select(undefined)}
+        >
+          <ArrowLeft />
+          All buildings
+        </button>
+      )}
       {!!buildings.length && (
         <div className="space-y-1">
-          <p className={label}>
-            {tile
-              ? "Building"
-              : `${villageName ?? "Village"} · ${buildings.length} buildings`}
-          </p>
+          {!tile && (
+            <p className={label}>
+              {villageName ?? "Village"} · {buildings.length} buildings
+            </p>
+          )}
           {buildings.map((s) => {
             const placement = map.buildings?.find((b) => b.id === s.id);
             if (!placement) return null;
