@@ -10,94 +10,6 @@ import {
 import { createReservedNameField } from "@/validators/reservedName";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
 
-// List of possible attributes
-export const attributes = [
-  "Soft features",
-  "Hard features",
-  "Sharp features",
-  "Small features",
-  "Mature features",
-  "Round features",
-  "Tattoo",
-  "Scar",
-  "Long Hair",
-  "Flowing Hair",
-  "Windswept Hair",
-  "Short Hair",
-  "Bob Hair",
-  "Messy Hair",
-  "Ponytail",
-  "Topknot",
-  "Braided Hair",
-  "Pixie Hair",
-  "Parted Hair",
-  "Wavy Hair",
-  "Tied Hair",
-  "Cowlick Hair",
-  "Bald",
-  "Long Beard",
-  "Full Beard",
-  "Stubble",
-  "High Curls",
-  "Swept Undercut",
-  "Loc Bun",
-  "Shaggy Hair",
-  "Long Fringe",
-  "Soft Curls",
-  "Flame Spikes",
-  "High Twist",
-  "Tall Spikes",
-  "Fan Spikes",
-  "Straight Long Hair",
-  "Receding Hair",
-  "Swept Back Waves",
-  "High Volume Curls",
-  "Bowl Cut",
-  "Twin Braids",
-  "Shaved Topknot",
-  "Receding Side Part",
-  "Low Ponytail",
-  "Center Part",
-  "Afro Hair",
-  "Loose Locs",
-  "Twin Buns",
-  "Spiked Topknot",
-  "Shaved Crown Knot",
-  "Mohawk",
-  "Tousled Fringe",
-  "Long Braids",
-  "High Long Ponytail",
-  "Folded Bun",
-  "Waist Length Hair",
-  "Slicked Long Hair",
-  "Pointed Beard",
-  "Trimmed Beard",
-  "Chin Stubble",
-  "Straight Moustache",
-  "Bushy Beard",
-  "Chinstrap Goatee",
-  "Boxed Goatee",
-  "Sideburn Goatee",
-  "Short Boxed Beard",
-  "Flared Beard",
-  "Rounded Beard",
-  "Handlebar Moustache",
-  "Pointed Goatee",
-  "Long Pointed Beard",
-  "Forked Beard",
-  "Short Chin Beard",
-  "Mutton Chops",
-  "Wide Beard",
-  "Chevron Moustache",
-  "Thin Moustache",
-  "Horseshoe Moustache",
-  "Short Goatee",
-  "Braided Beard",
-  "Jawline Beard",
-  "Angular Beard",
-] as const;
-export type Attribute = (typeof attributes)[number];
-
 export const colors = [
   "Blonde",
   "Black",
@@ -127,11 +39,8 @@ export const faceShapes = [
   "Mature features",
   "Round features",
 ] as const;
-export const hairstyles = [
-  "Short Hair",
-  "Long Hair",
-  "Flowing Hair",
-  "Windswept Hair",
+const longHairstyles = ["Long Hair", "Flowing Hair", "Windswept Hair"] as const;
+const haircuts = [
   "Bob Hair",
   "Messy Hair",
   "Ponytail",
@@ -142,6 +51,9 @@ export const hairstyles = [
   "Wavy Hair",
   "Tied Hair",
   "Cowlick Hair",
+] as const;
+const beards = ["Long Beard", "Full Beard", "Stubble"] as const;
+const additionalHairstyles = [
   "High Curls",
   "Swept Undercut",
   "Loc Bun",
@@ -174,13 +86,8 @@ export const hairstyles = [
   "Folded Bun",
   "Waist Length Hair",
   "Slicked Long Hair",
-  "Bald",
 ] as const;
-export const facialHairStyles = [
-  "None",
-  "Long Beard",
-  "Full Beard",
-  "Stubble",
+const additionalFacialHairStyles = [
   "Pointed Beard",
   "Trimmed Beard",
   "Chin Stubble",
@@ -206,6 +113,33 @@ export const facialHairStyles = [
   "Braided Beard",
   "Jawline Beard",
   "Angular Beard",
+] as const;
+
+// Keep the attribute list in its saved order while the selectors lead with their defaults.
+export const attributes = [
+  ...faceShapes,
+  "Tattoo",
+  "Scar",
+  ...longHairstyles,
+  "Short Hair",
+  ...haircuts,
+  "Bald",
+  ...beards,
+  ...additionalHairstyles,
+  ...additionalFacialHairStyles,
+] as const;
+export type Attribute = (typeof attributes)[number];
+export const hairstyles = [
+  "Short Hair",
+  ...longHairstyles,
+  ...haircuts,
+  ...additionalHairstyles,
+  "Bald",
+] as const;
+export const facialHairStyles = [
+  "None",
+  ...beards,
+  ...additionalFacialHairStyles,
 ] as const;
 
 export const skin_colors = ["Light", "Dark", "Olive", "Albino"] as const;
@@ -269,7 +203,7 @@ export const hairStyleProfiles = {
   "Folded Bun": "hairstyle-9f13fc1228",
   "Waist Length Hair": "hairstyle-0f0698794a",
   "Slicked Long Hair": "hairstyle-d76aa40f87",
-} as const;
+} as const satisfies Record<Exclude<(typeof hairstyles)[number], "Bald">, string>;
 /** Facial hair uses the same dye and exclusive-choice rules as hairstyles. */
 export const facialHairStyleProfiles = {
   "Long Beard": "beard-long",
@@ -300,7 +234,7 @@ export const facialHairStyleProfiles = {
   "Braided Beard": "facial-hair-8f664883e2",
   "Jawline Beard": "facial-hair-25b3179928",
   "Angular Beard": "facial-hair-219a8f1e4b",
-} as const;
+} as const satisfies Record<Exclude<(typeof facialHairStyles)[number], "None">, string>;
 /** Face shapes remain independent of gender and body build. */
 export const faceShapeProfiles = {
   "Sharp features": "head-sharp",

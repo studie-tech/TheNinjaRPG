@@ -167,16 +167,20 @@ export const loadCharacterModelAppearance = async (
     signal.throwIfAborted();
     const leatherCuff = leatherCuffFor(fitted);
     const clasp = tuckedClaspFor(fitted);
-    const plan = characterModelAppearancePlan(
-      rendered,
-      definitions,
-      requestedAnimation,
-      Boolean(fitted),
-      hoodFoldFor(fitted?.get("hooded-cloak")),
-      isHighScarf(fitted?.get("scarf")),
-      leatherCuff,
-      clasp,
-    );
+    const hoodFold = hoodFoldFor(fitted?.get("hooded-cloak"));
+    const highScarf = isHighScarf(fitted?.get("scarf"));
+    const planFor = (animation: CharacterAnimationName) =>
+      characterModelAppearancePlan(
+        rendered,
+        definitions,
+        animation,
+        Boolean(fitted),
+        hoodFold,
+        highScarf,
+        leatherCuff,
+        clasp,
+      );
+    const plan = planFor(requestedAnimation);
     const { rig, motions, grips, meleeReach } = characterModelMotionPlan(
       plan,
       definitions.get("body"),
@@ -447,19 +451,7 @@ export const loadCharacterModelAppearance = async (
         if (disposed) return false;
         let matches = layouts.get(animation);
         if (matches === undefined) {
-          matches = characterModelLayoutsMatch(
-            plan,
-            characterModelAppearancePlan(
-              rendered,
-              definitions,
-              animation,
-              Boolean(fitted),
-              hoodFoldFor(fitted?.get("hooded-cloak")),
-              isHighScarf(fitted?.get("scarf")),
-              leatherCuff,
-              clasp,
-            ),
-          );
+          matches = characterModelLayoutsMatch(plan, planFor(animation));
           layouts.set(animation, matches);
         }
         return matches;
