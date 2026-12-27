@@ -26,6 +26,7 @@ const setup = (origin: { col: number; row: number }) => {
     isActiveRef: { current: true },
     autoAttackMode: true,
     canScanForEnemies,
+    timeDiffRef: { current: 0 },
     sector: 3,
     userRef: { current: { anbuId: "anbu", status: "AWAKE", village: { sector: 3 } } },
     originRef: { current: { ...origin, battleBiome: "forest" } },

@@ -417,7 +417,12 @@ const Sector = (props: SectorProps) => {
     props.showSorrounding ||
     !!healTargetUser ||
     !!characterSelection.key ||
-    canScanForEnemies(props.isActive && autoAttackMode, userRef.current, sector);
+    canScanForEnemies(
+      props.isActive && autoAttackMode,
+      userRef.current,
+      sector,
+      Date.now() - timeDiffRef.current,
+    );
   // Guided lessons frame the speaker and the next required tile together.
   const thirdPerson = !isTutorialActive(profile);
   const shareFooting = useSceneMutation({
@@ -2489,7 +2494,12 @@ const Sector = (props: SectorProps) => {
     const userData = userRef.current;
     if (
       userData &&
-      canScanForEnemies(isActiveRef.current && autoAttackMode, userData, sector) &&
+      canScanForEnemies(
+        isActiveRef.current && autoAttackMode,
+        userData,
+        sector,
+        Date.now() - timeDiffRef.current,
+      ) &&
       originRef.current &&
       !movePendingRef.current &&
       !walkAnimatingRef.current &&

@@ -297,10 +297,11 @@ export const canScanForEnemies = (
   enabled: boolean,
   user: UserWithRelations | undefined,
   sector: number,
+  serverNow: number,
 ) =>
   isAutoAttackActive(enabled, user, sector) &&
   user?.status === "AWAKE" &&
-  !hasLiveMinigameProtection(user);
+  !hasLiveMinigameProtection(user, serverNow);
 
 /** Keep border, location and patrol checks unless a home street is already behind the runner. */
 export const canBatchTravelTile = (

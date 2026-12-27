@@ -351,7 +351,12 @@ export function TravelView({
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
   const showAutoAttackStatus =
     currentSector !== undefined &&
-    canScanForEnemies(isSectorActive && autoAttackMode, userData, currentSector);
+    canScanForEnemies(
+      isSectorActive && autoAttackMode,
+      userData,
+      currentSector,
+      Date.now() - timeDiff,
+    );
   const subtitle =
     currentSector !== undefined && !isGlobal ? (
       <TravelSectorLabel sector={currentSector} />

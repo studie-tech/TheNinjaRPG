@@ -393,14 +393,13 @@ const bindPresence = compileInScope(
   `${source.slice(rosterStart, rosterEnd)}${source.slice(publishStart, updateStart)}\nreturn publishSurroundings;`,
 );
 
-it("resumes roster updates on the first event after patrol protection expires", () => {
-  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+it.each([30_000, -30_000])("resumes roster at expiry (offset %i ms)", (timeDiff) => {
   const user = {
     status: "AWAKE",
     village: { sector: 3 },
     anbuId: "anbu",
     minigameRunId: "run",
-    minigameProtectionUntil: new Date(2000),
+    minigameProtectionUntil: new Date(now - timeDiff + 1000),
   };
   const userRef = { current: user };
   const { result } = renderHook(() =>
@@ -412,6 +411,7 @@ it("resumes roster updates on the first event after patrol protection expires", 
       props: { isActive: true, showSorrounding: false },
       autoAttackMode: true,
       canScanForEnemies,
+      timeDiffRef: { current: timeDiff },
       sector: 3,
       userRef,
       healTargetUser: null,
@@ -420,7 +420,7 @@ it("resumes roster updates on the first event after patrol protection expires", 
   const onEvent = result.current;
   act(() => onEvent());
   expect(result.current).toBe(onEvent);
-  clock.mockReturnValue(2000);
+  now += 1000;
   userRef.current = { ...user, status: "ASLEEP" };
   act(() => onEvent());
   expect(result.current).toBe(onEvent);
@@ -449,6 +449,7 @@ it("updates a pinned player's actions as another player enters and leaves the ti
       props: { showSorrounding: false, isActive: true },
       autoAttackMode: true,
       canScanForEnemies,
+      timeDiffRef: { current: 0 },
       sector: 3,
       userRef: {
         current: { userId: "actor", status: "AWAKE", village: { sector: 3 } },
