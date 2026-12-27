@@ -189,36 +189,31 @@ const setup = () => {
     ),
   });
   const releases: ReturnType<typeof vi.fn>[] = [];
+  const trackedLease = <T>(value: T) => {
+    const release = vi.fn();
+    releases.push(release);
+    return { resource: Promise.resolve(value), release };
+  };
   const acquire = vi
     .spyOn(profiles, "acquireCharacterModelProfile")
-    .mockImplementation((id) => {
-      const release = vi.fn();
-      releases.push(release);
-      return { resource: Promise.resolve(id === "body" ? body : shirt), release };
-    });
+    .mockImplementation((id) => trackedLease(id === "body" ? body : shirt));
   const root = new Group(),
     part = new Group();
   part.name = "Outfit";
   root.add(part);
-  const mediaRead = vi.spyOn(media, "acquireModelMedia").mockImplementation(() => {
-    const release = vi.fn();
-    releases.push(release);
-    return {
-      resource: Promise.resolve({
-        scene: root,
-        animations: [],
-        parser: {
-          associations: new Map([[part, { nodes: 0 }]]),
-          json: { nodes: [{ name: "Outfit" }] },
-        },
-      } as unknown as GLTF),
-      release,
-    };
-  });
-  vi.spyOn(animations, "acquireCharacterModelAnimation").mockReturnValue({
-    resource: Promise.resolve(new AnimationClip("walk", 1, [])),
-    release: vi.fn(),
-  });
+  const mediaRead = vi.spyOn(media, "acquireModelMedia").mockImplementation(() =>
+    trackedLease({
+      scene: root,
+      animations: [],
+      parser: {
+        associations: new Map([[part, { nodes: 0 }]]),
+        json: { nodes: [{ name: "Outfit" }] },
+      },
+    } as unknown as GLTF),
+  );
+  vi.spyOn(animations, "acquireCharacterModelAnimation").mockImplementation((_, name) =>
+    trackedLease(new AnimationClip(name, 1, [])),
+  );
   const dispose = vi.fn();
   const assemble = vi
     .spyOn(models, "createCharacterModel")
@@ -506,6 +501,8 @@ it("assembles a custom body on its own reduced rig without loading canonical or 
     geometry.dispose();
     material.dispose();
   }
+  expect(f.releases).toHaveLength(2);
+  expect(f.releases.every((release) => release.mock.calls.length === 1)).toBe(true);
 });
 it("substitutes missing natural traits before acquiring the saved outfit", async () => {
   const f = setup();
