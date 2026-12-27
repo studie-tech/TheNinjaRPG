@@ -95,8 +95,7 @@ export const instanceWorldScenery = async (
     lights.dispose();
     cargo?.dispose();
     for (const batch of instances) batch.dispose();
-    const mode = signal.aborted ? "cancelQueued" : undefined;
-    for (const release of releases) release(mode);
+    for (const release of releases) release(signal);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

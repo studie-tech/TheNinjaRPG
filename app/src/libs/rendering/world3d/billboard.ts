@@ -64,7 +64,7 @@ export const loadWorldBillboard = async (
     disposed = true;
     sprite?.removeFromParent();
     material?.dispose();
-    lease.release(signal.aborted ? "cancelQueued" : undefined);
+    lease.release(signal);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

@@ -86,7 +86,7 @@ export const createWorldTerrainSurface = (options: {
     disposed = true;
     if (surfaces.get(options.scene) === state) surfaces.delete(options.scene);
     state.texture?.dispose();
-    lease?.release(options.signal.aborted ? "cancelQueued" : undefined);
+    lease?.release(options.signal);
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });

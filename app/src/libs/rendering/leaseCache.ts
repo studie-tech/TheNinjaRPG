@@ -86,11 +86,11 @@ export const createLeaseCache = <T>(options: {
       return {
         resource: entry.loading,
         /** Skip pending work only when every owner cancelled before dispatch. */
-        release: (mode?: "cancelQueued") => {
+        release: (signal?: AbortSignal) => {
           if (released) return;
           released = true;
           // A normal release may intentionally warm the cache for a later scene.
-          if (mode !== "cancelQueued") current.keepWarm = true;
+          if (!signal?.aborted) current.keepWarm = true;
           current.refs--;
           current.idleAt = ++sequence;
           trim();

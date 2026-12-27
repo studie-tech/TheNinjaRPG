@@ -39,8 +39,7 @@ export const createWorldVillageWalls = async (
     container.removeFromParent();
     for (const batch of instances) batch.dispose();
     for (const detail of details) detail.dispose();
-    const mode = signal.aborted ? "cancelQueued" : undefined;
-    for (const lease of leases) lease.release(mode);
+    for (const lease of leases) lease.release(signal);
     signal.removeEventListener("abort", dispose);
   };
   const layout = plan ? worldWallLayout(grid, plan, published.maxTowers) : null;

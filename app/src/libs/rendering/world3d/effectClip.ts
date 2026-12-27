@@ -24,7 +24,7 @@ export const createWorldEffectClip = async (
     if (disposed) return;
     disposed = true;
     node?.dispose();
-    lease.release(options.signal.aborted ? "cancelQueued" : undefined);
+    lease.release(options.signal);
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });

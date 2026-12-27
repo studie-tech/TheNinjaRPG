@@ -48,8 +48,7 @@ export const createFarmYard = async (
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    const mode = signal.aborted ? "cancelQueued" : undefined;
-    for (const lease of leases) lease.release(mode);
+    for (const lease of leases) lease.release(signal);
     for (const pool of pools) pool.dispose();
     beds.dispose();
     orchard.dispose();

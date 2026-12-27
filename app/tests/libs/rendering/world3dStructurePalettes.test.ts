@@ -287,8 +287,8 @@ it("releases pending palette and model leases once when the sector is cancelled"
   pendingModel.resolve(await fakeModel(model().scene));
   pendingImage.resolve(new Texture<HTMLImageElement>());
   await expect(loading).rejects.toThrow();
-  expect(modelRelease.mock.calls).toEqual([["cancelQueued"], ["cancelQueued"]]);
-  expect(imageRelease.mock.calls).toEqual([["cancelQueued"]]);
+  expect(modelRelease.mock.calls).toEqual([[controller.signal], [controller.signal]]);
+  expect(imageRelease.mock.calls).toEqual([[controller.signal]]);
 });
 
 it("switches only the distant index set and keeps full foundations across zoom", async () => {

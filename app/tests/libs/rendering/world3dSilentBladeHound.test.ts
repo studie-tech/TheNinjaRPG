@@ -123,7 +123,7 @@ it("releases a cancelled pending load once without creating a late rig", async (
   waiting.resolve(f.source);
   await expect(loading).rejects.toMatchObject({ name: "AbortError" });
   expect(f.release).toHaveBeenCalledTimes(1);
-  expect(f.release).toHaveBeenCalledWith("cancelQueued");
+  expect(f.release).toHaveBeenCalledWith(f.owner.signal);
   expect(f.bone.position.x).toBe(0);
 });
 

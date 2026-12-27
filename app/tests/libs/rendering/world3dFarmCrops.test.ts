@@ -158,7 +158,7 @@ describe("native farm crop lifecycle and picking", () => {
     owner.abort();
     crops.dispose();
     expect(second).toHaveBeenCalledTimes(1);
-    expect(second).toHaveBeenCalledWith("cancelQueued");
+    expect(second).toHaveBeenCalledWith(owner.signal);
   });
   it("reports unmapped content rather than showing the wrong species", () => {
     const load = vi.spyOn(media, "acquireModelMedia");

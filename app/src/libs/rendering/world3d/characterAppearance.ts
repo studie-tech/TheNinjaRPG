@@ -122,8 +122,7 @@ export const loadCharacterModelAppearance = async (
     if (disposed) return;
     disposed = true;
     actor?.dispose();
-    const mode = signal.aborted ? "cancelQueued" : undefined;
-    for (const release of releases) release(mode);
+    for (const release of releases) release(signal);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

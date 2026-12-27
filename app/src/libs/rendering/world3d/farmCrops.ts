@@ -38,7 +38,7 @@ export const createFarmCrops = (
   const release = (entry: Entry) => {
     if (entry.released) return;
     entry.released = true;
-    entry.lease.release(options.signal.aborted ? "cancelQueued" : undefined);
+    entry.lease.release(options.signal);
     for (const stage of entry.stages) stage.pool.dispose();
     entry.stages.length = 0;
   };

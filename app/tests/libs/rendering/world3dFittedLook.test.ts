@@ -53,9 +53,9 @@ it("returns every pending fitted lease on cancellation without detaching another
   b.abort();
   wait.reject(new Error("Shared media unavailable"));
   await Promise.allSettled([first, second]);
-  for (const release of releases) {
+  for (const [index, release] of releases.entries()) {
     expect(release).toHaveBeenCalledTimes(1);
-    expect(release).toHaveBeenCalledWith("cancelQueued");
+    expect(release).toHaveBeenCalledWith(index < 5 ? a.signal : b.signal);
   }
 });
 

@@ -374,16 +374,15 @@ const loadFittedLook = async (
   const release = () => {
     if (disposed) return;
     disposed = true;
-    const mode = signal.aborted ? "cancelQueued" : undefined;
     for (const item of carried) item.dispose();
-    for (const strip of strips) strip.release(mode);
-    for (const prop of props) prop.release(mode);
+    for (const strip of strips) strip.release(signal);
+    for (const prop of props) prop.release(signal);
     outfit?.dispose();
     for (const part of hair) part.dispose();
-    for (const { lease } of styles) lease.release(mode);
-    base.release(mode);
-    for (const motion of motions) motion.release(mode);
-    for (const piece of parts) piece.release(mode);
+    for (const { lease } of styles) lease.release(signal);
+    base.release(signal);
+    for (const motion of motions) motion.release(signal);
+    for (const piece of parts) piece.release(signal);
   };
   // A superseded level must give up its leases while shared decodes
   // are still pending. The resident look owns them once loading completes.

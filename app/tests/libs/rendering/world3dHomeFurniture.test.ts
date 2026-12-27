@@ -169,7 +169,7 @@ it("releases a pending model on cancellation and ignores its late resolution", a
   pending.resolve(model());
   await Promise.resolve();
   expect(release).toHaveBeenCalledTimes(1);
-  expect(release).toHaveBeenCalledWith("cancelQueued");
+  expect(release).toHaveBeenCalledWith(owner.signal);
   expect(invalidate).not.toHaveBeenCalled();
   expect(furniture.container.children).toHaveLength(0);
   expect(furniture.bounds.size).toBe(0);

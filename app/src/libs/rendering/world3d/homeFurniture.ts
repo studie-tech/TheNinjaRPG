@@ -68,7 +68,7 @@ export const createHomeFurnitureModels = (
     if (entry.released) return;
     entry.released = true;
     entry.pool?.dispose();
-    entry.lease.release(options.signal.aborted ? "cancelQueued" : undefined);
+    entry.lease.release(options.signal);
   };
   const dispose = () => {
     if (disposed) return;

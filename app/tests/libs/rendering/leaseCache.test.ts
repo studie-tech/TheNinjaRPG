@@ -46,10 +46,10 @@ it("skips a fully cancelled queued load and lets a later owner retry", async () 
   const b = cache.acquire("abandoned");
   const next = cache.acquire("next");
   await Promise.resolve();
-  active.release("cancelQueued");
-  a.release("cancelQueued");
+  active.release(AbortSignal.abort());
+  a.release(AbortSignal.abort());
   a.release();
-  b.release("cancelQueued");
+  b.release(AbortSignal.abort());
   running.resolve(1);
   await expect(active.resource).resolves.toBe(1);
   await expect(a.resource).rejects.toMatchObject({ name: "AbortError" });
@@ -76,18 +76,34 @@ it("retains queued loads for shared owners, reacquisition and deliberate warmup"
   });
   const blocker = cache.acquire("first");
   const shared = cache.acquire("shared");
-  cache.acquire("shared").release("cancelQueued");
-  cache.acquire("again").release("cancelQueued");
+  cache.acquire("shared").release(AbortSignal.abort());
+  cache.acquire("again").release(AbortSignal.abort());
   const warm = cache.acquire("warm");
   const cancelled = cache.acquire("warm");
   warm.release();
-  cancelled.release("cancelQueued");
+  cancelled.release(AbortSignal.abort());
+  const owner = new AbortController();
+  const live = cache.acquire("live");
+  live.release(owner.signal);
+  owner.abort();
   const again = cache.acquire("again");
   first.resolve(1);
-  await Promise.all([blocker.resource, shared.resource, again.resource, warm.resource]);
+  await Promise.all([
+    blocker.resource,
+    shared.resource,
+    again.resource,
+    warm.resource,
+    live.resource,
+  ]);
   const warmed = cache.acquire("warm");
   await expect(warmed.resource).resolves.toBe(2);
-  expect(load.mock.calls).toEqual([["first"], ["shared"], ["again"], ["warm"]]);
+  expect(load.mock.calls).toEqual([
+    ["first"],
+    ["shared"],
+    ["again"],
+    ["warm"],
+    ["live"],
+  ]);
   for (const lease of [blocker, shared, again, warmed]) lease.release();
 });
 

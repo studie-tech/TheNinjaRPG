@@ -695,7 +695,7 @@ it("cancels queued profiles, animations and models when a pending appearance is 
   await expect(request).rejects.toThrow();
   for (const release of [...f.releases, releaseAnimation]) {
     expect(release).toHaveBeenCalledTimes(1);
-    expect(release).toHaveBeenCalledWith("cancelQueued");
+    expect(release).toHaveBeenCalledWith(controller.signal);
   }
   expect(f.assemble).not.toHaveBeenCalled();
 });
