@@ -7,6 +7,7 @@ import {
   type Geometry,
   type Mesh,
   Rectangle,
+  RenderTarget,
   Shader,
   Sprite,
   Texture,
@@ -428,6 +429,12 @@ describe("physical world lighting", () => {
       const sun = (filter.resources.sun as { uniforms: { uSun: Float32Array } })
         .uniforms.uSun;
       const shadowedDirection = Array.from(sun);
+      const { uStaticSun, uDynamicSun } = filter.resources;
+      const drawsTo = (source: unknown) =>
+        f.render.mock.calls.filter(
+          ([{ target }]) =>
+            target instanceof RenderTarget && target.colorTexture === source,
+        );
       f.render.mockClear();
       f.game.visualEffects.shadows = false;
       f.shadows.update(worldSunlight(), viewport);
@@ -436,28 +443,30 @@ describe("physical world lighting", () => {
         (filter.resources.lights as { uniforms: { uShadows: number } }).uniforms
           .uShadows,
       ).toBe(0);
+      // Disabling shadows clears the retained building once, even as the sun moves.
+      const clears = drawsTo(uStaticSun);
+      expect(clears).toHaveLength(1);
+      expect(clears[0]![0]!.clear).toBe(true);
+      expect(clears[0]![0]!.container.children).toHaveLength(0);
+      expect(drawsTo(uDynamicSun)).toHaveLength(0);
+      f.render.mockClear();
       const morning = worldSunlight(new Date(WORLD_DAY_SECONDS * 0.2 * 1000));
       f.shadows.update(morning, viewport);
       expect(Array.from(sun)).toEqual(
         Array.from(new Float32Array([morning.x, morning.y, morning.z])),
       );
-      // A shadowless frame has material and local-light draws, without either sun-depth target.
-      expect(
-        f.render.mock.calls.every(
-          ([call]) =>
-            call.target.source !== filter.resources.uStaticSun &&
-            call.target.source !== filter.resources.uStaticSun,
-        ),
-      ).toBe(true);
+      expect(drawsTo(uStaticSun)).toHaveLength(0);
+      expect(drawsTo(uDynamicSun)).toHaveLength(0);
+      f.render.mockClear();
       f.game.visualEffects.shadows = true;
-      const before = f.render.mock.calls.length;
       f.shadows.update(worldSunlight(), viewport);
       expect(Array.from(sun)).toEqual(shadowedDirection);
       expect(
         (filter.resources.lights as { uniforms: { uShadows: number } }).uniforms
           .uShadows,
       ).toBe(1);
-      expect(f.render.mock.calls.length).toBeGreaterThan(before);
+      expect(drawsTo(uStaticSun)).toHaveLength(1);
+      expect(drawsTo(uDynamicSun)).toHaveLength(1);
     } finally {
       release?.();
       f.dispose();
