@@ -239,6 +239,11 @@ export const SilentBladeOverlay = (props: {
               <Crosshair className="h-5 w-5 shrink-0 text-red-400" />
               <span className="blade-goal">Targets</span>
               {hud.targets - hud.targetsLeft}/{hud.targets}
+              {hud.alarms > 0 && (
+                <span className="text-sm font-bold text-red-200">
+                  {hud.alarms} {hud.alarms === 1 ? "alarm" : "alarms"}
+                </span>
+              )}
             </span>
             <span className="flex items-center gap-1.5">
               <span
@@ -277,13 +282,12 @@ export const SilentBladeOverlay = (props: {
                     ? "Hidden"
                     : hud.suspicion > 0
                       ? "Searching"
-                      : "Unseen"}
+                      : hud.alarms > 0
+                        ? "Clear"
+                        : "Unseen"}
               </span>
             </span>
-            <div
-              className="blade-awareness"
-              title={`Guard awareness · ${hud.alarms} alarms`}
-            >
+            <div className="blade-awareness" title="Guard awareness">
               <span
                 className={spotted ? "bg-red-400" : "bg-amber-300"}
                 style={{ width: spotted ? "100%" : `${hud.suspicion * 100}%` }}
@@ -342,15 +346,49 @@ export const SilentBladeOverlay = (props: {
 export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
   const { count, onSmoke } = props;
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === " ") {
-        event.preventDefault();
-        onSmoke();
-      }
+    // Space itself can make a clicked button match :focus-visible. Check on focus,
+    // and release it when a steering drag keeps the old button focused.
+    const focusedControl = () =>
+      document.activeElement?.matches(
+        ":is(button, a, summary, [role=button]):focus-visible",
+      )
+        ? document.activeElement
+        : null;
+    let control = focusedControl();
+    const onFocus = () => {
+      control = focusedControl();
     };
+    const onPointer = () => {
+      control = null;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.key !== " " ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target === control ||
+          target.isContentEditable ||
+          target.matches("input, textarea, select"))
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) onSmoke();
+    };
+    window.addEventListener("focusin", onFocus);
+    window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onSmoke]);
   return (
     <button
