@@ -180,6 +180,13 @@ html[data-game-layout="sector"] {
     --actions-bottom: var(--sector-map-bottom);
     bottom: var(--actions-bottom);
     right: var(--sector-map-inset);
+    /* Scroll the cards and dial together below the floating World menu. */
+    max-height: calc(100% - var(--actions-bottom) - var(--sector-header-height));
+    overflow-y: auto;
+
+    & > * {
+      flex-shrink: 0;
+    }
   }
   & [data-sector-touch-controls] {
     right: var(--sector-controls-right);
@@ -271,13 +278,13 @@ button.minimap-control:hover,
 .minimap-world:hover .minimap-control {
   filter: brightness(1.3);
 }
+/* Keep the scrollable action stack from clipping the outer dial controls. */
+.sector-game:has([data-travel-minimap="expanded"]) [data-sector-corner-actions] {
+  min-width: var(--sector-controls-right);
+  padding-inline: var(--sector-map-inset);
+  margin-inline: calc(-1 * var(--sector-map-inset));
+}
 @media (any-pointer: coarse) {
-  /* Keep the scrollable action stack from clipping the outer tap targets. */
-  .sector-game:has([data-travel-minimap="expanded"]) [data-sector-corner-actions] {
-    min-width: var(--sector-controls-right);
-    padding-inline: var(--sector-map-inset);
-    margin-inline: calc(-1 * var(--sector-map-inset));
-  }
   [data-travel-minimap="expanded"] .minimap-control::after,
   .minimap-caption button::after {
     content: "";
