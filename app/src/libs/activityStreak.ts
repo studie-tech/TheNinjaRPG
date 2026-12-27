@@ -156,9 +156,12 @@ const formatStreakDate = (date: Date | string) =>
 /**
  * One line under a streak card. Catch-up only counts days from the player's own start, so a
  * player who joined late is told that earlier days are not missed days; the catch-up panel
- * covers players who are behind. Event passes also say when they end.
+ * covers players who are behind. A recurring streak starts with its first claim, while an
+ * event pass counts from its purchase even before the first claim. Event passes also say
+ * when they end.
  */
 export const getStreakDateNote = (streak: {
+  streakType: string;
   currentDay: number;
   needsCatchUp: boolean;
   startedAt?: Date | string | null;
@@ -166,9 +169,11 @@ export const getStreakDateNote = (streak: {
 }): string | null => {
   const parts: string[] = [];
   if (!streak.needsCatchUp) {
+    const isEventPass = streak.streakType === "EVENT_PASS";
+    const hasStarted = streak.currentDay > 0 || isEventPass;
     parts.push(
-      streak.currentDay > 0 && streak.startedAt
-        ? `Your streak counts from ${formatStreakDate(streak.startedAt)}, when you started it. Days before that can't be caught up.`
+      hasStarted && streak.startedAt
+        ? `Your streak counts from ${formatStreakDate(streak.startedAt)}, ${isEventPass ? "when you got this pass" : "when you started it"}. Days before that can't be caught up.`
         : "Your streak starts with your first claim. Days before that can't be caught up.",
     );
   }
