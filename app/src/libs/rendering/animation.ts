@@ -19,7 +19,7 @@ export const sampleAnimationClip = (
 /** Cruising time per hex; every direction takes the same time, which keeps stride poses even. */
 const WALK_TILE_MS = 200;
 /** Time spent accelerating, and again braking; short walks never reach full cruise. */
-const WALK_RAMP_MS = 130;
+const WALK_RAMP_MS = 80;
 
 /** Milliseconds a fighter takes to cover a path of the given number of hexes. */
 export const walkDuration = (tiles: number, cruiseMs = 0) =>

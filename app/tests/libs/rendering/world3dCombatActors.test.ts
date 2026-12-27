@@ -296,10 +296,10 @@ it("keeps a replay caster on one fitted rig alongside a regular fighter", async 
   f.update(20);
   expect(actor.timing?.impact).toBe(0.48);
   expect(wrist.position.y).toBeCloseTo(0);
-  f.update(140);
+  f.update(60);
   expect(wrist.position.y).toBeCloseTo(0.5);
   expect(motion.finishPoseBlend).toHaveBeenCalled();
-  f.update(260);
+  f.update(100);
   expect(wrist.position.y).toBeCloseTo(1);
   expect(actor.visual?.motion).toBe(motion);
   expect(create).toHaveBeenCalledTimes(1);
@@ -329,13 +329,13 @@ it("blends a repeated hit from the visible recoil without restarting at full wei
   f.update(0);
   f.actors.react("a", { x: 1, z: 0 }, "heavy", 30);
   f.update(30);
-  f.update(300);
-  expect(wrist.position.y).toBeCloseTo(0.27);
-  f.actors.react("a", { x: 1, z: 0 }, "heavy", 301);
-  f.update(301);
-  expect(wrist.position.y).toBeCloseTo(0.27);
-  f.update(411);
-  expect(wrist.position.y).toBeCloseTo(0.245);
+  f.update(170);
+  expect(wrist.position.y).toBeCloseTo(140 / 520);
+  f.actors.react("a", { x: 1, z: 0 }, "heavy", 171);
+  f.update(171);
+  expect(wrist.position.y).toBeCloseTo(140 / 520);
+  f.update(198.5);
+  expect(wrist.position.y).toBeCloseTo((140 / 520 + 0.22) / 2);
 });
 
 it("keeps a throwing dagger on the belt when a replay ends before its throw", async () => {
@@ -1061,11 +1061,11 @@ it("resumes a pending shot when zoom cancels its grip request", async () => {
       100,
     );
     if (now === 450) {
-      expect(f.actors.cue("a", "shot", 450)).toBeCloseTo(0.25);
+      expect(f.actors.cue("a", "shot", 450)).toBeCloseTo(250 / 660);
       expect(f.actors.cueTiming("a", "stale")).toBeUndefined();
       expect(f.actors.cueTiming("a", "shot")).toEqual({
         startedAt: 200,
-        durationMs: 1000,
+        durationMs: 660,
         impact: 0.7,
       });
     }
@@ -1126,9 +1126,13 @@ it("waits for a strike's art, reports its real cue progress and retriggers a new
   expect(f.actors.cue("a", "one", 1000)).toBe(0);
   motion.readyFor.mockReturnValue(true);
   f.update(1100);
-  f.update(1300);
-  expect(f.actors.cue("a", "one", 1300)).toBeCloseTo(0.2, 6);
-  expect(motion.render).toHaveBeenLastCalledWith("slash", 0.2, false);
+  f.update(1244);
+  expect(f.actors.cue("a", "one", 1244)).toBeCloseTo(0.2, 6);
+  expect(motion.render).toHaveBeenLastCalledWith(
+    "slash",
+    expect.closeTo(0.155, 6),
+    false,
+  );
   f.update(2300);
   expect(f.actors.cue("a", "one", 2300)).toBe(1);
   f.snapshot.battle = {
@@ -1187,31 +1191,32 @@ it.each(["counter", "chain", "seek", "reduced"] as const)(
         ? [first, { ...target, spriteAction: punch("next", 1) }]
         : [f.user("a", { spriteAction: punch("next", 2) }), target],
     });
-    sample(600);
+    sample(330);
     const actor = f.actors.records.get("a")!;
     const reach = actor.art.position.length();
-    sample(719);
+    sample(449);
     expect(actor.cue?.id).toBe("first");
     const prior = actor.art.position.clone();
-    expect(prior.length()).toBeGreaterThan(reach * 0.7);
+    // The jab is already retracting when the next queued action takes over.
+    expect(prior.length() / reach).toBeCloseTo(0.29, 1);
     if (mode === "chain") Object.assign(f.loaded[0]!, { contact: () => 0.1 });
-    sample(720);
-    expect(f.actors.cueTiming(counter ? "b" : "a", "next")?.startedAt).toBe(720);
+    sample(450);
+    expect(f.actors.cueTiming(counter ? "b" : "a", "next")?.startedAt).toBe(450);
     expect(actor.art.position.distanceTo(prior)).toBeLessThan(prior.length() * 0.03);
     expect(actor.proxy.position.x).toBeCloseTo(actor.art.position.x);
     if (mode === "seek" || mode === "reduced") {
       if (mode === "seek") f.actors.snap(true);
-      f.update(730, 0.01, mode === "reduced");
+      f.update(460, 0.01, mode === "reduced");
       expect(actor.art.position.length()).toBe(0);
       return;
     }
     if (counter) {
-      sample(810);
+      sample(540);
       expect(actor.art.position.length()).toBeLessThan(prior.length() * 0.7);
-      sample(920);
+      sample(650);
       expect(actor.art.position.length()).toBe(0);
     } else {
-      sample(820);
+      sample(496);
       expect(actor.art.position.equals(actor.approach!)).toBe(true);
       expect(f.loaded[0]?.render).toHaveBeenLastCalledWith("punch", 0.1, false);
     }
@@ -1231,15 +1236,15 @@ it("lands on the displayed strike frame and starts recoil at time zero", async (
   f.snapshot.battle.usersState[0] = f.user("a", { spriteAction: attack });
   f.actors.sync(f.snapshot);
   f.update(100);
-  f.update(540);
-  expect(f.actors.cue("a", "strike", 600)).toBeCloseTo(0.5);
-  f.actors.react("b", { x: 1, z: 0 }, "heavy", 600);
-  f.update(600, 0.06);
+  f.update(270);
+  expect(f.actors.cue("a", "strike", 330)).toBeCloseTo(0.5);
+  f.actors.react("b", { x: 1, z: 0 }, "heavy", 330);
+  f.update(330, 0.06);
   expect(f.loaded[0]?.render).toHaveBeenLastCalledWith("punch", 0.5, false);
   expect(f.loaded[1]?.render).toHaveBeenLastCalledWith("hurt", 0, false);
   expect(f.actors.records.get("b")?.art.position.x).toBe(0);
-  f.update(640, 0.04);
-  expect(f.loaded[1]?.render).toHaveBeenLastCalledWith("hurt", 0.04, false);
+  f.update(370, 0.04);
+  expect(f.loaded[1]?.render).toHaveBeenLastCalledWith("hurt", 40 / 520, false);
 });
 
 it("shows the rig's contact pose at full reach on a slow frame without delaying recovery", async () => {
@@ -1259,22 +1264,26 @@ it("shows the rig's contact pose at full reach on a slow frame without delaying 
   f.actors.sync(f.snapshot);
   f.update(100);
   contact.mockReturnValue(0.75);
-  f.update(390);
+  f.update(225);
   expect(f.actors.cueTiming("a", "jab")).toEqual({
     startedAt: 100,
-    durationMs: 1000,
+    durationMs: 460,
     impact: 0.31,
   });
-  expect(f.actors.cue("a", "jab", 460)).toBeCloseTo(0.36);
-  f.actors.contact("a", "jab", 460);
+  expect(f.actors.cue("a", "jab", 265)).toBeCloseTo(165 / 460);
+  f.actors.contact("a", "jab", 265);
   f.actors.sync(f.snapshot);
-  f.update(460, 0.07);
+  f.update(265, 0.04);
   expect(motion.render).toHaveBeenLastCalledWith("punch", 0.31, false);
   expect(attacker.art.position.equals(attacker.approach!)).toBe(true);
   expect(attacker.proxy.position.x).toBe(attacker.art.position.x);
   f.actors.contact("a", "stale", 500);
   f.update(500, 0.04);
-  expect(motion.render).toHaveBeenLastCalledWith("punch", 0.4, false);
+  expect(motion.render).toHaveBeenLastCalledWith(
+    "punch",
+    expect.closeTo(0.90574, 4),
+    false,
+  );
   expect(attacker.art.position.length()).toBeLessThan(attacker.approach!.length());
   f.update(1100, 0.6);
   expect(f.actors.cueTiming("a", "jab")).toBeUndefined();
@@ -1310,7 +1319,8 @@ it.each([
     f.actors.sync(f.snapshot);
     f.update(100);
     expect(f.actors.projectileOrigin("a")).toBeUndefined();
-    const now = 100 + 1000 * f.actors.cueTiming("a", "release")!.impact + 30;
+    const { durationMs, impact } = f.actors.cueTiming("a", "release")!;
+    const now = 100 + durationMs * impact + 30;
     f.actors.contact("a", "release", now);
     const flight = makeEffect(
       "visual",
@@ -1482,7 +1492,7 @@ it("finishes a skipped attack and recoil before motion resumes", async () => {
   f.update(100);
   f.actors.react("b", { x: 1, z: 0 }, "heavy", 100);
   f.update(200);
-  expect(f.actors.cue("a", "one", 200)).toBeCloseTo(0.1);
+  expect(f.actors.cue("a", "one", 200)).toBeCloseTo(100 / 720);
   f.update(220, 0.02, true);
   expect(f.actors.cue("a", "one", 220)).toBe(1);
   expect(f.actors.isAnimating()).toBe(false);
@@ -1840,12 +1850,12 @@ it("closes a neighbouring melee gap at impact, keeps picking on the visible figh
   f.update(990);
   expect(record.art.position.length()).toBe(0);
   expect(record.proxy.position.x).toBe(0);
-  f.update(1200);
+  f.update(1144);
   expect(record.art.position.length()).toBeCloseTo(
-    record.approach!.length() * 0.3817,
+    record.approach!.length() * 0.221,
     2,
   );
-  f.update(1400);
+  f.update(1288);
   expect(origin.clone().add(record.art.position).distanceTo(target)).toBeLessThan(1.6);
   expect(record.proxy.position.x).toBe(record.art.position.x);
   expect(record.proxy.position.z).toBe(record.art.position.z);
@@ -1919,7 +1929,7 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
     f.actors.sync(f.snapshot);
     f.update(2000 * i);
     f.update(
-      2000 * i + (animation === "slash" ? 400 : animation === "thrust" ? 550 : 500),
+      2000 * i + (animation === "slash" ? 288 : animation === "thrust" ? 319 : 230),
     );
     expect(record.root.position.equals(origin)).toBe(true);
     if (i >= 2) expect(record.art.position.length()).toBe(0);
@@ -1932,7 +1942,7 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
   f.actors.react("a", { x: 1, z: 0 }, "crushing", 7500);
   f.update(7550);
   expect(record.art.position.length()).toBe(0);
-  expect(motion.render).toHaveBeenLastCalledWith("hurt", 0.05, false);
+  expect(motion.render).toHaveBeenLastCalledWith("hurt", 50 / 520, false);
   motion.meleeReach = reach;
   f.update(7560);
   expect(record.art.position.x).toBeGreaterThan(0);
@@ -1985,7 +1995,7 @@ it.each([
     });
     if (avatar === wardenAvatar || avatar === courierAvatar)
       Object.assign(b.visual!.motion!, { humanBody: "male" });
-    b.phase = 1 - 0.625 + cycle;
+    b.phase = 1 - (0.1 + 0.525 * 0.46) + cycle;
     const origin = a.root.position.clone();
     const forward = b.root.position.clone().sub(origin).normalize();
     const right = new Vector3(forward.z, 0, -forward.x);
@@ -2000,13 +2010,13 @@ it.each([
     if (avatar === wardenAvatar || avatar === courierAvatar)
       expect(a.timing?.defender?.recoil).toBeUndefined();
     expect(sample).not.toHaveBeenCalled();
-    f.actors.contact("a", "jab", 625);
-    f.update(625);
+    f.actors.contact("a", "jab", 350);
+    f.update(350);
     const gap = b.root.position.clone().sub(origin).sub(a.art.position);
     expect(gap.dot(forward)).toBeCloseTo(separation * a.art.scale.x, 5);
     expect(a.art.position.dot(right)).toBeCloseTo(offset * a.art.scale.x, 5);
     const reach = a.art.position.length();
-    f.update(744);
+    f.update(410);
     // One quarter into recovery, the jab must clear the blades as they swing back.
     const ratio = a.art.position.length() / reach;
     if (avatar === courierAvatar) expect(ratio).toBeLessThan(0.6);
@@ -2038,8 +2048,8 @@ it("keeps the reduced glove wrist clear without moving the full-detail jab", asy
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    f.actors.contact("a", "jab", 625);
-    f.update(625);
+    f.actors.contact("a", "jab", 355);
+    f.update(355);
     expect(attacker.art.position.length()).toBeGreaterThan(0);
     return (
       target.root.position
@@ -2091,21 +2101,21 @@ it.each([golemAvatar, undefined])(
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    f.actors.contact("a", "jab", 625);
-    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    f.actors.contact("a", "jab", 355);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 355);
     const displacement = f.actors.records.get("b")!.art.position;
-    f.update(625);
+    f.update(355);
     expect(joint.position.z).toBe(0);
     expect(displacement.x).toBe(0);
-    f.update(635);
-    expect(render).toHaveBeenLastCalledWith("hurt", 0.01, false);
+    f.update(365);
+    expect(render).toHaveBeenLastCalledWith("hurt", 10 / 520, false);
     expect(joint.position.z).toBe(0);
     expect(displacement.x).toBeCloseTo(0.03);
-    f.update(655);
+    f.update(385);
     expect(joint.position.z).toBeGreaterThan(0);
     expect(joint.position.z).toBeLessThan(0.15);
     expect(displacement.x).toBeCloseTo(0.09);
-    f.update(700);
+    f.update(430);
     expect(joint.position.z).toBeCloseTo(0.15);
   },
 );
@@ -2191,23 +2201,23 @@ it.each([
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    expect(poses[0]).toBeCloseTo(0.6);
+    expect(poses[0]).toBeCloseTo(0.33);
     expect(poses[1]).toBeCloseTo(0.1);
     expect(chest.position.z).toBeCloseTo(0.1);
     f.update(300);
     expect(chest.position.z).toBeCloseTo(0.3);
-    expect(poses.filter((t) => t > 0.5)).toHaveLength(1);
-    f.actors.contact("a", "punch", 625);
-    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
-    f.update(625);
-    expect(render).toHaveBeenLastCalledWith("combat", 0.6, true);
+    expect(poses.filter((t) => t > 0.3)).toHaveLength(1);
+    f.actors.contact("a", "punch", 355);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 355);
+    f.update(355);
+    expect(render).toHaveBeenLastCalledWith("combat", 0.33, true);
     expect(
       a.root.position.clone().add(a.art.position).distanceTo(b.root.position),
-    ).toBeCloseTo(1.5 * (1.25 - (standardPunch ? 0.014 : 0.03) + 0.7));
+    ).toBeCloseTo(1.5 * (1.25 - (standardPunch ? 0.014 : 0.03) + 0.43));
 
-    f.update(650);
-    expect(render).toHaveBeenLastCalledWith("hurt", 0.025, false);
-    f.update(1525);
+    f.update(380);
+    expect(render).toHaveBeenLastCalledWith("hurt", 25 / 520, false);
+    f.update(823);
     expect(render).toHaveBeenLastCalledWith("hurt", 0.9, false);
     // The next strike starts on the first frame after the hurt clip. The
     // attacker updates first, before the defender has rendered another idle.
@@ -2216,18 +2226,18 @@ it.each([
       spriteAction: { id: "repeat", animation: "punch", longitude: 2, latitude: 2 },
     });
     f.actors.sync(f.snapshot);
-    f.update(1625);
-    expect(poses[0]).toBeCloseTo(2.125);
-    expect(poses[1]).toBeCloseTo(1.625);
+    f.update(875);
+    expect(poses[0]).toBeCloseTo(1.105);
+    expect(poses[1]).toBeCloseTo(0.875);
 
-    f.actors.contact("a", "repeat", 2150);
+    f.actors.contact("a", "repeat", 1130);
     f.snapshot.battle.usersState[1] = { ...target, curHealth: 0 };
     f.actors.sync(f.snapshot);
-    f.actors.react("b", { x: 1, z: 0 }, "crushing", 2150);
-    f.update(2150);
-    expect(render).toHaveBeenLastCalledWith("combat", 2.125, true);
-    expect(b.deathAt).toBe(2150);
-    f.update(2175);
+    f.actors.react("b", { x: 1, z: 0 }, "crushing", 1130);
+    f.update(1130);
+    expect(render).toHaveBeenLastCalledWith("combat", 1.105, true);
+    expect(b.deathAt).toBe(1130);
+    f.update(1155);
     expect(render).toHaveBeenLastCalledWith("die", 0.025, false);
   },
 );
@@ -2270,28 +2280,28 @@ it.each(["clear", "obstructed", "grazing"] as const)(
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    f.actors.contact("a", "punch", 625);
-    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    f.actors.contact("a", "punch", 355);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 355);
     const displacement = f.actors.records.get("b")!.art.position;
-    f.update(625);
+    f.update(355);
     expect(joint.position.z).toBe(0);
     expect(displacement.x).toBe(0);
-    f.update(630);
-    expect(render).toHaveBeenLastCalledWith("hurt", 0.005, false);
+    f.update(360);
+    expect(render).toHaveBeenLastCalledWith("hurt", 5 / 520, false);
     expect(displacement.x).toBeGreaterThan(0.18 / 4);
     if (contact === "clear") {
       expect(joint.position.z).toBeLessThan(0.01);
-      f.update(665);
+      f.update(395);
       expect(joint.position.z).toBeGreaterThan(0);
       expect(joint.position.z).toBeLessThan(0.14);
     } else {
-      expect(joint.position.z).toBeCloseTo(0.105);
+      expect(joint.position.z).toBeCloseTo(0.1 + 5 / 520);
     }
-    f.update(685);
+    f.update(415);
     expect(displacement.x).toBeCloseTo(0.18);
-    f.update(750);
-    expect(joint.position.z).toBeCloseTo(0.225);
-    f.update(925);
+    f.update(480);
+    expect(joint.position.z).toBeCloseTo(0.1 + 125 / 520);
+    f.update(655);
     expect(displacement.x).toBe(0);
   },
 );
@@ -2371,9 +2381,9 @@ it.each([
     };
     f.actors.sync(f.snapshot);
     f.update(100);
-    expect(a.holdDetailUntil).toBe(600);
-    expect(b.holdDetailUntil).toBe(600);
-    f.update(600);
+    expect(a.holdDetailUntil).toBe(330);
+    expect(b.holdDetailUntil).toBe(330);
+    f.update(330);
     expect(
       a.root.position.clone().add(a.art.position).distanceTo(b.root.position),
     ).toBeCloseTo((fist.z + 0.4 - setback) * a.art.scale.x, 4);
@@ -2427,7 +2437,7 @@ it.each([
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    f.update(600);
+    f.update(330);
     // The full reach meets the centre with the leading knuckle. A shallower
     // opening reserves the same torso clearance against the protruding base.
     const distance = origin.distanceTo(f.actors.records.get("b")!.root.position);
@@ -2473,7 +2483,7 @@ it.each([
     });
     f.actors.sync(f.snapshot);
     f.update(100);
-    f.update(600);
+    f.update(330);
     const distance = attacker.root.position.distanceTo(
       f.actors.records.get("b")!.root.position,
     );
@@ -2584,7 +2594,7 @@ it("stops a melee lunge at a creature's near face without counting its wings", a
     f.actors.sync(f.snapshot);
     if (i === 1) creature.yaw += Math.PI;
     f.update(2000 * i);
-    f.update(2000 * i + 500);
+    f.update(2000 * i + 230);
     expect(
       origin.clone().add(attacker.art.position).distanceTo(creature.root.position),
     ).toBeCloseTo(expected);
@@ -2628,7 +2638,7 @@ it.each([1, 2])(
       ];
       f.actors.sync(f.snapshot);
       f.update(time);
-      f.update(time + 500);
+      f.update(time + 230);
       const offset = fighter.art.position.clone();
       expect(fighter.root.position.equals(origin)).toBe(true);
       expect(fighter.proxy.position.z).toBeCloseTo(offset.z);
@@ -2713,8 +2723,8 @@ it("waits for a late boss rig and gives the next attack its own windup", async (
   expect(f.actors.records.has("a")).toBe(false);
   const motion = f.loaded.at(-1)!;
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
-  f.update(4500);
-  expect(f.actors.cue("second", attack.id, 4500)).toBeCloseTo(0.4);
+  f.update(4388);
+  expect(f.actors.cue("second", attack.id, 4388)).toBeCloseTo(0.4);
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0.4, false);
 });
 
@@ -2734,8 +2744,8 @@ it("lets a counterattack interrupt the arrival pose and previous hit reaction", 
   f.update(200);
   expect(motion.render).toHaveBeenLastCalledWith("punch", 0, false);
   expect(f.actors.records.get("a")?.arrival).toBeUndefined();
-  f.update(700);
-  expect(f.actors.cue("a", "reply", 700)).toBeCloseTo(0.5);
+  f.update(430);
+  expect(f.actors.cue("a", "reply", 430)).toBeCloseTo(0.5);
   expect(motion.render).toHaveBeenLastCalledWith("punch", 0.5, false);
 });
 
@@ -3582,7 +3592,8 @@ it.each([
   ["fitted", true, 650, Math.hypot(1.26, 0.3)],
 ] as const)(
   "ties a drawn blade's lunge to guard %s on the contact frame with a shoulder spare %s",
-  async (distance, spare, contactAt, separation) => {
+  async (distance, spare, sourceContact, separation) => {
+    const contactAt = 100 + (sourceContact - 100) * 0.72;
     const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
     if (!look) throw new Error("Missing fitted appearance");
     vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
@@ -3787,10 +3798,10 @@ it.each(jabSteps)("aligns the %s jab", async (body, avatar, lateral, turn) => {
   expect(actor.timing?.impact).toBeCloseTo(0.45);
   const travel = actor.approach!.length();
   expect(travel).toBeGreaterThan(0);
-  f.update(325);
+  f.update(204);
   expect(actor.art.position.length()).toBeLessThan(0.1 * travel);
-  f.actors.contact("player", "jab", 550);
-  f.update(550);
+  f.actors.contact("player", "jab", 307);
+  f.update(307);
   expect(actor.art.position.length()).toBeCloseTo(travel);
   const target = f.actors.records.get("creature")!;
   const forward = target.root.position.clone().sub(actor.root.position).normalize();
@@ -3798,8 +3809,8 @@ it.each(jabSteps)("aligns the %s jab", async (body, avatar, lateral, turn) => {
   expect(actor.art.position.dot(right)).toBeCloseTo(lateral * actor.art.scale.x, 5);
   const model = actor.visual!.motion!.root;
   expect(actor.art.rotation.y).toBeCloseTo((turn * Math.PI) / 180, 5);
-  f.actors.react("player", { x: 1, z: 0 }, "light", 560);
-  f.update(560);
+  f.actors.react("player", { x: 1, z: 0 }, "light", 317);
+  f.update(317);
   expect(actor.art.rotation.y).toBeCloseTo(0, 5);
   expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
   f.actors.finishCue("player", "jab");
@@ -3923,15 +3934,15 @@ it("raises a guard through jab contact, then yields to recoil or a replay seek",
   ];
   f.actors.sync(f.snapshot);
   f.update(100);
-  f.update(400);
-  expect(render).toHaveBeenLastCalledWith("block", 0.3, false);
+  f.update(238);
+  expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.3, 6), false);
   expect(guard.cue).toBeUndefined();
   expect(distance).not.toHaveBeenCalled();
-  f.actors.contact("a", "jab", 590);
-  f.actors.react("b", { x: 1, z: 0 }, "light", 590);
-  f.update(590);
-  expect(render).toHaveBeenLastCalledWith("block", 0.45, false);
-  f.update(620);
+  f.actors.contact("a", "jab", 347);
+  f.actors.react("b", { x: 1, z: 0 }, "light", 347);
+  f.update(347);
+  expect(render).toHaveBeenLastCalledWith("block", expect.closeTo(0.45, 6), false);
+  f.update(377);
   expect(render).toHaveBeenLastCalledWith("hurt", expect.any(Number), false);
   f.actors.snap(true);
   f.update(0);
@@ -3966,7 +3977,7 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
     defender = f.actors.records.get("b")!;
   for (const [id, now] of [
     ["first", 100],
-    ["next", 1120],
+    ["next", 810],
   ] as const) {
     f.snapshot.battle.usersState = [
       f.user("a", {
@@ -3996,8 +4007,8 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
         projected,
       );
     view.pixels = 18;
-    f.actors.contact("a", id, now + 450);
-    f.update(now + 450);
+    f.actors.contact("a", id, now + 207);
+    f.update(now + 207);
     for (const fighter of [actor, defender])
       expect(fighter.visual?.motion?.setDetail).toHaveBeenLastCalledWith(
         "medium",
@@ -4006,8 +4017,8 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
     const forward = defender.root.position.clone().sub(actor.root.position).normalize();
     const right = new Vector3(forward.z, 0, -forward.x);
     expect(actor.art.position.dot(right)).toBeCloseTo(0.15 * actor.art.scale.x, 5);
-    f.actors.react("b", { x: 1, z: 0 }, "light", now + 450);
-    f.update(now + 1005);
+    f.actors.react("b", { x: 1, z: 0 }, "light", now + 207);
+    f.update(now + 695);
     expect(defender.reaction).toBeDefined();
     expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith(
       "distant",
@@ -5169,20 +5180,20 @@ it.each(["push", "swap"] as const)(
     f.actors.sync(f.snapshot);
     f.update(100);
     const heading = b.yaw;
-    f.actors.contact("a", "punch", 625);
+    f.actors.contact("a", "punch", 355);
     f.snapshot.battle.usersState = [
       kind === "swap" ? { ...attacker, longitude: 2 } : attacker,
       { ...target, longitude: kind === "swap" ? 1 : 3 },
     ];
     f.actors.sync(f.snapshot);
-    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
-    expect(f.update(625, 0.08)).toBe(true);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 355);
+    expect(f.update(355, 0.08)).toBe(true);
     expect(f.loaded[0]!.render).toHaveBeenLastCalledWith("punch", 0.5, false);
-    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("combat", 0.6, true);
+    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("combat", 0.33, true);
     expect(b.root.position).toEqual(guard);
     expect(a.root.position).toEqual(origin);
-    f.update(675, 0.05);
-    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("hurt", 0.05, false);
+    f.update(405, 0.05);
+    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("hurt", 50 / 520, false);
     expect(b.yaw).toBe(heading);
     if (kind === "push") {
       expect(b.root.position.distanceTo(guard)).toBeGreaterThan(0);
@@ -5190,11 +5201,11 @@ it.each(["push", "swap"] as const)(
       expect(b.root.position).toEqual(guard);
       expect(a.root.position).toEqual(origin);
       const half = a.walk!.duration / 2;
-      f.update(1100 + half, half / 1000);
+      f.update(560 + half, half / 1000);
       expect(a.root.position.distanceTo(b.root.position)).toBeGreaterThan(
         origin.distanceTo(guard) / 2,
       );
-      f.update(1100 + 2 * half, half / 1000);
+      f.update(560 + 2 * half, half / 1000);
       expect(a.root.position).toEqual(guard);
       expect(b.root.position).toEqual(origin);
     }
@@ -5283,17 +5294,17 @@ const checkKickTiming = async (
   f.update(100);
   expect(f.actors.cueTiming("hero", "hit")).toEqual({
     startedAt: 100,
-    durationMs: 1500,
+    durationMs: 460,
     impact: contact / 1.5,
   });
   if (rise) expect(a.approach).toEqual(new Vector3(0, WORLD_WATER_DROP, 0));
   else expect(a.approach).toBeUndefined();
-  expect(a.holdDetailUntil).toBe(1600);
-  expect(b.holdDetailUntil).toBe(1600);
+  expect(a.holdDetailUntil).toBe(560);
+  expect(b.holdDetailUntil).toBe(560);
   const path = a.timing?.kick;
   expect(path).toBeDefined();
-  f.actors.contact("hero", "hit", 740);
-  f.update(740);
+  f.actors.contact("hero", "hit", 315);
+  f.update(315);
   expect(a.art.position.y).toBeCloseTo(rise ? WORLD_WATER_DROP : 0);
   expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
     "punch",
@@ -5304,7 +5315,7 @@ const checkKickTiming = async (
   );
   expect(b.visual?.motion?.render).toHaveBeenLastCalledWith(
     "combat",
-    expect.closeTo(0.1 + contact + b.phase, 6),
+    expect.closeTo(0.1 + (contact / 1.5) * 0.46 + b.phase, 6),
     true,
   );
   f.actors.sync({ battle: opening }, true);
@@ -5351,8 +5362,8 @@ it("lets Titanboa pass the tile midpoint beside the raised wrist", async () => {
   };
   f.actors.sync({ battle: { ...opening, usersState: [hero, attack] } });
   f.update(100);
-  f.actors.contact(guard.userId, "counter", 632);
-  f.update(632);
+  f.actors.contact(guard.userId, "counter", 362);
+  f.update(362);
   const line = a.root.position.clone().sub(b.root.position);
   const distance = line.length();
   line.normalize();
@@ -5598,7 +5609,7 @@ it.each([
       },
     };
     const start = 100;
-    const impact = start + 500;
+    const impact = start + 230;
     actor.phase = 1.5 - impact / 1000;
     f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
     f.update(start);
@@ -5728,10 +5739,10 @@ it.each(["recovery", "seek"] as const)(
     const model = actor.visual!.motion!.root;
     const turn = (42 * Math.PI) / 180;
     expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
-    f.update(100 + 1000 / 6);
+    f.update(100 + 460 / 6);
     expect(model.rotation.y).toBeCloseTo(actor.yaw + turn / 2, 5);
-    f.actors.contact(guard.userId, "counter", 632);
-    f.update(632);
+    f.actors.contact(guard.userId, "counter", 362);
+    f.update(362);
     expect(model.rotation.y).toBeCloseTo(actor.yaw + turn, 5);
     if (finish === "seek") {
       f.actors.sync({ battle: opening }, true);
@@ -5759,11 +5770,11 @@ it("turns the counter with its measured step and releases the turn on seek", asy
       latitude: 2,
     },
   };
-  actor.phase = 0.9;
+  actor.phase = 1.17;
   f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
   f.update(100);
-  f.actors.contact(guard.userId, "sweep", 632);
-  f.update(632);
+  f.actors.contact(guard.userId, "sweep", 362);
+  f.update(362);
   const gap = target.root.position
     .clone()
     .add(target.art.position)
@@ -5773,7 +5784,7 @@ it("turns the counter with its measured step and releases the turn on seek", asy
   const reach = target.art.position.length();
   const turn = target.art.rotation.y;
   f.actors.finishCue(guard.userId, "sweep");
-  f.update(662);
+  f.update(392);
   const fraction = target.art.position.length() / reach;
   expect(fraction).toBeGreaterThan(0);
   expect(fraction).toBeLessThan(1);
@@ -5817,7 +5828,7 @@ it.each([
     direction.setY(0).normalize();
     expect(Math.abs(rise)).toBeCloseTo(WORLD_WATER_DROP);
     // Sample the rear of the scorpion’s guard cycle to exercise the full backstep.
-    if (spear) target.phase = 1.75 - (0.1 + 79 / 120);
+    if (spear) target.phase = 1.75 - (0.1 + (79 / 120) * 0.72);
     const strike = {
       ...player,
       spriteAction: {
@@ -5829,8 +5840,8 @@ it.each([
     };
     f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
     f.update(100);
-    f.actors.contact(player.userId, "cut", 800);
-    f.update(800);
+    f.actors.contact(player.userId, "cut", 605);
+    f.update(605);
     expect(actor.art.position.dot(direction)).toBeLessThan(0);
     expect(actor.art.position.y * rise).toBeLessThan(0);
     const up = new Vector3(0, 1, 0).applyQuaternion(actor.art.quaternion);
@@ -5999,7 +6010,7 @@ it("holds the predicted creature frame through a late blade contact and clears i
   };
   const seconds = 68 / 120;
   const start = 100;
-  const at = start + seconds * 1000;
+  const at = start + seconds * 720;
   // Halfway between the first two samples in a one-second guard cycle.
   target.phase = 1.125 - at / 1000;
   f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });

@@ -64,6 +64,7 @@ import {
   equippedProjectile,
 } from "@/libs/rendering/world3d/combatStar";
 import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
+import { combatDuration, combatPoseTime } from "@/libs/rendering/world3d/combatTempo";
 import {
   encounterCut,
   type FittedCombatOptions,
@@ -123,8 +124,8 @@ import type { CharacterBody, SpriteAction } from "@/validators/characterSprites"
 
 const REACTIONS = {
   light: { ms: 300, reach: 0.18 },
-  heavy: { ms: 380, reach: 0.28 },
-  crushing: { ms: 500, reach: 0.4 },
+  heavy: { ms: 340, reach: 0.36 },
+  crushing: { ms: 440, reach: 0.5 },
 };
 /** Enlarge combat silhouettes and held equipment within their logical hexes for readable targeting. */
 const CHARACTER_SCALE = 1.5;
@@ -400,8 +401,11 @@ const punchDepth = (
       holdDetail(attacker, now + untilImpact);
       holdDetail(target, now + untilImpact);
       if (jab && motion.jabGuard) {
-        // Time the defensive pose from the incoming jab without issuing a block action.
-        target.brace = { attacker: attacker.user.userId, startedAt: now };
+        // Match the guard to the jab's authored frame, even when contact lands late.
+        const rate = attacker.timing?.durationMs
+          ? attacker.timing.clipMs / attacker.timing.durationMs
+          : 1;
+        target.brace = { attacker: attacker.user.userId, startedAt: now, rate };
         return {
           distance:
             motion.jabGuard[source.humanBody] +
@@ -420,7 +424,7 @@ const punchDepth = (
           lateral: 0.15,
           front: 0,
           contact: 0,
-          seconds: untilImpact / 1000,
+          seconds: (untilImpact * rate) / 1000,
         };
       }
       const distance = motion.guardDistance(
@@ -2088,7 +2092,10 @@ export const createWorldCombatActors = (options: {
           frame.now - hit.at >=
             Math.max(
               REACTIONS[hit.severity].ms,
-              (record.visual?.motion?.duration("hurt") ?? 0) * 1000,
+              combatDuration(
+                "hurt",
+                (record.visual?.motion?.duration("hurt") ?? 0) * 1000,
+              ),
             )
         )
           record.reaction = undefined;
@@ -2280,9 +2287,11 @@ export const createWorldCombatActors = (options: {
           record.reaction = undefined;
           // Capture timing once. A detail change must not move an in-flight hit.
           const contact = motion?.contact?.(cue.animation);
+          const clipMs = (motion?.duration(cue.animation) ?? 0) * 1000;
           record.timing = {
             startedAt: frame.now,
-            durationMs: (motion?.duration(cue.animation) ?? 0) * 1000,
+            clipMs,
+            durationMs: combatDuration(cue.animation, clipMs),
             impact:
               contact && contact > 0 && contact < 1
                 ? contact
@@ -2333,7 +2342,9 @@ export const createWorldCombatActors = (options: {
                   combatFootprintDistance(user, other.user) === 1
                 ) {
                   const impact = kick.contact ?? kickContact;
-                  const seconds = frame.now / 1000 + impact + other.phase;
+                  const kickMs = combatDuration("punch", kickLength * 1000);
+                  const seconds =
+                    (frame.now + kickMs * (impact / kickLength)) / 1000 + other.phase;
                   const path = planKick(
                     motion.humanBody,
                     kick,
@@ -2342,9 +2353,10 @@ export const createWorldCombatActors = (options: {
                     Math.hypot(direction.x, direction.z) / scale,
                   );
                   if (path) {
-                    holdDetail(record, frame.now + kickLength * 1000);
-                    holdDetail(other, frame.now + kickLength * 1000);
-                    record.timing.durationMs = kickLength * 1000;
+                    holdDetail(record, frame.now + kickMs);
+                    holdDetail(other, frame.now + kickMs);
+                    record.timing.durationMs = kickMs;
+                    record.timing.clipMs = kickLength * 1000;
                     record.timing.impact = impact / kickLength;
                     record.timing.defender = {
                       id: other.user.userId,
@@ -2404,16 +2416,14 @@ export const createWorldCombatActors = (options: {
                   // Sample the projected guard at contact, using the same clock
                   // as the recorded clip and the target's reaction.
                   const blade = cut && attackLook && primaryBlade(attackLook, "battle");
-                  const strikeMs = cut
-                    ? (cut.frame / 120) * 1000
-                    : record.timing.durationMs * record.timing.impact;
-                  const contactAt = frame.now + strikeMs;
+                  if (cut) record.timing.impact = ((cut.frame / 120) * 1000) / clipMs;
+                  const contactAt =
+                    frame.now + record.timing.durationMs * record.timing.impact;
                   const seconds = contactAt / 1000 + other.phase;
                   const duration = guard.duration("combat");
                   const cycle = duration ? (seconds % duration) / duration : 0;
                   holdDetail(record, contactAt);
                   holdDetail(other, contactAt);
-                  if (cut) record.timing.impact = strikeMs / record.timing.durationMs;
                   record.timing.defender = {
                     id: other.user.userId,
                     seconds,
@@ -2508,8 +2518,7 @@ export const createWorldCombatActors = (options: {
                   lean = cut?.lean;
                   toeReach = cut?.toeReach;
                   if (cut?.seconds !== undefined && record.timing.durationMs > 0)
-                    record.timing.impact =
-                      (cut.seconds * 1000) / record.timing.durationMs;
+                    record.timing.impact = (cut.seconds * 1000) / clipMs;
                   const contactAt =
                     frame.now + record.timing.impact * record.timing.durationMs;
                   holdDetail(record, contactAt);
@@ -2676,6 +2685,9 @@ export const createWorldCombatActors = (options: {
             ? timing.impact * duration
             : Math.max(0, frame.now - (timing?.startedAt ?? frame.now));
         const acting = !!cue && !!timing && elapsedMs < duration;
+        const poseMs = acting
+          ? combatPoseTime(timing, elapsedMs, !!record.approach || !!timing.kick)
+          : 0;
         if (alive) record.deathAt = undefined;
         else if (
           !standing &&
@@ -2683,7 +2695,10 @@ export const createWorldCombatActors = (options: {
           (!motion || motion.readyFor("die"))
         )
           record.deathAt = frame.now;
-        const deathDuration = motion ? motion.duration("die") * 1000 : 0,
+        const deathDuration =
+            !standing && motion
+              ? combatDuration("die", motion.duration("die") * 1000)
+              : 0,
           falling =
             !standing &&
             record.deathAt !== undefined &&
@@ -2777,7 +2792,7 @@ export const createWorldCombatActors = (options: {
                 defender.recoveryPower = 2;
             }
           }
-          const progress = elapsedMs / duration,
+          const progress = poseMs / timing.clipMs,
             impact = timing.impact ?? 0.5,
             // Clear the guard's returning hand or weapon after contact.
             recoveryPower = defender?.recoveryPower ?? 1.25,
@@ -2918,20 +2933,23 @@ export const createWorldCombatActors = (options: {
                 : reacting
                   ? reactionElapsed
                   : acting
-                    ? elapsedMs
+                    ? poseMs
                     : contactPose
                       ? contactPose.seconds * 1000
                       : bracing
-                        ? frame.now - brace.startedAt
+                        ? (frame.now - brace.startedAt) * brace.rate
                         : frame.now + record.phase * 1000;
           const walking = animation === "walk" && !!record.walk;
           const loop = animation === "combat" || animation === "walk";
-          const seconds =
-            animation === "walk" && record.walk
-              ? record.walk.cycles * motion.duration("walk")
-              : Number.isFinite(elapsed)
-                ? elapsed / 1000
-                : motion.duration(animation);
+          let seconds = elapsed / 1000;
+          if (animation === "walk" && record.walk)
+            seconds = record.walk.cycles * motion.duration("walk");
+          else if (!Number.isFinite(elapsed)) seconds = motion.duration(animation);
+          else if (animation === "die" || (reacting && animation === "hurt")) {
+            const length = motion.duration(animation);
+            if (length)
+              seconds = (elapsed / combatDuration(animation, length * 1000)) * length;
+          }
           const snap =
             frame.reducedMotion || !!record.snapPose || (!!retreat && !record.retreat);
           // Recoil and block have their own guard at both ends. Crossfade the
@@ -2940,13 +2958,14 @@ export const createWorldCombatActors = (options: {
           const guarded =
             blendActions && (animation === "block" || animation === "hurt");
           const recovery = guarded && seconds >= motion.duration(animation) - 0.3;
+          // Finish the entry before contact, including on a fast jab or counter.
           const blendMs = recovery
-            ? 300
-            : animation === "punch"
-              ? 165
-              : guarded || animation === "die"
-                ? 220
-                : 240;
+            ? 95
+            : animation === "hurt"
+              ? 55
+              : acting || guarded || animation === "die"
+                ? 80
+                : 130;
           if (
             animation === "punch" ||
             animation === "slash" ||
@@ -3493,6 +3512,7 @@ type Fighter = {
   timing?: {
     startedAt: number;
     durationMs: number;
+    clipMs: number;
     impact?: number;
     contactAt?: number;
     kick?: KickPath;
@@ -3508,7 +3528,7 @@ type Fighter = {
     };
   };
   guardTurn?: { startedAt: number; durationMs: number; radians: number };
-  brace?: { attacker: string; startedAt: number };
+  brace?: { attacker: string; startedAt: number; rate: number };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };
   approach?: Vector3;
