@@ -280,6 +280,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           </SectorTravelHost>
         </main>
         <div
+          data-battle-focus-layer
           className={cn(
             "sector-chat-launcher",
             CHAT_BUTTON_LAYER,

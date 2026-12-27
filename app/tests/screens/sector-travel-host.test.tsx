@@ -15,10 +15,13 @@ import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
+import { AutoCombatControl } from "@/layout/AutoCombatControl";
+import { BattleFocusView } from "@/layout/BattleFocusView";
 import { ContentBoxHeaderActions } from "@/layout/ContentBoxHeaderActions";
 import * as help from "@/layout/LowerRightHelpBtn";
 import * as queueNotice from "@/layout/QueueNotice";
 import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
+import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { getGameLayout } from "@/libs/gameLayouts";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
@@ -446,6 +449,50 @@ describe("responsive sector menus", () => {
       expect(view.queryByRole("link", { name: "Show global map" })).toBeNull();
     },
   );
+
+  it("keeps battle keys and chat active but defers to the auto combat confirmation", async () => {
+    isDesktop = true;
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
+    const input = { ...props(), isCombatPage: true };
+    const view = render(<SectorGameLayout {...input} />);
+    const key = new window.KeyboardEvent("keydown", { key: "w" });
+    expect(isBattleHotkeyBlocked(key)).toBe(false);
+
+    view.rerender(
+      <SectorGameLayout {...input}>
+        <BattleFocusView
+          battle={undefined}
+          renderTimer={(exit) => exit}
+          field={null}
+          dock={null}
+          log={null}
+          timeline={null}
+          onShowLayout={vi.fn()}
+          autoControl={
+            <AutoCombatControl
+              isActive={false}
+              isPending={false}
+              requiresConfirmation
+              onChange={vi.fn()}
+            />
+          }
+        />
+      </SectorGameLayout>,
+    );
+    await act(async () => flushRadixFocus());
+    expect(isBattleHotkeyBlocked(key)).toBe(false);
+    const chat = view.getByRole("button", { name: "Chat" });
+    expect(!!chat.closest("[inert]")).toBe(false);
+    expect(
+      view.getByRole("dialog", { name: "Game screen" }).closest("[inert]"),
+    ).toBeTruthy();
+    fireEvent.click(view.getByRole("switch", { name: "Auto combat" }));
+    await act(async () => flushRadixFocus());
+    const confirm = view.getByRole("button", { name: "Enable auto combat" });
+    expect(!!confirm.closest("[inert]")).toBe(false);
+    expect(isBattleHotkeyBlocked(key)).toBe(true);
+  });
 
   it.each([
     [false, false],

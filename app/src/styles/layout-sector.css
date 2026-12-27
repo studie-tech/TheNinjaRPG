@@ -403,8 +403,9 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 .sector-screen-portals > :is([role="dialog"], [role="alertdialog"]) {
   max-height: calc(100% - 2rem);
 }
-/* Persistent desktop drawers portal to the body at 50, below the tutorial at 60. */
-.sector-screen-layer:has(.sector-screen-portals > :is([role="dialog"], [role="alertdialog"])) {
+/* Raise dialogs, including those inside Radix popper wrappers, above desktop
+   drawers at 50 and below the tutorial at 60. */
+.sector-screen-layer:has(.sector-screen-portals :is([role="dialog"], [role="alertdialog"])) {
   z-index: 51;
 }
 .sector-screen-frame {

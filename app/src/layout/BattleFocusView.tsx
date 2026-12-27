@@ -85,7 +85,7 @@ export function BattleFocusView({
       const layers = new Set<Element>([
         viewElement,
         ...document.body.querySelectorAll(
-          "[data-battle-focus-layer], body > [data-state], [data-radix-popper-content-wrapper], [data-sonner-toaster]",
+          "[data-battle-focus-layer], :is(body, [data-sector-screen-viewport]) > [data-state], [data-radix-popper-content-wrapper], [data-sonner-toaster]",
         ),
       ]);
       const ancestors = new Set<Element>();

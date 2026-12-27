@@ -73,9 +73,9 @@ export const isBattleHotkeyBlocked = (event: KeyboardEvent): boolean => {
   )
     return true;
   // Radix popovers use role=dialog; select options are portalled outside them.
-  // The battle dialog hosts shortcuts; every other dialog still suspends them.
+  // The sector frame and Battle focus both host the battlefield.
   return !!document.querySelector(
-    "[role='dialog']:not([data-battle-focus-dialog]):not([data-state='closed']), [role='alertdialog']:not([data-state='closed']), [role='listbox']:not([data-state='closed']), [role='menu']:not([data-state='closed'])",
+    "[role='dialog']:not(.sector-screen-frame):not([data-battle-focus-dialog]):not([data-state='closed']), [role='alertdialog']:not([data-state='closed']), [role='listbox']:not([data-state='closed']), [role='menu']:not([data-state='closed'])",
   );
 };
 
