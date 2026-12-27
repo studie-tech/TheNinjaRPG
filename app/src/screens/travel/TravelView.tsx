@@ -21,6 +21,7 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { TravelCompass } from "@/components/layout/shared/TravelCompass";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -801,6 +802,7 @@ export function TravelView({
   );
   const mapControls = (
     <div className="flex flex-col gap-1 text-sm [&_svg]:shrink-0">
+      {isSectorTools && <TravelCompass />}
       {travelTools.map(({ key, node }) => (
         <Fragment key={key}>{node}</Fragment>
       ))}

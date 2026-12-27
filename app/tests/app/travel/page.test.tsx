@@ -852,6 +852,7 @@ it("pauses war discovery in the bottom bar while a building is open", () => {
   const view = render(screen(true));
   fireEvent.click(view.getByRole("button", { name: "Map controls" }));
   expect(view.getByRole("button", { name: "Quick Travel" })).toBeTruthy();
+  expect(view.getByRole("button", { name: /^Compass:/ })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
   expect(view.getByText("War")).toBeTruthy();
   view.rerender(screen(false));

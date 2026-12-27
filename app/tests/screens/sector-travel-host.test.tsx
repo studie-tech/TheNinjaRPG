@@ -9,7 +9,6 @@ import { NotificationList } from "@/components/layout/shared/LayoutNotifications
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { shouldCloseRightSidebar } from "@/components/layout/shared/layoutUtils";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
-import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { VillageStructure } from "@/drizzle/schema";
@@ -443,9 +442,6 @@ describe("responsive sector menus", () => {
     vi.spyOn(playerStatus, "SectorPlayerStatus").mockReturnValue(
       <div aria-label="Character status" />,
     );
-    vi.spyOn(compass, "TravelCompass").mockReturnValue(
-      <button type="button">Destination compass</button>,
-    );
     isDesktop = false;
     mockUserContextValue({});
     vi.spyOn(media, "useMediaQuery").mockImplementation(() => isDesktop);
@@ -753,7 +749,7 @@ describe("responsive sector menus", () => {
     const village = view.getByRole("link", { name: "Village" });
     expect(village.getAttribute("href")).toBe("/village");
     expect(village.id).toBe("tutorial-village");
-    expect(view.queryByRole("button", { name: "Destination compass" })).toBeNull();
+    expect(view.queryByRole("link", { name: "Global map" })).toBeNull();
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
     expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
     expect(view.queryByText("Player statistics")).toBeNull();
@@ -1007,11 +1003,13 @@ describe("responsive sector menus", () => {
     expect(view.getByText("/bank")).toBeTruthy();
   });
 
-  it("shows the compass outside a village while keeping Activity reachable", () => {
+  it("links to the global map outside a village while keeping Activity reachable", () => {
     const input = props();
     input.location = undefined;
     const view = render(<SectorGameLayout {...input} />);
-    expect(view.getByRole("button", { name: "Destination compass" })).toBeTruthy();
+    const globe = view.getByRole("link", { name: "Global map" });
+    expect(globe.closest("[data-nav-center]")).toBeTruthy();
+    expect(globe.getAttribute("href")).toBe("/travel?view=global");
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
     expect(view.queryByRole("link", { name: "Village" })).toBeNull();
   });

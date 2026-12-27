@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import {
   Atom,
   CircleDotDashed,
+  Globe,
   Landmark,
   LayoutGrid,
   Map as MapIcon,
@@ -29,7 +30,6 @@ import { usePublicPathname } from "@/utils/routing";
 import { NotificationList } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import { useBottomNavInset } from "./shared/MobileGameNav";
-import { TravelCompass } from "./shared/TravelCompass";
 
 const options = [
   ...MOBILE_NAV_OPTIONS,
@@ -173,7 +173,7 @@ export function SectorDock({
         <nav className="world-pins world-glass" aria-label="Shortcuts">
           {slots.slice(0, 4).map(shortcut)}
           <div data-nav-center data-key="v">
-            {travel?.returnToSector && !isGuidedVillage ? (
+            {travel?.returnToSector && !(location && isGuidedVillage) ? (
               <button
                 type="button"
                 className="world-gate"
@@ -205,7 +205,16 @@ export function SectorDock({
                 Village
               </Link>
             ) : (
-              <TravelCompass />
+              <Link
+                href="/travel?view=global"
+                replace={pathname === "/travel"}
+                className="world-gate"
+                title="Open global map (V)"
+                aria-label="Global map"
+              >
+                <Globe aria-hidden />
+                Global
+              </Link>
             )}
           </div>
           {slots.slice(4).map((id, i) => shortcut(id, i + 4))}
