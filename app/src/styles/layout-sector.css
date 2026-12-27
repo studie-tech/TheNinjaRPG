@@ -191,6 +191,13 @@ html[data-game-layout="sector"] {
   & [data-sector-touch-controls] {
     right: var(--sector-controls-right);
   }
+  /* Jump must also clear the cards that scroll above the dial. */
+  &:has([data-travel-minimap]:not(:only-child)) [data-sector-touch-controls] {
+    right: max(
+      var(--sector-controls-right),
+      var(--sector-actions-width) + 2 * var(--sector-map-inset)
+    );
+  }
   &:not(:has(.sector-screen-dialog, [data-travel-actions])) .sector-chat-launcher.right-4 {
     bottom: var(--sector-map-bottom);
     right: calc(env(safe-area-inset-right) + var(--sector-controls-right));

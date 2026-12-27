@@ -3235,7 +3235,11 @@ const Sector = (props: SectorProps) => {
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
   return (
-    <div data-map-root="" data-spotlight-scene="" className="relative">
+    <div
+      data-map-root=""
+      data-spotlight-scene=""
+      className="relative [--sector-actions-width:calc(50%-40px)] sm:[--sector-actions-width:var(--container-xs)]"
+    >
       <div className="relative">
         {travel.error && (
           <div className="flex h-full flex-col overflow-y-auto pt-[var(--sector-header-height,0px)] pb-[var(--sector-bottom-nav-space,0px)] text-center">
@@ -3436,7 +3440,7 @@ const Sector = (props: SectorProps) => {
       <div
         data-sector-corner-actions
         data-map-hud=""
-        className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-[calc(50%-40px)] flex-col items-end gap-2 sm:right-4 sm:bottom-4 sm:max-w-xs"
+        className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
         <MapLocationActions
           arrived={arrivedLocations}
