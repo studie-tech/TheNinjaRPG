@@ -10,6 +10,7 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
@@ -57,6 +58,7 @@ export function BattleFocusView({
   const { selectedUser } = useCombatInspection(battle, viewerId);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [viewElement, setViewElement] = useState<HTMLDivElement | null>(null);
+  const portalContainer = usePortalContainer();
   const exitButtonRef = useRef<HTMLButtonElement>(null);
 
   // The page behind stays put while the battle covers it.
@@ -348,7 +350,7 @@ export function BattleFocusView({
 
   return (
     <Dialog open modal={false} onOpenChange={(open) => !open && onShowLayout()}>
-      <DialogPortal>
+      <DialogPortal container={portalContainer}>
         {/* Radix omits its backdrop for non-modal roots. */}
         <div
           data-battle-focus-layer

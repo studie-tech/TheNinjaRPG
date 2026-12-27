@@ -92,13 +92,15 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
       event.preventDefault();
   };
 
-  // Desktop drawers stay open over the map, but the controls need the same space.
-  // Let Radix dismiss on pointer or focus so it leaves focus with the controls.
+  // Let Radix dismiss desktop drawers when map controls or Battle focus take over.
   const handleDrawerOutside = (event: Pick<Event, "target" | "preventDefault">) => {
     if (!isDesktop) return keepSheetOpenForClerk(event);
     const isMapControl =
       event.target instanceof Node && travelNavigation.controls?.contains(event.target);
-    if (!isMapControl) event.preventDefault();
+    const isBattleFocus =
+      event.target instanceof Element &&
+      event.target.closest("[data-battle-focus-dialog]");
+    if (!isMapControl && !isBattleFocus) event.preventDefault();
   };
 
   const warning = props.shownNotifications.find((n) => n.color === "red");

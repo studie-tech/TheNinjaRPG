@@ -450,17 +450,24 @@ describe("responsive sector menus", () => {
     },
   );
 
-  it("keeps battle keys and chat active but defers to the auto combat confirmation", async () => {
+  it("closes both drawers for Battle focus and defers keys to the auto combat confirmation", async () => {
     isDesktop = true;
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
     vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
     const input = { ...props(), isCombatPage: true };
-    const view = render(<SectorGameLayout {...input} />);
+    const view = render(<Layout {...input} />);
     const key = new window.KeyboardEvent("keydown", { key: "w" });
     expect(isBattleHotkeyBlocked(key)).toBe(false);
 
+    for (const menu of ["player", "game"]) {
+      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
+      await act(async () => flushRadixFocus());
+    }
+    expect(document.querySelectorAll("[data-sector-sidebar]")).toHaveLength(2);
+    expect(isBattleHotkeyBlocked(key)).toBe(true);
+
     view.rerender(
-      <SectorGameLayout {...input}>
+      <Layout {...input}>
         <BattleFocusView
           battle={undefined}
           renderTimer={(exit) => exit}
@@ -478,10 +485,15 @@ describe("responsive sector menus", () => {
             />
           }
         />
-      </SectorGameLayout>,
+      </Layout>,
     );
     await act(async () => flushRadixFocus());
     expect(isBattleHotkeyBlocked(key)).toBe(false);
+    expect(document.querySelectorAll("[data-sector-sidebar]")).toHaveLength(0);
+    const battle = view.getByRole("dialog", { name: "Battle focus" });
+    expect(
+      battle.previousElementSibling?.hasAttribute("data-battle-focus-backdrop"),
+    ).toBe(true);
     const chat = view.getByRole("button", { name: "Chat" });
     expect(!!chat.closest("[inert]")).toBe(false);
     expect(

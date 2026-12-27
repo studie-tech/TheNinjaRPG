@@ -403,9 +403,17 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 .sector-screen-portals > :is([role="dialog"], [role="alertdialog"]) {
   max-height: calc(100% - 2rem);
 }
+/* Battle focus dismisses the drawers and shares the normal dialog layer so
+   the Chat popover and phone dialog can open above it. */
+.sector-screen-layer:has([data-battle-focus-dialog]) {
+  z-index: 50;
+}
 /* Raise dialogs, including those inside Radix popper wrappers, above desktop
    drawers at 50 and below the tutorial at 60. */
-.sector-screen-layer:has(.sector-screen-portals :is([role="dialog"], [role="alertdialog"])) {
+.sector-screen-layer:has(
+  :where(.sector-screen-portals)
+    :is([role="dialog"], [role="alertdialog"]):not([data-battle-focus-dialog])
+) {
   z-index: 51;
 }
 .sector-screen-frame {
