@@ -8,6 +8,8 @@ import {
   Landmark,
   LayoutGrid,
   Map as MapIcon,
+  Pin,
+  Search,
   SlidersHorizontal,
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -35,9 +37,9 @@ const options = [
   ...MOBILE_NAV_OPTIONS,
   { id: "jutsus", name: "Jutsus", href: "/jutsus", icon: Atom },
 ];
-type Panel = "village" | "wheel" | "edit";
+type Panel = "village" | "wheel" | "pins" | "edit";
 
-/** Keep one set of bindings for the dock, number keys and optional radial shortcuts. */
+/** Number keys always follow the personal dock, even while the game wheel is open. */
 export function SectorDock({
   mobileNavConfig: config,
   location,
@@ -67,6 +69,7 @@ export function SectorDock({
   const returnFocus = useRef<HTMLElement | null>(null);
   useBottomNavInset(dock);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const isWheel = panel === "wheel" || panel === "pins";
   const [saved, save] = useLocalStorage<string[]>(`world-dock-${userData?.userId}`, []);
   const defaults = [
     ...config.left,
@@ -90,7 +93,7 @@ export function SectorDock({
     returnFocus.current = null;
     setPanel(null);
   };
-  const openMenu = () => {
+  const openSearch = () => {
     closeForSelection();
     onRightSideBarOpenChange(true);
   };
@@ -228,8 +231,8 @@ export function SectorDock({
       >
         <DialogContent
           overlayClassName="bg-black/40"
-          className={panel === "wheel" ? "world-wheel" : "world-panel world-glass"}
-          showCloseButton={panel !== "wheel"}
+          className={isWheel ? "world-wheel" : "world-panel world-glass"}
+          showCloseButton={!isWheel}
           onOpenAutoFocus={() => {
             // Keyboard shortcuts can open the same dialog from anywhere on the map.
             returnFocus.current =
@@ -248,7 +251,7 @@ export function SectorDock({
           onKeyDown={(event) => {
             keepPanelKeys(event);
             if (
-              panel !== "wheel" ||
+              !isWheel ||
               event.repeat ||
               event.shiftKey ||
               event.defaultPrevented ||
@@ -259,40 +262,79 @@ export function SectorDock({
               return;
             if (event.key.toLowerCase() === "r") setPanel(null);
             if (/^[1-8]$/.test(event.key))
-              event.currentTarget
-                .querySelector<HTMLElement>(`[data-key="${event.key}"] :is(button,a)`)
+              dock.current
+                ?.querySelector<HTMLElement>(`[data-key="${event.key}"] :is(button,a)`)
                 ?.click();
           }}
         >
-          <DialogTitle className={panel === "wheel" ? "sr-only" : ""}>
+          <DialogTitle className={isWheel ? "sr-only" : ""}>
             {panel === "edit"
               ? "Edit shortcuts"
               : panel === "village"
                 ? "Village"
                 : "Shortcut wheel"}
           </DialogTitle>
-          {panel === "wheel" && (
+          {isWheel && (
             <>
-              {slots.map(shortcut)}
-              <button
-                type="button"
-                className="world-wheel-edit"
-                onClick={() => setPanel("edit")}
-              >
-                <SlidersHorizontal size={14} />
-                Edit
-              </button>
-              <button type="button" className="world-gate" onClick={openMenu}>
-                <LayoutGrid />
-                Menu
-              </button>
+              {panel === "pins"
+                ? slots.map(shortcut)
+                : systems?.map((link, index) => (
+                    <div
+                      className="world-slot"
+                      key={link.id}
+                      style={{ "--slot": index } as React.CSSProperties}
+                    >
+                      <Link
+                        {...buildingLink(link.href)}
+                        aria-label={link.name}
+                        onClick={closeForSelection}
+                      >
+                        {link.icon}
+                        <span>{link.name}</span>
+                        {!!link.notificationCount && (
+                          <b className="world-count">{link.notificationCount}</b>
+                        )}
+                      </Link>
+                    </div>
+                  ))}
+              <div className="world-wheel-hub">
+                <button
+                  type="button"
+                  className="world-wheel-action"
+                  onClick={openSearch}
+                >
+                  <Search size={14} /> Search
+                </button>
+                <button
+                  type="button"
+                  className="world-gate"
+                  onClick={() => setPanel(panel === "pins" ? "wheel" : "pins")}
+                >
+                  {panel === "pins" ? (
+                    <>
+                      <LayoutGrid /> Menu
+                    </>
+                  ) : (
+                    <>
+                      <Pin /> Pins
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="world-wheel-action"
+                  onClick={() => setPanel("edit")}
+                >
+                  <SlidersHorizontal size={14} /> Edit pins
+                </button>
+              </div>
             </>
           )}
           {panel === "edit" && (
             <>
               <p>
-                Choose your shortcuts for the dock and wheel. Press R to open the wheel
-                or 1–8 to go directly.
+                Choose your dock shortcuts. Press R and select Pins to see them on the
+                wheel, or use 1–8 directly.
               </p>
               <div className="world-grid">
                 {slots.map((id, i) => (
@@ -394,13 +436,15 @@ export function SectorMenu({
   const buildingLink = useBuildingLink();
   const buildings = useContext(TravelNavigationContext)?.buildings;
   const matches = (link: NavBarDropdownLink) => link.name.toLowerCase().includes(term);
-  // Show matching names directly. Opening a group would dismiss the mobile combat drawer.
+  // Show grouped notices directly and keep the unread count on matching destinations.
   const notices = term
     ? notifications.filter(matches).map(({ group: _, ...notice }) => notice)
     : [];
   const results: (NavBarDropdownLink & { structure?: VillageStructure })[] = term
     ? [
-        ...links,
+        ...links.filter(
+          (link) => !notices.some((n) => n.href === link.href && n.name === link.name),
+        ),
         ...(buildings ?? []).map((s) => ({
           name: s.name,
           href: s.route,

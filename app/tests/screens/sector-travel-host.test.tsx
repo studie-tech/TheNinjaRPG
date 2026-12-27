@@ -7,16 +7,13 @@ import { createPortal } from "react-dom";
 import * as playerStatus from "@/components/layout/SectorPlayerStatus";
 import { NotificationList } from "@/components/layout/shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
-import { shouldCloseRightSidebar } from "@/components/layout/shared/layoutUtils";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
 import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
-import * as media from "@/hooks/useMediaQuery";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
@@ -28,6 +25,7 @@ import { SmokeButton } from "@/layout/SilentBladeHud";
 import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { getGameLayout } from "@/libs/gameLayouts";
+import { getMainNavbarLinks } from "@/libs/menus";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
 import {
@@ -401,7 +399,6 @@ it("returns a direct desktop building visit to the persistent map navigation", a
 });
 
 describe("responsive sector menus", () => {
-  let isDesktop = false;
   const props = (): GameLayoutRenderProps => ({
     children: <p>Route content</p>,
     variant: "sector",
@@ -442,9 +439,7 @@ describe("responsive sector menus", () => {
     vi.spyOn(playerStatus, "SectorPlayerStatus").mockReturnValue(
       <div aria-label="Character status" />,
     );
-    isDesktop = false;
     mockUserContextValue({});
-    vi.spyOn(media, "useMediaQuery").mockImplementation(() => isDesktop);
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
     vi.spyOn(queueNotice, "QueueNotice").mockReturnValue(null);
     vi.spyOn(help, "default").mockImplementation(({ children }) => (
@@ -468,8 +463,7 @@ describe("responsive sector menus", () => {
     },
   );
 
-  it("closes both drawers for Battle focus and defers keys to the auto combat confirmation", async () => {
-    isDesktop = true;
+  it("closes the world popup for Battle focus and defers keys to the auto combat confirmation", async () => {
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
     vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
     const input = { ...props(), isCombatPage: true };
@@ -477,11 +471,9 @@ describe("responsive sector menus", () => {
     const key = new window.KeyboardEvent("keydown", { key: "w" });
     expect(isBattleHotkeyBlocked(key)).toBe(false);
 
-    for (const menu of ["player", "game"]) {
-      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
-      await act(async () => flushRadixFocus());
-    }
-    expect(document.querySelectorAll("[data-sector-sidebar]")).toHaveLength(2);
+    fireEvent.click(view.getByRole("button", { name: "Notifications" }));
+    await act(flushRadixFocus);
+    expect(document.querySelectorAll("[data-sector-sidebar]")).toHaveLength(1);
     expect(isBattleHotkeyBlocked(key)).toBe(true);
 
     view.rerender(
@@ -524,32 +516,6 @@ describe("responsive sector menus", () => {
     expect(isBattleHotkeyBlocked(key)).toBe(true);
   });
 
-  it.each([
-    [false, false],
-    [true, false],
-    [false, true],
-    [true, true],
-  ])(
-    "exposes each open sidebar to the desktop dialog columns (left=%s, right=%s)",
-    (left, right) => {
-      isDesktop = true;
-      const input = { ...props(), leftSideBarOpen: left, rightSideBarOpen: right };
-      const view = render(<SectorGameLayout {...input} />);
-      const frame = view.container.querySelector(".sector-game");
-      expect(frame?.getAttribute("data-player-menu-open")).toBe(left ? "true" : null);
-      expect(frame?.getAttribute("data-game-menu-open")).toBe(right ? "true" : null);
-      view.rerender(
-        <SectorGameLayout
-          {...input}
-          leftSideBarOpen={false}
-          rightSideBarOpen={false}
-        />,
-      );
-      expect(frame?.hasAttribute("data-player-menu-open")).toBe(false);
-      expect(frame?.hasAttribute("data-game-menu-open")).toBe(false);
-    },
-  );
-
   function Layout(input: GameLayoutRenderProps) {
     const [left, setLeft] = useState(input.leftSideBarOpen);
     const [right, setRight] = useState(input.rightSideBarOpen);
@@ -560,70 +526,38 @@ describe("responsive sector menus", () => {
         rightSideBarOpen={right}
         onLeftSideBarOpenChange={setLeft}
         onRightSideBarOpenChange={setRight}
-        handleRightSidebarClick={(event) => {
-          input.handleRightSidebarClick(event);
-          if (!isDesktop && shouldCloseRightSidebar(event.target as HTMLElement))
-            setRight(false);
-        }}
       />
     );
   }
 
-  it("keeps the mobile game menu open for account popover controls and delegates navigation", async () => {
+  it("switches between notifications and account settings without moving the map", async () => {
     const input = props();
-    input.userData = { ...input.userData, tutorialOn: false } as never;
-    input.leftSideBarMainMenu = (
-      <Popover>
-        <PopoverTrigger>Settings</PopoverTrigger>
-        <PopoverContent>
-          <button type="button">Music</button>
-        </PopoverContent>
-      </Popover>
-    );
-    const view = render(<Layout {...input} rightSideBarOpen />);
-    await act(flushRadixFocus);
-    const settings = view.getByRole("button", { name: "Settings" });
-    expect(input.rightSideBarRef.current?.contains(settings)).toBe(true);
-    fireEvent.click(settings);
-    await act(flushRadixFocus);
-    const music = view.getByRole("button", { name: "Music" });
-    expect(input.rightSideBarRef.current?.contains(music)).toBe(false);
-    fireEvent.click(music);
-    expect(input.handleRightSidebarClick).not.toHaveBeenCalled();
-    fireEvent.click(settings);
-    const profile = view.getByRole("link", { name: "Profile" });
-    profile.addEventListener("click", (event) => event.preventDefault());
-    fireEvent.click(profile);
-    expect(input.handleRightSidebarClick).toHaveBeenCalledTimes(1);
-  });
-
-  it("switches drawers on tablets and allows both on wide desktops", async () => {
-    let wide = false;
-    vi.spyOn(media, "useMediaQuery").mockImplementation(
-      (query) => query === "(min-width: 768px)" || wide,
-    );
-    const input = props();
+    input.navbarMenuItems = getMainNavbarLinks();
     const view = render(<Layout {...input} />);
-    for (const menu of ["game", "player", "game"]) {
-      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
-      await act(async () => flushRadixFocus());
-      const drawer = view.getByRole("dialog");
-      expect(drawer.getAttribute("data-sector-sidebar")).toBe(menu);
-      expect(drawer.contains(document.activeElement)).toBe(true);
-    }
-    wide = true;
-    view.rerender(<Layout {...input} />);
-    fireEvent.click(view.getByRole("button", { name: "Open player menu" }));
-    expect(view.getAllByRole("dialog")).toHaveLength(2);
-    wide = false;
-    view.rerender(<Layout {...input} />);
-    expect(view.getAllByRole("dialog")).toHaveLength(1);
+    const header = view.container.querySelector("header")!;
+    expect(header.querySelector('a[href="/forum"]')).toBeTruthy();
+    expect(header.querySelector('a[href="/manual"]')).toBeTruthy();
+    const settings = view.getByRole("button", { name: "Settings and account" });
+    fireEvent.click(settings);
+    await act(flushRadixFocus);
+    const panel = view.getByRole("dialog", { name: "Settings and account" });
+    expect(panel.contains(view.getByText("Account"))).toBe(true);
+    expect(panel.contains(view.getByText("Player statistics"))).toBe(true);
+    expect(panel.querySelector('a[href="/forum"]')).toBeTruthy();
+    const bell = view.getByRole("button", { name: "Notifications" });
+    fireEvent.pointerDown(bell);
+    act(() => bell.focus());
+    fireEvent.click(bell);
+    await act(flushRadixFocus);
+    expect(panel.isConnected).toBe(false);
+    expect(view.getByRole("dialog").getAttribute("data-sector-sidebar")).toBe("game");
+    fireEvent.click(view.getByRole("button", { name: "Close notifications" }));
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 
-  it.each(["game", "player"])(
-    "leaves fullscreen before the %s drawer opened over the page",
+  it.each(["Notifications", "Settings and account"])(
+    "returns to the hosted page after dismissing %s and leaving fullscreen",
     async (menu) => {
-      isDesktop = true;
       vi.spyOn(routing, "usePublicPathname").mockReturnValue("/home");
       vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
       function Stage() {
@@ -642,7 +576,7 @@ describe("responsive sector menus", () => {
         </Layout>,
       );
       await act(async () => flushRadixFocus());
-      fireEvent.click(view.getByRole("button", { name: `Open ${menu} menu` }));
+      fireEvent.click(view.getByRole("button", { name: menu }));
       await act(async () => flushRadixFocus());
       const toggle = view.getByText("Enter fullscreen");
       act(() => toggle.focus());
@@ -651,7 +585,7 @@ describe("responsive sector menus", () => {
       fireEvent.keyDown(toggle, { key: "Escape" });
       await act(async () => flushRadixFocus());
       expect(view.getByText("Enter fullscreen")).toBe(toggle);
-      expect(view.getAllByRole("dialog")).toHaveLength(2);
+      expect(view.getAllByRole("dialog")).toHaveLength(1);
       expect(document.activeElement).toBe(toggle);
       expect(replace).not.toHaveBeenCalled();
     },
@@ -665,80 +599,27 @@ describe("responsive sector menus", () => {
     expect(selectLayout).toHaveBeenCalledWith("default");
   });
 
-  it("uses top-bar sidebar toggles and bottom Activity navigation on desktop", () => {
-    isDesktop = true;
-    const input = props();
-    const view = render(<SectorGameLayout {...input} />);
-    fireEvent.click(view.getByRole("button", { name: "Open player menu" }));
-    expect(input.onLeftSideBarOpenChange).toHaveBeenCalledWith(true);
-    fireEvent.click(view.getByRole("button", { name: "Open game menu" }));
-    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
-    expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
-    expect(view.queryByText("Player statistics")).toBeNull();
-    expect(view.queryByRole("dialog")).toBeNull();
-    expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
-    expect(view.container.querySelector('[data-header-item="activity"]')).toBeNull();
-    expect(view.getByRole("button", { name: "Chat" })).toBeTruthy();
-    expect(
-      view.queryByRole("button", { name: /Open notifications|Settings/ }),
-    ).toBeNull();
-    expect(getGameLayout("sector").sidebarBreakpoint).toBeNull();
-  });
-  it.each([false, true])(
-    "shows only the closed sidebar's top-bar toggle (desktop=%s)",
-    async (desktop) => {
-      isDesktop = desktop;
-      const input = props();
-      const view = render(<SectorGameLayout {...input} />);
-      const player = view.getByRole("button", { name: "Open player menu" });
-      const game = view.getByRole("button", { name: "Open game menu" });
-      expect(player.closest("header")).toBeTruthy();
-      expect(game.closest("header")).toBeTruthy();
-      expect(player.querySelector(".sector-menu-label")?.textContent).toBe("Account");
-      expect(game.querySelector(".sector-menu-label")?.textContent).toBe("Menu");
-      view.rerender(<SectorGameLayout {...input} leftSideBarOpen />);
-      await act(async () => flushRadixFocus());
-      expect(player.hidden).toBe(true);
-      expect(player.parentElement?.hidden).toBe(true);
-      expect(game.hidden).toBe(false);
-      expect(game.parentElement?.hidden).toBe(false);
-      view.rerender(<SectorGameLayout {...input} rightSideBarOpen />);
-      await act(async () => flushRadixFocus());
-      expect(player.hidden).toBe(false);
-      expect(player.parentElement?.hidden).toBe(false);
-      expect(game.hidden).toBe(true);
-      expect(game.parentElement?.hidden).toBe(true);
-      view.rerender(<SectorGameLayout {...input} />);
-      await act(async () => flushRadixFocus());
-      expect(player.hidden).toBe(false);
-      expect(game.hidden).toBe(false);
-      expect(game.id).toBe("tutorial-gameBtn");
-    },
-  );
-
-  it.each([0, 1, 120])("shows the game-menu notification count (%s)", (count) => {
+  it.each([0, 1, 120])("shows the notification count on the bell (%s)", (count) => {
     const input = { ...props(), gameMenuNotificationCount: count };
     const view = render(<SectorGameLayout {...input} />);
-    const label =
-      count > 0
-        ? `Open game menu (${count} ${count === 1 ? "notification" : "notifications"})`
-        : "Open game menu";
+    const label = count ? `Notifications (${count})` : "Notifications";
     const button = view.getByRole("button", { name: label });
-    expect(button.querySelector('span[aria-hidden="true"]')?.textContent ?? null).toBe(
+    expect(button.querySelector(".world-count")?.textContent ?? null).toBe(
       count > 0 ? (count > 99 ? "99+" : String(count)) : null,
     );
     expect(button.id).toBe("tutorial-gameBtn");
     view.rerender(<SectorGameLayout {...input} gameMenuNotificationCount={0} />);
-    expect(view.getByRole("button", { name: "Open game menu" })).toBe(button);
-    expect(button.querySelector('span[aria-hidden="true"]')).toBeNull();
+    expect(view.getByRole("button", { name: "Notifications" })).toBe(button);
+    expect(button.querySelector(".world-count")).toBeNull();
+    expect(getGameLayout("sector").sidebarBreakpoint).toBeNull();
   });
 
   it("uses mobile top-bar menus and the shared configured bottom navigation", () => {
     const input = props();
     input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };
     const view = render(<SectorGameLayout {...input} />);
-    expect(view.getByRole("button", { name: "Open player menu" })).toBeTruthy();
-    const game = view.getByRole("button", { name: "Open game menu" });
+    expect(view.getByRole("button", { name: "Settings and account" })).toBeTruthy();
+    const game = view.getByRole("button", { name: "Notifications" });
     expect(game.id).toBe("tutorial-gameBtn");
     fireEvent.click(game);
     expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
@@ -751,7 +632,7 @@ describe("responsive sector menus", () => {
     expect(village.id).toBe("tutorial-village");
     expect(view.queryByRole("link", { name: "Global map" })).toBeNull();
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
-    expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
+    expect(view.queryByRole("complementary", { name: "Notifications" })).toBeNull();
     expect(view.queryByText("Player statistics")).toBeNull();
   });
 
@@ -815,7 +696,7 @@ describe("responsive sector menus", () => {
         <Layout {...input} />
       </RouterContext.Provider>,
     );
-    fireEvent.click(view.getByRole("button", { name: "Open game menu" }));
+    fireEvent.click(view.getByRole("button", { name: "Notifications" }));
     await act(flushRadixFocus);
     expect(view.getByRole("button", { name: "Active boosts (1)" })).toBeTruthy();
     const search = view.getByRole("searchbox", { name: "Search menu" });
@@ -829,7 +710,6 @@ describe("responsive sector menus", () => {
   });
 
   it("keeps menu searches and wheel shortcuts out of running games", async () => {
-    isDesktop = true;
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/minigames");
     const action = vi.fn();
     const view = render(
@@ -853,7 +733,7 @@ describe("responsive sector menus", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Shortcut wheel" }));
     const wheel = view.getByRole("dialog", { name: "Shortcut wheel" });
-    const first = wheel.querySelector<HTMLElement>('[data-key="1"] a')!;
+    const first = view.container.querySelector<HTMLElement>('[data-key="1"] a')!;
     const navigate = vi.spyOn(first, "click").mockImplementation(() => {});
     fireEvent.keyDown(wheel, { key: "1" });
     expect(navigate).toHaveBeenCalledTimes(1);
@@ -864,9 +744,27 @@ describe("responsive sector menus", () => {
     expect(action).toHaveBeenCalledWith(0);
   });
 
-  it("shares customized shortcuts with the wheel and leaves typing alone", async () => {
+  it("opens the twelve game links before personalized pins and leaves typing alone", async () => {
     const input = props();
     input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };
+    input.systems = [
+      "Profile",
+      "Tavern",
+      "Users",
+      "Inbox",
+      "Jutsus",
+      "Reports",
+      "Travel",
+      "Market",
+      "Items",
+      "Jobs",
+      "Help",
+      "Rules",
+    ].map((name) => ({
+      name,
+      id: name,
+      href: name === "Travel" ? "/hospital" : `/${name.toLowerCase()}`,
+    }));
     const view = render(
       <>
         <input aria-label="Message" />
@@ -877,6 +775,11 @@ describe("responsive sector menus", () => {
     expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(document.body, { key: "r" });
     const wheel = await view.findByRole("dialog", { name: "Shortcut wheel" });
+    expect(wheel.querySelectorAll("a")).toHaveLength(12);
+    expect(wheel.querySelector('a[aria-label="Travel"]')?.getAttribute("href")).toBe(
+      "/hospital",
+    );
+    fireEvent.click(view.getByRole("button", { name: "Pins" }));
     expect(wheel.querySelector('a[aria-label="Bank"]')?.getAttribute("href")).toBe(
       "/bank",
     );
@@ -884,6 +787,8 @@ describe("responsive sector menus", () => {
     fireEvent.keyDown(document.activeElement!, { key: "r", repeat: true });
     expect(wheel.isConnected).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "Menu" }));
+    expect(wheel.querySelectorAll("a")).toHaveLength(12);
+    fireEvent.click(view.getByRole("button", { name: "Search" }));
     expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
   });
 
@@ -1013,26 +918,24 @@ describe("responsive sector menus", () => {
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
     expect(view.queryByRole("link", { name: "Village" })).toBeNull();
   });
-  it("keeps an open sidebar and its tutorial target through desktop/mobile resizing", async () => {
+  it("keeps a single tutorial target across popup rerenders", async () => {
     const input = { ...props(), rightSideBarOpen: true };
     const view = render(<SectorGameLayout {...input} />);
-    expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
+    expect(view.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
     expect(
       input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
-    isDesktop = true;
     view.rerender(<SectorGameLayout {...input} />);
     await act(async () => {
       await flushRadixFocus();
     });
-    expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
+    expect(view.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
     expect(document.querySelectorAll("#tutorial-profile")).toHaveLength(1);
     expect(
       input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
   });
-  it("switches between desktop drawers and map controls without stealing focus", async () => {
-    isDesktop = true;
+  it("switches between search and map controls without stealing focus", async () => {
     const input = props();
     input.userData = { ...input.userData, tutorialOn: false } as never;
     const headerRef = createRef<HTMLDivElement>();
@@ -1057,7 +960,7 @@ describe("responsive sector menus", () => {
     vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
       new window.DOMRect(0, 0, 200, 200),
     ] as unknown as DOMRectList);
-    const view = render(<Layout {...input} leftSideBarOpen rightSideBarOpen />);
+    const view = render(<Layout {...input} rightSideBarOpen />);
     await act(async () => flushRadixFocus());
     const trigger = view.getByRole("button", { name: "Map controls" });
     fireEvent.pointerDown(trigger);
@@ -1069,7 +972,7 @@ describe("responsive sector menus", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     for (const key of ["m", "/"]) {
       fireEvent.keyDown(trigger, { key });
-      expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
+      expect(view.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
       act(() => trigger.focus());
       await act(async () => flushRadixFocus());
@@ -1081,8 +984,7 @@ describe("responsive sector menus", () => {
     fireEvent.keyDown(trigger, { key: "Escape" });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
-  it("lets desktop map interactions keep the open nonmodal sidebar", async () => {
-    isDesktop = true;
+  it("dismisses the open popup when interacting with the map", async () => {
     const input = props();
     input.rightSideBarOpen = true;
     input.userData = { ...input.userData, tutorialOn: false } as never;
@@ -1093,11 +995,11 @@ describe("responsive sector menus", () => {
       </>,
     );
     await act(async () => flushRadixFocus());
-    expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
+    expect(view.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
     const surface = view.getByRole("button", { name: "Map surface" });
     fireEvent.pointerDown(surface);
     fireEvent.click(surface);
-    expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
+    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(false);
     expect(
       input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();

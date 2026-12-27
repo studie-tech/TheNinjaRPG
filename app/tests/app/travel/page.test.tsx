@@ -344,12 +344,12 @@ it.each(["bank", "profile"])("keeps focus on Shortcut 8 when assigning %s", (val
   expect(updated.value).toBe(value);
 });
 
-it("leaves focus with the destination when the wheel opens Menu", async () => {
+it("leaves focus with the destination when the wheel opens search", async () => {
   const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
   const opener = view.getByRole("button", { name: "Shortcut wheel" });
   opener.focus();
   fireEvent.click(opener);
-  fireEvent.click(view.getByRole("button", { name: "Menu" }));
+  fireEvent.click(view.getByRole("button", { name: "Search" }));
   await flushRadixFocus();
   expect(document.activeElement === opener).toBe(false);
 });

@@ -333,11 +333,7 @@ describe("game settings sections", () => {
       screen.getByRole("button", { name: "Toggle light and dark theme" }),
     );
     expect(theme).toHaveBeenCalledTimes(1);
-    const settings = screen.getByRole("button", { name: "Game settings" });
-    expect(settings.textContent).toBe("Settings");
-    await act(async () => {
-      fireEvent.click(settings);
-    });
+    expect(screen.queryByRole("button", { name: "Game settings" })).toBeNull();
     expect(screen.getByLabelText(MUSIC)).toBeTruthy();
   });
 

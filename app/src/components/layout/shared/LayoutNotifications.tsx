@@ -82,6 +82,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
       onClick={onNavigate}
     >
       <div
+        data-notice={notification.color ?? "default"}
         className={cn(
           "flex flex-row items-center rounded-lg border-2 border-slate-800 hover:opacity-70",
           layout === "mobile"
@@ -141,6 +142,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
           <PopoverTrigger asChild>
             <button
               type="button"
+              data-notice={firstNotification.color ?? "default"}
               className={cn(
                 "flex cursor-pointer flex-row items-center rounded-lg border-2 border-slate-800 text-left text-xs hover:opacity-70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:text-base",
                 layout === "mobile"

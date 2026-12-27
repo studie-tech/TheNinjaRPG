@@ -1,7 +1,5 @@
 html[data-game-layout="sector"] {
   --sector-bottom-nav-space: calc(72px + env(safe-area-inset-bottom));
-  --sector-sidebar-width: 20rem;
-  --world-menu-width: min(42vw, 40rem);
   --sector-header-height: calc(max(0.5rem, env(safe-area-inset-top)) + 64px + 0.5rem);
 }
 .sector-game {
@@ -49,15 +47,22 @@ html[data-game-layout="sector"] {
   width: 1.5rem;
   height: 1.5rem;
 }
-.sector-drawer {
-  width: min(var(--sector-sidebar-width), calc(100vw - 2rem));
-  padding: 1rem;
+.sector-drawer.world-glass {
+  width: min(370px, calc(100vw - 16px));
+  max-height: min(84dvh, var(--radix-popover-content-available-height));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
 }
-/* Fold controls share the title row to keep drawer navigation compact. */
 .sector-drawer-header {
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: bold 16px Georgia, serif;
+  margin-bottom: 6px;
+}
+.world-community {
+  display: none;
 }
 .sector-drawer-close {
   display: inline-flex;
@@ -381,10 +386,6 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
     right: calc(-1 * env(safe-area-inset-right));
   }
 }
-.sector-header:has(+ .sector-queue) .world-warning {
-  position: static;
-  align-self: center;
-}
 /* Dim the whole world, but only dismiss from the space between the menus. */
 .sector-screen-layer:has(.sector-screen-backdrop) {
   background: rgb(3 9 19 / 55%);
@@ -573,49 +574,6 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   }
 }
 
-@media (min-width: 768px) {
-  html[data-game-layout="sector"] {
-    /* Narrow desktops keep two readable menus and a usable center column. */
-    --sector-sidebar-width: clamp(16rem, 22vw, 20rem);
-  }
-  .sector-game[data-player-menu-open] .sector-queue {
-    margin-left: calc(var(--sector-sidebar-width) + 2rem);
-  }
-  .sector-game[data-game-menu-open] .sector-queue {
-    margin-right: calc(var(--world-menu-width) + 2rem);
-  }
-  .sector-game[data-player-menu-open] .sector-screen-viewport {
-    left: calc(var(--sector-sidebar-width) + 2rem);
-  }
-  .sector-game[data-game-menu-open] .sector-screen-viewport {
-    right: calc(var(--world-menu-width) + 2rem);
-  }
-  .sector-drawer {
-    top: calc(var(--sector-header-height) + 1rem);
-    bottom: auto;
-    /* Content-sized drawers must exclude the shared sheet's size containment. */
-    contain: layout paint style;
-    max-height: calc(
-      100dvh -
-      var(--sector-header-height) -
-      var(--sector-bottom-nav-space) -
-      2rem
-    );
-    width: var(--sector-sidebar-width);
-    max-width: calc(100vw - 2rem);
-    height: fit-content;
-    border: 1px solid var(--theme-line);
-    border-radius: var(--radius);
-  }
-  .sector-drawer[data-sector-sidebar="player"] {
-    left: max(1rem, env(safe-area-inset-left));
-  }
-  .sector-drawer[data-sector-sidebar="game"] {
-    width: var(--world-menu-width);
-    right: max(1rem, env(safe-area-inset-right));
-  }
-}
-
 .sector-screen-dialog > [data-content-box] {
   min-width: 0;
   width: 100%;
@@ -665,6 +623,7 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   pointer-events: auto;
 }
 .world-actions > a,
+.world-community > a,
 .world-actions .sector-tool,
 .world-slot > *,
 .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
@@ -688,6 +647,7 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   display: none;
 }
 .world-actions svg,
+.world-community svg,
 .world-slot svg,
 .world-tools > button > svg,
 .world-tools :is(.sector-nav-control, [data-content-box-actions] > button) > svg,
@@ -727,6 +687,7 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   pointer-events: none;
 }
 /* Map controls expand above the fixed chat launcher, including on narrow screens. */
+body:has(.sector-drawer) .sector-chat-launcher,
 .sector-game:has(.world-tools [data-content-box-actions][data-expanded="true"])
   .sector-chat-launcher {
   z-index: 30;
@@ -825,7 +786,8 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   font-weight: 400;
 }
 .world-wheel[role="dialog"] {
-  --diameter: min(90vmin, 390px);
+  --diameter: min(96vmin, 424px);
+  --step: 30deg;
   width: var(--diameter);
   max-width: none;
   height: var(--diameter);
@@ -834,56 +796,53 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   place-items: center;
   border-radius: 50%;
   border: 1px solid #ddb47a;
-  background: radial-gradient(
-    circle,
-    #111a2b90 30%,
-    #15253cf7 32% 64%,
-    #ac875b 65%,
-    #0d1626 66%
-  );
+  background: radial-gradient(circle, #0d1829e6 34%, #b38d58 34.5%, #24374ef7 35%, #111e31fa 66%, #bd935f 66.5%, #0d1626 67%);
+  box-shadow: inset 0 0 0 4px #0e1624, 0 8px 36px #0008;
   color: #fff4d8;
+}
+.world-wheel:has([data-key]) {
+  --step: 45deg;
 }
 .world-wheel .world-slot {
   position: absolute;
-  rotate: calc(var(--slot) * 45deg);
-
-  transform: translateY(calc(-0.355 * var(--diameter)))
-    rotate(calc(var(--slot) * -45deg));
-  width: 24%;
+  rotate: calc(var(--slot) * var(--step));
+  transform: translateY(calc(-0.365 * var(--diameter)))
+    rotate(calc(var(--slot) * var(--step) * -1));
+  width: min(19%, 76px);
+}
+.world-wheel .world-slot > * {
+  padding: 2px;
+  min-height: min(15vmin, 56px);
+  border-radius: 50%;
+  font-size: clamp(10px, 2.8vmin, 12px);
+}
+.world-wheel .world-slot svg {
+  width: clamp(18px, 5vmin, 23px);
+  height: auto;
+}
+.world-wheel-hub {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 5px;
 }
 .world-wheel .world-gate {
-  top: -8px;
+  top: 0;
   margin: 0;
 }
-.world-wheel-edit {
-  position: absolute;
-  top: calc(50% + 28px);
+.world-wheel-action {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
+  padding: 6px 9px;
+  font-size: 11px;
+  border-radius: 14px;
   color: #ffe0a6;
 }
-.world-warning {
-  position: absolute;
-  top: var(--sector-header-height);
-  left: max(1rem, env(safe-area-inset-left));
-  padding: 5px 10px;
-  max-width: 28vw;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: auto;
-  background: #491819ee;
-  color: #fff4e8;
-  border-left: 3px solid #ed705f;
-  border-radius: 4px;
+.world-wheel-action:is(:hover, :focus-visible),
+.world-actions .sector-tool[data-state="open"] {
+  background: #edc58029;
 }
-
-.sector-header:has(.player-status-more:not([hidden])) .world-warning {
-  display: none;
-}
-
 .sector-player-status {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) auto;
@@ -1048,12 +1007,16 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   .world-tools {
     left: max(6px, env(safe-area-inset-left));
   }
-  .player-status-rank,
-  .world-warning {
+  .player-status-rank {
     display: none;
   }
 }
 @media (max-width: 767px) {
+  .world-community {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    margin-bottom: 8px;
+  }
   .world-pins
     .world-slot:is([data-key="2"], [data-key="3"], [data-key="7"], [data-key="8"]),
   .world-actions > a,
@@ -1100,19 +1063,13 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   }
 }
 @media (max-width: 365px) {
-  .world-tools {
+  .world-tools:has(> .sector-nav-view:not(:empty)) {
     display: grid;
     grid-template-columns: repeat(2, 32px);
   }
   .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
   .world-tools > button {
     min-height: 28px;
-  }
-  .world-tools:has(> .sector-nav-view:empty) > button:last-child {
-    grid-column: span 2;
-  }
-  .world-tools > button:last-child {
-    display: flex;
   }
   .player-status-standing svg {
     display: none;
@@ -1148,23 +1105,27 @@ html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-g
   & input[type="search"] {
     background: #0e1929;
   }
-}
-@media (min-width: 768px) {
-  .sector-drawer[data-sector-sidebar="game"]
-    :is(.theme-menu-grid, .sector-account-actions) {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  & [data-notice] {
+    --tone: #e3bd83;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-left: 3px solid var(--tone);
+    background: color-mix(in srgb, var(--tone) 9%, transparent);
+    font-size: 12px;
+    gap: 5px;
+  }
+  & [data-notice="red"] { --tone: #ff8879; }
+  & [data-notice="blue"] { --tone: #84beff; }
+  & [data-notice="green"] { --tone: #70dcab; }
+  & [data-notice] svg { color: var(--tone); }
+  & [data-notice]:hover {
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    opacity: 1;
   }
 }
-@media (max-width: 767px) {
-  .sector-drawer.world-glass {
-    width: min(94vw, 390px);
-  }
-  .sector-drawer.world-glass :is(.theme-menu-grid, .sector-account-actions) {
-    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  }
-}
-/* Sector drawers prioritize navigation and information absent from the HUD. */
 .sector-drawer .theme-menu-grid {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 0.375rem;
 }
 .sector-drawer .theme-menu-grid > a,
@@ -1262,18 +1223,22 @@ html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-g
 }
 .sector-account-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.375rem;
   width: 100%;
   margin-block: 0.375rem;
+}
+.sector-account-actions > .col-span-full > div {
+  padding: 8px 0;
 }
 .sector-account-action,
 .sector-clerk-trigger {
   display: inline-flex;
   width: 100%;
-  height: 32px;
+  height: 44px;
+  flex-direction: column;
   align-items: center;
-  justify-content: start;
+  justify-content: center;
   gap: 0.5rem;
   padding: 0.4rem 0.65rem;
   border: 1px solid var(--theme-line);
@@ -1304,15 +1269,18 @@ html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-g
 .sector-clerk-root {
   width: 100%;
 }
+.sector-clerk-trigger {
+  padding-bottom: 21px;
+}
 .sector-clerk-avatar {
   width: 18px;
   height: 18px;
 }
 .sector-account-user-label {
   position: absolute;
-  left: calc(18px + 1.15rem);
-  top: 50%;
-  transform: translateY(-50%);
+  bottom: 3px;
+  width: 100%;
+  text-align: center;
   pointer-events: none;
   font-size: 11px;
 }

@@ -1016,7 +1016,7 @@ describe("TutorialAssistant collapsed lesson", () => {
     );
     expect(
       view.getByRole("button", {
-        name: "Open lesson: Tap the highlighted menu button.",
+        name: "Open lesson: Tap the Alerts bell to open the game menu.",
       }),
     ).toBeTruthy();
     expect(ringedAt()).toBe(CONTROL_RING);

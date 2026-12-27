@@ -2,6 +2,7 @@
 
 import { UserButton } from "@clerk/nextjs";
 import { SiDiscord, SiGithub } from "@icons-pack/react-simple-icons";
+import { useAtomValue } from "jotai";
 import { Bell, Bug, Eclipse, Link2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type React from "react";
@@ -19,9 +20,14 @@ import {
   STRONGEST_USERS_COUNT,
   type UserStatus,
 } from "@/drizzle/constants";
+import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import AvatarImage from "@/layout/Avatar";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
-import { GameSettingsPopover, type GameSettingsUser } from "@/layout/GameSettings";
+import {
+  GameSettingsPanel,
+  GameSettingsPopover,
+  type GameSettingsUser,
+} from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import type { MenuBoxProfileProps } from "@/layout/MenuBoxProfile";
@@ -29,10 +35,11 @@ import { SideBannerTitle } from "@/layout/SideBannerTitle";
 import { type GameLayoutId, getGameLayout } from "@/libs/gameLayouts";
 import { getMainNavbarLinks, type NavBarDropdownLink } from "@/libs/menus";
 import { cn } from "@/libs/shadui";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { createModuleLoader } from "@/utils/async";
 import { useUserDataSelector } from "@/utils/UserContext";
-import { CollapsibleNotifications } from "./LayoutNotifications";
+import { CollapsibleNotifications, NotificationList } from "./LayoutNotifications";
 import { layoutVariantClasses } from "./layoutVariants";
 
 // On desktop the default layout stacks StrongestUsersBanner under the left sidebar. While
@@ -213,8 +220,9 @@ interface LayoutRightSidebarContentProps {
   accountState: AccountMenuState;
   userData?: Pick<
     NonNullable<UserWithRelations>,
-    "userId" | "username" | "status"
+    "userId" | "username" | "status" | "tutorialOn" | "tutorialStep"
   > | null;
+  onNavigate?: () => void;
   systems: NavBarDropdownLink[];
   notifications?: NavBarDropdownLink[];
   location?: NavBarDropdownLink;
@@ -227,6 +235,7 @@ export const LayoutRightSidebarContent: React.FC<LayoutRightSidebarContentProps>
   accountState,
   userData,
   systems,
+  onNavigate,
   notifications,
   location,
   isCombatPage,
@@ -245,6 +254,7 @@ export const LayoutRightSidebarContent: React.FC<LayoutRightSidebarContentProps>
           variant={variant}
           notifications={notifications}
           systems={systems}
+          onNavigate={onNavigate}
           userData={userData}
           location={location}
           isCombatPage={isCombatPage}
@@ -382,6 +392,7 @@ export const SignedInIcons: React.FC<SignedInIconsProps> = ({
         {isSector && <span>Events</span>}
       </Link>
       <Link
+        onClick={isSector ? onEventClick : undefined}
         href="/help"
         id="tutorial-bugs"
         aria-label="Bugs"
@@ -390,13 +401,13 @@ export const SignedInIcons: React.FC<SignedInIconsProps> = ({
         <Bug className={iconClassName} />
         {isSector && <span>Bugs?</span>}
       </Link>
-      <GameSettingsPopover
-        userData={userData}
-        updateUser={updateUser}
-        trigger="settings"
-        triggerClassName={isSector ? "sector-account-action" : undefined}
-        triggerLabel={isSector ? "Settings" : undefined}
-      />
+      {!isSector && (
+        <GameSettingsPopover
+          userData={userData}
+          updateUser={updateUser}
+          trigger="settings"
+        />
+      )}
       {getGameLayout(variant).supportsColorMode && (
         <button
           type="button"
@@ -414,6 +425,15 @@ export const SignedInIcons: React.FC<SignedInIconsProps> = ({
           />
           {isSector && <span>Theme</span>}
         </button>
+      )}
+      {isSector && (
+        <div className="col-span-full min-w-0">
+          <GameSettingsPanel
+            userData={userData}
+            updateUser={updateUser}
+            onNavigate={onEventClick}
+          />
+        </div>
       )}
     </div>
   );
@@ -436,9 +456,7 @@ export const LayoutMainMenu: React.FC<LayoutMainMenuProps> = ({
 
   return (
     <>
-      <SideBannerTitle>
-        {variant === "sector" ? "Community" : "Main Menu"}
-      </SideBannerTitle>
+      <SideBannerTitle>Main Menu</SideBannerTitle>
       <div className="theme-menu-grid mt-1 grid grid-cols-2 gap-3">
         {navbarMenuItems.map((system) => {
           return (
@@ -455,18 +473,10 @@ export const LayoutMainMenu: React.FC<LayoutMainMenuProps> = ({
             </Button>
           );
         })}
-        {variant !== "sector" && (
-          <div className="col-span-2 flex flex-row flex-wrap items-center justify-center">
-            {signedInIcons}
-          </div>
-        )}
-      </div>
-      {variant === "sector" && (
-        <>
-          <SideBannerTitle>Account</SideBannerTitle>
+        <div className="col-span-2 flex flex-row flex-wrap items-center justify-center">
           {signedInIcons}
-        </>
-      )}
+        </div>
+      </div>
     </>
   );
 };
@@ -474,7 +484,11 @@ export const LayoutMainMenu: React.FC<LayoutMainMenuProps> = ({
 interface RightSideBarProps {
   variant: GameLayoutId;
   systems: NavBarDropdownLink[];
-  userData: Pick<NonNullable<UserWithRelations>, "status">;
+  userData: Pick<
+    NonNullable<UserWithRelations>,
+    "status" | "tutorialOn" | "tutorialStep"
+  >;
+  onNavigate?: () => void;
   notifications?: NavBarDropdownLink[];
   location?: NavBarDropdownLink;
   isCombatPage: boolean;
@@ -482,6 +496,7 @@ interface RightSideBarProps {
 
 const RightSideBar: React.FC<RightSideBarProps> = ({
   variant,
+  onNavigate,
   notifications,
   systems,
   userData,
@@ -489,52 +504,81 @@ const RightSideBar: React.FC<RightSideBarProps> = ({
   isCombatPage,
 }) => {
   const inBattle = userData.status === "BATTLE";
+  const isWorld = variant === "sector";
+  const storyTarget = useAtomValue(storyPointedIdAtom);
+  // A guided menu step needs its target in the same popup as the bell the lesson points at.
+  const showSystems =
+    !isWorld ||
+    isTutorialActive(userData) ||
+    storyTarget === "tutorial-gameBtn" ||
+    systems.some((link) => link.id && link.id === storyTarget);
   const variantClasses = layoutVariantClasses[variant];
 
   const renderDefaultSidebar = () => (
     <>
-      <CollapsibleNotifications notifications={notifications} />
-      <div data-spotlight-panel="">
-        {variant !== "sector" && (
-          <SideBannerTitle break={notifications && notifications.length > 0}>
-            Main Menu
-          </SideBannerTitle>
-        )}
-        <div className="theme-menu-grid mt-1 grid grid-cols-2 gap-3">
-          {systems.map((system) => {
-            const disabled = system.requireAwake && userData.status !== "AWAKE";
-            const reason = disabled
-              ? UNAVAILABLE_STATUS_LABELS[userData.status]
-              : undefined;
-            return (
-              <Button
-                key={system.href}
-                asChild
-                decoration={variantClasses.rightMenuDecoration}
-                className={cn(
-                  variantClasses.rightMenuButton,
-                  disabled
-                    ? variantClasses.rightMenuDisabled
-                    : variantClasses.rightMenuEnabled,
-                )}
-                count={system.notificationCount}
-              >
-                <Link href={system.href} id={system.id} title={reason}>
-                  <span className="grow">
-                    {system.name}
-                    {reason && (
-                      <span className="block font-normal text-[0.75rem] leading-tight">
-                        {reason}
-                      </span>
-                    )}
-                  </span>
-                  <span>{system.icon}</span>
-                </Link>
-              </Button>
-            );
-          })}
+      {isWorld ? (
+        <div className="grid gap-1" data-spotlight-panel>
+          {notifications?.length ? (
+            <NotificationList
+              layout="mobile"
+              notifications={notifications}
+              onNavigate={onNavigate}
+            />
+          ) : (
+            <p className="py-4 text-center text-sm">No notifications</p>
+          )}
         </div>
-      </div>
+      ) : (
+        <CollapsibleNotifications notifications={notifications} />
+      )}
+      {showSystems && (
+        <div data-spotlight-panel="">
+          {variant !== "sector" && (
+            <SideBannerTitle break={notifications && notifications.length > 0}>
+              Main Menu
+            </SideBannerTitle>
+          )}
+          <div className="theme-menu-grid mt-1 grid grid-cols-2 gap-3">
+            {systems.map((system) => {
+              const disabled = system.requireAwake && userData.status !== "AWAKE";
+              const reason = disabled
+                ? UNAVAILABLE_STATUS_LABELS[userData.status]
+                : undefined;
+              return (
+                <Button
+                  key={system.href}
+                  asChild
+                  decoration={variantClasses.rightMenuDecoration}
+                  className={cn(
+                    variantClasses.rightMenuButton,
+                    disabled
+                      ? variantClasses.rightMenuDisabled
+                      : variantClasses.rightMenuEnabled,
+                  )}
+                  count={system.notificationCount}
+                >
+                  <Link
+                    href={system.href}
+                    id={system.id}
+                    title={reason}
+                    onClick={isWorld ? onNavigate : undefined}
+                  >
+                    <span className="grow">
+                      {system.name}
+                      {reason && (
+                        <span className="block font-normal text-[0.75rem] leading-tight">
+                          {reason}
+                        </span>
+                      )}
+                    </span>
+                    <span>{system.icon}</span>
+                  </Link>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {variant !== "sector" && location && (
         <div data-spotlight-panel="">
           <SideBannerTitle break>Location Menu</SideBannerTitle>
@@ -554,13 +598,13 @@ const RightSideBar: React.FC<RightSideBarProps> = ({
 
   if (inBattle && isCombatPage) {
     return (
-      <Tabs defaultValue="battle" className="w-full">
+      <Tabs defaultValue={isWorld ? "menu" : "battle"} className="w-full">
         <TabsContent value="menu">{renderDefaultSidebar()}</TabsContent>
         <TabsContent value="battle">
           <MenuBoxCombat />
         </TabsContent>
-        <TabsList className="w-full border-2">
-          <TabsTrigger value="menu">Menu</TabsTrigger>
+        <TabsList className={cn("w-full border-2", isWorld && "order-first")}>
+          <TabsTrigger value="menu">{isWorld ? "Alerts" : "Menu"}</TabsTrigger>
           <TabsTrigger value="battle">Battle</TabsTrigger>
         </TabsList>
       </Tabs>

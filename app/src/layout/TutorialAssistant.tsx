@@ -163,7 +163,10 @@ const TUTORIAL_ASSISTANT_PANEL_ID = "tutorial-assistant-panel";
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
 /** What a lesson pointing into the closed game menu asks first. */
-const GAME_MENU_ACTION = "Tap the highlighted menu button.";
+const getGameMenuAction = (sidebarBreakpoint: number | null) =>
+  sidebarBreakpoint === null
+    ? "Tap the Alerts bell to open the game menu."
+    : "Tap the highlighted menu button.";
 /** How far the hand reaches above or below the control it points at. */
 const POINTER_REACH_PX = 72;
 
@@ -445,7 +448,7 @@ const CollapsedLesson: React.FC<
     };
   }, [targetIds, requiresGameMenu, rightSideBarRef, rightSideBarOpen]);
   const action = isInGameMenu
-    ? GAME_MENU_ACTION
+    ? getGameMenuAction(sidebarBreakpoint)
     : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
       (target
         ? (pointsAt?.elementActions?.[target.id] ?? COLLAPSED_TARGET_ACTIONS[target.id])
@@ -1294,8 +1297,7 @@ const PlayerTutorialAssistant: React.FC<
             eyebrow={chapterEyebrow}
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
-            action={GAME_MENU_ACTION}
-            onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
+            action={getGameMenuAction(sidebarBreakpoint)}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -1310,7 +1312,9 @@ const PlayerTutorialAssistant: React.FC<
                 <StepDescription
                   description={
                     currentStep?.gameMenuLead ??
-                    "The location and main menus live in the game menu."
+                    (sidebarBreakpoint === null
+                      ? "During the tutorial, Alerts also shows your game shortcuts."
+                      : "The location and main menus live in the game menu.")
                   }
                 />
               </div>

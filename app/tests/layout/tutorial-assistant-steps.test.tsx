@@ -1490,7 +1490,7 @@ describe("dashboard farewell", () => {
 
 describe("mobile game menu", () => {
   const index = TUTORIAL_STEPS.findIndex((step) => step.requiresGameMenu);
-  it("guides drawer-only desktop layouts through the game-menu button", async () => {
+  it("guides World Centric players through the Alerts bell", async () => {
     const view = show(
       index,
       {},
@@ -1499,7 +1499,7 @@ describe("mobile game menu", () => {
       null,
     );
     const region = await waitFor(() => lesson(view, TUTORIAL_STEPS[index]!.title));
-    expect(region.textContent).toContain("Tap the highlighted menu button.");
+    expect(region.textContent).toContain("Tap the Alerts bell to open the game menu.");
     // The lesson teaches the game's own menu button rather than offering one of its own.
     expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
     expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
