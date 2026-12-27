@@ -236,6 +236,7 @@ export function SectorDock({
               returnFocus.current.focus({ preventScroll: true });
           }}
           onKeyDown={(event) => {
+            keepPanelKeys(event);
             if (
               panel !== "wheel" ||
               event.repeat ||
@@ -398,6 +399,7 @@ export function SectorMenu({
         aria-label="Search menu"
         type="search"
         placeholder="Search menu…"
+        onKeyDown={keepPanelKeys}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -421,4 +423,9 @@ export function SectorMenu({
       )}
     </>
   );
+}
+
+/** Keep typing and navigation out of window-level game shortcuts without cancelling native input. */
+function keepPanelKeys(event: React.KeyboardEvent) {
+  if (event.key !== "Escape") event.stopPropagation();
 }

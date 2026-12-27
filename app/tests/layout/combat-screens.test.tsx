@@ -1744,7 +1744,20 @@ describe("battlefield details", () => {
       }),
     );
     const tooltip = view.getByRole("tooltip");
+    expect(tooltip.parentElement).toBe(document.body);
     expect(parseFloat(tooltip.style.left)).toBeLessThan(240);
+
+    fireEvent.pointerDown(document.body);
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: field,
+    });
+    try {
+      act(() => scene.options()?.onTap({ col: 3, row: 2 } as never, opponent));
+      expect(view.getByRole("tooltip").parentElement).toBe(field);
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
   });
 
   it("keeps visuals and mastery out of tile tooltips, including otherwise empty ones", async () => {

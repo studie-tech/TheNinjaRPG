@@ -17,9 +17,11 @@ import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
 import { AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
+import { ChakraStormDraft } from "@/layout/ChakraStormHud";
 import { ContentBoxHeaderActions } from "@/layout/ContentBoxHeaderActions";
 import * as help from "@/layout/LowerRightHelpBtn";
 import * as queueNotice from "@/layout/QueueNotice";
+import { SmokeButton } from "@/layout/SilentBladeHud";
 import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { getGameLayout } from "@/libs/gameLayouts";
@@ -703,6 +705,43 @@ describe("responsive sector menus", () => {
     expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
     expect(view.queryByText("Player statistics")).toBeNull();
   });
+
+  it("keeps menu searches and wheel shortcuts out of running games", async () => {
+    isDesktop = true;
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/minigames");
+    const action = vi.fn();
+    const view = render(
+      <>
+        <Layout {...props()} rightSideBarOpen />
+        <SmokeButton count={1} onSmoke={action} />
+        <ChakraStormDraft
+          hud={{ hero: { level: 1, rerolls: 1 }, draft: [{ type: "heal" }] } as never}
+          onPick={action}
+          onReroll={action}
+          onSkip={action}
+        />
+      </>,
+    );
+    const search = view.getByRole("searchbox", { name: "Search menu" });
+    for (const key of "Item Shop Travel 1x")
+      expect(fireEvent.keyDown(search, { key })).toBe(true);
+    fireEvent.keyDown(search, { key: "Escape" });
+    await act(async () => flushRadixFocus());
+    expect(view.queryByRole("searchbox")).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Shortcut wheel" }));
+    const wheel = view.getByRole("dialog", { name: "Shortcut wheel" });
+    const first = wheel.querySelector<HTMLElement>('[data-key="1"] a')!;
+    const navigate = vi.spyOn(first, "click").mockImplementation(() => {});
+    fireEvent.keyDown(wheel, { key: "1" });
+    expect(navigate).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(wheel, { key: "r" });
+    expect(wheel.isConnected).toBe(false);
+    expect(action).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(action).toHaveBeenCalledWith(0);
+  });
+
   it("shares customized shortcuts with the wheel and leaves typing alone", async () => {
     const input = props();
     input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };

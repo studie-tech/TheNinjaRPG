@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
@@ -1205,28 +1206,33 @@ const Combat: React.FC<CombatProps> = (props) => {
         />
       )}
 
-      {/* Character clicks reveal aggro; hover and long-press reveal effects. */}
-      {!settledResult && detailsTarget && detailsEffects && (
-        <div
-          role="tooltip"
-          ref={hoverTooltipRef}
-          className="pointer-events-none fixed z-50 flex max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-lg bg-black/90 p-3 text-white shadow-xl"
-        >
-          {showAggro && detailsEffects.userId && (
-            <CombatAggro aggro={aggro} userId={detailsEffects.userId} />
-          )}
-          {detailsEffects.userId && (
-            <VisualizeEffects
-              effects={detailsEffects.userEffects}
-              userId={detailsEffects.userId}
-              diffuseDamage={detailsEffects.diffuseDamage}
-            />
-          )}
-          {detailsEffects.groundEffects.length > 0 && (
-            <VisualizeGroundEffects effects={detailsEffects.groundEffects} />
-          )}
-        </div>
-      )}
+      {/* Viewport coordinates must clear translated battle dialogs and the z-50 drawers. */}
+      {!settledResult &&
+        detailsTarget &&
+        detailsEffects &&
+        createPortal(
+          <div
+            role="tooltip"
+            data-battle-focus-layer
+            ref={hoverTooltipRef}
+            className="pointer-events-none fixed z-[51] flex max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-lg bg-black/90 p-3 text-white shadow-xl"
+          >
+            {showAggro && detailsEffects.userId && (
+              <CombatAggro aggro={aggro} userId={detailsEffects.userId} />
+            )}
+            {detailsEffects.userId && (
+              <VisualizeEffects
+                effects={detailsEffects.userEffects}
+                userId={detailsEffects.userId}
+                diffuseDamage={detailsEffects.diffuseDamage}
+              />
+            )}
+            {detailsEffects.groundEffects.length > 0 && (
+              <VisualizeGroundEffects effects={detailsEffects.groundEffects} />
+            )}
+          </div>,
+          document.fullscreenElement ?? document.body,
+        )}
 
       {webglError && <WebGlError />}
       {/* BATTLE LOBBY SCREEN */}
