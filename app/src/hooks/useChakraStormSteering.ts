@@ -53,7 +53,7 @@ export const useChakraStormSteering = (props: {
   setPaused: (paused: boolean) => void;
 }) => {
   const { playing, steering, paused, setMove, setPaused } = props;
-  const stageEscape = useContext(WorldStageEscapeContext);
+  const setStageEscape = useContext(WorldStageEscapeContext);
   const bearing = useRef(0);
   const input = useRef({ x: 0, y: 0 });
   // Rotate before rounding so a thumbstick can still reach all sixteen headings.
@@ -140,19 +140,19 @@ export const useChakraStormSteering = (props: {
       releaseStick();
       updateKeyMove();
     };
-    if (stageEscape) stageEscape.current = onDown;
+    setStageEscape?.(onDown);
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      if (stageEscape) stageEscape.current = null;
+      setStageEscape?.(null);
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [paused, playing, releaseStick, setPaused, stageEscape, updateKeyMove]);
+  }, [paused, playing, releaseStick, setPaused, setStageEscape, updateKeyMove]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;

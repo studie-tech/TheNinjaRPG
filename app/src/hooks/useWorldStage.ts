@@ -1,5 +1,5 @@
 "use client";
-import { createContext, type RefObject, useContext, useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect } from "react";
 
 /** A running game owns the sector viewport until its playfield unmounts. */
 export const WorldStageContext = createContext<((active: boolean) => void) | null>(
@@ -8,8 +8,9 @@ export const WorldStageContext = createContext<((active: boolean) => void) | nul
 
 /** The topmost world frame can hand Escape to its game before cancelling dismissal. */
 export type WorldStageEscape = (event: KeyboardEvent) => void;
-export const WorldStageEscapeContext =
-  createContext<RefObject<WorldStageEscape | null> | null>(null);
+export const WorldStageEscapeContext = createContext<
+  ((handler: WorldStageEscape | null) => void) | null
+>(null);
 
 /** Register before paint without reparenting the renderer or resetting the run. */
 export function useWorldStage(active = true) {

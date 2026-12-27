@@ -46,6 +46,9 @@ export function SectorTravelHost({
   const router = useNavigationRouter();
   const dismissGuard = useRef<ScreenDismissGuard | null>(null);
   const stageEscape = useRef<WorldStageEscape | null>(null);
+  const setStageEscape = useCallback((handler: WorldStageEscape | null) => {
+    stageEscape.current = handler;
+  }, []);
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeScreen = useCallback(
     () => router.replace("/travel", { scroll: false }),
@@ -171,7 +174,7 @@ export function SectorTravelHost({
                 >
                   <PortalContainerContext value={portalTarget}>
                     <WorldStageContext value={setPlaying}>
-                      <WorldStageEscapeContext value={stageEscape}>
+                      <WorldStageEscapeContext value={setStageEscape}>
                         <MinimizeKessenContext value={minimizeTable}>
                           {isScreenOpen ? children : null}
                         </MinimizeKessenContext>
