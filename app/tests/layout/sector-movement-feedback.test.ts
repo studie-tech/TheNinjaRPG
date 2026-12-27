@@ -12,7 +12,7 @@ import {
 } from "@/libs/sector-map/footing";
 import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
-import { keepEarlyFooting } from "@/libs/travel";
+import { isAutoAttackActive, keepEarlyFooting } from "@/libs/travel";
 import { actualShowMutationToast } from "../setup/preload";
 import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
 
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const setup = () => {
+const setup = (autoAttackMode = false) => {
   const shown = vi
     .spyOn(toastUi, "toast")
     .mockImplementation(Object.assign(() => "movement", { dismiss: () => "movement" }));
@@ -64,7 +64,8 @@ const setup = () => {
     applyCrossing: vi.fn(async () => {}),
     runJourneySegment: vi.fn(async () => {}),
     updateSector: vi.fn(async () => false),
-    autoAttackMode: false,
+    autoAttackMode,
+    isAutoAttackActive,
     refreshWalkingSector: vi.fn(),
   };
   const commitMovePosition = runInScope(
@@ -115,6 +116,46 @@ it.each([true, false])(
     expect(scope.refreshWalkingSector).toHaveBeenCalledWith(applied ? undefined : 1);
   },
 );
+
+it.each([
+  { anbuId: "squad", home: 2, active: false },
+  { anbuId: null, home: 1, active: false },
+  { anbuId: "squad", home: 1, active: true },
+])(
+  "only requires per-stride presence reads for home ANBU patrols (%j)",
+  async ({ anbuId, home, active }) => {
+    const { executeMove, scope } = setup(true);
+    Object.assign(scope.userRef.current, { anbuId, village: { sector: home } });
+    const position = { sector: 1, longitude: 5, latitude: 5, location: "Field" };
+    const sector = { sector: 1 };
+    await executeMove.onSuccess(
+      { success: true, data: position },
+      { ...position, arrival: { x: 1, z: 0 } },
+      { walk: Promise.resolve(), sector },
+    );
+    expect(scope.updateSector).toHaveBeenCalledWith(true, sector, active);
+  },
+);
+
+it("checks ANBU auto-attack against the sprint tile while the profile trails a crossing", () => {
+  const user = { sector: 1, anbuId: "squad" as string | null, village: { sector: 2 } };
+  const canBatchStep = runInScope(
+    `return ({${block("        canBatchStep:", "        onWindowPreview:")}}).canBatchStep;`,
+    {
+      userRef: { current: user },
+      travelSnapshot: { current: { autoAttackMode: true } },
+      stream: { read: () => [1, 2].map((sector) => ({ sector, map: {} })) },
+      buildingEntryRef: { current: null },
+      isAutoAttackActive,
+      canBatchTravelTile: () => true,
+      getArrivalQuestTriggers: () => ({ shouldCheckQuest: false, dialogQuestIds: [] }),
+    },
+  ) as (cell: { sector: number }) => boolean;
+  expect(canBatchStep({ sector: 1 })).toBe(true);
+  expect(canBatchStep({ sector: 2 })).toBe(false);
+  user.anbuId = null;
+  expect(canBatchStep({ sector: 2 })).toBe(true);
+});
 
 it("keeps the viewer's own marker when its profile still records the previous sector", async () => {
   const invalidate = vi.fn(async () => {});

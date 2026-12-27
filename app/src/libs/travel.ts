@@ -284,6 +284,13 @@ export const calcIsInVillage = (
   sectorMap: Pick<NormalizedSectorMap, "tiles">,
 ) => getSectorTile(sectorMap, position)?.zone === "village";
 
+/** A predicted stride can enter the ANBU home sector before the profile catches up. */
+export const isAutoAttackActive = (
+  enabled: boolean,
+  user: UserWithRelations | undefined,
+  sector: number,
+) => enabled && !!user?.anbuId && user.village?.sector === sector;
+
 /** Keep border, location and patrol checks unless a home street is already behind the runner. */
 export const canBatchTravelTile = (
   map: NormalizedSectorMap,

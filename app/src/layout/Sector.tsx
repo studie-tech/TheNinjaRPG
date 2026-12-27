@@ -160,6 +160,7 @@ import { isStoryPlacementId } from "@/libs/storyActors";
 import { showMutationToast } from "@/libs/toast";
 import {
   canBatchTravelTile,
+  isAutoAttackActive,
   isSectorPresenceStatus,
   isTravelKeyBlocked,
   keepEarlyFooting,
@@ -1867,7 +1868,10 @@ const Sector = (props: SectorProps) => {
       );
       // Crossings retain their destination read; ordinary movement keeps this exact key current.
       if (userRef.current?.sector === input.sector && context?.sector) {
-        const walking = !!input.arrival && !autoAttackMode && !context.entryCommitted;
+        const walking =
+          !!input.arrival &&
+          !isAutoAttackActive(autoAttackMode, userRef.current, input.sector) &&
+          !context.entryCommitted;
         const applied = await updateSector(true, context.sector, !walking);
         // A later successful patch supersedes any queued recovery for a stale snapshot.
         if (walking) refreshWalkingSector(applied ? undefined : input.sector);
@@ -2483,15 +2487,13 @@ const Sector = (props: SectorProps) => {
     const userData = userRef.current;
     if (
       isActiveRef.current &&
-      autoAttackMode &&
-      userData?.anbuId &&
+      isAutoAttackActive(autoAttackMode, userData, sector) &&
       userData?.status === "AWAKE" &&
       !hasLiveMinigameProtection(userData) &&
       originRef.current &&
       !movePendingRef.current &&
       !walkAnimatingRef.current &&
-      !isAttacking &&
-      sector === userData?.village?.sector
+      !isAttacking
     ) {
       // Check if enough time has passed since last attack
       const now = Date.now();
@@ -2943,7 +2945,7 @@ const Sector = (props: SectorProps) => {
           if (
             !user ||
             !map ||
-            travelSnapshot.current.autoAttackMode ||
+            isAutoAttackActive(travelSnapshot.current.autoAttackMode, user, sector) ||
             buildingEntryRef.current ||
             !canBatchTravelTile(map, cell, origin, user.village?.sector, next)
           )

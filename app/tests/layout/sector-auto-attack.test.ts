@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { isAutoAttackActive } from "@/libs/travel";
 
 // Exercise the ANBU auto-attack without mounting its WebGL scene, as in sector-movement-feedback.test.ts.
 const source = readFileSync(
@@ -34,6 +35,7 @@ const setup = (origin: { col: number; row: number }) => {
     hasLiveMinigameProtection,
     isActiveRef: { current: true },
     autoAttackMode: true,
+    isAutoAttackActive,
     sector: 3,
     userRef: { current: { anbuId: "anbu", status: "AWAKE", village: { sector: 3 } } },
     originRef: { current: { ...origin, battleBiome: "forest" } },
