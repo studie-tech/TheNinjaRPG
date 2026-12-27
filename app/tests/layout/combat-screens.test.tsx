@@ -426,6 +426,24 @@ const mountWorld = (battle: ReturnedBattle, useTabs = false) => {
 };
 
 describe("world combat", () => {
+  it("measures auto combat below the turn clock to keep the team cards clear", async () => {
+    const battle = makeBattle();
+    const view = mountWorld({
+      ...battle,
+      usersState: battle.usersState.map((user) =>
+        user.userId === "player" ? { ...user, isAutoCombat: true } : user,
+      ),
+    });
+    const badge = (await view.findByText("Auto combat")).closest("#battle-ai-control");
+    const header = view.container.querySelector<HTMLElement>(".battle-header");
+    expect(header?.querySelector("#tutorial-combat-action-timer")).toBeTruthy();
+    expect(badge).toBeTruthy();
+    expect(badge?.parentElement).toBe(header);
+    expect(badge?.previousElementSibling?.classList.contains("battle-clock")).toBe(
+      true,
+    );
+  });
+
   it.each([false, true])(
     "retains quest progress and the captured revision after playback (tabs %s)",
     async (tabs) => {

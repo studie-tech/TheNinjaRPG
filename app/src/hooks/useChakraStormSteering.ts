@@ -45,7 +45,7 @@ export type ChakraStormStickView = { x: number; y: number; dx: number; dy: numbe
 export const useChakraStormSteering = (props: {
   /** Whether the run is being played, so keys steer and pause it. */
   playing: boolean;
-  /** Whether the joystick layer is on screen. */
+  /** Whether the field accepts movement from the keyboard and joystick. */
   steering: boolean;
   paused: boolean;
   /** A direction index, or -1 to stand still. */
@@ -98,8 +98,15 @@ export const useChakraStormSteering = (props: {
   }, [updateKeyMove]);
 
   useEffect(() => {
-    if (!steering) releaseStick();
-  }, [releaseStick, steering]);
+    if (steering) return;
+    // A reference panel or draft owns the arrows until it closes. Drop held
+    // movement too, so reading a panel cannot queue a step on return.
+    if (keys.current.size) {
+      keys.current.clear();
+      updateKeyMove();
+    }
+    releaseStick();
+  }, [releaseStick, steering, updateKeyMove]);
 
   useEffect(() => {
     const held = keys.current;
@@ -117,6 +124,7 @@ export const useChakraStormSteering = (props: {
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       const key = event.key.toLowerCase();
       if (STEERING_KEYS.has(key)) {
+        if (!steering) return;
         event.preventDefault();
         held.add(key);
         updateKeyMove();
@@ -152,7 +160,15 @@ export const useChakraStormSteering = (props: {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [paused, playing, releaseStick, setPaused, setStageEscape, updateKeyMove]);
+  }, [
+    paused,
+    playing,
+    releaseStick,
+    setPaused,
+    setStageEscape,
+    steering,
+    updateKeyMove,
+  ]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;

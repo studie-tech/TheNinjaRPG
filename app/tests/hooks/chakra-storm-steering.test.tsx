@@ -89,6 +89,37 @@ describe("Chakra Storm steering", () => {
     expect(setMove).toHaveBeenLastCalledWith(-1);
   });
 
+  it("leaves scrolling to Intel without taking the first step of a briefing", () => {
+    const setPaused = vi.fn();
+    const { result, rerender } = renderHook(
+      (steering: boolean) =>
+        useChakraStormSteering({
+          playing: true,
+          steering,
+          paused: !steering,
+          setMove,
+          setPaused,
+        }),
+      { initialProps: false },
+    );
+    expect(fireEvent.keyDown(window, { key: "ArrowDown" })).toBe(true);
+    fireEvent.keyDown(window, { key: "w" });
+    fireEvent.keyDown(window, { key: "q" });
+    expect(setMove).not.toHaveBeenCalled();
+    expect(result.current.getTurn()).toBe(0);
+    fireEvent.keyDown(window, { key: "p" });
+    expect(setPaused).toHaveBeenCalledWith(false);
+
+    rerender(true);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(false);
+    expect(setMove).toHaveBeenLastCalledWith(NORTH);
+    rerender(false);
+    expect(setMove).toHaveBeenLastCalledWith(-1);
+    rerender(true);
+    fireEvent.keyDown(window, { key: "d" });
+    expect(setMove).toHaveBeenLastCalledWith(EAST);
+  });
+
   it("drops a drag when the window loses focus", () => {
     const view = render(<Field steering setMove={setMove} />);
     drag(view.getByTestId("field"), 1, 60, 0);

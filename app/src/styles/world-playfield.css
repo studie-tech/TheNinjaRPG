@@ -704,7 +704,7 @@ body:has([data-world-stage])
     serif;
   margin-block: 5px;
 }
-.world-battle .battle-clock,
+.world-battle .battle-header,
 .world-battle .battle-abilities {
   position: absolute;
   z-index: 12;
@@ -712,7 +712,7 @@ body:has([data-world-stage])
   translate: -50% 0;
   width: min(46%, 35rem);
 }
-.world-battle .battle-clock {
+.world-battle .battle-header {
   top: max(env(safe-area-inset-top), 0.75rem);
 }
 .world-battle .battle-history {
@@ -722,13 +722,19 @@ body:has([data-world-stage])
   left: max(env(safe-area-inset-left), 1rem);
 }
 
-/* Keep History opposite an open or collapsed lesson. Phones
-   reserve the left gutter beside the action bar for this control. */
-@media (width > 870px) {
+/* At the dock's md breakpoint even a collapsed lesson sits at the bottom.
+   Give it and History a gutter each on compact tablets. */
+@media (min-width: 768px) {
   body:has([data-dock-side="left"][data-battle-focus-layer])
     .world-battle .battle-history {
     left: auto;
     right: max(env(safe-area-inset-right), 1rem);
+  }
+}
+@media (min-width: 768px) and (max-width: 870px) {
+  body:has([data-dock-side][data-battle-focus-layer]) .world-battle .battle-abilities {
+    left: 50%;
+    max-width: 74%;
   }
 }
 
@@ -904,7 +910,7 @@ body:has([data-world-stage])
   border-color: #cd9f60;
 }
 .world-battle:has(.combat-lobby)
-  :is(.battle-history, .battle-clock, .battle-abilities, .battle-team) {
+  :is(.battle-history, .battle-header, .battle-abilities, .battle-team) {
   visibility: hidden;
 }
 .world-battle #tutorial-combat-action-timer > div > div {
@@ -928,11 +934,11 @@ body:has([data-world-stage])
 }
 
 @media (max-width: 870px) {
-  .world-battle .battle-clock {
+  .world-battle .battle-header {
     width: min(96%, 32rem);
   }
   .battle-team {
-    top: calc(64px + env(safe-area-inset-top));
+    top: max(calc(64px + env(safe-area-inset-top)), var(--battle-header-inset));
     width: min(46%, 222px);
     max-height: 45%;
   }
@@ -989,7 +995,7 @@ body:has([data-world-stage])
     width: 22%;
     max-height: 55%;
   }
-  .world-battle .battle-clock {
+  .world-battle .battle-header {
     width: 51%;
   }
   .fighter-meter {

@@ -886,16 +886,21 @@ it("keeps a collapsed lesson raised over battle focus and taught modals, and bel
   }
 });
 
-it("places desktop battle history opposite the dock for open and collapsed lessons", () => {
+it("keeps History opposite a lesson and reserves both gutters on compact tablets", () => {
   const css = readFileSync(
     path.resolve(import.meta.dirname, "../../src/styles/world-playfield.css"),
     "utf8",
   );
   const rule = css.match(
-    /@media\s*\(width > 870px\)\s*\{\s*body:has\(\[data-dock-side="left"\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-history\s*\{([^}]*)\}/,
+    /@media\s*\(min-width: 768px\)\s*\{\s*body:has\(\[data-dock-side="left"\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-history\s*\{([^}]*)\}/,
   );
   expect(rule?.[1]).toContain("left: auto;");
   expect(rule?.[1]).toContain("right: max(env(safe-area-inset-right), 1rem);");
+  const tablet = css.match(
+    /@media\s*\(min-width: 768px\) and \(max-width: 870px\)\s*\{\s*body:has\(\[data-dock-side\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-abilities\s*\{([^}]*)\}/,
+  );
+  expect(tablet?.[1]).toContain("left: 50%;");
+  expect(tablet?.[1]).toContain("max-width: 74%;");
 });
 
 it("reserves room beside the sector chat launcher for a collapsed lesson on phones", () => {

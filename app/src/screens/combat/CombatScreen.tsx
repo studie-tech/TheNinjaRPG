@@ -3,7 +3,7 @@
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Focus, Loader2, Maximize2, ScrollText, Shield } from "lucide-react";
 import dynamic from "next/dynamic";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -769,6 +769,28 @@ export function CombatScreen() {
     ],
   );
 
+  // Measure the world handover with the clock so compact team cards clear both.
+  const autoBadge = !isBattleLoading &&
+    !resultShown &&
+    battle &&
+    isAutoCombatActive && (
+      <div
+        ref={worldBattle ? undefined : controlRef}
+        id="battle-ai-control"
+        data-map-hud
+        className={worldBattle ? "mx-auto mt-1 w-fit" : "absolute top-2 left-2 z-20"}
+      >
+        <AutoCombatBadge
+          isPending={isTogglingAutoCombat}
+          onDisable={
+            canToggleAutoCombat
+              ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
+              : undefined
+          }
+        />
+      </div>
+    );
+
   const renderBattlefield = useCallback(() => {
     // Reserve the canvas while loading. Settled results use their content height so
     // rewards and follow-up actions never need a second scrollbar on small screens.
@@ -788,41 +810,11 @@ export function CombatScreen() {
         }
       >
         {!isBattleLoading && combat}
-        {!isBattleLoading && !resultShown && battle && isAutoCombatActive && (
-          <div
-            ref={worldBattle ? undefined : controlRef}
-            style={worldBattle ? { top: timerInset } : undefined}
-            id="battle-ai-control"
-            data-map-hud
-            className="absolute top-2 left-2 z-20"
-          >
-            <AutoCombatBadge
-              isPending={isTogglingAutoCombat}
-              onDisable={
-                canToggleAutoCombat
-                  ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
-                  : undefined
-              }
-            />
-          </div>
-        )}
+        {!worldBattle && autoBadge}
         {isBattleLoading && <CombatLoading explanation="Loading Battle Data" />}
       </div>
     );
-  }, [
-    isBattleLoading,
-    combat,
-    controlRef,
-    worldBattle,
-    timerInset,
-    resultShown,
-    battle,
-    isAutoCombatActive,
-    showAwayNotice,
-    isTogglingAutoCombat,
-    canToggleAutoCombat,
-    toggleAutoCombat,
-  ]);
+  }, [isBattleLoading, combat, worldBattle, resultShown, battle, autoBadge]);
 
   /** Both layouts share action selection, editable hotkeys and the small-icon setting. */
   const renderActions = useCallback(
@@ -1092,6 +1084,7 @@ export function CombatScreen() {
     return (
       <div
         className="world-battle relative h-full"
+        style={{ "--battle-header-inset": `${timerInset}px` } as CSSProperties}
         ref={layoutRef}
         data-spotlight-panel
         tabIndex={-1}
@@ -1099,8 +1092,9 @@ export function CombatScreen() {
         {renderPanels(["battlefield"])}
         {!isBattleLoading && battle && (
           <>
-            <div className="battle-clock" ref={timerRef} data-map-hud>
-              {renderTimer()}
+            <div className="battle-header" ref={timerRef} data-map-hud>
+              <div className="battle-clock relative">{renderTimer()}</div>
+              {autoBadge}
             </div>
             {!resultShown && (
               <BattleSides
