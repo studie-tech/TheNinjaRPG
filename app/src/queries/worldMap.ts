@@ -258,6 +258,7 @@ export const publishVillageMap = (
   villageId: string,
   publisher: string,
   now: Date,
+  sector: number,
   before: SectorBuilding[],
 ) =>
   client.execute(sql`
@@ -267,19 +268,20 @@ export const publishVillageMap = (
  JOIN JSON_TABLE(revision.normalizedJson, '$.buildings[*]' COLUMNS(
    buildingId VARCHAR(191) PATH '$.id', x INT PATH '$.x', y INT PATH '$.y'
  )) AS layout ON BINARY layout.buildingId = BINARY b.id
- JOIN (
-   SELECT villageId FROM ${villageStructure}
-   WHERE villageId = ${villageId} AND hasPage = 1 AND longitude >= 0 AND latitude >= 0
-   GROUP BY villageId HAVING COUNT(*) = ${before.length}
-   AND SUM((id,longitude,latitude) IN (${sql.join(
+ SET revision.status = 'PUBLISHED', revision.publishedAt = ${now}, revision.publishedByUserId = ${publisher},
+     b.longitude = layout.x, b.latitude = layout.y
+ WHERE revision.id = ${id} AND revision.status = 'DRAFT'
+ AND revision.version = (SELECT latest.n FROM (
+   SELECT MAX(version) AS n FROM ${sectorMap} WHERE sector = ${sector}
+ ) AS latest)
+ AND ${before.length} = (SELECT roster.n FROM (
+   SELECT COUNT(*) AS n FROM ${villageStructure}
+   WHERE villageId = ${villageId} AND hasPage=1 AND longitude>=0 AND latitude>=0
+   HAVING SUM((id,longitude,latitude) IN (${sql.join(
      before.map((b) => sql`(${b.id},${b.x},${b.y})`),
      sql`,`,
    )})) = ${before.length}
- ) AS roster ON roster.villageId = v.id
- LEFT JOIN ${sectorMap} AS newer ON newer.sector = revision.sector AND newer.version > revision.version
- SET revision.status = 'PUBLISHED', revision.publishedAt = ${now}, revision.publishedByUserId = ${publisher},
-     b.longitude = layout.x, b.latitude = layout.y
- WHERE revision.id = ${id} AND revision.status = 'DRAFT' AND newer.id IS NULL
+ ) AS roster)
 `);
 
 /** Keep the per-building staff audit trail for a published village layout. */

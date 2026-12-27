@@ -336,6 +336,7 @@ export const worldMapRouter = createTRPCRouter({
           village.id,
           ctx.userId,
           now,
+          map.sector,
           before,
         );
         if (!result.rowsAffected)

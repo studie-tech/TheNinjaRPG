@@ -9,6 +9,7 @@ import {
   village,
   villageStructure,
 } from "@/drizzle/schema";
+import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { worldMapRouter } from "@/server/api/routers/worldMap";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
@@ -21,7 +22,7 @@ import {
   resetTables,
 } from "../../../setup/testDatabase";
 
-describeWithDatabase("structure relocation profile updates", () => {
+describeWithDatabase("versioned village layouts", () => {
   beforeEach(async () => {
     await resetTables(actionLog, villageStructure, village, sectorMap, userData);
     invalidatePublishedMapCache();
@@ -161,6 +162,50 @@ describeWithDatabase("structure relocation profile updates", () => {
     ).toBe(true);
     expect(await entrance()).toMatchObject({ longitude: 0, latitude: 0 });
     expect((await read(published.id)).buildings).toEqual(buildings);
+  });
+
+  it("publishes every entrance and rotation in a village swap to the travel window", async () => {
+    const { api, db, map } = await editor();
+    const services = Array.from({ length: 16 }, (_, i) => ({
+      id: `service-${i}`,
+      villageId: "move-cache-village",
+      name: `House ${i}`,
+      image: "",
+      hasPage: 1,
+      longitude: i + 1,
+      latitude: 0,
+    }));
+    await db.insert(villageStructure).values(services);
+    const layout = [
+      { id: "move-cache-structure", x: 16, y: 0, rotation: 0 },
+      ...services.map((s, i) => ({ id: s.id, x: i, y: 0, rotation: (i + 1) * 15 })),
+    ];
+    const save = (x: number) =>
+      api.saveSectorMap({
+        map: {
+          ...map,
+          width: 17,
+          tiles: layout.map((_, x) => ({ ...map.tiles[0]!, x })),
+          buildings: layout.map((b, i) => (i === 0 ? { ...b, x } : b)),
+        },
+        latestVersion: 1,
+        publish: true,
+      });
+    expect((await save(1)).success).toBe(false);
+    const saved = await save(16);
+    if (!saved.success) throw new Error(saved.message);
+    expect(saved.userDelta.village?.structures.update).toHaveLength(layout.length);
+    const window = await api.getPackedSectorWindow({ sector: 0 });
+    const live = window.sectors.find((e) => e.sector === 0);
+    if (!live) throw new Error("Missing published village");
+    expect(unpackSectorMap(live.map).buildings).toEqual(layout);
+    for (const b of layout) {
+      expect(live.structures.find((s) => s.id === b.id)).toMatchObject({
+        longitude: b.x,
+        latitude: b.y,
+      });
+    }
+    expect(await db.query.actionLog.findMany()).toHaveLength(layout.length);
   });
 
   it("rejects foreign, missing and out-of-bounds buildings without consuming a version", async () => {
