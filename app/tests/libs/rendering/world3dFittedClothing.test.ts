@@ -41,7 +41,7 @@ import {
 import { fittedOutfitVariant } from "@/libs/rendering/world3d/fittedGuard";
 import { wornFittedHair } from "@/libs/rendering/world3d/fittedHair";
 import * as fittedPaint from "@/libs/rendering/world3d/fittedPaintClient";
-import { foxTailPants } from "@/libs/rendering/world3d/foxEquipment";
+import { foxTailPants, foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
 
 import { facialHairStyleProfiles, hairStyleProfiles } from "@/validators/register";
 
@@ -2219,7 +2219,10 @@ it("resolves each named dye using only the design that owns it", () => {
     defaultColor: "gray",
     defaultEyes: "blue",
   };
-  const layer = { color: "gray", materialColors: { trim: "gilt" } };
+  const layer = {
+    color: "gray",
+    materialColors: { trim: "gilt", secondary: "constructor" },
+  };
   const look = completeFittedAppearance(
     {
       version: 1,
@@ -2238,6 +2241,7 @@ it("resolves each named dye using only the design that owns it", () => {
       },
     },
   );
+  expect(look?.dyes["field-wrap-top"]?.[1]).toBeUndefined();
   expect(look?.dyes["field-wrap-top"]?.[2]).toEqual([255, 0, 0]);
   expect(look?.dyes["water-wrap-tunic"]?.[2]).toEqual([0, 255, 0]);
   expect(layer.materialColors.trim).toBe("gilt");
@@ -2522,7 +2526,7 @@ it("stows the paired Hachiwara on independent sockets on both bodies", () => {
 });
 
 it("fits the sealed hood, paper seals and arm plates as one set without replacing an ordinary mask", () => {
-  const look = (chest: string) =>
+  const look = (chest: string, shorts = false) =>
     completeFittedAppearance(
       {
         version: 1,
@@ -2531,6 +2535,7 @@ it("fits the sealed hood, paper seals and arm plates as one set without replacin
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-hard", color: "light" },
           { slot: "CHEST", profile: chest, color: "black" },
+          ...(shorts ? [{ slot: "LEGS", profile: foxTailShorts, color: "gray" }] : []),
           { slot: "HEAD", profile: "hood", color: "black" },
           { slot: "FACE", profile: "mask", color: "black" },
           { slot: "WAIST", profile: "hanging-side-sash", color: "blue" },
@@ -2540,6 +2545,9 @@ it("fits the sealed hood, paper seals and arm plates as one set without replacin
       { designs: {} },
     );
   const sealed = look("tidebound-travel-coat");
+  expect(look("tidebound-travel-coat", true)?.dyes.shorts?.[2]).toEqual(
+    sealed?.dyes.skin,
+  );
   expect(sealed?.attachments.map((x) => x.profile)).toEqual([
     "shoal-cowl",
     "seal-tags",

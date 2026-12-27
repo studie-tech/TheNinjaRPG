@@ -1539,11 +1539,14 @@ const characterModelLayerColors = (
   fitted: boolean,
 ): CharacterModelColors => {
   const palette = profile.metadata.materialPalette;
-  const normalize = (color: string) => (color === "blonde" ? "yellow" : color);
+  const swatch = (colors: typeof palette, color: string) => {
+    const key = color === "blonde" ? "yellow" : color;
+    return colors && Object.hasOwn(colors, key) ? colors[key] : undefined;
+  };
   const fur = profile.metadata.materialLabels?.fur;
   const tint = (color: string | null | undefined) => {
     if (!color) return undefined;
-    const value = palette?.[normalize(color)];
+    const value = swatch(palette, color);
     if (value || !fur) return value;
     if (color === "pink") return [0.94, 0.25, 0.46] as const;
     if (color === "prismatic") return [0.19, 0.14, 0.42] as const;
@@ -1571,14 +1574,14 @@ const characterModelLayerColors = (
   return {
     // A garment's standard palette may not contain the actor's custom identity colour.
     skin:
-      profile.identity.skin?.[normalize(identity.skin)] ??
-      fallback.skin?.[normalize(identity.skin)],
+      swatch(profile.identity.skin, identity.skin) ??
+      swatch(fallback.skin, identity.skin),
     hair:
-      profile.identity.hair?.[normalize(identity.hair)] ??
-      fallback.hair?.[normalize(identity.hair)],
+      swatch(profile.identity.hair, identity.hair) ??
+      swatch(fallback.hair, identity.hair),
     eyes:
-      profile.identity.eyes?.[normalize(identity.eyes)] ??
-      fallback.eyes?.[normalize(identity.eyes)],
+      swatch(profile.identity.eyes, identity.eyes) ??
+      swatch(fallback.eyes, identity.eyes),
     ...(fur &&
     !palette?.prismatic &&
     (layer.materialColors?.fur ?? layer.color) === "prismatic"

@@ -280,7 +280,7 @@ export const fittedMaterialColors = (
   )
     return layer;
   const resolve = (label: string) => {
-    const rgb = palette[label];
+    const rgb = Object.hasOwn(palette, label) ? palette[label] : undefined;
     if (!rgb || label === "original" || label === "prismatic") return label;
     const hex = new Color(rgb[0] ?? 0, rgb[1] ?? 0, rgb[2] ?? 0).getHex();
     const known = fittedSwatch(label);
@@ -338,12 +338,6 @@ export const wornFittedDyes = (appearance: SpriteAppearance) => {
       layer.eyes !== (appearance.body === "male" ? "red" : "blue")
     )
       dyes.eyes = fittedSwatch(layer.eyes);
-    const piece = layer.profile;
-    if (!isFittedPart(piece)) continue;
-    const targets = channels(piece, layer);
-    if (piece === "shorts") targets[2] = dyes.skin;
-    if (targets.some(Boolean)) dyes[piece] = targets;
-    else delete dyes[piece];
   }
   if (
     appearance.layers.some(
@@ -353,6 +347,15 @@ export const wornFittedDyes = (appearance: SpriteAppearance) => {
     dyes.skin = [56, 62, 82];
   if (appearance.layers.some((layer) => layer.profile === "shoal-cowl"))
     dyes.skin = [25, 30, 44];
+  // Exposed thighs on the shorts must match the final skin tone under sealed headgear.
+  for (const layer of appearance.layers) {
+    const piece = layer.profile;
+    if (!isFittedPart(piece)) continue;
+    const targets = channels(piece, layer);
+    if (piece === "shorts") targets[2] = dyes.skin;
+    if (targets.some(Boolean)) dyes[piece] = targets;
+    else delete dyes[piece];
+  }
   return dyes;
 };
 

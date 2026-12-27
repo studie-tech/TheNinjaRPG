@@ -1747,6 +1747,33 @@ describe("3D appearance selection", () => {
     expect(shirt.identity.hair?.yellow).toEqual([0.5, 0.6, 0.7]);
   });
 
+  it("ignores inherited keys in material and identity palettes", () => {
+    const body = profile("body", { category: "body" });
+    const shirt = profile("shirt", { materialPalette: { gray: [0.4, 0.4, 0.4] } });
+    const parts = characterModelAppearancePlan(
+      {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "constructor" },
+          {
+            slot: "shirt",
+            profile: "shirt",
+            color: "__proto__",
+            materialColors: { cloth: "constructor", top: "__proto__" },
+          },
+        ],
+      },
+      new Map([body, shirt].map((p) => [p.profile, p])),
+      "idle",
+    );
+    const colors = parts.at(-1)?.colors;
+    expect(colors?.base).toEqual(shirt.metadata.materialPalette?.gray);
+    expect(colors?.skin).toBeUndefined();
+    expect(colors?.materials).toEqual({});
+    expect(colors?.regions).toEqual({});
+  });
+
   it("keeps the fitted trouser pouch painted until a secondary dye is selected", () => {
     const pants = profile("pants", {
       materialPalette: { black: [0, 0, 0], red: [1, 0, 0] },
