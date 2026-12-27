@@ -402,9 +402,6 @@ body:has([data-world-stage])
     display: block;
     font-size: 10px;
   }
-  .world-scene [data-arena-hud="tower"] > div:first-child {
-    padding: 5px;
-  }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .tower-dock {
@@ -414,58 +411,10 @@ body:has([data-world-stage])
 .world-scene [data-storm-hint] {
   bottom: calc(112px + env(safe-area-inset-bottom));
 }
-/* Keep both meters aligned with the wave HUD. The XP row sits below health. */
-.world-scene [data-storm-meter] {
-  --label: 22px;
-  max-width: min(25vw, 200px);
-  height: 17px;
-  border-radius: 5px;
-  border: 1px solid #ebc98f9c;
-  box-shadow: 0 2px 6px #0005;
-  background: #101a2be6;
-  padding-left: var(--label);
-}
-.world-scene [data-storm-meter="XP"] {
-  position: absolute;
-  top: calc(var(--hud-top) + 20px);
-  width: 25%;
-}
-.world-scene [data-storm-meter]::before {
-  content: attr(data-storm-meter);
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--label);
-  text-align: center;
-  font:
-    700 11px/15px Georgia,
-    serif;
-  color: var(--arena-gold);
-}
-.world-scene [data-storm-meter] > span {
-  left: var(--label);
-}
-.world-scene [data-storm-meter] > div {
-  box-shadow:
-    inset 0 2px 3px #fff3,
-    inset 0 -3px 4px #0004;
-}
 @media (max-width: 380px) {
-  .world-scene [data-storm-meter] {
-    --label: 17px;
-  }
-  .world-scene [data-storm-meter]::before {
-    font-size: 9px;
-  }
-  .world-scene [data-storm-meter] > span {
-    font-size: 9px;
-  }
   .world-scene .minigame-run:has([data-blade-clock]) .scene-utilities {
     top: calc(92px + env(safe-area-inset-top));
   }
-}
-.world-scene [data-arena-hud="storm"] > div:nth-child(2) > div:first-child > span {
-  margin-top: 20px;
 }
 .world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities {
   top: max(env(safe-area-inset-top), 10px);
@@ -504,15 +453,8 @@ body:has([data-world-stage])
     letter-spacing: 1px;
   }
 }
-.world-scene [data-arena-hud="blade"] > div > div:first-child {
-  width: fit-content;
-  background: #0d182adb;
-  border: 1px solid #dbb66b88;
-  padding: 7px;
-  border-radius: 12px;
-}
 .world-scene [data-arena-hud="blade"] [role="img"] svg {
-  width: clamp(12px, 4vw, 20px);
+  width: clamp(12px, 3vw, 16px);
   height: auto;
 }
 @media (pointer: coarse) {
@@ -760,59 +702,96 @@ body:has([data-world-stage])
 .battle-enemies {
   right: max(env(safe-area-inset-right), 9px);
 }
-.battle-team details {
-  padding: 8px 11px;
+/* Shared with the sector portrait, level badge and resource tracks. */
+.arena-status {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  color: #fff5e0;
+  text-shadow: none;
+  padding: 4px 10px 5px 4px;
 }
-.battle-team strong {
-  color: #ffdc9e;
-  font:
-    700 14px Georgia,
-    serif;
-  margin-bottom: 4px;
+.arena-status .player-status-avatar {
+  grid-row: auto;
 }
-.battle-team details[open] summary {
-  margin-bottom: 8px;
+.arena-status .player-status-level {
+  line-height: 13px;
+  font-weight: 600;
 }
-.battle-team details[open] summary svg {
+.arena-vitals {
+  min-width: 0;
+  display: grid;
+  /* Align both tracks with the widest counter. Combat leaves the counter column empty. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 2px;
+}
+.arena-vitals > * {
+  grid-column: 1 / -1;
+}
+.arena-vitals .player-status-name {
+  flex: 1;
+}
+.arena-vitals .player-status-identity {
+  color: #ffefd2;
+  margin-bottom: 1px;
+}
+.arena-meter {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.arena-meter .player-status-meter-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.minigame-run .arena-status,
+.battle-team .fighter-status {
+  border-radius: 28px 10px 10px 28px;
+}
+.minigame-run .arena-status {
+  max-width: 240px;
+  container-type: inline-size;
+}
+.arena-readout {
+  padding-left: 6px;
+  text-align: right;
+}
+@container (width < 150px) {
+  .arena-readout {
+    display: none;
+  }
+}
+.battle-team .fighter-status:is([open], :has(.fighter-conditions)) {
+  border-bottom-left-radius: 10px;
+}
+.battle-team .fighter-status[open] {
+  padding: 0 9px 7px;
+}
+.fighter-status[open] summary {
+  margin-inline: -9px;
+}
+.fighter-status[open] summary svg {
   rotate: 180deg;
+}
+.fighter-pools {
+  color: #ffdc9e;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .battle-team:has([open]) {
   z-index: 15;
 }
-.fighter-meter {
-  position: relative;
-  display: block;
-  height: 15px;
-  line-height: 15px;
-  font-size: 11px;
-  text-align: center;
-  border-radius: 4px;
-  overflow: hidden;
-  background: #050d1c;
-  margin-top: 3px;
-  color: white;
-  text-shadow: 0 1px 3px black;
-  font-variant-numeric: tabular-nums;
-}
-.fighter-meter > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  box-shadow: inset 0 -3px 5px #0003;
-}
-.fighter-meter b {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-inline: 6px;
-}
-.fighter-meter > span {
-  background-image: linear-gradient(#fff3, transparent 38%, #0004);
-}
 .fighter-conditions {
   display: flex;
   gap: 4px;
-  margin-top: 5px;
+  padding: 2px 8px 6px;
 }
 .fighter-conditions span {
   border-left: 2px solid #56d4aa;
@@ -829,16 +808,8 @@ body:has([data-world-stage])
   background: #8f382e88;
   color: #ffe1c9;
 }
-.battle-team .fighter-status {
-  background: var(--arena-ink);
-  box-shadow: var(--arena-rim);
-  border-color: #edc47a;
-}
-.battle-team.battle-enemies .fighter-status {
-  background: linear-gradient(205deg, #552c30f5, #111c2cf5 52%);
-}
-.battle-team .fighter-status summary:hover strong {
-  color: white;
+.battle-enemies .fighter-status .player-status-portrait {
+  border-color: #ef967e;
 }
 
 .battle-abilities [id^="tutorial-combat-action-"] {
@@ -923,14 +894,11 @@ body:has([data-world-stage])
 }
 /* Reserve only the left edge so the clock stays centred between the two HUD columns. */
 .world-scene [data-arena-hud="tower"] > div:first-child,
-.world-scene [data-arena-hud="blade"] > div > div:first-child,
-.world-scene [data-arena-hud="storm"] > div:nth-child(2) > div:first-child,
-.world-scene [data-storm-meter="XP"] {
+.world-scene .arena-header > div:first-child {
   margin-left: var(--exit-space);
 }
 @media (max-width: 540px) {
-  .world-scene [data-arena-hud="storm"] > div:nth-child(2),
-  .world-scene [data-arena-hud="blade"] > div:first-child {
+  .world-scene .arena-header {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .world-scene [data-arena-hud="blade"] [role="img"] {
@@ -938,9 +906,8 @@ body:has([data-world-stage])
   }
 }
 /* A second row keeps clocks clear of the meters and both sets of controls on small phones. */
-@media (max-width: 400px) {
-  .world-scene [data-arena-hud="storm"] > div:nth-child(2),
-  .world-scene [data-arena-hud="blade"] > div:first-child {
+@media (max-width: 480px) {
+  .world-scene .arena-header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(var(--exit-size), auto) auto;
   }
@@ -951,12 +918,7 @@ body:has([data-world-stage])
   }
 }
 .world-scene [data-arena-hud="tower"] > div:first-child {
-  max-width: 20rem;
-  padding: 0.55rem 0.9rem;
-  border: 1px solid #d6ad6eaa;
-  border-radius: 1rem;
-  background: linear-gradient(145deg, #213247ef, #0e1624f5);
-  color: #f8deb4;
+  max-width: 240px;
 }
 .world-scene [data-arena-hud="tower"] {
   justify-content: space-between;
@@ -983,8 +945,21 @@ body:has([data-world-stage])
     width: min(46%, 222px);
     max-height: 45%;
   }
-  .battle-team details {
-    padding: 5px 7px;
+  .arena-status {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 5px;
+    padding: 3px 6px 5px 3px;
+  }
+  .arena-status .player-status-name {
+    font-size: 12px;
+  }
+  .arena-status .player-status-identity {
+    gap: 3px;
+  }
+  .arena-status .player-status-level {
+    font-size: 9px;
+    line-height: 11px;
+    padding-inline: 3px;
   }
   .battle-dock {
     inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
@@ -1041,11 +1016,6 @@ body:has([data-world-stage])
   .world-battle .battle-header {
     width: 51%;
   }
-  .fighter-meter {
-    height: 10px;
-    line-height: 10px;
-    font-size: 9px;
-  }
   .battle-abilities [id^="tutorial-combat-action-"] {
     width: 45px;
   }
@@ -1099,34 +1069,6 @@ body:has([data-world-stage])
 .kessen-return:hover {
   filter: brightness(1.3);
   cursor: pointer;
-}
-.world-scene [data-pool] {
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  align-items: center;
-}
-.world-scene [data-pool]::before {
-  content: "HP";
-  font:
-    700 12px Georgia,
-    serif;
-  color: var(--arena-gold);
-}
-.world-scene [data-pool="Chakra"]::before {
-  content: "CP";
-}
-.world-scene [data-pool] > span {
-  left: 24px;
-  line-height: 15px;
-  text-shadow: 0 1px 3px #000;
-  font-size: 11px;
-}
-.world-scene [data-pool] > div {
-  height: 15px;
-  border: 1px solid #ffdfa350;
-}
-.world-scene [data-pool] > div > div {
-  background-image: linear-gradient(#fff3, transparent 35%, #0004);
 }
 .world-scene [data-run-summary],
 .world-scene [data-wave-resume] {
@@ -1217,7 +1159,6 @@ body:has([data-world-stage])
     grid-template-columns: 1fr;
     gap: 2px;
     width: min(42vw, 176px);
-    top: calc(61px + env(safe-area-inset-top));
   }
   .world-scene [data-wave-rewards] > div {
     gap: 4px;
@@ -1225,9 +1166,6 @@ body:has([data-world-stage])
   .world-scene [data-wave-rewards] button {
     min-height: 32px;
     padding-inline: 6px;
-  }
-  .world-scene [data-arena-hud="tower"] > div:first-child {
-    padding: 5px;
   }
   .tower-stock button > span > span > span {
     display: inline;

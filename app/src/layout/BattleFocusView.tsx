@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { ArenaMeter, ArenaStatus } from "@/layout/ArenaStatus";
 import AvatarImage from "@/layout/Avatar";
 import { BattleUserTraits } from "@/layout/BattleUserTraits";
 import { CombatInspectionPicker } from "@/layout/CombatInspectionPicker";
@@ -27,7 +28,6 @@ import {
 } from "@/libs/combat/fighterEffects";
 import type { BattleState, ReturnedUserState } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
-import { calculatePercent } from "@/utils/math";
 import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
 
 /**
@@ -491,30 +491,31 @@ function FighterCard({
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         <summary className="cursor-pointer list-none" title="Inspect stats and effects">
-          <strong className="flex items-center gap-1">
-            <span className="min-w-0 flex-1 truncate">{user.username}</span>
-            {effects.length > 0 && <span className="text-xs">{effects.length} FX</span>}
-            <ChevronDown className="size-4" />
-          </strong>
-          {isOut ? (
-            <span>
-              {user.fledBattle ? "Fled" : user.leftBattle ? "Left" : "Defeated"}
-            </span>
-          ) : (
-            bars.map((bar) => (
-              <span key={bar.key} className="fighter-meter" title={bar.tooltip}>
-                <span
-                  className={bar.color}
-                  style={{
-                    width: `${calculatePercent(bar.cur, bar.max)}%`,
-                  }}
-                />
-                <b>
-                  <span>{bar.title}</span> {Math.round(bar.cur)} / {bar.max}
-                </b>
+          <ArenaStatus
+            player={user}
+            extra={
+              <>
+                {effects.length > 0 && <span>{effects.length} FX</span>}
+                <ChevronDown className="size-4 shrink-0" />
+              </>
+            }
+          >
+            {isOut ? (
+              <span>
+                {user.fledBattle ? "Fled" : user.leftBattle ? "Left" : "Defeated"}
               </span>
-            ))
-          )}
+            ) : (
+              bars.map((bar) => (
+                <ArenaMeter
+                  key={bar.key}
+                  label={bar.tooltip}
+                  color={bar.color}
+                  value={bar.cur}
+                  max={bar.max}
+                />
+              ))
+            )}
+          </ArenaStatus>
           {effects.length > 0 && (
             <span className="fighter-conditions">
               {effects.slice(0, 3).map((effect, index) => (
@@ -531,6 +532,18 @@ function FighterCard({
         </summary>
         {expanded && (
           <>
+            {!isOut && (
+              <dl className="fighter-pools">
+                {bars.map((bar) => (
+                  <div className="flex justify-between gap-1" key={bar.key}>
+                    <dt>{bar.tooltip}</dt>
+                    <dd>
+                      {Math.round(bar.cur)} / {bar.max}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <BattleUserTraits
               battle={battle}
               battleUser={user}

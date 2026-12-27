@@ -593,6 +593,7 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 
 /* World controls leave the map interactive in the gaps between groups. */
 .world-glass,
+.minigame-run .arena-status,
 .sector-player-status {
   border: 1px solid #cfa86fb0;
   background: linear-gradient(165deg, #213247f5, #0e1624f5);

@@ -36,11 +36,12 @@ import {
   Wind,
   Zap,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { ArenaMeter, ArenaStatus, MinigamePlayerContext } from "@/layout/ArenaStatus";
 import Confirm from "@/layout/Confirm";
 import type { TowerDefenseSceneView } from "@/libs/rendering/scenes/towerDefense";
 import { cn } from "@/libs/shadui";
@@ -152,6 +153,7 @@ export const TowerDefenseOverlay = (props: {
   onPanel: (open: boolean) => void;
   act: (command: TdCommand) => void;
 }) => {
+  const player = useContext(MinigamePlayerContext);
   const { state } = props;
   const stage = tdStageForWave(state.wave);
   const speeds: number[] = TD_GAME_SPEEDS.filter(
@@ -179,6 +181,22 @@ export const TowerDefenseOverlay = (props: {
     state.tick - state.hero.lastSealAt <= TD_SEAL_GAP_TICKS
       ? state.hero.seals.length
       : 0;
+  const pools = (
+    <>
+      <Meter
+        label="Health"
+        value={state.hero.hp}
+        max={state.stats.maxHp}
+        color="bg-red-500"
+      />
+      <Meter
+        label="Chakra"
+        value={state.hero.chakra}
+        max={state.stats.maxChakra}
+        color={player ? "bg-blue-500" : "bg-sky-500"}
+      />
+    </>
+  );
   const wave = (
     <div className="flex flex-wrap items-center gap-1 text-sm">
       <span data-wave-number className="rounded bg-black/50 px-1.5 font-bold">
@@ -207,18 +225,7 @@ export const TowerDefenseOverlay = (props: {
       >
         <div className="min-w-0 flex-1 space-y-1">
           {!props.world && wave}
-          <Meter
-            label="Health"
-            value={state.hero.hp}
-            max={state.stats.maxHp}
-            color="bg-red-500"
-          />
-          <Meter
-            label="Chakra"
-            value={state.hero.chakra}
-            max={state.stats.maxChakra}
-            color="bg-sky-500"
-          />
+          {player ? <ArenaStatus player={player}>{pools}</ArenaStatus> : pools}
         </div>
         <div className="pointer-events-auto flex shrink-0 gap-1">
           <BoostsButton state={state} onOpenChange={props.onPanel} />
@@ -868,20 +875,25 @@ const Sentries = ({
   </div>
 );
 
-const Meter = (props: { label: string; value: number; max: number; color: string }) => (
-  <div className="relative max-w-72" data-pool={props.label}>
-    <Progress
-      value={calculatePercent(props.value, props.max)}
-      aria-label={props.label}
-      aria-valuetext={`${formatTdNumber(props.value)} / ${formatTdNumber(props.max)}`}
-      className="h-3 rounded bg-black/50"
-      indicatorClassName={props.color}
-    />
-    <span className="absolute inset-0 text-center text-[0.75rem] leading-3 font-semibold">
-      {formatTdNumber(props.value)} / {formatTdNumber(props.max)}
-    </span>
-  </div>
-);
+function Meter(props: { label: string; value: number; max: number; color: string }) {
+  const player = useContext(MinigamePlayerContext);
+  const readout = `${formatTdNumber(props.value)} / ${formatTdNumber(props.max)}`;
+  if (player) return <ArenaMeter {...props} readout={readout} />;
+  return (
+    <div className="relative max-w-72">
+      <Progress
+        value={calculatePercent(props.value, props.max)}
+        aria-label={props.label}
+        aria-valuetext={readout}
+        className="h-3 rounded bg-black/50"
+        indicatorClassName={props.color}
+      />
+      <span className="absolute inset-0 text-center text-[0.75rem] leading-3 font-semibold">
+        {readout}
+      </span>
+    </div>
+  );
+}
 
 /** Everything currently shaping the run: timed effects, effective stats, perks and eras. */
 const BoostsButton = ({

@@ -121,6 +121,16 @@ it("shows a piloted summon in the world while keeping sides relative to the view
   expect(allies.queryByText("foe")).toBeNull();
 });
 
+it("exposes the active opponent's pools and marks a fled opponent without meters", () => {
+  render(<BattleSides live={battle!} viewerId="me" />);
+  const foes = within(screen.getByRole("complementary", { name: "Opponents" }));
+  expect(foes.getByText("Fled")).toBeTruthy();
+  for (const name of ["Health", "Chakra", "Stamina"]) {
+    const pool = foes.getByRole("progressbar", { name });
+    expect(pool.getAttribute("aria-valuetext")).toBe("10 / 10");
+  }
+});
+
 describe("BattleFocusView", () => {
   it("offers only characters in the presented snapshot during playback", () => {
     isDesktop = true;

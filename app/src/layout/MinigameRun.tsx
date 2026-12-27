@@ -3,7 +3,9 @@
 import { DoorOpen } from "lucide-react";
 import { useContext } from "react";
 import { WorldStageContext } from "@/hooks/useWorldStage";
+import { MinigamePlayerContext } from "@/layout/ArenaStatus";
 import ContentBox, { type ContentBoxProps } from "@/layout/ContentBox";
+import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep the game heading for screen readers and the guarded exit within reach during play. */
 export function MinigameRun({
@@ -17,6 +19,11 @@ export function MinigameRun({
   "title" | "subtitle" | "onBack" | "backDisabled" | "children"
 >) {
   const world = useContext(WorldStageContext);
+  const { data: player } = useUserDataSelector(({ username, avatar, level }) => ({
+    username,
+    avatar,
+    level,
+  }));
   const label = `Leave ${title}`;
   return (
     <ContentBox
@@ -44,7 +51,9 @@ export function MinigameRun({
         )
       }
     >
-      {children}
+      <MinigamePlayerContext value={world && player ? player : null}>
+        {children}
+      </MinigamePlayerContext>
     </ContentBox>
   );
 }

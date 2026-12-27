@@ -32,7 +32,7 @@ import {
   VolumeX,
   Wind,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SB_CONTRACTS_PER_REGION } from "@/drizzle/constants";
 import type {
@@ -40,6 +40,7 @@ import type {
   SilentBladeHud,
   SilentBladeOutcome,
 } from "@/hooks/useSilentBladeRun";
+import { ArenaStatus, MinigamePlayerContext } from "@/layout/ArenaStatus";
 import Link from "@/layout/Link";
 import { cn } from "@/libs/shadui";
 import {
@@ -183,7 +184,27 @@ export const SilentBladeOverlay = (props: {
   onSound?: (on: boolean) => void;
   onFullscreen?: () => void;
 }) => {
+  const player = useContext(MinigamePlayerContext);
   const { hud } = props;
+  const hearts = (
+    <span
+      className="flex items-center gap-0.5"
+      role="img"
+      aria-label={`${hud.hearts} of ${hud.maxHearts} hearts`}
+    >
+      {Array.from({ length: hud.maxHearts }, (_, index) => (
+        <Heart
+          key={index}
+          className={cn(
+            "h-6 w-6 drop-shadow",
+            index < hud.hearts
+              ? "fill-red-500 text-red-200"
+              : "fill-black/50 text-white/40",
+          )}
+        />
+      ))}
+    </span>
+  );
   const overPar = hud.seconds > hud.par;
   const spotted = hud.hunters > 0;
   return (
@@ -201,25 +222,9 @@ export const SilentBladeOverlay = (props: {
         data-arena-hud="blade"
         className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
+        <div className="arena-header grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <div className="min-w-0 space-y-1">
-            <span
-              className="flex items-center gap-0.5"
-              role="img"
-              aria-label={`${hud.hearts} of ${hud.maxHearts} hearts`}
-            >
-              {Array.from({ length: hud.maxHearts }, (_, index) => (
-                <Heart
-                  key={index}
-                  className={cn(
-                    "h-6 w-6 drop-shadow",
-                    index < hud.hearts
-                      ? "fill-red-500 text-red-200"
-                      : "fill-black/50 text-white/40",
-                  )}
-                />
-              ))}
-            </span>
+            {player ? <ArenaStatus player={player}>{hearts}</ArenaStatus> : hearts}
             {hud.substitutions > 0 && (
               <span className="block text-sm leading-tight font-semibold text-amber-200">
                 Substitution ready

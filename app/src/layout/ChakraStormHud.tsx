@@ -21,7 +21,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { CS_ICON_URLS } from "@/drizzle/constants";
 import type {
@@ -29,6 +29,7 @@ import type {
   ChakraStormHud,
   ChakraStormOutcome,
 } from "@/hooks/useChakraStormRun";
+import { ArenaMeter, ArenaStatus, MinigamePlayerContext } from "@/layout/ArenaStatus";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { QUEST_LOGBOOK_HREF } from "@/layout/QuestChallenge";
@@ -102,6 +103,7 @@ export const ChakraStormOverlay = (props: {
   onSound?: (on: boolean) => void;
   onFullscreen?: () => void;
 }) => {
+  const player = useContext(MinigamePlayerContext);
   const { hud } = props;
   const seconds = hud.tick / CS_TPS;
   const hpShare = Math.max(0, hud.hero.hp / hud.hero.maxHp);
@@ -123,43 +125,58 @@ export const ChakraStormOverlay = (props: {
         className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
       >
         {/* Experience */}
-        <div
-          data-storm-meter="XP"
-          className="relative h-4 overflow-hidden rounded-full border border-white/25 bg-black/55"
-        >
-          <div
-            className="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-150"
-            style={{
-              width: `${Math.min(100, (100 * hud.hero.experience) / hud.hero.next)}%`,
-            }}
-          />
-          <span className="absolute inset-0 flex items-center justify-center text-sm leading-none font-bold">
-            Level {hud.hero.level}
-          </span>
-        </div>
+        {!player && (
+          <div className="relative h-4 overflow-hidden rounded-full border border-white/25 bg-black/55">
+            <div
+              className="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-150"
+              style={{
+                width: `${Math.min(100, (100 * hud.hero.experience) / hud.hero.next)}%`,
+              }}
+            />
+            <span className="absolute inset-0 flex items-center justify-center text-sm leading-none font-bold">
+              Level {hud.hero.level}
+            </span>
+          </div>
+        )}
         {/* Health | report timer and tally | controls: the middle column stays centred and
             the sides share what is left, so nothing pushes past the edge on narrow screens. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
+        <div className="arena-header grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <div className="min-w-0">
-            <div
-              data-storm-meter="HP"
-              className="relative h-5 max-w-64 overflow-hidden rounded-md border border-white/25 bg-black/55"
-            >
-              <div
-                className={cn(
-                  "h-full transition-[width] duration-150",
-                  hpShare > 0.5
-                    ? "bg-emerald-500"
-                    : hpShare > 0.25
-                      ? "bg-amber-500"
-                      : "bg-red-600",
-                )}
-                style={{ width: `${hpShare * 100}%` }}
-              />
-              <span className="absolute inset-0 flex items-center justify-center text-sm leading-none font-bold tabular-nums">
-                {Math.ceil(hud.hero.hp)}/{hud.hero.maxHp}
-              </span>
-            </div>
+            {player ? (
+              <ArenaStatus player={player} level={hud.hero.level}>
+                <ArenaMeter
+                  label="Health"
+                  value={hud.hero.hp}
+                  max={hud.hero.maxHp}
+                  color="bg-red-500"
+                  readout={`${Math.ceil(hud.hero.hp)} / ${hud.hero.maxHp}`}
+                />
+                <ArenaMeter
+                  label="Experience"
+                  value={hud.hero.experience}
+                  max={hud.hero.next}
+                  color="bg-yellow-500"
+                  readout={`${hud.hero.experience} / ${hud.hero.next}`}
+                />
+              </ArenaStatus>
+            ) : (
+              <div className="relative h-5 max-w-64 overflow-hidden rounded-md border border-white/25 bg-black/55">
+                <div
+                  className={cn(
+                    "h-full transition-[width] duration-150",
+                    hpShare > 0.5
+                      ? "bg-emerald-500"
+                      : hpShare > 0.25
+                        ? "bg-amber-500"
+                        : "bg-red-600",
+                  )}
+                  style={{ width: `${hpShare * 100}%` }}
+                />
+                <span className="absolute inset-0 flex items-center justify-center text-sm leading-none font-bold tabular-nums">
+                  {Math.ceil(hud.hero.hp)}/{hud.hero.maxHp}
+                </span>
+              </div>
+            )}
             {hud.hero.revives > 0 && (
               <span className="block text-sm leading-tight font-semibold text-amber-200">
                 Second Wind ready
