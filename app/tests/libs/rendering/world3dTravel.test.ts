@@ -369,10 +369,11 @@ it("keeps a still map asleep for hidden players and wakes for visible footing", 
   f.advance(1100);
   f.game.renderNow.mockClear();
   const point = { userId: "other", sector: 724, col: 5, row: 4, x: 1, z: 0, at: 1 };
-  scene.receiveFooting(point);
+  const arrival = { ...point, walking: true };
+  scene.receiveFooting(arrival);
   f.advance(1200);
   expect(f.game.renderNow).not.toHaveBeenCalled();
-  expect(create.mock.calls[0]![0].footing!("other")).toEqual(point);
+  expect(create.mock.calls[0]![0].footing!("other")).toEqual(arrival);
 
   f.state.showUsers = true;
   scene.recenter();

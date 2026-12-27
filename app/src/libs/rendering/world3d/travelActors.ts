@@ -87,6 +87,7 @@ import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 
 export type TravelFooting = SectorFooting & {
+  walking?: boolean;
   jump?: JumpSample & { receivedAt: number };
 };
 
@@ -498,7 +499,10 @@ export const createWorldTravelActors = (options: {
         let walking = false;
         let air: AirPose | undefined;
         record.lift = 0;
-        if (step) {
+        // An ordinary walking arrival is a sparse position sample. Keep its
+        // approach continuous across the end of the short routed step.
+        const onFoot = !own && precise && sample.walking && !shared && !step?.vault;
+        if (step && !onFoot) {
           const from = options.point(step.from.sector, step.from.x, step.from.y);
           const to = options.point(step.to.sector, step.to.x, step.to.y);
           if (from && to) {
@@ -556,8 +560,7 @@ export const createWorldTravelActors = (options: {
                   0.0001);
             if (walking && Math.hypot(dx, dz) > 0.001) record.yaw = Math.atan2(dx, dz);
           }
-        }
-        if (!step && (precise || record.steppingAside) && record.placed) {
+        } else if ((precise || record.steppingAside) && record.placed) {
           const previous = record.root.position;
           const dx = x - previous.x,
             dz = z - previous.z;

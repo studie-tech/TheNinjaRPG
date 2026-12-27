@@ -287,6 +287,26 @@ it.each([true, false])(
   },
 );
 
+it("starts the directory read before importing the scene only for an active, visible player", () => {
+  const sources = vi.fn(async () => ({}));
+  const warm = (active: boolean, status: string, visibilityState: string) =>
+    runInScope(
+      `return (${block("async (mount, signal, onError) => {", "const { createWorldTravelScene }")}})();`,
+      {
+        sources,
+        isActiveRef: { current: active },
+        userRef: { current: { status } },
+        document: { visibilityState },
+      },
+    );
+  void warm(false, "AWAKE", "visible");
+  void warm(true, "TRAVEL", "visible");
+  void warm(true, "AWAKE", "hidden");
+  expect(sources).not.toHaveBeenCalled();
+  void warm(true, "AWAKE", "visible");
+  expect(sources).toHaveBeenCalledTimes(1);
+});
+
 it("skips cosmetic footing until stealth expires on the server clock", () => {
   const point = { sector: 1, col: 2, row: 2, x: 0, z: 0 };
   const shareFooting = vi.fn(async () => {});
@@ -624,6 +644,30 @@ it.each(["stealth", "battle"])(
     expect(test.remote.has("walker")).toBe(false);
   },
 );
+
+it("forwards walking pace only to the destination's visual footing", async () => {
+  const test = walkScope([remotePosition(0)], true);
+  const pusher = new Pusher("app", "key", "secret", "");
+  const sent = vi.spyOn(pusher, "trigger").mockResolvedValue(undefined);
+  const move = {
+    ...remotePosition(1),
+    status: "AWAKE",
+    level: 50,
+    rank: "JONIN",
+    experience: 100,
+    location: null,
+    movedAt: 400,
+    arrival: { x: -1.45, z: 0.72, walking: true },
+  } as const;
+  await updateUserOnMap(pusher, 2, move);
+  await updateUserOnMap(pusher, 1, move);
+  expect(sent.mock.calls[0]![2]).not.toHaveProperty("arrival");
+  test.broadcast(sent.mock.calls[1]![2]);
+  expect(test.scene.receiveFooting).toHaveBeenCalledWith(
+    expect.objectContaining(move.arrival),
+  );
+  expect(test.scope.usersRef.current[0]).not.toHaveProperty("arrival");
+});
 
 it("animates toward the published edge without storing a visual arrival on user data", () => {
   const test = walkScope([remotePosition(0)], true);

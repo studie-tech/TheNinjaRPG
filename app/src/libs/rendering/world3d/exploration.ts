@@ -87,6 +87,7 @@ export const createSectorWalker = (
     | undefined;
   let dirtySince: number | undefined;
   let nextShare = 0;
+  let nextWalkingSample = 0;
   let enteredOnFoot = false;
   let nextSprintStep = 0;
   const sendStep = (landing: SectorFooting, now: number) => {
@@ -128,7 +129,9 @@ export const createSectorWalker = (
           !(keys.has("shift") && (velocity.x || velocity.z))
         : dirtySince !== undefined &&
           now >= nextShare &&
-          (!moving || now - dirtySince >= 160)) &&
+          (!moving ||
+            (now - dirtySince >= 160 &&
+              (keys.has("shift") || now >= nextWalkingSample)))) &&
       snapshot.enabled &&
       !snapshot.travelling &&
       !crossing &&
@@ -169,7 +172,18 @@ export const createSectorWalker = (
       if (!crossing || !sameTravelCell(crossing.landing, { sector, col, row })) return;
       const { x, z } = crossing.landing;
       const jump = leap?.takeSample();
-      return jump ? { x, z, jump } : { x, z };
+      if (jump) return { x, z, jump };
+      if (
+        crossing.requestedAt !== undefined &&
+        crossing.steps === 1 &&
+        !keys.has("shift")
+      ) {
+        // This move carries the offset. Give the next walking stride time to
+        // cross another edge without spending the budget for a stop or jump.
+        nextWalkingSample = crossing.requestedAt + shareInterval;
+        return { x, z, walking: true };
+      }
+      return { x, z };
     },
     update: (
       snapshot: Pick<
@@ -198,7 +212,10 @@ export const createSectorWalker = (
         enteredOnFoot = travelling === true;
         const arrived = crossing.landing;
         const across = crossing.from.sector !== sector;
-        if (across) dirtySince = now;
+        if (across) {
+          dirtySince = now;
+          nextWalkingSample = 0;
+        }
         const { queued, steps } = crossing;
         let next = queued.shift();
         while (next && sameTravelCell(next, arrived)) next = queued.shift();
@@ -240,6 +257,7 @@ export const createSectorWalker = (
           // A correction, cancelled route or refused step invalidates its prediction.
           current = sameTravelCell(from, marker) ? from : undefined;
           crossing = undefined;
+          nextWalkingSample = 0;
           dirtySince = undefined;
         }
       }
@@ -247,6 +265,7 @@ export const createSectorWalker = (
         retreat = undefined;
         heldPole = 0;
         enteredOnFoot = false;
+        nextWalkingSample = 0;
         current = { ...marker, x: 0, z: 0, ...standingOffset?.(marker) };
         dirtySince = undefined;
       }

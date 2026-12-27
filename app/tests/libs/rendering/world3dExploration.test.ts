@@ -113,7 +113,7 @@ it("respects the window boundary and hands off a crossing only once", () => {
   expect(onStep).toHaveBeenCalledTimes(1);
   const next = onStep.mock.calls[0]![0];
   expect(next).toMatchObject({ col: 4, row: 5 });
-  expect(walker.arrival(1, 4, 5)).toEqual({ x: next.x, z: next.z });
+  expect(walker.arrival(1, 4, 5)).toEqual({ x: next.x, z: next.z, walking: true });
   expect(walker.arrival(1, 4, 6)).toBeUndefined();
   const stopped = walker.point()!;
   expect(stopped.z).toBeCloseTo(next.z - 0.72);
@@ -191,6 +191,49 @@ it("coalesces steering, publishes the final stop and never requests a tile for a
   expect(onStep).not.toHaveBeenCalled();
   expect(onFooting).toHaveBeenCalledTimes(2);
   expect(onFooting).toHaveBeenLastCalledWith(target);
+});
+
+it.each([100, 200])(
+  "uses walking arrivals between the first sample and the stop at %i ms RTT",
+  (rtt) => {
+    const onFooting = vi.fn();
+    const onStep = vi.fn();
+    const walker = createSectorWalker({ onFooting, onStep }, vi.fn());
+    let row = snapshot.row;
+    let due = 0;
+    walker.key("w");
+    for (let now = 0; now <= 3000; now += 20) {
+      if (due && now >= due) {
+        row++;
+        due = 0;
+      }
+      walker.update({ ...snapshot, row, travelling: !!due }, now, 0.02, 0);
+      if (!due && onStep.mock.calls.length > row - snapshot.row) {
+        expect(walker.arrival(1, 4, row + 1)).toMatchObject({ walking: true });
+        due = now + rtt;
+      }
+    }
+    expect(row).toBe(7);
+    expect(onStep).toHaveBeenCalledTimes(3);
+    expect(onFooting).toHaveBeenCalledTimes(1);
+    walker.stop();
+    walker.update({ ...snapshot, row }, 3020, 0.02, 0);
+    expect(onFooting).toHaveBeenCalledTimes(2);
+    expect(onFooting).toHaveBeenLastCalledWith(walker.point());
+  },
+);
+
+it("resumes sampling when steering slowly within the admitted tile", () => {
+  const onFooting = vi.fn();
+  const walker = createSectorWalker({ onFooting, onStep: vi.fn() }, vi.fn());
+  walker.key("w");
+  for (let now = 0; now <= 400; now += 100) walker.update(snapshot, now, 0.1, 0);
+  expect(walker.arrival(1, 4, 5)?.walking).toBeTrue();
+  walker.stop();
+  walker.steer({ x: 0, z: -0.1 });
+  for (let now = 500; now <= 2600; now += 100)
+    walker.update({ ...snapshot, row: 5 }, now, 0.1, 0);
+  expect(onFooting.mock.calls.map(([point]) => point.row)).toEqual([4, 5, 5]);
 });
 
 it("rests at a closed edge and shares the stop only on the confirmed tile", () => {

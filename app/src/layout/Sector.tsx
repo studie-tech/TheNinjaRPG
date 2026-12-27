@@ -2875,6 +2875,14 @@ const Sector = (props: SectorProps) => {
     "travel",
     mountRef,
     async (mount, signal, onError) => {
+      // Share the actors’ directory read with scene and terrain initialization.
+      // An unsuccessful warmup leaves the actor loader free to retry.
+      if (
+        isActiveRef.current &&
+        userRef.current?.status === "AWAKE" &&
+        document.visibilityState !== "hidden"
+      )
+        void sources().catch(() => undefined);
       const { createWorldTravelScene } = await import(
         "@/libs/rendering/world3d/travel"
       );

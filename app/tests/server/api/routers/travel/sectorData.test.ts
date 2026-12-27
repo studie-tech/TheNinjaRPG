@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type SQL, sql } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { z } from "zod";
 import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
@@ -16,6 +17,33 @@ import {
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+
+it("accepts an optional walking pace only on a valid movement arrival", () => {
+  const input = travelRouter.moveInSector._def.inputs[0] as z.ZodType;
+  const move = {
+    curLongitude: 0,
+    curLatitude: 0,
+    longitude: 1,
+    latitude: 0,
+    sector: 1,
+    level: 50,
+    username: "hero",
+    avatar: "https://example.com/avatar.png",
+    avatarLight: "https://example.com/avatar.png",
+  };
+  expect(input.parse(move)).toEqual(move);
+  for (const arrival of [
+    { x: 1, z: 0 },
+    { x: 1, z: 0, walking: true },
+  ]) {
+    expect(input.parse({ ...move, arrival })).toMatchObject({ arrival });
+  }
+  for (const arrival of [
+    { x: 3, z: 0, walking: true },
+    { x: 1, z: 0, walking: "true" },
+  ])
+    expect(input.safeParse({ ...move, arrival }).success).toBeFalse();
+});
 
 const SECTOR = 500;
 const STALE_SECTOR = 10;

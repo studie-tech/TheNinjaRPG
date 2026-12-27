@@ -1060,7 +1060,10 @@ export const travelRouter = createTRPCRouter({
       z.object({
         curLongitude: z.int(),
         curLatitude: z.int(),
-        arrival: footingSchema.refine(insideTravelCell).optional(),
+        arrival: footingSchema
+          .extend({ walking: z.boolean().optional() })
+          .refine(insideTravelCell)
+          .optional(),
         longitude: z.int().min(-1),
         latitude: z.int().min(-1),
         destLongitude: z.int().min(0).nullish(),

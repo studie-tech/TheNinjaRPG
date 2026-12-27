@@ -1168,6 +1168,55 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])(
+  "eases ordinary walking across a remote edge and keeps sprint cadence (walking %s)",
+  async (walking) => {
+    const foot = {
+      sector: 724,
+      col: 2,
+      row: 2,
+      x: 0,
+      z: 0,
+      walking: walking || undefined,
+    };
+    const f = fixture(false, undefined, () => foot);
+    f.visible("near");
+    f.update(900);
+    await settle();
+    const record = f.actors.records.get("user:other")!;
+    expect(record.root.position.x).toBeCloseTo(6);
+    foot.col++;
+    f.snapshot.users[0]!.longitude++;
+    f.actors.sync(f.snapshot);
+    const steps = new Map([
+      [
+        "other",
+        {
+          from: { sector: 724, x: 2, y: 2 },
+          to: { sector: 724, x: 3, y: 2 },
+          startedAt: 1000,
+        },
+      ],
+    ]);
+    for (let time = 1020; time <= 1600; time += 20) {
+      f.actors.update(
+        time,
+        0.02,
+        false,
+        time <= 1000 + SECTOR_WALK_STEP_MS ? steps : undefined,
+      );
+      expect(record.root.position.x).toBeCloseTo(
+        6 + Math.min(3, (time - 1000) * (walking ? 0.005 : 3 / SECTOR_WALK_STEP_MS)),
+      );
+    }
+    foot.walking = undefined;
+    foot.x = 0.4;
+    for (let time = 1620; time <= 1700; time += 20) f.actors.update(time, 0.02, false);
+    expect(record.root.position.x).toBeCloseTo(9.4);
+    expect(record.moving).toBeFalse();
+  },
+);
+
 it("blends travel starts and interrupted stops without accumulating changes on cached poses", () => {
   const pose = createTravelPose(),
     root = new Group(),

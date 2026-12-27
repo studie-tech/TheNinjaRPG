@@ -9,12 +9,12 @@ export type TravelCell = { sector: number; col: number; row: number };
 export type SectorFooting = TravelCell & Footing;
 /** An absent speed means the actor is standing on a raised surface. */
 export type JumpSample = { y: number; speed?: number; second?: boolean };
-export type SharedFooting = SectorFooting & { jump?: JumpSample };
+export type SharedFooting = SectorFooting & { jump?: JumpSample; walking?: boolean };
 export type FootingEvent = SharedFooting & { userId: string; at: number };
 /** A move has one server time across both channels. Only its destination sees the offset. */
 export type MapMovement = {
   movedAt?: number;
-  arrival?: Pick<SharedFooting, "x" | "z" | "jump">;
+  arrival?: Pick<SharedFooting, "x" | "z" | "jump" | "walking">;
 };
 
 /** Compare persisted positions independently of movement within the hex. */
