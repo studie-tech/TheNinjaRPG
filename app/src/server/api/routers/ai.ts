@@ -58,6 +58,7 @@ import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 export const aiRouter = createTRPCRouter({
+  /** Load targeting details for the signed-in player when they open the rule editor. */
   getRuleChoices: protectedProcedure.query(async ({ ctx }) => {
     const choices = await fetchAiRuleChoices(ctx.drizzle, ctx.userId);
     if (!choices) return null;

@@ -160,6 +160,11 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     (data) => actionFeedback.report(data, "AI rules reset"),
   );
 
+  // The reset result and the warning about leaving belong to the current draft.
+  useEffect(() => {
+    if (showRules) actionFeedback.clear();
+  }, [showRules, aiProfileId, userData?.jutsuLoadout, hasUnsavedRules]);
+
   // Update highest preferences
   const {
     mutateAsync: updatePreferences,

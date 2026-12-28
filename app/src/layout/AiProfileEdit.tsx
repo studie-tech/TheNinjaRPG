@@ -100,7 +100,10 @@ interface AiProfileEditProps {
 /** Edit an ordinary AI profile or a caller-controlled companion configuration as a rule list. */
 const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const saveFeedback = useMutationFeedback();
-  const copyFeedback = useMutationFeedback();
+  // The copy notice describes the exact draft it installed, including an unchanged copy.
+  const [copyFeedback, setCopyFeedback] = useState<
+    MutationFeedback & { rules: AiRuleType[] }
+  >();
   // User information
   const {
     data: userData,
@@ -273,7 +276,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const copyRulesFrom = async (id: string, name: string) => {
     const draft = rules;
     const from = profile;
-    copyFeedback.clear();
+    setCopyFeedback(undefined);
     setCopyingId(id);
     // The shared query error handler reports a failure; the draft stays as it was.
     const source = await utils.ai.getAiProfile.fetch({ id }).catch(() => null);
@@ -324,7 +327,8 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     // A failed save was about the rules just replaced.
     saveFeedback.clear();
     const copied = draftKey(pendingCopy.rules, includeDefault);
-    copyFeedback.report({
+    setCopyFeedback({
+      rules: pendingCopy.rules,
       success: true,
       message:
         copied === draftKey(pendingCopy.draft, includeDefault)
@@ -339,7 +343,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   useEffect(() => {
     void aiProfileId;
     saveFeedback.clear();
-    copyFeedback.clear();
+    setCopyFeedback(undefined);
   }, [aiProfileId]);
 
   const isDirty = savedDraft !== "" && draftKey(rules, includeDefault) !== savedDraft;
@@ -470,7 +474,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   };
   const save = (isFloating: boolean) => {
     saveFeedback.clear();
-    copyFeedback.clear();
+    setCopyFeedback(undefined);
     if (ruleLimit !== undefined && ruleCount > ruleLimit) {
       reject(`Maximum of ${ruleLimit} rules allowed`);
       return;
@@ -687,7 +691,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
           <p role="status" className="text-sm empty:hidden">
             {copyingName ? `Copying the rules of ${copyingName}…` : ""}
           </p>
-          {copyFeedback.feedback && <FeedbackAlert feedback={copyFeedback.feedback} />}
+          {copyFeedback?.rules === rules && <FeedbackAlert feedback={copyFeedback} />}
         </div>
 
         {isPending ? (
@@ -880,7 +884,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                     disabled={!canEdit}
                     onClick={() => {
                       saveFeedback.clear();
-                      copyFeedback.clear();
+                      setCopyFeedback(undefined);
                       setDiscardedFeedback(ownerFeedback);
                       hydrate(true);
                       // Only the keyboard reaches the controls in place while a copy floats.

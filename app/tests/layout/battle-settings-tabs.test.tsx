@@ -272,6 +272,9 @@ it("shows a failed privacy save and clears it on a successful retry without a ba
     "Could not save this setting",
   );
   expect(privacy.getAttribute("aria-checked")).toBe("false");
+  playerWithRules("other");
+  view.rerender(<BattleSettingsEdit userId="actor" />);
+  expect(view.getByText("Could not save this setting")).toBeTruthy();
   fireEvent.click(privacy);
   await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
   expect(savePreferences).toHaveBeenCalledTimes(2);
@@ -290,6 +293,7 @@ it("keeps the AI Profile tab open while its rules have unsaved edits", () => {
     "Save or discard your rule changes first",
   );
   fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+  expect(view.queryByRole("alert")).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Stats & elements" }));
   expect(
     view.getByRole("tab", { name: "Stats & elements", selected: true }),
@@ -335,6 +339,23 @@ it("resets the active loadout's rules to a single starter rule", async () => {
   expect(view.getByText("AI rules reset")).toBeTruthy();
   await answer({ success: false, message: "Not allowed" });
   expect(view.getByText("Not allowed")).toBeTruthy();
+  fireEvent.click(view.getByText("AI profile editor"));
+  expect(view.queryByText("Not allowed")).toBeNull();
+});
+
+it.each<[string, string | null]>([
+  ["another loadout", "other"],
+  ["Default", null],
+])("clears the reset notice when switching to %s", async (_name, id) => {
+  playerWithRules("ai");
+  const view = render(<BattleSettingsEdit userId="actor" />);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
+  await act(async () => reportReset({ success: true, message: "AI rules saved" }));
+  expect(view.getByText("AI rules reset")).toBeTruthy();
+  playerWithRules(id, "second");
+  view.rerender(<BattleSettingsEdit userId="actor" />);
+  expect(view.queryByText("AI rules reset")).toBeNull();
 });
 
 it("keeps the rules read-only while the loadout switches", () => {

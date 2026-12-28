@@ -1112,10 +1112,25 @@ describe("a player's rules for a jutsu loadout", () => {
     more(view, "Copy rules from PvP");
     await view.findByText("Your rules already match the rules of PvP.");
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    expect(view.queryByText("Your rules already match the rules of PvP.")).toBeNull();
     more(view, "Copy rules from PvP");
     fireEvent.click(view.getByRole("button", { name: "Replace" }));
     await view.findByText("Copied the rules of PvP, which match your saved rules.");
     expect(view.getByText("1 of 2 rules")).toBeDefined();
+  });
+
+  it("drops the copy prompt when deleting the extra rule restores the saved draft", async () => {
+    mocks.fetchProfile.mockResolvedValue({
+      ...mocks.profile,
+      id: "pvp",
+      rules: [...custom(1), ...mocks.profile.rules],
+    });
+    const view = player(withCopy);
+    more(view, "Copy rules from PvP");
+    await view.findByText("Copied the rules of PvP. Save to keep them.");
+    ruleMenu(view, 1, "Delete rule");
+    expect(view.queryByRole("button", { name: "Save rules" })).toBeNull();
+    expect(copiedMessages(view)).toHaveLength(0);
   });
 
   it("copies another loadout's rules into the draft for saving", async () => {
