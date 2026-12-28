@@ -38,6 +38,7 @@ import {
   TUTORIAL_JUTSU_ID,
 } from "@/drizzle/constants";
 import {
+  aiProfile,
   type Jutsu,
   type JutsuLoadout,
   jutsu,
@@ -786,6 +787,9 @@ export const jutsuRouter = createTRPCRouter({
         eq(jutsuLoadout.userId, ctx.userId),
         eq(userData.userId, ctx.userId),
         eq(jutsuLoadout.name, loadout.name),
+        eq(jutsuLoadout.customAi, loadout.customAi),
+        sql`${aiProfile.id} <=> ${loadout.aiProfile?.id ?? null}`,
+        sql`${jutsuLoadout.hotkeys} = CAST(${JSON.stringify(loadout.hotkeys)} AS JSON)`,
         sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(loadout.jutsuIds)} AS JSON)`,
         sql`${userData.jutsuLoadout} <=> ${user.jutsuLoadout}`,
         eq(userData.federalStatus, user.federalStatus),

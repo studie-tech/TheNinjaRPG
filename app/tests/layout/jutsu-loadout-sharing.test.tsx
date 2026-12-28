@@ -451,6 +451,33 @@ describe("copying another loadout", () => {
     ]);
   });
 
+  it("waits for fresh copy sources and offers a retry after a failed refresh", async () => {
+    const { view, props, refresh, choose, copyButton } = openCopy({ isLoading: true });
+    const picker = view.getByRole("combobox") as HTMLButtonElement;
+    expect(picker.disabled).toBe(true);
+    refresh({ isLoading: false, loadError: "Refresh failed" });
+    expect(picker.disabled).toBe(true);
+    expect(view.getByRole("alert").textContent).toBe("Refresh failed");
+    const retry = view.getByRole("button", { name: "Refresh loadouts" });
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(1));
+    expect(props.onPreview).not.toHaveBeenCalled();
+    const fresh = [loadouts[0]!, { ...loadouts[1]!, jutsuIds: ["strike"] }];
+    refresh({ isLoading: false, loadouts: fresh });
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    await choose();
+    expect(props.onPreview).toHaveBeenCalledWith({
+      loadoutId: "one",
+      text: exportJutsuLoadout(["strike"]),
+    });
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    refresh({ isLoading: true, loadouts: fresh });
+    expect(copyButton().disabled).toBe(true);
+    refresh({ isLoading: false, loadouts: fresh });
+    expect(copyButton().disabled).toBe(false);
+  });
+
   it("refreshes a stale active slot when the only alternative is empty", async () => {
     const { view, props, refresh, choose, copyButton } = openCopy({
       loadouts: [loadouts[0]!, loadouts[2]!],

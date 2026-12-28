@@ -108,7 +108,9 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       {...props}
       loadouts={loadouts.data ?? []}
       activeId={user?.jutsuLoadout ?? null}
-      isLoading={loadouts.isPending}
+      isLoading={
+        loadouts.isPending || (props.mode === "copy" && loadouts.fetchStatus !== "idle")
+      }
       loadError={loadouts.error?.message}
       onRefresh={refreshSelection}
       onPreview={(input) => preview.mutateAsync(input)}
@@ -148,8 +150,9 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   const selected = props.loadouts.find((entry) => entry.id === selectedId);
   const sources = props.loadouts.filter((entry) => entry.id !== selectedId);
   const hasSource = sources.some((entry) => entry.jutsuIds.length > 0);
-  const canCopy = !!selected && hasSource;
-  const copyPending = isPending || refreshFlight.isPending;
+  const canCopy = !!selected && hasSource && !props.loadError;
+  const copyPending = isPending || refreshFlight.isPending || props.isLoading;
+  const actionDisabled = isCopy ? copyPending || !canCopy : isPending;
   // Radix cannot return focus to a disabled trigger when the options close.
   useEffect(() => {
     if (isCopy && !copyPending) {
@@ -192,7 +195,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
    */
   const runImportAction = (action: ImportAction, copyId?: string) =>
     importFlight.run(action, async () => {
-      if (!selected) return;
+      if (!selected || actionDisabled) return;
       setError("");
       try {
         if (action === "replace") {
@@ -289,7 +292,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Label htmlFor="copy-loadout">Copy from</Label>
               <Select
                 value={sourceId}
-                disabled={copyPending || !canCopy}
+                disabled={actionDisabled}
                 onValueChange={(id) => void runImportAction("preview", id)}
               >
                 <SelectTrigger id="copy-loadout" ref={sourceRef}>
@@ -309,7 +312,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               </Select>
               {!props.isLoading && !canCopy && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {selected && <p>No other loadout contains jutsu.</p>}
+                  {selected && !hasSource && <p>No other loadout contains jutsu.</p>}
                   <Button
                     ref={refreshRef}
                     variant="outline"
@@ -430,7 +433,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Button
                 variant="destructive"
                 loading={importFlight.pending === "replace"}
-                disabled={isPending || !preview?.jutsuIds.length}
+                disabled={actionDisabled || !preview?.jutsuIds.length}
                 onClick={() => void runImportAction("replace")}
               >
                 Replace loadout

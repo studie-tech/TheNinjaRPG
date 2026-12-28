@@ -422,6 +422,7 @@ export const selectJutsuLoadoutForImportJutsuLoadout = (
     .select({ id: jutsuLoadout.id, jutsuId: userJutsu.jutsuId })
     .from(jutsuLoadout)
     .innerJoin(userData, eq(userData.userId, jutsuLoadout.userId))
+    .leftJoin(aiProfile, eq(aiProfile.jutsuLoadoutId, jutsuLoadout.id))
     .leftJoin(
       userJutsu,
       and(eq(userJutsu.userId, userData.userId), eq(userJutsu.equipped, true)),
@@ -439,12 +440,14 @@ export const executeWriteForImportJutsuLoadout = (
   const write = isActive
     ? sql`UPDATE ${jutsuLoadout}
             INNER JOIN ${userData} ON ${userData.userId} = ${jutsuLoadout.userId}
+            LEFT JOIN ${aiProfile} ON ${aiProfile.jutsuLoadoutId} = ${jutsuLoadout.id}
             LEFT JOIN ${userJutsu} ON ${userJutsu.userId} = ${userData.userId}
             SET ${jutsuLoadout.jutsuIds} = ${savedIds},
                 ${userJutsu.equipped} = CASE WHEN ${inArray(userJutsu.jutsuId, preview.jutsuIds)} THEN 1 ELSE 0 END
             WHERE ${guard}`
     : sql`UPDATE ${jutsuLoadout}
             INNER JOIN ${userData} ON ${userData.userId} = ${jutsuLoadout.userId}
+            LEFT JOIN ${aiProfile} ON ${aiProfile.jutsuLoadoutId} = ${jutsuLoadout.id}
             SET ${jutsuLoadout.jutsuIds} = ${savedIds}
             WHERE ${guard}`;
   return client.execute(write);
