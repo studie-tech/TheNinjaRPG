@@ -47,9 +47,15 @@ beforeEach(() => {
   mockUserContextValue({
     data: { userId: "reader", role: "USER" },
   } as never);
-  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
-    <div>{children}</div>
-  ));
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ children, topRightContent, title, defaultBackHref }) => (
+      <div>
+        <span data-back={defaultBackHref}>{title}</span>
+        {topRightContent}
+        {children}
+      </div>
+    ),
+  );
   vi.spyOn(Link, "default").mockImplementation(
     ({ children, href, onNavigate, prefetch: _prefetch, ...props }) => (
       <a
@@ -251,7 +257,7 @@ it("honors denied board access over cached threads and refreshes invalidated boa
   queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
   const denied = { board: null, threads: [], nextCursor: null };
   const allowed = {
-    board: { id: "board", name: "News" },
+    board: { id: "board", name: "History" },
     threads: [{ id: "topic", title: "Staff topic", posts: [], createdAt: new Date() }],
     nextCursor: null,
   };
@@ -261,7 +267,8 @@ it("honors denied board access over cached threads and refreshes invalidated boa
     render(
       <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
         <FancyForumThreads
-          board_name="News"
+          board_name="History"
+          defaultBackHref="/village"
           canPost={canPost}
           initialData={initialData as never}
         />
@@ -280,10 +287,16 @@ it("honors denied board access over cached threads and refreshes invalidated boa
   expect(respond).not.toHaveBeenCalled();
   player.unmount();
 
+  respond.mockImplementationOnce(() => {
+    throw new Error("Offline");
+  });
   const revisit = visit(allowed, true);
   expect(revisit.queryByText("Staff topic")).toBeNull();
+  const retry = await revisit.findByRole("button", { name: "Try again" });
+  expect(revisit.getByText("History").getAttribute("data-back")).toBe("/village");
+  fireEvent.click(retry);
   expect(await revisit.findByText(/This forum board does not exist/)).toBeTruthy();
-  expect(respond).toHaveBeenCalledTimes(1);
+  expect(respond).toHaveBeenCalledTimes(2);
   revisit.unmount();
 
   await queryClient.invalidateQueries();
@@ -291,31 +304,24 @@ it("honors denied board access over cached threads and refreshes invalidated boa
   respond.mockReturnValue(allowed);
   const restored = visit(denied);
   expect(await restored.findByText("Staff topic")).toBeTruthy();
-  expect(respond).toHaveBeenCalledTimes(2);
+  expect(respond).toHaveBeenCalledTimes(3);
 });
 
 it.each([
   { canPost: true, playsAsPlayer: true },
   { canPost: false, playsAsPlayer: false },
 ])(
-  "updates restored News controls when the profile loads with %p",
-  ({ canPost, playsAsPlayer }) => {
+  "updates restored News topics and controls when the profile loads with %p",
+  async ({ canPost, playsAsPlayer }) => {
     vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
-    vi.spyOn(ContentBox, "default").mockImplementation(
-      ({ children, topRightContent }) => (
-        <div>
-          {topRightContent}
-          {children}
-        </div>
-      ),
-    );
     queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
     const initialData = {
       board: { id: "board", name: "News" },
-      threads: [],
+      threads: [{ id: "topic", title: "Seed topic", posts: [], createdAt: new Date() }],
       nextCursor: null,
     };
-    const trpcClient = fakeTrpcClient(() => initialData);
+    const respond = vi.fn(() => ({ ...initialData, threads: [] }));
+    const trpcClient = fakeTrpcClient(respond);
     const page = () => (
       <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
         <FancyForumThreads
@@ -332,9 +338,18 @@ it.each([
 
     mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer } });
     view.rerender(page());
-    expect(!!newLink()).toBe(!playsAsPlayer);
+    expect(view.queryByText("Seed topic")).toBeNull();
     expect(
-      view.getByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
+      await view.findByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
     ).toBeTruthy();
+    expect(!!newLink()).toBe(!playsAsPlayer);
+    expect(respond).toHaveBeenCalledTimes(1);
+
+    mockUserContextValue({
+      data: { role: "MODERATOR", playsAsPlayer: !playsAsPlayer },
+    });
+    view.rerender(page());
+    expect(view.getByText("Seed topic")).toBeTruthy();
+    expect(!!newLink()).toBe(canPost);
   },
 );

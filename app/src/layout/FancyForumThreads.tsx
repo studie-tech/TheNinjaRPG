@@ -42,11 +42,16 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
     isError,
     refetch,
   } = api.forum.getThreads.useInfiniteQuery(
-    { limit: FANCY_FORUM_THREADS_PER_PAGE, boardName: props.board_name },
     {
-      initialData: viewChanged
-        ? undefined
-        : { pages: [props.initialData], pageParams: [null] },
+      limit: FANCY_FORUM_THREADS_PER_PAGE,
+      boardName: props.board_name,
+      staffView: canPost ?? undefined,
+    },
+    {
+      initialData:
+        viewChanged || !props.initialData.board
+          ? undefined
+          : { pages: [props.initialData], pageParams: [null] },
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: viewChanged || !!props.initialData.board,
       staleTime: Infinity,
@@ -65,7 +70,12 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
   // Wait for the invalidated query to confirm access before showing another view's cached topics.
   if (viewChanged && isStale)
     return isError ? (
-      <QueryError message="Could not load this board." onRetry={() => void refetch()} />
+      <ContentBox title={props.board_name} defaultBackHref={props.defaultBackHref}>
+        <QueryError
+          message="Could not load this board."
+          onRetry={() => void refetch()}
+        />
+      </ContentBox>
     ) : (
       <FancyForumThreadsSkeleton {...props} />
     );

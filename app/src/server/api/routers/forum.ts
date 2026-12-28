@@ -239,6 +239,8 @@ export const forumRouter = createTRPCRouter({
       z.object({
         boardId: z.string().optional(),
         boardName: z.string().optional(),
+        // Keep named board caches separate when the profile loads. Access comes from getForumContext.
+        staffView: z.boolean().optional(),
         cursor: z.number().int().min(0).nullish(),
         limit: z.number().int().min(1).max(100),
         query: z.string().trim().max(200).optional(),
