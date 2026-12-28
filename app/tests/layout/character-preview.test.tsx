@@ -438,15 +438,13 @@ describe("bare character preview", () => {
     const { button, facing } = await renderBare();
     expect(facing()).toBe(2);
     fireEvent.click(button);
-    const next = facing();
-    expect(next).not.toBe(2);
+    expect(facing()).toBe(3);
     fireEvent.keyDown(button, { key: "ArrowRight" });
-    const further = facing();
+    expect(facing()).toBe(5);
     fireEvent.keyDown(button, { key: "ArrowLeft" });
-    expect(facing()).not.toBe(further);
+    expect(facing()).toBe(3);
     fireEvent.keyDown(button, { key: "ArrowUp" });
-    fireEvent.keyDown(button, { key: "ArrowRight" });
-    expect(facing()).toBe(further);
+    expect(facing()).toBe(3);
     // Touch devices keep it for keyboards and screen readers only.
     expect(button.className).toContain("not-any-pointer-fine:sr-only");
   });
