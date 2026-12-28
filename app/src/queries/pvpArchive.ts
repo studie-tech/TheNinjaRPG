@@ -71,7 +71,10 @@ export const archiveHistory = (db: DrizzleClient, ids: string[]) =>
 export const liveBattleIds = (db: DrizzleClient, ids: string[]) =>
   db.select({ id: battle.id }).from(battle).where(inArray(battle.id, ids));
 
-/** Keep the large opening replay out of the result. Limit reads even for unusually long matches. */
+/**
+ * Keep the large opening replay out of the result. Limit reads even for unusually long matches.
+ * Read in unique-key order so large replays are never filesorted (MySQL "Out of sort memory").
+ */
 export const archiveSteps = (db: DrizzleClient, id: string, after: number) =>
   db
     .select({
@@ -82,7 +85,7 @@ export const archiveSteps = (db: DrizzleClient, id: string, after: number) =>
       at: battleAction.createdAt,
       replay: battleAction.replay,
     })
-    .from(battleAction)
+    .from(battleAction, { forceIndex: "BattleAction_round_key" })
     .where(
       and(eq(battleAction.battleId, id), sql`${battleAction.battleVersion} > ${after}`),
     )
