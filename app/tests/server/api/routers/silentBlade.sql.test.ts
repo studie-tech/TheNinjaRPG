@@ -152,8 +152,11 @@ describeWithDatabase("silent blade contracts", () => {
   });
 
   it("delivers the daily report once a day and ranks the daily clear", async () => {
+    // The daily camp is seeded by the UTC day, so pin a day whose camp the test bot clears.
+    setSystemTime(new Date("2026-12-27T12:00:00.000Z"));
     const api = await callerFor(silentBladeRouter, userId);
     const day = getUtcDayKey();
+    expect(day).toBe("2026-12-27");
     expect(
       (await api.startRun({ level: { kind: "daily", day: "2020-01-01" } })).success,
     ).toBe(false);
