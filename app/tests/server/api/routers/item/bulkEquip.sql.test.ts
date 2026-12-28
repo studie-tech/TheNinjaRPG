@@ -234,7 +234,7 @@ describeWithDatabase("bulk item equipment", () => {
     });
   });
 
-  it("trades the hands of two worn weapons in one request", async () => {
+  it("swaps worn weapons without letting a stale unequip or repeat undo the swap", async () => {
     await insertItems([
       { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
       { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
@@ -244,11 +244,17 @@ describeWithDatabase("bulk item equipment", () => {
       { id: "worn-right", userId, itemId: "right", equipped: "HAND_2" },
     ]);
     const api = await callerFor(itemRouter, userId);
-    const moved = await api.toggleEquip({ userItemId: "worn-left", slot: "HAND_2" });
+    const observed = { userItemId: "worn-left", expectedEquipped: "HAND_1" } as const;
+    const moved = await api.toggleEquip({ ...observed, slot: "HAND_2" });
     expect(byId(moved.equipmentChanges)).toEqual([
       { id: "worn-left", equipped: "HAND_2", beforeEquipped: "HAND_1" },
       { id: "worn-right", equipped: "HAND_1", beforeEquipped: "HAND_2" },
     ]);
+    for (const slot of ["HAND_1", "HAND_2"] as const) {
+      const stale = await recordQueries(() => api.toggleEquip({ ...observed, slot }));
+      expect(stale.result).toMatchObject({ success: false, isInventoryStale: true });
+      expect(stale.statements.some((sql) => /^\s*update\b/i.test(sql))).toBe(false);
+    }
     expect(await slots()).toMatchObject({
       "worn-left": "HAND_2",
       "worn-right": "HAND_1",

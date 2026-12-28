@@ -144,6 +144,8 @@ export const useItemActions = ({
           (rows) => getEquippedInventory(rows, data.equipmentChanges),
           context,
         );
+      } else if (data.isInventoryStale) {
+        await invalidateInventory();
       }
     },
     onError: async (error) => {

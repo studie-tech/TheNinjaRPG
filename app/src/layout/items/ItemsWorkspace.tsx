@@ -236,14 +236,19 @@ export function ItemsWorkspace({
     onSettled?: () => void,
   ) => {
     if (equipInFlight.current) return;
+    const item = userItems.find((ui) => ui.id === input.userItemId);
+    if (!item) return;
     equipInFlight.current = true;
     // Released by this equip alone; other actions settling must not open the guard.
-    equip(input, {
-      onSettled: () => {
-        equipInFlight.current = false;
-        onSettled?.();
+    equip(
+      { ...input, expectedEquipped: item.equipped },
+      {
+        onSettled: () => {
+          equipInFlight.current = false;
+          onSettled?.();
+        },
       },
-    });
+    );
   };
   const {
     hotkeys,

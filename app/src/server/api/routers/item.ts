@@ -2520,8 +2520,19 @@ export const itemRouter = createTRPCRouter({
   // Equip or unequip a user item
   toggleEquip: protectedProcedure
     .meta({ mcp: { description: "Toggle item equip status" } })
-    .input(z.object({ userItemId: z.string(), slot: z.enum(ItemSlots).optional() }))
-    .output(baseServerResponse.extend({ equipmentChanges: equipmentChangesSchema }))
+    .input(
+      z.object({
+        userItemId: z.string(),
+        slot: z.enum(ItemSlots).optional(),
+        expectedEquipped: z.enum(ItemSlots).optional(),
+      }),
+    )
+    .output(
+      baseServerResponse.extend({
+        equipmentChanges: equipmentChangesSchema,
+        isInventoryStale: z.boolean().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch
       const [target, user, loadouts] = await Promise.all([
@@ -2532,6 +2543,16 @@ export const itemRouter = createTRPCRouter({
         fetchItemLoadouts(ctx.drizzle, ctx.userId),
       ]);
       if (!user) return errorResponse("User not found");
+      // A stale slot can turn an unequip into a hand swap, or a repeated swap into an unequip.
+      if (
+        input.expectedEquipped !== undefined &&
+        target[0]?.equipped !== input.expectedEquipped
+      ) {
+        return {
+          ...errorResponse("Your equipment changed. Check your gear and try again."),
+          isInventoryStale: true,
+        };
+      }
       // Equip rules read only the target and the worn gear; hidden items stay out of
       // both, as they do in the full inventory.
       const useritems = [

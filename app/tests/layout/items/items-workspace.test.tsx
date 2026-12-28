@@ -209,6 +209,7 @@ const gear = (id: string, slot: string, equipped: ItemSlot = "NONE") =>
 
 const katana = gear("Shadowsteel Katana", "HAND", "HAND_1");
 const tanto = gear("Raijin Tanto", "HAND");
+const equipTanto = { userItemId: tanto.id, expectedEquipped: "NONE" };
 const pill = gear("Chakra Pill", "ITEM");
 const player = {
   userId: "user-1",
@@ -518,7 +519,7 @@ it("closes what is open on Escape before the dialog the page stands in", () => {
   // The page's own dialog does not keep the item keys from working either.
   act(() => card("Raijin Tanto").focus());
   act(() => fireEvent.keyDown(document.activeElement!, { key: "e" }));
-  expect(equip.mock.calls.map(([input]) => input)).toEqual([{ userItemId: tanto.id }]);
+  expect(equip.mock.calls.map(([input]) => input)).toEqual([equipTanto]);
   expect(onLeave).not.toHaveBeenCalled();
   pressEscape();
   expect(onLeave).toHaveBeenCalledTimes(1);
@@ -564,7 +565,7 @@ it("equips from the slot picker into that slot", () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Equip Raijin Tanto" }));
   expect(equip.mock.calls[0]?.[0]).toEqual({
-    userItemId: "Raijin Tanto",
+    ...equipTanto,
     slot: "HAND_2",
   });
 });
@@ -659,7 +660,7 @@ it("drags a backpack item onto a fitting slot only", () => {
     fireEvent.drop(slotOf("HAND_2"), { dataTransfer: { getData } });
   });
   expect(equip.mock.calls[0]?.[0]).toEqual({
-    userItemId: "Raijin Tanto",
+    ...equipTanto,
     slot: "HAND_2",
   });
 });
@@ -693,7 +694,7 @@ it.each(["shown", "folded", "hidden"])(
       fireEvent.drop(target);
     });
     expect(equip.mock.calls.map(([input]) => input)).toEqual([
-      { userItemId: "Shadowsteel Katana", slot: "HAND_1" },
+      { userItemId: "Shadowsteel Katana", expectedEquipped: "HAND_1", slot: "HAND_1" },
     ]);
     expect(unequipDrop()).toBeNull();
   },
@@ -769,7 +770,7 @@ it("trades the hands when a worn weapon is dropped on the other hand", () => {
   });
   // The server exchanges both hands in one write.
   expect(equip.mock.calls.map(([input]) => input)).toEqual([
-    { userItemId: worn.id, slot: "HAND_2" },
+    { userItemId: worn.id, expectedEquipped: "HAND_1", slot: "HAND_2" },
   ]);
 });
 
@@ -1082,7 +1083,7 @@ it.each([1000, 390])(
       fireEvent.click(screen.getByRole("button", { name: "Details of Raijin Tanto" })),
     );
     fireEvent.click(screen.getByRole("button", { name: /^Equip in Hand 1/ }));
-    expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: tanto.id, slot: "HAND_1" });
+    expect(equip.mock.calls[0]?.[0]).toEqual({ ...equipTanto, slot: "HAND_1" });
     expect(inspectorEquip).not.toHaveBeenCalled();
   },
 );
@@ -1098,7 +1099,11 @@ it("offers the selected slot when inspecting an item equipped in another hand", 
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: /^Equip in Hand 2/ }));
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: worn.id, slot: "HAND_2" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({
+    userItemId: worn.id,
+    expectedEquipped: "HAND_1",
+    slot: "HAND_2",
+  });
 });
 
 it("moves a worn weapon to the other hand from its card, as from the list, whatever it lacks", () => {
@@ -1120,7 +1125,11 @@ it("moves a worn weapon to the other hand from its card, as from the list, whate
   expect(equipButton.textContent).toContain("Swaps with Raijin Tanto");
   expect(within(openCard()).queryByText(/first$|to equip this item/)).toBeNull();
   fireEvent.click(equipButton);
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: worn.id, slot: "HAND_2" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({
+    userItemId: worn.id,
+    expectedEquipped: "HAND_1",
+    slot: "HAND_2",
+  });
 });
 
 it("checks mastery after removing the selected slot's current item in the inspector", () => {
@@ -1225,7 +1234,11 @@ it("keeps an inspector unequip guarded after closing it and inspecting through t
   act(() => fireEvent.click(screen.getByRole("menuitem", { name: "Inspect" })));
   fireEvent.click(await screen.findByRole("button", { name: /^Unequip/ }));
   expect(equip).toHaveBeenCalledTimes(1);
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: katana.id, slot: "HAND_1" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({
+    userItemId: katana.id,
+    expectedEquipped: "HAND_1",
+    slot: "HAND_1",
+  });
   expect(inspectorEquip).not.toHaveBeenCalled();
 });
 
@@ -1238,7 +1251,7 @@ it("keeps an inspector equip guarded across backpack reopen and releases it when
   act(() => fireEvent.click(card("Raijin Tanto")));
   fireEvent.click(screen.getByRole("button", { name: /^Equip in Hand 1/ }));
   expect(equip).toHaveBeenCalledTimes(1);
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: tanto.id, slot: "HAND_1" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({ ...equipTanto, slot: "HAND_1" });
   expect(inspectorEquip).not.toHaveBeenCalled();
   isEquipping = true;
   rerender({});
@@ -1264,7 +1277,7 @@ it("acts on the focused item with keys while a mouse is in use, not while typing
     fireEvent.keyDown(document, { key: "e" });
   });
   expect(equip).toHaveBeenCalledTimes(1);
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "Raijin Tanto" });
+  expect(equip.mock.calls[0]?.[0]).toEqual(equipTanto);
   // "/" opens the search with the cursor in it.
   act(() => {
     fireEvent.keyDown(document, { key: "/" });
@@ -1541,7 +1554,7 @@ it("picks the card's slot on the figure, and E fills the slot its button names",
   act(() => {
     fireEvent.keyDown(document, { key: "e" });
   });
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: tanto.id, slot: "HAND_2" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({ ...equipTanto, slot: "HAND_2" });
 });
 
 it.each<[string, UserItemWithRelations[], object]>([
@@ -1554,7 +1567,7 @@ it.each<[string, UserItemWithRelations[], object]>([
   act(() => card(item.item.name).focus());
   act(() => void fireEvent.keyDown(document, { key: "e" }));
   expect(equip.mock.calls.map(([input]) => input)).toEqual([
-    { userItemId: item.id, ...slot },
+    { userItemId: item.id, expectedEquipped: "NONE", ...slot },
   ]);
 });
 
@@ -1687,7 +1700,11 @@ it("takes off or changes hands with a worn weapon that is never equipped anew", 
   expect(main?.disabled).toBe(false);
   const off = document.querySelector<HTMLButtonElement>('[data-card-action="unequip"]');
   act(() => off?.click());
-  expect(equipped()[0]).toEqual({ userItemId: "Relic", slot: "HAND_2" });
+  expect(equipped()[0]).toEqual({
+    userItemId: "Relic",
+    expectedEquipped: "HAND_1",
+    slot: "HAND_2",
+  });
   expect(off?.disabled).toBe(false);
 });
 
@@ -1730,7 +1747,7 @@ it("sends E to the open card while focus rests on the worn slot picked for it", 
   act(() => {
     fireEvent.keyDown(document, { key: "e" });
   });
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: tanto.id, slot: "HAND_1" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({ ...equipTanto, slot: "HAND_1" });
 });
 
 /** A mouse whose tile under it changes by moving it, or by the page moving below it. */
@@ -1814,7 +1831,7 @@ it.each<[string, (pointer: ReturnType<typeof mouse>) => void]>([
   pressKey("f");
   pressKey("e");
   expect(favorited()).toEqual([tanto.id]);
-  expect(equipped()).toEqual([{ userItemId: tanto.id, slot: "HAND_1" }]);
+  expect(equipped()).toEqual([{ ...equipTanto, slot: "HAND_1" }]);
 });
 
 it("keeps the keys on a card opened by keyboard over a tile the mouse rests on", () => {
@@ -1941,7 +1958,9 @@ it("starts afresh when a slot's list closes, too", async () => {
   act(() => fireEvent.click(slotOf("HAND_1")));
   // The slot stays in use beside its list.
   pressKey("u");
-  expect(equipped()).toEqual([{ userItemId: katana.id, slot: "HAND_1" }]);
+  expect(equipped()).toEqual([
+    { userItemId: katana.id, expectedEquipped: "HAND_1", slot: "HAND_1" },
+  ]);
   pointer.wheelTo(document.body);
   act(() => fireEvent.click(screen.getByRole("button", { name: "Close Change item" })));
   await waitFor(() => expect(document.activeElement === slotOf("HAND_1")).toBe(true));
@@ -2213,7 +2232,7 @@ it("counts a tile's star as the tile", () => {
   pressKey("f");
   pressKey("e");
   expect(favorited()).toEqual([tanto.id]);
-  expect(equipped()).toEqual([{ userItemId: tanto.id }]);
+  expect(equipped()).toEqual([equipTanto]);
 });
 
 it("lets a card in a sheet take the item keys, and a dialog over it block them", async () => {
@@ -2228,7 +2247,7 @@ it("lets a card in a sheet take the item keys, and a dialog over it block them",
   pressKey("f");
   pressKey("e");
   expect(favorited()).toEqual([tanto.id]);
-  expect(equipped()).toEqual([{ userItemId: tanto.id, slot: "HAND_1" }]);
+  expect(equipped()).toEqual([{ ...equipTanto, slot: "HAND_1" }]);
   // The search is behind the sheet.
   pressKey("/");
   expect(document.querySelector('input[type="search"]')).toBeNull();
@@ -2297,7 +2316,7 @@ it("equips no tile by key while Home is open, whose cards offer no equipping", (
   act(() => fireEvent.click(screen.getByRole("button", { name: "Gear" })));
   pointer.moveTo(card("Raijin Tanto"));
   pressKey("e");
-  expect(equipped()).toEqual([{ userItemId: tanto.id }]);
+  expect(equipped()).toEqual([equipTanto]);
 });
 
 it("opens nothing for the sale of a card stack decks need", () => {
