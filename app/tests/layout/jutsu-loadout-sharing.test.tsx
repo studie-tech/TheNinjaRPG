@@ -51,7 +51,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
     onImported: vi.fn(async () => {}),
     ...overrides,
   };
-  function Harness() {
+  function Harness(current: Partial<Props>) {
     const [mode, setMode] = useState<JutsuLoadoutSharingMode | null>(null);
     const returnFocusRef = useRef<HTMLButtonElement>(null);
     return (
@@ -76,6 +76,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
         {mode && (
           <JutsuLoadoutSharingDialog
             {...props}
+            {...current}
             mode={mode}
             onClose={() => setMode(null)}
             returnFocusRef={returnFocusRef}
@@ -94,7 +95,8 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
     fireEvent.click(view.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(view.getByText("Swift strike")).toBeDefined());
   };
-  return { view, props, pasteAndPreview };
+  const refresh = (current: Partial<Props>) => view.rerender(<Harness {...current} />);
+  return { view, props, pasteAndPreview, refresh };
 };
 
 beforeEach(() => {
@@ -163,6 +165,30 @@ describe("jutsu loadout sharing dialogs", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(view.getByRole("button", { name: "Import" })),
     );
+  });
+
+  it("pins the default import destination when the profile refreshes", async () => {
+    const { view, props, pasteAndPreview, refresh } = setup({
+      loadouts: [
+        { id: "one", name: "PVP", jutsuIds: ["old"] },
+        { id: "two", name: "Spare", jutsuIds: [] },
+      ],
+      onPreview: async () => ({
+        success: true,
+        preview: { ...preview, isActive: false },
+      }),
+    });
+    await pasteAndPreview();
+    refresh({ activeId: "two" });
+    expect(view.getByRole("combobox").textContent).toBe("PVP");
+    fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
+    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    expect(props.onReplace).toHaveBeenCalledWith({
+      loadoutId: "one",
+      text: exportJutsuLoadout(["strike"]),
+      previewToken: preview.token,
+    });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
   it("keeps selectable text when clipboard access fails", async () => {
@@ -329,7 +355,7 @@ describe("copying another loadout", () => {
     jutsu: { id, name, image: `/${id}.webp` },
   });
   const openCopy = (overrides: Partial<Props> = {}) => {
-    const { view, props } = setup({ loadouts, ...overrides });
+    const { view, props, refresh } = setup({ loadouts, ...overrides });
     fireEvent.click(view.getByRole("button", { name: "Copy from loadout" }));
     // Radix focuses the options after the list opens.
     const options = async () => {
@@ -350,7 +376,7 @@ describe("copying another loadout", () => {
     };
     const copyButton = () =>
       view.getByRole("button", { name: "Replace loadout" }) as HTMLButtonElement;
-    return { view, props, options, choose, copyButton };
+    return { view, props, options, choose, copyButton, refresh };
   };
 
   it("offers the other loadouts and disables empty ones", async () => {
@@ -425,6 +451,49 @@ describe("copying another loadout", () => {
     });
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
+
+  it.each([
+    {
+      change: "source changed",
+      update: { loadouts: [loadouts[0]!, { ...loadouts[1]!, jutsuIds: ["strike"] }] },
+      destination: "one",
+      ids: ["strike"],
+    },
+    {
+      change: "source removed",
+      update: { loadouts: [loadouts[0]!, { ...loadouts[2]!, jutsuIds: ["strike"] }] },
+      destination: "one",
+      ids: ["strike"],
+    },
+    {
+      change: "destination changed",
+      update: { activeId: "three" },
+      destination: "three",
+      ids: ["old"],
+    },
+  ])(
+    "requires a fresh copy preview after a refresh ($change)",
+    async ({ update, destination, ids }) => {
+      const { view, props, choose, copyButton, refresh } = openCopy();
+      await choose();
+      await waitFor(() => expect(copyButton().disabled).toBe(false));
+      refresh(update);
+      expect(copyButton().disabled).toBe(true);
+      expect(view.queryByRole("region", { name: "After" })).toBeNull();
+      expect(view.getByRole("alert").textContent).toContain("Choose the loadout again");
+      expect(props.onReplace).not.toHaveBeenCalled();
+      await choose();
+      await waitFor(() => expect(copyButton().disabled).toBe(false));
+      const input = { loadoutId: destination, text: exportJutsuLoadout(ids) };
+      expect(props.onPreview).toHaveBeenLastCalledWith(input);
+      fireEvent.click(copyButton());
+      await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+      expect(props.onReplace).toHaveBeenCalledWith({
+        ...input,
+        previewToken: preview.token,
+      });
+    },
+  );
 
   it("asks for the loadout again after a rejected replacement", async () => {
     const { view, props, choose, copyButton } = openCopy({

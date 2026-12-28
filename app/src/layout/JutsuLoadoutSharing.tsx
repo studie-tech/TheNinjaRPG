@@ -107,7 +107,9 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   const [loadoutId, setLoadoutId] = useState("");
   const [text, setText] = useState("");
   const [sourceId, setSourceId] = useState("");
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [preview, setPreview] = useState<
+    (ImportPreview & { input: ImportInput }) | null
+  >(null);
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const importFlight = useSingleFlight();
@@ -134,24 +136,36 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
     setSourceId("");
   };
 
+  // Refreshes can change the active destination or source even while the preview is in flight.
+  if (preview) {
+    if (selected?.id !== preview.input.loadoutId) {
+      rejectDraft(
+        isCopy
+          ? "Your active loadout has changed."
+          : "Choose another destination loadout.",
+      );
+    } else if (isCopy) {
+      const source = props.loadouts.find((entry) => entry.id === sourceId);
+      if (!source || exportJutsuLoadout(source.jutsuIds) !== preview.input.text) {
+        rejectDraft("The loadout you chose to copy has changed.");
+      }
+    }
+  }
+
   /**
    * Preview the draft or confirm its server fingerprint. Keep dismissal blocked
    * through cache refresh; a rejected replacement must be previewed again.
    */
-  const runImportAction = async (replace: boolean, copyId = sourceId) => {
+  const runImportAction = async (replace: boolean, copyId?: string) => {
     if (importFlight.current() || !selected || (replace && !preview)) return;
-    const source = props.loadouts.find((entry) => entry.id === copyId);
-    if (isCopy && !source) return;
     importFlight.claim();
     setError("");
-    if (!replace) setPreview(null);
     try {
-      const input = {
-        loadoutId: selectedId,
-        text: isCopy && source ? exportJutsuLoadout(source.jutsuIds) : text,
-      };
       if (replace && preview) {
-        const result = await props.onReplace({ ...input, previewToken: preview.token });
+        const result = await props.onReplace({
+          ...preview.input,
+          previewToken: preview.token,
+        });
         if (!result.success) {
           rejectDraft(result.message);
           return;
@@ -159,11 +173,21 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         await props.onImported();
         onClose();
       } else {
+        setPreview(null);
+        // Keep the default import destination pinned if the profile refreshes.
+        if (!isCopy) setLoadoutId(selectedId);
+        const source = props.loadouts.find((entry) => entry.id === copyId);
+        if (isCopy && !source)
+          return rejectDraft("The loadout is no longer available.");
+        const input = {
+          loadoutId: selectedId,
+          text: source ? exportJutsuLoadout(source.jutsuIds) : text,
+        };
         const result = await props.onPreview(input);
         if (!result.success) rejectDraft(result.message);
         else if (isCopy && !result.preview.isActive)
           rejectDraft("Your active loadout has changed.");
-        else setPreview(result.preview);
+        else setPreview({ ...result.preview, input });
       }
     } catch (cause) {
       rejectDraft(
