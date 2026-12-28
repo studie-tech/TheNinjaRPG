@@ -226,13 +226,13 @@ export const fetchBattle = async (client: DrizzleClient, battleId: string) => {
  * Fetch the essentials for a battle
  * @param client - The drizzle client
  * @param preloadedJutsuEquipLimits - Rules already used to clean this battle's loadouts.
- * @param objectiveSector - World War shrine to preload, or all shrines for unbound PvP.
+ * @param warContext - Preload the local shrine (all when unbound) and open hunts for PvP.
  * @returns The essentials for a battle
  */
 export const fetchBattleEssentials = async (
   client: DrizzleClient,
   preloadedJutsuEquipLimits?: JutsuEquipLimit[],
-  objectiveSector?: number | "all",
+  warContext?: { battleType: "COMBAT" | "SHRINE_WAR"; sector?: number },
 ) => {
   const [
     defaultProfile,
@@ -255,13 +255,22 @@ export const fetchBattleEssentials = async (
       where: eq(war.status, "ACTIVE"),
       with: {
         ...warSideRelations(),
-        ...(objectiveSector !== undefined && {
+        ...(warContext && {
           warObjectives: {
             columns: { warId: false },
             where:
-              objectiveSector === "all"
+              warContext.sector === undefined
                 ? undefined
-                : eq(warObjective.sector, objectiveSector),
+                : eq(warObjective.sector, warContext.sector),
+          },
+        }),
+        ...(warContext?.battleType === "COMBAT" && {
+          warCypherHunts: {
+            columns: { id: true, warId: true, startsAt: true, endsAt: true },
+            where: and(
+              isNull(warCypherHunt.resolvedAt),
+              sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+            ),
           },
         }),
         attackerVillage: { columns: { name: true, sector: true } },
@@ -287,7 +296,10 @@ export const fetchBattleEssentials = async (
   const settings = gameSettings.filter(({ name }) => isBattleSetting(name));
   return {
     defaultProfile,
-    activeWars: withMercenaryParticipation(activeWars),
+    activeWars: withMercenaryParticipation(
+      activeWars.map(({ warCypherHunts: _, ...w }) => w),
+    ),
+    openCypherHunts: activeWars.flatMap((w) => w.warCypherHunts ?? []),
     settings: [...settings, pvpAverage],
     villages,
     relations,
@@ -1032,23 +1044,6 @@ export const findWarCypherHuntForInitiateBattle = (
     },
     with: {
       participants: true,
-    },
-  });
-
-/** Build the open `warCypherHunt` listing for `initiateBattle` so PvP combat preloads active hunts. */
-export const listOpenWarCypherHuntsForInitiateBattle = (
-  client: Pick<DrizzleClient, "query">,
-) =>
-  client.query.warCypherHunt.findMany({
-    where: and(
-      isNull(warCypherHunt.resolvedAt),
-      sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
-    ),
-    columns: {
-      id: true,
-      warId: true,
-      startsAt: true,
-      endsAt: true,
     },
   });
 

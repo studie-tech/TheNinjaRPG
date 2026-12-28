@@ -430,9 +430,9 @@ export const listLatestWarCypherHuntEnds = (
     .where(inArray(warCypherHunt.warId, warIds))
     .groupBy(warCypherHunt.warId);
 
-/** Build the `sector` listing for `syncWarCamps`. */
+/** Load sector ownership for War Camp and Cypher Hunt placement. */
 export const listSectorForSyncWarCamps = (client: Pick<DrizzleClient, "query">) =>
-  client.query.sector.findMany();
+  client.query.sector.findMany({ columns: { sector: true, villageId: true } });
 
 /** Build the `userData` listing, selecting only `userId`, using predicates on `isAi` and `isWarCamp`. */
 export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>

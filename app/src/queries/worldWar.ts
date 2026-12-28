@@ -8,6 +8,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -471,11 +472,12 @@ export const listCampIdsByWarId = (
 // World War Combat, Shrine, Camp & Cypher Actions
 // =============================================
 
-/** Lock one or two WarParticipant rows in sorted villageId order inside an action transaction. */
+/** After locking the war, check the actor and lock affected participants in village ID order. */
 export const selectWarParticipantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
   villageIds: string[],
+  action: { userId: string; sideVillageId: string },
 ) =>
   client
     .select()
@@ -484,6 +486,7 @@ export const selectWarParticipantsForUpdate = (
       and(
         eq(warParticipant.warId, warId),
         inArray(warParticipant.villageId, [...new Set(villageIds)].sort()),
+        exists(findEligibleWorldWarActor(client, action.userId, action.sideVillageId)),
       ),
     )
     .orderBy(asc(warParticipant.villageId))
@@ -527,7 +530,7 @@ export const selectActiveWorldWarForUpdate = (
     .for("update");
 
 /** Verify the acting player is a live, unbanned human member of the acting settlement. */
-export const findEligibleWorldWarActor = (
+const findEligibleWorldWarActor = (
   client: Pick<DrizzleClient, "select">,
   userId: string,
   sideVillageId: string,

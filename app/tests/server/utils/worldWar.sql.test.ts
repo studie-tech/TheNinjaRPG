@@ -42,10 +42,7 @@ import {
 import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
-import {
-  fetchBattleEssentials,
-  listOpenWarCypherHuntsForInitiateBattle,
-} from "@/queries/combat";
+import { fetchBattleEssentials } from "@/queries/combat";
 import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
 import { clanRouter } from "@/server/api/routers/clan";
@@ -370,9 +367,25 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       bossCurrentHealth: 1000,
       bossMaxHealth: 1000,
     });
-    expect(await listOpenWarCypherHuntsForInitiateBattle(db)).toEqual([
-      { ...window, id: "hunt" },
+    await insertDefaultAiProfile();
+    await db.insert(warCypherHunt).values([
+      { ...window, id: "resolved", resolvedAt: new Date() },
+      { ...window, id: "expired", endsAt: new Date(Date.now() - 1000) },
+      { ...window, id: "future", startsAt: new Date(Date.now() + 30000) },
     ]);
+    const pvp = await recordQueries(() =>
+      fetchBattleEssentials(db, undefined, { battleType: "COMBAT", sector: 110 }),
+    );
+    expect(pvp.result.openCypherHunts).toEqual([{ ...window, id: "hunt" }]);
+    expect(pvp.result.activeWars[0]).not.toHaveProperty("warCypherHunts");
+    expect(pvp.statements.filter((query) => query.includes("`WarCypherHunt`"))).toEqual(
+      [expect.stringContaining("`War`")],
+    );
+    const shrine = await recordQueries(() =>
+      fetchBattleEssentials(db, undefined, { battleType: "SHRINE_WAR", sector: 110 }),
+    );
+    expect(shrine.result.openCypherHunts).toEqual([]);
+    expect(shrine.statements.join("\n")).not.toContain("`WarCypherHunt`");
     const enter = (villageId: string, destination: number) =>
       canEnterWarCampSector(
         db,
@@ -972,6 +985,35 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
   });
 
+  it("checks actor eligibility while locking the affected World War participants", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const ww = (await db.query.war.findFirst({ where: eq(war.id, started.warId) }))!;
+    const action = {
+      id: "attack",
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      targetVillageId: "v-shroud",
+      damage: 5,
+    };
+    expect(
+      await applyWorldWarAction(db, ww, { ...action, userId: "kage-shroud" }),
+    ).toBe(false);
+    const actor = eq(userData.userId, action.userId);
+    await db.update(userData).set({ isBanned: true }).where(actor);
+    expect(await applyWorldWarAction(db, ww, action)).toBe(false);
+    expect(await db.query.warActionReceipt.findMany()).toHaveLength(0);
+    await db.update(userData).set({ isBanned: false }).where(actor);
+    const { result, statements } = await recordQueries(() =>
+      applyWorldWarAction(db, ww, action),
+    );
+    expect(result).toBe(true);
+    expect(statements.filter((query) => query.includes("`UserData`"))).toEqual([
+      expect.stringContaining("`WarParticipant`"),
+    ]);
+  });
+
   it("handles temporary shrine destruction without affecting normal shrines, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
@@ -1012,11 +1054,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     await db.update(warObjective).set({ hp: 1 }).where(shrineKey);
     await insertDefaultAiProfile();
-    const unbound = await fetchBattleEssentials(db, undefined, "all");
+    const unbound = await fetchBattleEssentials(db, undefined, {
+      battleType: "COMBAT",
+    });
     expect(unbound.activeWars[0]?.warObjectives).toHaveLength(
       4 * WORLD_WAR_SHRINES_PER_SIDE,
     );
-    const { activeWars } = await fetchBattleEssentials(db, undefined, shroudObj.sector);
+    const { activeWars } = await fetchBattleEssentials(db, undefined, {
+      battleType: "SHRINE_WAR",
+      sector: shroudObj.sector,
+    });
     expect(activeWars[0]?.warObjectives?.map((o) => o.sector)).toEqual([
       shroudObj.sector,
     ]);

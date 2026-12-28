@@ -145,9 +145,21 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       Array.from({ length: 3 }, () => applyObjectiveWarAction(db, w, action)),
     );
     expect(await db.query.warKill.findMany()).toHaveLength(1);
-    const info = await callerForDatabase(warRouter, "hero", db).getObjectiveWarInfo({
-      warId: "w",
-    });
+    const wars = callerForDatabase(warRouter, "hero", db);
+    const field = await recordQueries(() =>
+      wars.getObjectiveWarInfo({ warId: "w", isFieldView: true }),
+    );
+    expect(field.result?.contributions).toEqual([]);
+    expect(field.result?.combatContributions).toEqual([]);
+    expect(field.result?.dailyKills).toEqual({ a: 1 });
+    expect(field.statements.join("\n")).not.toContain("`WarContribution`");
+    expect(
+      field.statements.filter((query) => query.includes("`WarKill`")),
+    ).toHaveLength(1);
+    const info = await wars.getObjectiveWarInfo({ warId: "w" });
+    expect(info?.contributions).toContainEqual(
+      expect.objectContaining({ userId: "hero", damage: 10 }),
+    );
     expect(info?.combatContributions).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ userId: "hero", kills: 1, losses: 0 }),
@@ -749,11 +761,14 @@ describeWithDatabase("objective war atomic strategic actions", () => {
 
     const activeWar = await readWar();
     // Before 4 hours after the latest camp closed (7h + 4h = 11h), no new event opens.
-    await syncWarCamps(
-      db,
-      [activeWar],
-      new Date(start.getTime() + 10 * 3600000 + 30 * 60000),
+    const idle = await recordQueries(() =>
+      syncWarCamps(
+        db,
+        [activeWar],
+        new Date(start.getTime() + 10 * 3600000 + 30 * 60000),
+      ),
     );
+    expect(idle.statements.join("\n")).not.toMatch(/from `(Sector|Village|UserData)`/i);
     expect(await db.query.warCamp.findMany()).toHaveLength(2);
     expect(await db.query.warCypherHunt.findMany()).toHaveLength(0);
 

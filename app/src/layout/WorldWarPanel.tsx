@@ -61,7 +61,7 @@ export const WorldWarPanel = ({
     startCypher,
   } = useWarPanelActions(warId);
   const { data, error, isPending, refetch } = api.war.getObjectiveWarInfo.useQuery(
-    { warId },
+    isFieldView ? { warId, isFieldView } : { warId },
     {
       refetchInterval: (query) =>
         query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt

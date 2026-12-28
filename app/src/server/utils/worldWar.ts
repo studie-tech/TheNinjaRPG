@@ -69,7 +69,6 @@ import {
   deleteWarParticipantsByWarId,
   deliverWorldWarVictoryBoosts,
   deliverWorldWarVictoryStructures,
-  findEligibleWorldWarActor,
   findOpenWarCampForUpdate,
   healWorldWarCypherEnemyBoss,
   incrementUnreadNotificationsForVillages,
@@ -416,13 +415,6 @@ export const applyWorldWarAction = async (
         throw rejected;
       }
 
-      const [actor] = await findEligibleWorldWarActor(
-        tx,
-        action.userId,
-        action.sideVillageId,
-      );
-      if (!actor) throw rejected;
-
       let lockedObjective: WarObjective | undefined;
       if (action.objectiveSector !== undefined) {
         const [obj] = await selectWarObjectiveForUpdate(
@@ -442,6 +434,7 @@ export const applyWorldWarAction = async (
         tx,
         activeWar.id,
         lockIds,
+        action,
       );
       const actingParticipant = lockedParticipants.find(
         (p) => p.villageId === action.sideVillageId,

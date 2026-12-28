@@ -276,7 +276,6 @@ import {
   listBattleReplay,
   listJutsuForInitiateBattle2,
   listJutsuForInitiateBattle3,
-  listOpenWarCypherHuntsForInitiateBattle,
   listRaidParticipationForInitiateBattle,
   listTournamentForInitiateBattle,
   listUserDataForInitiateBattle,
@@ -2626,6 +2625,7 @@ export const initiateBattle = async (
     {
       defaultProfile,
       activeWars,
+      openCypherHunts,
       settings,
       villages,
       relations,
@@ -2656,7 +2656,6 @@ export const initiateBattle = async (
     bloodrightJutsuIdentities,
     bloodrightJutsus,
     cypherHuntRow,
-    openCypherHunts,
   ] = await Promise.all([
     info.territoryWar ??
       (battleType === "COMBAT" && sector !== undefined
@@ -2667,7 +2666,7 @@ export const initiateBattle = async (
       client,
       info.jutsuEquipLimits,
       battleType === "COMBAT" || battleType === "SHRINE_WAR"
-        ? (sector ?? "all")
+        ? { battleType, sector }
         : undefined,
     ),
     // Battlefield obstacle assets
@@ -2755,7 +2754,6 @@ export const initiateBattle = async (
     battleType === "RAID" && info.cypherBoss
       ? findWarCypherHuntForInitiateBattle(client, info.cypherBoss.huntId)
       : null,
-    battleType === "COMBAT" ? listOpenWarCypherHuntsForInitiateBattle(client) : [],
   ]);
 
   if (protectedMinigameTargets.length)

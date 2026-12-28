@@ -496,7 +496,7 @@ export const warRouter = createTRPCRouter({
     }),
   /** Load panel data together and mask locations according to the viewer's own side. */
   getObjectiveWarInfo: protectedProcedure
-    .input(warIdSchema)
+    .input(warIdSchema.extend({ isFieldView: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const now = new Date();
       const dayStart = periodStart("daily", now);
@@ -520,10 +520,12 @@ export const warRouter = createTRPCRouter({
         listQuestForGetObjectiveWarInfo(ctx.drizzle),
         listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
         listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
-        selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
+        input.isFieldView
+          ? []
+          : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
         listQuestHistoryForGetObjectiveWarInfo(ctx.drizzle, ctx),
         selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
-        listWarKillForGetObjectiveWarInfo(ctx.drizzle, input),
+        input.isFieldView ? [] : listWarKillForGetObjectiveWarInfo(ctx.drizzle, input),
         listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
         selectDailyWarKillsByVillage(ctx.drizzle, input.warId, dayStart, nextResetAt),

@@ -250,12 +250,12 @@ beforeEach(() => {
     }),
     war: {
       getObjectiveWarInfo: {
-        useQuery: () => ({
+        useQuery: vi.fn(() => ({
           data: isRemoved ? null : info,
           error: null,
           isPending: false,
           refetch: vi.fn(),
-        }),
+        })),
       },
       adminEndWar: { useMutation: noopMutation },
       startWarMission: { useMutation: noopMutation },
@@ -336,6 +336,10 @@ describe("WorldWarCard", () => {
 describe("WorldWarPanel", () => {
   it("renders standings with kill quota badges, temporary shrines, and FFA events", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
+      { warId: "ww-1" },
+      expect.anything(),
+    );
     expect(view.getByText("2 / 3 alive")).toBeDefined();
     expect(view.getByText("#1 · 18,500 / 20,000 HP")).toBeDefined();
     expect(view.getByRole("progressbar", { name: "Konoki townhall HP" })).toBeDefined();
@@ -414,6 +418,10 @@ describe("WorldWarPanel", () => {
   it("returns an open field view to standings and removes daily goals and travel when the war ends", () => {
     viewerSector = 10;
     const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
+      { warId: "ww-1", isFieldView: true },
+      expect.anything(),
+    );
     expect(view.getByRole("link", { name: "Travel to Sector 202" })).toBeDefined();
     settleWorldWar(viewerVillageId, 500);
     view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);

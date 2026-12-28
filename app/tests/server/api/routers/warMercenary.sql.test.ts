@@ -304,6 +304,11 @@ describeWithDatabase("war mercenary contracts", () => {
     expect(leaderView?.cypherTeams[0]?.queue).toEqual([
       { user: { username: "Mercenary" } },
     ]);
+    const field = await callerForDatabase(warRouter, "kage", db).getObjectiveWarInfo({
+      warId: "w",
+      isFieldView: true,
+    });
+    expect(field?.cypherTeams).toEqual(leaderView?.cypherTeams);
     const self = await panel("merc");
     expect(self?.cypherTeams[0]?.queue).toEqual([
       { user: { username: "PrivateNinja" } },

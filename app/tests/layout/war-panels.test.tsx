@@ -370,6 +370,10 @@ describe("war field objectives", () => {
       losses: 0,
     }));
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
+      { warId: "war-1" },
+      expect.anything(),
+    );
     openTab(view, "Contributions");
     for (const table of view.getAllByRole("table")) {
       const [masked, own] = within(table).getAllByRole("row").slice(1);
@@ -435,7 +439,10 @@ describe("war field objectives", () => {
     expect(
       within(dialog).getAllByRole("region", { name: "War objectives" }),
     ).toHaveLength(1);
-    expect(query).toHaveBeenCalledWith({ warId: "war-1" }, expect.anything());
+    expect(query).toHaveBeenCalledWith(
+      { warId: "war-1", isFieldView: true },
+      expect.anything(),
+    );
     expect(view.queryByRole("tab", { name: "Contributions" })).toBeNull();
     expect(view.queryByText("Townhall health")).toBeNull();
     expect(
@@ -499,14 +506,14 @@ describe("war field objectives", () => {
       target: { value: "war-2" },
     });
     expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
-      { warId: "war-2" },
+      { warId: "war-2", isFieldView: true },
       expect.anything(),
     );
     expect(view.getAllByRole("region", { name: "War objectives" })).toHaveLength(1);
     wars = [wars[0]!];
     view.rerender(<WarFieldActions />);
     expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
-      { warId: "war-1" },
+      { warId: "war-1", isFieldView: true },
       expect.anything(),
     );
     expect(view.queryByRole("combobox")).toBeNull();

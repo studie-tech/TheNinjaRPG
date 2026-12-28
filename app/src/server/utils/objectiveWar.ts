@@ -439,22 +439,9 @@ export const syncWarCamps = async (
   now = new Date(),
 ) => {
   const warIds = wars.map((w) => w.id);
-  const [
-    camps,
-    cypherHunts,
-    sectors,
-    villageSectors,
-    guardians,
-    cypherBosses,
-    latestCampEnds,
-    latestCypherEnds,
-  ] = await Promise.all([
+  const [camps, cypherHunts, latestCampEnds, latestCypherEnds] = await Promise.all([
     listWarCampForSyncWarCamps(client),
     listWarCypherHuntForSync(client),
-    listSectorForSyncWarCamps(client),
-    listVillageSectorsForSyncWarEvents(client),
-    listWarCampAiUserIds(client),
-    listCypherBossAis(client),
     warIds.length ? listLatestWarCampEnds(client, warIds) : [],
     warIds.length ? listLatestWarCypherHuntEnds(client, warIds) : [],
   ]);
@@ -474,113 +461,107 @@ export const syncWarCamps = async (
     camps.filter((c) => !wars.some((w) => w.id === c.warId)),
     now,
   );
+  const dueEvents = wars.flatMap((w) => {
+    if (!isObjectiveWarActive(w, now) || !w.combatStartedAt) return [];
+    const rules = resolveWarRules(w.rules);
+    const campEnd = latestCampEnds.find((l) => l.warId === w.id)?.endsAt;
+    const huntEnd = latestCypherEnds.find((l) => l.warId === w.id)?.endsAt;
+    const wasCamp = !!campEnd && (!huntEnd || campEnd >= huntEnd);
+    const lastEnd = wasCamp ? campEnd : huntEnd;
+    const dueAt = lastEnd
+      ? new Date(lastEnd.getTime() + rules.campIntervalHours * 3600000)
+      : w.combatStartedAt;
+    return now < dueAt ? [] : [{ w, rules, dueAt, wasCamp }];
+  });
+  if (!dueEvents.length) return;
+
+  const [sectors, villageSectors, guardians, cypherBosses] = await Promise.all([
+    listSectorForSyncWarCamps(client),
+    listVillageSectorsForSyncWarEvents(client),
+    listWarCampAiUserIds(client),
+    listCypherBossAis(client),
+  ]);
   const homeSectors = villageSectors.map((v) => v.sector);
   await Promise.all(
-    wars
-      .filter((w) => isObjectiveWarActive(w, now))
-      .map(async (w) => {
-        const combatStartedAt = w.combatStartedAt;
-        if (!combatStartedAt) return;
-        const rules = resolveWarRules(w.rules);
-        const intervalMs = rules.campIntervalHours * 3600000;
-        const lastCampEnd = latestCampEnds.find((l) => l.warId === w.id)?.endsAt;
-        const lastCypherEnd = latestCypherEnds.find((l) => l.warId === w.id)?.endsAt;
-        let lastEnd: Date | undefined;
-        let preferredType: "WAR_CAMP" | "CYPHER_HUNT" = "WAR_CAMP";
-        if (
-          lastCypherEnd &&
-          (!lastCampEnd || lastCypherEnd.getTime() > lastCampEnd.getTime())
-        ) {
-          lastEnd = lastCypherEnd;
-          preferredType = "WAR_CAMP";
-        } else if (lastCampEnd) {
-          lastEnd = lastCampEnd;
-          preferredType = "CYPHER_HUNT";
-        }
-        const dueAt = lastEnd
-          ? new Date(lastEnd.getTime() + intervalMs)
-          : combatStartedAt;
-        if (now < dueAt) return;
+    dueEvents.map(async ({ w, rules, dueAt, wasCamp }) => {
+      const openWindow = (durationHours: number) => {
+        const durationMs = durationHours * 3600000;
+        // An event that could not open during its whole window (e.g. no eligible sector) opens late.
+        const startsAt = now.getTime() < dueAt.getTime() + durationMs ? dueAt : now;
+        return { startsAt, endsAt: new Date(startsAt.getTime() + durationMs) };
+      };
 
-        const openWindow = (durationHours: number) => {
-          const durationMs = durationHours * 3600000;
-          // An event that could not open during its whole window (e.g. no eligible sector) opens late.
-          const startsAt = now.getTime() < dueAt.getTime() + durationMs ? dueAt : now;
-          return { startsAt, endsAt: new Date(startsAt.getTime() + durationMs) };
-        };
+      const trySpawnWarCamp = async () => {
+        if (!guardians.length) return false;
+        const warringIds = isWorldWar(w)
+          ? getLivingWorldWarParticipants(w).map((p) => p.villageId)
+          : [w.attackerVillageId, w.defenderVillageId];
+        const selectedSector = selectWarCampSector(sectors, homeSectors, warringIds);
+        const guardianId = getRandomElement(guardians)?.userId;
+        if (selectedSector === null || !guardianId) return false;
+        const { startsAt, endsAt } = openWindow(rules.campDurationHours);
+        // Replay can have ended combat since preload; guard insertion against current health.
+        await retryOnDeadlock(() =>
+          executeRowsForSyncWarCamps(
+            client,
+            w,
+            dueAt,
+            selectedSector,
+            guardianId,
+            startsAt,
+            endsAt,
+          ),
+        );
+        return true;
+      };
 
-        const trySpawnWarCamp = async () => {
-          if (!guardians.length) return false;
-          const warringIds = isWorldWar(w)
-            ? getLivingWorldWarParticipants(w).map((p) => p.villageId)
-            : [w.attackerVillageId, w.defenderVillageId];
-          const selectedSector = selectWarCampSector(sectors, homeSectors, warringIds);
-          const guardianId = getRandomElement(guardians)?.userId;
-          if (selectedSector === null || !guardianId) return false;
-          const { startsAt, endsAt } = openWindow(rules.campDurationHours);
-          // Replay can have ended combat since preload; guard insertion against current health.
-          await retryOnDeadlock(() =>
-            executeRowsForSyncWarCamps(
-              client,
-              w,
-              dueAt,
-              selectedSector,
-              guardianId,
-              startsAt,
-              endsAt,
-            ),
-          );
-          return true;
-        };
-
-        const trySpawnCypherHunt = async () => {
-          if (!cypherBosses.length) return false;
-          if (isWorldWar(w)) {
-            const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
-            return spawnWorldWarCypherHunt(
-              client,
-              w,
-              sectors,
-              homeSectors,
-              cypherBosses,
-              startsAt,
-              endsAt,
-              dueAt,
-            );
-          }
-          const pickedSectors = selectCypherHuntSectors(sectors, homeSectors, [
-            w.attackerVillageId,
-            w.defenderVillageId,
-          ]);
-          if (!pickedSectors) return false;
-          const attackerBoss = getRandomElement(cypherBosses);
-          const defenderBoss = getRandomElement(cypherBosses);
-          if (!attackerBoss || !defenderBoss) return false;
+      const trySpawnCypherHunt = async () => {
+        if (!cypherBosses.length) return false;
+        if (isWorldWar(w)) {
           const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
-          await retryOnDeadlock(() =>
-            executeRowsForSyncWarCypherHunts(
-              client,
-              w,
-              dueAt,
-              pickedSectors.attackerSector,
-              pickedSectors.defenderSector,
-              attackerBoss,
-              defenderBoss,
-              startsAt,
-              endsAt,
-            ),
+          return spawnWorldWarCypherHunt(
+            client,
+            w,
+            sectors,
+            homeSectors,
+            cypherBosses,
+            startsAt,
+            endsAt,
+            dueAt,
           );
-          return true;
-        };
-
-        const order =
-          preferredType === "WAR_CAMP"
-            ? [trySpawnWarCamp, trySpawnCypherHunt]
-            : [trySpawnCypherHunt, trySpawnWarCamp];
-        for (const attempt of order) {
-          if (await attempt()) return;
         }
-      }),
+        const pickedSectors = selectCypherHuntSectors(sectors, homeSectors, [
+          w.attackerVillageId,
+          w.defenderVillageId,
+        ]);
+        if (!pickedSectors) return false;
+        const attackerBoss = getRandomElement(cypherBosses);
+        const defenderBoss = getRandomElement(cypherBosses);
+        if (!attackerBoss || !defenderBoss) return false;
+        const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
+        await retryOnDeadlock(() =>
+          executeRowsForSyncWarCypherHunts(
+            client,
+            w,
+            dueAt,
+            pickedSectors.attackerSector,
+            pickedSectors.defenderSector,
+            attackerBoss,
+            defenderBoss,
+            startsAt,
+            endsAt,
+          ),
+        );
+        return true;
+      };
+
+      const order = wasCamp
+        ? [trySpawnCypherHunt, trySpawnWarCamp]
+        : [trySpawnWarCamp, trySpawnCypherHunt];
+      for (const attempt of order) {
+        if (await attempt()) return;
+      }
+    }),
   );
 };
 
