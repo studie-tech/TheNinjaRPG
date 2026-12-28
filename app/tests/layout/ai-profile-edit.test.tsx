@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -8,6 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import { NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
@@ -41,6 +43,7 @@ import {
 } from "../setup/browserGlobals";
 import { installLayoutObserver } from "../setup/layoutObserver";
 import { spyOnToasts } from "../setup/toastMock";
+import { testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 const mocks = {
@@ -68,6 +71,7 @@ const api = {
   }),
   ai: {
     getAiProfile: {
+      _def: () => ({ path: ["ai", "getAiProfile"] }),
       useQuery: (input: { id: string }, options: unknown) => {
         mocks.query(input, options);
         return input.id === mocks.loadingId
@@ -79,18 +83,29 @@ const api = {
       useMutation: () => ({ mutate: mocks.toggle, isPending: mocks.toggling }),
     },
     updateAiProfile: {
-      useMutation: (options: { onSuccess: typeof mocks.answerSave }) => {
-        mocks.answerSave = options.onSuccess;
-        return { mutate: mocks.save, isPending: false };
-      },
+      useMutation: (options: {
+        onMutate: () => unknown;
+        onSuccess: (result: object, input: unknown, snapshot: unknown) => Promise<void>;
+      }) => ({
+        mutate: (input: unknown) => {
+          const snapshot = options.onMutate();
+          mocks.save(input);
+          mocks.answerSave = (result) => options.onSuccess(result, input, snapshot);
+        },
+        isPending: false,
+      }),
     },
   },
 };
 
 let layout: ReturnType<typeof installLayoutObserver>;
+let queryClient: QueryClient;
+const profileKey = (id: string) =>
+  getQueryKey(testApi.ai.getAiProfile, { id }, "query");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  queryClient = new QueryClient();
   layout = installLayoutObserver();
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   Object.assign(vi.spyOn(client, "api" as never), api);
@@ -107,6 +122,7 @@ beforeEach(() => {
     rules: [{ conditions: [], action: ActionEndTurn.parse({}) }, ...getBackupRules()],
   };
   mocks.role = "CONTENT-ADMIN";
+  queryClient.setQueryData(profileKey("custom"), mocks.profile);
   mocks.loadingId = "";
   mocks.toggling = false;
 });
@@ -117,22 +133,25 @@ afterEach(async () => {
     await flushRadixFocus();
   });
   vi.restoreAllMocks();
+  queryClient.clear();
   layout.restore();
   restoreBrowserGlobals();
 });
 
 /** The staff editor of a custom profile, unless told otherwise. */
 const editor = (props: Partial<Props> = {}, user: Partial<Props["userData"]> = {}) => (
-  <AiProfileEdit
-    {...props}
-    userData={{
-      aiProfileId: "custom",
-      userId: "editor",
-      jutsus: [],
-      items: [],
-      ...user,
-    }}
-  />
+  <QueryClientProvider client={queryClient}>
+    <AiProfileEdit
+      {...props}
+      userData={{
+        aiProfileId: "custom",
+        userId: "editor",
+        jutsus: [],
+        items: [],
+        ...user,
+      }}
+    />
+  </QueryClientProvider>
 );
 const mount = (...args: Parameters<typeof editor>) => render(editor(...args));
 /** A companion's rules, which its owner loads and saves. */
@@ -495,6 +514,7 @@ describe("rules that cannot be saved yet", () => {
     expect(errors(view)).toEqual(["Not allowed"]);
     expect(rows(view)).toHaveLength(2);
     expect(mocks.invalidate).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(profileKey("custom"))).toEqual(mocks.profile);
     expect(isDisabled(saveButton(view))).toBe(false);
   });
 
@@ -504,16 +524,57 @@ describe("rules that cannot be saved yet", () => {
   ])("confirms a save made %s where the player sees it", async (_where, isInView) => {
     layout.restore();
     layout = installLayoutObserver(() => isInView);
-    const view = mount();
+    const onDirtyChange = vi.fn();
+    const view = mount({ onDirtyChange });
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
     if (isInView) save(view);
     else fireEvent.click(floatingSave());
     const saved = { success: true, message: "AI rules saved" };
     await act(() => mocks.answerSave(saved));
-    // The profile, the fighter and its public page each read the saved rules again.
-    expect(mocks.invalidate).toHaveBeenCalledTimes(3);
-    if (isInView) expect(toast.showMutationToast).not.toHaveBeenCalledWith(saved);
-    else expect(toast.showMutationToast).toHaveBeenCalledWith(saved);
+    expect(mocks.invalidate).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(profileKey("custom"))).toEqual(
+      mocks.save.mock.lastCall?.[0],
+    );
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
+    if (isInView) {
+      expect(view.getByText(saved.message)).toBeTruthy();
+      expect(toast.showMutationToast).not.toHaveBeenCalledWith(saved);
+    } else expect(toast.showMutationToast).toHaveBeenCalledWith(saved);
+  });
+
+  it("recovers only the submitted profile when its cache changed during a save", async () => {
+    const view = mount();
+    fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    save(view);
+    const newer = { ...mocks.profile, rules: [] };
+    queryClient.setQueryData(profileKey("custom"), newer);
+    const other = { ...mocks.profile, id: "other" };
+    queryClient.setQueryData(profileKey("other"), other);
+    view.rerender(editor({}, { aiProfileId: "other" }));
+    await act(() => mocks.answerSave({ success: true, message: "AI rules saved" }));
+    expect(queryClient.getQueryData(profileKey("custom"))).toEqual(newer);
+    expect(queryClient.getQueryState(profileKey("custom"))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryData(profileKey("other"))).toBe(other);
+    expect(queryClient.getQueryState(profileKey("other"))?.isInvalidated).toBe(false);
+  });
+
+  it("discards to confirmed rules while a stale read is awaiting recovery", async () => {
+    const view = mount();
+    await queryClient.invalidateQueries({ queryKey: profileKey("custom") });
+    const addRule = () =>
+      fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    addRule();
+    save(view);
+    await act(() => mocks.answerSave({ success: true, message: "AI rules saved" }));
+    expect(view.getByText("AI rules saved")).toBeTruthy();
+    expect(queryClient.getQueryState(profileKey("custom"))?.isInvalidated).toBe(true);
+    addRule();
+    fireEvent.click(view.getByRole("button", { name: "Discard" }));
+    expect(rows(view)).toHaveLength(2);
+    mocks.profile = { ...mocks.profile, rules: [...custom(3), ...getBackupRules()] };
+    view.rerender(editor());
+    expect(rows(view)).toHaveLength(3);
   });
 
   it("unfolds a group that hides an invalid number", () => {
@@ -2327,7 +2388,7 @@ describe("aggro rank", () => {
     expect(save(view).rules[0]!.action).toMatchObject({ enmityRank: 3 });
     // Another target has no rank.
     choose(view, "Target", "The closest opponent");
-    expect(save(view).rules[0]!.action).toMatchObject({ enmityRank: undefined });
+    expect(save(view).rules[0]!.action).not.toHaveProperty("enmityRank");
   });
 
   it("edits a condition's rank apart from the action", () => {

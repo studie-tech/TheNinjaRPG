@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, setDefaultTimeout, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as navigation from "next/navigation";
 import { Suspense } from "react";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
@@ -98,16 +99,18 @@ beforeEach(() => {
     message: "new-species-id",
   }));
   update = vi.fn((input: RouterInputs["petSpecies"]["update"]) => {
+    const updatedAt = new Date();
     species = species.map((entry) =>
       entry.id === input.id
         ? // Stored as JSON, like in the database.
           {
             ...entry,
             ...JSON.parse(JSON.stringify(PetSpeciesValidator.parse(input.data))),
+            updatedAt,
           }
         : entry,
     );
-    return { success: true, message: "Companion species updated." };
+    return { success: true, message: "Companion species updated.", updatedAt };
   });
   Object.assign(vi.spyOn(client, "api" as never), {
     ai: testApi.ai,
@@ -508,6 +511,9 @@ it("names the AI tab's save after creating a new species", async () => {
 });
 
 it("persists authored AI defaults through the shared controlled profile editor", async () => {
+  const speciesKey = getQueryKey(testApi.petSpecies.get, { id: "fox" }, "query");
+  const listKey = getQueryKey(testApi.petSpecies.getAll, undefined, "query");
+  queryClient.setQueryData(listKey, species);
   const view = await mount(true);
   await view.findByRole("textbox", { name: "Species name" });
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), {
@@ -527,6 +533,9 @@ it("persists authored AI defaults through the shared controlled profile editor",
     includeDefaultRules: false,
     aiRules: [{ conditions: [], action: ActionEndTurn.parse({}) }],
   });
+  await waitFor(() => expect(queryClient.getQueryData(speciesKey)).toEqual(species[0]));
+  expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+  expect(requested.filter((path) => path === "petSpecies.get")).toHaveLength(1);
 });
 
 /** The AI tab of the fox with the real rule editor and one added rule. */

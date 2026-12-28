@@ -15,6 +15,7 @@ import {
   fetchAiLoadoutStateForToggleAiProfile,
   fetchAiProfileById,
   fetchAiProfileForUpdate,
+  fetchAiRuleChoices,
   fetchUnlinkedAiProfileByUserId,
   insertAiProfileForToggleAiProfile,
   listAiForBossFight,
@@ -57,6 +58,16 @@ import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 export const aiRouter = createTRPCRouter({
+  getRuleChoices: protectedProcedure.query(async ({ ctx }) => {
+    const choices = await fetchAiRuleChoices(ctx.drizzle, ctx.userId);
+    if (!choices) return null;
+    // An owned copy may outlive its definition.
+    return {
+      ...choices,
+      jutsus: choices.jutsus.filter((entry) => entry.jutsu),
+      items: choices.items.filter((entry) => entry.item),
+    };
+  }),
   getAiProfile: protectedProcedure
     .meta({ mcp: { description: "Get AI profile by ID" } })
     .input(idSchema)
@@ -115,9 +126,15 @@ export const aiRouter = createTRPCRouter({
         }
       }
       if (profile.userId === user.userId) {
+        const jutsuIds = input.rules.flatMap(({ action }) =>
+          "jutsuId" in action ? [action.jutsuId] : [],
+        );
+        const itemIds = input.rules.flatMap(({ action }) =>
+          "itemId" in action ? [action.itemId] : [],
+        );
         const [jutsus, items] = await Promise.all([
-          listJutsuForUpdateAiProfile(ctx.drizzle, input),
-          listItemForUpdateAiProfile(ctx.drizzle, input),
+          jutsuIds.length ? listJutsuForUpdateAiProfile(ctx.drizzle, jutsuIds) : [],
+          itemIds.length ? listItemForUpdateAiProfile(ctx.drizzle, itemIds) : [],
         ]);
         const blocked = [...jutsus, ...items].filter((entry) =>
           entry.effects.some((e) => e.type === "move" || e.type === "summon"),

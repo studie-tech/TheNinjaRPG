@@ -5,6 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { actionLog, petSpecies } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
+import type { ZodPetSpeciesType } from "@/validators/petSpecies";
 
 /** Build the `petSpecies` listing for `getAll`. */
 export const listPetSpeciesForGetAll = (client: Pick<DrizzleClient, "query">) =>
@@ -32,7 +33,7 @@ export const findPetSpeciesByName = (
 export const insertPetSpeciesForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-  input: import("@/validators/petSpecies").ZodPetSpeciesType,
+  input: ZodPetSpeciesType,
 ) => client.insert(petSpecies).values({ id, ...input });
 
 /** Build the `actionLog` insert for `create`. */
@@ -55,13 +56,13 @@ export const insertActionLogForCreate = (
 /** Build the `petSpecies` update for `update`, setting `updatedAt`, using predicates on `id`. */
 export const updatePetSpeciesForUpdate = (
   client: Pick<DrizzleClient, "update">,
-  input: { data: import("@/validators/petSpecies").ZodPetSpeciesType },
-  species: { id: string },
+  input: { id: string; data: ZodPetSpeciesType },
+  updatedAt: Date,
 ) =>
   client
     .update(petSpecies)
-    .set({ ...input.data, updatedAt: new Date() })
-    .where(eq(petSpecies.id, species.id));
+    .set({ ...input.data, updatedAt })
+    .where(eq(petSpecies.id, input.id));
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

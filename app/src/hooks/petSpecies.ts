@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { getQueryKey } from "@trpc/react-query";
 import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
@@ -11,6 +12,7 @@ import {
   PetRoles,
 } from "@/drizzle/constants";
 import type { PetSpecies } from "@/drizzle/schema";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { FormEntry } from "@/layout/EditContent";
 import { type MutationFeedback, saveErrorMessage } from "@/layout/FeedbackAlert";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
@@ -85,38 +87,45 @@ export const usePetSpeciesEditForm = (
     catalogue.data?.pages
       .flatMap((page) => page.data)
       .filter((entry) => isPetJutsuAllowedForSpecies(entry, species?.id)) ?? [];
-  const mutationOptions = {
-    onSuccess: async (
-      { success, message }: MutationFeedback,
-      sent: ZodPetSpeciesInput | { data: ZodPetSpeciesInput },
-    ) => {
-      const saved = {
-        success,
-        message: success && !species ? "Companion species created." : message,
-      };
-      showMutationToast(saved, { hideSuccess: true });
-      setResult(saved);
+  const cache = useQueryCacheUpdate<PetSpecies>(
+    getQueryKey(api.petSpecies.get, { id: species?.id }, "query"),
+  );
+  const report = (saved: MutationFeedback) => {
+    showMutationToast(saved, { hideSuccess: true });
+    setResult(saved);
+  };
+  const onError = (error: Parameters<typeof saveErrorMessage>[0]) =>
+    setResult({ success: false, message: saveErrorMessage(error) });
+  const create = api.petSpecies.create.useMutation({
+    onError,
+    onSuccess: async ({ success, message }) => {
+      report({ success, message: success ? "Companion species created." : message });
       if (!success) return;
       form.reset(form.getValues());
-      // The form and the rule editor start from the saved species, even if the reload fails.
-      if (species && "data" in sent) {
-        const data = PetSpeciesValidator.parse(sent.data);
-        utils.petSpecies.get.setData(
-          { id: species.id },
-          (current) => current && getSavedPetSpecies(current, data),
-        );
-      }
-      await Promise.all([
-        utils.petSpecies.getAll.invalidate(),
-        ...(species ? [utils.petSpecies.get.invalidate({ id: species.id })] : []),
-      ]);
+      await utils.petSpecies.getAll.invalidate();
       await onSaved();
     },
-    onError: (error: Parameters<typeof saveErrorMessage>[0]) =>
-      setResult({ success: false, message: saveErrorMessage(error) }),
-  };
-  const create = api.petSpecies.create.useMutation(mutationOptions);
-  const update = api.petSpecies.update.useMutation(mutationOptions);
+  });
+  const update = api.petSpecies.update.useMutation({
+    onMutate: cache.prepareUpdate,
+    onError,
+    onSuccess: async (result, input, snapshot) => {
+      const isCurrent = species?.id === input.id;
+      if (isCurrent) report(result);
+      if (!result.success) return;
+      const saved = PetSpeciesValidator.parse(input.data);
+      if (isCurrent) form.reset(saved);
+      await Promise.all([
+        cache.updateCache(
+          (current) => getSavedPetSpecies(current, input.id, saved, result.updatedAt),
+          snapshot,
+        ),
+        // The catalogue includes full definitions in database name order.
+        utils.petSpecies.getAll.invalidate(),
+      ]);
+      if (isCurrent) await onSaved();
+    },
+  });
   const save = async (
     rules?: Pick<ZodPetSpeciesType, "aiRules" | "includeDefaultRules">,
   ) => {

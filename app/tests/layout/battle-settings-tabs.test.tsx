@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import * as combat from "@/hooks/combat";
 import * as loadoutCache from "@/hooks/useJutsuLoadoutCacheUpdate";
+import * as aiProfile from "@/hooks/useUpdateAiProfile";
 import * as AiProfileEdit from "@/layout/AiProfileEdit";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { BattleSettingsEdit } from "@/layout/profileEdit/BattleSettingsEdit";
@@ -13,13 +14,13 @@ import { mockUserContextValue } from "../setup/userContext";
 
 /** Whether a "Reset rules" request is running. */
 let resetting = false;
+let editorProps: ComponentProps<typeof AiProfileEdit.default>;
 /** What the editor does with the answer to a reset. */
-let resetOptions: {
-  onSuccess?: (data: { success: boolean; message: string }, input: object) => unknown;
-};
+let reportReset: Parameters<typeof aiProfile.useUpdateAiProfile>[1];
 const savePreferences = vi.fn();
 const saveRules = vi.fn();
 const refetchProfile = vi.fn();
+const readChoices = vi.fn();
 let profileAvailable = true;
 /** Setters returned for each stored auto-combat default. */
 let setAutoCombat = vi.fn();
@@ -30,38 +31,65 @@ beforeEach(() => {
   savePreferences.mockReset();
   saveRules.mockReset();
   refetchProfile.mockReset();
+  readChoices.mockReset();
   profileAvailable = true;
   const mutation = {
     useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({
-      ai: { getAiProfile: { invalidate: vi.fn() } },
-      profile: { getAi: { invalidate: vi.fn() } },
-    }),
+    useUtils: () => ({}),
     profile: {
-      getPublicUser: {
-        useQuery: () => ({
-          data: profileAvailable ? { aiProfileId: "ai", jutsus: [], items: [] } : null,
-          refetch: refetchProfile,
-          isPending: false,
-        }),
-      },
       updateBattleDescription: mutation,
       updatePreferences: {
         useMutation: () => ({ mutateAsync: savePreferences, isPending: false }),
       },
     },
     ai: {
-      updateAiProfile: {
-        useMutation: (options: typeof resetOptions) => {
-          resetOptions = options;
-          return { mutate: saveRules, isPending: resetting };
+      getRuleChoices: {
+        useQuery: (_input: undefined, options: object) => {
+          readChoices(options);
+          return {
+            data: profileAvailable
+              ? {
+                  userId: "actor",
+                  jutsus: ["first", "second"].map((jutsuId) => ({
+                    jutsuId,
+                    jutsu: { name: jutsuId },
+                  })),
+                  items: [
+                    {
+                      itemId: "used",
+                      item: { name: "Used" },
+                      equipped: "ITEM_1",
+                      quantity: 1,
+                    },
+                    {
+                      itemId: "spare",
+                      item: { name: "Spare" },
+                      equipped: "NONE",
+                      quantity: 1,
+                    },
+                    {
+                      itemId: "empty",
+                      item: { name: "Empty" },
+                      equipped: "ITEM_2",
+                      quantity: 0,
+                    },
+                  ],
+                }
+              : null,
+            refetch: refetchProfile,
+            isPending: false,
+          };
         },
       },
     },
     train: { selectTrainedElement: mutation },
     jutsu: { getLoadouts: { useQuery: () => ({ data: [] }) } },
+  });
+  vi.spyOn(aiProfile, "useUpdateAiProfile").mockImplementation((_id, report) => {
+    reportReset = report;
+    return { mutate: saveRules, isPending: resetting } as never;
   });
   playerWithRules(null);
   setAutoCombat = vi.fn();
@@ -72,43 +100,39 @@ beforeEach(() => {
       ? [true, setPvpAutoCombat]
       : [false, setAutoCombat],
   );
-  vi.spyOn(AiProfileEdit, "default").mockImplementation((({
-    onDirtyChange,
-    onTogglingChange,
-    locked,
-    loadoutSlot,
-    unsavedNoticeId,
-    onReset,
-    maxCustomRules,
-  }: {
-    onDirtyChange?: (isDirty: boolean) => void;
-    onTogglingChange?: (isToggling: boolean) => void;
-    locked?: boolean;
-    loadoutSlot?: ReactNode;
-    unsavedNoticeId?: string;
-    onReset?: () => void;
-    maxCustomRules?: number;
-  }) => (
-    <>
-      {loadoutSlot}
-      <span data-testid="rule-limit">{maxCustomRules}</span>
-      <button type="button" onClick={() => onDirtyChange?.(true)}>
-        {locked ? "AI profile editor (locked)" : "AI profile editor"}
-      </button>
-      <button type="button" onClick={() => onTogglingChange?.(true)}>
-        Switch to Default
-      </button>
-      <button type="button" onClick={() => onDirtyChange?.(false)}>
-        Discard changes
-      </button>
-      <span id={unsavedNoticeId}>Unsaved notice</span>
-      {onReset && (
-        <button type="button" onClick={onReset}>
-          Reset rules
+  vi.spyOn(AiProfileEdit, "default").mockImplementation((props) => {
+    editorProps = props;
+    const {
+      onDirtyChange,
+      onTogglingChange,
+      locked,
+      loadoutSlot,
+      unsavedNoticeId,
+      onReset,
+      maxCustomRules,
+    } = props;
+    return (
+      <>
+        {loadoutSlot}
+        <span data-testid="rule-limit">{maxCustomRules}</span>
+        <button type="button" onClick={() => onDirtyChange?.(true)}>
+          {locked ? "AI profile editor (locked)" : "AI profile editor"}
         </button>
-      )}
-    </>
-  )) as never);
+        <button type="button" onClick={() => onTogglingChange?.(true)}>
+          Switch to Default
+        </button>
+        <button type="button" onClick={() => onDirtyChange?.(false)}>
+          Discard changes
+        </button>
+        <span id={unsavedNoticeId}>Unsaved notice</span>
+        {onReset && (
+          <button type="button" onClick={onReset}>
+            Reset rules
+          </button>
+        )}
+      </>
+    );
+  });
   vi.spyOn(loadoutCache, "useJutsuLoadoutCacheUpdate").mockReturnValue({
     prepareLoadoutUpdate: vi.fn(),
     updateEquippedLoadout: vi.fn(),
@@ -139,13 +163,14 @@ beforeEach(() => {
   )) as never);
 });
 
-const playerWithRules = (aiProfileId: string | null) =>
+const playerWithRules = (aiProfileId: string | null, jutsuId = "first") =>
   mockUserContextValue(
     () =>
       ({
         data: {
           userId: "actor",
           aiProfileId,
+          jutsus: [{ jutsuId }],
           showBattleDescription: false,
           showPvpRecord: false,
           primaryElement: "Fire",
@@ -181,7 +206,9 @@ it("groups the switches separately from attack stats, mastery and AI rules", () 
       .getAttribute("aria-checked"),
   ).toBe("false");
   expect(view.queryByRole("heading", { name: "Elemental Mastery" })).toBeNull();
+  expect(readChoices.mock.lastCall?.[0].enabled).toBe(false);
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  expect(readChoices.mock.lastCall?.[0]).toMatchObject({ enabled: true, staleTime: 0 });
   expect(view.getByText("AI profile editor")).toBeTruthy();
   // A rule limit marks the player's own loadout rules, for staff too.
   expect(view.getByTestId("rule-limit").textContent).toBe(String(AI_PROFILE_MAX_RULES));
@@ -194,6 +221,21 @@ it("groups the switches separately from attack stats, mastery and AI rules", () 
   expect(view.getByText("Primary damage element")).toBeTruthy();
   expect(view.getByText("Elemental Mastery")).toBeTruthy();
   expect(view.queryByRole("switch")).toBeNull();
+});
+
+it("offers only equipped actions while keeping all owned names across loadout switches", () => {
+  const view = render(<BattleSettingsEdit userId="actor" />);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  expect(editorProps.userData.jutsus.map((entry) => entry.jutsuId)).toEqual(["first"]);
+  expect(editorProps.userData.items.map((entry) => entry.itemId)).toEqual(["used"]);
+  expect(editorProps.comboActionNames).toMatchObject({
+    second: "second",
+    spare: "Spare",
+  });
+  playerWithRules("other", "second");
+  view.rerender(<BattleSettingsEdit userId="actor" />);
+  expect(editorProps.userData.jutsus.map((entry) => entry.jutsuId)).toEqual(["second"]);
+  expect(refetchProfile).not.toHaveBeenCalled();
 });
 
 it("keeps settings and mastery available when the AI profile needs a retry", () => {
@@ -283,7 +325,7 @@ it("resets the active loadout's rules to a single starter rule", async () => {
     ],
   });
   const answer = (data: { success: boolean; message: string }) =>
-    act(async () => void (await resetOptions.onSuccess?.(data, { id: "ai" })));
+    act(async () => reportReset(data));
   await answer({ success: true, message: "AI rules saved" });
   expect(view.getByText("AI rules reset")).toBeTruthy();
   await answer({ success: false, message: "Not allowed" });

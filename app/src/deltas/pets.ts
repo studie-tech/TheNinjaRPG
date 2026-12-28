@@ -372,11 +372,13 @@ export const getSavedPetSettingsCollection = (
   };
 };
 
-/** Apply a saved species edit, so the editor starts from it even if the reload fails. */
+/** Keep the edited species and its confirmed database timestamp together. */
 export const getSavedPetSpecies = (
   current: NonNullable<RouterOutputs["petSpecies"]["get"]>,
+  id: string,
   saved: ZodPetSpeciesType,
-) => ({ ...current, ...saved });
+  updatedAt: Date | undefined,
+) => (current.id === id && updatedAt ? { ...current, ...saved, updatedAt } : undefined);
 
 /** Advance the owner cache to the timestamp claimed when revealing a companion's saved potential. */
 export const getRevealedPetPotentialUserUpdate = (

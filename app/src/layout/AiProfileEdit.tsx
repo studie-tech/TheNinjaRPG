@@ -9,6 +9,7 @@ import { validateNumberInputs } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useUpdateAiProfile } from "@/hooks/useUpdateAiProfile";
 import { RuleEditor, type Usable } from "@/layout/aiRules/RuleEditor";
 import {
   FallbackRules,
@@ -158,8 +159,19 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       { id: aiProfileId },
       { enabled: !props.configuration },
     );
+  // A failed recovery read can leave the submitted profile in cache. Discard must still
+  // restore the confirmed rules, but a different profile or a newer read takes priority.
+  const submittedProfile = useRef<typeof loadedProfile>(undefined);
+  const [confirmed, setConfirmed] = useState<{
+    previous: typeof loadedProfile;
+    saved: Pick<NonNullable<typeof loadedProfile>, "rules" | "includeDefaultRules">;
+  }>();
   const profile =
-    props.configuration?.savedProfile ?? props.configuration?.profile ?? loadedProfile;
+    props.configuration?.savedProfile ??
+    props.configuration?.profile ??
+    (confirmed && confirmed.previous === loadedProfile
+      ? confirmed.saved
+      : loadedProfile);
   const isPending = !props.configuration && isLoadingProfile;
 
   const ownerFeedback = props.configuration?.feedback;
@@ -206,21 +218,15 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       },
     });
 
-  const { mutate: updateAiProfile, isPending: isUpdatingProfile } =
-    api.ai.updateAiProfile.useMutation({
-      onSuccess: async (data) => {
-        // The end of the rules is out of view after a save from the floating controls.
-        if (data.success && isFloatingSave.current) showMutationToast(data);
-        else saveFeedback.report(data);
-        if (data.success) {
-          await Promise.all([
-            utils.ai.getAiProfile.invalidate({ id: aiProfileId }),
-            utils.profile.getAi.invalidate(),
-            utils.profile.getPublicUser.invalidate(),
-          ]);
-        }
-      },
-    });
+  const { mutate: updateAiProfile, isPending: isUpdatingProfile } = useUpdateAiProfile(
+    aiProfileId,
+    (data, saved) => {
+      if (saved) setConfirmed({ previous: submittedProfile.current, saved });
+      // The end of the rules is out of view after a save from the floating controls.
+      if (data.success && isFloatingSave.current) showMutationToast(data);
+      else saveFeedback.report(data);
+    },
+  );
   const isSaving = props.configuration?.isSaving ?? isUpdatingProfile;
   const isBusy = isToggling || !!props.locked;
   // Edits need settled rules on screen: others still loading would replace them.
@@ -465,16 +471,16 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     const unpicked = customRules.findIndex(({ action }) => unpickedChoice(action));
     if (parsed.success && unpicked < 0) {
       isFloatingSave.current = isFloating;
+      // Omit undefined keys as JSON storage does, so a later reload keeps newer edits.
+      const stored: AiRuleType[] = JSON.parse(JSON.stringify(parsed.data.rules));
       if (props.configuration) {
-        // As the database returns them, without undefined keys: a later reload then brings
-        // the same rules and leaves newer edits alone.
-        const stored: AiRuleType[] = JSON.parse(JSON.stringify(parsed.data.rules));
         props.configuration.onSave({
           rules: stored,
           includeDefaultRules: parsed.data.includeDefaultRules,
         });
       } else {
-        updateAiProfile(parsed.data);
+        submittedProfile.current = loadedProfile;
+        updateAiProfile({ ...parsed.data, rules: stored });
       }
       return;
     }

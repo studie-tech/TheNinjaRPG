@@ -33,6 +33,7 @@ import { useAutoCombatSetting } from "@/hooks/combat";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
+import { useUpdateAiProfile } from "@/hooks/useUpdateAiProfile";
 import { ActionSettings } from "@/layout/ActionSettings";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import { ElementalMastery } from "@/layout/ElementalMastery";
@@ -59,17 +60,19 @@ import {
  */
 export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => {
   const actionFeedback = useMutationFeedback();
+  const [tab, setTab] = useState("combat");
+  const showRules = !!userId && tab === "aiprofile";
   // Queries & mutations
   const {
     data: profile,
     isPending: isPendingProfile,
     isFetching: isFetchingProfile,
     refetch: refetchProfile,
-  } = api.profile.getPublicUser.useQuery(
-    { userId },
-    // Tagging invalidates inventory queries, so reload these choices on return.
-    { enabled: !!userId, refetchOnMount: "always" },
-  );
+  } = api.ai.getRuleChoices.useQuery(undefined, {
+    enabled: showRules,
+    // The player may have learned or acquired actions since their last visit.
+    staleTime: 0,
+  });
   const { data: userData, updateUser } = useRequiredUserDataSelector((u) => ({
     preferredDamageElement: u.preferredDamageElement,
     preferredGeneral1: u.preferredGeneral1,
@@ -81,15 +84,18 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     // The active jutsu loadout and its rules, kept current by loadout and rule switches.
     aiProfileId: u.aiProfileId,
     jutsuLoadout: u.jutsuLoadout,
+    jutsus: u.jutsus,
   }));
-  const { data: loadouts } = api.jutsu.getLoadouts.useQuery();
+  // Selecting a loadout patches the profile with the jutsu actually equipped.
+  const equippedIds = new Set(userData?.jutsus?.map((entry) => entry.jutsuId));
+  const { data: loadouts } = api.jutsu.getLoadouts.useQuery(undefined, {
+    enabled: showRules,
+  });
   const [hasUnsavedRules, setHasUnsavedRules] = useState(false);
   const [isSwitchingLoadout, setIsSwitchingLoadout] = useState(false);
   const [isTogglingRules, setIsTogglingRules] = useState(false);
-  const [tab, setTab] = useState("combat");
   const unsavedRulesId = useId();
   const { prepareLoadoutUpdate, updateToggledAiLoadout } = useJutsuLoadoutCacheUpdate();
-  const utils = api.useUtils();
   const [battleDescriptionDraft, setBattleDescriptionDraft] = useState(
     userData?.showBattleDescription ?? false,
   );
@@ -147,19 +153,10 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     });
   };
 
-  const { mutate: updateAiProfile, isPending } = api.ai.updateAiProfile.useMutation({
-    onSuccess: async (data, input) => {
-      actionFeedback.report(
-        data.success ? { ...data, message: "AI rules reset" } : data,
-      );
-      if (data.success) {
-        await Promise.all([
-          utils.ai.getAiProfile.invalidate({ id: input.id }),
-          utils.profile.getAi.invalidate(),
-        ]);
-      }
-    },
-  });
+  const { mutate: updateAiProfile, isPending } = useUpdateAiProfile(
+    userData?.aiProfileId ?? "Default",
+    (data) => actionFeedback.report(data, "AI rules reset"),
+  );
 
   // Update highest preferences
   const {
@@ -428,7 +425,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
             userData={{
               ...profile,
               aiProfileId: userData?.aiProfileId ?? null,
-              jutsus: profile.jutsus.filter((entry) => entry.equipped),
+              jutsus: profile.jutsus.filter((entry) => equippedIds.has(entry.jutsuId)),
               items: profile.items.filter(
                 (entry) => entry.equipped !== "NONE" && entry.quantity > 0,
               ),
@@ -473,8 +470,6 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 disabled={hasUnsavedRules || isTogglingRules || isPending}
                 describedBy={hasUnsavedRules ? unsavedRulesId : undefined}
                 onSelecting={setIsSwitchingLoadout}
-                // Equipping changes the jutsu these rules can use.
-                onSelected={() => utils.profile.getPublicUser.invalidate({ userId })}
               />
             }
             unsavedNoticeId={unsavedRulesId}
