@@ -86,12 +86,11 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
           snapshot.preview?.jutsuIds,
           snapshot.loadouts,
         ),
-        snapshot.preview?.isActive === false
-          ? undefined
-          : updateLoadoutJutsus(
-              result.userPatch?.jutsus?.map(({ jutsuId }) => jutsuId),
-              snapshot.jutsus,
-            ),
+        updateLoadoutJutsus(
+          result.userPatch?.jutsus?.map(({ jutsuId }) => jutsuId),
+          snapshot.jutsus,
+          snapshot.preview,
+        ),
       ]);
     },
     onSettled: (result, error) => {
@@ -279,7 +278,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           </DialogTitle>
           <DialogDescription>
             {isCopy
-              ? `Replace the jutsu in ${selected ? getLabel(selected) : "your active loadout"} with those of another loadout. Its name, battle hotkeys and AI rules stay the same.`
+              ? `Replace the equipped jutsu in ${selected ? getLabel(selected) : "your active loadout"} with those of another loadout. Its name, battle hotkeys and AI rules stay the same.`
               : mode === "export"
                 ? "Share this text to copy one ordinary jutsu loadout in order."
                 : "Only jutsu you own and can equip will be saved. Your destination name is kept."}

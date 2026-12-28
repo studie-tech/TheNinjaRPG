@@ -27,6 +27,7 @@ import {
   getLoadoutEquippedJutsus,
   getTransferredJutsus,
   getUnequippedJutsus,
+  hasUnownedLoadoutJutsu,
 } from "@/deltas/jutsu";
 import type { ItemVariant, UserItem } from "@/drizzle/schema";
 
@@ -438,6 +439,18 @@ describe("jutsu mutation projections", () => {
         name: "search",
       }),
     ).toBeUndefined();
+  });
+
+  it("detects forgotten jutsu only in inventories that still list them", () => {
+    const entries = [
+      { jutsuId: "a", reason: null },
+      { jutsuId: "b", reason: "not-owned" as const },
+    ];
+    expect(hasUnownedLoadoutJutsu(jutsus, entries)).toBe(true);
+    expect(hasUnownedLoadoutJutsu([jutsus[0]!], entries)).toBe(false);
+    expect(
+      hasUnownedLoadoutJutsu(jutsus, [{ jutsuId: "b", reason: "requirements" }]),
+    ).toBe(false);
   });
 
   it("refetches a full inventory missing a jutsu equipped in another session", () => {

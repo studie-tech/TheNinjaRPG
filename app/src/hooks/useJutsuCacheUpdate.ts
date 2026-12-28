@@ -1,7 +1,11 @@
 import { hashKey, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { getEquippedJutsus, getLoadoutEquippedJutsus } from "@/deltas/jutsu";
+import {
+  getEquippedJutsus,
+  getLoadoutEquippedJutsus,
+  hasUnownedLoadoutJutsu,
+} from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
 import type { UserJutsuFilteringSchema } from "@/validators/jutsu";
@@ -59,13 +63,24 @@ export const useLoadoutJutsusCacheUpdate = () => {
   const updateLoadoutJutsus = (
     equippedJutsuIds: string[] | undefined,
     snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
+    preview?: Extract<
+      RouterOutputs["jutsu"]["previewJutsuLoadout"],
+      { success: true }
+    >["preview"],
   ) =>
     Promise.all(
-      listings().map((query) =>
-        updateQueryCache<UserJutsus>(
+      listings().map((query) => {
+        const staleOwnership =
+          preview &&
+          hasUnownedLoadoutJutsu(
+            client.getQueryData<UserJutsus>(query.queryKey) ?? [],
+            preview.entries,
+          );
+        if (preview?.isActive === false && !staleOwnership) return undefined;
+        return updateQueryCache<UserJutsus>(
           client,
           query.queryKey,
-          equippedJutsuIds
+          equippedJutsuIds && !staleOwnership
             ? (rows) =>
                 getLoadoutEquippedJutsus(
                   rows,
@@ -74,8 +89,8 @@ export const useLoadoutJutsusCacheUpdate = () => {
                 )
             : undefined,
           { revision: snapshot.get(query.queryHash) },
-        ),
-      ),
+        );
+      }),
     );
   return { prepareLoadoutJutsusUpdate, updateLoadoutJutsus };
 };

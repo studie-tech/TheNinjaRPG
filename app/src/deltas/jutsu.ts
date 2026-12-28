@@ -2,6 +2,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserQueueState } from "@/deltas/profile";
 import { getSavedTrainingQueueUserUpdate } from "@/deltas/train";
 import type { UserQueue } from "@/drizzle/schema";
+import type { JutsuLoadoutExclusionReason } from "@/libs/jutsu";
 import { hasEnergyQueue } from "@/libs/queue";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import type { JutsuLevelTransfer, UserJutsuFilteringSchema } from "@/validators/jutsu";
@@ -243,6 +244,16 @@ export const getInvalidatedJutsuUserUpdate = (
       .map(({ jutsuId }) => ({ jutsuId })),
   },
 });
+
+/** Detect cached jutsu a confirmed import says the player no longer owns. */
+export const hasUnownedLoadoutJutsu = (
+  rows: { jutsuId: string }[],
+  entries: { jutsuId: string; reason: JutsuLoadoutExclusionReason | null }[],
+) =>
+  entries.some(
+    ({ jutsuId, reason }) =>
+      reason === "not-owned" && rows.some((row) => row.jutsuId === jutsuId),
+  );
 
 /**
  * Set the equip flags a confirmed loadout selection applied: exactly the listed jutsu stay
