@@ -113,9 +113,8 @@ export const WorldWarPanel = ({
           Number(a.villageId === w?.winnerVillageId);
         if (winnerDiff) return winnerDiff;
         if (a.placement != null || b.placement != null) {
-          return (
-            (a.placement ?? 0) - (b.placement ?? 0) || a.name.localeCompare(b.name)
-          );
+          const placementDiff = (a.placement ?? 0) - (b.placement ?? 0);
+          return placementDiff || a.name.localeCompare(b.name);
         }
         if (b.warHealth !== a.warHealth) return b.warHealth - a.warHealth;
         const killsDiff =
