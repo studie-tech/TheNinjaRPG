@@ -46,6 +46,8 @@ const triggerMutate = triggerWorldWar.mutate;
 const refreshUser = vi.fn();
 const adminEndWar = controllableMutation<{ success: boolean; message: string }>();
 const invalidatePreview = vi.fn();
+const invalidateCamps = vi.fn();
+const invalidateCyphers = vi.fn();
 let onSaveSuccess: (
   result: { success: boolean; message: string },
   values: WorldWarRules,
@@ -82,8 +84,8 @@ beforeEach(() => {
         getActiveWars: { invalidate: vi.fn() },
         getEndedWars: { invalidate: vi.fn() },
         getAllyOffers: { invalidate: vi.fn() },
-        getWarCampNotices: { invalidate: vi.fn() },
-        getWarCypherNotices: { invalidate: vi.fn() },
+        getWarCampNotices: { invalidate: invalidateCamps },
+        getWarCypherNotices: { invalidate: invalidateCyphers },
       },
       village: { getAlliances: { invalidate: vi.fn() } },
     }),
@@ -300,11 +302,15 @@ describe("WorldWarAdminControls", () => {
       expect(adminEndWar.mutate).toHaveBeenCalledWith({ warId: "ww-1" });
       await act(() => adminEndWar.respond({ success: false, message: "Try again" }));
       expect(invalidatePreview).not.toHaveBeenCalled();
+      expect(invalidateCamps).not.toHaveBeenCalled();
+      expect(invalidateCyphers).not.toHaveBeenCalled();
       fireEvent.click(dialog.getByRole("button", { name: "End World War" }));
       expect(adminEndWar.mutate).toHaveBeenCalledTimes(2);
       await act(() => adminEndWar.respond({ success: true, message: "Ended" }));
       expect(view.queryByRole("dialog")).toBeNull();
       expect(invalidatePreview).toHaveBeenCalledTimes(1);
+      expect(invalidateCamps).toHaveBeenCalledTimes(1);
+      expect(invalidateCyphers).toHaveBeenCalledTimes(1);
       expect(refreshUser).not.toHaveBeenCalled();
     },
   );

@@ -208,6 +208,8 @@ let isRemoved: boolean;
 const invalidateActive = vi.fn();
 const invalidateEnded = vi.fn();
 const invalidatePreview = vi.fn();
+const invalidateCamps = vi.fn();
+const invalidateCyphers = vi.fn();
 const refreshUser = vi.fn();
 let profileWarId: string;
 let viewerVillageId: string;
@@ -259,7 +261,8 @@ beforeEach(() => {
         getWorldWarPreview: { invalidate: invalidatePreview },
         getRaidOptions: { invalidate: vi.fn() },
         getAllyOffers: { invalidate: vi.fn() },
-        getWarCypherNotices: { invalidate: vi.fn() },
+        getWarCampNotices: { invalidate: invalidateCamps },
+        getWarCypherNotices: { invalidate: invalidateCyphers },
       },
     }),
     war: {
@@ -352,6 +355,8 @@ describe("WorldWarCard", () => {
       expect(invalidateActive).toHaveBeenCalledTimes(1);
       expect(invalidateEnded).toHaveBeenCalledTimes(1);
       expect(invalidatePreview).toHaveBeenCalledTimes(1);
+      expect(invalidateCamps).toHaveBeenCalledTimes(1);
+      expect(invalidateCyphers).toHaveBeenCalledTimes(1);
       expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );

@@ -70,6 +70,8 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
       utils.war.getRaidOptions.invalidate(),
       utils.war.getEndedWars.invalidate(),
       utils.war.getAllyOffers.invalidate(),
+      utils.war.getWarCampNotices.invalidate(),
+      utils.war.getWarCypherNotices.invalidate(),
       utils.war.getWorldWarPreview.invalidate(),
     ]);
   }, [utils, warId, isActiveWorldWar, refreshUser]);
