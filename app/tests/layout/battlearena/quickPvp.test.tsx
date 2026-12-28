@@ -108,6 +108,7 @@ it("keeps entry disabled for Genin and while staff has closed the queue", () => 
   const view = render(<QuickPvpMode />);
   const button = () => screen.getByRole("button", { name: "Find quick match" });
   expect(button().hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe("");
   expect(screen.queryByText(/Disable Quick PvP/)).toBeNull();
   status.enabled = false;
   user = { username: "Kira", role: "CODING-ADMIN", rank: "CHUNIN" };
@@ -122,7 +123,7 @@ it("times the wait beside the announced search status", () => {
   const announced = () => screen.getByRole("status").textContent;
   expect(screen.getByText("Kira")).toBeDefined();
   expect(screen.getByText("VS")).toBeDefined();
-  expect(announced()).toBe("");
+  expect(announced()).toBe("Queue open");
   status = {
     ...status,
     inQueue: true,
@@ -157,12 +158,16 @@ it("drops a refused join once the player turns out to be queued", () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("announces that staff closed the queue", () => {
+it("announces when staff close and reopen the queue", () => {
   status = { ...status, inQueue: true, queuedAt: new Date() };
   const view = render(<QuickPvpMode />);
+  const announcement = screen.getByRole("status");
   status = { ...status, enabled: false, inQueue: false, queuedAt: undefined };
   view.rerender(<QuickPvpMode />);
-  expect(screen.getByRole("status").textContent).toBe("Queue closed");
+  expect(announcement.textContent).toBe("Queue closed");
+  status.enabled = true;
+  view.rerender(<QuickPvpMode />);
+  expect(announcement.textContent).toBe("Queue open");
 });
 
 it("hands focus on from the retry button", () => {

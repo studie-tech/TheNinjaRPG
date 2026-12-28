@@ -115,9 +115,13 @@ export function QuickPvpMode() {
             )}
             {/* The timer stays outside, or screen readers would announce every second. */}
             <span role="status" className="text-sm font-semibold">
-              {data.inQueue
-                ? "Finding an opponent"
-                : !data.enabled && <span className="sr-only">Queue closed</span>}
+              {data.inQueue ? (
+                "Finding an opponent"
+              ) : (
+                <span className="sr-only">
+                  {data.enabled ? isEligible && "Queue open" : "Queue closed"}
+                </span>
+              )}
             </span>
           </div>
           <Fighter name="Opponent">
