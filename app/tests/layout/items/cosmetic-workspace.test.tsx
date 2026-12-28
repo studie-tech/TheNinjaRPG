@@ -11,7 +11,6 @@ import {
 import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as spriteWardrobe from "@/hooks/useSpriteWardrobe";
-import * as characterPreview from "@/layout/CharacterPreview";
 import * as contentImage from "@/layout/ContentImage";
 import * as image from "@/layout/Image";
 import {
@@ -25,7 +24,6 @@ import {
   planLookActions,
 } from "@/layout/items/CosmeticWorkspace";
 import { SHEET_HEAD } from "@/layout/items/controls";
-import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import * as toast from "@/libs/toast";
 import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
 import {
@@ -66,7 +64,6 @@ let baseWardrobe: {
   save: { mutate: ReturnType<typeof vi.fn>; isPending: boolean };
   error: string | null;
 };
-let previewed: SpriteUser[];
 
 beforeEach(() => {
   installBrowserGlobals();
@@ -76,7 +73,6 @@ beforeEach(() => {
     save: { mutate: vi.fn(), isPending: false },
     error: null,
   };
-  previewed = [];
   vi.spyOn(spriteWardrobe, "useSpriteWardrobe").mockReturnValue(
     baseWardrobe as unknown as ReturnType<typeof spriteWardrobe.useSpriteWardrobe>,
   );
@@ -85,12 +81,6 @@ beforeEach(() => {
     slots: [],
     unlocks: [{ variantId: "gold" }],
   } as unknown as Wardrobe;
-  vi.spyOn(characterPreview, "CharacterPreview").mockImplementation(
-    ({ label, user }) => {
-      previewed.push(user as SpriteUser);
-      return <figure aria-label={label} />;
-    },
-  );
   vi.spyOn(contentImage, "default").mockImplementation(() => <span />);
   // biome-ignore lint/performance/noImgElement: isolated silhouette fixture
   vi.spyOn(image, "default").mockImplementation(({ alt }) => <img alt={alt} />);

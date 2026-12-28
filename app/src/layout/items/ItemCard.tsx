@@ -47,14 +47,7 @@ export function ItemCard({
     item.maxDurability > 0 &&
     !isKessenGood(item) &&
     userItem.durability < item.maxDurability;
-  const isCard = item.itemType === "CARD";
-  const isPack = isKessenPackId(item.id);
   const marker = cardMarker(userItem);
-  const where = isCard
-    ? cardKindLabel(userItem)
-    : isPack
-      ? "Card pack"
-      : tilePlace(userItem);
   const level = showsItemLevelBadge(item) ? userItem.level : undefined;
   // A ticked stack that can no longer be sold can still be unticked.
   const isBlocked = !!blockReason && !isTicked;
@@ -178,7 +171,7 @@ export function ItemCard({
               "rounded-[4px] bg-amber-200 px-[4px] font-bold text-amber-950 dark:bg-amber-900 dark:text-amber-50",
           )}
         >
-          {blockReason ? shortBlockReason(blockReason) : where}
+          {blockReason ? shortBlockReason(blockReason) : tilePlace(userItem)}
         </span>
       </span>
     </button>
@@ -549,12 +542,11 @@ export const TILE_NOTE =
 export const ART_LABEL =
   "absolute z-10 font-bold text-scaled-11 leading-none text-white tabular-nums [text-shadow:0_1px_2px_#000,0_0_3px_#000]";
 
-/**
- * Where a tile's item goes: its slot, "Pouch" for gear carried in the battle pouch, and the
- * item type for consumables and everything without a slot.
- */
+/** The tile label identifies a card or pack, the item's slot, or its type. */
 const tilePlace = (userItem: UserItemWithRelations) => {
   const { item } = userItem;
+  if (item.itemType === "CARD") return cardKindLabel(userItem);
+  if (isKessenPackId(item.id)) return "Card pack";
   if (item.slot !== "ITEM") return slotLabel(userItem);
   return showsItemLevelBadge(item) ? "Pouch" : capitalizeFirstLetter(item.itemType);
 };
