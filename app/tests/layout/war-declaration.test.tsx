@@ -164,11 +164,12 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
-const mount = () =>
+const mount = (hasActiveWorldWar = false) =>
   render(
     <WarMap
       user={user}
       isKage
+      hasActiveWorldWar={hasActiveWorldWar}
       villages={ownsSector ? [user.village!] : [user.village!, target, allied]}
       relationships={[
         {
@@ -251,6 +252,18 @@ describe("war declaration targets", () => {
       fireEvent.click(view.getByRole("button", { name: "Target tile" }));
       fireEvent.click(view.getByRole("button", { name: "Release Sector" }));
       expect(releaseSector.mutate).toHaveBeenCalledWith({ sector: 102 });
+    },
+  );
+
+  it.each(["Target tile", "Sector tile"])(
+    "blocks declarations on %s during a World War",
+    (name) => {
+      const view = mount(true);
+      fireEvent.click(view.getByRole("button", { name }));
+      expect(
+        view.getByText("New wars and raids cannot start during a World War."),
+      ).toBeDefined();
+      expect(view.queryByRole("button", { name: "Declare War" })).toBeNull();
     },
   );
 

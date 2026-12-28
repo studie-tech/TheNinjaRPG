@@ -9,6 +9,7 @@ import {
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   VILLAGE_SYNDICATE_ID,
   VILLAGE_WAR_TYPES,
+  WAR_ESPIONAGE_TARGET,
   WAR_SHRINE_IMAGE,
 } from "@/drizzle/constants";
 import { useCombatEntry } from "@/hooks/combatEntry";
@@ -156,14 +157,14 @@ export function ShrineScreen() {
     userData.status === "QUEUED" && userQueuedBattle?.sector === userData.sector;
 
   // Check if this sector is protected; objective wars open reserved shrines
+  const attackWar = findShrineAttackWar(
+    sectorData.warData ?? [],
+    userData.villageId,
+    userData.userId,
+    userData.sector,
+  );
   const isReserved =
-    MAP_RESERVED_SECTORS.includes(userData.sector) &&
-    !findShrineAttackWar(
-      sectorData.warData ?? [],
-      userData.villageId,
-      userData.userId,
-      userData.sector,
-    )?.rules;
+    MAP_RESERVED_SECTORS.includes(userData.sector) && !attackWar?.rules;
   const isHome = sectorData.isHome;
 
   // Check if user can attack OR defend the shrine in a Village War or Raid
@@ -190,12 +191,10 @@ export function ShrineScreen() {
 
   // Check if user is an attacker in any of their wars (for Team Battle tab)
   const userIsAttacker = userWars.some((war) => {
-    const side = getWarSide(war, userData.villageId, userData.userId);
-    if (war.type === "WORLD_WAR") {
-      const obj = getWarObjectives(war).find((o) => o.sector === userData.sector);
-      return !!side && !!obj && !obj.destroyed && obj.villageId !== side;
-    }
-    return side === war.attackerVillageId;
+    if (war.type === "WORLD_WAR") return attackWar?.id === war.id;
+    return (
+      getWarSide(war, userData.villageId, userData.userId) === war.attackerVillageId
+    );
   });
   const userIsDefender = userWars.some((war) => {
     const side = getWarSide(war, userData.villageId, userData.userId);
@@ -534,6 +533,8 @@ const WarCard = ({
     );
     const ownerName = ownerParticipant?.village?.name ?? "Unknown settlement";
     const isOwner = sideVillageId === objective.villageId;
+    const needsEspionage =
+      !!sideVillageId && !isOwner && !areWarObjectivesRevealed(war, sideVillageId);
     const canAttackWorldWar =
       !!onAttack &&
       !isProtected &&
@@ -541,7 +542,7 @@ const WarCard = ({
       !isOwner &&
       !objective.destroyed &&
       isObjectiveWarActive(war) &&
-      areWarObjectivesRevealed(war, sideVillageId);
+      !needsEspionage;
     const isDestroyed = objective.destroyed || objective.hp <= 0;
     return (
       <div className="flex flex-col items-center gap-4 p-4">
@@ -575,6 +576,12 @@ const WarCard = ({
             total={objective.maxHp}
           />
         </div>
+        {needsEspionage && !isDestroyed && (
+          <p className="text-muted-foreground text-center text-sm">
+            Your settlement needs {WAR_ESPIONAGE_TARGET} espionage to attack this shrine
+            solo or with a party.
+          </p>
+        )}
         {canAttackWorldWar &&
           (!isAttacking ? (
             <Button

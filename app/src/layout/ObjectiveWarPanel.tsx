@@ -758,7 +758,7 @@ export const ObjectiveWarPanel = ({
                                   </p>
                                   {!canStart && (
                                     <p className="text-muted-foreground text-xs">
-                                      Starts in{" "}
+                                      Ready in{" "}
                                       <Countdown
                                         targetDate={readyAt}
                                         timeDiff={timeDiff}

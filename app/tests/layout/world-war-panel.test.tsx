@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  vi,
+} from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
@@ -183,10 +191,16 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
 
 let info: ReturnType<typeof makeWorldWarInfo>;
 let viewerVillageId: string;
+let viewerSector: number;
+let timeDiff: number;
 
 beforeEach(() => {
   installBrowserGlobals();
   vi.clearAllMocks();
+  vi.useFakeTimers();
+  setSystemTime(NOW);
+  viewerSector = 202;
+  timeDiff = 0;
   viewerVillageId = "v-1";
   info = makeWorldWarInfo();
   const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
@@ -223,11 +237,11 @@ beforeEach(() => {
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockImplementation(
     () =>
       ({
-        data: { userId: "u-1", sector: 202, villageId: viewerVillageId },
+        data: { userId: "u-1", sector: viewerSector, villageId: viewerVillageId },
         pusher: undefined,
         updateUser: vi.fn(),
         prepareUserUpdate: vi.fn(),
-        timeDiff: 0,
+        timeDiff,
       }) as never,
   );
   vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
@@ -242,6 +256,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -250,6 +265,8 @@ describe("WorldWarPanel", () => {
   it("renders standings with kill quota badges, temporary shrines, and FFA events", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     expect(view.getByText("2 / 3 alive")).toBeDefined();
+    expect(view.getByText("#1 · 18,500 / 20,000 HP")).toBeDefined();
+    expect(view.getByRole("progressbar", { name: "Konoki townhall HP" })).toBeDefined();
     expect(view.getByText("Quota Met (-400)")).toBeDefined();
     expect(view.getByText("Low Kills (-3,000)")).toBeDefined();
     expect(view.getByText("Eliminated")).toBeDefined();
@@ -272,6 +289,93 @@ describe("WorldWarPanel", () => {
     expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
   });
 
+  it("uses server time to remove expired events and their actions", () => {
+    timeDiff = 60_000;
+    setSystemTime(NOW + 3_600_000);
+    viewerSector = 300;
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    const events = view.getByRole("tab", { name: "Events (2)" });
+    fireEvent.mouseDown(events, { button: 0 });
+    expect(view.getByRole("button", { name: "Fight Guardian" })).toBeDefined();
+    setSystemTime(NOW + 3_660_000);
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(events.textContent).toBe("Events (0)");
+    expect(view.queryByRole("button", { name: "Fight Guardian" })).toBeNull();
+    expect(view.queryByText("Cypher Hunt · Live")).toBeNull();
+  });
+
+  it("shows a resolved hunt result without a countdown or boss actions", () => {
+    info = makeWorldWarInfo({
+      camps: [],
+      cypherHunts: [
+        {
+          ...info.cypherHunts[0],
+          sector: viewerSector,
+          decryptedAt: new Date(NOW),
+          resolvedAt: new Date(NOW),
+          winnerVillageId: "v-2",
+        },
+      ],
+    });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Events (0)" }), { button: 0 });
+    expect(view.getByText("Cypher Hunt · Won by Shroud")).toBeDefined();
+    expect(view.queryByText(/Ends in/)).toBeNull();
+    expect(view.queryByText("Create Boss Group")).toBeNull();
+  });
+
+  it("explains decryption and limits simultaneous boss groups", () => {
+    const hunt = { ...info.cypherHunts[0]!, ownProgress: info.cypherHunts[0]!.target };
+    info = makeWorldWarInfo({ cypherHunts: [hunt] });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: /Events/ }), { button: 0 });
+    expect(view.getByText(/Waiting for a settlement leader/)).toBeDefined();
+    info = makeWorldWarInfo({
+      cypherHunts: [{ ...hunt, sector: viewerSector, decryptedAt: new Date(NOW) }],
+      cypherTeams: [
+        {
+          id: "team",
+          attackerEntityId: hunt.id,
+          queue: [],
+          raidMaxPlayers: 3,
+          createdAt: new Date(NOW),
+        },
+      ],
+    });
+    info.war.rules.cypherHuntMaxConcurrentTeams = 1;
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(
+      view.getByRole("button", { name: "Create Boss Group" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(view.getByRole("button", { name: "Join" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    { task: "espionage", wrong: 484, correct: 20 },
+    { task: "sabotage", wrong: 101, correct: 202 },
+  ])("enables $task only at a living enemy target", ({ task, wrong, correct }) => {
+    info = makeWorldWarInfo({
+      missions: [
+        {
+          questId: "mission",
+          name: "Mission",
+          objective: { task, id: "obj", value: 10, durationSeconds: 60 },
+        },
+      ],
+    });
+    if (task === "espionage") info.war.participants[0]!.espionage = 0;
+    viewerSector = wrong;
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    const start = view.getByRole("button", { name: "Start" });
+    expect(start.hasAttribute("disabled")).toBe(true);
+    viewerSector = correct;
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(start.hasAttribute("disabled")).toBe(false);
+  });
+
   it("shows read-only elimination banner when viewer's settlement has been eliminated", () => {
     viewerVillageId = VILLAGE_SYNDICATE_ID;
     info = makeWorldWarInfo({
@@ -285,7 +389,8 @@ describe("WorldWarPanel", () => {
         eliminatedAt: new Date(NOW - 600_000),
       },
     });
-    const view = render(<WorldWarPanel warId="ww-1" />);
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
     expect(view.getByRole("alert").textContent).toContain(
       "Your settlement has been eliminated from this World War",
     );

@@ -171,8 +171,8 @@ export const WorldWarPanel = ({
     [
       data?.nextResetAt,
       data?.attempt?.endsAt,
-      ...(data?.camps.map((c) => c.endsAt) ?? []),
-      ...(data?.cypherHunts?.map((h) => h.endsAt) ?? []),
+      ...(data?.camps.flatMap((c) => [c.startsAt, c.endsAt]) ?? []),
+      ...(data?.cypherHunts.flatMap((h) => [h.startsAt, h.endsAt]) ?? []),
       ...(data?.cypherTeams?.map((t) =>
         secondsFromDate(rules.cypherHuntLobbySeconds, t.createdAt),
       ) ?? []),
@@ -242,17 +242,37 @@ export const WorldWarPanel = ({
 
   const isEliminated = !side && !!data.viewerParticipant;
   const livingParticipants = getLivingWorldWarParticipants(w);
-  const isActive = isObjectiveWarActive(w);
+  const viewerRank =
+    sortedParticipants.findIndex((p) => p.villageId === user.villageId) + 1;
+  const now = Date.now() - timeDiff;
+  const isActive = isObjectiveWarActive(w, new Date(now));
+  const openCamps = data.camps.filter(
+    (camp) =>
+      isActive &&
+      !camp.resolvedAt &&
+      camp.startsAt.getTime() <= now &&
+      now < camp.endsAt.getTime(),
+  );
+  const currentHunts = data.cypherHunts.filter(
+    (hunt) => isActive && hunt.startsAt.getTime() <= now && now < hunt.endsAt.getTime(),
+  );
+  const activeEventCount =
+    openCamps.length + currentHunts.filter((hunt) => !hunt.resolvedAt).length;
   const espionage = side ? getWarEspionage(w, side) : 0;
   const revealed = side ? areWarObjectivesRevealed(w, side) : false;
   const hasVisibleObjectives = objectives.length > 0;
   const livingEnemyParticipants = livingParticipants.filter(
     (p) => p.villageId !== side,
   );
+  const atMissionSector = revealed
+    ? objectives.some(
+        (o) => o.villageId !== side && !o.destroyed && o.sector === user.sector,
+      )
+    : livingEnemyParticipants.some((p) => p.village.sector === user.sector);
   const ownKillsToday = side ? (dailyKills[side] ?? 0) : 0;
   const activeAttempt = data.attempt?.warId === w.id ? data.attempt : null;
   const attemptReady = activeAttempt
-    ? new Date(activeAttempt.endsAt).getTime() <= Date.now() - timeDiff
+    ? new Date(activeAttempt.endsAt).getTime() <= now
     : false;
   const anyPending =
     startMission.isPending ||
@@ -282,8 +302,10 @@ export const WorldWarPanel = ({
         <Alert>
           <Trophy className="h-4 w-4" aria-hidden />
           <AlertDescription>
-            <strong>{w.winnerVillage.name}</strong> won the World War and claimed{" "}
-            {rules.rewardMultiplier}× victory rewards!
+            <p>
+              <strong>{w.winnerVillage.name}</strong> won the World War and claimed{" "}
+              {rules.rewardMultiplier}× victory rewards!
+            </p>
           </AlertDescription>
         </Alert>
       )}
@@ -317,6 +339,12 @@ export const WorldWarPanel = ({
         </div>
         <div>
           <p className="text-muted-foreground">Your Status</p>
+          {data.viewerParticipant && viewerRank > 0 && (
+            <p className="text-sm font-semibold">
+              #{viewerRank} · {data.viewerParticipant.warHealth.toLocaleString()} /{" "}
+              {data.viewerParticipant.warHealthMax.toLocaleString()} HP
+            </p>
+          )}
           {side ? (
             <>
               <p className="font-semibold text-sm">
@@ -330,6 +358,7 @@ export const WorldWarPanel = ({
                   </span>
                 </div>
                 <Progress
+                  aria-label="Settlement espionage"
                   value={Math.min(100, (espionage / WAR_ESPIONAGE_TARGET) * 100)}
                   className="h-1.5"
                 />
@@ -343,7 +372,10 @@ export const WorldWarPanel = ({
 
       {feedback && <FeedbackAlert feedback={feedback} />}
 
-      <Tabs defaultValue={isFieldView ? "shrines" : "standings"} className="space-y-3">
+      <Tabs
+        defaultValue={isFieldView && side ? "shrines" : "standings"}
+        className="space-y-3"
+      >
         <TabsList className="flex w-full flex-wrap">
           <TabsTrigger value="standings" className="flex-1">
             Standings ({livingParticipants.length})
@@ -355,7 +387,7 @@ export const WorldWarPanel = ({
             Missions
           </TabsTrigger>
           <TabsTrigger value="events" className="flex-1">
-            Events ({data.camps.length + data.cypherHunts.length})
+            Events ({activeEventCount})
           </TabsTrigger>
           {!isFieldView && (
             <TabsTrigger value="contributions" className="flex-1">
@@ -366,7 +398,7 @@ export const WorldWarPanel = ({
 
         {/* STANDINGS TAB */}
         <TabsContent value="standings" className="space-y-2">
-          <div className="space-y-2">
+          <div className="max-h-96 space-y-2 overflow-y-auto">
             {sortedParticipants.map((p, idx) => {
               const alive = !p.eliminatedAt && p.warHealth > 0;
               const killsToday = dailyKills[p.villageId] ?? 0;
@@ -440,7 +472,11 @@ export const WorldWarPanel = ({
                       </span>
                       <span>{hpPct}%</span>
                     </div>
-                    <Progress value={hpPct} className="h-2" />
+                    <Progress
+                      aria-label={`${p.village.name} townhall HP`}
+                      value={hpPct}
+                      className="h-2"
+                    />
                   </div>
                 </div>
               );
@@ -465,6 +501,12 @@ export const WorldWarPanel = ({
             </div>
           ) : (
             <>
+              {side && !revealed && (
+                <p className="text-muted-foreground text-xs">
+                  Your settlement needs {WAR_ESPIONAGE_TARGET} espionage to attack enemy
+                  shrines.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[180px] flex-1">
                   <Search
@@ -541,7 +583,11 @@ export const WorldWarPanel = ({
                             </span>
                             <span>{hpPct}%</span>
                           </div>
-                          <Progress value={hpPct} className="h-1.5" />
+                          <Progress
+                            aria-label={`Sector ${obj.sector} shrine HP`}
+                            value={hpPct}
+                            className="h-1.5"
+                          />
                         </div>
                         {!obj.destroyed && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -560,6 +606,10 @@ export const WorldWarPanel = ({
                                 <Swords className="mr-1 h-3.5 w-3.5" aria-hidden />
                                 Attack Shrine
                               </Button>
+                            ) : atSector ? (
+                              <span className="text-muted-foreground">
+                                Current sector
+                              </span>
                             ) : (
                               <Button
                                 asChild
@@ -641,12 +691,17 @@ export const WorldWarPanel = ({
             </p>
           ) : (
             <>
+              {revealed && !atMissionSector && data.missions.length > 0 && (
+                <p className="text-muted-foreground text-xs">
+                  Travel to an intact enemy shrine in the Shrines tab to start sabotage.
+                </p>
+              )}
               {!revealed && livingEnemyParticipants.length > 0 && (
                 <div className="space-y-1.5 rounded-lg border bg-popover p-3">
                   <p className="font-medium text-xs">
-                    Living Enemy Home Sectors (for Espionage):
+                    Start espionage in a living enemy’s home sector.
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
                     {livingEnemyParticipants.map((p) => (
                       <Button
                         key={p.villageId}
@@ -694,7 +749,9 @@ export const WorldWarPanel = ({
                       </div>
                       <Button
                         size="sm"
-                        disabled={!!activeAttempt || anyPending || !isActive}
+                        disabled={
+                          !!data.attempt || anyPending || !isActive || !atMissionSector
+                        }
                         onClick={() =>
                           startMission.mutate({
                             warId: w.id,
@@ -718,14 +775,14 @@ export const WorldWarPanel = ({
           {/* War Camps */}
           <div className="space-y-2">
             <h4 className="font-semibold text-sm">Active War Camps</h4>
-            {data.camps.length === 0 ? (
+            {openCamps.length === 0 ? (
               <p className="text-muted-foreground text-xs">
                 No War Camp is currently active. Camps alternate with Cypher Hunts, with
                 the next event opening {rules.campIntervalHours}h after the previous one
                 closes.
               </p>
             ) : (
-              data.camps.map((c) => {
+              openCamps.map((c) => {
                 const sortedScores = [...(c.scores ?? [])]
                   .filter((s) => livingIds.has(s.villageId))
                   .sort((a, b) => b.score - a.score);
@@ -754,7 +811,7 @@ export const WorldWarPanel = ({
                           />
                         </p>
                       </div>
-                      {side && isActive && (
+                      {side && (
                         <div className="flex gap-1.5">
                           {atSector ? (
                             <Button
@@ -819,13 +876,13 @@ export const WorldWarPanel = ({
 
           {/* Cypher Hunts */}
           <div className="space-y-2">
-            <h4 className="font-semibold text-sm">Active Cypher Hunts</h4>
-            {data.cypherHunts.length === 0 ? (
+            <h4 className="text-sm font-semibold">Cypher Hunts</h4>
+            {currentHunts.length === 0 ? (
               <p className="text-muted-foreground text-xs">
                 No Cypher Hunt is currently active.
               </p>
             ) : (
-              data.cypherHunts.map((hunt) => {
+              currentHunts.map((hunt) => {
                 const progressPct = Math.min(
                   100,
                   Math.floor((hunt.ownProgress / Math.max(1, hunt.target)) * 100),
@@ -845,7 +902,7 @@ export const WorldWarPanel = ({
                   ownTeam &&
                   readyAt &&
                   ownTeam.queue.length < ownTeam.raidMaxPlayers &&
-                  readyAt.getTime() > Date.now() - timeDiff;
+                  readyAt.getTime() > now;
                 const isSyndicateSide = side === VILLAGE_SYNDICATE_ID;
                 return (
                   <div
@@ -866,15 +923,20 @@ export const WorldWarPanel = ({
                           First boss kill heals{" "}
                           {rules.cypherHuntHealing.toLocaleString()} HP and deals{" "}
                           {rules.cypherHuntDamage.toLocaleString()} HP to all rivals.
-                          Ends in{" "}
-                          <Countdown
-                            targetDate={hunt.endsAt}
-                            timeDiff={timeDiff}
-                            onEndShow="Ended"
-                          />
+                          {!hunt.resolvedAt && (
+                            <>
+                              {" "}
+                              Ends in{" "}
+                              <Countdown
+                                targetDate={hunt.endsAt}
+                                timeDiff={timeDiff}
+                                onEndShow="Ended"
+                              />
+                            </>
+                          )}
                         </p>
                       </div>
-                      {hunt.sector !== null && !hunt.resolvedAt && (
+                      {side && hunt.sector !== null && !hunt.resolvedAt && (
                         <Button asChild size="sm" variant="outline">
                           <Link
                             href={`/travel?sector=${hunt.sector}`}
@@ -886,7 +948,7 @@ export const WorldWarPanel = ({
                       )}
                     </div>
 
-                    {side && (
+                    {side && !hunt.resolvedAt && (
                       <div className="space-y-1.5 rounded border bg-muted/30 p-2.5">
                         <div className="flex items-center justify-between">
                           <span className="font-medium">
@@ -903,12 +965,21 @@ export const WorldWarPanel = ({
                             </Badge>
                           ) : null}
                         </div>
-                        <Progress value={progressPct} className="h-2" />
+                        <Progress
+                          aria-label="Your Cypher Hunt encryption"
+                          value={progressPct}
+                          className="h-2"
+                        />
 
-                        {!hunt.resolvedAt &&
-                          !hunt.decryptedAt &&
+                        {!hunt.decryptedAt && hunt.ownProgress < hunt.target && (
+                          <p className="text-muted-foreground">
+                            Defeat rivals in PvP to advance encryption.
+                          </p>
+                        )}
+                        {!hunt.decryptedAt &&
                           hunt.ownProgress >= hunt.target &&
-                          data.canDecrypt && (
+                          !isSyndicateSide &&
+                          (data.canDecrypt ? (
                             <Button
                               size="sm"
                               disabled={anyPending}
@@ -916,9 +987,14 @@ export const WorldWarPanel = ({
                             >
                               Decrypt Boss Location
                             </Button>
-                          )}
+                          ) : (
+                            <p className="text-muted-foreground">
+                              Waiting for a settlement leader or Elder to decrypt the
+                              boss location.
+                            </p>
+                          ))}
 
-                        {hunt.decryptedAt && !hunt.resolvedAt && (
+                        {hunt.decryptedAt && (
                           <div className="mt-2 space-y-2 border-t pt-2">
                             <div className="flex justify-between">
                               <span>
@@ -927,13 +1003,17 @@ export const WorldWarPanel = ({
                               </span>
                               <span>{bossHpPct}%</span>
                             </div>
-                            <Progress value={bossHpPct} className="h-2" />
+                            <Progress
+                              aria-label="Your Cypher Boss health"
+                              value={bossHpPct}
+                              className="h-2"
+                            />
                             <div className="flex flex-wrap gap-2">
                               {ownTeam ? (
                                 <>
                                   <Button
                                     size="sm"
-                                    disabled={anyPending || waiting || !isActive}
+                                    disabled={anyPending || waiting}
                                     onClick={() =>
                                       startCypher.mutate({
                                         teamId: ownTeam.id,
@@ -970,7 +1050,7 @@ export const WorldWarPanel = ({
                                     anyPending ||
                                     !!data.userCypherTeamId ||
                                     user.sector !== hunt.sector ||
-                                    !isActive
+                                    teams.length >= rules.cypherHuntMaxConcurrentTeams
                                   }
                                   onClick={() => joinCypher.mutate({ huntId: hunt.id })}
                                 >
@@ -980,6 +1060,10 @@ export const WorldWarPanel = ({
                             </div>
                             {teams.length > 0 && (
                               <div className="space-y-1">
+                                <p>
+                                  Active boss groups ({teams.length} /{" "}
+                                  {rules.cypherHuntMaxConcurrentTeams})
+                                </p>
                                 {teams.map((team) => (
                                   <div
                                     key={team.id}

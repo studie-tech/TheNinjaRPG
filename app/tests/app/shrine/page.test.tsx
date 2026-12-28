@@ -4,7 +4,11 @@ import * as navigation from "next/navigation";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Shrine from "@/app/[shell]/shrine/page";
-import { MAP_RESERVED_SECTORS, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import {
+  MAP_RESERVED_SECTORS,
+  VILLAGE_SYNDICATE_ID,
+  WAR_ESPIONAGE_TARGET,
+} from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as contentBox from "@/layout/ContentBox";
 import * as countdown from "@/layout/Countdown";
@@ -146,6 +150,42 @@ describe("shrine page war affiliation", () => {
       });
     }
   }
+
+  it.each(["attacker", "defender"])("checks World War espionage for the %s", (side) => {
+    villageId = side;
+    sideVillageId = null;
+    Object.assign(sectorData.warData![0]!, {
+      type: "WORLD_WAR",
+      combatStartedAt: new Date(Date.now() - 3_600_000),
+      participants: ["attacker", "defender"].map((id) => ({
+        villageId: id,
+        warHealth: 100,
+        espionage: 0,
+      })),
+      warObjectives: [
+        {
+          villageId: "defender",
+          sector: sectorNumber,
+          hp: 100,
+          maxHp: 100,
+          destroyed: false,
+          isTemporary: true,
+        },
+      ],
+    });
+    queuedBattle(side === "attacker" ? "ATTACKER" : "DEFENDER");
+    const view = mount();
+    expect(view.queryByRole("button", { name: "Attack shrine" })).toBeNull();
+    expect(
+      !!view.queryByText(new RegExp(`needs ${WAR_ESPIONAGE_TARGET} espionage`)),
+    ).toBe(side === "attacker");
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Team Battle" }), { button: 0 });
+    expect(
+      view.queryByRole("button", { name: "Create Shrine Attack Party" }),
+    ).toBeNull();
+    expect(view.queryByRole("button", { name: "Join Attack" })).toBeNull();
+    expect(!!view.queryByRole("button", { name: "Defend" })).toBe(side === "defender");
+  });
 
   it("lets a hired attacker create a shrine party", () => {
     const view = mount();

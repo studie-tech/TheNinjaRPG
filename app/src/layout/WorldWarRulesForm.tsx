@@ -203,9 +203,11 @@ export const WorldWarAdminControls = () => {
             {preview.activeWarCount > 0 && (
               <Alert variant="destructive">
                 <AlertDescription>
-                  <strong>{preview.activeWarCount}</strong> active{" "}
-                  {preview.activeWarCount === 1 ? "war" : "wars"} will be immediately
-                  cancelled with no settlement rewards or penalties.
+                  <p>
+                    <strong>{preview.activeWarCount}</strong> active{" "}
+                    {preview.activeWarCount === 1 ? "war" : "wars"} will be immediately
+                    cancelled with no settlement rewards or penalties.
+                  </p>
                 </AlertDescription>
               </Alert>
             )}

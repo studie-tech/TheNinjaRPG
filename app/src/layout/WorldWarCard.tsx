@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { useAdminEndWar } from "@/hooks/useWarActions";
 import Modal from "@/layout/Modal";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
-import { getLivingWorldWarParticipants } from "@/libs/objectiveWar";
 import type { UserWithRelations } from "@/routers/profile";
 import { canTriggerWorldWar } from "@/utils/permissions";
 import { resolveWorldWarRules, type WarRules } from "@/validators/war";
@@ -18,11 +17,6 @@ type WorldWarCardWar = {
   endedAt: Date | null;
   rules: Partial<WarRules> | null;
   winnerVillage?: { id: string; name: string } | null;
-  participants?: {
-    villageId: string;
-    warHealth: number;
-    eliminatedAt: Date | null;
-  }[];
 };
 
 /** Top-level card for an active or ended World War in the Townhall / Faction Hall war room. */
@@ -33,8 +27,6 @@ export const WorldWarCard: React.FC<{
   const adminEnd = useAdminEndWar(war.id);
   const canEnd = canTriggerWorldWar(user.role) && war.status === "ACTIVE";
   const rules = resolveWorldWarRules(war.rules);
-  const totalCount = war.participants?.length ?? 0;
-  const livingCount = getLivingWorldWarParticipants(war).length;
 
   return (
     <div className="space-y-4 rounded-lg border-2 border-destructive/40 bg-card p-4">
@@ -49,8 +41,8 @@ export const WorldWarCard: React.FC<{
           </div>
           <p className="text-muted-foreground text-xs">
             Started {new Date(war.startedAt).toLocaleString()}
-            {war.status === "ACTIVE" && totalCount > 0
-              ? ` · ${livingCount} of ${totalCount} settlements standing · No allies, mercenaries, or surrender`
+            {war.status === "ACTIVE"
+              ? " · No allies, mercenaries, or surrender"
               : war.winnerVillage
                 ? ` · Winner: ${war.winnerVillage.name}`
                 : ""}

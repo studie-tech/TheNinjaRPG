@@ -94,6 +94,7 @@ export const WarRoom: React.FC<{
           <WarMap
             user={user}
             isKage={isLeader}
+            hasActiveWorldWar={activeWars?.some((war) => war.type === "WORLD_WAR")}
             villages={villages}
             relationships={relationships}
           />
