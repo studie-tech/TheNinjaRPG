@@ -17,6 +17,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserData, Village } from "@/drizzle/schema";
 import { isCarriedUserItem } from "@/libs/item";
+import { getWarSide } from "@/libs/objectiveWar";
 import { isFactionVillage } from "@/libs/war";
 import {
   canProduceItem,
@@ -543,11 +544,8 @@ const warehouseAccessError = (
   return null;
 };
 
-/** Open wars a village fights in, on either side. */
+/** Open wars a village fights in. */
 const getVillageWars = (
   wars: Awaited<ReturnType<typeof listOpenWars>>,
   villageId: string,
-) =>
-  wars.filter(
-    (war) => war.attackerVillageId === villageId || war.defenderVillageId === villageId,
-  );
+) => wars.filter((war) => getWarSide(war, villageId));

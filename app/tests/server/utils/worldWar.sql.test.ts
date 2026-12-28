@@ -39,11 +39,13 @@ import {
   warContribution,
   warCypherHunt,
   warCypherHuntParticipant,
+  warehouseMember,
   warKill,
   warMercenary,
   warObjective,
   warParticipant,
 } from "@/drizzle/schema";
+import { getAttackerRole, getTradeBlock } from "@/libs/caravan";
 import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
@@ -53,12 +55,14 @@ import { fetchBattleEssentials } from "@/queries/combat";
 import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
+import { listOpenWars } from "@/queries/warehouse";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
 import { questsRouter } from "@/server/api/routers/quests";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
+import { warehouseRouter } from "@/server/api/routers/warehouse";
 import * as gameSettings from "@/server/utils/caches/gameSettings";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import {
@@ -289,6 +293,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       warMercenary,
       warAlly,
       war,
+      warehouseMember,
       villageElderVote,
       userRequest,
       userVote,
@@ -535,12 +540,47 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     ]);
   });
 
+  it("applies wartime trade, caravan and Warehouse rules until elimination", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const villageId = "v-konoki";
+    const rival = "v-shroud";
+    const user = { villageId, isOutlaw: false, isBandit: false };
+    const warehouse = callerForDatabase(warehouseRouter, "kage-konoki", db);
+    const approve = () =>
+      warehouse.setApproval({ userId: "mod-1", approve: true, wartime: true });
+    const active = await listOpenWars(db);
+    expect(getTradeBlock([], active, villageId, rival)).toBe(
+      "Villages at war cannot trade",
+    );
+    expect(getAttackerRole(user, rival, [], active)).toBe("ENEMY");
+    expect((await approve()).success).toBe(true);
+
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(eq(warParticipant.villageId, villageId));
+    const remaining = await listOpenWars(db);
+    expect(getTradeBlock([], remaining, villageId, rival)).toBeNull();
+    expect(getAttackerRole(user, rival, [], remaining)).toBeNull();
+    expect((await approve()).success).toBe(false);
+  });
+
   it("rolls back admin cancellation when the audit insert fails", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
     const active = (await fetchSettlementWar(db, started.warId))!;
     await insertQuestHistory([{ userId: "kage-konoki", questType: "war" }]);
+    const until = new Date(Date.now() + 3_600_000);
+    const participant = eq(userData.userId, "kage-konoki");
+    await db.update(userData).set({ warParticipantUntil: until }).where(participant);
+    const participation = () =>
+      db.query.userData.findFirst({
+        columns: { warParticipantUntil: true },
+        where: participant,
+      });
     const events = ["scored", "empty", "unrelated"].map((id) => ({
       id,
       warId: id === "unrelated" ? "other-war" : active.id,
@@ -579,7 +619,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await db.query.warObjective.findMany()).length).toBeGreaterThan(0);
     expect((await db.query.warParticipant.findMany()).length).toBeGreaterThan(0);
     expect(await db.query.questHistory.findMany()).toHaveLength(1);
+    expect((await participation())?.warParticipantUntil).toEqual(until);
     expect(await adminEndWorldWar(db, "owner-1", active)).toBe(true);
+    expect((await participation())?.warParticipantUntil).toEqual(new Date(0));
     expect(await db.query.questHistory.findMany()).toHaveLength(0);
     expect(await db.query.warObjective.findMany()).toHaveLength(0);
     expect(await db.query.warParticipant.findMany()).toHaveLength(0);

@@ -352,6 +352,7 @@ export const adminEndWorldWar = async (
       await deleteUnfinishedWarQuests(tx, { villageIds });
       await clearWarMissionsForWars(tx, [activeWar.id]);
       await deleteWarForAdminEndWar(tx, { warId: activeWar.id });
+      await updateUserDataForFinishWarSettlement2(tx, { villageIds });
       await insertActionLogForWorldWar(
         tx,
         adminUserId,
