@@ -59,11 +59,11 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
-import { recordFlow } from "@/queries/economy";
 import { fetchUser, fetchViewerRole, findUserWithBloodline } from "@/queries/profile";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
+import { recordFlow } from "@/server/utils/economy";
 import { offsetPage } from "@/server/utils/pagination";
 import { returnRyoOffer } from "@/server/utils/ryoOffers";
 import { getRandomElement } from "@/utils/array";

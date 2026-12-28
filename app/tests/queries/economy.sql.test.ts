@@ -2,13 +2,9 @@ import { expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { economyDaily, ryoTrade, storePurchase, userData } from "@/drizzle/schema";
 import { reconcile } from "@/libs/economy";
-import {
-  listFlows,
-  pruneFlows,
-  recordFlow,
-  recordReceiptFlow,
-} from "@/queries/economy";
+import { listFlows, pruneFlows, recordReceiptFlow } from "@/queries/economy";
 import { captureStock } from "@/server/utils/cleaner";
+import { recordFlow } from "@/server/utils/economy";
 import { addDays, getUtcDayKey } from "@/utils/time";
 import { insertUsers } from "../setup/factories";
 import {

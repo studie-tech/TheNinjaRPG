@@ -186,7 +186,6 @@ import { incrementUserBank } from "@/queries/bank";
 import { updateSpriteWardrobe } from "@/queries/characterSprites";
 import { fetchClan } from "@/queries/clan";
 import { claimDungeonQueue, findActiveDungeonRun } from "@/queries/dungeon";
-import { recordFlow } from "@/queries/economy";
 import { listHuntingHabitats } from "@/queries/hunting";
 import { fetchItem, insertUserItems } from "@/queries/item";
 import {
@@ -340,6 +339,7 @@ import { settleCookingExperience } from "@/server/utils/cooking";
 import { settleCraftingServices } from "@/server/utils/craftingServices";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { expireDungeonRun } from "@/server/utils/dungeon";
+import { recordFlow } from "@/server/utils/economy";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { hashIp } from "@/server/utils/ipHash";
 import {

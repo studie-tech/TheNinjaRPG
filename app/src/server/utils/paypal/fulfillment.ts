@@ -5,7 +5,6 @@ import {
   PAYPAL_PAID_PERIOD_DAYS,
 } from "@/drizzle/constants";
 import type { FederalStatus } from "@/drizzle/schema";
-import { recordFlow } from "@/queries/economy";
 import {
   creditPaypalReputation,
   findPaypalSubscriptionForCancelPaypalSubscription,
@@ -18,6 +17,7 @@ import {
 } from "@/queries/paypal";
 import { type BaseServerResponse, errorResponse } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { recordFlow } from "@/server/utils/economy";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import type {
   PaypalOrder,

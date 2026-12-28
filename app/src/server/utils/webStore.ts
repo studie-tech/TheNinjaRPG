@@ -2,7 +2,6 @@ import { nanoid } from "nanoid";
 import { STORE_ORDER_RESERVATION_MINUTES } from "@/drizzle/constants";
 import type { userData, userItem } from "@/drizzle/schema";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
-import { recordFlow } from "@/queries/economy";
 import { insertUserItems } from "@/queries/item";
 import {
   findUserDataForAuthorize,
@@ -24,6 +23,7 @@ import {
 } from "@/queries/paypal";
 import type { DrizzleClient } from "@/server/db";
 import { queryInTransaction } from "@/server/utils/concurrency";
+import { recordFlow } from "@/server/utils/economy";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { reputationAllowanceUsed } from "@/server/utils/purchases/allowance";
 import { isDeletedStoreUserId } from "@/server/utils/purchases/storeIdentity";

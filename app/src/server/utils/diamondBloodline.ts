@@ -16,8 +16,8 @@ import {
   updateUserDataForUpdateBloodline,
   updateUserJutsuForUpdateBloodline,
 } from "@/queries/bloodline";
-import { recordFlow } from "@/queries/economy";
 import type { DrizzleClient } from "@/server/db";
+import { recordFlow } from "@/server/utils/economy";
 
 /** Players handled per run; the rest follow on the next cleaner run. */
 const REVERT_BATCH_SIZE = 200;

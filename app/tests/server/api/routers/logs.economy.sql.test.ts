@@ -1,8 +1,8 @@
 import { expect, it } from "bun:test";
 import { economyDaily, ryoTrade, userData } from "@/drizzle/schema";
-import { recordFlow } from "@/queries/economy";
 import { logsRouter } from "@/server/api/routers/logs";
 import { captureStock } from "@/server/utils/cleaner";
+import { recordFlow } from "@/server/utils/economy";
 import { getUtcDayKey } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
 import {

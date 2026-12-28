@@ -23,7 +23,6 @@ import {
 } from "@/libs/skillRequirements";
 import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
-import { recordFlow } from "@/queries/economy";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
   deleteSkillTreeFolderForDeleteFolder,
@@ -72,6 +71,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { recordFlow } from "@/server/utils/economy";
 import { offsetPage } from "@/server/utils/pagination";
 import { calculateContentDiff } from "@/utils/diff";
 import { freeAllowanceNote, getUserFederalStatus } from "@/utils/paypal";

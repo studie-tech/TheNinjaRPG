@@ -97,7 +97,6 @@ import {
   updateUserJutsuForUpdateBloodline,
 } from "@/queries/bloodline";
 import { refundPityCredit } from "@/queries/concurrency";
-import { recordFlow } from "@/queries/economy";
 import {
   fetchAllGameSettings,
   fetchCanListHiddenContent,
@@ -126,6 +125,7 @@ import {
   removeBloodlineFromPoolAtomically,
   reservePityCredit,
 } from "@/server/utils/concurrency";
+import { recordFlow } from "@/server/utils/economy";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";

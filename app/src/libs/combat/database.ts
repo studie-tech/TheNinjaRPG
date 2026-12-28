@@ -128,7 +128,6 @@ import {
   updateWarForUpdateWars,
   updateWarHealthForUpdateWars,
 } from "@/queries/combat";
-import { recordFlow } from "@/queries/economy";
 import { reduceActiveFarmPlotTimers } from "@/queries/farming";
 import {
   deleteUserItemsWithPositiveQuantity,
@@ -148,6 +147,7 @@ import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
 import { isSideStanding, settleCaravanCombat } from "@/server/utils/caravanSettlement";
 import { rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { settleDungeonBattle } from "@/server/utils/dungeon";
+import { recordFlow } from "@/server/utils/economy";
 import { settleHuntingBattle } from "@/server/utils/hunting";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";

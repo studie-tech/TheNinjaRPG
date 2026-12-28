@@ -27,7 +27,6 @@ import {
   updateUserDataForRefund,
   updateUserDataForReset,
 } from "@/queries/bloodright";
-import { recordFlow } from "@/queries/economy";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import { fetchUpdatedUser } from "@/routers/profile";
 import {
@@ -37,6 +36,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { recordFlow } from "@/server/utils/economy";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAccessHiddenSkillTree,

@@ -13,7 +13,6 @@ import {
 } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
-import { recordFlow } from "@/queries/economy";
 import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
   findUserPvpRewardState,
@@ -46,6 +45,7 @@ import type { DrizzleClient } from "@/server/db";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { runRewardTasks } from "@/server/utils/concurrency";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
+import { recordFlow } from "@/server/utils/economy";
 import { grantUserItems } from "@/server/utils/itemGrants";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import { grantTitles } from "@/server/utils/titleGrants";

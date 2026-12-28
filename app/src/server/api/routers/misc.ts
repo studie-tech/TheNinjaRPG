@@ -30,7 +30,6 @@ import {
   deleteUnlinkedAdClickForWithdrawnConsent,
   insertAdClickForTrackVisitor,
 } from "@/queries/adConversions";
-import { recordFlow } from "@/queries/economy";
 import {
   deleteEmailReminderForDeleteEmailReminder,
   fetchEmailReminder,
@@ -84,6 +83,7 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { AD_CLICK_ID_PATTERN, adClickConsentFor } from "@/server/utils/adConversions";
 import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
+import { recordFlow } from "@/server/utils/economy";
 import { offsetPage } from "@/server/utils/pagination";
 import {
   canAwardReputation,
