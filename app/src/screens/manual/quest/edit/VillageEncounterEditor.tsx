@@ -19,7 +19,9 @@ import {
   postPickupSeconds,
   usesEncounterPosts,
   type VillageEncounter,
+  type VillagePost,
   villageEncounter,
+  villageScenery,
 } from "@/validators/encounter";
 import {
   type AllObjectivesType,
@@ -30,7 +32,7 @@ import {
 const field =
   "mt-1 mb-2 w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-foreground";
 const blank = { line: "", questions: [] };
-const blankStep = (objectiveId: string) => ({
+const blankStep = (objectiveId: string): VillageEncounter["steps"][number] => ({
   ...blank,
   objectiveId,
   anchor: "",
@@ -298,6 +300,29 @@ export function VillageEncounterEditor({
                     ))}
                   </select>
                 </label>
+                {((anchor?.post?.prop && !anchor.post.propOnVisit) ||
+                  step.pendingProp) && (
+                  <label>
+                    While unfinished
+                    <select
+                      className={field}
+                      value={step.pendingProp ?? ""}
+                      onChange={(e) =>
+                        update({
+                          pendingProp: (e.target.value ||
+                            undefined) as VillagePost["prop"],
+                        })
+                      }
+                    >
+                      <option value="">Use the map prop</option>
+                      {Object.entries(villageScenery).map(([key, { label }]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Map and travel prompt
                   <input
@@ -459,7 +484,11 @@ export function VillageEncounterEditor({
               </Button>
             )}
             {preview && village && (
-              <PostPreview sector={village.sector} focus={focus ?? "officer"} />
+              <PostPreview
+                sector={village.sector}
+                focus={focus ?? "officer"}
+                step={step}
+              />
             )}
             <div className="space-y-2 rounded-xl border border-amber-300/50 bg-slate-950 p-4 text-amber-50">
               <div className="text-xs tracking-wider text-amber-200 uppercase">
@@ -543,22 +572,37 @@ function ResidentOptions({
 }
 
 /** Mount the shared interactive map only on request. Typing dialogue keeps its camera and assets. */
-function PostPreview({ sector, focus }: { sector: number; focus: string }) {
+function PostPreview({
+  sector,
+  focus,
+  step,
+}: {
+  sector: number;
+  focus: string;
+  step?: VillageEncounter["steps"][number];
+}) {
   const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({ sector });
   const { data: assets } = api.mapAsset.getAll.useQuery();
   const { data: terrains } = api.mapTerrain.getAll.useQuery();
   const center = data?.sectors.find((s) => s.sector === sector);
   const map = useMemo(() => center && unpackSectorMap(center.map), [center]);
+  const pendingProp = step?.pendingProp;
+  const visit = !!step;
+  const focusPost = useMemo(
+    () => ({ anchor: focus, pendingProp, visit }),
+    [focus, pendingProp, visit],
+  );
   const decorationAssets = useMemo(() => mergeDecorationAssets(assets ?? []), [assets]);
   const terrainRegistry = useMemo(() => mergeTerrainSpecs(terrains ?? []), [terrains]);
   if (!map || !center)
     return <p>{error?.message ?? (data ? "No published map." : "Loading map…")}</p>;
   return (
     <SectorPreview
-      focusPost={focus}
+      focusPost={focusPost}
       sector={sector}
       map={map}
       structures={center.structures}
+      globalTileType={center.globalTileType}
       villageType={center.villageType}
       decorationAssets={decorationAssets}
       terrainRegistry={terrainRegistry}

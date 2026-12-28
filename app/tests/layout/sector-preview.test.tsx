@@ -43,9 +43,15 @@ it("retries a failed 3D terrain preview", async () => {
 
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(view.queryByRole("status")).toBeNull());
-  view.rerender(<SectorPreview {...props} focusPost="gate" />);
-  await waitFor(() => expect(focusPost).toHaveBeenCalledWith("gate"));
+  view.rerender(<SectorPreview {...props} focusPost={{ anchor: "gate" }} />);
+  await waitFor(() => expect(focusPost).toHaveBeenCalledWith({ anchor: "gate" }));
+  const lamp = { anchor: "gate", visit: true, pendingProp: "coldLamp" as const };
+  view.rerender(<SectorPreview {...props} focusPost={lamp} />);
+  await waitFor(() => expect(focusPost).toHaveBeenCalledWith(lamp));
   expect(create).toHaveBeenCalledTimes(2);
+  expect(create.mock.calls[1]?.[0].data.structures?.map((s) => s.route)).toEqual([
+    "/shrine",
+  ]);
   expect(view.container.querySelector("canvas")).not.toBeNull();
   expect(view.queryByText("Error loading the game renderer.")).toBeNull();
 });

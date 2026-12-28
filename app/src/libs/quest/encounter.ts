@@ -1,6 +1,10 @@
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
-import { isQuestComplete, isQuestObjectiveAvailable } from "@/libs/objectives";
+import {
+  getActiveObjective,
+  isQuestComplete,
+  isQuestObjectiveAvailable,
+} from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { postPickupSeconds, type VillageEncounter } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -56,6 +60,33 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
     destination: goal(step.objectiveId),
     label: returning ? scene.handIn.label : step.label,
   };
+}
+
+/** Start at the saved route's frontier so later edits cannot undo work already earned. */
+export function pendingScenery(
+  quest: Quest,
+  tracker: QuestTrackerType,
+  sector: number,
+) {
+  const { encounter, objectives } = quest.content;
+  if (!encounter?.steps.some((s) => s.pendingProp)) return [];
+  let current = getActiveObjective(quest, tracker);
+  const pending: VillageEncounter["steps"] = [];
+  // Publication requires a single path. Bound the walk in case a saved link loops back.
+  for (let i = 0; current && i < objectives.length; i++) {
+    const id = current.id;
+    const goal = tracker.goals.find((g) => g.id === id);
+    if (goal?.sector === sector && !goal.done) {
+      const step = encounter.steps.find((s) => s.objectiveId === id);
+      if (step?.pendingProp) pending.push(step);
+    }
+    // Passive checks can save the next link even before the player finishes this stop.
+    const next =
+      goal?.selectedNextObjectiveId ??
+      (goal?.done ? undefined : current.nextObjectiveId);
+    current = objectives.find((o) => o.id === next) ?? null;
+  }
+  return pending;
 }
 
 /** Hand-ins belong to the same attempt and village as the work, including after reload. */

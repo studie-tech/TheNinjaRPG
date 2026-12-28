@@ -8,7 +8,7 @@ import {
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { villageCast } from "@/libs/quest/villageCast";
+import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   lightOutdoorScene,
@@ -33,6 +33,14 @@ import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { brushCells } from "@/libs/sector-map/editing";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
+import { storyActorKey } from "@/libs/storyActors";
+import type { VillagePost } from "@/validators/encounter";
+
+export type PostFocus = {
+  anchor: string;
+  visit?: boolean;
+  pendingProp?: VillagePost["prop"];
+};
 
 export type SectorTool = "inspect" | "paint" | "place" | "erase" | "move";
 export interface SectorEditing {
@@ -80,18 +88,25 @@ export const createWorldSectorPreview = async (options: {
         }
       : null;
   };
+  let focusedPost: PostFocus | undefined;
   const syncCast = () => {
     if (!sector) return;
     const hall = data.structures?.find((s) => s.route === "/missionhall");
-    const { actors, visitors, landmarks } = villageCast(data.map, hall);
-    // Staff need to check placement even without a live assignment.
-    actors.push(...visitors.values());
+    // Rehearsing a different step changes only the cast, never the terrain.
+    const map = focusedPost ? stagePendingProps(data.map, [focusedPost]) : data.map;
+    const { actors, visitors, landmarks } = villageCast(map, hall);
+    // The map editor needs every post. A rehearsal needs just the selected visitor.
+    if (focusedPost) {
+      const guest = visitors.get(focusedPost.anchor);
+      if (guest) actors.push(guest);
+    } else actors.push(...visitors.values());
     if (!cast && !actors.length && !landmarks.length) return;
     if (!cast) {
       cast = createWorldTravelActors({
         signal,
         sources: options.sources,
         point,
+        surface: (x, z, y) => Math.max(y, sector?.roads.heightAt(x, z) ?? y),
         map: () => data.map,
         near: () => true,
         invalidate: game.invalidate,
@@ -102,7 +117,13 @@ export const createWorldSectorPreview = async (options: {
     }
     cast.sync({
       users: actors,
-      landmarks,
+      landmarks: focusedPost
+        ? landmarks.filter(
+            (site) =>
+              !site.onVisit ||
+              (focusedPost?.visit && site.onVisit === focusedPost.anchor),
+          )
+        : landmarks,
       sector: data.sector,
       viewer: undefined,
       grid: sector.grid,
@@ -222,6 +243,39 @@ export const createWorldSectorPreview = async (options: {
     camera.updateProjectionMatrix();
     game.invalidate();
   };
+  // Keep the rehearsal camera on the actual subject, one hex beyond the approach.
+  // A rebuilt scene must frame its new cast, including changes to the same post.
+  const framePost = (key: string) => {
+    const anchor = data.map.anchors.find((a) => a.key === key);
+    const hall =
+      key === "officer" && data.structures?.find((s) => s.route === "/missionhall");
+    const approach = anchor ?? (hall && { x: hall.longitude, y: hall.latitude });
+    if (!approach) return;
+    const at = point(data.sector, approach.x, approach.y);
+    const cell = anchor && postCells(anchor)[1];
+    const site = anchor?.post?.resident
+      ? undefined
+      : cast?.landmark(storyActorKey(`post:${key}`));
+    const subject = site?.root.position ?? (cell && point(data.sector, cell.x, cell.y));
+    if (!at) return;
+    const center = subject ?? at;
+    const small = site?.closeUp;
+    const yaw = Math.atan2(at.x - center.x, at.z - center.z);
+    const size = small ? 1.5 : subject ? 3 : 8;
+    camera.zoom = 1;
+    game.fit(
+      new Box3().setFromCenterAndSize(
+        new Vector3(center.x, center.y + (small ? 0.4 : 0.9), center.z),
+        new Vector3(size, size * 0.8, size * 0.8),
+      ),
+      new Vector3().setFromCylindricalCoords(
+        small ? 2.2 : size,
+        yaw + 0.34,
+        small ? 1 : size * 0.45,
+      ),
+    );
+    game.invalidate();
+  };
   const highlight = () => draw(focus, editing?.selected ? [editing.selected] : []);
   const refreshGrid = () => draw(grid, editing?.grid ? data.map.tiles : []);
   const build = async (next: SectorPreviewData) => {
@@ -265,7 +319,8 @@ export const createWorldSectorPreview = async (options: {
       );
       options.onMissingAssets(fresh.missingAssets);
       game.scene.add(fresh.container);
-      if (first) home();
+      if (focusedPost) framePost(focusedPost.anchor);
+      else if (first) home();
       refreshGrid();
       highlight();
       game.invalidate();
@@ -417,24 +472,11 @@ export const createWorldSectorPreview = async (options: {
       dispose,
       home,
       zoom,
-      focusPost(key: string) {
-        const anchor =
-          data.map.anchors.find((a) => a.key === key) ??
-          (key === "officer"
-            ? data.structures?.find((s) => s.route === "/missionhall")
-            : undefined);
-        if (!anchor) return;
-        const at =
-          "longitude" in anchor
-            ? point(data.sector, anchor.longitude, anchor.latitude)
-            : point(data.sector, anchor.x, anchor.y);
-        if (!at) return;
-        home();
-        const offset = camera.position.clone().sub(controls.target);
-        controls.target.set(at.x, at.y, at.z);
-        camera.position.copy(controls.target).add(offset);
-        controls.update();
-        zoom(5);
+      focusPost(post: PostFocus) {
+        focusedPost = post;
+        if (pending) return;
+        syncCast();
+        framePost(post.anchor);
       },
       update(next: SectorPreviewData, mode?: SectorEditing) {
         const previous = editing;

@@ -59,6 +59,7 @@ import type { CharacterModelDetail } from "@/validators/characterModel";
 import { villagePost } from "@/validators/encounter";
 import { deferred } from "../../setup/deferred";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
+import { compile } from "../../setup/standardShader";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -258,6 +259,9 @@ it.each([
   ["fieldComputer", 1, 0, true],
   ["noticeBoard", 1, 0, true],
   ["guardBoard", 0, 2, true],
+  ["watchLamp", 1, 0, true],
+  ["coldLamp", 0, 2, true],
+  ["oilFlask", 1, 0, true],
   ["gingerCat", 1, 0, true],
   ["iceCarving", 0, 2, true],
   ["koiPond", 1, 0, undefined],
@@ -317,6 +321,34 @@ it.each([
     }
   },
 );
+
+it("relights the four paper panes without moving the watch lamp or its flask", () => {
+  const { actors, snapshot } = fixture();
+  const mount = (kind: "coldLamp" | "watchLamp") => {
+    const site = { key: "watch", kind, x: 2, y: 3, facing: 0 } as const;
+    actors.sync({ ...snapshot, landmarks: [site] });
+    const mesh = actors.landmark(site.key)!.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${kind}`);
+    const uv = mesh.geometry.getAttribute("uv");
+    let panes = 0;
+    for (let i = 0; i < uv.count; i++) if (uv.getY(i) > 0.5) panes++;
+    return {
+      mesh,
+      panes,
+      light: compile(mesh.material).uniforms.streetLight?.value,
+    };
+  };
+  const cold = mount("coldLamp");
+  expect(cold.panes).toBe(0);
+  expect(cold.light).toBe(0);
+  const lit = mount("watchLamp");
+  expect(lit.panes).toBe(16);
+  expect(lit.light).toBe(1);
+  expect(cold.mesh.parent).toBeNull();
+  expect(lit.mesh.geometry.getAttribute("position").array).toEqual(
+    cold.mesh.geometry.getAttribute("position").array,
+  );
+});
 
 it("keeps a pond beside its resident when the post is shared", () => {
   const f = fixture();

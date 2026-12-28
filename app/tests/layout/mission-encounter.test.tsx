@@ -50,6 +50,7 @@ it.each(["mission", "errand"] as const)(
         ...line,
         objectiveId: id,
         anchor: id,
+        pendingProp: id === "pickup" ? ("coldLamp" as const) : undefined,
         label: id,
         seconds: 0,
         action: "Deliver",
@@ -116,7 +117,7 @@ it.each(["mission", "errand"] as const)(
         y: 2,
         post: {
           side: 1,
-          prop: "well",
+          prop: "watchLamp",
           resident: { ...dutyOfficer, name: "Runner", onVisit: true },
         },
       },
@@ -137,6 +138,7 @@ it.each(["mission", "errand"] as const)(
       map,
       hall: { longitude: 1, latitude: 1 },
       quest: user.userQuests[0]?.quest,
+      progress: user.questData?.[0],
       covered: () => false,
       moving: () => false,
       updateFrame,
@@ -163,17 +165,21 @@ it.each(["mission", "errand"] as const)(
         }),
       }),
     });
-    expect(visibleProps()).toEqual(["well"]);
+    expect(visibleProps()).toEqual(["coldLamp"]);
     const assigned = speaker ? ["Saki", "Runner", "Keeper"] : ["Saki", "Runner"];
     expect(present()).toEqual(assigned);
     act(() => getDefaultStore().set(missionEncounterAtom, null));
     expect(present()).toEqual(assigned);
-    briefing.unmount();
     pickup.done = true;
+    briefing.rerender(
+      <MissionEncounter active {...props} progress={structuredClone(props.progress)} />,
+    );
+    expect(visibleProps()).toEqual(["watchLamp", "cat"]);
+    briefing.unmount();
     getDefaultStore().set(missionEncounterAtom, "resume");
     const view = render(<MissionEncounter active {...props} />);
     expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });
-    expect(visibleProps()).toEqual(["well", "cat"]);
+    expect(visibleProps()).toEqual(["watchLamp", "cat"]);
     expect(present()).toEqual(["Saki", "Owner"]);
     expect(view.queryByText("Pick up the parcel")).toBeNull();
     Object.assign(user, { longitude: 4, latitude: 3 });
@@ -198,7 +204,7 @@ it.each(["mission", "errand"] as const)(
     delivery.done = true;
     const resumed = render(<MissionEncounter active {...props} />);
     fireEvent.click(resumed.getByRole("button", { name: /Report back/ }));
-    expect(visibleProps()).toEqual(["well"]);
+    expect(visibleProps()).toEqual(["watchLamp"]);
     expect(present()).toEqual(["Saki", "Runner"]);
     expect(walk).toHaveBeenLastCalledWith({ x: 0, y: 2 });
     Object.assign(user, { longitude: 0, latitude: 2 });

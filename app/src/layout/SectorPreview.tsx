@@ -8,11 +8,16 @@ import { useGameScene } from "@/hooks/game-scene";
 import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
 import type { SectorPreviewData } from "@/libs/rendering/world3d/sector";
-import type { SectorEditing } from "@/libs/rendering/world3d/sectorPreview";
+import type { PostFocus, SectorEditing } from "@/libs/rendering/world3d/sectorPreview";
+import { withSectorShrine } from "@/libs/sector-map/structures";
 
 /** The same interactive terrain serves the sector workspace and read-only quest previews. */
 const SectorPreview = (
-  props: SectorPreviewData & { editing?: SectorEditing; focusPost?: string },
+  props: SectorPreviewData & {
+    editing?: SectorEditing;
+    focusPost?: PostFocus;
+    globalTileType?: number;
+  },
 ) => {
   const sources = useCharacterModelSources();
   const mount = useRef<HTMLDivElement>(null);
@@ -28,6 +33,7 @@ const SectorPreview = (
     locations,
     mapAssets,
     editing,
+    globalTileType = 1,
   } = props;
   const data = useMemo(
     () => ({
@@ -35,7 +41,8 @@ const SectorPreview = (
       sector,
       decorationAssets,
       terrainRegistry,
-      structures,
+      // The shrine participates in building rotations and the editor's clearance check.
+      structures: withSectorShrine(structures ?? [], map, globalTileType),
       villageType,
       locations,
       mapAssets,
@@ -46,6 +53,7 @@ const SectorPreview = (
       decorationAssets,
       terrainRegistry,
       structures,
+      globalTileType,
       villageType,
       locations,
       mapAssets,

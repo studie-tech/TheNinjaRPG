@@ -8,9 +8,18 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
-import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import {
+  encounterJourney,
+  getVillageEncounter,
+  pendingScenery,
+} from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import { dutyOfficer, officerPost, villageCast } from "@/libs/quest/villageCast";
+import {
+  dutyOfficer,
+  officerPost,
+  stagePendingProps,
+  villageCast,
+} from "@/libs/quest/villageCast";
 import type {
   StoryLandmark,
   TravelActorsSnapshot,
@@ -21,16 +30,24 @@ import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { briefingAnchor, type VillageEncounter } from "@/validators/encounter";
-import type { ObjectiveTrackerType } from "@/validators/objectives";
+import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
   const { map, hall, covered, updateFrame, active } = props;
   const [greeting, setGreeting] = useState<string>();
   const setStage = useSetAtom(missionEncounterAtom);
+  const { quest, progress } = props;
+  const staged = useMemo(
+    () =>
+      map && progress && quest
+        ? stagePendingProps(map, pendingScenery(quest, progress, map.sector))
+        : map,
+    [map, progress, quest],
+  );
   const cast = useMemo(() => {
-    if (!map) return;
-    const { actors, visitors, landmarks } = villageCast(map, hall, covered);
+    if (!staged) return;
+    const { actors, visitors, landmarks } = villageCast(staged, hall, covered);
     // Build the visit variants once. The render loop only looks up the current stop.
     const permanent = landmarks.filter((site) => !site.onVisit);
     const visits = new Map<string, StoryLandmark[]>();
@@ -60,7 +77,7 @@ export function MissionEncounter(props: Props) {
         return merged;
       },
     };
-  }, [map, hall, covered]);
+  }, [staged, hall, covered]);
   useLayoutEffect(() => {
     if (!cast) return;
     const greet = (id: string) => {
@@ -82,6 +99,7 @@ export function MissionEncounter(props: Props) {
 function MissionDialogue({
   sector,
   quest,
+  progress,
   map,
   updateFrame,
   walk,
@@ -104,10 +122,9 @@ function MissionDialogue({
     sector: u.sector,
     longitude: u.longitude,
     latitude: u.latitude,
-    progress: u.questData?.find((t) => t.id === quest?.id),
   }));
   const scene = user && quest && getVillageEncounter(quest, user);
-  const route = scene && quest && encounterJourney(quest, user.progress);
+  const route = scene && quest && encounterJourney(quest, progress);
   const step = route?.step;
   const destination = tileInSector(route?.destination, sector);
   const arrived =
@@ -522,6 +539,7 @@ export type MissionFrame = {
 type Props = {
   active: boolean;
   quest?: Quest;
+  progress?: QuestTrackerType;
   sector: number;
   map: NormalizedSectorMap | null | undefined;
   hall?: { longitude: number; latitude: number };

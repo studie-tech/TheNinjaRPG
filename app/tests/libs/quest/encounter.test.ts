@@ -11,6 +11,7 @@ import {
   atHandIn,
   canFinishInteraction,
   encounterJourney,
+  pendingScenery,
 } from "@/libs/quest/encounter";
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
@@ -28,6 +29,7 @@ import {
 import {
   getObjectiveSchema,
   QuestFormSchema,
+  QuestTracker,
   QuestValidator,
 } from "@/validators/objectives";
 import { trackerGoal, trackerQuest, trackerUser } from "../../setup/quest";
@@ -162,7 +164,11 @@ describe("Village encounters", () => {
   });
   it("routes an earned reward to a new hand-in without replaying an extended assignment", () => {
     const quest = structuredClone(mission);
-    const extended = { ...scene, handIn: { ...scene.handIn, objectiveId: SECOND } };
+    const extended = {
+      ...scene,
+      steps: scene.steps.map((s) => ({ ...s, pendingProp: "coldLamp" as const })),
+      handIn: { ...scene.handIn, objectiveId: SECOND },
+    };
     Object.assign(quest.content, { encounter: extended });
     // The accepted route ended at the gate and never selected a next objective.
     const user = trackerUser(
@@ -175,6 +181,9 @@ describe("Village encounters", () => {
     const returned = trackerUser([quest], structuredClone(trackers), well);
     const trip = encounterJourney(returned.userQuests[0]!.quest, tracker);
     expect(trip?.returning).toBe(true);
+    expect(
+      pendingScenery(returned.userQuests[0]!.quest, tracker!, gate.sector),
+    ).toEqual([]);
     expect(trip?.destination?.id).toBe(SECOND);
     expect(getGlobeQuestGoals(returned).map((g) => g.tile)).toEqual([
       { col: well.longitude, row: well.latitude },
@@ -182,6 +191,42 @@ describe("Village encounters", () => {
     expect(atHandIn(gate, extended, tracker)).toBe(false);
     expect(atHandIn(well, extended, tracker)).toBe(true);
     expect(getReward(returned, QUEST).resolved).toBe(true);
+  });
+  it("only stages work ahead of the saved stop in this sector, in route order", () => {
+    const quest = structuredClone(definition);
+    const inserted = "bridge";
+    const [first, second] = quest.content.objectives;
+    if (first?.task !== "move_to_location") throw new Error("Missing first stop");
+    quest.content.objectives = [
+      { ...first, nextObjectiveId: inserted },
+      second!,
+      { ...first, id: inserted },
+    ];
+    const steps = [SECOND, inserted].map((objectiveId) => ({
+      ...scene.steps[1]!,
+      objectiveId,
+      anchor: objectiveId,
+      pendingProp: "coldLamp" as const,
+    }));
+    quest.content.encounter = { ...scene, steps: [scene.steps[0]!, ...steps] };
+    const tracker = QuestTracker.parse({
+      id: QUEST,
+      startAt: new Date().toISOString(),
+      goals: [FIRST, SECOND, inserted].map((id) => ({
+        value: 0,
+        collected: false,
+        id,
+        sector: gate.sector,
+        done: false,
+      })),
+    });
+    expect(pendingScenery(quest, tracker, gate.sector)).toEqual([steps[1]!, steps[0]!]);
+    expect(pendingScenery(quest, tracker, gate.sector + 1)).toEqual([]);
+    // A passive check can save the next link before the stop is finished.
+    Object.assign(tracker.goals[0]!, { selectedNextObjectiveId: SECOND });
+    expect(pendingScenery(quest, tracker, gate.sector)).toEqual([steps[0]!]);
+    tracker.goals[0]!.done = true;
+    expect(pendingScenery(quest, tracker, gate.sector)).toEqual([steps[0]!]);
   });
   it("keeps the D-rank mission reward and counter on return to the resident", () => {
     const quest = structuredClone(mission);
@@ -214,6 +259,41 @@ describe("Village encounters", () => {
     expect(missingPost(scene, [{ key: "gate", post: { side: 1 } }])).toContain(
       "resident",
     );
+  });
+  it("requires a finished map prop and one owner for each unfinished appearance", () => {
+    const steps = scene.steps.map((s) => ({
+      ...s,
+      anchor: "gate",
+      pendingProp: "coldLamp" as const,
+    }));
+    const encounter = { ...scene, steps };
+    const anchors = [{ key: "gate", post: { side: 1, resident: dutyOfficer } }];
+    expect(missingPost(encounter, anchors)).toContain("finished prop");
+    expect(
+      missingPost(encounter, [
+        {
+          key: "gate",
+          post: {
+            side: 1,
+            resident: dutyOfficer,
+            prop: "watchLamp",
+            propOnVisit: true,
+          },
+        },
+      ]),
+    ).toContain("permanent");
+    expect(
+      encounterProblem({
+        ...definition,
+        content: { ...definition.content, encounter },
+      }),
+    ).toContain("Only one objective");
+    const route = { ...scene, steps: [steps[0]!, scene.steps[1]!] };
+    const draft = QuestFormSchema.parse({
+      ...mission,
+      content: { ...mission.content, encounter: route },
+    });
+    expect(QuestValidator.parse(draft).content.encounter).toEqual(route);
   });
   it("requires a resident at an optional briefing post even outside the route", () => {
     const anchors = [

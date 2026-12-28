@@ -3354,6 +3354,9 @@ const Sector = (props: SectorProps) => {
               hall={ownSector ? missionHall : undefined}
               active={!!encounter || !!liveQuestId}
               quest={encounterQuest}
+              progress={
+                liveQuestId ? questData?.find((t) => t.id === liveQuestId) : undefined
+              }
               updateFrame={updateMissionFrame}
               covered={isMissionTileCovered}
               moving={() => movePendingRef.current || walkAnimatingRef.current}

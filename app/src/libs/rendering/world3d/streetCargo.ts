@@ -14,6 +14,9 @@ export type StreetCargo = {
     | "firewood"
     | "supplies"
     | "lantern"
+    | "watchLamp"
+    | "coldLamp"
+    | "oilFlask"
     | "cat"
     | "gingerCat"
     | "penguin"
@@ -38,6 +41,9 @@ export const cargoHalfWidth = {
   firewood: 0.51,
   supplies: 0.55,
   lantern: 0.18,
+  watchLamp: 0.4,
+  coldLamp: 0.4,
+  oilFlask: 0.34,
   cat: 0.32,
   gingerCat: 0.32,
   fieldComputer: 0.32,
@@ -58,7 +64,11 @@ export const createStreetCargo = (
   items: StreetCargo[],
   shade?: FoundationShade,
 ) => {
-  const batch = createStreetBatch(container, "village-street-cargo", shade?.light);
+  // Quest lamps burn even in daylight. Their standalone batch has no district shade.
+  const light = shade?.light ?? {
+    value: items.some((item) => item.kind === "watchLamp") ? 1 : 0,
+  };
+  const batch = createStreetBatch(container, "village-street-cargo", light);
   const eye = new Vector3(),
     inverse = new Matrix4(),
     clip = new Matrix4(),
@@ -102,8 +112,12 @@ export const createStreetCargo = (
     }
     batch.add(transform, show, (wall) => {
       const face = wall(0, 1, 0, fabric);
-      if (kind === "lantern") snowLantern(face);
-      else if (kind === "cat" || kind === "gingerCat")
+      if (kind === "lantern" || kind === "watchLamp" || kind === "coldLamp")
+        lantern(face, kind);
+      else if (kind === "oilFlask") {
+        oilFlask(face, 0.03, 0, 1);
+        spareWicks(face);
+      } else if (kind === "cat" || kind === "gingerCat")
         sittingCat(face, kind === "gingerCat");
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
@@ -543,20 +557,31 @@ const penguin = (face: Face, crested: boolean) => {
   }
 };
 
-// Chamfered corner posts frame four paper panels. The panels share the
-// street lantern's UV band, light level and painted ribs.
-const snowLantern = (face: Face) => {
-  const paper: RGB = [255, 183, 74],
-    snow: RGB = [214, 231, 252],
-    rim: RGB = [124, 156, 205],
-    slate: RGB = [42, 48, 69];
+const brass: RGB = [246, 139, 23],
+  lacquer: RGB = [154, 9, 6];
+
+// Chamfered corner posts frame the same paper panels on the shore and at watch posts.
+const lantern = (face: Face, kind: "lantern" | "watchLamp" | "coldLamp") => {
+  const shore = kind === "lantern",
+    paper: RGB = kind === "coldLamp" ? [18, 24, 35] : [255, 183, 74],
+    roof: RGB = shore ? [214, 231, 252] : lacquer,
+    rim: RGB = shore ? [124, 156, 205] : brass,
+    base: RGB = shore ? [42, 48, 69] : lacquer,
+    x = shore ? 0 : -0.105,
+    y = shore ? 0 : 0.13;
+  if (!shore) {
+    for (const foot of [-0.15, 0.15])
+      plank(face, crate, x + foot, 0, 0, 0.079, 0.078, 0.365);
+    plank(face, timber, x, 0.078, 0, 0.45, 0.052, 0.407);
+    oilFlask(face, 0.231, 0.066, 0.64);
+  }
   for (let i = 0; i < 4; i++) {
     const dx = Math.sin((i * Math.PI) / 2),
       dz = Math.cos((i * Math.PI) / 2);
-    const p = (x: number, y: number, z: number): Point => [
-      x * dz + z * dx,
-      y,
-      z * dz - x * dx,
+    const p = (u: number, h: number, z: number): Point => [
+      x + u * dz + z * dx,
+      y + h,
+      z * dz - u * dx,
     ];
     const side = (
       colour: RGB,
@@ -572,7 +597,17 @@ const snowLantern = (face: Face) => {
         p(upper, top, upper),
         p(-upper, top, upper),
       );
-    side(slate, 0, 0.159, 0.156, 0.17);
+    side(base, 0, 0.159, 0.156, 0.17);
+    if (!shore) {
+      side(brass, 0.018, 0.162, 0.033, 0.163);
+      face(
+        brass,
+        p(0, 0.056, 0.165),
+        p(0.035, 0.091, 0.167),
+        p(0, 0.126, 0.17),
+        p(-0.035, 0.091, 0.167),
+      );
+    }
     side(rim, 0.156, 0.17, 0.18, 0.116);
     face(
       paper,
@@ -580,7 +615,7 @@ const snowLantern = (face: Face) => {
       p(0.096, 0.17, 0.135),
       p(0.106, 0.47, 0.15),
       p(-0.106, 0.47, 0.15),
-      1,
+      kind === "coldLamp" ? undefined : 1,
     );
     face(
       crate,
@@ -592,9 +627,99 @@ const snowLantern = (face: Face) => {
     side(iron, 0.45, 0.119, 0.48, 0.205);
     side(timber, 0.48, 0.205, 0.497, 0.205);
     side(rim, 0.497, 0.205, 0.525, 0.197);
-    side(snow, 0.525, 0.197, 0.606, 0.038);
-    face(slate, p(-0.038, 0.606, 0.038), p(0.038, 0.606, 0.038), [0, 0.669, 0]);
+    side(roof, 0.525, 0.197, 0.606, 0.038);
+    face(
+      shore ? base : brass,
+      p(-0.038, 0.606, 0.038),
+      p(0.038, 0.606, 0.038),
+      p(0, 0.669, 0),
+    );
   }
+};
+
+/** A glazed oil flask with a brass foot, drop inlay, loop handle and sealed stopper. */
+const oilFlask = (face: Face, x: number, z: number, scale: number) => {
+  const glaze: RGB = [6, 74, 73],
+    dark: RGB = [3, 26, 34],
+    p = (u: number, y: number, v: number): Point => [
+      x + u * scale,
+      y * scale,
+      z + v * scale,
+    ];
+  let last: Point[] = [];
+  for (const [y, radius, colour] of [
+    [0, 0.102, dark],
+    [0.026, 0.113, brass],
+    [0.085, 0.157, dark],
+    [0.103, 0.157, brass],
+    [0.239, 0.157, glaze],
+    [0.255, 0.157, brass],
+    [0.312, 0.133, glaze],
+    [0.369, 0.061, glaze],
+    [0.435, 0.061, dark],
+    [0.449, 0.08, brass],
+    [0.47, 0.08, brass],
+    [0.47, 0.046, dark],
+    [0.516, 0.055, lacquer],
+    [0.53, 0, brass],
+  ] as const) {
+    const next = Array.from({ length: 10 }, (_, i) => {
+      const a = ((i + 0.5) * Math.PI) / 5;
+      return p(radius * Math.sin(a), y, radius * Math.cos(a));
+    });
+    joinRings(face, colour, last, next, radius === 0);
+    last = next;
+  }
+  for (const side of [-1, 1]) {
+    const d = (u: number, h: number) => p(u, h, side * 0.151);
+    face(brass, d(0, 0.222), d(0.033, 0.163), d(0.019, 0.133), d(0, 0.127));
+    face(brass, d(0, 0.222), d(-0.033, 0.163), d(-0.019, 0.133), d(0, 0.127));
+  }
+  // Sweep a rectangular grip from the neck back into the shoulder.
+  last = [];
+  for (const [u, h, du, dh] of [
+    [0.047, 0.41, 0, 0.019],
+    [0.19, 0.422, 0.007, 0.018],
+    [0.236, 0.379, 0.018, 0.007],
+    [0.236, 0.273, 0.018, -0.008],
+    [0.14, 0.2, 0.011, -0.015],
+  ] as const) {
+    const next = [
+      p(u - du, h - dh, -0.021),
+      p(u + du, h + dh, -0.021),
+      p(u + du, h + dh, 0.021),
+      p(u - du, h - dh, 0.021),
+    ];
+    joinRings(face, brass, last, next, false);
+    last = next;
+  }
+};
+
+const spareWicks = (face: Face) => {
+  const linen: RGB = [247, 215, 149],
+    hem: RGB = [187, 131, 63];
+  const fold = (y: number, length: number): [Point, Point, Point, Point] => [
+    [-0.267, y, 0.035 + length],
+    [-0.137, y, 0.035 + length],
+    [-0.137, y, 0.035 - length],
+    [-0.267, y, 0.035 - length],
+  ];
+  // Round the folds where the flat wicks turn back under the red binding.
+  let last = fold(0, 0.097);
+  for (const low of [0, 0.036, 0.072]) {
+    for (const [rise, length, colour] of [
+      [0.01, 0.113, hem],
+      [0.026, 0.113, linen],
+      [0.036, 0.097, linen],
+    ] as const) {
+      const next = fold(low + rise, length);
+      joinRings(face, colour, last, next, false);
+      last = next;
+    }
+  }
+  face(linen, ...last);
+  plank(face, lacquer, -0.202, 0, 0.035, 0.136, 0.113, 0.049);
+  plank(face, brass, -0.202, 0.113, 0.035, 0.037, 0.01, 0.035);
 };
 
 const plank = (

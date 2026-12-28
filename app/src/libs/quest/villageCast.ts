@@ -10,7 +10,11 @@ import {
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyActorUser } from "@/libs/storyActors";
-import { type VillagePost, villageScenery } from "@/validators/encounter";
+import {
+  type VillageEncounter,
+  type VillagePost,
+  villageScenery,
+} from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
 // Indexed like getNeighborCoordinates. The resident looks back toward the approach.
@@ -36,6 +40,26 @@ export const dutyOfficer: Resident = {
 /** Use the same authored post in the map, the conversation and the staff preview. */
 export function officerPost(anchors: NormalizedSectorMap["anchors"]) {
   return anchors.find((a) => a.post?.resident?.isDutyOfficer);
+}
+
+/** Stage unfinished work on a private copy. Other players see the published
+ * scenery. The staff preview passes just the stop being rehearsed. */
+export function stagePendingProps(
+  map: NormalizedSectorMap,
+  steps: readonly Pick<VillageEncounter["steps"][number], "anchor" | "pendingProp">[],
+) {
+  const pending = new Map<string, NonNullable<VillagePost["prop"]>>();
+  for (const step of steps) {
+    if (step.pendingProp) pending.set(step.anchor, step.pendingProp);
+  }
+  if (!pending.size) return map;
+  return {
+    ...map,
+    anchors: map.anchors.map((a) => {
+      const prop = pending.get(a.key);
+      return prop && a.post?.prop ? { ...a, post: { ...a.post, prop } } : a;
+    }),
+  };
 }
 
 /** Residents stay at the same map post across quests, visits and changes of speaker. */

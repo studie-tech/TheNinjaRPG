@@ -33,13 +33,18 @@ export const villageScenery = {
   crestedPenguin: { label: "Crested penguin", closeUp: true },
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
+  oilFlask: { label: "Oil flask", closeUp: true },
+  coldLamp: { label: "Unlit watch lamp", closeUp: true },
+  watchLamp: { label: "Lit watch lamp", closeUp: true },
   well: { label: "Well", closeUp: false },
 };
+
+const scenery = z.enum(objectKeys(villageScenery));
 
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z.object({
   side: z.int().min(0).max(5),
-  prop: z.enum(objectKeys(villageScenery)).optional(),
+  prop: scenery.optional(),
   propOnVisit: z.literal(true).optional(),
   resident: z
     .object({
@@ -69,6 +74,7 @@ export const villageEncounter = z.object({
     .array(
       conversation.extend({
         objectiveId: z.string().min(1).max(191),
+        pendingProp: scenery.optional(),
         anchor,
         label,
         action: label,
@@ -197,6 +203,9 @@ export function encounterProblem(quest: {
     )
       return "This pickup uses the collection timer. Set the stop duration to zero.";
   }
+  const props = encounter.steps.filter((step) => step.pendingProp);
+  if (new Set(props.map((step) => step.anchor)).size !== props.length)
+    return "Only one objective can change the prop at a given post.";
   const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
     ids.size !== objectives.length ||
@@ -239,6 +248,8 @@ export function missingPost(
   for (const step of encounter.steps) {
     const post = anchors.find((a) => a.key === step.anchor)?.post;
     if (!post) return `Missing quest post “${step.anchor}”.`;
+    if (step.pendingProp && (!post.prop || post.propOnVisit))
+      return `Choose a permanent finished prop at “${step.anchor}” on the village map.`;
     if (step.objectiveId === encounter.handIn.objectiveId && !post.resident)
       return `The hand-in post “${step.anchor}” needs a resident.`;
   }
