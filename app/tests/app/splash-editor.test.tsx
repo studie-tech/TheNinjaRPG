@@ -251,3 +251,44 @@ it("removes a video without losing its artwork or game link", async () => {
     data: { href: "/towerDefense", image: entries[0]!.image, videoUrl: "" },
   });
 });
+
+// Each letter represents a video (v) or a regular text announcement (t) in priority order.
+it.each([
+  ["vtt", "vtt"],
+  ["ttv", "ttv"],
+  ["tvt", "tvt"],
+  ["vtttt", "vtttt"],
+  ["vttvtt", "vtt vtt"],
+  ["vt", "v t"],
+  ["vv", "vv"],
+  ["tttt", "tttt"],
+])(
+  "groups %s without stretching or reordering neighboring stories",
+  async (pattern, expected) => {
+    entries = Array.from(pattern, (kind, index) =>
+      splashEntry({
+        id: String(index),
+        name: `${kind}${index}`,
+        priority: pattern.length - index,
+        videoUrl: kind === "v" ? "https://youtu.be/FozRfi7-OWc" : "",
+      }),
+    );
+    const view = render(<SplashEditorPage />);
+    fireEvent.click(view.getByRole("switch", { name: /Preview splash screen/ }));
+    const dialog = await view.findByRole("dialog", { name: "Village dispatch" });
+    const board = dialog.querySelector(".splash-board")!;
+    expect(
+      Array.from(board.querySelectorAll("h3"), (title) => title.textContent),
+    ).toEqual(entries.map((entry) => entry.name));
+    const groups = Array.from(board.children, (group) => {
+      const kinds = Array.from(
+        group.querySelectorAll("h3"),
+        (title) => title.textContent?.[0],
+      ).join("");
+      const mixed = kinds.includes("v") && kinds.includes("t");
+      expect(group.querySelectorAll(".splash-story-video")).toHaveLength(mixed ? 1 : 0);
+      return kinds;
+    });
+    expect(groups.join(" ")).toBe(expected);
+  },
+);

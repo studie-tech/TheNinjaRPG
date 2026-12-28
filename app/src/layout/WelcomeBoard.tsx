@@ -26,6 +26,7 @@ import { IMG_WALLPAPER_AKIKAZE } from "@/drizzle/constants";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { cn } from "@/libs/shadui";
 import type { SplashEntry } from "@/libs/splash";
 import { parseSplashVideo } from "@/libs/splashVideo";
 
@@ -37,62 +38,108 @@ export function WelcomeBoard({
   announcements: readonly AnnouncementCard[];
   onNavigate?: () => void;
 }) {
+  const stories = announcements.map((entry, index) => ({
+    entry,
+    index,
+    video: parseSplashVideo(entry.videoUrl),
+  }));
   return (
     <div className="splash-board">
-      <div className="splash-stories">
-        {announcements.map((entry, index) => {
-          const video = parseSplashVideo(entry.videoUrl);
-          const Icon = video ? Film : announcementIcon(entry.href);
-          return (
-            <article
-              key={entry.id}
-              className={`splash-story ${index === 0 ? "splash-story-featured" : ""}`}
-            >
-              <h3 className="splash-story-heading">
-                <span className="splash-story-seal" aria-hidden="true">
-                  <Icon />
-                </span>
-                <span>{entry.name}</span>
-              </h3>
-              <div
-                className={`splash-story-body ${video ? "splash-story-with-video" : entry.image ? "" : "splash-story-without-art"}`}
+      {groupStories(stories).map(({ cards, mixed }) => (
+        <div
+          key={cards[0]?.entry.id}
+          className={mixed ? "splash-stories-mixed" : "splash-stories"}
+        >
+          {cards.map(({ entry, index, video }, position) => {
+            const Icon = video ? Film : announcementIcon(entry.href);
+            return (
+              <article
+                key={entry.id}
+                className={cn(
+                  "splash-story",
+                  mixed && video && "splash-story-video",
+                  !mixed && position === 0 && "splash-story-featured",
+                )}
               >
-                <div className="splash-story-copy">
-                  <p>{entry.description}</p>
-                  {entry.href && (
-                    <Link
-                      href={entry.href}
-                      onClick={onNavigate}
-                      className="splash-story-link"
-                    >
-                      {entry.linkLabel}
-                      <ArrowUpRight aria-hidden="true" />
-                    </Link>
+                <h3 className="splash-story-heading">
+                  <span className="splash-story-seal" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  <span>{entry.name}</span>
+                </h3>
+                <div
+                  className={cn(
+                    "splash-story-body",
+                    video && "splash-story-with-video",
+                    !video && !entry.image && "splash-story-without-art",
+                  )}
+                >
+                  <div className="splash-story-copy">
+                    <p>{entry.description}</p>
+                    {entry.href && (
+                      <Link
+                        href={entry.href}
+                        onClick={onNavigate}
+                        className="splash-story-link"
+                      >
+                        {entry.linkLabel}
+                        <ArrowUpRight aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                  {video ? (
+                    <SplashVideo key={video.watchUrl} entry={entry} video={video} />
+                  ) : (
+                    entry.image && (
+                      <div className="splash-story-art">
+                        <Image
+                          src={entry.image}
+                          alt=""
+                          width={index === 0 ? 512 : 320}
+                          height={512}
+                          sizes="(max-width: 600px) 36vw, 320px"
+                          loading={index < 2 ? "eager" : "lazy"}
+                        />
+                      </div>
+                    )
                   )}
                 </div>
-                {video ? (
-                  <SplashVideo key={video.watchUrl} entry={entry} video={video} />
-                ) : (
-                  entry.image && (
-                    <div className="splash-story-art">
-                      <Image
-                        src={entry.image}
-                        alt=""
-                        width={index === 0 ? 512 : 320}
-                        height={512}
-                        sizes="(max-width: 600px) 36vw, 320px"
-                        loading={index < 2 ? "eager" : "lazy"}
-                      />
-                    </div>
-                  )
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
+              </article>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
+}
+
+/** Preserve reading order. A video shares two rows with two or four text cards.
+ * Unpaired stories stay in ordinary grids of the same kind so posters cannot stretch text. */
+function groupStories(stories: Story[]) {
+  const groups: { cards: Story[]; mixed: boolean }[] = [];
+  const remaining = [...stories];
+  while (remaining[0]) {
+    const first = remaining[0];
+    const trio = remaining.slice(0, 3);
+    if (trio.length === 3 && trio.filter((story) => story.video).length === 1) {
+      // Only a leading video can span both rows beside four stories at either breakpoint.
+      const wide =
+        first.video &&
+        remaining.length >= 5 &&
+        !remaining[3]?.video &&
+        !remaining[4]?.video;
+      groups.push({ cards: remaining.splice(0, wide ? 5 : 3), mixed: true });
+      continue;
+    }
+    const last = groups.at(-1);
+    if (last && !last.mixed && !!last.cards[0]?.video === !!first.video) {
+      last.cards.push(first);
+    } else {
+      groups.push({ cards: [first], mixed: false });
+    }
+    remaining.shift();
+  }
+  return groups;
 }
 
 /** The poster is a one-video opt-in. The dialog mounts the player only on play. */
@@ -171,6 +218,12 @@ function announcementIcon(href: string) {
   if (path === "/towerDefense") return Shield;
   return Gift;
 }
+
+type Story = {
+  entry: AnnouncementCard;
+  index: number;
+  video: ReturnType<typeof parseSplashVideo>;
+};
 
 type AnnouncementCard = Pick<
   SplashEntry,

@@ -162,7 +162,9 @@ html[data-game-layout="default"] :is(.splash-dialog, .splash-board) {
   container: splashBoard / inline-size;
   min-width: 0;
 }
-.splash-stories {
+.splash-board,
+.splash-stories,
+.splash-stories-mixed {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
@@ -446,6 +448,25 @@ html[data-game-layout="default"] :is(.splash-dialog, .splash-board) {
     grid-column: span 2;
   }
 }
+/* Two short stories share the height of a video card. The video
+ * can be last in the group, so reserve its column before placing the text cards. */
+@container splashBoard (min-width: 45rem) {
+  .splash-stories-mixed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .splash-story-video {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .splash-story-video:first-child {
+    grid-column: 1;
+  }
+}
+@container splashBoard (min-width: 75rem) {
+  .splash-stories-mixed:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 /* Wider boards set tighter type so the whole edition fits a laptop screen. */
 @container splashBoard (min-width: 45rem) {
   .splash-story-heading {
@@ -567,7 +588,7 @@ html[data-game-layout="default"] :is(.splash-dialog, .splash-board) {
   padding: 0.5rem 0.2rem 0;
 }
 @container splashStory (min-width: 44rem) {
-  .splash-story-body.splash-story-with-video {
+  .splash-stories .splash-story-with-video {
     grid-template-columns: minmax(0, 1fr) 52%;
     padding-top: 0.5rem;
     gap: 1.4rem;
