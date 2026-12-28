@@ -32,7 +32,12 @@ describe("getBloodlineSwapAvailableAt", () => {
 });
 
 describe("describeBloodlineSwap", () => {
-  const paid = { isFree: false, isStaffFree: false, federalStatus: "NONE" as const };
+  const paid = {
+    serverTime: now,
+    isFree: false,
+    isStaffFree: false,
+    federalStatus: "NONE" as const,
+  };
 
   it("names the cost: staff, supporter swap or reputation", () => {
     expect(
@@ -48,32 +53,32 @@ describe("describeBloodlineSwap", () => {
 
   it("quotes today's price when the allowance could reset before the swap", () => {
     const availableAt = new Date(now.getTime() + (4 * 24 + 20) * HOUR);
-    expect(
-      describeBloodlineSwap({ ...paid, federalStatus: "GOLD", availableAt }, now),
-    ).toBe(
-      `Not equipped yet. You can swap in 4 days, 20 hours (currently ${COST_SWAP_BLOODLINE} reputation points).`,
+    expect(describeBloodlineSwap({ ...paid, federalStatus: "GOLD", availableAt })).toBe(
+      `Your equipped bloodline is unchanged. You can swap from history in 4 days, 20 hours (currently ${COST_SWAP_BLOODLINE} reputation points).`,
     );
   });
 
   it("says when the swap is ready", () => {
-    expect(describeBloodlineSwap({ ...paid, availableAt: null }, now)).toContain(
+    expect(describeBloodlineSwap({ ...paid, availableAt: null })).toContain(
       `now for ${COST_SWAP_BLOODLINE} reputation points`,
     );
     const past = new Date(now.getTime() - HOUR);
     expect(
-      describeBloodlineSwap(
-        { ...paid, isFree: true, federalStatus: "GOLD", availableAt: past },
-        now,
-      ),
+      describeBloodlineSwap({
+        ...paid,
+        isFree: true,
+        federalStatus: "GOLD",
+        availableAt: past,
+      }),
     ).toContain("now for free with your Gold support");
   });
 
   it("allows for an already equipped Diamond reward and free Diamond picks", () => {
     const availableAt = new Date(now.getTime() + HOUR);
     expect(
-      describeBloodlineSwap({ ...paid, federalStatus: "DIAMOND", availableAt }, now),
+      describeBloodlineSwap({ ...paid, federalStatus: "DIAMOND", availableAt }),
     ).toBe(
-      "Your equipped bloodline is unchanged. Eligible Diamond swaps are free with no cooldown.",
+      `Your equipped bloodline is unchanged. You can swap from history in 1 hour, 0 mins (currently ${COST_SWAP_BLOODLINE} reputation points). Eligible Diamond swaps are free with no cooldown.`,
     );
     expect(describeBloodlineSwap(undefined)).toBe(
       "Your equipped bloodline is unchanged.",

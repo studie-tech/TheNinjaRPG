@@ -318,18 +318,22 @@ describe("inventory pages", () => {
   }
 
   for (const file of ["hooks/useItemActions.ts"]) {
-    it(`${file} refreshes the companion collection and forwards its generation link after a pet reward`, async () => {
+    it(`${file} shows rewards immediately and refreshes the companion collection and bloodline history`, async () => {
       const callbacks = read(file).match(
         /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
       )?.[1];
       if (!callbacks) throw new Error("Consume callbacks were not found");
+      const refreshHistory = vi.fn(async () => undefined);
       const refreshPets = vi.fn(async () => undefined);
       const invalidate = { invalidate: vi.fn(async () => undefined) };
       const rewardToast = vi.fn();
       const utils = {
         profile: { getUser: invalidate },
         item: { getUserItems: invalidate, getUserItemsWithVariants: invalidate },
-        bloodline: { getItemRolls: invalidate },
+        bloodline: {
+          getItemRolls: invalidate,
+          getUserHistoricBloodlines: { invalidate: refreshHistory },
+        },
         raids: { getUserRaidBuffs: invalidate },
         pets: { getPet: { invalidate: refreshPets } },
       };
@@ -367,10 +371,11 @@ describe("inventory pages", () => {
         ) => Promise<void>;
       };
       const petRewards = [{ id: "new-pet", speciesId: "fox", name: "Nami" }];
-      await options.onSuccess(
+      const rewards = { reward_bloodlines: ["Sands of Time"] };
+      const pending = options.onSuccess(
         {
           success: true,
-          rewards: { reward_bloodlines: [] },
+          rewards,
           message: "Used contract",
           notifications: [],
           cacheRewards: [],
@@ -379,91 +384,13 @@ describe("inventory pages", () => {
         { userItemId: "contract" },
         options.onMutate({ userItemId: "contract" }),
       );
+      expect(rewardToast).toHaveBeenCalledTimes(1);
+      expect(rewardToast.mock.calls[0]?.[1]).toEqual(rewards);
+      await pending;
+      expect(refreshHistory).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(refreshPets).toHaveBeenCalledTimes(1));
       expect(refreshPets).toHaveBeenCalledTimes(1);
       expect(rewardToast.mock.calls[0]?.[7]).toEqual(petRewards);
-    });
-  }
-
-  for (const file of ["hooks/useItemActions.ts"]) {
-    it(`${file} refreshes bloodline history and tells when the swap opens after a bloodline reward`, async () => {
-      const callbacks = read(file).match(
-        /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
-      )?.[1];
-      if (!callbacks) throw new Error("Consume callbacks were not found");
-      const invalidate = { invalidate: vi.fn(async () => undefined) };
-      const historyInvalidate = vi.fn(async () => undefined);
-      const swapInfo = {
-        isFree: false,
-        isStaffFree: false,
-        federalStatus: "NONE",
-        availableAt: new Date("2026-12-29T08:00:00Z"),
-      };
-      const fetchSwapInfo = vi.fn(async () => swapInfo);
-      const rewardToast = vi.fn();
-      const utils = {
-        profile: { getUser: invalidate },
-        item: { getUserItems: invalidate, getUserItemsWithVariants: invalidate },
-        bloodline: {
-          getItemRolls: invalidate,
-          getUserHistoricBloodlines: { invalidate: historyInvalidate },
-          getSwapInfo: { fetch: fetchSwapInfo },
-        },
-        raids: { getUserRaidBuffs: invalidate },
-      };
-      const options = new Function(
-        "utils",
-        "showRewardToast",
-        "showMutationToast",
-        "finishItemConsumeRequest",
-        "userId",
-        "onSettled",
-        "getItemConsumeErrorMessage",
-        "prepareUserUpdate",
-        "updateUser",
-        "prepareConsumptionUpdate",
-        "updateConsumption",
-        "timeDiff",
-        `return (${callbacks});`,
-      )(
-        utils,
-        rewardToast,
-        vi.fn(),
-        vi.fn(),
-        "recipient",
-        vi.fn(),
-        getItemConsumeErrorMessage,
-        () => 17,
-        vi.fn(async () => undefined),
-        prepareConsumptionUpdate,
-        consumptionController(utils),
-        60_000,
-      ) as {
-        onMutate: (variables: { userItemId: string }) => unknown;
-        onSuccess: (
-          data: unknown,
-          variables: { userItemId: string },
-          context: unknown,
-        ) => Promise<void>;
-      };
-      await options.onSuccess(
-        {
-          success: true,
-          rewards: { reward_bloodlines: ["Sands of Time"] },
-          message: "You used Scroll of Time",
-          notifications: [],
-        },
-        { userItemId: "scroll" },
-        options.onMutate({ userItemId: "scroll" }),
-      );
-      await waitFor(() => expect(rewardToast).toHaveBeenCalledTimes(1));
-      expect(historyInvalidate).toHaveBeenCalledTimes(1);
-      expect(fetchSwapInfo).toHaveBeenCalledTimes(1);
-      // The server deadline is shifted onto the browser clock for the toast.
-      expect(rewardToast.mock.calls[0]?.[8]).toEqual({
-        ...swapInfo,
-        availableAt: new Date("2026-12-29T08:01:00Z"),
-      });
     });
   }
 

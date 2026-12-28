@@ -155,7 +155,8 @@ export const getBloodlineSwapAvailableAt = (
 };
 
 /** What a history swap needs right now, as `getSwapInfo` reports it. */
-export type BloodlineSwapStatus = {
+type BloodlineSwapStatus = {
+  serverTime: Date;
   availableAt: Date | null;
   isFree: boolean;
   isStaffFree: boolean;
@@ -176,25 +177,21 @@ export const describeBloodlineSwapCost = (
 };
 
 /** Explain a bloodline reward without assuming a Diamond pick needs a history swap. */
-export const describeBloodlineSwap = (
-  status: BloodlineSwapStatus | undefined,
-  now = new Date(),
-) => {
+export const describeBloodlineSwap = (status: BloodlineSwapStatus | undefined) => {
   const unchanged = "Your equipped bloodline is unchanged.";
   if (!status) return unchanged;
-  if (status.federalStatus === "DIAMOND") {
-    return status.isStaffFree
-      ? `${unchanged} Staff swaps are free. Diamond swaps have no cooldown.`
-      : `${unchanged} Eligible Diamond swaps are free with no cooldown.`;
-  }
-  const at = status.availableAt && new Date(status.availableAt);
+  const { availableAt, serverTime } = status;
   const cost = describeBloodlineSwapCost(status);
   // A supporter allowance may reset before the cooldown ends.
   const when =
-    at && at > now
-      ? `in ${getTimeLeftStr(at.getTime() - now.getTime())} (currently ${cost})`
+    availableAt && availableAt > serverTime
+      ? `in ${getTimeLeftStr(availableAt.getTime() - serverTime.getTime())} (currently ${cost})`
       : `now for ${cost}`;
-  return `Not equipped yet. You can swap ${when}.`;
+  const diamond =
+    status.federalStatus === "DIAMOND"
+      ? " Eligible Diamond swaps are free with no cooldown."
+      : "";
+  return `${unchanged} You can swap from history ${when}.${diamond}`;
 };
 
 /** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */

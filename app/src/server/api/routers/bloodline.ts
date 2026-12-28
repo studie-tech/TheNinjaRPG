@@ -334,6 +334,7 @@ export const bloodlineRouter = createTRPCRouter({
         fetchMonthlyBloodlineSwaps(ctx.drizzle, ctx.userId),
         findActionLogForSwapBloodline(ctx.drizzle, ctx),
       ]);
+      const serverTime = new Date();
       // Guard
       if (!user)
         return {
@@ -343,13 +344,17 @@ export const bloodlineRouter = createTRPCRouter({
           freeSwapsUsed: 0,
           freeSwapsRemaining: 0,
           recentSwaps: [],
+          serverTime,
           availableAt: null,
         };
       // Derived
       const { isFree, isStaffFree, federalStatus, freeSwapsUsed, freeSwapsRemaining } =
         getBloodlineSwapAllowance(user, recentSwaps.length);
       // History swaps wait BLOODLINE_SWAP_COOLDOWN_HOURS after any bloodline change
-      const availableAt = getBloodlineSwapAvailableAt(lastChange?.createdAt);
+      const availableAt = getBloodlineSwapAvailableAt(
+        lastChange?.createdAt,
+        serverTime,
+      );
       // Return
       return {
         isFree,
@@ -358,6 +363,7 @@ export const bloodlineRouter = createTRPCRouter({
         freeSwapsUsed,
         freeSwapsRemaining,
         recentSwaps,
+        serverTime,
         availableAt,
       };
     }),

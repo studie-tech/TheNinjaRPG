@@ -1,4 +1,5 @@
 import { CheckCircle, XOctagon } from "lucide-react";
+import { api } from "@/app/_trpc/client";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -9,11 +10,7 @@ import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Link from "@/layout/Link";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { getAudioPreference } from "@/libs/audioPreferences";
-import {
-  BLOODLINE_SWAP_HREF,
-  type BloodlineSwapStatus,
-  describeBloodlineSwap,
-} from "@/libs/bloodline";
+import { BLOODLINE_SWAP_HREF, describeBloodlineSwap } from "@/libs/bloodline";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { haptics } from "@/libs/native";
 import {
@@ -264,18 +261,22 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
 };
 
 /** The reward adds to history and leaves the equipped bloodline alone. */
-const BloodlineHistoryNotice: React.FC<{
-  names: string[];
-  swap?: BloodlineSwapStatus;
-}> = ({ names, swap }) => (
-  <div className="break-words">
-    <b>Added to your bloodline history: </b> {names.join(", ")}
-    <p>{describeBloodlineSwap(swap)}</p>
-    <Link href={BLOODLINE_SWAP_HREF} className="font-semibold underline">
-      Open bloodline swap
-    </Link>
-  </div>
-);
+const BloodlineHistoryNotice = ({ names }: { names: string[] }) => {
+  // Show the reward immediately. Only quote a price and time confirmed since it arrived.
+  const swap = api.bloodline.getSwapInfo.useQuery(undefined, {
+    refetchOnMount: "always",
+  });
+  const status = swap.isFetchedAfterMount && swap.isSuccess ? swap.data : undefined;
+  return (
+    <div className="break-words">
+      <b>Added to your bloodline history: </b> {names.join(", ")}
+      <p>{describeBloodlineSwap(status)}</p>
+      <Link href={BLOODLINE_SWAP_HREF} className="font-semibold underline">
+        Open bloodline swap
+      </Link>
+    </div>
+  );
+};
 
 /**
  * Show a success toast listing collected rewards, then trigger confetti
@@ -297,7 +298,6 @@ export const showRewardToast = (
   badges?: { id: string; name: string; image: string }[],
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
-  bloodlineSwap?: BloodlineSwapStatus,
 ) => {
   const message = (
     <div className="flex flex-col gap-2">
@@ -440,10 +440,7 @@ export const showRewardToast = (
             </span>
           )}
           {rewards.reward_bloodlines.length > 0 && (
-            <BloodlineHistoryNotice
-              names={rewards.reward_bloodlines}
-              swap={bloodlineSwap}
-            />
+            <BloodlineHistoryNotice names={rewards.reward_bloodlines} />
           )}
           {rewards.reward_sage_modes.length > 0 && (
             <span className="break-words">
