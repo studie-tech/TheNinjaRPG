@@ -309,7 +309,7 @@ export const WorldWarPanel = ({
       {feedback && <FeedbackAlert feedback={feedback} />}
 
       <Tabs
-        key={isActive ? "active" : "ended"}
+        key={isActive ? (side ?? "spectator") : "ended"}
         defaultValue={isActive && isFieldView && side ? "shrines" : "standings"}
         className="space-y-3"
       >
@@ -317,7 +317,7 @@ export const WorldWarPanel = ({
           <TabsTrigger value="standings" className="flex-1">
             Standings ({isActive ? livingParticipants.length : participants.length})
           </TabsTrigger>
-          {isActive && (
+          {isActive && side && (
             <>
               <TabsTrigger value="shrines" className="flex-1">
                 Shrines ({objectives.filter((o) => !o.destroyed).length})
@@ -325,10 +325,12 @@ export const WorldWarPanel = ({
               <TabsTrigger value="missions" className="flex-1">
                 Missions
               </TabsTrigger>
-              <TabsTrigger value="events" className="flex-1">
-                Events ({activeEventCount})
-              </TabsTrigger>
             </>
+          )}
+          {isActive && (
+            <TabsTrigger value="events" className="flex-1">
+              Events ({activeEventCount})
+            </TabsTrigger>
           )}
           {!isFieldView && (
             <TabsTrigger value="contributions" className="flex-1">
@@ -630,11 +632,7 @@ export const WorldWarPanel = ({
             </div>
           )}
 
-          {!side ? (
-            <p className="text-muted-foreground text-sm">
-              Eliminated settlements cannot undertake war missions.
-            </p>
-          ) : (
+          {side && (
             <>
               {revealed && !atMissionSector && data.missions.length > 0 && (
                 <p className="text-muted-foreground text-xs">
@@ -995,7 +993,8 @@ export const WorldWarPanel = ({
                                     anyPending ||
                                     !!data.userCypherTeamId ||
                                     user.sector !== hunt.sector ||
-                                    teams.length >= rules.cypherHuntMaxConcurrentTeams
+                                    hunt.activeTeamCount >=
+                                      rules.cypherHuntMaxConcurrentTeams
                                   }
                                   onClick={() => joinCypher.mutate({ huntId: hunt.id })}
                                 >
@@ -1003,10 +1002,10 @@ export const WorldWarPanel = ({
                                 </Button>
                               )}
                             </div>
-                            {teams.length > 0 && (
+                            {hunt.activeTeamCount > 0 && (
                               <div className="space-y-1">
                                 <p>
-                                  Active boss groups ({teams.length} /{" "}
+                                  Active boss groups ({hunt.activeTeamCount} /{" "}
                                   {rules.cypherHuntMaxConcurrentTeams})
                                 </p>
                                 {teams.map((team) => (

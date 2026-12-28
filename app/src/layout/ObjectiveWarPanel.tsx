@@ -624,7 +624,7 @@ export const ObjectiveWarPanel = ({
                               isNotice ||
                               busy ||
                               user.sector !== hunt.sector ||
-                              huntTeams.length >= rules.cypherHuntMaxConcurrentTeams
+                              hunt.activeTeamCount >= rules.cypherHuntMaxConcurrentTeams
                             }
                             onClick={() => joinCypher.mutate({ huntId: hunt.id })}
                           >
@@ -634,10 +634,10 @@ export const ObjectiveWarPanel = ({
                           </Button>
                         )}
                       </SectorTravelControl>
-                      {huntTeams.length > 0 && (
+                      {hunt.activeTeamCount > 0 && (
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm">
-                            Active boss groups ({huntTeams.length} /{" "}
+                            Active boss groups ({hunt.activeTeamCount} /{" "}
                             {rules.cypherHuntMaxConcurrentTeams})
                           </h4>
                           {huntTeams.map((team) => {

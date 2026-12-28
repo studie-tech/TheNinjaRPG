@@ -38,6 +38,7 @@ import type {
 import { getWarSide } from "@/libs/objectiveWar";
 import { Pusher } from "@/libs/pusher";
 import { isWarMissionAvailable } from "@/libs/quest/missionHall";
+import { createBattleClaimId } from "@/libs/raids";
 import { fetchBattleEssentials } from "@/queries/combat";
 import { combatRouter } from "@/server/api/routers/combat";
 import { fetchUpdatedUser, type UserWithRelations } from "@/server/api/routers/profile";
@@ -299,6 +300,7 @@ describeWithDatabase("war mercenary contracts", () => {
     const panel = (id: string) =>
       callerForDatabase(warRouter, id, db).getObjectiveWarInfo({ warId: "w" });
     const leaderView = await panel("kage");
+    expect(leaderView?.cypherHunts[0]?.activeTeamCount).toBe(1);
     expect(leaderView?.cypherTeams[0]?.queue).toEqual([
       { user: { username: "Mercenary" } },
     ]);
@@ -307,6 +309,35 @@ describeWithDatabase("war mercenary contracts", () => {
       { user: { username: "PrivateNinja" } },
     ]);
     expect(self?.userCypherTeamId).toBe(teamId);
+  });
+
+  it("counts claimed and fighting groups per side and hunt without exposing their seats", async () => {
+    const db = await getTestDatabase();
+    await hireMerc(db, 1);
+    const teamId = await queueCypherMercenary(db);
+    await db
+      .update(mpvpBattleQueue)
+      .set({ battleId: createBattleClaimId("launch") })
+      .where(eq(mpvpBattleQueue.id, teamId));
+    await db.insert(warCypherHunt).values({
+      id: "other",
+      warId: "w",
+      attackerDecryptedAt: new Date(),
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    const group = { battleType: "CYPHER_HUNT" as const, attackerEntityId: "hunt" };
+    await db.insert(mpvpBattleQueue).values([
+      { ...group, id: "fighting", defenderEntityId: "a", battleId: "battle" },
+      { ...group, id: "rival", defenderEntityId: "b" },
+    ]);
+    const panel = await callerForDatabase(warRouter, "merc", db).getObjectiveWarInfo({
+      warId: "w",
+    });
+    expect(panel?.cypherHunts.find((h) => h.id === "hunt")?.activeTeamCount).toBe(2);
+    expect(panel?.cypherHunts.find((h) => h.id === "other")?.activeTeamCount).toBe(0);
+    expect(panel?.cypherTeams).toEqual([]);
+    expect(panel?.userCypherTeamId).toBeNull();
   });
 
   it.each(["merc", "kage"])(

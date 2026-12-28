@@ -149,6 +149,7 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
       endsAt: new Date(NOW + 3_600_000),
       target: 100,
       ownProgress: 60,
+      activeTeamCount: 0,
       enemyProgress: 80,
       decryptedAt: null,
       enemyDecrypted: false,
@@ -467,7 +468,14 @@ describe("WorldWarPanel", () => {
     fireEvent.mouseDown(view.getByRole("tab", { name: /Events/ }), { button: 0 });
     expect(view.getByText(/Waiting for a settlement leader/)).toBeDefined();
     info = makeWorldWarInfo({
-      cypherHunts: [{ ...hunt, sector: viewerSector, decryptedAt: new Date(NOW) }],
+      cypherHunts: [
+        {
+          ...hunt,
+          sector: viewerSector,
+          decryptedAt: new Date(NOW),
+          activeTeamCount: 1,
+        },
+      ],
       cypherTeams: [
         {
           id: "team",
@@ -486,6 +494,13 @@ describe("WorldWarPanel", () => {
     expect(view.getByRole("button", { name: "Join" }).hasAttribute("disabled")).toBe(
       false,
     );
+    info.cypherTeams = [];
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByText("Active boss groups (1 / 1)")).toBeDefined();
+    expect(view.queryByRole("button", { name: "Join" })).toBeNull();
+    expect(
+      view.getByRole("button", { name: "Create Boss Group" }).hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it.each([
@@ -510,6 +525,35 @@ describe("WorldWarPanel", () => {
     viewerSector = correct;
     view.rerender(<WorldWarPanel warId="ww-1" />);
     expect(start.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("returns to standings on elimination and keeps events and contributions readable", () => {
+    viewerVillageId = VILLAGE_SYNDICATE_ID;
+    const eliminated = info.war.participants[2]!;
+    const active = { ...eliminated, warHealth: 500, eliminatedAt: null };
+    info = makeWorldWarInfo({
+      war: {
+        ...info.war,
+        participants: info.war.participants.map((p) => (p === eliminated ? active : p)),
+      },
+      viewerParticipant: active,
+    });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    expect(view.getByText(/Start espionage/)).toBeDefined();
+
+    info = makeWorldWarInfo({ viewerParticipant: eliminated });
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
+    expect(view.queryByRole("tab", { name: /Shrines|Missions/ })).toBeNull();
+    expect(view.queryByText(/Start espionage/)).toBeNull();
+    fireEvent.mouseDown(view.getByRole("tab", { name: /Events/ }), { button: 0 });
+    expect(view.getByText(/War Camp · Sector 300/)).toBeDefined();
+    expect(view.queryByRole("link")).toBeNull();
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Contributions" }), {
+      button: 0,
+    });
+    expect(view.getByText("Combat Record")).toBeDefined();
   });
 
   it("shows read-only elimination banner when viewer's settlement has been eliminated", () => {

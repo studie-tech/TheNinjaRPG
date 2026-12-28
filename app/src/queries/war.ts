@@ -1882,7 +1882,7 @@ export const findWarForCypherHunt = (
     },
   });
 
-/** Load open lobbies for one side with only the fields needed to mask and display seats. */
+/** Load one side’s groups for the concurrent limit, including claims and battles. */
 export const listCypherQueuesForSide = (
   client: Pick<DrizzleClient, "query">,
   huntIds: string[],
@@ -1895,10 +1895,10 @@ export const listCypherQueuesForSide = (
           eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
           inArray(mpvpBattleQueue.attackerEntityId, huntIds),
           eq(mpvpBattleQueue.defenderEntityId, sideVillageId),
-          isNull(mpvpBattleQueue.battleId),
         ),
         columns: {
           id: true,
+          battleId: true,
           attackerEntityId: true,
           createdAt: true,
           raidMaxPlayers: true,

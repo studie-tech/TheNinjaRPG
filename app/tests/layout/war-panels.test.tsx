@@ -846,6 +846,7 @@ describe("war field objectives", () => {
         endsAt: new Date(NOW + 60_000),
         target: 30,
         ownProgress: 30,
+        activeTeamCount: 0,
         enemyProgress: 12,
         decryptedAt: null,
         enemyDecrypted: false,
@@ -879,9 +880,19 @@ describe("war field objectives", () => {
     );
 
     // Once decrypted, participants see boss HP bar and group lobby controls
-    info!.cypherHunts[0]!.decryptedAt = new Date(NOW - 5_000);
-    info!.cypherHunts[0]!.sector = 20;
-    info!.cypherHunts[0]!.ownBossCurrentHealth = 12500;
+    const hunt = info!.cypherHunts[0]!;
+    hunt.decryptedAt = new Date(NOW - 5_000);
+    hunt.sector = 20;
+    hunt.ownBossCurrentHealth = 12500;
+    const limit = defaultWarRules.cypherHuntMaxConcurrentTeams;
+    hunt.activeTeamCount = limit;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    const create = view.getByRole("button", { name: "Create boss group" });
+    expect(create.hasAttribute("disabled")).toBe(true);
+    expect(view.getByText(`Active boss groups (${limit} / ${limit})`)).toBeDefined();
+    expect(view.queryByRole("button", { name: "Join group" })).toBeNull();
+
+    hunt.activeTeamCount = 1;
     info!.cypherTeams = [
       {
         id: "team-1",
@@ -892,6 +903,7 @@ describe("war field objectives", () => {
       },
     ];
     view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(create.hasAttribute("disabled")).toBe(false);
     invalidateObjective.mockClear();
     fireEvent.click(view.getByRole("button", { name: "Join group" }));
     expect(joinCypher.mutate).toHaveBeenCalledWith({

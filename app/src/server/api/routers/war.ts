@@ -555,9 +555,13 @@ export const warRouter = createTRPCRouter({
       const openHuntIds = side
         ? cypherHunts.filter((h) => !h.resolvedAt && h.decryptedAt).map((h) => h.id)
         : [];
-      const cypherTeams = side
+      const cypherQueues = side
         ? await listCypherQueuesForSide(ctx.drizzle, openHuntIds, side)
         : [];
+      // Claims and battles occupy a group slot, but only open lobbies expose seats.
+      const cypherTeams = cypherQueues.flatMap(({ battleId, ...team }) =>
+        battleId === null ? [team] : [],
+      );
       const userCypherTeamId =
         cypherTeams.find((team) =>
           team.queue.some((seat) => seat.userId === ctx.userId),
@@ -628,7 +632,11 @@ export const warRouter = createTRPCRouter({
               )
           : [],
         camps,
-        cypherHunts,
+        cypherHunts: cypherHunts.map((hunt) => ({
+          ...hunt,
+          activeTeamCount: cypherQueues.filter((q) => q.attackerEntityId === hunt.id)
+            .length,
+        })),
         cypherTeams: cypherTeams.map(({ queue, ...team }) => ({
           ...team,
           queue: queue.map(({ userId, user }) => ({
