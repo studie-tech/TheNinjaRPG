@@ -1607,58 +1607,62 @@ export const executeResultForAcceptWarMercenary = (
 /** Another war the hired player's village fights in, which makes the contract ineligible. */
 const otherWar = alias(war, "otherWar");
 
-/** Build the `war` listing for `fetchWarCampEntry`, including predicates on `id`, `warId`, `sector`. */
+/** Restrict destination checks for camps and decrypted Cypher sectors to active wars. */
 export const listWarForFetchWarCampEntry = (
   client: Pick<DrizzleClient, "query" | "select">,
   destination: number,
 ) =>
   client.query.war.findMany({
-    where: or(
-      inArray(
-        war.id,
-        client
-          .select({ warId: warCamp.warId })
-          .from(warCamp)
-          .where(
-            and(
-              eq(warCamp.sector, destination),
-              isNull(warCamp.resolvedAt),
-              sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
+    where: and(
+      eq(war.status, "ACTIVE"),
+      isNull(war.endedAt),
+      or(
+        inArray(
+          war.id,
+          client
+            .select({ warId: warCamp.warId })
+            .from(warCamp)
+            .where(
+              and(
+                eq(warCamp.sector, destination),
+                isNull(warCamp.resolvedAt),
+                sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
+              ),
             ),
-          ),
-      ),
-      inArray(
-        war.id,
-        client
-          .select({ warId: warCypherHunt.warId })
-          .from(warCypherHunt)
-          .where(
-            and(
-              activeCypherHuntSql(),
-              or(
-                and(
-                  eq(warCypherHunt.attackerSector, destination),
-                  isNotNull(warCypherHunt.attackerDecryptedAt),
-                ),
-                and(
-                  eq(warCypherHunt.defenderSector, destination),
-                  isNotNull(warCypherHunt.defenderDecryptedAt),
-                ),
-                inArray(
-                  warCypherHunt.id,
-                  client
-                    .select({ huntId: warCypherHuntParticipant.huntId })
-                    .from(warCypherHuntParticipant)
-                    .where(
-                      and(
-                        eq(warCypherHuntParticipant.sector, destination),
-                        isNotNull(warCypherHuntParticipant.decryptedAt),
+        ),
+        inArray(
+          war.id,
+          client
+            .select({ warId: warCypherHunt.warId })
+            .from(warCypherHunt)
+            .where(
+              and(
+                activeCypherHuntSql(),
+                or(
+                  and(
+                    eq(warCypherHunt.attackerSector, destination),
+                    isNotNull(warCypherHunt.attackerDecryptedAt),
+                  ),
+                  and(
+                    eq(warCypherHunt.defenderSector, destination),
+                    isNotNull(warCypherHunt.defenderDecryptedAt),
+                  ),
+                  inArray(
+                    warCypherHunt.id,
+                    client
+                      .select({ huntId: warCypherHuntParticipant.huntId })
+                      .from(warCypherHuntParticipant)
+                      .where(
+                        and(
+                          eq(warCypherHuntParticipant.sector, destination),
+                          isNotNull(warCypherHuntParticipant.decryptedAt),
+                        ),
                       ),
-                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+        ),
       ),
     ),
     with: {

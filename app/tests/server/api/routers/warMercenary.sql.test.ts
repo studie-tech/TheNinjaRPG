@@ -42,6 +42,7 @@ import { Pusher } from "@/libs/pusher";
 import { isWarMissionAvailable } from "@/libs/quest/missionHall";
 import { createBattleClaimId } from "@/libs/raids";
 import { fetchBattleEssentials } from "@/queries/combat";
+import { listWarForFetchWarCampEntry } from "@/queries/war";
 import { combatRouter } from "@/server/api/routers/combat";
 import { fetchUpdatedUser, type UserWithRelations } from "@/server/api/routers/profile";
 import { shrineRouter } from "@/server/api/routers/shrine";
@@ -1022,6 +1023,18 @@ describeWithDatabase("war mercenary contracts", () => {
       (await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }))
         ?.money,
     ).toBe(10);
+  });
+  it("omits closed wars from travel admission reads even while a Cypher hunt is open", async () => {
+    const db = await getTestDatabase();
+    await seedCypherHunt(db);
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(1);
+    await db.update(war).set({ status: "DRAW" }).where(eq(war.id, "w"));
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(0);
+    await db
+      .update(war)
+      .set({ status: "ACTIVE", endedAt: new Date() })
+      .where(eq(war.id, "w"));
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(0);
   });
   it("permits camp entry only for participants and keeps existing occupants free to leave", async () => {
     const db = await getTestDatabase();
