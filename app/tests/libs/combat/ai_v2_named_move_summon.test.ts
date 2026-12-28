@@ -7,6 +7,7 @@ import { getTurnControl } from "@/libs/combat/turn";
 import type { BattleUserState, CompleteBattle, ExtraState } from "@/libs/combat/types";
 import { TerrainHex } from "@/libs/hexgrid";
 import {
+  ActionEndTurn,
   ActionMoveTowardsOpponent,
   ActionSpecificCombo,
   ActionUseRandomItem,
@@ -202,6 +203,45 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     );
     expect(nextActionId).toBe(JUMP);
     expect(self(nextBattle)).toMatchObject({ longitude: 5, latitude: 1 });
+  });
+
+  it("keeps a newly injected jump on cooldown for the next AI action", () => {
+    const battle = mkBattle(
+      ActionUseSpecificJutsu.parse({ jutsuId: JUMP, target: FREE_TILE }),
+      [],
+    );
+    battle.extraState.jutsus[JUMP] = {
+      ...jump,
+      injectableInBattle: true,
+      range: 3,
+      actionCostPerc: 20,
+      cooldown: 4,
+    };
+    battle.usersEffects.push(
+      makeEffect(
+        "injectjutsus",
+        { jutsuIds: [JUMP], rounds: 3 },
+        { targetId: "user_h1" },
+      ),
+    );
+    battle.extraState.aiProfiles[PROFILE]!.rules.push({
+      conditions: [],
+      action: ActionEndTurn.parse({}),
+    });
+
+    const first = act(battle);
+    expect(first.nextActionId).toBe(JUMP);
+    expect(self(battle).jutsus).toHaveLength(0);
+    expect(self(first.nextBattle)).toMatchObject({ longitude: 4, actionPoints: 80 });
+    expect(self(first.nextBattle).jutsus[0]).toMatchObject({
+      jutsuId: JUMP,
+      lastUsedRound: battle.round,
+      originalCooldown: 4,
+    });
+
+    const second = act(first.nextBattle);
+    expect(second.nextActionId).toBe("wait");
+    expect(self(second.nextBattle).longitude).toBe(4);
   });
 
   it("jumps as a step of a combo", () => {

@@ -176,9 +176,10 @@ export const performAIaction = (
     const activePuppet = resolvePuppetController(nextBattle, user.userId);
     // Is it a user or an AI
     const isUser = user.userId.includes("user_");
-    // Possible actions
+    // Action discovery adds injected jutsu to the actor. Use the battle that
+    // executes the action so its cooldown is recorded on the same jutsu.
     const affordableActions = availableUserActions(
-      nextBattle,
+      returnBattle,
       user.userId,
       true,
       true,
