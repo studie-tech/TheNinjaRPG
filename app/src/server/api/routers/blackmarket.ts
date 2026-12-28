@@ -285,8 +285,10 @@ export const blackMarketRouter = createTRPCRouter({
       }
 
       // Log successful trade for audit trail
-      await recordFlow(ctx.drizzle, ctx.userId, "Market transfer", offer.repsForSale);
-      await insertActionLogForTakeOffer2(ctx.drizzle, ctx, offer, input);
+      await Promise.all([
+        recordFlow(ctx.drizzle, ctx.userId, "Market transfer", offer.repsForSale),
+        insertActionLogForTakeOffer2(ctx.drizzle, ctx, offer, input),
+      ]);
 
       return {
         success: true,

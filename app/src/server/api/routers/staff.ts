@@ -14,6 +14,7 @@ import {
   caravanDiscovery,
   chakraStormClaimReceipt,
   chakraStormProgress,
+  economyDaily,
   farmCollectionLog,
   farmExtraction,
   farmPlot,
@@ -225,7 +226,7 @@ import {
   protectedProcedure,
   serverError,
 } from "@/server/api/trpc";
-import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   isDeletedStoreUserId,
   migrateStoreEntitlementRevocations,
@@ -977,19 +978,25 @@ export const staffRouter = createTRPCRouter({
       // races moves still in flight.
       const failed = moves.find((move) => move.status === "rejected");
       if (failed) throw failed.reason;
-      // Move after receipts. New credits can already have created a destination row.
-      // Merging and deleting must commit together or a retry would add the source twice.
-      await retryOnDeadlock(() =>
-        ctx.drizzle.transaction(async (tx) => {
-          const rows = await lockFlows(tx, input.userId);
-          if (!rows.length) return;
-          await mergeFlows(
-            tx,
-            rows.map((row) => ({ ...row, userId: input.newUserId })),
-          );
-          await deleteFlows(tx, input.userId);
-        }),
-      );
+      // Move counters after receipts so credits under the old ID follow their owner.
+      try {
+        await updateTableForUpdateUserId(ctx.drizzle, economyDaily, input);
+      } catch (error) {
+        if (!isMysqlDuplicateKeyError(error)) throw error;
+        // A credit under the new ID can collide with an existing daily counter.
+        // Merge and delete together so a retry cannot add the source twice.
+        await retryOnDeadlock(() =>
+          ctx.drizzle.transaction(async (tx) => {
+            const rows = await lockFlows(tx, input.userId);
+            if (!rows.length) return;
+            await mergeFlows(
+              tx,
+              rows.map((row) => ({ ...row, userId: input.newUserId })),
+            );
+            await deleteFlows(tx, input.userId);
+          }),
+        );
+      }
       return {
         success: true,
         message: "UserId updated",

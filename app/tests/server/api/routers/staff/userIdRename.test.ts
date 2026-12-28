@@ -11,6 +11,7 @@ import {
   auctionOffer,
   bloodline,
   dataBattleTurnOrder,
+  economyDaily,
   farmPlot,
   gameAsset,
   huntingProgress,
@@ -119,6 +120,7 @@ describeWithDatabase("staff user-id rename", () => {
   beforeEach(async () => {
     await resetTables(
       gameAsset,
+      economyDaily,
       userCraftingRecipe,
       userSkill,
       farmPlot,
@@ -601,8 +603,10 @@ describeWithDatabase("staff user-id rename", () => {
     ).toEqual(staffPet);
   });
 
-  it("finishes a failed companion ownership move when the rename is retried", async () => {
+  it("finishes companion and counter moves when a partial rename is retried", async () => {
     const database = await getTestDatabase();
+    const flow = { day: "2026-03-01", source: "Votes", reps: 2, silver: 0, events: 1 };
+    await database.insert(economyDaily).values({ ...flow, userId: OLD_USER_ID });
     await insertUserPets([
       { id: "retry-companion", userId: OLD_USER_ID, name: "Companion" },
     ]);
@@ -625,6 +629,9 @@ describeWithDatabase("staff user-id rename", () => {
         })
       )?.userId,
     ).toBe(OLD_USER_ID);
+    expect(await database.query.economyDaily.findMany()).toEqual([
+      { ...flow, userId: OLD_USER_ID },
+    ]);
     await expect(
       (await callerFor(staffRouter, STAFF)).updateUserId({
         userId: OLD_USER_ID,
@@ -638,6 +645,9 @@ describeWithDatabase("staff user-id rename", () => {
         })
       )?.userId,
     ).toBe(NEW_USER_ID);
+    expect(await database.query.economyDaily.findMany()).toEqual([
+      { ...flow, userId: NEW_USER_ID },
+    ]);
     expect(
       await database.query.userPet.findMany({ where: eq(userPet.userId, OLD_USER_ID) }),
     ).toEqual([]);

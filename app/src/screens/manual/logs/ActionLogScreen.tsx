@@ -210,42 +210,47 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
 function EconomyPanel() {
   const [history, setHistory] = useState(false);
   const [selectedDay, setSelectedDay] = useState("");
-  const { data, isPending, isError, isFetching, refetch } = api.logs.economy.useQuery(
-    { history },
-    { retry: false, staleTime: 60000 },
-  );
-  if (isPending) return <Loader explanation="Reading currency totals" />;
-  if (data === null)
+  const balances = api.logs.economy.useQuery(undefined, {
+    retry: false,
+    staleTime: 60000,
+  });
+  const changes = api.logs.economyHistory.useQuery(undefined, {
+    enabled: history && !!balances.data,
+    retry: false,
+    staleTime: 60000,
+  });
+  const stock = balances.data;
+  const data = changes.data;
+  if (balances.isPending) return <Loader explanation="Reading currency totals" />;
+  if (stock === null || (history && data === null))
     return (
       <p role="alert" className="p-3">
         Only the owner can view economy data.
       </p>
     );
-  if (isError || !data?.stock)
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 p-3">
-        Could not load counters.
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          Retry
+  const failed = balances.isError || !stock ? balances : changes;
+  const error = (
+    <div role="alert" className="flex flex-wrap items-center gap-2 p-3">
+      Could not load counters.
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={failed.isFetching}
+        onClick={() => void failed.refetch()}
+      >
+        Retry
+      </Button>
+      {history && (
+        <Button size="sm" onClick={() => setHistory(false)}>
+          Balances
         </Button>
-        {history && (
-          <Button size="sm" onClick={() => setHistory(false)}>
-            Balances
-          </Button>
-        )}
-      </div>
-    );
-  const stock = data.stock;
-  const sources = data.rows.filter(
-    (row) => !["Opening", "Escrow"].includes(row.source),
+      )}
+    </div>
   );
+  if (balances.isError || !stock) return error;
+  const sources = data?.rows ?? [];
   const availableDays = new Set(sources.map((row) => row.day));
-  for (const interval of data.days) availableDays.add(interval.day);
+  for (const interval of data?.days ?? []) availableDays.add(interval.day);
   const dates = [...availableDays].sort().reverse();
   const day = availableDays.has(selectedDay) ? selectedDay : dates[0];
   const dailySources = sources.filter((row) => row.day === day);
@@ -280,6 +285,10 @@ function EconomyPanel() {
       </details>
       {!history ? (
         <Button onClick={() => setHistory(true)}>View daily changes · 28 days</Button>
+      ) : changes.isPending ? (
+        <Loader explanation="Reading daily changes" />
+      ) : changes.isError || !data ? (
+        error
       ) : (
         <>
           {data.days.length === 0 ? (

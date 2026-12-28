@@ -19,6 +19,7 @@ let role: UserRole | undefined;
 let params: URLSearchParams;
 const contentQuery = vi.fn();
 const economy = vi.fn();
+const history = vi.fn();
 const stock = { accounts: 42, reps: 60, escrow: 2, silver: 80 };
 const subjects = vi.fn();
 const events = vi.fn();
@@ -68,7 +69,8 @@ beforeEach(() => {
       ],
     },
   });
-  economy.mockReset().mockReturnValue({ data: { stock, rows: [], days: [] } });
+  economy.mockReset().mockReturnValue({ data: stock });
+  history.mockReset().mockReturnValue({ data: { rows: [], days: [] } });
   subjects.mockReset().mockReturnValue({
     data: [
       { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
@@ -85,6 +87,7 @@ beforeEach(() => {
     logs: {
       getContentChanges: { useInfiniteQuery: contentQuery },
       economy: { useQuery: economy },
+      economyHistory: { useQuery: history },
     },
     staffAudit: {
       getSubjects: { useQuery: subjects },
@@ -132,6 +135,7 @@ it.each(UserRoles.filter((value) => value !== "USER"))(
       viewerRole === "OWNER",
     );
     expect(economy).not.toHaveBeenCalled();
+    expect(history).not.toHaveBeenCalled();
     expect(contentQuery).toHaveBeenCalled();
     expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
     expect(events).not.toHaveBeenCalled();
@@ -254,6 +258,28 @@ it("distinguishes a denied economy query from loading and lets the owner retry e
   expect(view.getByRole("button", { name: "Filter" })).toBeTruthy();
 });
 
+it("keeps balances visible while daily changes load or need a retry", () => {
+  const refetch = vi.fn();
+  history.mockReturnValue({ isPending: true });
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  const balances = view.getByText(/Balances across 42/);
+  expect(history.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
+  expect(history.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  expect(view.getByText(/Balances across 42/)).toBe(balances);
+  expect(view.getByText("Reading daily changes")).toBeTruthy();
+  history.mockReturnValue({ isError: true, refetch });
+  view.rerender(<ActionLogScreen />);
+  expect(view.getByText(/Balances across 42/)).toBe(balances);
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+  history.mockReturnValue({ data: null });
+  view.rerender(<ActionLogScreen />);
+  expect(view.getByRole("alert").textContent).toContain("Only the owner");
+  expect(view.queryByText(/Balances across 42/)).toBeNull();
+});
+
 it("shows missing snapshots and empty sources without empty tables", () => {
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
@@ -275,7 +301,6 @@ it("shows unrecorded balance changes and only mounts sources for the selected UT
   const rows = [
     { ...row, day: "2026-03-01", source: "Votes" },
     { ...row, day: "2026-03-02", source: "Quests" },
-    { ...row, day: "2026-03-03", source: "Opening" },
   ];
   const days = [
     {
@@ -289,7 +314,7 @@ it("shows unrecorded balance changes and only mounts sources for the selected UT
       silver: { gross: 1200, net: 1200, delta: 1200, unexplained: 0 },
     },
   ];
-  economy.mockReturnValue({ data: { stock, rows, days } });
+  history.mockReturnValue({ data: { rows, days } });
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
   fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));

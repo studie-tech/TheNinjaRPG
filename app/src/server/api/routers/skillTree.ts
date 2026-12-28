@@ -593,8 +593,6 @@ export const skillTreeRouter = createTRPCRouter({
           "Your reset allowance or reputation balance changed. Refresh and try again",
         );
 
-      if (!isFreeReset)
-        await recordFlow(ctx.drizzle, ctx.userId, "Skill resets", -COST_SKILL_RESET);
       const resetActionLogDetails = !isFreeReset
         ? {
             changes: [`Skill tree reset (-${COST_SKILL_RESET} reps)`],
@@ -615,6 +613,8 @@ export const skillTreeRouter = createTRPCRouter({
 
       // Perform the reset
       await Promise.all([
+        !isFreeReset &&
+          recordFlow(ctx.drizzle, ctx.userId, "Skill resets", -COST_SKILL_RESET),
         deleteUserSkills(ctx.drizzle, ctx.userId),
         insertActionLogForResetSkillPoints(
           ctx.drizzle,

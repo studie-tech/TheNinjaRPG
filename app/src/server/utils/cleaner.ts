@@ -25,6 +25,7 @@ import {
   selectParentForMissing,
   selectUserIdsForUpdateUserDataCandidates,
 } from "@/queries/cleaner";
+import { currentStock, insertStock } from "@/queries/economy";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 
@@ -34,6 +35,13 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
  * at the default 8 MB), and the UPDATE then scans and locks the whole primary key.
  */
 const USER_UPDATE_BATCH_SIZE = 200;
+
+/** A plain SELECT avoids locking player and market rows during the daily scan. */
+export const captureStock = async (db: DrizzleClient, day: string) => {
+  const [stock] = await currentStock(db);
+  if (!stock) throw new Error("Missing daily economy totals");
+  await insertStock(db, day, stock);
+};
 
 /** Scan with consistent reads, then recheck eligibility in indexed write batches. */
 export const deleteCleanupCandidates = async (

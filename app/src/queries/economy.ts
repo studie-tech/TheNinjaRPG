@@ -1,4 +1,4 @@
-import { eq, gte, lt, sql } from "drizzle-orm";
+import { count, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import {
   economyDaily as daily,
   storePurchase,
@@ -63,23 +63,69 @@ export const recordFlow = async (
   }
 };
 
-/** Use a single statement for balances and escrow. Keep the first snapshot on cron retries. */
-export const captureStock = (db: DrizzleClient, day: string) =>
-  db.execute(sql`
-INSERT INTO EconomyDaily (day,source,userId,reps,silver,events)
-SELECT ${day}, 'Opening', '', coalesce(sum(${u.reputationPoints}),0),
-coalesce(sum(${u.seichiSilver}),0),count(*) FROM ${u} WHERE ${u.isAi}=false
-UNION ALL SELECT ${day}, 'Escrow', '', coalesce(sum(${trade.repsForSale}),0),0,count(*) FROM ${trade} WHERE ${trade.purchaserUserId} IS NULL
-ON DUPLICATE KEY UPDATE events=EconomyDaily.events`);
+/** Read player balances and open offers in one consistent, nonlocking snapshot. */
+export const currentStock = (db: DrizzleClient) => {
+  const players = db
+    .select({
+      accounts: count().as("accounts"),
+      reps: sql`coalesce(sum(${u.reputationPoints}),0)`.mapWith(Number).as("reps"),
+      silver: sql`coalesce(sum(${u.seichiSilver}),0)`.mapWith(Number).as("silver"),
+    })
+    .from(u)
+    .where(eq(u.isAi, false))
+    .as("players");
+  const market = db
+    .select({
+      offers: count().as("offers"),
+      escrow: sql`coalesce(sum(${trade.repsForSale}),0)`.mapWith(Number).as("escrow"),
+    })
+    .from(trade)
+    .where(isNull(trade.purchaserUserId))
+    .as("market");
+  return db.select().from(players).innerJoin(market, sql`true`);
+};
+
+/** Save both totals together and preserve the first snapshot on cron retries. */
+export const insertStock = (
+  db: DrizzleClient,
+  day: string,
+  { players, market }: Awaited<ReturnType<typeof currentStock>>[number],
+) =>
+  db
+    .insert(daily)
+    .values([
+      {
+        day,
+        userId: "",
+        source: "Opening",
+        reps: players.reps,
+        silver: players.silver,
+        events: players.accounts,
+      },
+      {
+        day,
+        userId: "",
+        source: "Escrow",
+        reps: market.escrow,
+        silver: 0,
+        events: market.offers,
+      },
+    ])
+    .onDuplicateKeyUpdate({ set: { events: sql`${daily.events}` } });
+
+/** Drop counters and snapshots before the retention window. */
 export const pruneFlows = (db: DrizzleClient, day: string) =>
   db.delete(daily).where(lt(daily.day, day));
+
+/** Group each day and source by player level and account age. */
 export const listFlows = (db: DrizzleClient, day: string) =>
   db
     .select({
       day: daily.day,
       source: daily.source,
       events: sql<number>`sum(${daily.events})`.mapWith(Number),
-      accounts: sql<number>`count(distinct ${daily.userId})`.mapWith(Number),
+      // The primary key already has one row per day, source and player.
+      accounts: count(),
       reps: sql<number>`sum(${daily.reps})`.mapWith(Number),
       silver: sql<number>`sum(${daily.silver})`.mapWith(Number),
       level:
@@ -120,6 +166,8 @@ ON DUPLICATE KEY UPDATE reps=EconomyDaily.reps+VALUES(reps), events=EconomyDaily
 /** Lock the bounded source rows until both the merge and removal commit. */
 export const lockFlows = (db: Pick<DrizzleClient, "select">, userId: string) =>
   db.select().from(daily).where(eq(daily.userId, userId)).for("update");
+
+/** Add amounts and event counts to each matching daily counter. */
 export const mergeFlows = (
   db: Pick<DrizzleClient, "insert">,
   rows: (typeof daily.$inferInsert)[],
@@ -134,19 +182,7 @@ export const mergeFlows = (
         events: sql`${daily.events}+VALUES(events)`,
       },
     });
+
+/** Remove the old owner’s counters after merging them into the destination ID. */
 export const deleteFlows = (db: Pick<DrizzleClient, "delete">, id: string) =>
   db.delete(daily).where(eq(daily.userId, id));
-
-export const currentStock = (db: DrizzleClient) =>
-  db
-    .select({
-      accounts: sql<number>`count(*)`.mapWith(Number),
-      reps: sql<number>`coalesce(sum(${u.reputationPoints}),0)`.mapWith(Number),
-      silver: sql<number>`coalesce(sum(${u.seichiSilver}),0)`.mapWith(Number),
-      escrow:
-        sql<number>`(select coalesce(sum(${trade.repsForSale}),0) from ${trade} where ${trade.purchaserUserId} is null)`.mapWith(
-          Number,
-        ),
-    })
-    .from(u)
-    .where(eq(u.isAi, false));

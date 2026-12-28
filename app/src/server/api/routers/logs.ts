@@ -8,7 +8,7 @@ import {
   listBloodlineRollsForGetBloodlineHistory,
   listVillageForGetContentChanges,
 } from "@/queries/logs";
-import { fetchUser } from "@/queries/profile";
+import { fetchUser, fetchViewerRole } from "@/queries/profile";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -22,19 +22,19 @@ import { getUtcDayKey, getUtcDayWindowStart } from "@/utils/time";
 import { actionLogSchema } from "@/validators/logs";
 
 export const logsRouter = createTRPCRouter({
-  economy: protectedProcedure
-    .input(z.object({ history: z.boolean() }))
-    .query(async ({ ctx, input }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
-      if (user.role !== "OWNER") return null;
-      const [[stock], rows] = await Promise.all([
-        currentStock(ctx.drizzle),
-        input.history
-          ? listFlows(ctx.drizzle, getUtcDayKey(getUtcDayWindowStart(29)))
-          : [],
-      ]);
-      return { stock, rows, days: reconcile(rows) };
-    }),
+  economy: protectedProcedure.query(async ({ ctx }) => {
+    if ((await fetchViewerRole(ctx.drizzle, ctx.userId)) !== "OWNER") return null;
+    const [stock] = await currentStock(ctx.drizzle);
+    return stock && { ...stock.players, escrow: stock.market.escrow };
+  }),
+  economyHistory: protectedProcedure.query(async ({ ctx }) => {
+    if ((await fetchViewerRole(ctx.drizzle, ctx.userId)) !== "OWNER") return null;
+    const rows = await listFlows(ctx.drizzle, getUtcDayKey(getUtcDayWindowStart(29)));
+    return {
+      rows: rows.filter((row) => row.source !== "Opening" && row.source !== "Escrow"),
+      days: reconcile(rows),
+    };
+  }),
   getContentChanges: publicProcedure
     .input(
       actionLogSchema.extend({

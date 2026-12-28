@@ -1,11 +1,11 @@
 import { lockWithDailyTimer, runClaimedCron } from "@/libs/gamesettings";
-import { captureStock, pruneFlows } from "@/queries/economy";
+import { pruneFlows } from "@/queries/economy";
 import {
   dailyCountersPendingWhere,
   updateUserDataForDailyCounters,
 } from "@/queries/profile";
 import { drizzleDB } from "@/server/db";
-import { updateUserDataCandidates } from "@/server/utils/cleaner";
+import { captureStock, updateUserDataCandidates } from "@/server/utils/cleaner";
 import { authenticateCronRequest } from "@/server/utils/cron";
 import { DAY_S, getUtcDayKey, periodStart, secondsFromNow } from "@/utils/time";
 

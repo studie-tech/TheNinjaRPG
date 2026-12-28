@@ -336,14 +336,16 @@ export const bloodrightRouter = createTRPCRouter({
         return errorResponse(
           "Your Bloodright, reset allowance or reputation balance changed. Refresh and try again",
         );
-      await recordFlow(
-        ctx.drizzle,
-        ctx.userId,
-        "Skill resets",
-        -cost,
-        user.bloodrightSpent,
-      );
-      await insertActionLogForReset(ctx.drizzle, ctx, isStaff, cost, user);
+      await Promise.all([
+        recordFlow(
+          ctx.drizzle,
+          ctx.userId,
+          "Skill resets",
+          -cost,
+          user.bloodrightSpent,
+        ),
+        insertActionLogForReset(ctx.drizzle, ctx, isStaff, cost, user),
+      ]);
       return {
         success: true,
         ...getResetUserUpdate({

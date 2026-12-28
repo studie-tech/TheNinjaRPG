@@ -3,12 +3,12 @@ import { eq } from "drizzle-orm";
 import { economyDaily, ryoTrade, storePurchase, userData } from "@/drizzle/schema";
 import { reconcile } from "@/libs/economy";
 import {
-  captureStock,
   listFlows,
   pruneFlows,
   recordFlow,
   recordReceiptFlow,
 } from "@/queries/economy";
+import { captureStock } from "@/server/utils/cleaner";
 import { addDays, getUtcDayKey } from "@/utils/time";
 import { insertUsers } from "../setup/factories";
 import {
