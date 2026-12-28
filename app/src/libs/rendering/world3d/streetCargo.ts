@@ -35,6 +35,7 @@ export const cargoHalfWidth = {
   inkCase: 0.3,
   ledgerPacket: 0.35,
   sealedCargo: 0.3,
+  seedPotatoes: 0.28,
   raidStone: 0.35,
   recoveryStone: 0.35,
   blacksteelShard: 0.35,
@@ -126,6 +127,7 @@ export const createStreetCargo = (
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "sealedCargo") sealedCargo(face);
+      else if (kind === "seedPotatoes") seedPotatoes(face);
       else if (kind === "raidStone" || kind === "recoveryStone")
         raidStone(face, kind === "recoveryStone");
       else if (kind === "blacksteelShard" || kind === "shardCut")
@@ -1271,6 +1273,115 @@ const inkCase = (face: Face) => {
         tip,
         [0.132 + side * 0.011, 0.37 + s * 0.011, 0.19],
         [0.132 + side * 0.041, 0.37, 0.189],
+      );
+    }
+  }
+};
+
+const seedPotatoes = (face: Face) => {
+  const violet: RGB = [92, 9, 204],
+    lilac: RGB = [171, 49, 255],
+    russet: RGB = [149, 61, 19],
+    ochre: RGB = [211, 105, 39],
+    shoot: RGB = [134, 203, 54];
+  // Two slats on each long face, with the packing visible through the gaps.
+  plank(face, rope, 0, 0, 0, 0.484, 0.19, 0.286);
+  for (const s of [-1, 1]) {
+    plank(face, timber, s * 0.256, 0, 0, 0.028, 0.228, 0.34);
+    plank(face, timber, 0, 0, s * 0.156, 0.484, 0.092, 0.026);
+    plank(face, cut, 0, 0.109, s * 0.156, 0.484, 0.103, 0.026);
+    for (const y of [0.049, 0.194]) {
+      const x = s * 0.221;
+      face(
+        iron,
+        [x, y - 0.008, 0.17],
+        [x + 0.008, y, 0.17],
+        [x, y + 0.008, 0.17],
+        [x - 0.008, y, 0.17],
+      );
+    }
+  }
+  // The merchant ties the violet cord on the front slat.
+  plank(face, violet, 0, 0.142, 0, 0.56, 0.033, 0.358);
+  turn(face, 0.038, 0.185, 6, [
+    [0.119, 0.017, violet],
+    [0.145, 0.04, violet],
+    [0.181, 0.035, lilac],
+    [0.198, 0, violet],
+  ]);
+  for (const s of [-1, 1]) {
+    const x = 0.038 + s * 0.076;
+    face(
+      violet,
+      [0.038, 0.16, 0.19],
+      [x, 0.08, 0.204],
+      [x - s * 0.031, 0.05, 0.208],
+      [0.038, 0.12, 0.19],
+    );
+    face(
+      lilac,
+      [x, 0.08, 0.204],
+      [x + s * 0.009, 0.031, 0.222],
+      [x - s * 0.031, 0.05, 0.208],
+    );
+  }
+
+  // Tilt the tubers against their neighbours, leaving two sprouting on top.
+  for (const [x, y, z, tilt, skin, sprout] of [
+    [-0.16, 0.22, -0.07, 0.2, ochre, 0],
+    [0, 0.225, -0.075, -0.3, russet, 0],
+    [0.16, 0.22, -0.068, 0.1, ochre, 0],
+    [-0.16, 0.223, 0.064, -0.23, russet, 0],
+    [0, 0.215, 0.071, 0.2, ochre, 0],
+    [0.16, 0.22, 0.067, -0.27, russet, 0],
+    [-0.086, 0.314, -0.046, 0.21, russet, -1],
+    [0.082, 0.317, 0.043, -0.26, ochre, 1],
+  ] as const) {
+    const p = (u: number, v: number, w: number): Point => [
+      x + u,
+      y + v + tilt * u,
+      z + w + tilt * u,
+    ];
+    const ring = (v: number, r: number) =>
+      Array.from({ length: 7 }, (_, i) => {
+        const a = (i * Math.PI * 2) / 7;
+        return p(0.083 * r * Math.sin(a), v, 0.067 * r * Math.cos(a));
+      });
+    const base = ring(-0.044, 0.74),
+      waist = ring(0, 1),
+      shoulder = ring(0.046, 0.75);
+    if (sprout) capRing(face, timber, base, p(0, -0.068, 0));
+    joinRings(face, skin, base, waist, false);
+    joinRings(face, skin, waist, shoulder, false);
+    capRing(face, skin, shoulder, p(0.011, 0.067, 0));
+    // Dark eyes sit on the sloping facets of the skin.
+    const eye = (u: number, v: number) =>
+      p(u, v, 0.069 - 0.389 * Math.abs(u) - 0.364 * v);
+    const side = tilt < 0 ? 1 : -1;
+    for (const [a, b, r] of [
+      [-0.028, 0.018, 0.007],
+      [0.013, 0.034, 0.005],
+      [0.035, 0.009, 0.009],
+    ] as const) {
+      const u = side * a,
+        v = b + tilt * 0.01;
+      face(rope, eye(u - r, v), eye(u, v + r), eye(u + r, v), eye(u, v - r * 0.65));
+    }
+    if (!sprout) continue;
+    const tip = x + sprout * 0.024,
+      h = y + (sprout < 0 ? 0.14 : 0.104);
+    turn(face, x, z, 5, [
+      [y + 0.055, 0.014, straw],
+      [h, 0.012, [221, 225, 118], tip],
+      [h + 0.041, 0, shoot, tip],
+    ]);
+    for (const s of [-1, 1]) {
+      face(
+        sprout === s ? [87, 173, 32] : shoot,
+        [tip, h - 0.002, z],
+        [tip + s * 0.029, h + 0.046, z - 0.018],
+        [tip + s * 0.065, h + (s === sprout ? 0.032 : 0.065), z],
+        [tip + s * 0.031, h + 0.013, z + 0.025],
       );
     }
   }

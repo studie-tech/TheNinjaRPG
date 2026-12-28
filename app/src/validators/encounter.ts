@@ -49,6 +49,7 @@ export const villageScenery = {
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
   sealedCargo: { label: "Sealed transit crate", closeUp: true },
+  seedPotatoes: { label: "Seed potato crate", closeUp: true },
   raidStone: { label: "Scorched stone with one signal strip", closeUp: true },
   recoveryStone: { label: "Scorched stone with two signal strips", closeUp: true },
   blacksteelShard: { label: "Blacksteel shard in split stone", closeUp: true },

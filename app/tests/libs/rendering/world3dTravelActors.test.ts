@@ -273,6 +273,7 @@ it.each([
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
   ["sealedCargo", 1, 0, true],
+  ["seedPotatoes", 1, 0, true],
   ["raidStone", 1, 0, undefined],
   ["recoveryStone", 0, 2, undefined],
   ["blacksteelShard", 1, 0, undefined],
@@ -454,7 +455,7 @@ it("relights the four paper panes without moving the watch lamp or its flask", (
   );
 });
 
-it.each(["koiPond", "mapStand", "sealedCargo", "cart"] as const)(
+it.each(["koiPond", "mapStand", "sealedCargo", "seedPotatoes", "cart"] as const)(
   "keeps %s beside its resident when the post is shared",
   (prop) => {
     const f = fixture();

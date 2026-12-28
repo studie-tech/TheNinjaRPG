@@ -149,6 +149,7 @@ const landmarkPlacement: Partial<
   watchLamp: { scale: 0.84 },
   coldLamp: { scale: 0.84 },
   oilFlask: { scale: 1.16 },
+  seedPotatoes: { scale: 1.08 },
   gingerCat: { scale: 1.08 },
   chewedRail: { scale: 0.91 },
   packGoat: { scale: 0.8 },
