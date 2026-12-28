@@ -18,6 +18,8 @@ export interface ToastOptions {
   action?: React.ReactNode;
   /** Display duration in milliseconds; omitted values use the toaster default. */
   duration?: number;
+  /** Classes applied to the toast container. */
+  className?: string;
   /** Toasts sharing an id replace each other instead of stacking. */
   id?: string | number;
 }

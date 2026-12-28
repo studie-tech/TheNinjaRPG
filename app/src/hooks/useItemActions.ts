@@ -333,9 +333,6 @@ export const useConsumeItem = ({
       if (packReveal && onPackReveal) {
         onPackReveal(packReveal);
       } else if (data.success && "rewards" in data && data.rewards) {
-        if (data.rewards.reward_bloodlines.length > 0) {
-          void utils.bloodline.getUserHistoricBloodlines.invalidate();
-        }
         showRewardToast(
           data.notifications ?? [],
           data.rewards,

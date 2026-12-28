@@ -318,22 +318,18 @@ describe("inventory pages", () => {
   }
 
   for (const file of ["hooks/useItemActions.ts"]) {
-    it(`${file} shows rewards immediately and refreshes the companion collection and bloodline history`, async () => {
+    it(`${file} shows bloodline and pet rewards immediately and refreshes the companion collection`, async () => {
       const callbacks = read(file).match(
         /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
       )?.[1];
       if (!callbacks) throw new Error("Consume callbacks were not found");
-      const refreshHistory = vi.fn(async () => undefined);
       const refreshPets = vi.fn(async () => undefined);
       const invalidate = { invalidate: vi.fn(async () => undefined) };
       const rewardToast = vi.fn();
       const utils = {
         profile: { getUser: invalidate },
         item: { getUserItems: invalidate, getUserItemsWithVariants: invalidate },
-        bloodline: {
-          getItemRolls: invalidate,
-          getUserHistoricBloodlines: { invalidate: refreshHistory },
-        },
+        bloodline: { getItemRolls: invalidate },
         raids: { getUserRaidBuffs: invalidate },
         pets: { getPet: { invalidate: refreshPets } },
       };
@@ -387,7 +383,6 @@ describe("inventory pages", () => {
       expect(rewardToast).toHaveBeenCalledTimes(1);
       expect(rewardToast.mock.calls[0]?.[1]).toEqual(rewards);
       await pending;
-      expect(refreshHistory).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(refreshPets).toHaveBeenCalledTimes(1));
       expect(refreshPets).toHaveBeenCalledTimes(1);
       expect(rewardToast.mock.calls[0]?.[7]).toEqual(petRewards);

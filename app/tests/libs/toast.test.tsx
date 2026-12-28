@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import type { ReactElement } from "react";
@@ -183,11 +183,25 @@ describe("showRewardToast", () => {
     return renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
   };
 
-  it("shows a bloodline reward and link while refreshing the swap details in place", async () => {
-    Object.assign(vi.spyOn(client, "api" as never), { bloodline: testApi.bloodline });
+  it("shows a bloodline reward and refreshes swap details and an open history list", async () => {
+    Object.assign(vi.spyOn(client, "api" as never), {
+      bloodline: testApi.bloodline,
+      useUtils: testApi.useUtils,
+    });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity } },
     });
+    const history = getQueryKey(
+      testApi.bloodline.getUserHistoricBloodlines,
+      undefined,
+      "query",
+    );
+    queryClient.setQueryData(history, []);
+    const refreshHistory = vi.fn(async () => ["Sands of Time"]);
+    const unsubscribe = new QueryObserver(queryClient, {
+      queryKey: history,
+      queryFn: refreshHistory,
+    }).subscribe(() => {});
     const status = {
       isFree: false,
       isStaffFree: false,
@@ -222,10 +236,13 @@ describe("showRewardToast", () => {
         BLOODLINE_SWAP_HREF,
       );
       expect(await view.findByText(/in 1 day, 3 hours/)).toBeTruthy();
+      expect(refreshHistory).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(history)).toEqual(["Sands of Time"]);
       expect(toastCalls()).toHaveLength(1);
       expect(toastCalls()[0]?.duration).toBe(15_000);
     } finally {
       view.unmount();
+      unsubscribe();
       queryClient.clear();
     }
   });

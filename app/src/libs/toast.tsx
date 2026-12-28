@@ -1,11 +1,11 @@
 import { CheckCircle, XOctagon } from "lucide-react";
 import { nanoid } from "nanoid";
-import { api } from "@/app/_trpc/client";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { useBloodlineReward } from "@/hooks/useBloodlineReward";
 import Image from "@/layout/Image";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Link from "@/layout/Link";
@@ -152,6 +152,7 @@ export const showMutationToast = (
     variant?: "destructive" | "default";
     /** Display duration in milliseconds; omitted values use the toaster default. */
     duration?: number;
+    className?: string;
     /** Stable toast id: repeating the same id replaces the visible toast instead of stacking. */
     id?: string;
   },
@@ -206,6 +207,7 @@ export const showMutationToast = (
       title: data.title ?? (success ? "Success" : "Error"),
       description: data.message,
       duration: data.duration,
+      className: data.className,
       id: data.id ?? (success ? undefined : getSessionErrorToastId(data.message)),
       variant: data.variant ?? "default",
       action: data.action ?? (
@@ -269,11 +271,7 @@ const BloodlineHistoryNotice = ({
   names: string[];
   toastId: string;
 }) => {
-  // Show the reward immediately. Only quote a price and time confirmed since it arrived.
-  const swap = api.bloodline.getSwapInfo.useQuery(undefined, {
-    refetchOnMount: "always",
-  });
-  const status = swap.isFetchedAfterMount && swap.isSuccess ? swap.data : undefined;
+  const status = useBloodlineReward();
   return (
     <div className="break-words">
       <b>Added to your bloodline history: </b> {names.join(", ")}
@@ -515,6 +513,8 @@ export const showRewardToast = (
     message: message,
     title: title,
     id: bloodlineToastId,
+    // Sonner expands to its initial height, measured before the swap details arrive.
+    className: bloodlineToastId ? "data-[expanded=true]:min-h-min" : undefined,
     // Leave time to read the swap details even when the status query retries.
     duration: bloodlineToastId ? 15_000 : undefined,
   });
