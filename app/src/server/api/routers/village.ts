@@ -52,7 +52,7 @@ import {
 } from "@/queries/village";
 import { findActiveWorldWar } from "@/queries/worldWar";
 import { createConvo } from "@/routers/comments";
-import { fetchUpdatedUser } from "@/routers/profile";
+import { fetchUpdatedUser, type UserWithRelations } from "@/routers/profile";
 import { updateRequestState } from "@/routers/sparring";
 import {
   baseServerResponse,
@@ -205,13 +205,14 @@ export const villageRouter = createTRPCRouter({
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       if (user.money < cost) return errorResponse("You don't have enough money");
+      const { activeWars } = user as NonNullable<UserWithRelations>;
       // Villagers can also eat away from a shop, except in a World War enemy's village.
       if (
         sectorVillage &&
         (user.isOutlaw
           ? !canAccessStructure(user, "/ramenshop", sectorVillage)
           : getWarRelationship(
-              user.activeWars?.filter(
+              activeWars?.filter(
                 (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
               ) ?? [],
               user,
