@@ -188,6 +188,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     shown.find((row) => row.item.id === selectedId)?.item ??
     loaded.find((row) => row.id === selectedId) ??
     (tutorialItem?.id === selectedId ? tutorialItem : undefined);
+  // An item removed by a server filter must not reopen its sheet when it returns.
+  if (selectedId && !selected) setSelectedId(undefined);
   const discounts = discountsFor(selected);
   const listId =
     catalog?.listId === false

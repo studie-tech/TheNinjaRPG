@@ -155,13 +155,24 @@ export function ShopInspector({
   const hasRyoPrice = prices.some((price) => price.currency === "ryo");
   // The price floor caps the discounts, so show what the price actually gets.
   const totalDiscount = Math.round((1 - ryoFactor) * 100);
+  const shortfall = missing.length > 0 ? `Need ${amounts(missing)} more` : null;
   const buyLabel = isPurchasing
     ? "Buying…"
     : maxQuantity === 0
       ? "Limit reached"
-      : missing.length > 0
-        ? `Need ${amounts(missing)} more`
-        : `Buy for ${costText}`;
+      : (shortfall ?? `Buy for ${costText}`);
+  const allowanceError = allowance.isError && (
+    <p role="alert" className="text-sm">
+      Could not load purchase limits.{" "}
+      <Button
+        variant="link"
+        className="h-auto p-0 pointer-coarse:min-h-[44px]"
+        onClick={() => void allowance.refetch()}
+      >
+        Retry
+      </Button>
+    </p>
+  );
 
   return (
     // A lesson pointing at Buy lights the whole item where the screen has room, else what
@@ -269,18 +280,7 @@ export function ShopInspector({
           {allowance.isPending && (
             <p className="text-muted-foreground text-xs">Checking purchase limits…</p>
           )}
-          {allowance.isError && (
-            <p role="alert" className="text-sm">
-              Could not load purchase limits.{" "}
-              <Button
-                variant="link"
-                className="h-auto p-0 pointer-coarse:min-h-[44px]"
-                onClick={() => void allowance.refetch()}
-              >
-                Retry
-              </Button>
-            </p>
-          )}
+          {allowanceError}
           {allowance.data?.limit != null && (
             <p className="text-muted-foreground text-xs">
               Bought {allowance.data.purchased} of {allowance.data.limit}{" "}
@@ -347,9 +347,16 @@ export function ShopInspector({
               </b>{" "}
               for <b>{costText}</b>?
             </p>
-            <p className="text-muted-foreground text-sm">
-              You will have {leftText} left. Purchases cannot be undone.
-            </p>
+            {shortfall ? (
+              <p role="alert" className="text-destructive text-sm">
+                {shortfall}
+              </p>
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                You will have {leftText} left. Purchases cannot be undone.
+              </p>
+            )}
+            {allowanceError}
             {confirmLimitMessage && (
               <p role="alert" className="text-destructive text-sm">
                 {confirmLimitMessage}

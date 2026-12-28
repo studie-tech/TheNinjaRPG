@@ -85,6 +85,8 @@ let pageItems = catalog;
 let purchaseOptions: PurchaseOptions;
 let purchaseResult: PurchaseResult;
 let remaining: number | null = null;
+let isAllowanceError = false;
+const refetchAllowance = vi.fn();
 let period = "DAILY";
 let hasNextPage = false;
 let isFetchNextPageError = false;
@@ -152,6 +154,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   purchaseResult = { success: true, message: "Purchased" };
   remaining = null;
+  isAllowanceError = false;
   period = "DAILY";
   hasNextPage = false;
   isFetchNextPageError = false;
@@ -203,7 +206,8 @@ beforeEach(() => {
             purchased: 0,
             limit: remaining === null ? null : 1,
           },
-          refetch: vi.fn(),
+          isError: isAllowanceError,
+          refetch: refetchAllowance,
         }),
       },
       getPurchaseAllowances: { useQuery: () => ({ data: undefined }) },
@@ -321,6 +325,41 @@ describe("shop catalog", () => {
     expect(within(dialog).getByRole("alert").textContent).toBe(
       "You have reached the purchase limit.",
     );
+  });
+
+  it("lets the player retry a failed limit check inside the confirmation", () => {
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+    isAllowanceError = true;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    const dialog = within(view.getByRole("dialog", { name: "" }));
+    expect(dialog.getByRole("alert").textContent).toContain(
+      "Could not load purchase limits.",
+    );
+    const buy = dialog.getByRole("button", {
+      name: "Buy for 300 ryo",
+    }) as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(refetchAllowance).toHaveBeenCalledTimes(1);
+    isAllowanceError = false;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(buy.disabled).toBe(false);
+  });
+
+  it("shows a shortfall if the balance drops during confirmation", () => {
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+    view.rerender(
+      <MobileShop userData={{ ...user, money: 250 }} defaultType="WEAPON" />,
+    );
+    const dialog = within(view.getByRole("dialog", { name: "" }));
+    expect(dialog.getByRole("alert").textContent).toBe("Need 50 ryo more");
+    expect(dialog.queryByText(/You will have/)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Buy for 300 ryo" }));
+    expect(purchase).not.toHaveBeenCalled();
   });
 
   it("leaves the header to the shop's own controls and filters from the toolbar", () => {
@@ -481,6 +520,18 @@ describe("shop catalog", () => {
       villageId: "village",
     });
     expect(view.queryByRole("region", { name: "Bow" })).toBeNull();
+  });
+
+  it("keeps the sheet closed when a filtered-out item returns to the catalog", () => {
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    expect(view.getByRole("dialog", { name: "Bow" })).toBeTruthy();
+    pageItems = catalog.filter((row) => row.id !== "bow");
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    pageItems = catalog;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps a new selection when a purchase from the previous catalog succeeds", async () => {
