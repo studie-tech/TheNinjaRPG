@@ -22,7 +22,7 @@ import {
   LookActions,
   LookExtras,
   LookSlotMenu,
-  lookActionReasons,
+  planLookActions,
 } from "@/layout/items/CosmeticWorkspace";
 import { SHEET_HEAD } from "@/layout/items/controls";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
@@ -431,27 +431,30 @@ it("offers choose cosmetic and show gear in a doll slot's menu", async () => {
 
 it("keeps Look actions focusable with a reason when they have nothing to do", () => {
   state.wardrobe.data!.slots = [savedHelmet];
-  expect(lookActionReasons(state.wardrobe.data, false)).toEqual({
-    auto: "Every slot you own a cosmetic for already shows one",
-    remove: null,
+  expect(planLookActions(state.wardrobe.data, false)).toMatchObject({
+    autoReason: "Every slot you own a cosmetic for already shows one",
+    removeReason: null,
   });
   expect(
-    lookActionReasons(
+    planLookActions(
       { owned: [], slots: [], unlocks: [] } as unknown as Wardrobe,
       false,
     ),
-  ).toEqual({
-    auto: "You own no cosmetics yet: make one from a gear card",
-    remove: "No cosmetic is shown: every slot shows your gear",
+  ).toMatchObject({
+    autoReason: "You own no cosmetics yet: make one from a gear card",
+    removeReason: "No cosmetic is shown: every slot shows your gear",
   });
   // Without the wardrobe: still on its way, or failed.
   const loading = "Loading your cosmetics";
-  expect(lookActionReasons(undefined, true)).toEqual({
-    auto: loading,
-    remove: loading,
+  expect(planLookActions(undefined, true)).toMatchObject({
+    autoReason: loading,
+    removeReason: loading,
   });
   const failed = "Your cosmetics could not be loaded";
-  expect(lookActionReasons(undefined, false)).toEqual({ auto: failed, remove: failed });
+  expect(planLookActions(undefined, false)).toMatchObject({
+    autoReason: failed,
+    removeReason: failed,
+  });
   const mutateAsync = vi.fn();
   (state.select as unknown as { mutateAsync: typeof mutateAsync }).mutateAsync =
     mutateAsync;
@@ -909,15 +912,28 @@ const orb = {
 const bomb = { ...orb, id: "bomb", name: "Smoke Bomb", slot: "ITEM" } as typeof orb;
 const inPouch = { ...hood, id: "pills", equipped: "ITEM_6" } as UserItemWithRelations;
 
+const blade: typeof helmet = {
+  ...helmet,
+  id: "blade",
+  name: "Blade",
+  itemType: "WEAPON",
+  slot: "HAND",
+  rarity: "RARE",
+  variants: [],
+};
+
+it("auto equips distinct hand cosmetics by name when rarity ties", () => {
+  const axe = { ...blade, id: "axe", name: "Axe" };
+  const data = state.wardrobe.data!;
+  data.owned = [{ item: blade }, { item: axe }] as Wardrobe["owned"];
+  expect(autoCosmetics(data)).toEqual([
+    { slot: "HAND_1", itemId: "axe" },
+    { slot: "HAND_2", itemId: "blade" },
+  ]);
+  expect(data.owned[0]?.item.id).toBe("blade");
+});
+
 it("shows and removes a cosmetic on the filtered hand independently of the other hand", async () => {
-  const blade: typeof helmet = {
-    ...helmet,
-    id: "blade",
-    name: "Blade",
-    itemType: "WEAPON",
-    slot: "HAND",
-    variants: [],
-  };
   state.wardrobe.data!.owned = [{ item: blade }] as Wardrobe["owned"];
   const first: typeof savedHelmet = {
     ...savedHelmet,

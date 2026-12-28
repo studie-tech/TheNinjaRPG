@@ -20,7 +20,7 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ContextMenuItem, ContextMenuLabel } from "@/components/ui/context-menu";
 import { Switch } from "@/components/ui/switch";
-import type { ItemRarity, ItemSlot } from "@/drizzle/constants";
+import { ItemRarities, type ItemRarity, type ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useCosmetics } from "@/hooks/useCosmetics";
 import { useSpriteWardrobe } from "@/hooks/useSpriteWardrobe";
@@ -745,8 +745,10 @@ export function LookExtras() {
 export function LookActions({ user }: { user: Wearer }) {
   const { wardrobe, select, refreshWardrobe, error } = useCosmetics();
   const { offer, withdraw, isBusy, save } = useOfferLookUndo();
-  const shown = (wardrobe.data?.slots ?? []).filter((entry) => entry.itemId);
-  const fills = wardrobe.data ? autoCosmetics(wardrobe.data) : [];
+  const { fills, shown, autoReason, removeReason } = planLookActions(
+    wardrobe.data,
+    wardrobe.isPending,
+  );
   const run = async (
     steps: { slot: ItemSlot; itemId: string | null }[],
     describe: (slots: ItemSlot[]) => string,
@@ -775,10 +777,6 @@ export function LookActions({ user }: { user: Wearer }) {
       offer(describe(changed.map(({ slot }) => slot)), changed, before);
     }
   };
-  const { auto: autoReason, remove: removeReason } = lookActionReasons(
-    wardrobe.data,
-    wardrobe.isPending,
-  );
   return (
     <div className="flex shrink-0 flex-wrap gap-[8px]">
       <Button
@@ -836,8 +834,8 @@ export function LookActions({ user }: { user: Wearer }) {
   );
 }
 
-/** Why each Look action has nothing to do, or null when it has. */
-export const lookActionReasons = (
+/** The slots each Look action changes and why an action is unavailable. */
+export const planLookActions = (
   data: ReturnType<typeof useCosmetics>["wardrobe"]["data"],
   isLoading: boolean,
 ) => {
@@ -845,22 +843,25 @@ export const lookActionReasons = (
     const reason = isLoading
       ? "Loading your cosmetics"
       : "Your cosmetics could not be loaded";
-    return { auto: reason, remove: reason };
+    return { fills: [], shown: [], autoReason: reason, removeReason: reason };
   }
+  const fills = autoCosmetics(data);
+  const shown = data.slots.filter((entry) => entry.itemId);
   return {
-    auto:
+    fills,
+    shown,
+    autoReason:
       data.owned.length === 0
         ? "You own no cosmetics yet: make one from a gear card"
-        : autoCosmetics(data).length === 0
+        : fills.length === 0
           ? data.owned.some(
               (entry) => !fits(cosmeticSlotsForItem(entry.item), "OFF_DOLL"),
             )
             ? "Every slot you own a cosmetic for already shows one"
             : "None of your cosmetics fit the slots shown here"
           : null,
-    remove: data.slots.some((entry) => entry.itemId)
-      ? null
-      : "No cosmetic is shown: every slot shows your gear",
+    removeReason:
+      shown.length > 0 ? null : "No cosmetic is shown: every slot shows your gear",
   };
 };
 
@@ -871,28 +872,24 @@ export const lookActionReasons = (
 export const autoCosmetics = (
   data: NonNullable<ReturnType<typeof useCosmetics>["wardrobe"]["data"]>,
 ) => {
+  const candidates = [...data.owned].sort(
+    (a, b) =>
+      ItemRarities.indexOf(b.item.rarity) - ItemRarities.indexOf(a.item.rarity) ||
+      a.item.name.localeCompare(b.item.name),
+  );
   const used = new Set(data.slots.map((entry) => entry.itemId));
   const fills: { slot: ItemSlot; itemId: string }[] = [];
   for (const { slot } of COSMETIC_SLOTS) {
     if (data.slots.some((entry) => entry.slot === slot && entry.itemId)) continue;
-    const pick = data.owned
-      .filter(
-        (entry) =>
-          !used.has(entry.item.id) && cosmeticSlotsForItem(entry.item).includes(slot),
-      )
-      .sort(
-        (a, b) =>
-          RARITY_ORDER.indexOf(b.item.rarity) - RARITY_ORDER.indexOf(a.item.rarity) ||
-          a.item.name.localeCompare(b.item.name),
-      )[0];
+    const pick = candidates.find(
+      ({ item }) => !used.has(item.id) && cosmeticSlotsForItem(item).includes(slot),
+    );
     if (!pick) continue;
     used.add(pick.item.id);
     fills.push({ slot, itemId: pick.item.id });
   }
   return fills;
 };
-
-const RARITY_ORDER = ["COMMON", "RARE", "EPIC", "LEGENDARY"];
 
 type CosmeticSort = "rarity" | "slot" | "name";
 
@@ -906,7 +903,7 @@ const COSMETIC_SORTS: { value: CosmeticSort; label: string }[] = [
 /** Cosmetic tiles in the chosen order: rarest, by slot, or by name; names break ties. */
 const sortCosmetics = <
   T extends {
-    item: { name: string; rarity: string };
+    item: { name: string; rarity: ItemRarity };
     variant: { name: string } | null;
     slot: ItemSlot;
   },
@@ -920,7 +917,7 @@ const sortCosmetics = <
   return [...tiles].sort(
     (a, b) =>
       (sort === "rarity"
-        ? RARITY_ORDER.indexOf(b.item.rarity) - RARITY_ORDER.indexOf(a.item.rarity)
+        ? ItemRarities.indexOf(b.item.rarity) - ItemRarities.indexOf(a.item.rarity)
         : sort === "slot"
           ? slotIndex(a) - slotIndex(b)
           : 0) || nameOf(a).localeCompare(nameOf(b)),
