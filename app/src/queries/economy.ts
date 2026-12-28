@@ -83,8 +83,8 @@ export const listFlows = (db: DrizzleClient, day: string) =>
     })
     .from(daily)
     .leftJoin(u, eq(daily.userId, u.userId))
-    // Exclude AI recipients consistently with stock while keeping snapshots without a user.
-    .where(and(gte(daily.day, day), or(isNull(u.userId), eq(u.isAi, false))))
+    // Only snapshots have an empty ID. Other rows must belong to a current player.
+    .where(and(gte(daily.day, day), or(eq(daily.userId, ""), eq(u.isAi, false))))
     .groupBy(daily.day, daily.source, sql`levelBand`, sql`ageBand`)
     .orderBy(daily.day, daily.source);
 

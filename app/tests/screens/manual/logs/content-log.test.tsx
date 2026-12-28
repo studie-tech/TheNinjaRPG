@@ -146,6 +146,7 @@ it.each(UserRoles.filter((value) => value !== "USER"))(
 it("selects only non-USER staff from the header and keeps one header mounted across views", async () => {
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  await view.findByText(/Balances across 42/);
   expect(view.queryByRole("button", { name: "Filter" })).toBeNull();
   const search = view.getByRole("button", { name: "Select staff member" });
   fireEvent.click(search);
@@ -242,11 +243,12 @@ it("opens staff selection for legacy investigation links", () => {
   expect(redirect).toHaveBeenCalledWith("/manual/logs?view=staff");
 });
 
-it("distinguishes a denied economy query from loading and lets the owner retry errors", () => {
+it("distinguishes a denied economy query from loading and lets the owner retry errors", async () => {
   const refetch = vi.fn();
   economy.mockReturnValue({ isError: true, refetch });
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  await view.findByRole("alert");
   expect(view.queryByRole("button", { name: "Balances" })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   expect(refetch).toHaveBeenCalledTimes(1);
@@ -258,12 +260,12 @@ it("distinguishes a denied economy query from loading and lets the owner retry e
   expect(view.getByRole("button", { name: "Filter" })).toBeTruthy();
 });
 
-it("keeps balances visible while daily changes load or need a retry", () => {
+it("keeps balances visible while daily changes load or need a retry", async () => {
   const refetch = vi.fn();
   history.mockReturnValue({ isPending: true });
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
-  const balances = view.getByText(/Balances across 42/);
+  const balances = await view.findByText(/Balances across 42/);
   expect(history.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
   expect(history.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
@@ -280,16 +282,16 @@ it("keeps balances visible while daily changes load or need a retry", () => {
   expect(view.queryByText(/Balances across 42/)).toBeNull();
 });
 
-it("shows missing snapshots and empty sources without empty tables", () => {
+it("shows missing snapshots and empty sources without empty tables", async () => {
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
-  fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
+  fireEvent.click(await view.findByRole("button", { name: /View daily changes/ }));
   expect(view.getByText(/No complete intervals/)).toBeTruthy();
   expect(view.getByText(/No sources or fees/)).toBeTruthy();
   expect(view.queryByRole("table", { hidden: true })).toBeNull();
 });
 
-it("shows unrecorded balance changes and only mounts sources for the selected UTC day", () => {
+it("shows unrecorded balance changes and only mounts sources for the selected UTC day", async () => {
   const row = {
     level: "1–10",
     age: "30+ days",
@@ -317,7 +319,7 @@ it("shows unrecorded balance changes and only mounts sources for the selected UT
   history.mockReturnValue({ data: { rows, days } });
   const view = render(<ActionLogScreen />);
   fireEvent.click(view.getByRole("button", { name: "Economy" }));
-  fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
+  fireEvent.click(await view.findByRole("button", { name: /View daily changes/ }));
   expect(view.getByText(/74 unexplained/)).toBeTruthy();
   expect(view.getByText("Quests")).toBeTruthy();
   expect(view.queryByText("Votes")).toBeNull();

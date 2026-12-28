@@ -96,6 +96,7 @@ describeWithDatabase("Daily currency counters", () => {
     await db.insert(economyDaily).values([
       { day, userId: "one", source: "Stripe", reps: 4, silver: 0 },
       { day, userId: "ai", source: "Stripe", reps: 20, silver: 0 },
+      { day, userId: "missing", source: "Stripe", reps: 30, silver: 0 },
     ]);
     const rows = await listFlows(db, day);
     expect(rows.filter((r) => r.source === "Stripe")).toMatchObject([
