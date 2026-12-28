@@ -561,6 +561,7 @@ describeWithDatabase("war mercenary contracts", () => {
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
       ).toMatchObject({ status: "BATTLE", battleId: started.battleId, pveFights: 1 });
+      expect(await callerForDatabase(warRouter, id, db).getCypherQueue()).toBeNull();
     }
   });
 

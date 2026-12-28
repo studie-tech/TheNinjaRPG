@@ -1044,10 +1044,12 @@ export const warRouter = createTRPCRouter({
         sector: huntSide.sector,
       };
     }),
-  /** A claimed lobby still holds its players while combat starts. */
+  /** Seats persist through combat, but only open and claimed lobbies are queued. */
   getCypherQueue: protectedProcedure.query(async ({ ctx }) => {
     const seat = await findQueuedBattleSeat(ctx.drizzle, ctx.userId);
-    return seat?.clanBattle?.battleType === "CYPHER_HUNT" ? seat.clanBattleId : null;
+    if (seat?.clanBattle?.battleType !== "CYPHER_HUNT") return null;
+    const { battleId } = seat.clanBattle;
+    return battleId === null || isBattleClaimId(battleId) ? seat.clanBattleId : null;
   }),
   /** Create or join a group lobby for the viewer's side's unveiled Cypher Boss. */
   joinCypherQueue: protectedProcedure

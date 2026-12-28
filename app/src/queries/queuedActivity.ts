@@ -15,7 +15,9 @@ export const findQueuedBattleSeat = (
   client.query.mpvpBattleUser.findFirst({
     columns: { clanBattleId: true },
     where: eq(mpvpBattleUser.userId, userId),
-    with: { clanBattle: { columns: { battleType: true, sector: true } } },
+    with: {
+      clanBattle: { columns: { battleType: true, sector: true, battleId: true } },
+    },
   });
 
 /** Build the lookup of the live dungeon party that holds a player. */
