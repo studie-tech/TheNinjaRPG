@@ -1657,6 +1657,20 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
   expect(saveAi.mock.calls[0]?.[0].rules).toHaveLength(1);
 });
 
+it("shows a rejected save only beside the pet rules until the draft is discarded", async () => {
+  saveAi.mockImplementationOnce(() => ({ success: false, message: "Too injured" }));
+  const view = mount();
+  await view.findByRole("tab", { name: "Battle" });
+  selectTab(view, "Battle");
+  const battle = within(view.getByRole("tabpanel", { name: "Battle" }));
+  fireEvent.click(battle.getByText("Add rule"));
+  fireEvent.click(battle.getByText("Save rules"));
+  await battle.findByText("Too injured");
+  expect(view.getAllByText("Too injured")).toHaveLength(1);
+  fireEvent.click(battle.getByText("Discard"));
+  expect(view.queryByText("Too injured")).toBeNull();
+});
+
 it("discards to confirmed pet rules when a reload fails and keeps later edits on recovery", async () => {
   const view = mount();
   await view.findByRole("tab", { name: "Battle" });
@@ -1892,6 +1906,30 @@ it("offers an editable PvE preference and explains the excluded battle modes", a
   await waitFor(() =>
     expect(update).toHaveBeenCalledWith({ petId: "companion", battleEnabled: false }),
   );
+});
+
+it("blocks an open release confirmation when the companion refresh fails", async () => {
+  const view = mount();
+  await view.findByRole("tab", { name: "Settings" });
+  selectTab(view, "Settings");
+  fireEvent.click(view.getByRole("button", { name: "Release companion" }));
+  const dialog = await view.findByRole("dialog", { name: "Release Miso?" });
+  const proceed = within(dialog).getByRole("button", {
+    name: "Proceed",
+  }) as HTMLButtonElement;
+  expect(proceed.disabled).toBe(false);
+
+  getPet.mockImplementationOnce(() => {
+    throw new Error("Connection lost");
+  });
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: getQueryKey(testApi.pets.getPet) });
+  });
+  await view.findByText(/could not be refreshed/);
+  expect(proceed.disabled).toBe(true);
+  fireEvent.click(proceed);
+  fireEvent.keyDown(document, { key: "Enter" });
+  expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
 });
 
 it("locks the away companion while keeping collection navigation and other companions available", async () => {

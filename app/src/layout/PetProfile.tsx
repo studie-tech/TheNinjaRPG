@@ -249,25 +249,31 @@ export function PetProfile() {
     setGenderDraft(pet?.gender ?? null);
   }, [pet?.id, pet?.gender]);
 
-  const { invalidatePetData, finishQuietMutation, finishPetAction, failMutation } =
-    usePetMutationFeedback({
-      setMessage,
-      updateUser,
-      onOwnerUpdate: acknowledgeOwnerUpdate,
-    });
+  const {
+    invalidatePetData,
+    finishQuietMutation,
+    finishPetAction,
+    failMutation,
+    recoverMutation,
+  } = usePetMutationFeedback({
+    setMessage,
+    updateUser,
+    onOwnerUpdate: acknowledgeOwnerUpdate,
+  });
   const finishSettings = async (
     result: RouterOutputs["pets"]["updatePet"],
-    _variables: unknown,
     context: ReturnType<typeof prepareSettingsUpdate>,
   ) => {
-    setMessage(result.success ? null : result.message);
     showMutationToast(result, { hideSuccess: true, hideError: true });
     if (result.success && result.petSettingsUpdate) acknowledgeOwnerUpdate(result);
     await updateSettings(result, context);
   };
   const update = api.pets.updatePet.useMutation({
     onMutate: prepareSettingsUpdate,
-    onSuccess: finishSettings,
+    onSuccess: (result, _variables, context) => {
+      setMessage(result.success ? null : result.message);
+      return finishSettings(result, context);
+    },
     onError: failMutation,
   });
   const generate = api.pets.generateAppearance.useMutation({
@@ -371,12 +377,12 @@ export function PetProfile() {
           message: result.success ? "Saved" : result.message,
         },
       });
-      await finishSettings(result, variables, context);
+      await finishSettings(result, context);
     },
     onError: async (error, { petId }) => {
       const feedback = { success: false, message: saveErrorMessage(error) };
       setSavedAi({ petId, feedback });
-      await failMutation(feedback);
+      await recoverMutation();
     },
   });
   const release = api.pets.releasePet.useMutation({
@@ -1272,6 +1278,7 @@ export function PetProfile() {
                 <Confirm
                   title={`Feed ${selectedMeal?.name ?? "a meal"} to ${pet.name}?`}
                   disabled={feedDisabled}
+                  confirmDisabled={feedDisabled}
                   button={
                     <Button disabled={feedDisabled}>
                       {feed.isPending ? "Feeding..." : "Feed one meal"}
@@ -1354,6 +1361,7 @@ export function PetProfile() {
                   title={`Evolve ${pet.name} to ${nextRank.name}?`}
                   className="break-words [&>div]:min-w-0"
                   disabled={!canEvolve}
+                  confirmDisabled={!canEvolve}
                   button={
                     <Button disabled={!canEvolve}>
                       <Sparkles className="mr-2 h-4 w-4" />
@@ -1793,6 +1801,7 @@ export function PetProfile() {
               title={`Release ${pet.name}?`}
               className="break-words [&>div]:min-w-0"
               disabled={releaseDisabled}
+              confirmDisabled={releaseDisabled}
               button={
                 <Button variant="destructive" disabled={releaseDisabled}>
                   {release.isPending ? "Releasing..." : "Release companion"}

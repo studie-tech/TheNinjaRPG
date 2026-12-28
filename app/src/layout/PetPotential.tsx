@@ -75,6 +75,7 @@ export const PetPotential = ({
             <Confirm
               title="Reveal companion potential"
               disabled={isDisabled}
+              confirmDisabled={isDisabled}
               button={
                 <Button disabled={isDisabled}>
                   {reveal.isPending ? "Revealing..." : "Reveal potential"}
@@ -170,6 +171,7 @@ export const PetPotential = ({
                       <Confirm
                         title={`Transfer from ${pet.name} to ${destination.name}`}
                         disabled={isDisabled}
+                        confirmDisabled={isDisabled}
                         button={
                           <Button disabled={isDisabled}>
                             {transfer.isPending
