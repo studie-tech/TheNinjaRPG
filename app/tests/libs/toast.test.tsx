@@ -223,6 +223,7 @@ describe("showRewardToast", () => {
       );
       expect(await view.findByText(/in 1 day, 3 hours/)).toBeTruthy();
       expect(toastCalls()).toHaveLength(1);
+      expect(toastCalls()[0]?.duration).toBe(15_000);
     } finally {
       view.unmount();
       queryClient.clear();
@@ -235,6 +236,7 @@ describe("showRewardToast", () => {
       const markup = renderNotifications([notice]);
       expect(markup).toContain(notice);
       expect(markup).not.toContain("Objective complete");
+      expect(toastCalls()[0]?.duration).toBeUndefined();
     },
   );
 

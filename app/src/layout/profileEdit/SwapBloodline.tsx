@@ -297,7 +297,7 @@ export const SwapBloodline: React.FC = () => {
           You can equip a bloodline from your history {BLOODLINE_SWAP_COOLDOWN_HOURS}{" "}
           hours after any bloodline change.
         </p>
-        {swapInfo && (
+        {historyLines.length > 0 && swapInfo && (
           <dl
             aria-label="Your next history swap"
             className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2 text-sm"

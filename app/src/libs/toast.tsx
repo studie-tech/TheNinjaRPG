@@ -1,4 +1,5 @@
 import { CheckCircle, XOctagon } from "lucide-react";
+import { nanoid } from "nanoid";
 import { api } from "@/app/_trpc/client";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -261,7 +262,13 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
 };
 
 /** The reward adds to history and leaves the equipped bloodline alone. */
-const BloodlineHistoryNotice = ({ names }: { names: string[] }) => {
+const BloodlineHistoryNotice = ({
+  names,
+  toastId,
+}: {
+  names: string[];
+  toastId: string;
+}) => {
   // Show the reward immediately. Only quote a price and time confirmed since it arrived.
   const swap = api.bloodline.getSwapInfo.useQuery(undefined, {
     refetchOnMount: "always",
@@ -271,7 +278,11 @@ const BloodlineHistoryNotice = ({ names }: { names: string[] }) => {
     <div className="break-words">
       <b>Added to your bloodline history: </b> {names.join(", ")}
       <p>{describeBloodlineSwap(status)}</p>
-      <Link href={BLOODLINE_SWAP_HREF} className="font-semibold underline">
+      <Link
+        href={BLOODLINE_SWAP_HREF}
+        className="font-semibold underline"
+        onNavigate={() => toast.dismiss(toastId)}
+      >
         Open bloodline swap
       </Link>
     </div>
@@ -299,6 +310,7 @@ export const showRewardToast = (
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
 ) => {
+  const bloodlineToastId = rewards.reward_bloodlines.length > 0 ? nanoid() : undefined;
   const message = (
     <div className="flex flex-col gap-2">
       {petRewards?.map((pet) => (
@@ -343,7 +355,7 @@ export const showRewardToast = (
         </div>
       )}
       <div className="flex flex-row items-center">
-        <div className="flex basis-2/3 flex-col">
+        <div className="flex grow basis-2/3 flex-col">
           {rewards.reward_money > 0 && (
             <span className="whitespace-nowrap">
               <b>Money:</b> {formatAmount(rewards.reward_money)} ryo
@@ -439,8 +451,11 @@ export const showRewardToast = (
               <b>Badges: </b> {rewards.reward_badges.join(", ")}
             </span>
           )}
-          {rewards.reward_bloodlines.length > 0 && (
-            <BloodlineHistoryNotice names={rewards.reward_bloodlines} />
+          {bloodlineToastId && (
+            <BloodlineHistoryNotice
+              names={rewards.reward_bloodlines}
+              toastId={bloodlineToastId}
+            />
           )}
           {rewards.reward_sage_modes.length > 0 && (
             <span className="break-words">
@@ -480,7 +495,7 @@ export const showRewardToast = (
             </span>
           )}
         </div>
-        <div className="flex basis-1/3 flex-col">
+        <div className="flex basis-1/3 flex-col empty:hidden">
           {badges?.map((badge) => (
             <Image
               key={badge.id}
@@ -499,6 +514,9 @@ export const showRewardToast = (
     success: true,
     message: message,
     title: title,
+    id: bloodlineToastId,
+    // Leave time to read the swap details even when the status query retries.
+    duration: bloodlineToastId ? 15_000 : undefined,
   });
 
   // Trigger confetti animation (intentionally not awaited; ignore unavailable canvas)
