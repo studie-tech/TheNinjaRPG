@@ -1,8 +1,11 @@
 import { beforeEach, expect, it, spyOn } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import {
+  ELDER_MIN_VOTING_COUNT,
+  TERR_BOT_ID,
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
+  WAR_MINIMUM_MEMBERS_REQUIRED,
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_VICTORY_TOKEN_BONUS,
   WAR_WINNING_BOOST_REGEN_PERC,
@@ -71,7 +74,11 @@ import {
   insertDefaultAiProfile,
   insertUsers,
 } from "../../setup/factories";
-import { failStatements, inTransactions } from "../../setup/statements";
+import {
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -237,6 +244,18 @@ const seedWorld = async () => {
 
   return db;
 };
+
+const seedWarCouncils = () =>
+  insertUsers(
+    ["v-konoki", "v-shroud"].flatMap((villageId) =>
+      Array.from({ length: WAR_MINIMUM_MEMBERS_REQUIRED }, (_, index) => ({
+        userId: `${villageId}-${index}`,
+        username: `${villageId}-${index}`,
+        villageId,
+        isElder: index < ELDER_MIN_VOTING_COUNT,
+      })),
+    ),
+  );
 
 describeWithDatabase("World War end-to-end SQL lifecycle", () => {
   beforeEach(async () => {
@@ -496,6 +515,68 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await db.query.warObjective.findMany()).toHaveLength(0);
     expect(await db.query.warParticipant.findMany()).toHaveLength(0);
     expect(await adminEndWorldWar(db, "owner-1", active)).toBe(false);
+  });
+
+  it("rejects a declaration without announcing it when World War starts before the vote insert", async () => {
+    const db = await seedWorld();
+    await seedWarCouncils();
+    await db.insert(villageAlliance).values({
+      id: "enemies",
+      villageIdA: "v-konoki",
+      villageIdB: "v-shroud",
+      status: "ENEMY",
+    });
+    const racing = beforeStatements(db, villageElderVote, [
+      () => startWorldWar(db, "owner-1"),
+    ]);
+    const kage = callerForDatabase(warRouter, "kage-konoki", racing);
+    expect(
+      await kage.declareVillageWarOrRaid({
+        userVillageId: "v-konoki",
+        targetVillageId: "v-shroud",
+        targetStructureRoute: "/townhall",
+      }),
+    ).toMatchObject({
+      success: false,
+      message: "New wars cannot be declared during a World War",
+    });
+    expect(await db.select().from(villageElderVote)).toHaveLength(0);
+    expect(await db.select().from(notification)).toMatchObject([
+      { userId: TERR_BOT_ID },
+    ]);
+  });
+
+  it("cancels existing offers and refuses late offers when World War supersedes their war", async () => {
+    const db = await seedWorld();
+    await seedWarCouncils();
+    await db.insert(war).values({
+      id: "old-war",
+      type: "VILLAGE_WAR",
+      status: "ACTIVE",
+      attackerVillageId: "v-konoki",
+      defenderVillageId: "v-horizon",
+      rules: defaultWarRules,
+    });
+    const offer = { warId: "old-war", targetVillageId: "v-shroud", tokenOffer: 1000 };
+    const kage = callerForDatabase(warRouter, "kage-konoki", db);
+    expect((await kage.createAllyOffer(offer)).success).toBe(true);
+    const racing = beforeStatements(db, userRequest, [
+      () => startWorldWar(db, "owner-1"),
+    ]);
+    const delayed = callerForDatabase(warRouter, "kage-konoki", racing);
+    expect(await delayed.createAllyOffer(offer)).toMatchObject({
+      success: false,
+      message: "War is not active",
+    });
+    expect(await db.select().from(userRequest)).toMatchObject([
+      {
+        type: "WAR_ALLY",
+        status: "CANCELLED",
+        relatedId: offer.warId,
+        receiverId: "kage-shroud",
+        value: offer.tokenOffer,
+      },
+    ]);
   });
 
   it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, spawns 10 temporary shrines per side, and blocks alliances/surrender", async () => {

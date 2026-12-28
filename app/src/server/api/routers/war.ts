@@ -89,7 +89,7 @@ import {
   setQueueBattleId,
   updateMpvpBattleQueueForStartRaidBattle,
 } from "@/queries/raids";
-import { fetchRequests, insertRequest } from "@/queries/sparring";
+import { fetchRequests } from "@/queries/sparring";
 import {
   fetchAlliances,
   fetchSector,
@@ -134,6 +134,7 @@ import {
   insertNotificationForDeclareSectorWar,
   insertNotificationForDeclareVillageWarOrRaid,
   insertVillageElderVoteForDeclareVillageWarOrRaid,
+  insertWarAllyOffer,
   listAcceptedWarMercenaries,
   listCypherQueueMembers,
   listCypherQueuesForSide,
@@ -2090,7 +2091,7 @@ export const warRouter = createTRPCRouter({
       const voteId = nanoid();
       const endsAt = secondsFromNow(ELDER_WAR_VOTE_HOURS * 3600);
       try {
-        await insertVillageElderVoteForDeclareVillageWarOrRaid(
+        const inserted = await insertVillageElderVoteForDeclareVillageWarOrRaid(
           ctx.drizzle,
           voteId,
           { villageId: user.villageId, userId: user.userId },
@@ -2099,6 +2100,8 @@ export const warRouter = createTRPCRouter({
           structure,
           endsAt,
         );
+        if (!inserted.rowsAffected)
+          return errorResponse("New wars cannot be declared during a World War");
       } catch (error) {
         if (isMysqlDuplicateKeyError(error))
           return errorResponse(
@@ -2248,17 +2251,14 @@ export const warRouter = createTRPCRouter({
       if (!check) {
         return errorResponse(message);
       }
-      // Insert request
-      await insertRequest(
+      const inserted = await insertWarAllyOffer(
         ctx.drizzle,
         user.userId,
         targetVillage.kageId,
-        "WAR_ALLY",
-        input.tokenOffer,
-        activeWar.id,
+        { warId: activeWar.id, tokenOffer: input.tokenOffer },
       );
+      if (!inserted.rowsAffected) return errorResponse("War is not active");
 
-      // Return
       return { success: true, message: "Ally offer sent" };
     }),
 

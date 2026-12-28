@@ -67,7 +67,7 @@ import {
   selectUnresolvedClanLobbyEntry,
 } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
-import { villageMembershipOpen } from "@/queries/village";
+import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
@@ -694,7 +694,7 @@ export const updateClanLeadership = (
         eq(clan.id, fetchedClan.id),
         eq(clan.villageId, fetchedClan.villageId),
         protectFaction
-          ? villageMembershipOpen(client, fetchedClan.villageId)
+          ? villageNotFrozenByWorldWar(client, fetchedClan.villageId)
           : undefined,
       ),
     );

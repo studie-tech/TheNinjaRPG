@@ -88,7 +88,9 @@ import {
 import { BATTLE_CLAIM_LIKE_PATTERN } from "@/libs/raids";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
+import { insertValuesWhere } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
+import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -1370,6 +1372,36 @@ const activeWar = alias(war, "w");
 /** Table alias for withdrawing joins, keeping its columns distinct from other participants. */
 const withdrawing = alias(village, "v");
 
+/** The World War trigger locks active wars before cancelling their pending offers. */
+export const insertWarAllyOffer = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  senderId: string,
+  receiverId: string,
+  input: { warId: string; tokenOffer: number },
+) =>
+  insertValuesWhere(
+    client,
+    userRequest,
+    {
+      id: nanoid(),
+      senderId,
+      receiverId,
+      status: "PENDING",
+      type: "WAR_ALLY",
+      value: input.tokenOffer,
+      relatedId: input.warId,
+    },
+    exists(
+      client
+        .select({ id: war.id })
+        .from(war)
+        .where(
+          and(eq(war.id, input.warId), eq(war.status, "ACTIVE"), isNull(war.endedAt)),
+        )
+        .for("share"),
+    ),
+  );
+
 /** Execute the database statement for `closeWarAllyOffer`. */
 export const executeClosedForCloseWarAllyOffer = (
   client: Pick<DrizzleClient, "execute">,
@@ -2588,9 +2620,9 @@ export const listUserDataForDeclareVillageWarOrRaid = (
     ),
   });
 
-/** Build the `villageElderVote` insert for `declareVillageWarOrRaid`. */
+/** Submit a declaration vote only when no World War is active. */
 export const insertVillageElderVoteForDeclareVillageWarOrRaid = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute" | "select">,
   voteId: string,
   user: { villageId: string; userId: string },
   input: { targetVillageId: string },
@@ -2598,17 +2630,22 @@ export const insertVillageElderVoteForDeclareVillageWarOrRaid = (
   structure: { route: string },
   endsAt: Date,
 ) =>
-  client.insert(villageElderVote).values({
-    id: voteId,
-    villageId: user.villageId,
-    type: "WAR_DECLARATION",
-    initiatedByUserId: user.userId,
-    targetId: input.targetVillageId,
-    warType: warType,
-    targetStructureRoute: structure.route,
-    status: "PENDING",
-    endsAt,
-  });
+  insertValuesWhere(
+    client,
+    villageElderVote,
+    {
+      id: voteId,
+      villageId: user.villageId,
+      type: "WAR_DECLARATION",
+      initiatedByUserId: user.userId,
+      targetId: input.targetVillageId,
+      warType,
+      targetStructureRoute: structure.route,
+      status: "PENDING",
+      endsAt,
+    },
+    villageNotFrozenByWorldWar(client, user.villageId),
+  );
 
 /** Build the `notification` insert for `declareVillageWarOrRaid`: one feed row authored by the Kage. */
 export const insertNotificationForDeclareVillageWarOrRaid = (

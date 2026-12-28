@@ -5,7 +5,6 @@ import {
   and,
   count,
   eq,
-  exists,
   getTableColumns,
   gt,
   gte,
@@ -50,6 +49,7 @@ import {
 import { hasRequiredRank } from "@/libs/rank";
 import { announcementDeliverySet } from "@/queries/notifications";
 import { activeWarAllyWhere } from "@/queries/war";
+import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
@@ -515,26 +515,6 @@ export const updateUserDataForBuyFood = (
       ),
     );
 
-/**
- * The World War trigger locks all villages before inserting the war. Take a shared
- * lock on the village before checking for that row, held through the membership write.
- */
-export const villageMembershipOpen = (
-  client: Pick<DrizzleClient, "select">,
-  villageId: string | typeof userData.villageId,
-) =>
-  exists(
-    client
-      .select({ id: village.id })
-      .from(village)
-      .leftJoin(
-        war,
-        and(eq(war.type, "WORLD_WAR"), eq(war.status, "ACTIVE"), isNull(war.endedAt)),
-      )
-      .where(and(eq(village.id, villageId), isNull(war.id)))
-      .for("share"),
-  );
-
 /** Leave a village only while membership changes are open and the user is ready. */
 export const updateUserDataForLeaveVillage = (
   client: Pick<DrizzleClient, "update" | "select">,
@@ -558,7 +538,7 @@ export const updateUserDataForLeaveVillage = (
       and(
         eq(userData.userId, ctx.userId),
         eq(userData.isOutlaw, false),
-        villageMembershipOpen(client, userData.villageId),
+        villageNotFrozenByWorldWar(client, userData.villageId),
         readiness?.where ?? eq(userData.status, "AWAKE"),
       ),
     );
@@ -588,7 +568,7 @@ export const updateUserDataForJoinVillage = (
         eq(userData.userId, ctx.userId),
         eq(userData.isOutlaw, true),
         villageRejoinAllowed(village.id),
-        villageMembershipOpen(client, village.id),
+        villageNotFrozenByWorldWar(client, village.id),
         readiness?.where ?? eq(userData.status, "AWAKE"),
       ),
     );

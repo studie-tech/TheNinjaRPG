@@ -114,6 +114,26 @@ export const findActiveWorldWar = (client: Pick<DrizzleClient, "query">) =>
     columns: { id: true, status: true, startedAt: true },
   });
 
+/**
+ * The World War trigger locks all villages before inserting the war. Hold a shared
+ * village lock from the check through the membership or diplomacy write.
+ */
+export const villageNotFrozenByWorldWar = (
+  client: Pick<DrizzleClient, "select">,
+  villageId: string | typeof userData.villageId,
+) =>
+  exists(
+    client
+      .select({ id: village.id })
+      .from(village)
+      .leftJoin(
+        war,
+        and(eq(war.type, "WORLD_WAR"), eq(war.status, "ACTIVE"), isNull(war.endedAt)),
+      )
+      .where(and(eq(village.id, villageId), isNull(war.id)))
+      .for("share"),
+  );
+
 /** Serialize a protected membership or diplomacy write with the World War trigger. */
 export const lockVillageForWorldWarFreeze = (
   client: Pick<DrizzleClient, "select">,
