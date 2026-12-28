@@ -916,11 +916,7 @@ export const applyWorldWarDailyReset = async (
   const zeroed = outcome.updates
     .filter((u) => u.newHealth <= 0)
     .map((u) => u.villageId);
-  const survivors = outcome.updates.filter((u) => u.newHealth > 0);
-  if (survivors.length === 0) {
-    // Simultaneous wipe on the same reset: tie-break winner by pre-drain HP, then total kills, else DRAW.
-    await handleWorldWarEndById(client, activeWar.id, resetAt);
-  } else if (zeroed.length > 0) {
+  if (zeroed.length > 0) {
     await processWorldWarEliminationsAndCheckEnd(client, activeWar.id, zeroed, resetAt);
   }
 };
@@ -1039,21 +1035,23 @@ export const processWorldWarEliminationsAndCheckEnd = async (
 ) => {
   const saved = await fetchSettlementWar(client, warId);
   if (saved?.type !== "WORLD_WAR" || saved.status !== "ACTIVE") return;
-  const rules = resolveWorldWarRules(saved.rules);
   const participants = saved.participants;
   const living = getLivingWorldWarParticipants(saved);
-  if (!living.length || participants.some((p) => !p.village && !p.penaltyAppliedAt)) {
+  if (
+    living.length <= 1 ||
+    participants.some((p) => !p.village && !p.penaltyAppliedAt)
+  ) {
     await handleWorldWarEnd(saved, client, { endedAt: at });
     return;
   }
+  const rules = resolveWorldWarRules(saved.rules);
   const toEliminate = participants.filter(
     (p) =>
       candidateVillageIds.includes(p.villageId) &&
       p.warHealth <= 0 &&
       !p.penaltyAppliedAt,
   );
-  // Placement for newly eliminated settlements equals living count + remaining uneliminated zeroed count.
-  const placement = Math.max(2, living.length + toEliminate.length);
+  const placement = living.length + toEliminate.length;
   await Promise.all(
     toEliminate.map((p) =>
       eliminateWorldWarParticipant(
@@ -1067,22 +1065,6 @@ export const processWorldWarEliminationsAndCheckEnd = async (
       ),
     ),
   );
-  if (living.length <= 1) {
-    await handleWorldWarEndById(client, warId, at);
-  }
-};
-
-/** Reload a World War and run `handleWorldWarEnd`. */
-const handleWorldWarEndById = async (
-  client: DrizzleClient,
-  warId: string,
-  at: Date,
-) => {
-  const current = await fetchSettlementWar(client, warId);
-  if (!current) return;
-  await handleWorldWarEnd(current as FetchActiveWarsReturnType, client, {
-    endedAt: at,
-  });
 };
 
 /** Close a World War when <= 1 survivor remains and deliver 2x victory rewards via durable receipts. */
@@ -1092,7 +1074,9 @@ export const handleWorldWarEnd = async (
   options: { endedAt?: Date } = {},
 ): Promise<FetchActiveWarsReturnType> => {
   let current = activeWar;
+  // Settle an elimination at its event time without replaying later resets.
   if (
+    !options.endedAt &&
     current.status === "ACTIVE" &&
     !current.endedAt &&
     current.combatStartedAt &&

@@ -1177,52 +1177,65 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     },
   );
 
-  it("recovers the pre-drain winner when settlement is interrupted after a simultaneous wipe", async () => {
-    const db = await seedWorld();
-    const { warId } = await startWorldWar(db, "owner-1");
-    const active = (await fetchSettlementWar(db, warId!))!;
-    await db
-      .update(warParticipant)
-      .set({ warHealth: 100 })
-      .where(eq(warParticipant.warId, active.id));
-    await db
-      .update(warParticipant)
-      .set({ warHealth: 200 })
-      .where(
-        and(
-          eq(warParticipant.warId, active.id),
-          eq(warParticipant.villageId, "v-shroud"),
-        ),
+  it.each(["simultaneous wipe", "sole survivor"])(
+    "recovers the winner and placements when settlement is interrupted after a reset (%s)",
+    async (outcome) => {
+      const db = await seedWorld();
+      const { warId } = await startWorldWar(db, "owner-1");
+      const active = (await fetchSettlementWar(db, warId!))!;
+      await db
+        .update(warParticipant)
+        .set({ warHealth: 100 })
+        .where(eq(warParticipant.warId, active.id));
+      const isWipe = outcome === "simultaneous wipe";
+      await db
+        .update(warParticipant)
+        .set({
+          warHealth: isWipe ? 200 : defaultWorldWarRules.dailyInactivityDecay + 1,
+        })
+        .where(
+          and(
+            eq(warParticipant.warId, active.id),
+            eq(warParticipant.villageId, "v-shroud"),
+          ),
+        );
+      const resetAt = new Date(active.combatStartedAt!.getTime() + 6 * 3600_000);
+      const reload = spyOn(db.query.war, "findFirst").mockImplementationOnce(() => {
+        throw new Error("Settlement interrupted");
+      });
+      try {
+        await expect(
+          applyWorldWarDailyReset(db, active, active.lastTokenReductionAt, resetAt),
+        ).rejects.toThrow("Settlement interrupted");
+      } finally {
+        reload.mockRestore();
+      }
+      const saved = (await fetchSettlementWar(db, active.id))!;
+      expect(saved.status).toBe("ACTIVE");
+      expect(saved.participants.filter((p) => p.warHealth > 0)).toHaveLength(
+        isWipe ? 0 : 1,
       );
-    const resetAt = new Date(active.combatStartedAt!.getTime() + 6 * 3600_000);
-    const reload = spyOn(db.query.war, "findFirst").mockImplementationOnce(() => {
-      throw new Error("Settlement interrupted");
-    });
-    try {
-      await expect(
-        applyWorldWarDailyReset(db, active, active.lastTokenReductionAt, resetAt),
-      ).rejects.toThrow("Settlement interrupted");
-    } finally {
-      reload.mockRestore();
-    }
-    const saved = (await fetchSettlementWar(db, active.id))!;
-    expect(saved.status).toBe("ACTIVE");
-    expect(saved.participants.every((p) => p.warHealth === 0)).toBe(true);
-    expect(saved.winnerVillageId).toBe("v-shroud");
-    const finished = await handleWorldWarEnd(saved, db);
-    expect(finished.status).toBe("COMPLETED");
-    expect(finished.winnerVillageId).toBe("v-shroud");
-    const recipient = await db.query.userData.findFirst({
-      where: eq(userData.userId, "kage-shroud"),
-    });
-    const announcement = await db.query.notification.findFirst({
-      where: eq(notification.warId, active.id),
-    });
-    expect(recipient?.unreadNotificationIds).toContain(announcement!.id);
-    expect(recipient?.unreadNotifications).toBe(
-      recipient!.unreadNotificationIds.length,
-    );
-  });
+      expect(saved.winnerVillageId).toBe(isWipe ? "v-shroud" : null);
+      const finished = await handleWorldWarEnd(saved, db);
+      expect(finished.status).toBe("COMPLETED");
+      expect(finished.winnerVillageId).toBe("v-shroud");
+      expect(
+        finished.participants
+          ?.filter((p) => p.villageId !== "v-shroud")
+          .map((p) => p.placement),
+      ).toEqual([2, 2, 2]);
+      const recipient = await db.query.userData.findFirst({
+        where: eq(userData.userId, "kage-shroud"),
+      });
+      const announcement = await db.query.notification.findFirst({
+        where: eq(notification.warId, active.id),
+      });
+      expect(recipient?.unreadNotificationIds).toContain(announcement!.id);
+      expect(recipient?.unreadNotifications).toBe(
+        recipient!.unreadNotificationIds.length,
+      );
+    },
+  );
 
   it.each([
     { killers: [], winner: null },
@@ -1233,7 +1246,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     "breaks a wipe by kills among the pre-drain HP leaders only (%o)",
     async ({ killers, winner }) => {
       const db = await seedWorld();
-      const started = await startWorldWar(db, "owner-1");
+      // Settle an overdue reset without advancing the schedule beyond the wipe.
+      const started = await startWorldWar(
+        db,
+        "owner-1",
+        new Date(Date.now() - 2 * 24 * 3600_000),
+      );
       if (!started.success) throw new Error(started.message);
       const active = (await fetchSettlementWar(db, started.warId))!;
       await db.update(warParticipant).set({ warHealth: 100 });
@@ -1251,6 +1269,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
 
       const resetAt = nextUtcDayAt(active.lastTokenReductionAt);
       await applyWorldWarDailyReset(db, active, active.lastTokenReductionAt, resetAt);
+      expect(await db.query.warActionReceipt.findMany()).toHaveLength(1);
       expect(await fetchSettlementWar(db, active.id)).toMatchObject({
         status: winner ? "COMPLETED" : "DRAW",
         winnerVillageId: winner,
@@ -1461,6 +1480,11 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       name: "Syndicate",
     });
     expect(ended?.participants[0]?.village).not.toHaveProperty("shrineSettings");
+    expect(
+      ended?.participants
+        .filter((p) => p.villageId !== VILLAGE_SYNDICATE_ID)
+        .map((p) => p.placement),
+    ).toEqual([2, 2, 2]);
 
     const synVillage = await db.query.village.findFirst({
       where: eq(village.id, VILLAGE_SYNDICATE_ID),
