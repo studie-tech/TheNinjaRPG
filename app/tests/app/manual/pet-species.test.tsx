@@ -703,19 +703,24 @@ it("does not put old AI rules back after a save whose reload failed", async () =
   });
 });
 
-it("keeps rules added after a save whose reload failed once a reload works", async () => {
+it("discards to confirmed species rules and keeps new edits through recovery", async () => {
   const view = await editRules();
   failQuery = true;
+  // With the detail query already in error the save must recover by reading again.
+  await reload();
   saveSpecies(view);
   await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(editor.isSaving).toBe(false));
   expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
-  const rules = view.getAllByRole("button", { name: /^Rule \d+:/ }).length;
+  const rules = () => view.getAllByRole("button", { name: /^Rule \d+:/ });
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  fireEvent.click(view.getByRole("button", { name: "Discard" }));
+  expect(rules()).toHaveLength(1);
   fireEvent.click(view.getByRole("button", { name: "Add rule" }));
   failQuery = false;
   await reload();
   expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
-  expect(view.getAllByRole("button", { name: /^Rule \d+:/ })).toHaveLength(rules + 1);
+  expect(rules()).toHaveLength(2);
 });
 
 /** Reload everything and wait until the page has drawn the result. */

@@ -56,8 +56,6 @@ interface AiProfileEditProps {
   configuration?: {
     profile: { rules: AiRuleType[]; includeDefaultRules: boolean };
     isSaving: boolean;
-    /** A confirmed save acknowledges the submitted draft without waiting for a refetch. */
-    savedProfile?: { rules: AiRuleType[]; includeDefaultRules: boolean };
     feedback?: MutationFeedback;
     disabled?: boolean;
     onSave: (profile: { rules: AiRuleType[]; includeDefaultRules: boolean }) => void;
@@ -168,7 +166,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     saved: Pick<NonNullable<typeof loadedProfile>, "rules" | "includeDefaultRules">;
   }>();
   const profile =
-    props.configuration?.savedProfile ??
     props.configuration?.profile ??
     (confirmed && confirmed.previous === loadedProfile
       ? confirmed.saved

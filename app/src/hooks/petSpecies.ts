@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getQueryKey } from "@trpc/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { getSavedPetSpecies } from "@/deltas/pets";
@@ -71,13 +71,15 @@ export const usePetSpeciesEditForm = (
     control: form.control,
     name: ["isActive", "effects", "defaultJutsuIds", "rarity", "potentialMode"],
   });
-  const { aiRules, includeDefaultRules } = species ?? emptySpecies;
-  // The rule editor alone holds unsaved rules and hands them over with its own save. The form
-  // keeps the stored ones, so no other save can store an outdated draft.
-  const aiProfile = useMemo(
-    () => ({ rules: aiRules as AiRuleType[], includeDefaultRules }),
-    [aiRules, includeDefaultRules],
-  );
+  // The editor owns the draft. The form holds the confirmed rules even if a refresh fails.
+  const aiProfile = useWatch({
+    control: form.control,
+    name: ["aiRules", "includeDefaultRules"],
+    compute: ([rules = [], includeDefaultRules = true]) => ({
+      rules: rules as AiRuleType[],
+      includeDefaultRules,
+    }),
+  });
   const catalogue = api.jutsu.getAll.useInfiniteQuery(
     { jutsuType: ["PETS"], hidden: false, limit: 1000 },
     { getNextPageParam: (page) => page.nextCursor },

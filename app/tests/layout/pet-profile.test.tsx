@@ -1613,9 +1613,15 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
   selectTab(view, "Battle");
   layout.recheck();
   // A pointer user clicks the floating copy, which also shows a refusal.
-  const floating = () => document.querySelector("[data-floating-save-bar]");
+  const floating = () =>
+    document.querySelector<HTMLElement>("[data-floating-save-bar]");
   const saveFloating = () =>
-    fireEvent.click(floating()!.querySelector("button:last-child")!, { detail: 1 });
+    fireEvent.click(
+      within(floating()!).getByText("Save rules", { selector: "button" }),
+      {
+        detail: 1,
+      },
+    );
   saveAi.mockImplementationOnce(() => ({ success: false, message: "Too injured" }));
   saveFloating();
   await waitFor(() => expect(floating()?.textContent).toContain("Too injured"));

@@ -20,6 +20,7 @@ let reportReset: Parameters<typeof aiProfile.useUpdateAiProfile>[1];
 const savePreferences = vi.fn();
 const saveRules = vi.fn();
 const refetchProfile = vi.fn();
+const prefetchRules = vi.fn();
 const readChoices = vi.fn();
 let profileAvailable = true;
 /** Setters returned for each stored auto-combat default. */
@@ -31,13 +32,14 @@ beforeEach(() => {
   savePreferences.mockReset();
   saveRules.mockReset();
   refetchProfile.mockReset();
+  prefetchRules.mockReset();
   readChoices.mockReset();
   profileAvailable = true;
   const mutation = {
     useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({}),
+    useUtils: () => ({ ai: { getAiProfile: { prefetch: prefetchRules } } }),
     profile: {
       updateBattleDescription: mutation,
       updatePreferences: {
@@ -207,8 +209,10 @@ it("groups the switches separately from attack stats, mastery and AI rules", () 
   ).toBe("false");
   expect(view.queryByRole("heading", { name: "Elemental Mastery" })).toBeNull();
   expect(readChoices.mock.lastCall?.[0].enabled).toBe(false);
+  expect(prefetchRules).not.toHaveBeenCalled();
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
   expect(readChoices.mock.lastCall?.[0]).toMatchObject({ enabled: true, staleTime: 0 });
+  expect(prefetchRules).toHaveBeenCalledWith({ id: "ai" });
   expect(view.getByText("AI profile editor")).toBeTruthy();
   // A rule limit marks the player's own loadout rules, for staff too.
   expect(view.getByTestId("rule-limit").textContent).toBe(String(AI_PROFILE_MAX_RULES));
@@ -243,6 +247,7 @@ it("keeps settings and mastery available when the AI profile needs a retry", () 
   const view = render(<BattleSettingsEdit userId="actor" />);
   const wake = view.getByRole("switch", { name: "Wake automatically" });
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  expect(prefetchRules).toHaveBeenCalledWith({ id: "Default" });
   expect(view.getByRole("alert").textContent).toContain(
     "Could not load your AI profile",
   );

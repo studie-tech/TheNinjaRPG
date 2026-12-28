@@ -485,6 +485,10 @@ const ActionFields: React.FC<RuleEditorProps> = ({
   const update = (patch: (current: ZodAllAiAction) => ZodAllAiAction) =>
     onChange((current) => ({ ...current, action: patch(current.action) }));
   const savedName = (id: string) => comboActionNames?.[id];
+  const jutsuOptions = () =>
+    jutsus.map(({ jutsuId, jutsu }) => ({ value: jutsuId, label: jutsu.name }));
+  const itemOptions = () =>
+    items.map(({ itemId, item }) => ({ value: itemId, label: item.name }));
   const usable = (id: string) =>
     jutsus.find((entry) => entry.jutsuId === id)?.jutsu ??
     items.find((entry) => entry.itemId === id)?.item;
@@ -577,46 +581,25 @@ const ActionFields: React.FC<RuleEditorProps> = ({
             }
             disabled={!canEdit}
             value={action.jutsuId}
-            options={jutsus.map((entry) => ({
-              value: entry.jutsuId,
-              label: entry.jutsu.name,
-            }))}
+            options={jutsuOptions()}
             onChange={(jutsuId) => updateUsed((current) => ({ ...current, jutsuId }))}
           />
         </LabelledField>
       )}
       {"itemId" in action && (
         <LabelledField label="Item">
-          <Select
+          <PlainSelect
+            label="Item"
             disabled={!canEdit || items.length === 0}
             value={action.itemId}
-            onValueChange={(itemId) =>
-              updateUsed((current) => ({ ...current, itemId }))
+            placeholder={items.length ? "Choose an item" : "No equipped items"}
+            selectedLabel={
+              items.find((entry) => entry.itemId === action.itemId)?.item.name ??
+              unequippedLabel(savedName(action.itemId), "Selected item unavailable")
             }
-          >
-            <SelectTrigger aria-label="Item" className="min-h-[44px]">
-              <SelectValue
-                placeholder={items.length ? "Choose an item" : "No equipped items"}
-              >
-                {items.find((entry) => entry.itemId === action.itemId)?.item.name ??
-                  unequippedLabel(
-                    savedName(action.itemId),
-                    "Selected item unavailable",
-                  )}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((entry) => (
-                <SelectItem
-                  key={entry.itemId}
-                  value={entry.itemId}
-                  className="min-h-[44px]"
-                >
-                  {entry.item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={itemOptions()}
+            onChange={(itemId) => updateUsed((current) => ({ ...current, itemId }))}
+          />
         </LabelledField>
       )}
       {"actionId" in action && (
@@ -679,16 +662,7 @@ const ActionFields: React.FC<RuleEditorProps> = ({
             getSelectedLabel={(id) =>
               unequippedLabel(savedName(id), "Unavailable action")
             }
-            options={[
-              ...items.map((entry) => ({
-                value: entry.itemId,
-                label: entry.item.name,
-              })),
-              ...jutsus.map((entry) => ({
-                value: entry.jutsuId,
-                label: entry.jutsu.name,
-              })),
-            ]}
+            options={[...itemOptions(), ...jutsuOptions()]}
             onChange={(next) =>
               updateUsed((current) => {
                 if (!("comboIds" in current)) return current;
@@ -810,20 +784,30 @@ const LabelledField: React.FC<{ label: string; children: React.ReactNode }> = (
 const PlainSelect: React.FC<{
   label: string;
   value: string;
+  placeholder?: string;
   /** Show a saved value even if it is no longer offered in the menu. */
   selectedLabel?: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
   describedBy?: string;
-}> = ({ label, value, selectedLabel, options, onChange, disabled, describedBy }) => (
+}> = ({
+  label,
+  value,
+  placeholder,
+  selectedLabel,
+  options,
+  onChange,
+  disabled,
+  describedBy,
+}) => (
   <Select value={value} onValueChange={onChange} disabled={disabled}>
     <SelectTrigger
       aria-label={label}
       aria-describedby={describedBy}
       className="min-h-[44px] w-auto max-w-full min-w-0 gap-2 text-left text-sm"
     >
-      <SelectValue>{selectedLabel}</SelectValue>
+      <SelectValue placeholder={placeholder}>{selectedLabel}</SelectValue>
     </SelectTrigger>
     <SelectContent>
       {options.map((option) => (

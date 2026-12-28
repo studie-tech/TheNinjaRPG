@@ -216,7 +216,10 @@ const isDisabled = (element: HTMLElement) => (element as HTMLButtonElement).disa
 /** Whether the save bar floats above the page as a pointer-only copy. */
 const isFloating = () => !!document.querySelector("[data-floating-save-bar]");
 const floatingSave = () =>
-  [...document.querySelectorAll("[data-floating-save-bar] button")].at(-1)!;
+  within(document.querySelector<HTMLElement>("[data-floating-save-bar]")!).getByText(
+    "Save rules",
+    { selector: "button" },
+  );
 
 /** Messages confirming copied rules, shown where the copy was started. */
 const copiedMessages = (view: View) => view.queryAllByText(/^Copied the rules of/);
@@ -1913,7 +1916,6 @@ it("shows a companion's saved receipt until it saves again or is edited", () => 
     companion({
       profile,
       isSaving,
-      savedProfile: profile,
       feedback: { success: true, message: "Saved" },
     });
   const view = render(component(false));
@@ -1934,7 +1936,7 @@ it("confirms a companion's save from the floating bar in a toast", () => {
   const view = render(companion({ profile }));
   fireEvent.click(view.getByRole("button", { name: "Add rule" }));
   fireEvent.click(floatingSave());
-  view.rerender(companion({ profile, savedProfile: profile, feedback }));
+  view.rerender(companion({ profile, feedback }));
   expect(toast.showMutationToast).toHaveBeenCalledTimes(1);
   expect(toast.showMutationToast).toHaveBeenCalledWith(feedback);
 });
@@ -1985,12 +1987,10 @@ it("keeps the save bar in place inside a dialog, which would cover a floating co
 it("treats a companion's confirmed draft as saved before its profile reloads", () => {
   const onSave = vi.fn();
   const profile = { includeDefaultRules: true, rules: mocks.profile.rules };
-  const component = (savedProfile?: typeof profile) =>
-    companion({ profile, onSave, savedProfile });
-  const view = render(component());
+  const view = render(companion({ profile, onSave }));
   fireEvent.click(view.getByRole("button", { name: "Add rule" }));
   fireEvent.click(saveButton(view));
-  view.rerender(component(onSave.mock.lastCall?.[0]));
+  view.rerender(companion({ profile: onSave.mock.lastCall?.[0], onSave }));
   expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
   expect(rows(view)).toHaveLength(2);
   fireEvent.click(view.getByRole("button", { name: "Add rule" }));

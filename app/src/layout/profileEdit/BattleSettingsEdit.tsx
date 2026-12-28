@@ -63,6 +63,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   const [tab, setTab] = useState("combat");
   const showRules = !!userId && tab === "aiprofile";
   // Queries & mutations
+  const utils = api.useUtils();
   const {
     data: profile,
     isPending: isPendingProfile,
@@ -153,8 +154,9 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     });
   };
 
+  const aiProfileId = userData?.aiProfileId || "Default";
   const { mutate: updateAiProfile, isPending } = useUpdateAiProfile(
-    userData?.aiProfileId ?? "Default",
+    aiProfileId,
     (data) => actionFeedback.report(data, "AI rules reset"),
   );
 
@@ -219,6 +221,9 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
           return;
         }
         actionFeedback.clear();
+        // The editor mounts once choices arrive, but its rules can load alongside them.
+        if (next === "aiprofile" && userId)
+          void utils.ai.getAiProfile.prefetch({ id: aiProfileId });
         setTab(next);
       }}
       className="w-full"

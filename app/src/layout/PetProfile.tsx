@@ -1630,13 +1630,12 @@ export function PetProfile() {
               availableActionEffects={PET_AI_EFFECT_TYPES}
               maxTotalRules={AI_PROFILE_MAX_RULES}
               configuration={{
-                profile: aiProfile,
-                isSaving: updateAi.isPending,
-                feedback: savedAi?.petId === pet.id ? savedAi.feedback : undefined,
-                savedProfile:
+                profile:
                   confirmed && pet.revision < confirmed.revision
                     ? confirmed.profile
-                    : undefined,
+                    : aiProfile,
+                isSaving: updateAi.isPending,
+                feedback: savedAi?.petId === pet.id ? savedAi.feedback : undefined,
                 disabled: rulesDisabled || !rankAllowed,
                 onSave: (profile) => updateAi.mutate({ ...profile, petId: pet.id }),
               }}
