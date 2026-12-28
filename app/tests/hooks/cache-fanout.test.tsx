@@ -165,7 +165,13 @@ it("reconciles destination settings confirmed by an import without refetching", 
     jutsuIds: ["a"],
   };
   t.client.setQueryData(t.keys[0]!, [
-    { ...destination, hotkeys: { a: "q" }, name: "Main" },
+    {
+      ...destination,
+      name: "Main",
+      hotkeys: { a: "q" },
+      customAi: false,
+      aiProfile: null,
+    },
   ]);
   await act(async () =>
     hook.updateLoadoutOrder(
