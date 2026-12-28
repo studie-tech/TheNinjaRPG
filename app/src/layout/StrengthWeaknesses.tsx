@@ -649,10 +649,10 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
             aria-hidden
             className="absolute top-2 right-2 h-4 w-4 text-green-700 dark:text-green-300"
           />
-          <span className="block font-bold text-2xl text-green-600 dark:text-green-400">
+          <span className="block text-2xl font-bold text-green-600 dark:text-green-400">
             {activatedSkillCount}
           </span>{" "}
-          <span className="block text-green-700 text-sm dark:text-green-300">
+          <span className="block text-sm text-green-700 dark:text-green-300">
             {activatedSkillCount === 1 ? "Skill" : "Skills"} Activated
           </span>
         </button>

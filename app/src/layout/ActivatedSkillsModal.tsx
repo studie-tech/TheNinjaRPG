@@ -12,6 +12,7 @@ import {
   SkillResetFeedback,
   useSkillReset,
 } from "@/layout/profileEdit/ResetSkills";
+import { groupBy } from "@/utils/grouping";
 import { parseHtml } from "@/utils/parse";
 
 type UserSkills = RouterOutputs["skillTree"]["getUserSkills"];
@@ -82,7 +83,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
       }
     >
       {/* Stays in view beside the footer's reset, however far the list is scrolled. */}
-      <div className="sticky top-0 z-10 bg-background empty:hidden">
+      <div className="bg-background sticky top-0 z-10 empty:hidden">
         <SkillResetFeedback skillReset={skillReset} />
       </div>
       <ActivatedSkillList userSkills={userSkills} totalSkillPoints={totalSkillPoints} />
@@ -90,6 +91,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
   );
 };
 
+/** Show visible skills by path while accounting for hidden skills in the totals. */
 const ActivatedSkillList: React.FC<
   Pick<ActivatedSkillsModalProps, "userSkills" | "totalSkillPoints">
 > = ({ userSkills, totalSkillPoints }) => {
@@ -132,8 +134,8 @@ const SkillPath: React.FC<SkillPathGroup> = ({ name, skills }) => {
         {name}
       </h3>
       <ul className="bg-card divide-y rounded-lg border">
-        {skills.map(({ skillId, skill }) => (
-          <li key={skillId} className="flex items-start gap-3 p-3">
+        {skills.map((skill) => (
+          <li key={skill.id} className="flex items-start gap-3 p-3">
             <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full">
               <Image
                 src={skill.image}
@@ -145,9 +147,7 @@ const SkillPath: React.FC<SkillPathGroup> = ({ name, skills }) => {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span data-skill-name="" className="text-sm font-medium">
-                  {skill.name}
-                </span>
+                <h4 className="text-sm font-medium">{skill.name}</h4>
                 <Badge variant="secondary">Tier {skill.tier}</Badge>
                 <Badge variant="outline">{skill.costSkillPoints} SP</Badge>
               </div>
@@ -164,30 +164,23 @@ const SkillPath: React.FC<SkillPathGroup> = ({ name, skills }) => {
 
 /** Group skills by folder in the skill tree's order, each sorted by tier and name. */
 const groupByPath = (activated: OwnedSkill[]): SkillPathGroup[] => {
-  const groups = new Map<string, SkillPathGroup>();
-  const sorted = [...activated].sort(
-    (a, b) => a.skill.tier - b.skill.tier || a.skill.name.localeCompare(b.skill.name),
-  );
-  for (const entry of sorted) {
-    const { folder } = entry.skill;
-    const id = folder?.id ?? "";
-    const group = groups.get(id) ?? {
-      id,
-      name: folder?.name ?? "Other skills",
-      order: folder?.order ?? Number.POSITIVE_INFINITY,
-      skills: [],
-    };
-    group.skills.push(entry);
-    groups.set(id, group);
-  }
-  return [...groups.values()].sort((a, b) =>
-    a.order === b.order ? a.name.localeCompare(b.name) : a.order - b.order,
-  );
+  // Skills whose folder no longer exists share the unassigned path.
+  const skills = activated
+    .map(({ skill }) => (skill.folder ? skill : { ...skill, folderId: null }))
+    .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+  return [...groupBy(skills, "folderId")]
+    .map(([id, rows]) => ({
+      id: id ?? "",
+      name: rows[0]?.folder?.name ?? "Other skills",
+      order: rows[0]?.folder?.order ?? Number.POSITIVE_INFINITY,
+      skills: rows,
+    }))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 };
 
 type SkillPathGroup = {
   id: string;
   name: string;
   order: number;
-  skills: OwnedSkill[];
+  skills: OwnedSkill["skill"][];
 };

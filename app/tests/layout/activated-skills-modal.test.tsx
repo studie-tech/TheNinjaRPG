@@ -5,6 +5,7 @@ import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import { SkillsTab } from "@/layout/StrengthWeaknesses";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -154,29 +155,32 @@ const openOverview = async (view: ReturnType<typeof mount>, count: number) => {
 };
 
 it("lists only activated skills by path and tier with what they do", async () => {
+  const lost = owned("Lost Skill", 1, 1, null);
+  lost.skill.folderId = "deleted";
   const { dialog } = await openOverview(
     mount([
       owned("Vampire II", 3, 4, utility),
+      lost,
       owned("Loose Skill", 1, 1, null),
       owned("Vampire", 1, 1, utility),
       owned("Sleeping Skill", 1, 2, utility, false),
       owned("Basic Offense", 1, 1, offense),
     ]),
-    4,
+    5,
   );
   const overview = within(dialog);
-  expect(overview.getByText("4 skills activated · 7 of 30 SP used")).toBeTruthy();
+  expect(overview.getByText("5 skills activated · 8 of 30 SP used")).toBeTruthy();
   expect(
     overview.getAllByRole("region").map((group) => ({
-      path: within(group).getByRole("heading").textContent,
+      path: within(group).getByRole("heading", { level: 3 }).textContent,
       skills: within(group)
-        .getAllByRole("listitem")
-        .map((row) => row.querySelector("[data-skill-name]")?.textContent),
+        .getAllByRole("heading", { level: 4 })
+        .map((heading) => heading.textContent),
     })),
   ).toEqual([
     { path: "Path Of Offense", skills: ["Basic Offense"] },
     { path: "Combat Utility", skills: ["Vampire", "Vampire II"] },
-    { path: "Other skills", skills: ["Loose Skill"] },
+    { path: "Other skills", skills: ["Loose Skill", "Lost Skill"] },
   ]);
   expect(
     overview.getByText("About Vampire II").closest("[data-reading-text]"),
@@ -356,10 +360,7 @@ it("reads the price again on every visit", async () => {
 });
 
 it("stays open and accepts no second reset while one is pending", async () => {
-  let finish = () => {};
-  const resetGate = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
+  const { promise: resetGate, resolve: finish } = deferred();
   const onReset = vi.fn();
   const view = mount([owned("Vampire", 1, 1, utility)], { resetGate, onReset });
   const { dialog } = await openOverview(view, 1);

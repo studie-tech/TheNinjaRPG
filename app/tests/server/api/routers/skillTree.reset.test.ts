@@ -16,6 +16,7 @@ import {
   getTestDatabase,
   resetTables,
 } from "../../../setup/testDatabase";
+import { requireUser } from "../../../setup/userReads";
 
 const userId = "skill-resetter";
 
@@ -104,9 +105,9 @@ describeWithDatabase("skill point resets", () => {
       "unlocking it first",
     );
     expect(await db.select().from(userSkill)).toEqual([]);
-    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
-    expect(user?.reputationPoints).toBe(100 - COST_SKILL_RESET);
-    expect(user?.monthlySkillResets.count).toBe(2);
+    const user = await requireUser(userId, db);
+    expect(user.reputationPoints).toBe(100 - COST_SKILL_RESET);
+    expect(user.monthlySkillResets.count).toBe(2);
   });
 
   it.each(["staffAccount", "federalStatus"])(
@@ -130,12 +131,9 @@ describeWithDatabase("skill point resets", () => {
       expect((await caller.resetSkillPoints({ expectFree: false })).success).toBe(
         false,
       );
-      const [user] = await db
-        .select()
-        .from(userData)
-        .where(eq(userData.userId, userId));
-      expect(user?.reputationPoints).toBe(100);
-      expect(user?.monthlySkillResets.count).toBe(1);
+      const user = await requireUser(userId, db);
+      expect(user.reputationPoints).toBe(100);
+      expect(user.monthlySkillResets.count).toBe(1);
       expect(await db.select().from(userSkill)).toMatchObject([{ activated: true }]);
       expect(await db.select().from(actionLog)).toHaveLength(1);
     },
@@ -151,9 +149,9 @@ describeWithDatabase("skill point resets", () => {
     await expect(caller.resetSkillPoints({ expectFree: false })).rejects.toThrow(
       "Statement failed on purpose",
     );
-    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
-    expect(user?.reputationPoints).toBe(100);
-    expect(user?.monthlySkillResets.count).toBe(1);
+    const user = await requireUser(userId, db);
+    expect(user.reputationPoints).toBe(100);
+    expect(user.monthlySkillResets.count).toBe(1);
     expect(await db.select().from(userSkill)).toMatchObject([{ activated: true }]);
     expect(await db.select().from(actionLog)).toHaveLength(1);
   });
@@ -172,8 +170,8 @@ describeWithDatabase("skill point resets", () => {
     expect((await caller.resetSkillPoints({ expectFree: true })).success).toBe(false);
     expect(await db.select().from(userSkill)).toHaveLength(1);
     expect(await db.select().from(actionLog)).toEqual([]);
-    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
-    expect(user?.monthlySkillResets.count).toBe(0);
+    const user = await requireUser(userId, db);
+    expect(user.monthlySkillResets.count).toBe(0);
   });
 
   it("charges nothing when the free reset the player confirmed is spent", async () => {
@@ -186,8 +184,8 @@ describeWithDatabase("skill point resets", () => {
     const refused = await reset({ expectFree: true });
     expect(refused.success).toBe(false);
     expect(refused.message).toContain("already been used");
-    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
-    expect(user?.reputationPoints).toBe(100);
+    const user = await requireUser(userId, db);
+    expect(user.reputationPoints).toBe(100);
     expect(await db.select().from(userSkill)).toHaveLength(1);
 
     expect((await reset({ expectFree: false })).message).toBe("Skill points reset!");
@@ -205,7 +203,7 @@ describeWithDatabase("skill point resets", () => {
     });
     expect((await reset({ expectFree: true })).success).toBe(true);
     expect((await reset({ expectFree: false }, false)).success).toBe(false);
-    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
-    expect(user?.reputationPoints).toBe(100);
+    const user = await requireUser(userId, db);
+    expect(user.reputationPoints).toBe(100);
   });
 });
