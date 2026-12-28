@@ -31,6 +31,8 @@ export const villageScenery = {
   iceCarving: { label: "Ice carving", closeUp: true },
   inkCase: { label: "Sealed ink case", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },
+  shrineFalls: { label: "Shrine waterfall", closeUp: true },
+  satchelFalls: { label: "Shrine waterfall with satchel", closeUp: true },
   mapStand: { label: "Surveyor's map stand", closeUp: true },
   surveyDraft: { label: "Unfinished survey", closeUp: true },
   overturnedCart: { label: "Overturned cart", closeUp: false },

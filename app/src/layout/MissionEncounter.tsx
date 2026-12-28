@@ -289,7 +289,10 @@ function MissionDialogue({
               key: storyActorKey(role),
               since: performance.now(),
               silent: !resident || !!timer,
-              showDetail: stage === "followUp",
+              // At a shared post, cut to the work only if this assignment changes it.
+              showDetail:
+                stage === "followUp" &&
+                scene?.steps.some((s) => s.anchor === stop && !!s.pendingProp),
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
           : undefined,
@@ -309,6 +312,7 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    scene,
     pending,
     returning,
     previous,

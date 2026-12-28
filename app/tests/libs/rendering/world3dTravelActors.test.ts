@@ -270,6 +270,8 @@ it.each([
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
+  ["shrineFalls", 1, 0, undefined],
+  ["satchelFalls", 0, 2, undefined],
   ["blossomBasket", 0, 2, true],
   ["taggedBasket", 0, 2, true],
   ["cornerChair", 1, 0, true],

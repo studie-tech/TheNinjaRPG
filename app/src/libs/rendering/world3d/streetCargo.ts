@@ -25,6 +25,8 @@ export type StreetCargo = {
     | "crestedPenguin"
     | "iceCarving"
     | "koiPond"
+    | "shrineFalls"
+    | "satchelFalls"
     | "blossomBasket"
     | "taggedBasket"
     | "fieldComputer"
@@ -64,6 +66,8 @@ export const cargoHalfWidth = {
   crestedPenguin: 0.36,
   iceCarving: 0.36,
   koiPond: 0.35,
+  shrineFalls: 0.36,
+  satchelFalls: 0.36,
   blossomBasket: 0.43,
   taggedBasket: 0.43,
   cornerChair: 0.35,
@@ -143,6 +147,8 @@ export const createStreetCargo = (
         noticeBoard(face, kind === "guardBoard");
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
+      else if (kind === "shrineFalls" || kind === "satchelFalls")
+        shrineFalls(face, kind === "satchelFalls");
       else if (kind === "blossomBasket" || kind === "taggedBasket")
         blossomBasket(face, kind === "taggedBasket");
       else if (kind === "cornerChair") cornerChair(face);
@@ -1672,6 +1678,294 @@ const iceCarving = (face: Face) => {
     face(i % 2 ? blue : deep, p(0, 0, 0), a, b);
     face(i % 2 ? frost : ice, a, b, p(0, 0, 0.168));
   }
+};
+
+/** Only the satchel and its strap leave the dry ledge when the chart is recovered. */
+const shrineFalls = (face: Face, satchel: boolean) => {
+  const slate: RGB = [29, 34, 41],
+    granite: RGB = [68, 77, 80],
+    dry: RGB = [123, 123, 106],
+    moss: RGB = [47, 105, 12],
+    deep: RGB = [2, 48, 59],
+    water: RGB = [1, 92, 102],
+    aqua: RGB = [16, 173, 192],
+    foam: RGB = [183, 250, 254];
+  const level = 0.09;
+  const pool = (r: number, y: number) =>
+    Array.from({ length: 16 }, (_, i): Point => {
+      const a = (i * Math.PI) / 8;
+      return [0.349 * r * Math.sin(a), y, 0.278 * r * Math.cos(a)];
+    });
+  let rim = pool(0.93, 0);
+  for (const [r, y, colour] of [
+    [1, 0.065, slate],
+    [0.985, 0.094, granite],
+    [0.911, 0.094, dry],
+    [0.91, level, slate],
+    [0.81, level, deep],
+    [0, level, water],
+  ] as const) {
+    const next = pool(r, y);
+    joinRings(face, colour, rim, next, !r);
+    rim = next;
+  }
+  // Chipped slabs with a flat crown. Moss spills over the upper bevel.
+  const outline = [
+    [-0.64, 1],
+    [0.68, 1],
+    [1, 0.42],
+    [0.91, -0.83],
+    [0.23, -1],
+    [-0.82, -0.79],
+    [-1, 0.37],
+  ] as const;
+  const stone = (
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    base: number,
+    top: number,
+    cap: RGB,
+  ) => {
+    const edge = (r: number, y: number, slope = 0) =>
+      outline.map(([u, v]): Point => [x + u * w * r, y + u * slope, z + v * d * r]);
+    const shoulder = edge(
+        1,
+        top - Math.min(0.046, (top - base) * 0.47),
+        Math.sin(72 * x) * 0.018,
+      ),
+      crown = edge(0.81, top);
+    joinRings(face, cap === moss ? slate : granite, edge(0.87, base), shoulder, false);
+    joinRings(face, cap, shoulder, crown, false);
+    joinRings(face, cap, crown, edge(0, top), true);
+  };
+  stone(-0.109, -0.102, 0.21, 0.188, 0, 0.232, slate);
+  stone(-0.132, -0.156, 0.183, 0.146, 0.211, 0.389, granite);
+  stone(-0.15, -0.185, 0.145, 0.088, 0.358, 0.541, slate);
+  stone(0.14, -0.037, 0.191, 0.145, 0.076, 0.274, dry);
+  stone(0.007, -0.17, 0.083, 0.073, 0.222, 0.455, moss);
+  stone(-0.247, -0.118, 0.069, 0.095, 0.44, 0.587, moss);
+  stone(-0.254, 0.003, 0.082, 0.092, 0.147, 0.406, moss);
+  stone(-0.253, 0.102, 0.067, 0.062, 0.08, 0.201, moss);
+  stone(-0.018, 0.023, 0.057, 0.06, 0.192, 0.304, moss);
+  stone(-0.012, 0.123, 0.043, 0.047, 0.083, 0.174, slate);
+  stone(0.116, 0.112, 0.06, 0.047, 0.082, 0.19, moss);
+  stone(0.24, 0.106, 0.057, 0.052, 0.083, 0.149, granite);
+  for (const [x, y, z] of [
+    [-0.246, 0.574, -0.124],
+    [-0.26, 0.389, 0.018],
+    [0.006, 0.447, -0.176],
+    [0.133, 0.184, 0.13],
+  ] as const)
+    for (let i = -2; i <= 2; i++) {
+      const tip: Point = [
+        x + 0.029 * i,
+        y + 0.075 - i * i * 0.009,
+        z + Math.sin(i * 2) * 0.035,
+      ];
+      face(
+        i % 2 ? [95, 152, 16] : [12, 69, 21],
+        [x - 0.011, y, z],
+        [x + 0.011, y, z],
+        tip,
+      );
+    }
+
+  // A thin sheet bends over each lip and breaks into white tongues as it lands.
+  for (const [x, y, z, bottom, width] of [
+    [-0.143, 0.541, -0.097, 0.389, 0.102],
+    [-0.128, 0.389, -0.01, 0.232, 0.134],
+    [-0.118, 0.232, 0.086, level, 0.155],
+  ] as const) {
+    for (let i = 0; i < 7; i++) {
+      const p = (j: number, h: number, d: number, spread = 1): Point => [
+        x + (j / 7 - 0.5) * width * spread,
+        h,
+        z + d,
+      ];
+      const j = i + 1,
+        crest = (k: number) =>
+          p(k, bottom + 0.026 + Math.sin(k * 2.7 + y * 31) * 0.013, 0.041, 1.08);
+      face(
+        water,
+        p(i, y + 0.006, -0.066),
+        p(j, y + 0.006, -0.066),
+        p(j, y + 0.006, 0),
+        p(i, y + 0.006, 0),
+      );
+      face(
+        i % 3 ? aqua : foam,
+        p(i, y + 0.006, 0),
+        p(j, y + 0.006, 0),
+        p(j, y - 0.021, 0.023),
+        p(i, y - 0.021, 0.023),
+      );
+      face(
+        i % 3 ? aqua : [68, 207, 222],
+        p(i, y - 0.021, 0.023),
+        p(j, y - 0.021, 0.023),
+        crest(j),
+        crest(i),
+      );
+      face(
+        foam,
+        crest(i),
+        crest(j),
+        p(j, bottom + 0.008, 0.066, 1.24),
+        p(i, bottom + 0.008, 0.066, 1.24),
+      );
+    }
+  }
+  for (const s of [-1, 1]) {
+    const x = -0.118 + s * 0.078;
+    face(
+      foam,
+      [x, level, 0.126],
+      [x + s * 0.019, level + 0.05, 0.138],
+      [x + s * 0.022, level, 0.148],
+    );
+    face(
+      aqua,
+      [x, level + 0.003, 0.15],
+      [-0.115, level + 0.003, 0.177],
+      [-0.115, level + 0.003, 0.188],
+    );
+  }
+  // A single maple leaf rides on the far side of the foam.
+  for (let i = -2; i <= 2; i++) {
+    const leaf = (k: number, r: number): Point => [
+      0.151 + r * Math.sin(k * 0.8),
+      level + 0.009 + r * 0.72 * Math.cos(k * 0.8),
+      0.193 - r * 0.74 * Math.cos(k * 0.8),
+    ];
+    face(
+      i % 2 ? [255, 53, 3] : [224, 13, 3],
+      [0.151, level + 0.007, 0.211],
+      leaf(i - 0.5, 0.021),
+      leaf(i, 0.045),
+      leaf(i + 0.5, 0.021),
+    );
+  }
+  if (!satchel) return;
+
+  const leather: RGB = [135, 39, 7],
+    flap: RGB = [204, 75, 13],
+    seam: RGB = [60, 13, 3],
+    brass: RGB = [255, 163, 26],
+    scarlet: RGB = [221, 3, 7],
+    paper: RGB = [255, 225, 164];
+  // Round the gussets, then fold the front down to a brass clasp.
+  const bag = (w: number, y: number, d: number) =>
+    outline.map(([x, z]): Point => [0.158 + x * w, y, 0.013 + z * d]);
+  let last = bag(0.124, 0.274, 0.064);
+  for (const [w, y, d, colour] of [
+    [0.15, 0.304, 0.084, seam],
+    [0.154, 0.444, 0.076, leather],
+    [0.141, 0.464, 0.061, seam],
+    [0, 0.473, 0, leather],
+  ] as const) {
+    const next = bag(w, y, d);
+    joinRings(face, colour, last, next, !w);
+    last = next;
+  }
+  for (const s of [-1, 1]) {
+    const x = 0.158 + s * 0.138,
+      corner: Point = [x, 0.399, 0.105],
+      tip: Point = [0.158, 0.356, 0.114];
+    face(
+      flap,
+      [0.158, 0.493, 0.013],
+      [x, 0.485, 0.013],
+      [x, 0.46, 0.101],
+      [0.158, 0.468, 0.107],
+    );
+    face(flap, [0.158, 0.468, 0.107], [x, 0.46, 0.101], corner, tip);
+    face(seam, corner, tip, [0.158, 0.343, 0.111], [x, 0.386, 0.102]);
+    face(leather, [x, 0.485, 0.013], [x, 0.46, 0.101], corner, [x, 0.392, 0.013]);
+    for (let i = 0; i < 6; i++) {
+      const u = 0.158 + s * (0.04 + i * 0.016),
+        h = 0.38 + i * 0.005,
+        z = 0.113 - i * 0.001;
+      face(
+        straw,
+        [u, h, z],
+        [u + s * 0.009, h + 0.003, z],
+        [u + s * 0.009, h + 0.007, z],
+        [u, h + 0.004, z],
+      );
+    }
+    plank(face, brass, 0.158 + s * 0.113, 0.43, 0.109, 0.016, 0.016, 0.012);
+    plank(face, brass, 0.158 + s * 0.024, 0.336, 0.122, 0.009, 0.048, 0.012);
+    plank(face, brass, 0.158, 0.355 + s * 0.022, 0.122, 0.056, 0.009, 0.012);
+  }
+  plank(face, seam, 0.158, 0.314, 0.109, 0.038, 0.08, 0.014);
+  plank(face, brass, 0.158, 0.346, 0.124, 0.009, 0.03, 0.011);
+  const brand = ([x, y]: Point): Point => [
+    0.158 + 0.36 * x,
+    0.405 + 0.36 * y,
+    0.113 - 0.021 * y,
+  ];
+  twinPeaks(
+    (colour, a, b, c, d) => face(colour, brand(a), brand(b), brand(c), d && brand(d)),
+    0,
+    0,
+    0,
+  );
+
+  // An open roll of survey paper tied in blue thread.
+  const roll = (u: number, r: number) =>
+    Array.from({ length: 10 }, (_, i): Point => {
+      const a = (i * Math.PI) / 5,
+        v = r * Math.cos(a);
+      return [
+        0.053 + u - v * 0.43,
+        0.43 + 0.43 * u + v,
+        -0.026 + 0.18 * u + r * Math.sin(a),
+      ];
+    });
+  for (const [a, b, colour] of [
+    [0, 0.15, paper],
+    [0.15, 0.172, canvas.snow],
+    [0.172, 0.25, paper],
+  ] as const)
+    joinRings(face, colour, roll(a, 0.04), roll(b, 0.04), false);
+  joinRings(face, straw, roll(0.25, 0.04), roll(0.25, 0.027), false);
+  joinRings(face, crate, roll(0.25, 0.027), roll(0.232, 0), true);
+
+  // Thread the loose end between the stones, just clear of the water.
+  let left: Point = [0.031, 0.452, 0.106],
+    right: Point = [0.059, 0.43, 0.107];
+  for (const [x, y, z] of [
+    [0.007, 0.409, 0.111],
+    [0.014, 0.291, 0.123],
+    [0.045, 0.171, 0.14],
+    [0.067, 0.113, 0.202],
+  ] as const) {
+    const a: Point = [x - 0.021, y, z],
+      b: Point = [x + 0.021, y, z + 0.006];
+    face(scarlet, left, right, b, a);
+    face(
+      [109, 2, 4],
+      right,
+      b,
+      [b[0] + 0.002, b[1], b[2] - 0.006],
+      [right[0] + 0.002, right[1], right[2] - 0.006],
+    );
+    left = a;
+    right = b;
+  }
+  for (const y of [0.217, 0.244, 0.271])
+    plank(
+      face,
+      seam,
+      0.014 + (0.291 - y) * 0.26,
+      y,
+      0.128 + (0.291 - y) * 0.14,
+      0.009,
+      0.009,
+      0.003,
+    );
 };
 
 const koiPond = (face: Face) => {
