@@ -39,14 +39,15 @@ beforeEach(() => {
       }) as never,
   );
   vi.spyOn(taverns, "useTaverns").mockImplementation(() => {
-    const canAccessGlobal = globalTavernEnabled || role !== "USER";
+    const isStaff = !playsAsPlayer && role !== "USER";
+    const canAccessGlobal = globalTavernEnabled || isStaff;
     return {
       availTaverns: canAccessGlobal ? ["Global", "Konoki"] : ["Konoki"],
       localTavern: "Konoki",
       canAccessGlobal,
-      globalTavernEnabled,
+      isStaff,
       isLoading: false,
-    } as never;
+    };
   });
   vi.spyOn(tavernActivity, "useTavernIds").mockReturnValue([
     { id: "global-id", title: "Global" },

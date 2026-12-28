@@ -64,7 +64,7 @@ import {
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { getBanOrSilenceRestriction, getContentRole } from "@/utils/permissions";
+import { getBanOrSilenceRestriction } from "@/utils/permissions";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -273,7 +273,7 @@ function TavernPane({
   onClose: () => void;
 }) {
   const { data: userData } = useUserDataSelector(selectUserWithoutPosition);
-  const { availTaverns, localTavern, canAccessGlobal, isLoading } =
+  const { availTaverns, localTavern, canAccessGlobal, isStaff, isLoading } =
     useTaverns(userData);
   const tavernUnread = useTavernUnread();
   // Shared with the tavern page, so both open the same tavern.
@@ -310,7 +310,7 @@ function TavernPane({
   }
   const tavernSwitch = fixedTavern ? (
     <span className="truncate px-[4px] text-[13px] font-semibold">{tavern} Tavern</span>
-  ) : getContentRole(userData) !== "USER" ? (
+  ) : isStaff ? (
     <Select value={tavern} onValueChange={setSelected}>
       <SelectTrigger className="h-[32px] w-[160px]" aria-label="Tavern">
         <SelectValue />

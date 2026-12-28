@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const render = (role: string, playsAsPlayer = false, globalEnabled = true) => {
+const render = (role: string | null, playsAsPlayer = false, globalEnabled = true) => {
   const villageQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
     data: [{ name: "Hyorin", type: "VILLAGE" }],
   }));
@@ -31,17 +31,31 @@ const render = (role: string, playsAsPlayer = false, globalEnabled = true) => {
     village: { type: "VILLAGE", name: "Akikaze" },
     villageId: "v1",
   } as never;
-  const { result } = renderHook(() => useTaverns(user));
+  const { result } = renderHook(() => useTaverns(role ? user : null));
   return {
     taverns: result.current.availTaverns,
+    isStaff: result.current.isStaff,
     enabled: villageQuery.mock.calls[0]?.[1].enabled,
   };
 };
 
+it("excludes disabled Global and cached staff taverns until the user loads", () => {
+  expect(render(null, false, false)).toEqual({
+    taverns: ["Syndicate"],
+    isStaff: false,
+    enabled: false,
+  });
+});
+
 it("loads the village list only for staff, who can open every village tavern", () => {
-  expect(render("USER")).toEqual({ taverns: ["Global", "Akikaze"], enabled: false });
+  expect(render("USER")).toEqual({
+    taverns: ["Global", "Akikaze"],
+    isStaff: false,
+    enabled: false,
+  });
   expect(render("MODERATOR")).toEqual({
     taverns: ["Global", "Akikaze", "Hyorin"],
+    isStaff: true,
     enabled: true,
   });
 });

@@ -112,7 +112,6 @@ import { parseHtml } from "@/utils/parse";
 import {
   canAwardExperience,
   canAwardReputation,
-  canChangeContent,
   canClearUserNindo,
   canCloneUser,
   canEditPetPotential,
@@ -123,6 +122,7 @@ import {
   canSeeIps,
   canSeeSecretData,
   canUnstuckVillage,
+  canViewContentDefinition,
   canViewOtherUsersBattleLogs,
   getContentRole,
 } from "@/utils/permissions";
@@ -690,9 +690,10 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   const nindo = profile?.nindo;
   // The server returns another player's unreleased sage mode to content staff only.
   const shownSageMode =
-    profile?.sageMode?.hidden && !isOwnProfile && !canChangeContent(viewerRole)
-      ? null
-      : profile?.sageMode;
+    profile?.sageMode &&
+    canViewContentDefinition(profile.sageMode, viewerRole, isOwnProfile)
+      ? profile.sageMode
+      : null;
 
   const suppressStaleClearedNindo = Boolean(
     committedNindoClear &&

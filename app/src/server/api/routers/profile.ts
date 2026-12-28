@@ -413,6 +413,7 @@ import {
   canResetPetImageGeneration,
   canSeeIps,
   canSeeSecretData,
+  canViewContentDefinition,
   getBanOrSilenceRestriction,
   getContentRole,
   isRestrictedToSelf,
@@ -2540,7 +2541,10 @@ export const profileRouter = createTRPCRouter({
       if (user.bloodline && user.activeReskin) {
         user.bloodline = getReskinnedBloodline(user.bloodline, user.activeReskin);
       }
-      if (user.sageMode?.hidden && !isSelf && !canChangeContent(viewerRole)) {
+      if (
+        user.sageMode &&
+        !canViewContentDefinition(user.sageMode, viewerRole, isSelf)
+      ) {
         user.sageMode = null;
         user.sageModeId = null;
       }

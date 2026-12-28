@@ -131,7 +131,7 @@ it("leaves a phone tavern when a profile refresh removes access", () => {
     availTaverns: ["Global", "Akikaze"],
     localTavern: "Akikaze",
     canAccessGlobal: true,
-    globalTavernEnabled: false,
+    isStaff: true,
     isLoading: false,
   };
   const useTaverns = vi.spyOn(taverns, "useTaverns").mockReturnValue(available);
@@ -148,6 +148,7 @@ it("leaves a phone tavern when a profile refresh removes access", () => {
   expect(view.getByText("Global Tavern")).toBeTruthy();
   useTaverns.mockReturnValue({
     ...available,
+    isStaff: false,
     availTaverns: ["Akikaze"],
     canAccessGlobal: false,
   });

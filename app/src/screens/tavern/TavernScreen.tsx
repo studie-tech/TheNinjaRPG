@@ -16,7 +16,6 @@ import { ChatMuteButton } from "@/layout/ChatMuteButton";
 import Conversation, { ConversationSkeleton } from "@/layout/Conversation";
 import NavTabs from "@/layout/NavTabs";
 import { UserBlacklistPopover } from "@/layout/UserBlacklistControl";
-import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Full tavern conversation with channel selection and account notification controls. */
@@ -33,11 +32,12 @@ export function TavernScreen() {
     availTaverns,
     localTavern,
     canAccessGlobal,
+    isStaff,
     isLoading: isLoadingTaverns,
   } = useTaverns(userData);
   const tavernIds = useTavernIds(userData);
 
-  const defaultTavern = canAccessGlobal ? "Global" : localTavern;
+  const defaultTavern = !userData || canAccessGlobal ? "Global" : localTavern;
   const globalUnavailable = activeTab === "Global" && !canAccessGlobal;
   useEffect(() => {
     if (userData && (!activeTab || globalUnavailable)) setActiveTab(defaultTavern);
@@ -63,28 +63,27 @@ export function TavernScreen() {
   if (userData.isBanned || userData.isSilenced) return <BanInfo />;
 
   // Tavern selector
-  const tavernSelector =
-    getContentRole(userData) !== "USER" ? (
-      <Select onValueChange={(e) => setActiveTab(e)}>
-        <SelectTrigger>
-          <SelectValue placeholder={conversation} />
-        </SelectTrigger>
-        <SelectContent>
-          {availTaverns?.map((village, i) => (
-            <SelectItem key={`${village}-${i}`} value={village}>
-              {village}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : (
-      <NavTabs
-        id="tavernSelector"
-        current={conversation}
-        options={availTaverns}
-        setValue={setActiveTab}
-      />
-    );
+  const tavernSelector = isStaff ? (
+    <Select onValueChange={(e) => setActiveTab(e)}>
+      <SelectTrigger>
+        <SelectValue placeholder={conversation} />
+      </SelectTrigger>
+      <SelectContent>
+        {availTaverns?.map((village, i) => (
+          <SelectItem key={`${village}-${i}`} value={village}>
+            {village}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ) : (
+    <NavTabs
+      id="tavernSelector"
+      current={conversation}
+      options={availTaverns}
+      setValue={setActiveTab}
+    />
+  );
 
   return (
     // A fallback must never show the inaccessible tavern's messages while it loads.
