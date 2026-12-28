@@ -1,7 +1,11 @@
 import { hashKey, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { getEquippedJutsus, getLoadoutEquippedJutsus } from "@/deltas/jutsu";
+import {
+  getEquippedJutsus,
+  getLoadoutEquippedJutsus,
+  hasLoadoutInventoryMismatch,
+} from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
 import type { UserJutsuFilteringSchema } from "@/validators/jutsu";
@@ -59,23 +63,32 @@ export const useLoadoutJutsusCacheUpdate = () => {
   const updateLoadoutJutsus = (
     equippedJutsuIds: string[] | undefined,
     snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
+    preview?: Extract<
+      RouterOutputs["jutsu"]["previewJutsuLoadout"],
+      { success: true }
+    >["preview"],
   ) =>
     Promise.all(
-      listings().map((query) =>
-        updateQueryCache<UserJutsus>(
+      listings().map((query) => {
+        const input = getUserJutsusInput(query.queryKey);
+        const staleInventory =
+          preview &&
+          hasLoadoutInventoryMismatch(
+            client.getQueryData<UserJutsus>(query.queryKey),
+            preview,
+            input,
+          );
+        if (preview && preview.destination.id !== preview.activeId && !staleInventory)
+          return undefined;
+        return updateQueryCache<UserJutsus>(
           client,
           query.queryKey,
-          equippedJutsuIds
-            ? (rows) =>
-                getLoadoutEquippedJutsus(
-                  rows,
-                  equippedJutsuIds,
-                  getUserJutsusInput(query.queryKey),
-                )
+          equippedJutsuIds && !staleInventory
+            ? (rows) => getLoadoutEquippedJutsus(rows, equippedJutsuIds, input)
             : undefined,
           { revision: snapshot.get(query.queryHash) },
-        ),
-      ),
+        );
+      }),
     );
   return { prepareLoadoutJutsusUpdate, updateLoadoutJutsus };
 };

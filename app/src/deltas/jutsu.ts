@@ -185,6 +185,11 @@ export const getUpdateUserJutsuOrderUserUpdate = ({
   userPatch: { loadout: { jutsuIds: newOrder } },
 });
 
+const isFilteredInventory = (input: UserJutsuFilteringSchema) =>
+  Object.entries(input).some(
+    ([key, value]) => key !== "includeEquipped" && value !== undefined,
+  );
+
 /** Apply a committed equip flag; filtered unequips need a read to resolve list membership. */
 export const getEquippedJutsus = <
   T extends { id: string; jutsuId: string; equipped: boolean },
@@ -200,14 +205,7 @@ export const getEquippedJutsus = <
   )
     return;
   // includeEquipped admits rows that need not match the other filters.
-  if (
-    !change.equipped &&
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
+  if (!change.equipped && input.includeEquipped && isFilteredInventory(input)) return;
   return rows.map((row) =>
     row.id === userJutsuId ? { ...row, equipped: change.equipped } : row,
   );
@@ -244,6 +242,39 @@ export const getInvalidatedJutsuUserUpdate = (
   },
 });
 
+/** Identify inventories that disagree with either side of the import preview. */
+export const hasLoadoutInventoryMismatch = (
+  rows:
+    | { id: string; jutsuId: string; jutsu: { name: string; image: string } }[]
+    | undefined,
+  preview: {
+    destination: { jutsuIds: string[] };
+    entries: { jutsuId: string }[];
+    owned: { id: string; jutsuId: string; name: string; image: string }[];
+  },
+  input: UserJutsuFilteringSchema,
+) => {
+  if (!rows) return false;
+  const filtered = isFilteredInventory(input);
+  const cached = new Map(rows.map((row) => [row.jutsuId, row]));
+  const owned = new Map(preview.owned.map((row) => [row.jutsuId, row]));
+  // Relearning changes the inventory ID, while a reskin can change either displayed field.
+  const differs = (id: string) => {
+    const row = cached.get(id);
+    if (!row && filtered) return false;
+    const current = owned.get(id);
+    return (
+      row?.id !== current?.id ||
+      row?.jutsu.name !== current?.name ||
+      row?.jutsu.image !== current?.image
+    );
+  };
+  return (
+    preview.destination.jutsuIds.some(differs) ||
+    preview.entries.some(({ jutsuId }) => differs(jutsuId))
+  );
+};
+
 /**
  * Set the equip flags a confirmed loadout selection applied: exactly the listed jutsu stay
  * equipped. Filtered lists that admit equipped rows need a read for membership.
@@ -255,19 +286,16 @@ export const getLoadoutEquippedJutsus = <
   equippedJutsuIds: string[],
   input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
-  const equipped = new Set(equippedJutsuIds);
-  return rows.map((row) =>
-    row.equipped === equipped.has(row.jutsuId)
-      ? row
-      : { ...row, equipped: equipped.has(row.jutsuId) },
-  );
+  const filtered = isFilteredInventory(input);
+  if (filtered && input.includeEquipped) return;
+  const remaining = new Set(equippedJutsuIds);
+  const updated = rows.map((row) => {
+    // Each owned jutsu appears once per inventory.
+    const equipped = remaining.delete(row.jutsuId);
+    return row.equipped === equipped ? row : { ...row, equipped };
+  });
+  // A jutsu learned in another session may be missing from the full inventory.
+  return !filtered && remaining.size > 0 ? undefined : updated;
 };
 
 /** Clear every equip flag; filtered lists that admit equipped rows need a read for membership. */
@@ -275,13 +303,7 @@ export const getUnequippedJutsus = <T extends { equipped: boolean }>(
   rows: T[],
   input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
+  if (input.includeEquipped && isFilteredInventory(input)) return;
   return rows.map((row) => (row.equipped ? { ...row, equipped: false } : row));
 };
 

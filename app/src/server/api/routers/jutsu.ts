@@ -38,6 +38,7 @@ import {
   TUTORIAL_JUTSU_ID,
 } from "@/drizzle/constants";
 import {
+  aiProfile,
   type Jutsu,
   type JutsuLoadout,
   jutsu,
@@ -742,7 +743,12 @@ export const jutsuRouter = createTRPCRouter({
       return {
         success: true as const,
         message: "Loadout preview ready",
-        preview: result.preview,
+        // The token also confirms the destination's settings and the active slot.
+        preview: {
+          ...result.preview,
+          destination: result.loadout,
+          activeId: result.user.jutsuLoadout,
+        },
       };
     }),
 
@@ -781,6 +787,9 @@ export const jutsuRouter = createTRPCRouter({
         eq(jutsuLoadout.userId, ctx.userId),
         eq(userData.userId, ctx.userId),
         eq(jutsuLoadout.name, loadout.name),
+        eq(jutsuLoadout.customAi, loadout.customAi),
+        sql`${aiProfile.id} <=> ${loadout.aiProfile?.id ?? null}`,
+        sql`${jutsuLoadout.hotkeys} = CAST(${JSON.stringify(loadout.hotkeys)} AS JSON)`,
         sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(loadout.jutsuIds)} AS JSON)`,
         sql`${userData.jutsuLoadout} <=> ${user.jutsuLoadout}`,
         eq(userData.federalStatus, user.federalStatus),
@@ -2726,6 +2735,25 @@ const prepareJutsuLoadoutImport = async (
     content,
     masteries: effectiveMasteries(user),
   });
+  // Only expose visible comparison entries, including reskins of owned jutsu.
+  const comparisonIds = new Set(loadout.jutsuIds);
+  for (const { jutsuId, reason } of preview.entries) {
+    if (reason === "unavailable") comparisonIds.delete(jutsuId);
+    else comparisonIds.add(jutsuId);
+  }
+  const role = getContentRole(user);
+  const owned = userjutsus
+    .filter(
+      ({ jutsuId, jutsu }) =>
+        comparisonIds.has(jutsuId) && canViewContentDefinition(jutsu, role),
+    )
+    .map(({ id, jutsuId, jutsu }) => ({
+      id,
+      jutsuId,
+      name: jutsu.name,
+      image: jutsu.image,
+    }))
+    .sort((a, b) => a.jutsuId.localeCompare(b.jutsuId));
   // The digest binds confirmation to the ordered result and destination snapshot.
   // Submission always recomputes eligibility; the token confers no ownership.
   const token = createHash("sha256")
@@ -2735,6 +2763,7 @@ const prepareJutsuLoadoutImport = async (
         active: user.jutsuLoadout,
         allowance: fedJutsuLoadouts(user),
         preview,
+        owned,
       }),
     )
     .digest("hex");
@@ -2744,7 +2773,7 @@ const prepareJutsuLoadoutImport = async (
       data.requiresProgressionRefresh === false
         ? getUserProgressionUpdate(user, data.publishedAchievementIds)
         : undefined,
-    preview: { ...preview, token },
+    preview: { ...preview, owned, token },
     loadout,
     user,
     userjutsus,

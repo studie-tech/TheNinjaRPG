@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  aiProfile,
   jutsu,
   jutsuEquipLimit,
   jutsuLoadout,
@@ -9,7 +10,6 @@ import {
 } from "@/drizzle/schema";
 import { exportJutsuLoadout } from "@/libs/loadout";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
-import type { DrizzleClient } from "@/server/db";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
 import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
 import { aroundStatements, beforeStatements } from "../../../../setup/statements";
@@ -28,7 +28,7 @@ describeWithDatabase("jutsu loadout sharing atomic SQL", () => {
   beforeEach(async () => {
     await resetTables(jutsuEquipLimit);
     await (await getTestDatabase()).insert(jutsuEquipLimit).values(equipLimitFixture);
-    await resetTables(jutsuLoadout, userJutsu, jutsu, userData);
+    await resetTables(aiProfile, jutsuLoadout, userJutsu, jutsu, userData);
     await insertUsers([
       {
         userId: USER,
@@ -139,30 +139,30 @@ describeWithDatabase("jutsu loadout sharing atomic SQL", () => {
     expect(after.owned).toEqual(before.owned);
   });
 
-  it.each(["sharing-active", "sharing-inactive"])(
-    "does not overwrite a concurrent destination edit in %s",
-    async (loadoutId) => {
-      const input = await previewInput(loadoutId);
-      const database = await getTestDatabase();
-      const interleaved = beforeStatements(database, jutsuLoadout, [
-        () =>
-          database
-            .update(jutsuLoadout)
-            .set({ jutsuIds: ["sharing-old", "sharing-a"] })
-            .where(eq(jutsuLoadout.id, loadoutId)),
-      ]);
-      const caller = callerForDatabase(jutsuRouter, USER, interleaved);
-      const result = await caller.importJutsuLoadout(input);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain("Preview again");
-      const after = await snapshot();
-      expect(after.loadouts.find((entry) => entry.id === loadoutId)?.jutsuIds).toEqual([
-        "sharing-old",
-        "sharing-a",
-      ]);
-      expect(after.equipped).toEqual(["sharing-old"]);
-    },
-  );
+  const changedOrder = { jutsuIds: ["sharing-old", "sharing-a"] };
+  it.each([
+    { loadoutId: "sharing-active", edit: changedOrder },
+    { loadoutId: "sharing-inactive", edit: changedOrder },
+    { loadoutId: "sharing-active", edit: { hotkeys: { "sharing-old": "q" } } },
+    { loadoutId: "sharing-inactive", edit: { customAi: true } },
+  ])("rejects a concurrent edit to $loadoutId ($edit)", async ({ loadoutId, edit }) => {
+    const input = await previewInput(loadoutId);
+    const database = await getTestDatabase();
+    const interleaved = beforeStatements(database, jutsuLoadout, [
+      () =>
+        database.update(jutsuLoadout).set(edit).where(eq(jutsuLoadout.id, loadoutId)),
+    ]);
+    const caller = callerForDatabase(jutsuRouter, USER, interleaved);
+    const result = await caller.importJutsuLoadout(input);
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("Preview again");
+    const after = await snapshot();
+    expect(after.loadouts.find((entry) => entry.id === loadoutId)).toMatchObject({
+      jutsuIds: ["sharing-old"],
+      ...edit,
+    });
+    expect(after.equipped).toEqual(["sharing-old"]);
+  });
 
   it("does not change saved IDs or equipment after a concurrent active selection", async () => {
     const input = await previewInput();
@@ -203,6 +203,7 @@ describeWithDatabase("jutsu loadout sharing atomic SQL", () => {
 
   it.each([
     "destination",
+    "AI profile",
     "active selection",
     "missing equipment",
     "extra equipment",
@@ -225,6 +226,13 @@ describeWithDatabase("jutsu loadout sharing atomic SQL", () => {
             .update(jutsuLoadout)
             .set({ jutsuIds: ["sharing-a"] })
             .where(eq(jutsuLoadout.id, input.loadoutId));
+        if (change === "AI profile")
+          await database.insert(aiProfile).values({
+            id: "sharing-rules",
+            userId: USER,
+            jutsuLoadoutId: input.loadoutId,
+            rules: [],
+          });
         if (change === "active selection")
           await database
             .update(userData)

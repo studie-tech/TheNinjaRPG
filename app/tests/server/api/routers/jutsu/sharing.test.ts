@@ -24,6 +24,9 @@ const setup = () => {
       id: "active",
       userId: user.userId,
       name: "Keep this name",
+      hotkeys: { a: "t" },
+      customAi: true,
+      aiProfile: { id: "ai-active" },
       jutsuIds: ["old"],
       createdAt: new Date(0),
     },
@@ -31,6 +34,9 @@ const setup = () => {
       id: "inactive",
       userId: user.userId,
       name: "Other",
+      hotkeys: { a: "q" },
+      customAi: false,
+      aiProfile: { id: "ai-inactive" },
       jutsuIds: ["old"],
       createdAt: new Date(1),
     },
@@ -47,6 +53,7 @@ const setup = () => {
     Jutsu: {
       id,
       name: id,
+      image: `/${id}.webp`,
       hidden: false,
       effects: [],
       jutsuType: "NORMAL",
@@ -91,29 +98,30 @@ const setup = () => {
     },
     execute,
   };
-  type Result = {
-    success: boolean;
-    message: string;
-    preview?: { token: string; jutsuIds: string[] };
-  };
-  /** Invoke the actual procedure with this fixture's user and database. */
-  const call = (
-    name: "previewJutsuLoadout" | "importJutsuLoadout",
-    input: { loadoutId: string; text: string; previewToken?: string },
-  ) => {
-    return callerForDatabase(jutsuRouter, user.userId, database as never)[name](
-      input as never,
-    ) as Promise<Result>;
-  };
+  const caller = callerForDatabase(jutsuRouter, user.userId, database as never);
   const input = { loadoutId: "active", text: exportJutsuLoadout(["b", "a"]) };
-  /** Obtain the actual resolver's fingerprint rather than constructing one in the test. */
+  /** Require a successful preview for comparison and replacement tests. */
   const preview = async (request = input) => {
-    const result = await call("previewJutsuLoadout", request);
-    expect(result.success).toBe(true);
-    if (!result.preview) throw new Error("Preview missing");
-    return { ...request, previewToken: result.preview.token };
+    const result = await caller.previewJutsuLoadout(request);
+    if (!result.success) throw new Error(result.message);
+    return result.preview;
   };
-  return { user, loadouts, owned, execute, confirm, call, input, preview };
+  /** Bind the replacement to the fingerprint returned for this exact request. */
+  const previewInput = async (request = input) => ({
+    ...request,
+    previewToken: (await preview(request)).token,
+  });
+  return {
+    user,
+    loadouts,
+    owned,
+    execute,
+    confirm,
+    caller,
+    input,
+    preview,
+    previewInput,
+  };
 };
 
 beforeEach(() => {
@@ -128,15 +136,36 @@ afterEach(() => {
 describe("ordinary jutsu loadout sharing endpoints", () => {
   it("previews without writing and keeps order", async () => {
     const test = setup();
-    const result = await test.call("previewJutsuLoadout", test.input);
-    expect(result.preview?.jutsuIds).toEqual(["b", "a"]);
+    const result = await test.preview();
+    expect(result.jutsuIds).toEqual(["b", "a"]);
+    expect(result.destination).toEqual(test.loadouts[0]!);
+    test.owned.reverse();
+    expect((await test.preview()).token).toBe(result.token);
     expect(test.execute).not.toHaveBeenCalled();
+  });
+
+  it("only sends visible comparison art with the recipient's reskins", async () => {
+    const test = setup();
+    Object.assign(test.owned[0]!, {
+      JutsuReskin: { name: "Custom", image: "/custom.webp" },
+    });
+    const input = { ...test.input, text: exportJutsuLoadout(["a"]) };
+    const result = await test.preview(input);
+    expect(result.owned).toEqual([
+      { id: "inventory-a", jutsuId: "a", name: "Custom", image: "/custom.webp" },
+      { id: "inventory-old", jutsuId: "old", name: "old", image: "/old.webp" },
+    ]);
+    test.owned[0]!.Jutsu.hidden = true;
+    test.owned[2]!.Jutsu.hidden = true;
+    const hidden = await test.preview(input);
+    expect(hidden.owned).toEqual([]);
+    expect(JSON.stringify(hidden)).not.toContain("Custom");
   });
 
   it("rejects malformed text as a recoverable outcome", async () => {
     const test = setup();
     expect(
-      (await test.call("previewJutsuLoadout", { ...test.input, text: "invalid" }))
+      (await test.caller.previewJutsuLoadout({ ...test.input, text: "invalid" }))
         .success,
     ).toBe(false);
     expect(test.execute).not.toHaveBeenCalled();
@@ -146,7 +175,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     expect(
       (
-        await test.call("previewJutsuLoadout", {
+        await test.caller.previewJutsuLoadout({
           ...test.input,
           loadoutId: "someone-else",
         })
@@ -158,7 +187,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     }
     expect(
       (
-        await test.call("previewJutsuLoadout", {
+        await test.caller.previewJutsuLoadout({
           ...test.input,
           loadoutId: test.loadouts[FED_JUTSU_LOADOUTS_BASE]!.id,
         })
@@ -171,9 +200,9 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     test.user.federalStatus = "NONE";
     test.loadouts.splice(1);
-    expect((await test.call("importJutsuLoadout", await test.preview())).success).toBe(
-      true,
-    );
+    expect(
+      (await test.caller.importJutsuLoadout(await test.previewInput())).success,
+    ).toBe(true);
     expect(test.execute).toHaveBeenCalledTimes(1);
   });
 
@@ -182,8 +211,12 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     async (loadoutId) => {
       const test = setup();
       const original = structuredClone(test.owned);
-      const input = await test.preview({ ...test.input, loadoutId });
-      expect((await test.call("importJutsuLoadout", input)).success).toBe(true);
+      const request = { ...test.input, loadoutId };
+      const { token, activeId, destination } = await test.preview(request);
+      expect(activeId).toBe("active");
+      expect(destination.id).toBe(loadoutId);
+      const input = { ...request, previewToken: token };
+      expect((await test.caller.importJutsuLoadout(input)).success).toBe(true);
       expect(test.execute).toHaveBeenCalledTimes(1);
       expect(test.loadouts.find((entry) => entry.id === loadoutId)?.name).toBe(
         loadoutId === "active" ? "Keep this name" : "Other",
@@ -194,37 +227,44 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
 
   it("leaves the destination unchanged when nothing is usable", async () => {
     const test = setup();
-    const input = await test.preview({
+    const input = await test.previewInput({
       ...test.input,
       text: exportJutsuLoadout(["unknown"]),
     });
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("No usable");
     expect(test.execute).not.toHaveBeenCalled();
   });
 
-  it.each(["eligibility", "destination", "active selection"])(
-    "requires a new preview after changed %s",
-    async (change) => {
-      const test = setup();
-      const input = await test.preview();
-      if (change === "eligibility")
-        vi.spyOn(jutsuRequirements, "canUseJutsu").mockReturnValue(false);
-      if (change === "destination") test.loadouts[0]!.jutsuIds = ["concurrent-edit"];
-      if (change === "active selection") test.user.jutsuLoadout = "inactive";
-      const result = await test.call("importJutsuLoadout", input);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain("Preview again");
-      expect(test.execute).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "eligibility",
+    "destination",
+    "active selection",
+    "destination ownership",
+    "hotkeys",
+    "inventory ID",
+  ])("requires a new preview after changed %s", async (change) => {
+    const test = setup();
+    const input = await test.previewInput();
+    if (change === "eligibility")
+      vi.spyOn(jutsuRequirements, "canUseJutsu").mockReturnValue(false);
+    if (change === "destination") test.loadouts[0]!.jutsuIds = ["concurrent-edit"];
+    if (change === "destination ownership") test.owned.pop();
+    if (change === "hotkeys") test.loadouts[0]!.hotkeys = { a: "q" };
+    if (change === "inventory ID") test.owned[0]!.UserJutsu.id = "relearned";
+    if (change === "active selection") test.user.jutsuLoadout = "inactive";
+    const result = await test.caller.importJutsuLoadout(input);
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("Preview again");
+    expect(test.execute).not.toHaveBeenCalled();
+  });
 
   it("reports a lost write guard without claiming success", async () => {
     const test = setup();
-    const input = await test.preview();
+    const input = await test.previewInput();
     test.execute.mockResolvedValue({ rowsAffected: 0 });
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("Preview again");
   });
@@ -233,11 +273,11 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     "confirms an unchanged %s loadout without writing",
     async (loadoutId) => {
       const test = setup();
-      const input = await test.preview({
+      const input = await test.previewInput({
         loadoutId,
         text: exportJutsuLoadout(["old"]),
       });
-      const result = await test.call("importJutsuLoadout", input);
+      const result = await test.caller.importJutsuLoadout(input);
       expect(result).toEqual({ success: true, message: "Loadout already matches" });
       expect(test.confirm).toHaveBeenCalledTimes(1);
       expect(test.execute).not.toHaveBeenCalled();
@@ -257,12 +297,12 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     ],
   ])("requires a new preview for a no-op with %s", async (_change, current) => {
     const test = setup();
-    const input = await test.preview({
+    const input = await test.previewInput({
       ...test.input,
       text: exportJutsuLoadout(["old"]),
     });
     test.confirm.mockResolvedValue(current);
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("Preview again");
     expect(test.confirm).toHaveBeenCalledTimes(1);
