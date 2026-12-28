@@ -1,6 +1,6 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
-import { getTimeLeftStr } from "@/utils/time";
+import { getTimeLeftStr, secondsPassed } from "@/utils/time";
 import { useUserInfo } from "@/utils/UserContext";
 
 interface CountdownProps {
@@ -119,9 +119,9 @@ export const QueueTimer = ({ createdAt }: { createdAt: Date }) => {
   useEffect(() => {
     const updateTimer = () => {
       // The measured offset is approximate, so a new entry can still seem to lie ahead.
-      const diff = Math.max(0, Date.now() - timeDiff - new Date(createdAt).getTime());
-      const minutes = Math.floor(diff / 60000);
-      const seconds = Math.floor((diff % 60000) / 1000);
+      const elapsed = Math.max(0, secondsPassed(createdAt, timeDiff));
+      const minutes = Math.floor(elapsed / 60);
+      const seconds = elapsed % 60;
       setQueueTime(`${minutes}:${seconds.toString().padStart(2, "0")}`);
     };
 

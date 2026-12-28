@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { QuickPvpMode } from "@/layout/battlearena/QuickPvpMode";
@@ -7,7 +7,9 @@ import { mockUserContextValue } from "../../setup/userContext";
 const join = vi.fn(),
   leave = vi.fn(),
   toggle = vi.fn(),
-  resetJoin = vi.fn(),
+  resetJoin = vi.fn(() => {
+    refusedJoin = undefined;
+  }),
   resetLeave = vi.fn();
 let refusedLeave: { success: boolean; message: string } | undefined;
 let isJoining = false;
@@ -29,6 +31,7 @@ const statusQuery = vi.fn(() => ({
   refetch: vi.fn(),
 }));
 beforeEach(() => {
+  setSystemTime(new Date("2026-06-01T12:00:00Z"));
   user = { username: "Kira", role: "USER", rank: "CHUNIN" };
   status = { enabled: true, inQueue: false, count: 2, earned: 19 };
   mockUserContextValue(
@@ -68,6 +71,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setSystemTime();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -154,6 +158,10 @@ it("drops a refused join once the player turns out to be queued", () => {
   const view = render(<QuickPvpMode />);
   expect(screen.getByRole("alert").textContent).toBe(refusedJoin.message);
   status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  // Leaving through the global queue notice does not touch this screen's mutations.
+  status = { ...status, inQueue: false, queuedAt: undefined };
   view.rerender(<QuickPvpMode />);
   expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -21,7 +21,10 @@ import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
 import { cn } from "@/libs/shadui";
 import { canManageQuickPvp } from "@/utils/permissions";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+
+const requiredRank = `${capitalizeFirstLetter(QUICK_PVP_REQUIRED_RANK)} or higher`;
 
 /** Present queue entry/exit, shared Silver progress and the authorized staff availability switch. */
 export function QuickPvpMode() {
@@ -39,6 +42,13 @@ export function QuickPvpMode() {
   const leave = useQuickQueueAction("leave");
   const toggle = useQuickPvpSwitch();
   const isPending = join.isPending || leave.isPending;
+  const { data: joinResult, reset: resetJoin } = join;
+
+  // A join from another device supersedes a refusal here, even after the player leaves.
+  useEffect(() => {
+    if (data?.inQueue && joinResult?.success === false) resetJoin();
+  }, [data?.inQueue, joinResult, resetJoin]);
+
   const warningId = useId();
   const actionRef = useRef<HTMLButtonElement>(null);
   const hasActed = useRef(false);
@@ -66,10 +76,7 @@ export function QuickPvpMode() {
   const isEligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
   const [action, otherAction] = data.inQueue ? [leave, join] : [join, leave];
   // A refused exit usually means the entry is gone, which has already switched the action.
-  // A refused join no longer applies once the player is queued, for example from a phone.
-  const refusal = [data.inQueue ? undefined : join.data, leave.data].find(
-    (result) => result && !result.success,
-  );
+  const result = action.data ?? leave.data;
   const act = () => {
     hasActed.current = true;
     // Only the last attempt's refusal is shown.
@@ -188,7 +195,7 @@ export function QuickPvpMode() {
             <Users className="h-4 w-4" aria-hidden />
             {describeQueue(data, isEligible)}
           </p>
-          {refusal && <p role="alert">{refusal.message}</p>}
+          {result?.success === false && <p role="alert">{result.message}</p>}
         </div>
 
         {/* The classic centre column fits three tiles; below 520px the daily total wraps. */}
@@ -218,8 +225,8 @@ export function QuickPvpMode() {
           <h3 className="mb-1 font-semibold">Who you can face and what counts</h3>
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              Opponents are Chunin or higher, including outlaws, from outside your
-              village and its allies. Outlaws can also face other outlaws.
+              Opponents are {requiredRank}, including outlaws, from outside your village
+              and its allies. Outlaws can also face other outlaws.
             </li>
             <li>Your elements and Sage Mode come with you too.</li>
             <li>
@@ -274,7 +281,7 @@ const describeQueue = (
   queue: { enabled: boolean; count: number },
   isEligible: boolean,
 ) => {
-  if (!isEligible) return "Requires Chunin or higher";
+  if (!isEligible) return `Requires ${requiredRank}`;
   if (!queue.enabled) return "The queue is closed right now";
   if (queue.count > 1) return `${queue.count} players in the queue`;
   return queue.count === 1 ? "1 player in the queue" : "The queue is empty";
