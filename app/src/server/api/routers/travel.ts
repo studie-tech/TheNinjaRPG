@@ -1217,7 +1217,9 @@ export const travelRouter = createTRPCRouter({
         isVillageVisitor
           ? listVillageDutyVisitors(ctx.drizzle, targetSector, new Date())
           : [],
-        isVillageVisitor ? fetchActiveWars(ctx.drizzle) : [],
+        isVillageVisitor
+          ? fetchActiveWars(ctx.drizzle, undefined, undefined, true)
+          : [],
       ]).catch((error: unknown) => {
         // The CAS guard makes a blind retry unsafe: a re-issue after the first
         // attempt already applied would match zero rows. Degrade to an ordinary

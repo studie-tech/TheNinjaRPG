@@ -1272,6 +1272,7 @@ describeWithDatabase("village duty hourly patrol", () => {
           /from `Village` `village` where `village`.`sector`/i.test(statement),
         ),
       ).toBe(readsVillage);
+      expect(statements.join("\n")).not.toContain("`WarObjective`");
     },
   );
 });

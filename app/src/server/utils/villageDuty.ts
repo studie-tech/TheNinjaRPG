@@ -204,7 +204,7 @@ export const prepareVillageDutyEncounter = async ({
         preload.map,
         preload.roster,
         preload.presence,
-        preload.wars ?? (await fetchActiveWars(client)),
+        preload.wars ?? (await fetchActiveWars(client, undefined, undefined, true)),
       ] as const)
     : await Promise.all([
         fetchVillageDutyUser(client, userId),
@@ -212,7 +212,7 @@ export const prepareVillageDutyEncounter = async ({
         fetchPublishedSectorMap(client, sector).catch(() => null),
         listVillageDutyRoster(client, sector, now),
         listVillageDutyVisitors(client, sector, now),
-        fetchActiveWars(client),
+        fetchActiveWars(client, undefined, undefined, true),
       ]);
   if (!home || !user || !isVillageDutyIntruder(home, user, wars)) return null;
   // Stealth hides passive travel, while an attempted attack still confronts the shared patrol.

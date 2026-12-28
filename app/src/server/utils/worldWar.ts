@@ -294,27 +294,35 @@ export const startWorldWar = async (
     return { success: false as const, message: outcome.error };
   }
 
-  // Post-commit cleanup and broadcasts (safe to fail without rolling back the committed World War).
-  try {
-    const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-      warIds: outcome.cancelledWarIds,
-      villageIds: outcome.participantIds,
-    });
-    await teardownUnclaimedQueues(client, staleQueues);
-
-    const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} temporary shrines each!`;
-    await Promise.all([
+  // The war has committed. Each follow-up must run even when another fails.
+  const runAfterCommit = async (step: string, run: () => unknown) => {
+    try {
+      await run();
+    } catch (error) {
+      logError(error, "World War start follow-up failed", { warId, step });
+    }
+  };
+  const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} temporary shrines each!`;
+  await Promise.all([
+    runAfterCommit("queue cleanup", async () => {
+      const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
+        warIds: outcome.cancelledWarIds,
+        villageIds: outcome.participantIds,
+      });
+      await teardownUnclaimedQueues(client, staleQueues);
+    }),
+    runAfterCommit("audit", () =>
       insertActionLogForWorldWar(client, adminUserId, warId, "Triggered World War", [
         `Triggered World War (${outcome.participantCount} participants, ${outcome.cancelledWarIds.length} active wars cancelled, ${outcome.objectiveCount} objectives)`,
       ]),
+    ),
+    runAfterCommit("announcement", () =>
       announceWorldWar(client, outcome.participantIds, announcement),
-    ]);
-    notifyWarVillages(client, outcome.participantIds, warId);
-  } catch (error) {
-    logError(error, "Post-commit World War trigger cleanup/notification failed", {
-      warId,
-    });
-  }
+    ),
+    runAfterCommit("push", () =>
+      notifyWarVillages(client, outcome.participantIds, warId),
+    ),
+  ]);
 
   return {
     success: true as const,

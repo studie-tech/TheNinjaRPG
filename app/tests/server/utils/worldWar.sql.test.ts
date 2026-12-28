@@ -69,6 +69,8 @@ import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
 import { warehouseRouter } from "@/server/api/routers/warehouse";
 import * as gameSettings from "@/server/utils/caches/gameSettings";
+import * as warPush from "@/server/utils/push/war";
+import * as sentry from "@/server/utils/sentry";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import {
   adminEndWorldWar,
@@ -462,6 +464,32 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     }
     await db.update(warCypherHunt).set({ resolvedAt: new Date() });
     expect(await enter("v-horizon", 110)).toBe(true);
+  });
+
+  it("audits and announces a committed World War even if queue cleanup fails", async () => {
+    const db = await seedWorld();
+    const failing = failStatements(db, mpvpBattleQueue, 1, { operations: ["select"] });
+    const report = spyOn(sentry, "logError").mockImplementation(() => {});
+    const push = spyOn(warPush, "notifyWarVillages").mockImplementation(() => {});
+    try {
+      const started = await startWorldWar(failing, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push.mock.calls[0]?.[2]).toBe(started.warId);
+      expect(await db.select().from(actionLog)).toMatchObject([
+        { userId: "owner-1", relatedId: started.warId },
+      ]);
+      expect(await db.select().from(notification)).toMatchObject([
+        {
+          userId: TERR_BOT_ID,
+          content: expect.stringContaining("WORLD WAR HAS BEGUN"),
+        },
+      ]);
+    } finally {
+      push.mockRestore();
+      report.mockRestore();
+    }
   });
 
   it("waits for mission admissions before clearing holders of all cancelled wars by ID", async () => {
