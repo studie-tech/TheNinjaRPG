@@ -1,10 +1,25 @@
 import type { UserData } from "@/drizzle/schema";
+import { getWarRelationship } from "@/libs/objectiveWar";
+import type { UserWithRelations } from "@/routers/profile";
 import type { BoostStructure } from "@/utils/village";
 import { getStrucBoost } from "@/utils/village";
 
 // Options in standard ramen shop
 export const ramenOptions = ["small", "medium", "large"] as const;
 export type RamenOption = (typeof ramenOptions)[number];
+
+/** Ramen is unavailable in a World War rival's village while both sides are alive. */
+export const isRamenBlockedByWorldWar = (
+  user: Pick<NonNullable<UserWithRelations>, "activeWars" | "userId" | "villageId">,
+  villageId: string,
+) =>
+  getWarRelationship(
+    user.activeWars?.filter(
+      (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
+    ) ?? [],
+    user,
+    { userId: "", villageId },
+  ) === "ENEMY";
 
 /**
  * For each ramen option, return the percentage of health it heals

@@ -201,6 +201,8 @@ let isRemoved: boolean;
 const invalidateActive = vi.fn();
 const invalidateEnded = vi.fn();
 const invalidatePreview = vi.fn();
+const refreshUser = vi.fn();
+let profileWarId: string;
 let viewerVillageId: string;
 let viewerSector: number;
 let timeDiff: number;
@@ -237,6 +239,7 @@ beforeEach(() => {
   viewerSector = 202;
   timeDiff = 0;
   viewerVillageId = "v-1";
+  profileWarId = "ww-1";
   isRemoved = false;
   info = makeWorldWarInfo();
   const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
@@ -275,6 +278,15 @@ beforeEach(() => {
       startShrineBattle: { useMutation: noopMutation },
     },
   });
+  vi.spyOn(userContext, "useUserDataSelector").mockImplementation(
+    (select) =>
+      ({
+        data: select({
+          activeWars: [{ id: profileWarId, type: "WORLD_WAR" }],
+        } as NonNullable<UserWithRelations>),
+        refreshUser,
+      }) as never,
+  );
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockImplementation(
     () =>
       ({
@@ -311,6 +323,7 @@ describe("WorldWarCard", () => {
       const view = render(<WorldWarCard war={activeWar} user={user} />);
       expect(view.getByRole("button", { name: "End World War" })).toBeDefined();
       expect(invalidateActive).not.toHaveBeenCalled();
+      expect(refreshUser).not.toHaveBeenCalled();
       if (end === "settlement") settleWorldWar(viewerVillageId);
       else isRemoved = true;
       view.rerender(<WorldWarCard war={activeWar} user={user} />);
@@ -326,14 +339,25 @@ describe("WorldWarCard", () => {
       expect(invalidateActive).toHaveBeenCalledTimes(1);
       expect(invalidateEnded).toHaveBeenCalledTimes(1);
       expect(invalidatePreview).toHaveBeenCalledTimes(1);
+      expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("keeps the profile when the removed war is unrelated", () => {
+    profileWarId = "ww-2";
+    const view = render(<WorldWarCard war={info.war} user={user} />);
+    isRemoved = true;
+    view.rerender(<WorldWarCard war={info.war} user={user} />);
+    expect(invalidateActive).toHaveBeenCalledTimes(1);
+    expect(refreshUser).not.toHaveBeenCalled();
+  });
 
   it("does not refresh the war room for historical standings", () => {
     settleWorldWar(null);
     const view = render(<WorldWarCard war={info.war} user={user} />);
     expect(view.getByText(/ended in a draw/)).toBeDefined();
     expect(invalidateActive).not.toHaveBeenCalled();
+    expect(refreshUser).not.toHaveBeenCalled();
   });
 });
 

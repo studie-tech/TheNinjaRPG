@@ -9,6 +9,7 @@ import {
   IMG_RAMEN_WELCOME,
 } from "@/drizzle/constants";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useSectorVillage } from "@/hooks/useSectorVillage";
 import BanInfo from "@/layout/BanInfo";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
@@ -16,10 +17,15 @@ import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { RamenOption } from "@/utils/ramen";
-import { calcRamenPrice, getRamenHealPercentage } from "@/utils/ramen";
+import {
+  calcRamenPrice,
+  getRamenHealPercentage,
+  isRamenBlockedByWorldWar,
+} from "@/utils/ramen";
 import { useAwake } from "@/utils/routing";
 import { formatAmount } from "@/utils/string";
 import { useRequiredUserData } from "@/utils/UserContext";
+import type { BoostStructure } from "@/utils/village";
 
 interface RamenShopProps {
   initialBreak?: boolean;
@@ -48,6 +54,7 @@ export default RamenShop;
 /** Food menu of the ramen shop, optionally under its welcome banner. */
 export const RamenMenu = ({ showImage }: RamenMenuProps) => {
   const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const { sectorVillage, isLoading } = useSectorVillage(userData);
   const { completeTutorialAction } = useTutorialStep();
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
 
@@ -72,6 +79,15 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
 
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (userData.isBanned) return <BanInfo />;
+  if (isLoading) return <Loader explanation="Loading ramen shop" />;
+  if (sectorVillage && isRamenBlockedByWorldWar(userData, sectorVillage.id)) {
+    return (
+      <p id="tutorial-ramen-menu" role="status" className="p-3 text-center text-sm">
+        You cannot buy ramen in an enemy village during a World War. Leave this sector
+        to eat.
+      </p>
+    );
+  }
 
   const isFull =
     userData.curStamina >= userData.maxStamina &&
@@ -111,6 +127,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="small"
           image={IMG_RAMEN_SMALL}
           userData={userData}
+          structures={sectorVillage?.structures}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "small" })}
         />
@@ -119,6 +136,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="medium"
           image={IMG_RAMEN_MEDIUM}
           userData={userData}
+          structures={sectorVillage?.structures}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "medium" })}
         />
@@ -127,6 +145,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="large"
           image={IMG_RAMEN_LARGE}
           userData={userData}
+          structures={sectorVillage?.structures}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "large" })}
         />
@@ -144,6 +163,7 @@ interface MenuEntryProps {
   entry: RamenOption;
   image: string;
   userData: NonNullable<UserWithRelations>;
+  structures?: BoostStructure[];
   isPending: boolean;
   onPurchase: () => void;
 }
@@ -152,17 +172,9 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
   // Destructure
   const { title, entry, image, userData, isPending, onPurchase } = props;
 
-  // Get current village
-  const { data: sectorVillage } = api.travel.getVillageInSector.useQuery(
-    { sector: userData?.sector ?? -1, isOutlaw: userData?.isOutlaw ?? false },
-    // A loaded user without a sector would otherwise send the -1 placeholder, which
-    // the sector schema rejects. Sector 0 is real, so test for presence, not truth.
-    { enabled: userData?.sector != null },
-  );
-
   // Convenience
   const healPerc = getRamenHealPercentage(entry);
-  const cost = calcRamenPrice(entry, userData, sectorVillage?.structures);
+  const cost = calcRamenPrice(entry, userData, props.structures);
 
   // Checks
   const canAfford = userData.money >= cost;

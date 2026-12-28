@@ -35,11 +35,14 @@ type PurchaseOptions = {
 let purchaseOptions: PurchaseOptions;
 let purchaseResult: FoodResult;
 let isPending = false;
+let sectorVillage: { id: string; structures: never[] } | null;
 const replace = vi.fn();
 const prepareUserUpdate = vi.fn(() => 17);
 const completeTutorialAction = vi.fn(async () => {});
 const updateUser = vi.fn(async (_patch: unknown, _options: unknown) => undefined);
 const user = {
+  userId: "ramen-user",
+  villageId: "home",
   status: "AWAKE",
   autoWakeUp: true,
   money: 1_000,
@@ -63,6 +66,8 @@ beforeEach(() => {
   isPending = false;
   user.status = "AWAKE";
   user.autoWakeUp = true;
+  user.activeWars = [];
+  sectorVillage = { id: "host", structures: [] };
   purchaseResult = {
     success: true,
     message: "Food purchased",
@@ -78,7 +83,7 @@ beforeEach(() => {
         },
       },
     },
-    travel: { getVillageInSector: { useQuery: () => ({ data: { structures: [] } }) } },
+    travel: { getVillageInSector: { useQuery: () => ({ data: sectorVillage }) } },
   });
   vi.spyOn(UserContext, "useRequiredUserData").mockReturnValue({
     data: user,
@@ -105,6 +110,44 @@ afterEach(() => {
 });
 
 describe("ramen menu", () => {
+  it.each([true, false])(
+    "hides all purchases only in an active World War rival's village (banner %s)",
+    (showImage) => {
+      const host = { villageId: "host", warHealth: 100, eliminatedAt: null };
+      const war = {
+        id: "ww",
+        type: "WORLD_WAR",
+        status: "ACTIVE",
+        attackerVillageId: "",
+        defenderVillageId: "",
+        sector: 0,
+        attackerVillage: null,
+        defenderVillage: null,
+        participants: [{ ...host, villageId: "home" }, host],
+      };
+      user.activeWars = [war];
+      const shop = () => <RamenShop.default showImage={showImage} />;
+      const view = render(shop());
+      expect(view.getByRole("status").textContent).toContain("enemy village");
+      expect(view.queryByRole("button")).toBeNull();
+      expect(purchase).not.toHaveBeenCalled();
+      expect(completeTutorialAction).not.toHaveBeenCalled();
+
+      host.warHealth = 0;
+      view.rerender(shop());
+      expect(view.getAllByRole("button")).toHaveLength(3);
+      host.warHealth = 100;
+      war.status = "COMPLETED";
+      view.rerender(shop());
+      expect(view.getAllByRole("button")).toHaveLength(3);
+      war.status = "ACTIVE";
+      sectorVillage = null;
+      view.rerender(shop());
+      expect(view.getAllByRole("button")).toHaveLength(3);
+      expect(view.container.querySelector("#tutorial-ramen-menu")).toBeTruthy();
+    },
+  );
+
   it.each([
     ["AWAKE", true, null],
     ["ASLEEP", true, null],

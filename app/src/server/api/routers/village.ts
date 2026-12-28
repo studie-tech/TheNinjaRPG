@@ -11,7 +11,6 @@ import {
   VILLAGE_LEAVE_REQUIRED_RANK,
 } from "@/drizzle/constants";
 import type { VillageAlliance } from "@/drizzle/schema";
-import { getWarRelationship } from "@/libs/objectiveWar";
 import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -52,7 +51,7 @@ import {
 } from "@/queries/village";
 import { findActiveWorldWar } from "@/queries/worldWar";
 import { createConvo } from "@/routers/comments";
-import { fetchUpdatedUser, type UserWithRelations } from "@/routers/profile";
+import { fetchUpdatedUser } from "@/routers/profile";
 import { updateRequestState } from "@/routers/sparring";
 import {
   baseServerResponse,
@@ -74,7 +73,12 @@ import { withWorldWarFreeze } from "@/server/utils/worldWarFreeze";
 import { canAlly, canEnemy, canSurrender, findRelationship } from "@/utils/alliance";
 import { isKage } from "@/utils/kage";
 import { canAdministrateWars, canSwapVillage } from "@/utils/permissions";
-import { calcRamenPrice, getRamenHealPercentage, ramenOptions } from "@/utils/ramen";
+import {
+  calcRamenPrice,
+  getRamenHealPercentage,
+  isRamenBlockedByWorldWar,
+  ramenOptions,
+} from "@/utils/ramen";
 import {
   canAccessStructure,
   getOwnSectorVillage,
@@ -205,19 +209,12 @@ export const villageRouter = createTRPCRouter({
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       if (user.money < cost) return errorResponse("You don't have enough money");
-      const { activeWars } = user as NonNullable<UserWithRelations>;
       // Villagers can also eat away from a shop, except in a World War enemy's village.
       if (
         sectorVillage &&
         (user.isOutlaw
           ? !canAccessStructure(user, "/ramenshop", sectorVillage)
-          : getWarRelationship(
-              activeWars?.filter(
-                (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
-              ) ?? [],
-              user,
-              { userId: "", villageId: sectorVillage.id },
-            ) === "ENEMY")
+          : isRamenBlockedByWorldWar(user, sectorVillage.id))
       ) {
         return errorResponse("This is not a safe area for you to eat ramen");
       }

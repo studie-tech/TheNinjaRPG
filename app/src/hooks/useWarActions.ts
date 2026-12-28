@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserData, War } from "@/drizzle/schema";
+import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
 import { showMutationToast } from "@/libs/toast";
+import { useUserDataSelector } from "@/utils/UserContext";
 import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 
 /** Ally-offer handlers for `UserRequestSystem`, sharing one pending flag. */
@@ -50,6 +52,9 @@ export const useAdminEndWar = (
 /** The ordinary and World War dialogs share settlement refreshes but have different permissions. */
 export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
   const utils = api.useUtils();
+  const { data: isParticipant, refreshUser } = useUserDataSelector((user) =>
+    user.activeWars?.some((war) => war.id === warId && war.type === "WORLD_WAR"),
+  );
   const [showDialog, setShowDialog] = useState(false);
   if (!canAdminEnd && showDialog) setShowDialog(false);
   const refreshedWarId = useRef<string | null>(null);
@@ -59,13 +64,15 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
     refreshedWarId.current = warId;
     setShowDialog(false);
     await Promise.all([
+      // The war lists omit profile changes such as settlement rewards and structure caps.
+      isParticipant && refreshUser(),
       utils.war.getActiveWars.invalidate(),
       utils.war.getRaidOptions.invalidate(),
       utils.war.getEndedWars.invalidate(),
       utils.war.getAllyOffers.invalidate(),
       utils.war.getWorldWarPreview.invalidate(),
     ]);
-  }, [utils, warId]);
+  }, [utils, warId, isParticipant, refreshUser]);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
@@ -85,6 +92,11 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
 /** Trigger a World War, cancelling all active wars and refreshing war & alliance caches. */
 export const useTriggerWorldWar = () => {
   const utils = api.useUtils();
+  const { data: isAffected, refreshUser } = useUserDataSelector(
+    (user) =>
+      !!user.activeWars?.length ||
+      (!!user.village && isWorldWarEligibleVillage(user.village)),
+  );
   const [showDialog, setShowDialog] = useState(false);
   const { mutate, isPending } = api.war.triggerWorldWar.useMutation({
     onSuccess: async (data) => {
@@ -92,6 +104,7 @@ export const useTriggerWorldWar = () => {
       if (!data.success) return;
       setShowDialog(false);
       await Promise.all([
+        isAffected && refreshUser(),
         utils.war.getActiveWars.invalidate(),
         utils.war.getEndedWars.invalidate(),
         utils.war.getAllyOffers.invalidate(),

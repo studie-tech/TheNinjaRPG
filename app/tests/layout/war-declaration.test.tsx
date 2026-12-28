@@ -152,6 +152,9 @@ beforeEach(() => {
   vi.spyOn(UserContext, "useRequiredUserData").mockImplementation(
     () => ({ data: user }) as never,
   );
+  vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
+    (select) => ({ data: select(user) }) as never,
+  );
   vi.spyOn(Image, "default").mockImplementation(() => <span />);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   stubSelect("Structure");

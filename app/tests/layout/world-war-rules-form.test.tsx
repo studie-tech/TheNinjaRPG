@@ -23,6 +23,8 @@ import { controllableMutation } from "./helpers/warUi";
 let rules: WorldWarRules | undefined;
 let isPending: boolean;
 let viewerRole: string;
+let viewerVillageId: string;
+let hasActiveWar: boolean;
 let previewData: {
   activeWorldWarId: string | null;
   activeWarCount: number;
@@ -38,7 +40,9 @@ let previewFailed: boolean;
 const refetchPreview = vi.fn(() => {
   previewStatus = "fetching";
 });
-const triggerMutate = vi.fn();
+const triggerWorldWar = controllableMutation<{ success: boolean; message: string }>();
+const triggerMutate = triggerWorldWar.mutate;
+const refreshUser = vi.fn();
 const adminEndWar = controllableMutation<{ success: boolean; message: string }>();
 const invalidatePreview = vi.fn();
 let onSaveSuccess: (
@@ -51,6 +55,8 @@ beforeEach(() => {
   rules = undefined;
   isPending = true;
   viewerRole = "OWNER";
+  viewerVillageId = "horizon";
+  hasActiveWar = false;
   previewStatus = "idle";
   previewFailed = false;
   previewData = {
@@ -100,13 +106,24 @@ beforeEach(() => {
         }),
       },
       adminEndWar,
-      triggerWorldWar: {
-        useMutation: () => ({ mutate: triggerMutate, isPending: false }),
-      },
+      triggerWorldWar,
     },
   });
   vi.spyOn(userContext, "useUserDataSelector").mockImplementation(
-    () => ({ data: { role: viewerRole, villageId: "horizon" } }) as never,
+    (select) =>
+      ({
+        data: select({
+          role: viewerRole,
+          villageId: viewerVillageId,
+          village: {
+            id: viewerVillageId,
+            type: "VILLAGE",
+            allianceSystem: viewerVillageId !== "horizon",
+          },
+          activeWars: hasActiveWar ? [{ id: "raid", type: "RAID" }] : [],
+        } as never),
+        refreshUser,
+      }) as never,
   );
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
@@ -155,6 +172,31 @@ describe("WorldWarRulesForm", () => {
 });
 
 describe("WorldWarAdminControls", () => {
+  it.each([
+    ["v-1", false, 1],
+    ["horizon", true, 1],
+    ["horizon", false, 0],
+  ] as const)(
+    "refreshes an affected profile after a confirmed trigger in %s (existing war %s)",
+    async (villageId, existingWar, expectedReads) => {
+      viewerVillageId = villageId;
+      hasActiveWar = existingWar;
+      const view = render(<WorldWarAdminControls />);
+      fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
+      previewStatus = "idle";
+      view.rerender(<WorldWarAdminControls />);
+      const confirm = within(view.getByRole("dialog")).getByRole("button", {
+        name: "Trigger World War",
+      });
+      fireEvent.click(confirm);
+      await act(() => triggerWorldWar.respond({ success: false, message: "Retry" }));
+      expect(refreshUser).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await act(() => triggerWorldWar.respond({ success: true, message: "Started" }));
+      expect(refreshUser).toHaveBeenCalledTimes(expectedReads);
+    },
+  );
+
   it("waits for a fresh preview on every confirmation and checks the updated eligibility", () => {
     const view = render(<WorldWarAdminControls />);
     const open = view.getByRole("button", { name: "Trigger World War" });
@@ -257,6 +299,7 @@ describe("WorldWarAdminControls", () => {
       await act(() => adminEndWar.respond({ success: true, message: "Ended" }));
       expect(view.queryByRole("dialog")).toBeNull();
       expect(invalidatePreview).toHaveBeenCalledTimes(1);
+      expect(refreshUser).not.toHaveBeenCalled();
     },
   );
 
