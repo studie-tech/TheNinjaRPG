@@ -13,7 +13,12 @@ import {
   USER_ITEM_DRAG_TYPE,
 } from "@/layout/items/ItemCard";
 import { SlotOutline } from "@/layout/items/SlotOutline";
-import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
+import {
+  applyActiveVariant,
+  compatibleEquipSlots,
+  showsItemLevelBadge,
+} from "@/libs/item";
+import { slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -447,32 +452,18 @@ const slotNote = (userItem: UserItemWithRelations) => {
   return durability < 50 ? `durability ${durability}%` : "";
 };
 
+const slotEntry = (slot: ItemSlot): SlotEntry => ({ slot, label: slotName(slot) });
+
 /** Armor, top to bottom. */
-const ARMOR_SLOTS: SlotEntry[] = [
-  { slot: "HEAD", label: "Head" },
-  { slot: "CHEST", label: "Chest" },
-  { slot: "WAIST", label: "Waist" },
-  { slot: "LEGS", label: "Legs" },
-  { slot: "FEET", label: "Feet" },
-];
+const ARMOR_SLOTS = (["HEAD", "CHEST", "WAIST", "LEGS", "FEET"] as const).map(
+  slotEntry,
+);
 
 /** Weapons, thrown item and keystone, top to bottom. */
-const HAND_SLOTS: SlotEntry[] = [
-  { slot: "HAND_1", label: "Hand 1" },
-  { slot: "HAND_2", label: "Hand 2" },
-  { slot: "THROWN", label: "Thrown" },
-  { slot: "KEYSTONE", label: "Keystone" },
-];
+const HAND_SLOTS = (["HAND_1", "HAND_2", "THROWN", "KEYSTONE"] as const).map(slotEntry);
 
 /** The battle pouch, in key order. */
-const POUCH_SLOTS: SlotEntry[] = [
-  { slot: "ITEM_1", label: "Pouch 1" },
-  { slot: "ITEM_2", label: "Pouch 2" },
-  { slot: "ITEM_3", label: "Pouch 3" },
-  { slot: "ITEM_4", label: "Pouch 4" },
-  { slot: "ITEM_5", label: "Pouch 5" },
-  { slot: "ITEM_6", label: "Pouch 6" },
-];
+const POUCH_SLOTS = compatibleEquipSlots("ITEM").map(slotEntry);
 
 /** Every slot with its label, in reading order: armor, hands, then the pouch. */
 export const EQUIPMENT_LAYOUT: SlotEntry[] = [
