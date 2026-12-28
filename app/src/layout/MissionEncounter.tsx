@@ -29,7 +29,7 @@ export function MissionEncounter(props: Props) {
   const setStage = useSetAtom(missionEncounterAtom);
   const cast = useMemo(() => {
     if (!map) return;
-    const { actors, landmarks } = villageCast(map, hall, covered);
+    const { actors, visitors, landmarks } = villageCast(map, hall, covered);
     // Build the visit variants once. The render loop only looks up the current stop.
     const permanent = landmarks.filter((site) => !site.onVisit);
     const visits = new Map<string, StoryLandmark[]>();
@@ -39,14 +39,22 @@ export function MissionEncounter(props: Props) {
     // Presence events can replace individual users in place without replacing the array.
     let lastRevision = -1;
     let last: SectorUser[] | undefined;
+    let lastStops: string[] | undefined;
     let merged: SectorUser[] = [];
     return {
       landmarksFor: (visit?: string) => (visit && visits.get(visit)) || permanent,
-      withCast: (users: SectorUser[], revision: number) => {
-        if (last !== users || lastRevision !== revision) {
+      withCast: (users: SectorUser[], revision: number, stops?: string[]) => {
+        if (last !== users || lastRevision !== revision || lastStops !== stops) {
+          lastStops = stops;
           lastRevision = revision;
           last = users;
           merged = [...users, ...actors];
+          if (stops && visitors.size) {
+            for (const key of stops) {
+              const guest = visitors.get(key);
+              if (guest) merged.push(guest);
+            }
+          }
         }
         return merged;
       },
@@ -234,13 +242,16 @@ function MissionDialogue({
     if (!working) setTimer(undefined);
   }, [stage, working]);
   useLayoutEffect(() => {
+    // A temporary resident can receive a hand-in after the work prop has gone.
+    const stop =
+      stage === "followUp" ? previous?.anchor : destination ? step?.anchor : undefined;
+    const stops = stop ? [stop] : [];
+    // The player can revisit the briefing without displacing the first person they need to meet.
+    if (speaker && speaker !== stop && (briefing || (destination && !route?.underway)))
+      stops.push(speaker);
     const dialogue: MissionFrame["dialogue"] = {
-      visit:
-        stage === "followUp"
-          ? previous?.anchor
-          : destination && !returning
-            ? step?.anchor
-            : undefined,
+      stops,
+      visit: returning && stage !== "followUp" ? undefined : stop,
       speaker:
         talking && role
           ? {
@@ -273,6 +284,9 @@ function MissionDialogue({
     contact,
     arrived,
     step?.anchor,
+    speaker,
+    route?.underway,
+    briefing,
     destination?.x,
     destination?.y,
     stage,
@@ -482,10 +496,11 @@ export type MissionFrame = {
   greet?: (id: string) => boolean;
   cast?: {
     landmarksFor: (visit?: string) => StoryLandmark[];
-    withCast: (users: SectorUser[], revision: number) => SectorUser[];
+    withCast: (users: SectorUser[], revision: number, stops?: string[]) => SectorUser[];
   };
   dialogue?: {
     visit?: string;
+    stops?: string[];
     speaker?: TravelActorsSnapshot["speaker"];
     tap: (id: string) => boolean;
   };

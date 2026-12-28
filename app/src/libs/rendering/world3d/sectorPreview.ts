@@ -83,7 +83,9 @@ export const createWorldSectorPreview = async (options: {
   const syncCast = () => {
     if (!sector) return;
     const hall = data.structures?.find((s) => s.route === "/missionhall");
-    const { actors, landmarks } = villageCast(data.map, hall);
+    const { actors, visitors, landmarks } = villageCast(data.map, hall);
+    // Staff need to check placement even without a live assignment.
+    actors.push(...visitors.values());
     if (!cast && !actors.length && !landmarks.length) return;
     if (!cast) {
       cast = createWorldTravelActors({

@@ -45,31 +45,30 @@ export function villageCast(
   covered?: (point: SectorCoordinate) => boolean,
 ) {
   const actors: SectorUser[] = [];
+  const visitors = new Map<string, SectorUser>();
   const landmarks: StoryLandmark[] = [];
   function place(id: string, at: SectorCoordinate, person: Resident, side?: number) {
-    actors.push(
-      storyActorUser({
-        id,
-        at,
-        name: person.name,
-        sector: map.sector,
-        interaction: id === "officer" ? "AMBIENT" : "FRIENDLY",
-        walk: {
-          tiles: [at],
-          startAt: 0,
-          stepMs: 1,
-          facing: side === undefined ? undefined : facingApproach[side],
+    return storyActorUser({
+      id,
+      at,
+      name: person.name,
+      sector: map.sector,
+      interaction: id === "officer" ? "AMBIENT" : "FRIENDLY",
+      walk: {
+        tiles: [at],
+        startAt: 0,
+        stepMs: 1,
+        facing: side === undefined ? undefined : facingApproach[side],
+      },
+      appearance: resolveSpriteAppearance({
+        gender: person.gender,
+        attributes: person.attributes,
+        spriteWardrobe: {
+          clothing: person.clothing,
+          accessories: defaultSpriteAccessories,
         },
-        appearance: resolveSpriteAppearance({
-          gender: person.gender,
-          attributes: person.attributes,
-          spriteWardrobe: {
-            clothing: person.clothing,
-            accessories: defaultSpriteAccessories,
-          },
-        }),
       }),
-    );
+    });
   }
   for (const anchor of map.anchors) {
     const post = anchor.post;
@@ -77,7 +76,11 @@ export function villageCast(
     const at = getNeighborCoordinates(anchor)[post.side];
     if (!at) continue;
     const role = `post:${anchor.key}`;
-    if (post.resident) place(role, at, post.resident, post.side);
+    if (post.resident) {
+      const actor = place(role, at, post.resident, post.side);
+      if (post.resident.onVisit) visitors.set(anchor.key, actor);
+      else actors.push(actor);
+    }
     if (post.prop) {
       const { closeUp } = villageScenery[post.prop];
       landmarks.push({
@@ -103,7 +106,7 @@ export function villageCast(
         !reserved.some((a) => a.x === p.x && a.y === p.y) &&
         !covered?.(p),
     );
-    place("officer", at ?? spot, dutyOfficer);
+    actors.push(place("officer", at ?? spot, dutyOfficer));
   }
-  return { actors, landmarks };
+  return { actors, visitors, landmarks };
 }

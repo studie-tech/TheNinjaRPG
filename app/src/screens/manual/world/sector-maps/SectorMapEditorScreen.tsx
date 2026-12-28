@@ -1521,6 +1521,7 @@ function VillagePostEditor({
                 name: read("name"),
                 role: read("role"),
                 isDutyOfficer: read("isDutyOfficer") ? true : undefined,
+                onVisit: read("onVisit") ? true : undefined,
                 gender: read("gender"),
                 greeting: read("greeting"),
                 attributes: read("attributes")
@@ -1612,6 +1613,10 @@ function VillagePostEditor({
               defaultChecked={resident?.isDutyOfficer}
             />
             Mission Hall officer
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="onVisit" defaultChecked={resident?.onVisit} />
+            Show resident only during a quest stop
           </label>
           <label>
             Greeting

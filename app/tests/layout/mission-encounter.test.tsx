@@ -87,12 +87,14 @@ it.each(["mission", "errand"] as const)(
     const updateFrame = vi.fn((changes: MissionFrame) => Object.assign(frame, changes));
     const visibleProps = () =>
       frame.cast?.landmarksFor(frame.dialogue?.visit).map((l) => l.kind);
+    const present = () =>
+      frame.cast?.withCast([], 1, frame.dialogue?.stops).map((u) => u.username);
     const map = sectorMap(6, 6);
     map.anchors.push({
       key: "watch",
       x: 2,
       y: 3,
-      post: { side: 1, resident: { ...dutyOfficer, name: "Keeper" } },
+      post: { side: 1, resident: { ...dutyOfficer, name: "Keeper", onVisit: true } },
     });
     map.anchors.push({
       key: "dispatch",
@@ -104,12 +106,26 @@ it.each(["mission", "errand"] as const)(
       },
     });
     map.anchors.push(
-      { key: "pickup", x: 0, y: 2, post: { side: 1, prop: "well" } },
+      {
+        key: "pickup",
+        x: 0,
+        y: 2,
+        post: {
+          side: 1,
+          prop: "well",
+          resident: { ...dutyOfficer, name: "Runner", onVisit: true },
+        },
+      },
       {
         key: "delivery",
         x: 4,
         y: 3,
-        post: { side: 1, prop: "cat", propOnVisit: true },
+        post: {
+          side: 1,
+          prop: "cat",
+          propOnVisit: true,
+          resident: { ...dutyOfficer, name: "Owner", onVisit: true },
+        },
       },
     );
     const props = {
@@ -144,12 +160,17 @@ it.each(["mission", "errand"] as const)(
       }),
     });
     expect(visibleProps()).toEqual(["well"]);
+    const assigned = speaker ? ["Saki", "Runner", "Keeper"] : ["Saki", "Runner"];
+    expect(present()).toEqual(assigned);
+    act(() => getDefaultStore().set(missionEncounterAtom, null));
+    expect(present()).toEqual(assigned);
     briefing.unmount();
     pickup.done = true;
     getDefaultStore().set(missionEncounterAtom, "resume");
     const view = render(<MissionEncounter active {...props} />);
     expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });
     expect(visibleProps()).toEqual(["well", "cat"]);
+    expect(present()).toEqual(["Saki", "Owner"]);
     expect(view.queryByText("Pick up the parcel")).toBeNull();
     Object.assign(user, { longitude: 4, latitude: 3 });
     view.rerender(<MissionEncounter active {...props} />);
@@ -174,6 +195,7 @@ it.each(["mission", "errand"] as const)(
     const resumed = render(<MissionEncounter active {...props} />);
     fireEvent.click(resumed.getByRole("button", { name: /Report back/ }));
     expect(visibleProps()).toEqual(["well"]);
+    expect(present()).toEqual(["Saki", "Runner"]);
     expect(walk).toHaveBeenLastCalledWith({ x: 0, y: 2 });
     Object.assign(user, { longitude: 0, latitude: 2 });
     resumed.rerender(<MissionEncounter active {...props} />);

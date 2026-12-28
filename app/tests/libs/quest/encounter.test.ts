@@ -23,6 +23,7 @@ import {
   encounterSectorProblem,
   missingPost,
   villageEncounter,
+  villagePost,
 } from "@/validators/encounter";
 import {
   getObjectiveSchema,
@@ -321,6 +322,10 @@ describe("Village encounters", () => {
       resident: { ...dutyOfficer, name: "Saki", isDutyOfficer: true as const },
     };
     expect(villageCast(map, hall).actors).toHaveLength(1);
+    expect(
+      villagePost.safeParse({ ...post, resident: { ...post.resident, onVisit: true } })
+        .success,
+    ).toBe(false);
     map.anchors.push({ key: "dispatch", x: 2, y: 3, post });
     const saved = unpackSectorMap(packSectorMap(map));
     const { actors } = villageCast(saved, hall);

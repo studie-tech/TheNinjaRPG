@@ -3001,8 +3001,11 @@ const Sector = (props: SectorProps) => {
             sector: sectorRef.current,
             viewer: userRef.current,
             users:
-              missionFrame.current.cast?.withCast(users, actorRevisionRef.current) ??
-              users,
+              missionFrame.current.cast?.withCast(
+                users,
+                actorRevisionRef.current,
+                missionFrame.current.dialogue?.stops,
+              ) ?? users,
             speaker: missionFrame.current.dialogue?.speaker,
             landmarks: missionFrame.current.cast?.landmarksFor(
               missionFrame.current.dialogue?.visit,
