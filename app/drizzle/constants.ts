@@ -4185,6 +4185,9 @@ export const CONFETTI_SFX_VOLUME = 0.1;
 /** Xevan's attack notification sound, played for background battle admissions. */
 export const BATTLE_ALERT_SFX_URL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEETUvSLfKL5D7TAFe29bymSaPCIQ846MdzGg";
+/** Mono audio sprite for sector footsteps, landings and jumps. */
+export const TRAVEL_SFX_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmRPpI5HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap";
 export const BUTTON_CLICK_SFX_URLS = [
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSiIRUn3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDaZRDSzEwoh0WXMnscL279N8ayVQUCbRzS3p",

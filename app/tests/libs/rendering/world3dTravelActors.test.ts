@@ -42,6 +42,11 @@ import { WORLD_WATER_DROP } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import * as field from "@/libs/rendering/world3d/travelRig";
+import {
+  footfallSound,
+  jumpSound,
+  type TravelSound,
+} from "@/libs/rendering/world3d/travelSounds";
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -102,6 +107,7 @@ const fixture = (
   const approachPixelsPerMetre = vi.fn(() => 0);
   const zoomingOut = vi.fn(() => false);
   const modelCeiling = vi.fn((): CharacterModelDetail => "full");
+  const sound = vi.fn<(sound: TravelSound) => void>();
   const trackSurface = vi.fn<TrackSurface>(() => "snow");
   const terrain = { openWater: false };
   const actors = createWorldTravelActors({
@@ -110,6 +116,7 @@ const fixture = (
     modelCeiling,
     footContacts: () => true,
     trackSurface,
+    onMovementSound: sound,
     signal: controller.signal,
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
@@ -157,6 +164,7 @@ const fixture = (
   return {
     actors,
     terrain,
+    sound,
     trackSurface,
     zoomingOut,
     approachPixelsPerMetre,
@@ -1972,6 +1980,49 @@ it.each([true, false])(
   },
 );
 
+it("plays surface contacts only for ground travel and one landing after a double jump", () => {
+  const leap = createTravelJump();
+  const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(
+    true,
+    undefined,
+    () => point,
+    false,
+    (dt, _, y) => leap.advance(dt, y),
+  );
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  let now = 1000;
+  const advance = (frames: number, distance = 0) => {
+    for (let i = 0; i < frames; i++) {
+      point.x += distance;
+      now += 17;
+      f.update(now);
+    }
+  };
+  advance(20);
+  expect(f.sound).not.toHaveBeenCalled();
+  advance(30, 0.08);
+  expect(f.sound.mock.calls[0]?.[0].offset).toBe(
+    footfallSound("snow", 1, 0, false).offset,
+  );
+  expect(f.sound.mock.calls[1]?.[0].offset).toBe(
+    footfallSound("snow", 2, 0, false).offset,
+  );
+  f.sound.mockClear();
+  leap.request();
+  advance(12, 0.1);
+  leap.request();
+  advance(15, 0.1);
+  expect(f.sound.mock.calls).toEqual([[jumpSound(false)], [jumpSound(true)]]);
+  f.trackSurface.mockReturnValue("ocean");
+  advance(90);
+  expect(f.sound).toHaveBeenCalledTimes(3);
+  const gait = f.actors.records.get("user:viewer")!.gait;
+  expect(f.sound).toHaveBeenLastCalledWith(
+    footfallSound("ocean", Math.floor(gait * 2), 0, true),
+  );
+});
+
 it("shares launch effects across a double jump and skips reduced motion", async () => {
   const leap = createTravelJump();
   const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
@@ -2226,6 +2277,7 @@ it("clears a wall mid-stride and lands on the destination at the published time"
     ],
   ]);
   f.actors.update(1270, 0.05, false, steps);
+  expect(f.sound).toHaveBeenCalledWith(jumpSound(false));
   expect(record.root.position.y).toBeGreaterThan(4.7);
   expect(record.root.position.x).toBeCloseTo(4.5);
   f.actors.update(1540, 0.05, false, steps);

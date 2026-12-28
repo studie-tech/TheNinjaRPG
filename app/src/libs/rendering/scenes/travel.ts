@@ -6,6 +6,7 @@ import type {
   TravelActorsSnapshot,
 } from "@/libs/rendering/travelPlacements";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import type { TravelSound } from "@/libs/rendering/world3d/travelSounds";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import type {
@@ -30,6 +31,7 @@ export const travelDefaultZoom = (width: number) =>
 
 export type TravelSceneOptions = {
   sources?: CharacterModelSources;
+  onMovementSound?: (sound: TravelSound) => void;
   canPickMaskedPlayer: (userId: string) => boolean;
   onActorHover: (key: string | null, pointerType: string | null) => void;
   mount: HTMLElement;

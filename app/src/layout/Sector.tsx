@@ -25,6 +25,7 @@ import {
   SECTOR_WALK_STEP_MS,
   STRUCTURE_ADJACENTS,
   type StructureRoute,
+  TRAVEL_SFX_URL,
   WAR_SHRINE_IMAGE_BY_BIOME,
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
@@ -52,6 +53,7 @@ import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
 import { DayNightIndicator } from "@/layout/DayNightIndicator";
+import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import HealingPopover from "@/layout/HealingPopover";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
@@ -125,6 +127,7 @@ import {
   travelActorKey,
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
+import type { TravelSound } from "@/libs/rendering/world3d/travelSounds";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
@@ -185,6 +188,7 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
+import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
@@ -207,6 +211,15 @@ const Sector = (props: SectorProps) => {
   const { stream, currentSectorMap: sectorMap } = sectorWindow;
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
+  const { sfxOn, sfxVolume } = useGlobalAudio();
+  const audible = props.isActive && sfxOn && sfxVolume > 0;
+  useEffect(() => {
+    if (audible) void preloadAudioBuffers([TRAVEL_SFX_URL]);
+  }, [audible]);
+  const onMovementSound = (sound: TravelSound) => {
+    if (audible && !document.hidden)
+      void playPreloadedAudio(TRAVEL_SFX_URL, sfxVolume * sound.volume, sound);
+  };
   const { setPosition } = props;
   const mountRef = useRef<HTMLDivElement | null>(null);
   // Light layout preference state
@@ -2843,6 +2856,7 @@ const Sector = (props: SectorProps) => {
     !buildingEntryRef.current &&
     buildingSelection.walkInto(id, entrances, enterBuilding);
   const travelCallbacks = useRef({
+    onMovementSound,
     characterActionSnapshot,
     onStep: takeStep,
     onDoor,
@@ -2850,6 +2864,7 @@ const Sector = (props: SectorProps) => {
     onReady: () => {},
   });
   travelCallbacks.current = {
+    onMovementSound,
     characterActionSnapshot,
     onStep: takeStep,
     onDoor,
@@ -2901,6 +2916,7 @@ const Sector = (props: SectorProps) => {
       );
       return createWorldTravelScene({
         sources,
+        onMovementSound: (sound) => travelCallbacks.current.onMovementSound(sound),
         onActorHover: characterSelection.onHover,
         canPickMaskedPlayer: (userId) =>
           canPickMaskedPlayer(

@@ -435,6 +435,7 @@ it.each([0, 3])(
       {
         ...scope,
         travelCallbacks: {},
+        onMovementSound: vi.fn(),
         characterActionSnapshot: vi.fn(),
         takeStep: vi.fn(),
         onDoor: vi.fn(),

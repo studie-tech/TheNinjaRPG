@@ -249,8 +249,8 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
             onCheckedChange={(checked) => setIframesMuted(!checked)}
           />
           <SettingsToggle
-            label="Combat sounds"
-            description="Battle effects and background attack alerts"
+            label="Game sounds"
+            description="Movement, minigames, battles and attack alerts"
             checked={!!sfxOn}
             onCheckedChange={setSfxEnabled}
           />

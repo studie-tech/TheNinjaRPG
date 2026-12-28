@@ -69,7 +69,8 @@ describe("preloaded sound effects", () => {
           playbackRate: { value: 1 },
           connect: (next: unknown) => next,
           disconnect() {},
-          start: () => started(source.buffer),
+          start: (_when: number, ...slice: number[]) =>
+            started(source.buffer, ...slice),
           onended: null,
         };
         return source;
@@ -90,6 +91,15 @@ describe("preloaded sound effects", () => {
       await playPreloadedAudio(upload);
       expect(fetched).toHaveBeenCalledTimes(1);
       expect(started).toHaveBeenCalledWith(buffer);
+      // A missed contact must never play the entire sprite or wait for a later gesture.
+      const clip = { offset: 0.4, duration: 0.36, rate: 1.1 };
+      await playPreloadedAudio(upload, 0.5, clip);
+      expect(started).toHaveBeenLastCalledWith(buffer, 0.4, 0.36);
+      await playPreloadedAudio("uncached.mp3", 0.5, clip);
+      context.state = "suspended";
+      await playPreloadedAudio(upload, 0.5, clip);
+      expect(started).toHaveBeenCalledTimes(2);
+      context.state = "running";
       // Each play varies its pitch a little.
       const rates = new Set<number>();
       context.createBufferSource = () => {

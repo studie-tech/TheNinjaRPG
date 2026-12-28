@@ -28,7 +28,7 @@ import {
 } from "../setup/browserGlobals";
 
 const MUSIC = "Music";
-const SFX = "Combat sounds";
+const SFX = "Game sounds";
 const LIGHTING = "Day/night colors";
 const SIDEBARS = "Swap sidebars";
 

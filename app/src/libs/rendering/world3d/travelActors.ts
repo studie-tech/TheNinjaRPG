@@ -70,6 +70,11 @@ import {
   vaultProgress,
 } from "@/libs/rendering/world3d/travelJump";
 import {
+  footfallSound,
+  jumpSound,
+  type TravelSound,
+} from "@/libs/rendering/world3d/travelSounds";
+import {
   createTravelTracks,
   type TrackSurface,
 } from "@/libs/rendering/world3d/travelTracks";
@@ -105,6 +110,7 @@ export const createWorldTravelActors = (options: {
   signal: AbortSignal;
   footContacts?: () => boolean;
   trackSurface?: TrackSurface;
+  onMovementSound?: (sound: TravelSound) => void;
   modelCeiling?: () => CharacterModelDetail;
   zoomingOut?: () => boolean;
   approachPixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
@@ -139,6 +145,8 @@ export const createWorldTravelActors = (options: {
   const waterClock = { value: 0 };
   // The translucent water sheet sorts by sector centre. Draw contacts after it at every yaw.
   const contacts = createGroundContacts(container, 1, waterClock);
+  let viewerAirborne = false;
+  let lastLanding = -Infinity;
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
   const characterGeometry = new CapsuleGeometry(0.325, 1.25, 2, 8);
@@ -746,6 +754,7 @@ export const createWorldTravelActors = (options: {
           record.stride = travelStride(0);
           record.speed = 0;
         }
+        const previousGait = record.gait;
         if (walking && (record.moving || localStride || (animal && wasPlaced))) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
@@ -776,6 +785,26 @@ export const createWorldTravelActors = (options: {
                 record.stride,
                 record.model?.strideLengths,
               );
+        }
+        // Only the viewer makes sound. Count foot plants by distance even when
+        // the graphics preset skips toe sampling or blends away the walk pose.
+        if (own && options.onMovementSound) {
+          const stepIndex = Math.floor(record.gait * 2);
+          const planted = stepIndex !== Math.floor(previousGait * 2);
+          if (flight?.impulse || (step?.vault && air && !viewerAirborne)) {
+            options.onMovementSound(jumpSound(!!flight?.impulse?.midair));
+          } else if (
+            !air &&
+            wasPlaced &&
+            (viewerAirborne || (planted && now - lastLanding > 115))
+          ) {
+            const surface = options.trackSurface?.(sector, x, flight?.y ?? ground, z);
+            options.onMovementSound(
+              footfallSound(surface, stepIndex, record.speed, viewerAirborne),
+            );
+            if (viewerAirborne) lastLanding = now;
+          }
+          viewerAirborne = !!air;
         }
         // Idle and takeoff crossfade from the last visible pose. Give extended
         // arms time to return even when a collision stops movement instantly.

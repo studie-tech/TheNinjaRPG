@@ -247,6 +247,7 @@ const randomPitch = () => 0.9 + Math.random() * 0.2;
 export const playPreloadedAudio = async (
   source: string,
   volume = 0.8,
+  clip?: { offset: number; duration: number; rate: number },
 ): Promise<void> => {
   if (!source || typeof window === "undefined") return;
   // Preloads are keyed by the same CDN address.
@@ -257,6 +258,10 @@ export const playPreloadedAudio = async (
 
   // Check if buffer is cached
   let buffer = bufferCache.get(url);
+
+  // A timed cue belongs to this frame. Never queue contacts during loading or
+  // play an entire audio sprite through the element fallback.
+  if (clip && (!buffer || ctx?.state !== "running")) return;
 
   // If not cached but pending, wait for it
   if (!buffer && bufferPending.has(url)) {
@@ -279,9 +284,12 @@ export const playPreloadedAudio = async (
       gain.gain.value = vol;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = randomPitch();
+      source.playbackRate.value = clip
+        ? clip.rate * (0.96 + Math.random() * 0.08)
+        : randomPitch();
       source.connect(gain).connect(ctx.destination);
-      source.start(0);
+      if (clip) source.start(0, clip.offset, clip.duration);
+      else source.start(0);
       source.onended = () => {
         try {
           source.disconnect();
@@ -291,6 +299,7 @@ export const playPreloadedAudio = async (
       return;
     } catch (err) {
       console.warn("Buffer playback failed:", url, err);
+      if (clip) return;
       // Fall through to element-based playback
     }
   }

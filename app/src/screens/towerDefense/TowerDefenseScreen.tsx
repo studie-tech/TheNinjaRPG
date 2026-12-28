@@ -42,7 +42,7 @@ export function TowerDefenseScreen() {
     userId: profile.userId,
     level: profile.level,
     ...pickSpriteUser(profile),
-    // Sound follows the same "Combat sounds" preference and volume as battles.
+    // Sound follows the same "Game sounds" preference and volume as battles.
     musicOn: profile.musicOn,
     buttonSfxOn: profile.buttonSfxOn,
     sfxOn: profile.sfxOn,

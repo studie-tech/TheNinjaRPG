@@ -162,7 +162,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
                 />
               )}
               <SettingsToggle
-                label="Combat sounds"
+                label="Game sounds"
                 description="Shared with game audio settings"
                 checked={!!sfxOn}
                 onCheckedChange={setSfxEnabled}
