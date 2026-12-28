@@ -34,6 +34,7 @@ import {
   villageStructure,
   war,
 } from "@/drizzle/schema";
+import { activeWorldWarWhere } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
@@ -110,8 +111,7 @@ export const updateVillageForResignKage = (
   UPDATE ${village}
   STRAIGHT_JOIN ${userData} ON ${userData.userId} = ${replacement.userId}
     AND ${userData.villageId} = ${village.id}
-  LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
-    AND ${war.endedAt} IS NULL
+  LEFT JOIN ${war} ON ${activeWorldWarWhere()}
   SET ${village.kageId} = ${replacement.userId},
       ${village.leaderUpdatedAt} = ${new Date()},
       ${village.kageSchedule} = NULL,

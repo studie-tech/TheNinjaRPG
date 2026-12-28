@@ -35,6 +35,7 @@ import {
   warParticipant,
 } from "@/drizzle/schema";
 import { announcementDeliverySet } from "@/queries/notifications";
+import { activeWorldWarWhere } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { KageDefenseHall } from "@/server/utils/kage";
 import { periodStart, secondsFromDate } from "@/utils/time";
@@ -211,7 +212,7 @@ export const executeResultForRequestInstantDefense = (
                 AND (${war.attackerVillageId} = ${village.id} OR ${war.defenderVillageId} = ${village.id}))
             AND NOT EXISTS (SELECT 1 FROM ${warParticipant}
               INNER JOIN ${war} ON ${war.id} = ${warParticipant.warId}
-              WHERE ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+              WHERE ${activeWorldWarWhere()}
                 AND ${warParticipant.villageId} = ${village.id}
                 AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0)
         `);

@@ -50,7 +50,7 @@ import {
 import { hasRequiredRank } from "@/libs/rank";
 import { announcementDeliverySet } from "@/queries/notifications";
 import { activeWarAllyWhere } from "@/queries/war";
-import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
+import { activeWorldWarWhere, villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
@@ -860,8 +860,7 @@ export const kickVillageMember = (
   UPDATE ${village} AS home
   STRAIGHT_JOIN ${userData} AS target ON home.id = target.villageId
   STRAIGHT_JOIN ${userData} AS actor ON actor.userId = home.kageId
-  LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
-    AND ${war.endedAt} IS NULL
+  LEFT JOIN ${war} ON ${activeWorldWarWhere()}
   SET target.villageId = ${VILLAGE_SYNDICATE_ID},
       target.isOutlaw = true,
       target.villagePrestige = ABS(target.villagePrestige),

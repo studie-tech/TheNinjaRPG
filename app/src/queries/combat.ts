@@ -152,7 +152,7 @@ import {
   warRaidCombatGuard,
   warSideRelations,
 } from "@/queries/war";
-import { activeCypherHuntSql } from "@/queries/worldWar";
+import { activeCypherHuntSql, activeWorldWarWhere } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import {
   activityCompletionExtras,
@@ -2452,8 +2452,7 @@ export const claimClanChallengeLeadership = (
   client.execute(sql`
   UPDATE ${village}
   STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
-  LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
-    AND ${war.endedAt} IS NULL
+  LEFT JOIN ${war} ON ${activeWorldWarWhere()}
   SET ${clan.leaderId} = ${user.userId},
       ${clan.coLeader1} = NULLIF(${clan.coLeader1}, ${user.userId}),
       ${clan.coLeader2} = NULLIF(${clan.coLeader2}, ${user.userId}),

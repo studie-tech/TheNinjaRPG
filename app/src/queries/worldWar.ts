@@ -94,14 +94,14 @@ export const insertGameSettingForSetWorldWarRules = (
       set: { value: sql`VALUES(value)`, time: sql`VALUES(time)` },
     });
 
+/** Match a World War that is active and has no end time. */
+export const activeWorldWarWhere = () =>
+  and(eq(war.type, "WORLD_WAR"), eq(war.status, "ACTIVE"), isNull(war.endedAt));
+
 /** Find any currently active World War (lightweight guard check). */
 export const findActiveWorldWar = (client: Pick<DrizzleClient, "query">) =>
   client.query.war.findFirst({
-    where: and(
-      eq(war.type, "WORLD_WAR"),
-      eq(war.status, "ACTIVE"),
-      isNull(war.endedAt),
-    ),
+    where: activeWorldWarWhere(),
     columns: { id: true, status: true, startedAt: true },
   });
 
@@ -117,10 +117,7 @@ export const villageNotFrozenByWorldWar = (
     client
       .select({ id: village.id })
       .from(village)
-      .leftJoin(
-        war,
-        and(eq(war.type, "WORLD_WAR"), eq(war.status, "ACTIVE"), isNull(war.endedAt)),
-      )
+      .leftJoin(war, activeWorldWarWhere())
       .where(and(eq(village.id, villageId), isNull(war.id)))
       .for("share"),
   );
@@ -516,14 +513,7 @@ export const lockActiveWorldWar = (
       rules: war.rules,
     })
     .from(war)
-    .where(
-      and(
-        eq(war.id, warId),
-        eq(war.type, "WORLD_WAR"),
-        eq(war.status, "ACTIVE"),
-        isNull(war.endedAt),
-      ),
-    )
+    .where(and(eq(war.id, warId), activeWorldWarWhere()))
     .for(strength);
 
 /** Verify the acting player is a live, unbanned human member of the acting settlement. */

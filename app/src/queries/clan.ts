@@ -67,7 +67,7 @@ import {
   selectUnresolvedClanLobbyEntry,
 } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
-import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
+import { activeWorldWarWhere, villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
@@ -716,8 +716,7 @@ export const promoteFactionLeader = (
   client.execute(sql`
     UPDATE ${village}
     STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
-    LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
-      AND ${war.endedAt} IS NULL
+    LEFT JOIN ${war} ON ${activeWorldWarWhere()}
     SET ${clan.leaderId} = ${next.leaderId},
         ${clan.coLeader1} = ${next.coLeader1},
         ${clan.coLeader2} = ${next.coLeader2},
