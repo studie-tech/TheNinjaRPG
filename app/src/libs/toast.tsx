@@ -1,8 +1,9 @@
 import { CheckCircle, XOctagon } from "lucide-react";
 import { nanoid } from "nanoid";
+import { useEffect, useRef } from "react";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/components/ui/use-toast";
+import { remeasureToast, toast } from "@/components/ui/use-toast";
 import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useBloodlineReward } from "@/hooks/useBloodlineReward";
@@ -152,7 +153,6 @@ export const showMutationToast = (
     variant?: "destructive" | "default";
     /** Display duration in milliseconds; omitted values use the toaster default. */
     duration?: number;
-    className?: string;
     /** Stable toast id: repeating the same id replaces the visible toast instead of stacking. */
     id?: string;
   },
@@ -207,7 +207,6 @@ export const showMutationToast = (
       title: data.title ?? (success ? "Success" : "Error"),
       description: data.message,
       duration: data.duration,
-      className: data.className,
       id: data.id ?? (success ? undefined : getSessionErrorToastId(data.message)),
       variant: data.variant ?? "default",
       action: data.action ?? (
@@ -271,11 +270,17 @@ const BloodlineHistoryNotice = ({
   names: string[];
   toastId: string;
 }) => {
-  const status = useBloodlineReward();
+  const description = describeBloodlineSwap(useBloodlineReward());
+  const previous = useRef(description);
+  useEffect(() => {
+    if (description === previous.current) return;
+    previous.current = description;
+    remeasureToast(toastId);
+  }, [description, toastId]);
   return (
     <div className="break-words">
       <b>Added to your bloodline history: </b> {names.join(", ")}
-      <p>{describeBloodlineSwap(status)}</p>
+      <p>{description}</p>
       <Link
         href={BLOODLINE_SWAP_HREF}
         className="font-semibold underline"
@@ -513,8 +518,6 @@ export const showRewardToast = (
     message: message,
     title: title,
     id: bloodlineToastId,
-    // Sonner expands to its initial height, measured before the swap details arrive.
-    className: bloodlineToastId ? "data-[expanded=true]:min-h-min" : undefined,
     // Leave time to read the swap details even when the status query retries.
     duration: bloodlineToastId ? 15_000 : undefined,
   });

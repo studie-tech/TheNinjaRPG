@@ -4,6 +4,7 @@ import { render } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { toast as sonnerToast } from "sonner";
 import * as client from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import * as uiToast from "@/components/ui/use-toast";
@@ -213,6 +214,7 @@ describe("showRewardToast", () => {
       getQueryKey(testApi.bloodline.getSwapInfo, undefined, "query"),
       status,
     );
+    const remeasure = vi.spyOn(uiToast, "remeasureToast");
     const trpc = fakeTrpcClient(() => ({
       ...status,
       availableAt: new Date("2026-01-02T03:00:00Z"),
@@ -240,11 +242,21 @@ describe("showRewardToast", () => {
       expect(queryClient.getQueryData(history)).toEqual(["Sands of Time"]);
       expect(toastCalls()).toHaveLength(1);
       expect(toastCalls()[0]?.duration).toBe(15_000);
+      expect(remeasure).toHaveBeenCalledTimes(1);
+      expect(remeasure).toHaveBeenCalledWith(toastCalls()[0]?.id);
     } finally {
       view.unmount();
       unsubscribe();
       queryClient.clear();
     }
+  });
+
+  it("keeps a dismissed reward closed when its details finish loading", () => {
+    const id = "dismissed-reward";
+    sonnerToast("Used scroll", { id, description: <p>Reward</p> });
+    sonnerToast.dismiss(id);
+    uiToast.remeasureToast(id);
+    expect(sonnerToast.getToasts().some((notice) => notice.id === id)).toBe(false);
   });
 
   it.each([REWARD_CHOICE_NO_DROPS_MESSAGE, REWARD_CHOICE_READY_MESSAGE])(

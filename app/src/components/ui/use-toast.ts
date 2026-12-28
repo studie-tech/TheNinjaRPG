@@ -1,4 +1,5 @@
 import type React from "react";
+import { cloneElement, isValidElement } from "react";
 import { toast as sonnerToast } from "sonner";
 
 // ---------------------------------------------------------------------------
@@ -18,8 +19,6 @@ export interface ToastOptions {
   action?: React.ReactNode;
   /** Display duration in milliseconds; omitted values use the toaster default. */
   duration?: number;
-  /** Classes applied to the toast container. */
-  className?: string;
   /** Toasts sharing an id replace each other instead of stacking. */
   id?: string | number;
 }
@@ -39,6 +38,16 @@ export const toast = (options: ToastOptions) => {
     return sonnerToast.error(message, sonnerOpts);
   }
   return sonnerToast(message, sonnerOpts);
+};
+
+/** Sonner needs a new description reference to recalculate the offsets of stacked toasts. */
+export const remeasureToast = (id: string) => {
+  const active = sonnerToast.getToasts().find((notice) => notice.id === id);
+  if (!active || !("description" in active) || !isValidElement(active.description))
+    return;
+  // Preserve the mounted child and its query while updating only a still-visible toast.
+  const update = active.type === "error" ? sonnerToast.error : sonnerToast;
+  update(active.title, { id, description: cloneElement(active.description) });
 };
 
 // ---------------------------------------------------------------------------
