@@ -545,8 +545,8 @@ const findEligibleWorldWarActor = (
     )
     .limit(1);
 
-/** Verify an open World War camp is active and unresolved inside an action transaction. */
-export const findOpenWarCampForUpdate = (
+/** A shared lock blocks resolution while villages update their scores independently. */
+export const lockOpenWarCamp = (
   client: Pick<DrizzleClient, "select">,
   campId: string,
   warId: string,
@@ -562,7 +562,7 @@ export const findOpenWarCampForUpdate = (
         sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
       ),
     )
-    .for("update");
+    .for("share");
 
 const scorePath = (day: string) => `$."${day}"`;
 

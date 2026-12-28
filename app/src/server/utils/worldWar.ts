@@ -70,7 +70,6 @@ import {
   deleteWarParticipantsByWarId,
   deliverWorldWarVictoryBoosts,
   deliverWorldWarVictoryStructures,
-  findOpenWarCampForUpdate,
   healWorldWarCypherEnemyBoss,
   insertActionLogForWorldWar,
   insertWarObjectives,
@@ -83,6 +82,7 @@ import {
   listUnclaimedQueuesForWarCleanup,
   lockActiveWarsForWorldWarCancellation,
   lockActiveWorldWar,
+  lockOpenWarCamp,
   rejectPendingWarDeclarationVotes,
   resolveWarCampsForCancelledWars,
   resolveWarCypherHuntsForCancelledWars,
@@ -443,11 +443,7 @@ export const applyWorldWarAction = async (
       }
 
       if (action.camp) {
-        const [openCamp] = await findOpenWarCampForUpdate(
-          tx,
-          action.camp.id,
-          activeWar.id,
-        );
+        const [openCamp] = await lockOpenWarCamp(tx, action.camp.id, activeWar.id);
         if (!openCamp) throw rejected;
       }
 

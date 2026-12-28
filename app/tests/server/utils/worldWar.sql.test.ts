@@ -4,6 +4,7 @@ import {
   ELDER_MIN_VOTING_COUNT,
   TERR_BOT_ID,
   VILLAGE_SYNDICATE_ID,
+  WAR_CAMP_SCORE_PER_WIN,
   WAR_ESPIONAGE_TARGET,
   WAR_MINIMUM_MEMBERS_REQUIRED,
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
@@ -1486,7 +1487,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
   });
 
-  it.each(["disjoint", "same target", "Cypher"])(
+  it.each(["disjoint", "same target", "Cypher", "same camp"])(
     "holds the required locks during concurrent attacks (%s)",
     async (scenario) => {
       const db = await seedWorld();
@@ -1494,6 +1495,21 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       if (!started.success) throw new Error(started.message);
       const active = (await fetchSettlementWar(db, started.warId))!;
       const cypher = scenario === "Cypher";
+      const camp =
+        scenario === "same camp"
+          ? {
+              id: "camp",
+              warId: active.id,
+              sector: 300,
+              guardianId: "cypher-boss",
+              startsAt: new Date(Date.now() - 30000),
+              endsAt: new Date(Date.now() + 60000),
+              attackerScore: 0,
+              defenderScore: 0,
+              resolvedAt: null,
+            }
+          : undefined;
+      if (camp) await db.insert(warCamp).values(camp);
       if (cypher) {
         await db.update(war).set({ rules: { ...active.rules!, cypherHuntTarget: 2 } });
         await spawnWorldWarCypherHunt(
@@ -1508,24 +1524,26 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       }
       const hunt = cypher ? await db.query.warCypherHunt.findFirst() : undefined;
       const progress = hunt && { cypherHuntId: hunt.id, cypherProgress: 3 };
+      const attack = (targetVillageId: string, damage: number) =>
+        camp ? { camp } : { targetVillageId, damage, ...progress };
       let other: Promise<boolean> | undefined;
       let observed = false;
       const racing = inTransactions(db, (tx) =>
         aroundStatements(
           tx,
-          cypher ? warCypherHuntParticipant : warActionReceipt,
+          cypher ? warCypherHuntParticipant : camp ? warCampScore : warActionReceipt,
           async (run) => {
             const result = await run();
             other = applyWorldWarAction(db, active, {
               id: "other",
               userId: "leader-hideout",
               sideVillageId: "f-hideout",
-              targetVillageId:
+              ...attack(
                 scenario === "same target" ? "v-shroud" : VILLAGE_SYNDICATE_ID,
-              damage: 10,
-              ...progress,
+                10,
+              ),
             });
-            // Disjoint attacks can commit even while the first holds its hunt row.
+            // Disjoint attacks can commit while the first still holds its own rows.
             observed =
               scenario === "same target"
                 ? await lockWaitObserved({
@@ -1544,9 +1562,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         id: "first",
         userId: "kage-konoki",
         sideVillageId: "v-konoki",
-        targetVillageId: "v-shroud",
-        damage: 5,
-        ...progress,
+        ...attack("v-shroud", 5),
       });
       expect(await other).toBe(true);
       expect(applied).toBe(true);
@@ -1554,6 +1570,17 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       if (cypher) {
         const participants = await db.query.warCypherHuntParticipant.findMany();
         expect(participants.filter((p) => p.progress === 2)).toHaveLength(2);
+      }
+      if (camp) {
+        expect(
+          await db.select().from(warCampScore).orderBy(warCampScore.villageId),
+        ).toEqual(
+          ["f-hideout", "v-konoki"].map((villageId) => ({
+            campId: camp.id,
+            villageId,
+            score: WAR_CAMP_SCORE_PER_WIN,
+          })),
+        );
       }
     },
   );
