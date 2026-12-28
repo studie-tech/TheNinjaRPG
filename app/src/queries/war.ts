@@ -1884,11 +1884,30 @@ export const findWarForGetObjectiveWarInfo = (
     },
   });
 
-/** Build the `quest` listing for `getObjectiveWarInfo`, using predicates on `questType` and `hidden`. */
-export const listQuestForGetObjectiveWarInfo = (client: Pick<DrizzleClient, "query">) =>
-  client.query.quest.findMany({
-    where: and(eq(quest.questType, "war"), eq(quest.hidden, false)),
-  });
+/** Join at most one completed prerequisite per mission on the viewer's unique user/quest key. */
+export const listQuestForGetObjectiveWarInfo = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({
+      mission: quest,
+      prerequisite: {
+        id: questHistory.id,
+        questId: questHistory.questId,
+        completed: questHistory.completed,
+      },
+    })
+    .from(quest)
+    .leftJoin(
+      questHistory,
+      and(
+        eq(questHistory.userId, userId),
+        eq(questHistory.questId, quest.prerequisiteQuestId),
+        eq(questHistory.completed, 1),
+      ),
+    )
+    .where(and(eq(quest.questType, "war"), eq(quest.hidden, false)));
 
 /** Build the `warCamp` listing for `getObjectiveWarInfo`, using predicates on `warId` and `resolvedAt`. */
 export const listWarCampForGetObjectiveWarInfo = (
@@ -2264,7 +2283,7 @@ export const findWarViewer = (client: Pick<DrizzleClient, "query">, userId: stri
     where: eq(userData.userId, userId),
   });
 
-/** The objective panel also needs the viewer's mission and completed prerequisites. */
+/** The objective panel also needs the viewer's mission and eligibility fields. */
 export const findObjectiveWarViewer = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
@@ -2275,13 +2294,7 @@ export const findObjectiveWarViewer = (
       ...questAvailabilityUserColumns,
       warMission: true,
     },
-    with: {
-      ...warViewer.with,
-      completedQuests: {
-        columns: { id: true, questId: true, completed: true },
-        where: eq(questHistory.completed, 1),
-      },
-    },
+    with: warViewer.with,
     where: eq(userData.userId, userId),
   });
 

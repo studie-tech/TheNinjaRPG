@@ -618,7 +618,7 @@ describe("war field objectives", () => {
     expect(pollInterval({ state: { data: info } })).toBe(false);
   });
 
-  it("unlocks mission completion at its server-time boundary and refreshes eligibility", () => {
+  it("unlocks mission completion at its server-time boundary and refreshes eligibility", async () => {
     timeDiff = 5000;
     info!.attempt = readyAttempt(new Date(NOW - 3000).toISOString());
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
@@ -638,6 +638,42 @@ describe("war field objectives", () => {
       (view.getByRole("button", { name: "Completing..." }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+    await act(() =>
+      finish.respond({
+        success: true,
+        message: "Mission complete",
+        userPatch: { warMission: null },
+      }),
+    );
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes only the objective panel for confirmed mission starts and cancellations", async () => {
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    openTab(view, "Missions");
+    fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
+    const attempt = readyAttempt(new Date(NOW + 60_000).toISOString());
+    await act(() =>
+      start.respond({
+        success: true,
+        message: "Mission started",
+        userPatch: { warMission: attempt },
+      }),
+    );
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    info!.attempt = attempt;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    fireEvent.click(view.getByRole("button", { name: "Cancel mission" }));
+    await act(() =>
+      cancel.respond({
+        success: true,
+        message: "Mission cancelled",
+        userPatch: { warMission: null },
+      }),
+    );
+    expect(invalidateObjective).toHaveBeenCalledTimes(2);
+    expect(invalidateWars).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -763,6 +799,8 @@ describe("war field objectives", () => {
     expect(cancel.mutate).toHaveBeenCalledWith({ attemptId: "attempt-1" });
     await act(() => cancel.respond({ success: true, message: "Mission cancelled" }));
     expect(view.getByRole("status").textContent).toBe("Mission cancelled");
+    // A stale cancellation succeeds without confirming a change to the attempt.
+    expect(invalidateWars).toHaveBeenCalledTimes(1);
   });
 
   it("offers local guardian and camp battles while remote sectors require travel", async () => {

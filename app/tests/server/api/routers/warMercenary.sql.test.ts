@@ -301,7 +301,7 @@ describeWithDatabase("war mercenary contracts", () => {
     expect(await merc.getObjectiveWarInfo({ warId: "w" })).toBeNull();
   });
 
-  it("reads faction leadership and completed mission prerequisites with the viewer", async () => {
+  it("reads faction leadership and joins only the viewer's completed mission prerequisites", async () => {
     const db = await getTestDatabase();
     await db.update(village).set({ type: "HIDEOUT" }).where(eq(village.id, "a"));
     await insertClans([
@@ -316,13 +316,11 @@ describeWithDatabase("war mercenary contracts", () => {
       .update(quest)
       .set({ prerequisiteQuestId: "training" })
       .where(eq(quest.id, "espionage"));
-    await db.insert(questHistory).values({
-      id: "history",
-      userId: "merc",
-      questId: "training",
-      questType: "war",
-      completed: 0,
-    });
+    const prerequisite = { questId: "training", questType: "war" } as const;
+    await db.insert(questHistory).values([
+      { ...prerequisite, id: "history", userId: "merc", completed: 0 },
+      { ...prerequisite, id: "other", userId: "merc2", completed: 1 },
+    ]);
     const caller = callerForDatabase(warRouter, "merc", db);
     const panel = () => caller.getObjectiveWarInfo({ warId: "w", isFieldView: true });
     expect(await panel()).toMatchObject({ canDecrypt: true, missions: [] });
@@ -336,9 +334,15 @@ describeWithDatabase("war mercenary contracts", () => {
       canDecrypt: false,
       missions: [{ questId: "espionage" }],
     });
+    expect(measured.roundTrips).toBe(1);
     expect(
-      measured.statements.filter((query) => /`(UserData|QuestHistory)`/.test(query)),
-    ).toHaveLength(1);
+      measured.statements.filter((query) =>
+        /`(UserData|Quest|QuestHistory)`/.test(query),
+      ),
+    ).toHaveLength(2);
+    expect(
+      measured.statements.filter((query) => query.includes("`QuestHistory`")),
+    ).toEqual([expect.stringContaining("`Quest`")]);
   });
 
   it("masks hired players in Cypher groups while keeping their own name and seat visible", async () => {

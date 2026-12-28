@@ -507,7 +507,7 @@ export const warRouter = createTRPCRouter({
       ] = await Promise.all([
         findWarForGetObjectiveWarInfo(ctx.drizzle, input, getUtcDayKey(now)),
         findObjectiveWarViewer(ctx.drizzle, ctx.userId),
-        listQuestForGetObjectiveWarInfo(ctx.drizzle),
+        listQuestForGetObjectiveWarInfo(ctx.drizzle, ctx.userId),
         listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
         listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
         input.isFieldView
@@ -592,11 +592,16 @@ export const warRouter = createTRPCRouter({
         missions: side
           ? missions
               .filter(
-                (q) =>
+                ({ mission, prerequisite }) =>
                   isObjectiveWarActive(activeWar) &&
-                  isAvailableUserQuests(q, user, true, true).check,
+                  isAvailableUserQuests(
+                    mission,
+                    { ...user, completedQuests: prerequisite ? [prerequisite] : [] },
+                    true,
+                    true,
+                  ).check,
               )
-              .flatMap((q) =>
+              .flatMap(({ mission: q }) =>
                 q.content.objectives
                   .filter(
                     (o) =>

@@ -71,7 +71,7 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
     setFeedback(null);
     return { warId, revision: prepareUserUpdate() };
   };
-  const panelOptions = (action: "mission" | "lobby") => ({
+  const panelOptions = (action: "attempt" | "completion" | "lobby") => ({
     onMutate,
     onError,
     onSuccess: async (
@@ -83,9 +83,12 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
         await updateUser(result, { revision: snapshot.revision });
       }
       setFeedback(result);
-      // Lobby seats are visible only in this war's objective data.
       void utils.war.getObjectiveWarInfo.invalidate({ warId: snapshot.warId });
-      if (action === "mission") void utils.war.getActiveWars.invalidate();
+      // Only completion changes the war itself. Reconcile stale or rejected attempts too.
+      const isConfirmedAttempt =
+        result.success && result.userPatch?.warMission !== undefined;
+      if (action === "completion" || (action === "attempt" && !isConfirmedAttempt))
+        void utils.war.getActiveWars.invalidate();
     },
   });
   const battleOptions = {
@@ -110,12 +113,12 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
     },
   };
 
-  const mission = panelOptions("mission");
+  const attempt = panelOptions("attempt");
   const lobby = panelOptions("lobby");
   const actions = {
-    startMission: api.war.startWarMission.useMutation(mission),
-    finishMission: api.war.completeWarMission.useMutation(mission),
-    cancelMission: api.war.cancelWarMission.useMutation(mission),
+    startMission: api.war.startWarMission.useMutation(attempt),
+    finishMission: api.war.completeWarMission.useMutation(panelOptions("completion")),
+    cancelMission: api.war.cancelWarMission.useMutation(attempt),
     attackShrine: api.combat.startShrineBattle.useMutation(battleOptions),
     attackCamp: api.war.attackWarCamp.useMutation(battleOptions),
     decryptCypher: api.war.decryptCypherHunt.useMutation({
