@@ -279,6 +279,8 @@ it.each([
   ["blacksteelShard", 1, 0, undefined],
   ["resonantFork", 1, 0, undefined],
   ["shardCut", 0, 2, undefined],
+  ["signalBeacon", 1, 0, undefined],
+  ["darkBeacon", 0, 2, undefined],
   ["clawMarks", 0, 2, undefined],
   ["ironPlate", 1, 0, undefined],
   ["brokenPost", 1, 0, undefined],
@@ -432,8 +434,8 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
 });
 
 const removePendingProp = (
-  pendingProp: "resonantFork" | "ironPlate",
-  prop: "shardCut" | "brokenPost",
+  pendingProp: "resonantFork" | "ironPlate" | "signalBeacon",
+  prop: "shardCut" | "brokenPost" | "darkBeacon",
 ) => {
   const { actors, snapshot } = fixture();
   const map = sectorMap(6, 6);
@@ -490,6 +492,31 @@ it("lifts the wolf plate and its entire violet seam off the broken post", () => 
   expect(seam.max.y - seam.min.y).toBeGreaterThan(0.2);
   expect(seam.max.x - seam.min.x).toBeGreaterThan(0.14);
   expect(violet(empty).isEmpty()).toBeTrue();
+});
+
+it("exposes the socket and darkens the recessed signal when the beacon cap is lifted", () => {
+  const { pending, empty } = removePendingProp("signalBeacon", "darkBeacon");
+  const sample = (mesh: Mesh) => {
+    const model = new Mesh(mesh.geometry, mesh.material);
+    const colour = model.geometry.getAttribute("color");
+    const front = new Raycaster(new Vector3(0, 0.52, 1), new Vector3(0, 0, -1));
+    const slit = front.intersectObject(model)[0]!;
+    front.ray.origin.x = 0.1;
+    const mark = front.intersectObject(model)[0]!;
+    expect(slit.point.z).toBeLessThan(mark.point.z);
+    expect(colour.getX(mark.face!.a)).toBeGreaterThan(0.9);
+    const top = new Raycaster(new Vector3(0, 2, 0), new Vector3(0, -1, 0));
+    const centre = top.intersectObject(model)[0]!.point.y;
+    top.ray.origin.x = 0.13;
+    const rim = top.intersectObject(model)[0]!.point.y;
+    return { blue: colour.getZ(slit.face!.a), centre, rim };
+  };
+  const lit = sample(pending);
+  expect(lit.blue).toBeGreaterThan(0.9);
+  expect(lit.centre).toBeGreaterThan(lit.rim);
+  const dark = sample(empty);
+  expect(dark.blue).toBeLessThan(0.1);
+  expect(dark.centre).toBeLessThan(dark.rim);
 });
 
 it("cuts three distinct violet grooves into the face of the waymarker", () => {

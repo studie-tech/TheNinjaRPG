@@ -142,6 +142,8 @@ const landmarkPlacement: Partial<
   cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
   cat: { scale: 1.08 },
   fieldComputer: { scale: 0.86 },
+  darkBeacon: { scale: 0.6 },
+  signalBeacon: { scale: 0.6 },
   mapStand: { scale: 0.92 },
   surveyDraft: { scale: 0.92 },
   noticeBoard: { scale: 0.8 },

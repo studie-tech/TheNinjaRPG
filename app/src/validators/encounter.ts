@@ -55,6 +55,8 @@ export const villageScenery = {
   blacksteelShard: { label: "Blacksteel shard in split stone", closeUp: true },
   resonantFork: { label: "Tuning fork in split stone", closeUp: true },
   shardCut: { label: "Empty split stone with bell", closeUp: true },
+  signalBeacon: { label: "Lit Blacksteel beacon with brass cap", closeUp: true },
+  darkBeacon: { label: "Uncapped Blacksteel beacon", closeUp: true },
   clawMarks: { label: "Clawed wooden waymarker", closeUp: true },
   ironPlate: { label: "Wolf shoulder plate on broken post", closeUp: true },
   brokenPost: { label: "Broken wooden post", closeUp: true },

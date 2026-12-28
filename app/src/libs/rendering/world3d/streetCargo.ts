@@ -41,6 +41,8 @@ export const cargoHalfWidth = {
   blacksteelShard: 0.35,
   resonantFork: 0.35,
   shardCut: 0.35,
+  signalBeacon: 0.325,
+  darkBeacon: 0.325,
   clawMarks: 0.32,
   ironPlate: 0.3,
   brokenPost: 0.3,
@@ -81,7 +83,7 @@ export const createStreetCargo = (
     const w = cargoHalfWidth[kind],
       depth =
         kind === "lantern" ? w : kind === "overturnedCart" ? 0.53 : cargoHalfDepth,
-      height = kind === "lantern" ? 0.58 : 0.9,
+      height = kind === "lantern" ? 0.58 : kind === "signalBeacon" ? 1.15 : 0.9,
       centre = new Vector3(x, y + (kind === "lantern" ? 0.29 : 0.4), z);
     const bounds = new Box3(
       new Vector3(-w, 0, -depth),
@@ -140,6 +142,8 @@ export const createStreetCargo = (
         kind === "shardCut"
       )
         shardCut(face, kind);
+      else if (kind === "signalBeacon" || kind === "darkBeacon")
+        beacon(face, kind === "signalBeacon");
       else if (kind === "clawMarks" || kind === "ironPlate" || kind === "brokenPost")
         brokenPost(face, kind);
       else if (kind === "mapStand" || kind === "surveyDraft")
@@ -1861,6 +1865,88 @@ const shardCut = (
     [0.018, 0.418, 0.008],
     [0.047, 0.456, 0],
   ]);
+};
+
+/** The cap and violet signal lift away together, leaving the cut and its gold marks. */
+const beacon = (face: Face, lit: boolean) => {
+  const steel: RGB = [6, 8, 15],
+    slate: RGB = [31, 39, 57],
+    recess: RGB = [1, 1, 3],
+    bronze: RGB = [104, 45, 6],
+    gold: RGB = [255, 195, 53];
+  const rim = (y: number, w: number, bevel = 0.05): Point[] => {
+    const a = w - bevel;
+    return [
+      [a, y, w],
+      [w, y, a],
+      [w, y, -a],
+      [a, y, -w],
+      [-a, y, -w],
+      [-w, y, -a],
+      [-w, y, a],
+      [-a, y, w],
+    ];
+  };
+  const foot = rim(0.08, 0.325, 0.09),
+    step = rim(0.13, 0.286),
+    base = rim(0.15, 0.265),
+    shoulder = rim(0.85, 0.195),
+    crown = rim(0.9, 0.16),
+    socket = rim(0.9, 0.103, 0.006),
+    floor = rim(0.815, 0.103, 0.006);
+  joinRings(face, steel, rim(0, 0.325, 0.09), foot, false);
+  joinRings(face, slate, foot, step, false);
+  joinRings(face, bronze, step, base, false);
+  joinRings(face, slate, shoulder, crown, false);
+  joinRings(face, steel, crown, socket, false);
+  joinRings(face, recess, socket, floor, false);
+  capRing(face, recess, floor, [0, 0.815, 0]);
+
+  // Follow the taper of the front face and recess the signal between two bevels.
+  const p = (x: number, y: number, lift = 0): Point => [x, y, 0.28 - 0.1 * y + lift];
+  const groove = (y: number): [Point, Point, Point, Point] => [
+    p(-0.057, y),
+    p(-0.038, y, -0.024),
+    p(0.038, y, -0.024),
+    p(0.057, y),
+  ];
+  const low = groove(0.15),
+    high = groove(0.85);
+  joinRings(face, steel, [...base, ...low], [...shoulder, ...high], false);
+  face(slate, ...low);
+  face(recess, ...high);
+  for (const s of [-1, 1]) {
+    for (const y of [0.39, 0.52, 0.65]) {
+      const end = s * (y === 0.52 ? 0.16 : 0.136);
+      face(
+        gold,
+        p(s * 0.068, y - 0.016, 0.002),
+        p(end, y - 0.016, 0.002),
+        p(end - s * 0.018, y + 0.016, 0.002),
+        p(s * 0.068, y + 0.016, 0.002),
+      );
+    }
+  }
+  const layers: [number, number, RGB][] = [[1, -0.023, recess]];
+  if (lit) layers.push([1, -0.021, [121, 4, 255]], [0.45, -0.018, [220, 96, 255]]);
+  const seam = surfaceVeins(face, p, layers);
+  seam([
+    [0, 0.175, 0],
+    [0, 0.25, 0.038],
+    [0, 0.75, 0.038],
+    [0, 0.825, 0],
+  ]);
+  if (!lit) return;
+  // The brass loop stands proud of the cap so fingers can hook underneath.
+  const lip = rim(0.916, 0.21),
+    edge = rim(0.952, 0.21),
+    lid = rim(1.01, 0.119, 0.03);
+  joinRings(face, bronze, crown, lip, false);
+  joinRings(face, gold, lip, edge, false);
+  joinRings(face, brass, edge, lid, false);
+  capRing(face, gold, lid, [0, 1.01, 0]);
+  for (const x of [-0.081, 0.081]) plank(face, brass, x, 1.01, 0, 0.033, 0.1, 0.05);
+  plank(face, gold, 0, 1.11, 0, 0.23, 0.04, 0.056);
 };
 
 /** The splintered crown stays behind when the shoulder plate is lifted off. */
