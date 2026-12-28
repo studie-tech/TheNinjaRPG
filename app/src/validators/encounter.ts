@@ -28,6 +28,7 @@ export const villagePost = z.object({
       "cat",
       "iceCarving",
       "koiPond",
+      "cornerChair",
     ])
     .optional(),
   propOnVisit: z.literal(true).optional(),

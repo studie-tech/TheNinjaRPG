@@ -16,7 +16,8 @@ export type StreetCargo = {
     | "lantern"
     | "cat"
     | "iceCarving"
-    | "koiPond";
+    | "koiPond"
+    | "cornerChair";
   x: number;
   y: number;
   z: number;
@@ -33,6 +34,7 @@ export const cargoHalfWidth = {
   cat: 0.32,
   iceCarving: 0.36,
   koiPond: 0.35,
+  cornerChair: 0.35,
 };
 export const cargoHalfDepth = 0.38;
 
@@ -90,6 +92,7 @@ export const createStreetCargo = (
       else if (kind === "cat") sittingCat(face);
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
+      else if (kind === "cornerChair") cornerChair(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
         handcart(face, fabric, kind === "overturnedCart");
@@ -133,6 +136,21 @@ const bark: RGB = [64, 28, 11],
   iron: RGB = [19, 16, 19],
   rope: RGB = [43, 18, 8];
 
+const joinRings = (
+  surface: Face,
+  colour: RGB,
+  last: Point[],
+  next: Point[],
+  cap: boolean,
+) => {
+  last.forEach((p, i) => {
+    const j = (i + 1) % last.length,
+      b = last[j],
+      c = next[j];
+    if (b && c) surface(colour, p, b, c, cap ? undefined : next[i]);
+  });
+};
+
 const sittingCat = (face: Face) => {
   const grey: RGB = [101, 109, 127],
     ivory: RGB = [250, 247, 232],
@@ -142,20 +160,6 @@ const sittingCat = (face: Face) => {
     rose: RGB = [208, 54, 45],
     silk: RGB = [212, 7, 5],
     gold: RGB = [255, 133, 16];
-  const join = (
-    surface: Face,
-    colour: RGB,
-    last: Point[],
-    next: Point[],
-    cap: boolean,
-  ) => {
-    last.forEach((p, i) => {
-      const j = (i + 1) % last.length,
-        b = last[j],
-        c = next[j];
-      if (b && c) surface(colour, p, b, c, cap ? undefined : next[i]);
-    });
-  };
   // Successive elliptical sections shape the haunches, paws and face.
   const coat = (
     x: number,
@@ -169,7 +173,7 @@ const sittingCat = (face: Face) => {
         const a = (2 * Math.PI * i) / n;
         return [x + w * Math.sin(a), y, z + d * Math.cos(a)];
       });
-      join(surface, colour, last, next, w === 0);
+      joinRings(surface, colour, last, next, w === 0);
       last = next;
     }
   };
@@ -232,7 +236,7 @@ const sittingCat = (face: Face) => {
         -0.07 - y * 0.3 + r * Math.sin(a),
       ];
     });
-    join(face, colour, last, next, r === 0);
+    joinRings(face, colour, last, next, r === 0);
     last = next;
   }
   // Lift the chin toward the person approaching and tip one ear.
@@ -405,6 +409,100 @@ const plank = (
   face(colour, [a, t, d], [b, t, d], [b, t, c], [a, t, c]);
   for (const x of [a, b]) face(colour, [x, y, c], [x, y, d], [x, t, d], [x, t, c]);
   if (y > 0) face(colour, [a, y, d], [b, y, d], [b, y, c], [a, y, c]);
+};
+
+const cornerChair = (face: Face) => {
+  const lacquer: RGB = [23, 6, 4],
+    worn: RGB = [93, 34, 11],
+    silk: RGB = [122, 3, 5],
+    hem: RGB = [74, 2, 4],
+    gold: RGB = [255, 151, 22];
+
+  // The rear legs run up to the crest rail. Bind the low stretchers
+  // just inside the legs, with the rope turning over the top of each bar.
+  for (const s of [-1, 1]) {
+    const x = s * 0.26,
+      z = s * 0.225;
+    plank(face, lacquer, x, 0, 0.225, 0.074, 0.31, 0.074);
+    plank(face, lacquer, x, 0, -0.225, 0.074, 0.68, 0.074);
+    plank(face, lacquer, x, 0.135, 0, 0.046, 0.05, 0.4);
+    plank(face, bark, 0, 0.135, z, 0.46, 0.05, 0.046);
+    for (const end of [-1, 1]) {
+      for (const turn of [-1, 0, 1]) {
+        const u = end * 0.18 + turn * 0.022;
+        const outer = z + s * 0.027,
+          inner = z - s * 0.027;
+        const top = (x: number, z: number): Point => [x, 0.189, z];
+        face(
+          straw,
+          top(u, outer),
+          top(u + 0.018, outer),
+          top(u + 0.018, inner),
+          top(u, inner),
+        );
+        for (const edge of [outer, inner])
+          face(
+            straw,
+            [u - 0.01, 0.134, edge],
+            [u + 0.008, 0.134, edge],
+            top(u + 0.018, edge),
+            top(u, edge),
+          );
+      }
+    }
+  }
+  plank(face, lacquer, 0, 0.31, 0.01, 0.65, 0.07, 0.565);
+  plank(face, lacquer, 0, 0.68, -0.225, 0.7, 0.15, 0.1);
+  plank(face, worn, 0, 0.83, -0.225, 0.68, 0.012, 0.09);
+
+  // A breaking wave in gold leaf on the side facing the approach.
+  const p = (x: number, y: number): Point => [x, y, -0.173];
+  for (const s of [-1, 1]) {
+    const x = s * 0.26;
+    face(straw, p(x, 0.733), p(x + 0.022, 0.755), p(x, 0.777), p(x - 0.022, 0.755));
+    face(worn, p(0.35 * s, 0.83), p(0.23 * s + 0.055, 0.83), p(0.35 * s, 0.817));
+    face(
+      worn,
+      [s * 0.325, 0.38, 0.294],
+      [s * 0.241 - 0.04, 0.38, 0.294],
+      [s * 0.325, 0.365, 0.294],
+    );
+  }
+  face(worn, [0.29, 0.374, 0.294], [0.19, 0.37, 0.294], [0.298, 0.363, 0.294]);
+  face(worn, [-0.297, 0.287, 0.264], [-0.285, 0.26, 0.264], [-0.297, 0.204, 0.264]);
+  face(gold, p(-0.15, 0.714), p(-0.07, 0.744), p(-0.008, 0.716));
+  face(gold, p(-0.07, 0.744), p(-0.028, 0.795), p(-0.014, 0.748), p(-0.008, 0.716));
+  face(gold, p(-0.028, 0.795), p(0.024, 0.81), p(0.009, 0.773), p(-0.014, 0.748));
+  face(gold, p(0.024, 0.81), p(0.064, 0.788), p(0.038, 0.772), p(0.009, 0.773));
+  face(gold, p(0.064, 0.788), p(0.052, 0.748), p(0.038, 0.772));
+  face(gold, p(-0.008, 0.716), p(-0.014, 0.748), p(0.018, 0.722));
+  face(gold, p(-0.008, 0.716), p(0.024, 0.706), p(0.105, 0.731), p(0.018, 0.722));
+  face(gold, p(0.024, 0.706), p(0.15, 0.716), p(0.105, 0.731));
+  face(gold, p(0.077, 0.751), p(0.091, 0.78), p(0.104, 0.769));
+
+  // Chamfer the cushion corners and swell the seam around the gold piping.
+  const rim: [number, number][] = [
+    [-0.8, 1],
+    [0.8, 1],
+    [1, 0.8],
+    [1, -0.8],
+    [0.8, -1],
+    [-0.8, -1],
+    [-1, -0.8],
+    [-1, 0.8],
+  ];
+  let last: Point[] = [];
+  for (const [y, w, d, colour] of [
+    [0.38, 0.275, 0.207, silk],
+    [0.412, 0.307, 0.234, hem],
+    [0.43, 0.307, 0.234, gold],
+    [0.469, 0.27, 0.198, silk],
+    [0.48, 0, 0, silk],
+  ] as const) {
+    const next = rim.map(([x, z]): Point => [x * w, y, 0.055 + z * d]);
+    joinRings(face, colour, last, next, w === 0);
+    last = next;
+  }
 };
 
 const iceCarving = (face: Face) => {

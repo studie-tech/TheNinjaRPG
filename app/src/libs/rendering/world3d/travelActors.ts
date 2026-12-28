@@ -217,6 +217,7 @@ export const createWorldTravelActors = (options: {
     cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
     iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
     koiPond: { cargo: "koiPond", scale: 1, yaw: 0, x: 0, z: 0 },
+    cornerChair: { cargo: "cornerChair", scale: 0.78, yaw: 0, x: 0, z: 0 },
     firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
     // Keep the wheel beside the resident's shoulder when approached from the south.
     overturnedCart: {

@@ -80,7 +80,10 @@ export function villageCast(
     if (post.resident) place(role, at, post.resident, post.side);
     if (post.prop) {
       const closeUp =
-        post.prop === "cat" || post.prop === "iceCarving" || post.prop === "koiPond";
+        post.prop === "cat" ||
+        post.prop === "iceCarving" ||
+        post.prop === "koiPond" ||
+        post.prop === "cornerChair";
       landmarks.push({
         key: storyActorKey(role),
         kind: post.prop,

@@ -1566,6 +1566,7 @@ function VillagePostEditor({
         <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
           <option value="">None</option>
           <option value="cat">Cat</option>
+          <option value="cornerChair">Corner chair</option>
           <option value="firewood">Firewood</option>
           <option value="gate">Gate</option>
           <option value="iceCarving">Ice carving</option>

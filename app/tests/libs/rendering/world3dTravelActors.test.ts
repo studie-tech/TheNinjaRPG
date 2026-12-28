@@ -255,6 +255,7 @@ it("places a visiting cat on the ground facing the player and removes it on depa
 it.each([
   ["iceCarving", 0, 2, true],
   ["koiPond", 1, 0, undefined],
+  ["cornerChair", 1, 0, true],
 ] as const)(
   "frames the full %s above the dialogue choices",
   (prop, side, facing, propOnVisit) => {
