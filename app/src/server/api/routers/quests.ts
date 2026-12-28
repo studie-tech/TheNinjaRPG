@@ -258,6 +258,7 @@ import {
   encounterSectorProblem,
   isVillageStop,
   missingPost,
+  postPickupSeconds,
   usesEncounterPosts,
 } from "@/validators/encounter";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
@@ -1997,23 +1998,27 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("Return to the active quest location and try again.");
       const now = new Date();
-      if (input.action === "start" && !step.seconds)
+      const seconds = postPickupSeconds(objective) || step.seconds;
+      if (input.action === "start" && !seconds)
         return errorResponse("This action is instant.");
       if (
         input.action === "cancel"
           ? !input.start || input.start !== goal.timestamp
           : input.action === "finish" &&
-            step.seconds &&
+            seconds &&
             (!input.start ||
+              !!goal.collectDeadline ||
               !canFinishInteraction(
                 goal.timestamp,
                 input.start,
                 now.getTime(),
-                step.seconds,
+                seconds,
               ))
       )
         return errorResponse("This action expired. Please start again.");
       goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
+      // The post owns this timer, including when a tile pickup was already underway.
+      delete goal.collectDeadline;
       const where = [
         eq(userData.status, "AWAKE"),
         eq(userData.sector, user.sector),

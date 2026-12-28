@@ -453,6 +453,53 @@ describe("Village encounters", () => {
         ?.done,
     ).toBe(true);
   });
+  it("shares the pickup duration with the ordinary tutorial tile and cancels on departure", () => {
+    const quest = structuredClone(mission);
+    const pickup = getObjectiveSchema("collect_item").parse({
+      ...quest.content.objectives[0],
+      task: "collect_item",
+      collect_time_minutes: 0.5,
+    });
+    quest.content.objectives[0] = pickup;
+    const user = trackerUser([quest], [], {
+      ...gate,
+      village: { id: "v1", sector: 1 },
+    });
+    const live = user.userQuests[0]?.quest;
+    const stop = live?.content.encounter?.steps[0];
+    if (!live || !stop) throw new Error("Missing pickup stop");
+    stop.seconds = 0;
+    expect(QuestValidator.safeParse(quest).success).toBe(true);
+    const pending = getNewTrackers(user, [{ task: "collect_item" }]);
+    expect(trackerGoal(pending, QUEST, FIRST)?.timestamp).toBeUndefined();
+    expect(encounterJourney(live, pending.trackers[0])?.step.seconds).toBe(30);
+    const started = trackerGoal(pending, QUEST, FIRST);
+    if (!started) throw new Error("Missing pickup");
+    started.timestamp = new Date().toISOString();
+    const departure = getNewTrackers(
+      trackerUser([quest], pending.trackers, { ...gate, longitude: 10 }),
+      [{ task: "collect_item" }],
+    );
+    expect(trackerGoal(departure, QUEST, FIRST)?.timestamp).toBeUndefined();
+    expect(departure.consequences).toContainEqual({
+      type: "update_user",
+      ids: [QUEST],
+    });
+    const tutorial = { ...gate, tutorialOn: true, tutorialStep: 0 };
+    const collecting = getNewTrackers(trackerUser([quest], [], tutorial), [
+      { task: "collect_item" },
+    ]);
+    const goal = trackerGoal(collecting, QUEST, FIRST);
+    if (!goal?.timestamp || !goal.collectDeadline)
+      throw new Error("Missing pickup deadline");
+    expect(Date.parse(goal.collectDeadline) - Date.parse(goal.timestamp)).toBe(30000);
+    const left = getNewTrackers(
+      trackerUser([quest], collecting.trackers, { ...tutorial, longitude: 10 }),
+      [{ task: "collect_item" }],
+    );
+    expect(trackerGoal(left, QUEST, FIRST)?.timestamp).toBeUndefined();
+    expect(trackerGoal(left, QUEST, FIRST)?.collectDeadline).toBeUndefined();
+  });
   it("keeps the gate pending across arrival and passive checks, including at an instant action", () => {
     const user = trackerUser([errand], [], gate);
     expect(getArrivalQuestTriggers(user, gate).shouldCheckQuest).toBe(false);

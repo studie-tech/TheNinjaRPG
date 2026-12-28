@@ -16,6 +16,7 @@ import {
   encounterSectorProblem,
   isVillageStop,
   missingPost,
+  postPickupSeconds,
   usesEncounterPosts,
   type VillageEncounter,
   villageEncounter,
@@ -92,8 +93,8 @@ export function VillageEncounterEditor({
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
             Stage this solo {quest.questType} at named posts in one village. Use
-            consecutive travel or collection objectives. Set timers on the stops. The
-            tutorial uses their tiles.
+            consecutive travel or collection objectives. A timed collection sets the
+            duration for both the live stop and the tutorial tile.
           </p>
           <Button
             disabled={
@@ -110,6 +111,8 @@ export function VillageEncounterEditor({
       </ContentBox>
     );
   const step = steps.find((s) => s.objectiveId === tab);
+  const pickup = postPickupSeconds(objectives.find((o) => o.id === tab));
+  const seconds = pickup || step?.seconds;
   const returning = tab === "return";
   const dialogue = step ?? (returning ? scene.handIn : scene.briefing);
   const update = (patch: Partial<VillageEncounter["steps"][number]>) => {
@@ -312,17 +315,26 @@ export function VillageEncounterEditor({
                       onChange={(e) => update({ action: e.target.value })}
                     />
                   </label>
-                  <label className="w-24">
-                    Seconds
-                    <input
-                      className={field}
-                      type="number"
-                      min={0}
-                      max={300}
-                      value={step.seconds}
-                      onChange={(e) => update({ seconds: Number(e.target.value) })}
-                    />
-                  </label>
+                  {pickup > 0 && !step.seconds ? (
+                    <span
+                      className="self-end whitespace-nowrap"
+                      title="Edit the collection timer on this objective"
+                    >
+                      Collection · {pickup}s
+                    </span>
+                  ) : (
+                    <label className="w-24">
+                      Seconds
+                      <input
+                        className={field}
+                        type="number"
+                        min={0}
+                        max={300}
+                        value={step.seconds}
+                        onChange={(e) => update({ seconds: Number(e.target.value) })}
+                      />
+                    </label>
+                  )}
                 </div>
               </>
             )}
@@ -473,7 +485,7 @@ export function VillageEncounterEditor({
               <div className="border-t border-amber-200/30 pt-2 text-amber-200">
                 ›{" "}
                 {step
-                  ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
+                  ? step.action + (seconds ? ` · ${seconds}s` : "")
                   : returning
                     ? "Collect reward"
                     : steps[0]?.label}

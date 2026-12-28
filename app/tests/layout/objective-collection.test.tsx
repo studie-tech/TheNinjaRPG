@@ -84,6 +84,16 @@ describe("collection objective countdown", () => {
         }),
       );
       expect(checkRewards).toHaveBeenCalledTimes(1);
+      actor.tutorialOn = false;
+      actor.userQuests = [{ questId: "quest", quest: { content: { encounter: {} } } }];
+      view.rerender(
+        <Objective
+          objective={objective}
+          tracker={tracker}
+          checkRewards={checkRewards}
+        />,
+      );
+      expect(view.queryByRole("button", { name: /2026-10-01/ })).toBeNull();
     },
   );
   it.each([

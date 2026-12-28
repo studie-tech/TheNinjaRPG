@@ -1052,7 +1052,9 @@ export const getNewTrackers = (
               objective.collectItemIds
             ) {
               let doCollect = true;
+              // interactAtPost already checked the elapsed time. Only ordinary tiles start a timer here.
               if (
+                !live &&
                 "collect_time_minutes" in objective &&
                 objective.collect_time_minutes
               ) {
@@ -1150,9 +1152,12 @@ export const getNewTrackers = (
           } else if (
             status.timestamp &&
             isVillageStop(objective) &&
-            quest.content.encounter
+            getVillageEncounter(quest, user)
           ) {
             status.timestamp = undefined;
+            status.collectDeadline = undefined;
+            // A silent departure still has to invalidate the start on the saved attempt.
+            consequences.push({ type: "update_user", ids: [quest.id] });
           }
           // If user has a pending collect timer but left the location, reset the timer
           else if (
@@ -1346,6 +1351,7 @@ const instantiateGoalLocation = (
       status.latitude = objective.latitude;
       delete status.locationChecked;
       delete status.timestamp;
+      delete status.collectDeadline;
       consequences.push({ type: "update_user", ids: ["location_update"] });
     }
   }
@@ -1856,8 +1862,10 @@ export const snapQuestTargetsToReachable = (
     ) {
       continue;
     }
-    if (anchor && (goal.longitude !== reachable.x || goal.latitude !== reachable.y))
+    if (anchor && (goal.longitude !== reachable.x || goal.latitude !== reachable.y)) {
       goal.timestamp = undefined;
+      goal.collectDeadline = undefined;
+    }
     goal.longitude = reachable.x;
     goal.latitude = reachable.y;
     if ("sector" in objective) {

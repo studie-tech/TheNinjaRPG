@@ -62,66 +62,102 @@ describeWithDatabase("location quest inventory recovery", () => {
     invalidatePublishedMapCache();
   });
 
-  it("grants one pickup when two sessions interact at the same post", async () => {
-    const db = await getTestDatabase();
-    const questId = "village-pickup";
-    const objectiveId = "package";
-    const location = { sector: 1062, longitude: 8, latitude: 6 };
-    await db
-      .update(userData)
-      .set({ ...location, tutorialOn: false })
-      .where(eq(userData.userId, userId));
-    const greeting = { line: "A parcel for you.", questions: [], anchor: "counter" };
-    await insertQuests([
-      {
-        id: questId,
-        questType: "mission",
-        requiredVillage: VILLAGE_SYNDICATE_ID,
-        consecutiveObjectives: true,
-        content: {
-          objectives: [
-            CollectItem.parse({
-              ...location,
-              sectorType: "specific",
-              locationType: "specific",
-              id: objectiveId,
-              task: "collect_item",
-              collectItemIds: ["merge-herb"],
-            }),
-          ],
-          encounter: {
-            briefing: greeting,
-            steps: [
-              {
-                ...greeting,
-                objectiveId,
-                label: "Visit",
-                seconds: 0,
-                action: "Collect",
-                followUp: "",
-              },
+  it.each([0, 30])(
+    "grants one pickup when two sessions finish a %is post",
+    async (seconds) => {
+      const db = await getTestDatabase();
+      const questId = "village-pickup";
+      const objectiveId = "package";
+      const location = { sector: 1062, longitude: 8, latitude: 6 };
+      await db
+        .update(userData)
+        .set({ ...location, tutorialOn: false })
+        .where(eq(userData.userId, userId));
+      const greeting = { line: "A parcel for you.", questions: [], anchor: "counter" };
+      await insertQuests([
+        {
+          id: questId,
+          questType: "mission",
+          requiredVillage: VILLAGE_SYNDICATE_ID,
+          consecutiveObjectives: true,
+          content: {
+            objectives: [
+              CollectItem.parse({
+                ...location,
+                sectorType: "specific",
+                locationType: "specific",
+                id: objectiveId,
+                task: "collect_item",
+                collectItemIds: ["merge-herb"],
+                collect_time_minutes: seconds / 60,
+              }),
             ],
-            handIn: { line: "Thanks.", questions: [], objectiveId, label: "Return" },
+            encounter: {
+              briefing: greeting,
+              steps: [
+                {
+                  ...greeting,
+                  objectiveId,
+                  label: "Visit",
+                  seconds: 0,
+                  action: "Collect",
+                  followUp: "",
+                },
+              ],
+              handIn: { line: "Thanks.", questions: [], objectiveId, label: "Return" },
+            },
           },
         },
-      },
-    ]);
-    await insertQuestHistory([
-      { userId, questId, questType: "mission", startedAt: new Date() },
-    ]);
-    const quests = await callerFor(questsRouter, userId);
-    expect((await quests.checkLocationQuest()).itemsChanged).toBe(false);
-    const pickup = () =>
-      quests.interactAtPost({ questId, objectiveId, action: "finish" });
-    const results = await Promise.all([pickup(), pickup()]);
-    expect(results.filter((r) => r.success)).toHaveLength(1);
-    expect((await pickup()).success).toBe(false);
-    const items = await db
-      .select({ id: userItem.itemId, quantity: userItem.quantity })
-      .from(userItem)
-      .where(eq(userItem.userId, userId));
-    expect(items).toEqual([{ id: "merge-herb", quantity: 1 }]);
-  });
+      ]);
+      await insertQuestHistory([
+        { userId, questId, questType: "mission", startedAt: new Date() },
+      ]);
+      const quests = await callerFor(questsRouter, userId);
+      expect((await quests.checkLocationQuest()).itemsChanged).toBe(false);
+      const start = () =>
+        quests.interactAtPost({ questId, objectiveId, action: "start" });
+      let started: string | undefined;
+      const pickup = () =>
+        quests.interactAtPost({
+          questId,
+          objectiveId,
+          action: "finish",
+          start: started,
+        });
+      if (seconds) {
+        expect((await pickup()).success).toBe(false);
+        const first = await start();
+        if (!first.success || !first.start) throw new Error("Missing pickup start");
+        started = first.start;
+        expect((await pickup()).success).toBe(false);
+        expect(
+          (
+            await quests.interactAtPost({
+              questId,
+              objectiveId,
+              action: "cancel",
+              start: started,
+            })
+          ).success,
+        ).toBe(true);
+        setSystemTime(new Date(Date.parse(started) + seconds * 1000));
+        expect((await pickup()).success).toBe(false);
+        const again = await start();
+        if (!again.success || !again.start) throw new Error("Missing restart");
+        started = again.start;
+        setSystemTime(new Date(Date.parse(started) + seconds * 1000));
+        expect((await quests.checkLocationQuest()).itemsChanged).toBe(false);
+      }
+      const results = await Promise.all([pickup(), pickup()]);
+      expect(results.filter((r) => r.success)).toHaveLength(1);
+      expect((await pickup()).success).toBe(false);
+      const items = await db
+        .select({ id: userItem.itemId, quantity: userItem.quantity })
+        .from(userItem)
+        .where(eq(userItem.userId, userId));
+      expect(items).toEqual([{ id: "merge-herb", quantity: 1 }]);
+    },
+  );
 
   it("projects a confirmed delivery against the canonical inventory", async () => {
     const db = await getTestDatabase();

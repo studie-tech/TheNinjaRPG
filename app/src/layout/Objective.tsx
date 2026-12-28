@@ -41,6 +41,7 @@ import {
   getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
+import { getVillageEncounter } from "@/libs/quest/encounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
@@ -98,6 +99,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
+    livePickup:
+      props.objective.task === "collect_item" &&
+      u.userQuests?.some(
+        (q) =>
+          q.questId === props.tracker.id && q.quest && getVillageEncounter(q.quest, u),
+      ),
     teachesTravel: isTutorialTeachingTravel(u),
   }));
   const { objective, tier, tracker, titlePrefix, checkRewards } = props;
@@ -145,28 +152,29 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   const { retryBattle, isRetrying } = useRetryQuestBattle();
 
-  // Extract collect_time_minutes safely for countdown
+  // The encounter owns its countdown and confirms it at the post, never through checkRewards.
   const collectTimeMinutes =
     "collect_time_minutes" in parsed && typeof parsed.collect_time_minutes === "number"
       ? parsed.collect_time_minutes
       : 0;
 
-  const isTimeEventCountdown =
-    collectTimeMinutes > 0 && status?.timestamp ? (
-      <Countdown
-        timeDiff={timeDiff}
-        targetDate={getCollectDeadline(status, collectTimeMinutes)!}
-        onFinish={async () => {
-          if (
-            (userData?.status === "AWAKE" &&
-              !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
-            (isBetweenPyramidBattles(userData) &&
-              getIsolatedPyramid(userData)?.questId === tracker.id)
-          )
-            checkRewards();
-        }}
-      />
-    ) : null;
+  const deadline =
+    !userData?.livePickup && status && getCollectDeadline(status, collectTimeMinutes);
+  const isTimeEventCountdown = deadline ? (
+    <Countdown
+      timeDiff={timeDiff}
+      targetDate={deadline}
+      onFinish={async () => {
+        if (
+          (userData?.status === "AWAKE" &&
+            !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
+          (isBetweenPyramidBattles(userData) &&
+            getIsolatedPyramid(userData)?.questId === tracker.id)
+        )
+          checkRewards();
+      }}
+    />
+  ) : null;
 
   // A failed defense counts as done to advance its branch, but earns no reward.
   const defense = parsed.task === "protect_ally" ? parsed : undefined;

@@ -2,7 +2,7 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
 import { isQuestComplete, isQuestObjectiveAvailable } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
-import type { VillageEncounter } from "@/validators/encounter";
+import { postPickupSeconds, type VillageEncounter } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -46,8 +46,11 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
           ),
       );
   if (!step) return;
+  const pickup = postPickupSeconds(
+    quest.content.objectives.find((o) => o.id === step.objectiveId),
+  );
   return {
-    step,
+    step: pickup ? { ...step, seconds: pickup } : step,
     underway: tracker.goals.some((g) => g.done || g.timestamp),
     returning,
     destination: goal(step.objectiveId),

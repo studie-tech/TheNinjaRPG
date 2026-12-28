@@ -107,6 +107,16 @@ export function isVillageStop(objective: {
   return objective.task === "move_to_location" || objective.task === "collect_item";
 }
 
+/** Timed pickups keep the objective's duration even when a tutorial uses the ordinary tile. */
+export function postPickupSeconds(objective?: {
+  task: string;
+  collect_time_minutes?: number;
+}) {
+  return objective?.task === "collect_item"
+    ? Math.round((objective.collect_time_minutes ?? 0) * 60_000) / 1000
+    : 0;
+}
+
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
   questType: QuestType;
@@ -176,8 +186,15 @@ export function encounterProblem(quest: {
     )
   )
     return "Use visible travel or pickup objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
-  if (objectives.some((o) => o.task === "collect_item" && o.collect_time_minutes))
-    return "Set the pickup duration on the quest stop and leave the collection timer at zero.";
+  for (const o of objectives) {
+    const seconds = postPickupSeconds(o);
+    if (seconds > 300) return "A live pickup can take at most five minutes.";
+    if (
+      seconds &&
+      encounter.steps.some((step) => step.objectiveId === o.id && step.seconds)
+    )
+      return "This pickup uses the collection timer. Set the stop duration to zero.";
+  }
   const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
     ids.size !== objectives.length ||
