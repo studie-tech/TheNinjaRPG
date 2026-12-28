@@ -1834,10 +1834,11 @@ WHERE CAST(asset.`id` AS BINARY) = CAST(media.assetId AS BINARY)
   AND asset.`frames` = media.sourceFrames
   AND CAST(asset.`image` AS BINARY) = CAST(media.sourceImage AS BINARY);
 
--- Boss arrivals layer two dedicated sounds with the standard hit.
+-- Boss arrivals and minigame healing use dedicated recordings independent of basic combat cues.
 INSERT INTO GameAsset (id, name, type, image, url, hidden, folder, licenseDetails) VALUES
   ('boss-transform-surge', 'Transformation Surge', 'SFX', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDkMnivzEwoh0WXMnscL279N8ayVQUCbRzS3p', 0, 'basicSFX', 'TNR'),
-  ('boss-transform-burst', 'Transformation Burst', 'SFX', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJ9TtBLfKL5D7TAFe29bymSaPCIQ846MdzGg', 0, 'basicSFX', 'TNR')
+  ('boss-transform-burst', 'Transformation Burst', 'SFX', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJ9TtBLfKL5D7TAFe29bymSaPCIQ846MdzGg', 0, 'basicSFX', 'TNR'),
+  ('minigame-heal', 'Minigame Heal', 'SFX', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOF1zZCaYQrBIUTu69nkMxWmS4ah0O7LVCp8', 0, 'basicSFX', 'TNR')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
 -- Native character definitions and standalone thumbnails share the scene publication.

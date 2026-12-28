@@ -4623,7 +4623,7 @@ export const TD_SFX = {
   earth: "XBlRonNjvwAZx1_HFpHdM",
   seal: "epidemic-0f5c3008-dbfa-474c-b766-2342235a0b3c",
   smoke: "epidemic-a5a3d70f-6d32-47b5-9de2-1283c35d29c0",
-  heal: "4iG_WpgEmPGUzHn8z129r",
+  heal: "minigame-heal",
   charge: "epidemic-69cbda71-a90d-45e2-b92c-58e387bdebd2",
   shimmer: "epidemic-239a7e92-b7a1-4c77-823d-d38aa245e3c2",
   clash: "PFY2oXpwIpNwUOx327WCm",
