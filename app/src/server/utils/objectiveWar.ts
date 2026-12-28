@@ -55,6 +55,7 @@ import {
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { logError } from "@/server/utils/sentry";
 import {
   applyWorldWarAction,
   applyWorldWarCypherBossBattleResult,
@@ -348,13 +349,20 @@ export const applyCypherBossBattleResult = async (
   if (shares.length) await upsertWarContributionDeltas(tx, shares);
 
   return async (client: DrizzleClient) => {
-    await cleanupCypherHuntQueues(client, cypherBoss.huntId);
+    // Elimination can tear down the same queues. Keep the writes ordered and let
+    // syncWarCamps and fetchActiveWars retry failures after the payout commits.
+    const { huntId, warId } = cypherBoss;
+    await cleanupCypherHuntQueues(client, huntId).catch((error) =>
+      logError(error, "Cypher Hunt queue cleanup failed", { huntId, warId }),
+    );
     if (receipt.newlyZeroVillageIds.length) {
       await processWorldWarEliminationsAndCheckEnd(
         client,
-        cypherBoss.warId,
+        warId,
         receipt.newlyZeroVillageIds,
         new Date(),
+      ).catch((error) =>
+        logError(error, "Cypher Hunt World War elimination failed", { huntId, warId }),
       );
     }
   };

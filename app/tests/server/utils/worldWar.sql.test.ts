@@ -19,6 +19,7 @@ import {
   battle,
   clan,
   gameSetting,
+  logBattleLengths,
   mpvpBattleQueue,
   mpvpBattleUser,
   notification,
@@ -66,9 +67,10 @@ import { kageRouter } from "@/server/api/routers/kage";
 import { questsRouter } from "@/server/api/routers/quests";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
-import { warRouter } from "@/server/api/routers/war";
+import { fetchActiveWars, warRouter } from "@/server/api/routers/war";
 import { warehouseRouter } from "@/server/api/routers/warehouse";
 import * as gameSettings from "@/server/utils/caches/gameSettings";
+import { syncWarCamps } from "@/server/utils/objectiveWar";
 import * as warPush from "@/server/utils/push/war";
 import * as sentry from "@/server/utils/sentry";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
@@ -286,6 +288,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await resetTables(
       aiProfile,
       battle,
+      logBattleLengths,
       mpvpBattleUser,
       mpvpBattleQueue,
       warCypherHuntParticipant,
@@ -466,9 +469,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await enter("v-horizon", 110)).toBe(true);
   });
 
-  it("audits and announces a committed World War even if queue cleanup fails", async () => {
+  it("announces both World War start and elimination if their queue cleanups fail", async () => {
     const db = await seedWorld();
-    const failing = failStatements(db, mpvpBattleQueue, 1, { operations: ["select"] });
+    const failing = failStatements(db, mpvpBattleQueue, 2, { operations: ["select"] });
     const report = spyOn(sentry, "logError").mockImplementation(() => {});
     const push = spyOn(warPush, "notifyWarVillages").mockImplementation(() => {});
     try {
@@ -486,6 +489,19 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
           content: expect.stringContaining("WORLD WAR HAS BEGUN"),
         },
       ]);
+
+      const shroud = eq(warParticipant.villageId, "v-shroud");
+      await db.update(warParticipant).set({ warHealth: 0 }).where(shroud);
+      await fetchActiveWars(failing);
+      expect(report).toHaveBeenCalledTimes(2);
+      expect(await db.query.warParticipant.findFirst({ where: shroud })).toMatchObject({
+        penaltyAppliedAt: expect.any(Date),
+      });
+      await fetchActiveWars(db);
+      const alerts = await db.select().from(notification);
+      expect(
+        alerts.filter((n) => n.content.includes("Shroud has been eliminated")),
+      ).toHaveLength(1);
     } finally {
       push.mockRestore();
       report.mockRestore();
@@ -1803,6 +1819,54 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     return { db, boss };
   };
+
+  it.each(["queue cleanup", "elimination"])(
+    "finishes a victorious Cypher raid and recovers when %s fails after payout",
+    async (failure) => {
+      const { db, boss } = await seedCypherRaid();
+      const raid = cypherRaid("victory", "outlaw-1", boss, boss.initialBossHp);
+      await db.insert(battle).values(raid);
+      const shroud = eq(warParticipant.villageId, "v-shroud");
+      await db.update(warParticipant).set({ warHealth: 1 }).where(shroud);
+      const queue = {
+        battleType: "CYPHER_HUNT" as const,
+        attackerEntityId: boss.huntId,
+        defenderEntityId: boss.sideVillageId,
+      };
+      await db.insert(mpvpBattleQueue).values([
+        { ...queue, id: "winning", battleId: raid.id },
+        { ...queue, id: "waiting" },
+      ]);
+      const cleanupFails = failure === "queue cleanup";
+      const failing = inTransactions(db, (tx) =>
+        failStatements(tx, cleanupFails ? mpvpBattleQueue : villageStructure),
+      );
+      const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+      const claim = await updateBattle(failing, win, "outlaw-1", raid, 0);
+      expect(claim?.battleOver).toBe(true);
+      const report = spyOn(sentry, "logError").mockImplementation(() => {});
+      try {
+        await claim?.finishBattle();
+        expect(report).toHaveBeenCalledTimes(1);
+      } finally {
+        report.mockRestore();
+      }
+
+      const queues = () => db.select({ id: mpvpBattleQueue.id }).from(mpvpBattleQueue);
+      const defeated = () => db.query.warParticipant.findFirst({ where: shroud });
+      expect(await queues()).toEqual(cleanupFails ? [{ id: "waiting" }] : []);
+      expect(await defeated()).toMatchObject({
+        warHealth: 0,
+        penaltyAppliedAt: cleanupFails ? expect.any(Date) : null,
+      });
+      await syncWarCamps(db, await fetchActiveWars(db));
+      expect(await queues()).toEqual([]);
+      expect((await defeated())?.penaltyAppliedAt).toBeInstanceOf(Date);
+      expect(await db.select().from(warContribution)).toMatchObject([
+        { userId: "outlaw-1", damage: defaultWorldWarRules.cypherHuntDamage },
+      ]);
+    },
+  );
 
   it("rejects a lethal Cypher hit after the last rival falls but before settlement", async () => {
     const { db, boss } = await seedCypherRaid();

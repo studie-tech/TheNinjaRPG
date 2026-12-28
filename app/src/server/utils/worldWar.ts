@@ -196,6 +196,17 @@ const announceWorldWar = async (
   );
 };
 
+// Each follow-up must run even when another fails after the war change commits.
+const worldWarFollowUp =
+  (message: string, context: { warId: string; villageId?: string }) =>
+  async (step: string, run: () => unknown) => {
+    try {
+      await run();
+    } catch (error) {
+      logError(error, message, { ...context, step });
+    }
+  };
+
 /**
  * Cancel all active wars and trigger an immediate N-sided World War across every
  * eligible village, Hideout/Stronghold faction, and Syndicate.
@@ -294,14 +305,9 @@ export const startWorldWar = async (
     return { success: false as const, message: outcome.error };
   }
 
-  // The war has committed. Each follow-up must run even when another fails.
-  const runAfterCommit = async (step: string, run: () => unknown) => {
-    try {
-      await run();
-    } catch (error) {
-      logError(error, "World War start follow-up failed", { warId, step });
-    }
-  };
+  const runAfterCommit = worldWarFollowUp("World War start follow-up failed", {
+    warId,
+  });
   const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} temporary shrines each!`;
   await Promise.all([
     runAfterCommit("queue cleanup", async () => {
@@ -1016,26 +1022,28 @@ export const eliminateWorldWarParticipant = async (
     }),
   );
   if (!delivered) return false;
-  try {
-    const queues = await listUnclaimedQueuesForWarCleanup(client, {
-      warIds: [warId],
-      villageIds: [villageId],
-      cypherVillageId: villageId,
-    });
-    await teardownUnclaimedQueues(client, queues);
-    if (villageName) {
-      await announceWorldWar(
-        client,
-        [villageId],
-        `${villageName} has been eliminated from the World War! ${describeWorldWarDefeat(rules)}`,
-      );
-    }
-  } catch (error) {
-    logError(error, "Failed to clean up eliminated World War participant", {
-      warId,
-      villageId,
-    });
-  }
+  const runAfterCommit = worldWarFollowUp("World War elimination follow-up failed", {
+    warId,
+    villageId,
+  });
+  await Promise.all([
+    runAfterCommit("queue cleanup", async () => {
+      const queues = await listUnclaimedQueuesForWarCleanup(client, {
+        warIds: [warId],
+        villageIds: [villageId],
+        cypherVillageId: villageId,
+      });
+      await teardownUnclaimedQueues(client, queues);
+    }),
+    villageName &&
+      runAfterCommit("announcement", () =>
+        announceWorldWar(
+          client,
+          [villageId],
+          `${villageName} has been eliminated from the World War! ${describeWorldWarDefeat(rules)}`,
+        ),
+      ),
+  ]);
   return true;
 };
 
