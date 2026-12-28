@@ -4,9 +4,8 @@ import {
   CLAN_BOOST_CONFIG,
   CLAN_BOOST_PERCENT_PER_LEVEL,
   CLAN_POINT_RYO_RATE,
-  FACTION_REPUTATION_TREASURY_LIMIT,
 } from "@/drizzle/constants";
-import { actionLog, clan, userData, userQueue } from "@/drizzle/schema";
+import { clan, userData, userQueue } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import { insertClans, insertUsers } from "../../../../setup/factories";
 import { queueEnergy } from "../../../../setup/queues";
@@ -20,36 +19,27 @@ import {
 } from "../../../../setup/testDatabase";
 
 describe("clan committed cache responses", () => {
-  const databaseFor = (userDelta: object, clanUpdate: object) => ({
+  const databaseFor = (hasTraining = false) => ({
     query: {
       userData: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValueOnce({
-            userId: "clan-cache-user",
-            clanId: "clan-cache-clan",
-            money: 1000,
-            reputationPoints: 100,
-            isOutlaw: true,
-          })
-          .mockResolvedValueOnce(userDelta),
+        findFirst: vi.fn().mockResolvedValue({
+          userId: "clan-cache-user",
+          clanId: "clan-cache-clan",
+          money: 1000,
+          energyQueueHead: 0,
+          energyQueueTail: hasTraining ? 1 : 0,
+        }),
       },
       clan: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValueOnce({
-            id: "clan-cache-clan",
-            repTreasury: FACTION_REPUTATION_TREASURY_LIMIT - 10,
-          })
-          .mockResolvedValueOnce(clanUpdate),
+        findFirst: vi.fn().mockResolvedValue({ id: "clan-cache-clan", bank: 500 }),
       },
     },
     execute: vi.fn(async () => ({ rowsAffected: 2 })),
-    insert: vi.fn(() => ({ values: async () => ({ rowsAffected: 1 }) })),
+    insert: vi.fn(),
   });
 
   it("returns the confirmed transfer without reading the actor balance", async () => {
-    const database = databaseFor({ money: 700 }, { id: "clan-cache-clan", bank: 800 });
+    const database = databaseFor();
     const caller = callerForDatabase(clanRouter, "clan-cache-user", database as never);
     const result = await caller.toBank({ clanId: "clan-cache-clan", amount: 250 });
     expect(result).toMatchObject({
@@ -63,7 +53,7 @@ describe("clan committed cache responses", () => {
 
   for (const amount of [0.5, 1.5, 1.6]) {
     it(`rejects a fractional deposit of ${amount} before reading or writing balances`, async () => {
-      const database = databaseFor({}, {});
+      const database = databaseFor();
       const caller = callerForDatabase(
         clanRouter,
         "clan-cache-user",
@@ -79,27 +69,26 @@ describe("clan committed cache responses", () => {
     });
   }
 
-  it("returns the capped confirmed donation without reading the actor balance", async () => {
-    const database = databaseFor(
-      { reputationPoints: 85 },
-      { id: "clan-cache-clan", repTreasury: FACTION_REPUTATION_TREASURY_LIMIT },
-    );
-    const caller = callerForDatabase(clanRouter, "clan-cache-user", database as never);
-    const result = await caller.clanDonate({
-      clanId: "clan-cache-clan",
-      reputationPoints: 50,
-    });
-    expect(result).toMatchObject({
-      success: true,
-      userDelta: {
-        reputationPoints: -10,
-        clan: { id: "clan-cache-clan", repTreasury: 10 },
-      },
-      clanDelta: { id: "clan-cache-clan", repTreasury: 10 },
-    });
-    expect(database.query.userData.findFirst).toHaveBeenCalledTimes(1);
-    expect(database.query.clan.findFirst).toHaveBeenCalledTimes(1);
-  });
+  it.each([false, true])(
+    "confirms no changes for a zero Ryo deposit with queued training=%s",
+    async (hasTraining) => {
+      const database = databaseFor(hasTraining);
+      const caller = callerForDatabase(
+        clanRouter,
+        "clan-cache-user",
+        database as never,
+      );
+      const result = await caller.toBank({ clanId: "clan-cache-clan", amount: 0 });
+      expect(result.success).toBe(true);
+      expect(result.userDelta).toEqual({});
+      expect(result.userPatch).toEqual({});
+      expect(result.clanDelta).toEqual({ id: "clan-cache-clan" });
+      expect(database.query.userData.findFirst).toHaveBeenCalledTimes(1);
+      expect(database.query.clan.findFirst).toHaveBeenCalledTimes(1);
+      expect(database.execute).not.toHaveBeenCalled();
+      expect(database.insert).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("clan missing bank rejection", () => {
@@ -132,65 +121,15 @@ describe("clan missing bank rejection", () => {
   });
 });
 
-describe("clan zero-cost cache responses", () => {
-  for (const [endpoint, requested, treasury] of [
-    ["clanDonate", 50, FACTION_REPUTATION_TREASURY_LIMIT],
-    ["toBank", 0, 0],
-  ] as const) {
-    it.each([false, true])(
-      `${endpoint} confirms no changes for ${requested} requested with treasury ${treasury} and queued training=%s`,
-      async (hasTraining) => {
-        const userRead = vi.fn().mockResolvedValue({
-          userId: "clan-zero-user",
-          energyQueueHead: 0,
-          energyQueueTail: hasTraining ? 1 : 0,
-          clanId: "clan-zero-clan",
-          money: 100,
-          reputationPoints: 100,
-          isOutlaw: true,
-          isBanned: false,
-        });
-        const clanRead = vi.fn().mockResolvedValue({
-          id: "clan-zero-clan",
-          repTreasury: treasury,
-        });
-        const database = {
-          query: { userData: { findFirst: userRead }, clan: { findFirst: clanRead } },
-          execute: vi.fn(async () => ({ rowsAffected: 2 })),
-          insert: vi.fn(() => ({ values: async () => ({ rowsAffected: 1 }) })),
-        };
-        const caller = callerForDatabase(
-          clanRouter,
-          "clan-zero-user",
-          database as never,
-        );
-        const result = await (endpoint === "clanDonate"
-          ? caller.clanDonate({ clanId: "clan-zero-clan", reputationPoints: requested })
-          : caller.toBank({ clanId: "clan-zero-clan", amount: 0 }));
-        expect(result.success).toBe(true);
-        expect(result.userDelta).toEqual({});
-        expect(result.userPatch).toEqual({});
-        expect(result.clanDelta).toEqual({ id: "clan-zero-clan" });
-        expect(userRead).toHaveBeenCalledTimes(1);
-        expect(clanRead).toHaveBeenCalledTimes(1);
-        expect(database.execute).not.toHaveBeenCalled();
-        expect(database.insert).not.toHaveBeenCalled();
-      },
-    );
-  }
-});
-
 describeWithDatabase("clan mutation cache balances", () => {
   beforeEach(async () => {
-    await resetTables(userQueue, actionLog, clan, userData);
+    await resetTables(userQueue, clan, userData);
     await insertUsers([
       {
         userId: "clan-cache-user",
         clanId: "clan-cache-clan",
         villageId: "clan-cache-village",
         money: 1000,
-        reputationPoints: 100,
-        isOutlaw: true,
       },
     ]);
     await insertClans([
@@ -200,7 +139,6 @@ describeWithDatabase("clan mutation cache balances", () => {
         leaderId: "clan-cache-user",
         villageId: "clan-cache-village",
         bank: 500,
-        repTreasury: FACTION_REPUTATION_TREASURY_LIMIT - 10,
       },
     ]);
   });
@@ -215,39 +153,15 @@ describeWithDatabase("clan mutation cache balances", () => {
     });
   });
 
-  it("returns the capped actual donation rather than the requested charge", async () => {
+  it("keeps profile refreshes for a bank deposit with a pending energy queue", async () => {
+    await queueEnergy("clan-cache-user", [{ stat: "offence", energy: 10 }]);
     const caller = await callerFor(clanRouter, "clan-cache-user");
-    const result = await caller.clanDonate({
-      clanId: "clan-cache-clan",
-      reputationPoints: 50,
-    });
-    expect(result).toMatchObject({
-      success: true,
-      userDelta: {
-        reputationPoints: -10,
-        clan: { id: "clan-cache-clan", repTreasury: 10 },
-      },
-      clanDelta: { id: "clan-cache-clan", repTreasury: 10 },
-    });
+    const result = await caller.toBank({ clanId: "clan-cache-clan", amount: 250 });
+    expect(result.success).toBe(true);
+    expect(result.userDelta).toBeUndefined();
+    expect(result.userPatch?.clan).toBeUndefined();
+    expect(result.clanDelta).toEqual({ id: "clan-cache-clan", bank: 250 });
   });
-
-  for (const endpoint of ["toBank", "clanDonate"] as const) {
-    it(`${endpoint} keeps profile refreshes for a pending energy queue`, async () => {
-      await queueEnergy("clan-cache-user", [{ stat: "offence", energy: 10 }]);
-      const caller = await callerFor(clanRouter, "clan-cache-user");
-      const result = await (endpoint === "toBank"
-        ? caller.toBank({ clanId: "clan-cache-clan", amount: 250 })
-        : caller.clanDonate({ clanId: "clan-cache-clan", reputationPoints: 50 }));
-      expect(result.success).toBe(true);
-      expect(result.userDelta).toBeUndefined();
-      expect(result.userPatch?.clan).toBeUndefined();
-      expect(result.clanDelta).toEqual(
-        endpoint === "toBank"
-          ? { id: "clan-cache-clan", bank: 250 }
-          : { id: "clan-cache-clan", repTreasury: 10 },
-      );
-    });
-  }
 
   afterEach(() => vi.restoreAllMocks());
 

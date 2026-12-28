@@ -3187,7 +3187,6 @@ export const ASSASSIN_MAX_PER_FACTION = 10;
 
 // Faction settlement costs
 export const HIDEOUT_COST = 50_000_000;
-export const FACTION_REPUTATION_TREASURY_LIMIT = 2_000;
 export const STRONGHOLD_REESTABLISH_COST = 100_000_000; // Ryo
 export const STRONGHOLD_MONTHLY_MAINTENANCE = 30_000; // Faction points
 export const FACTION_MIN_MEMBERS_FOR_STRONGHOLD = 30;

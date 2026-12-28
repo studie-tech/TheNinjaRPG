@@ -12,7 +12,6 @@ import {
   isNull,
   like,
   lt,
-  lte,
   ne,
   notExists,
   or,
@@ -30,7 +29,6 @@ import {
   CLAN_CREATE_RYO_COST,
   CLAN_MAX_MEMBERS,
   type ClanBoostType,
-  FACTION_REPUTATION_TREASURY_LIMIT,
   HIDEOUT_COST,
   IMG_AVATAR_DEFAULT,
   IMG_VILLAGE_FACTION,
@@ -72,7 +70,6 @@ import { userSummaryColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
-import { clampActionLogText } from "@/utils/actionLog";
 
 /**
  * Fetches a clan battle by its ID.
@@ -449,47 +446,6 @@ export const executeResultForUpgradeHideoutToStronghold = (
               ${clan.bank} = ${clan.bank} - ${STRONGHOLD_REESTABLISH_COST}
           WHERE ${guards}
         `);
-
-/**
- * Execute the `clanDonate` transfer as one statement: debit the donor's reputation points and
- * credit the faction treasury. The donor's balance and membership and the treasury limit all
- * sit in the WHERE, so a lost race on either row moves nothing.
- */
-export const executeResultForClanDonate = (
-  client: Pick<DrizzleClient, "execute">,
-  repsCost: number,
-  ctx: { userId: string },
-  clanId: string,
-) =>
-  client.execute(sql`
-    UPDATE ${userData}
-    INNER JOIN ${clan} ON ${clan.id} = ${userData.clanId}
-    SET ${userData.reputationPoints} = ${userData.reputationPoints} - ${repsCost},
-        ${clan.repTreasury} = ${clan.repTreasury} + ${repsCost}
-    WHERE ${and(
-      eq(userData.userId, ctx.userId),
-      eq(clan.id, clanId),
-      gte(userData.reputationPoints, repsCost),
-      lte(clan.repTreasury, FACTION_REPUTATION_TREASURY_LIMIT - repsCost),
-    )}
-  `);
-
-/** Build the `actionLog` insert for `clanDonate`. */
-export const insertActionLogForClanDonate = (
-  client: Pick<DrizzleClient, "insert">,
-  ctx: { userId: string },
-  message: string,
-  fetchedClan: { id: string; image: string },
-) =>
-  client.insert(actionLog).values({
-    id: nanoid(),
-    userId: ctx.userId,
-    tableName: "clan",
-    changes: [message],
-    relatedId: fetchedClan.id,
-    relatedMsg: clampActionLogText(message),
-    relatedImage: fetchedClan.image,
-  });
 
 /** Build the `clan` listing for `getAllNames`. */
 export const listClanForGetAllNames = (client: Pick<DrizzleClient, "query">) =>

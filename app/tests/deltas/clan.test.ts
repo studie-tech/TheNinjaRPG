@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   applyClanDelta,
-  getClanDonationUserUpdate,
   getConvertPointsToRyoUserUpdate,
   getPurchaseBoostClanUpdate,
   getToBankUserUpdate,
@@ -22,7 +21,7 @@ const cachedClan = {
 } as unknown as CachedClan;
 
 describe("clan cache deltas", () => {
-  it("credits the treasury for deposits, donations and point conversions", () => {
+  it("credits the treasury for deposits and point conversions", () => {
     expect(
       getToBankUserUpdate({
         needsUserRefresh: true,
@@ -30,13 +29,6 @@ describe("clan cache deltas", () => {
         fetchedClanId: "clan",
       }),
     ).toEqual({ userDelta: undefined, clanDelta: { id: "clan", bank: 30 } });
-    expect(
-      getClanDonationUserUpdate({
-        user: { energyQueueHead: 0, energyQueueTail: 1 },
-        repsCost: 5,
-        fetchedClanId: "clan",
-      }),
-    ).toEqual({ userDelta: undefined, clanDelta: { id: "clan", repTreasury: 5 } });
     expect(
       getConvertPointsToRyoUserUpdate({
         fetchedClanId: "clan",

@@ -5,7 +5,6 @@ import { nanoid } from "nanoid";
 import { after } from "next/server";
 import { z } from "zod";
 import {
-  getClanDonationUserUpdate,
   getConvertPointsToRyoUserUpdate,
   getDemoteMemberUserUpdate,
   getEditClanColorUserUpdate,
@@ -39,7 +38,6 @@ import {
   ELDER_NOMINATION_CUTOFF_DAY,
   ELDER_NOMINATION_DEADLINE_DAY,
   FACTION_MIN_MEMBERS_FOR_STRONGHOLD,
-  FACTION_REPUTATION_TREASURY_LIMIT,
   HIDEOUT_COST,
   KAGE_MAX_ELDERS,
   STRONGHOLD_REESTABLISH_COST,
@@ -68,7 +66,6 @@ import {
   deleteWarKillForRemoveFromClan,
   deleteWarKillForRemoveFromClan2,
   executeAcceptClanRequest,
-  executeResultForClanDonate,
   executeResultForToBank,
   executeResultForUpgradeHideoutToStronghold,
   fetchActiveUserMpvpBattles,
@@ -84,7 +81,6 @@ import {
   findUserDataForGetClan,
   findUserDataForGetRequests,
   findVillageForCreateClan,
-  insertActionLogForClanDonate,
   insertActionLogForDeleteClanBattle,
   insertActionLogForEditClanColor,
   insertActionLogForRemoveFromClan,
@@ -409,70 +405,6 @@ export const clanRouter = createTRPCRouter({
           fetchedClanId: fetchedClan.id,
           clanHideoutId: clanHideout.id,
           lastMaintenancePaidAt,
-        }),
-      };
-    }),
-  clanDonate: protectedProcedure
-    .meta({
-      mcp: { description: "Donate reputation to faction treasury" },
-    })
-    .input(
-      z.object({
-        reputationPoints: z.int().positive(),
-        clanId: z.string(),
-      }),
-    )
-    .output(userDeltaResponseSchema.extend({ clanDelta: clanDeltaSchema.optional() }))
-    .mutation(async ({ ctx, input }) => {
-      // Fetch
-      const [user, fetchedClan] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchClan(ctx.drizzle, input.clanId),
-      ]);
-      // Guards
-      if (!fetchedClan) return errorResponse("Faction not found");
-      if (!user.isOutlaw) return errorResponse("Only outlaws can donate to faction");
-      if (user.clanId !== input.clanId) return errorResponse("User not in faction");
-      if (user.reputationPoints < input.reputationPoints) {
-        return errorResponse("You do not have enough reputation points");
-      }
-      // Derived - donations stop at FACTION_REPUTATION_TREASURY_LIMIT; a treasury
-      // already past the limit takes nothing rather than a negative donation.
-      const repsCost = Math.max(
-        0,
-        Math.min(
-          input.reputationPoints,
-          FACTION_REPUTATION_TREASURY_LIMIT - fetchedClan.repTreasury,
-        ),
-      );
-      if (repsCost === 0) {
-        return {
-          success: true,
-          message: `${user.username} donated 0 reputation points to faction`,
-          ...getUnchangedClanUserUpdate({ clanId: fetchedClan.id }),
-        };
-      }
-      // Mutate
-      const result = await executeResultForClanDonate(
-        ctx.drizzle,
-        repsCost,
-        ctx,
-        fetchedClan.id,
-      );
-      if (result.rowsAffected === 0) {
-        return errorResponse(
-          "Reputation points were not donated; refresh the faction and check your reputation points, membership and the treasury limit",
-        );
-      }
-      const message = `${user.username} donated ${repsCost} reputation points to faction`;
-      await insertActionLogForClanDonate(ctx.drizzle, ctx, message, fetchedClan);
-      return {
-        success: true,
-        message,
-        ...getClanDonationUserUpdate({
-          user,
-          repsCost,
-          fetchedClanId: fetchedClan.id,
         }),
       };
     }),

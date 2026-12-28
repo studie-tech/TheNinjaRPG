@@ -29,7 +29,6 @@ export const userDeltaSchema = z.object({
     .object({
       id: z.string(),
       bank: z.number().optional(),
-      repTreasury: z.number().optional(),
       points: z.number().optional(),
       activityPoints: z.number().optional(),
     })

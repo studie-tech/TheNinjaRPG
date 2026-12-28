@@ -183,24 +183,34 @@ it("explains a closed window and an ineligible clan", () => {
   ).toBeTruthy();
 });
 
-it("hides the nomination from outlaw factions", () => {
-  setSystemTime(new Date("2026-11-26T12:00:00Z"));
-  mockUserContextValue(
-    () =>
-      ({
-        data: {
-          userId: "leader",
-          clanId: "clan",
-          role: "USER",
-          isOutlaw: true,
-          money: 0,
-          reputationPoints: 0,
-          village: null,
-        },
-        updateUser: vi.fn(),
-        prepareUserUpdate: vi.fn(),
-      }) as never,
-  );
-  const view = render(<ClanInfo clanData={clan()} />);
-  expect(view.queryByText("Village Elder Nomination")).toBeNull();
-});
+it.each([0, 250])(
+  "shows only the Ryo bank for a hideout with %i reputation in its treasury",
+  (repTreasury) => {
+    setSystemTime(new Date("2026-11-26T12:00:00Z"));
+    mockUserContextValue(
+      () =>
+        ({
+          data: {
+            userId: "leader",
+            clanId: "clan",
+            role: "USER",
+            isOutlaw: true,
+            money: 100,
+            reputationPoints: 500,
+            village: { hexColor: "#000000" },
+          },
+          updateUser: vi.fn(),
+          prepareUserUpdate: vi.fn(),
+        }) as never,
+    );
+    const hideout = clan({
+      repTreasury,
+      village: { ...clan().village, type: "HIDEOUT" },
+    });
+    const view = render(<ClanInfo clanData={hideout} />);
+    expect(view.getByRole("button", { name: /Donate to faction bank/ })).toBeTruthy();
+    expect(view.queryByText("Village Elder Nomination")).toBeNull();
+    expect(view.queryByText(/Faction treasury:/)).toBeNull();
+    expect(view.queryByRole("button", { name: "Donate reputation points" })).toBeNull();
+  },
+);
