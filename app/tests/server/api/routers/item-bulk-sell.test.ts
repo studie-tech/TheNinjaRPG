@@ -5,6 +5,7 @@ import {
   actionLog,
   huntingSession,
   item,
+  itemHistory,
   userData,
   userItem,
   userItemImbuement,
@@ -57,6 +58,7 @@ describeWithDatabase("bulk selling and dropping", () => {
       userItemImbuement,
       userItem,
       item,
+      itemHistory,
       userData,
     );
     await insertUsers([
@@ -124,6 +126,34 @@ describeWithDatabase("bulk selling and dropping", () => {
     expect(await remaining(["potion-row", "blade-row", "token-row"])).toEqual([]);
     const database = await getTestDatabase();
     expect(await database.select().from(userItemImbuement)).toEqual([]);
+  });
+
+  it("logs only tracked stacks actually sold or dropped", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ trackHistory: true })
+      .where(inArray(item.id, ["potion", "token"]));
+    await sell(["auction-row", "potion-row", "blade-row", "token-row"]);
+    expect(
+      await db.select().from(itemHistory).orderBy(itemHistory.itemId),
+    ).toMatchObject([
+      {
+        kind: "SALE",
+        userId: seller,
+        itemId: "potion",
+        quantity: 3,
+        detail: "60 ryo",
+        referenceId: "potion-row",
+      },
+      {
+        kind: "DELETE",
+        userId: seller,
+        itemId: "token",
+        quantity: 1,
+        detail: "Dropped",
+      },
+    ]);
   });
 
   it("logs a sale of an expensive item, as a single sale does", async () => {
@@ -401,6 +431,7 @@ describeWithDatabase("single selling", () => {
       userItemImbuement,
       userItem,
       item,
+      itemHistory,
       userData,
     );
     await insertUsers([

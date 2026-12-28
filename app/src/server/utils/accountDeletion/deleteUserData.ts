@@ -7,6 +7,7 @@ import {
   huntingProgress,
   huntingReceipt,
   huntingSession,
+  itemHistory,
   kessenDeck,
   kessenMatch,
   kessenNpcProgress,
@@ -30,6 +31,7 @@ import {
 import { deleteAiTransformationsFor } from "@/queries/ai";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
 import { deleteBattleQueueMembersForUser } from "@/queries/clan";
+import { changeItemHistoryCounterparty } from "@/queries/itemHistory";
 import { waitForMetaSavesBeforeDeletion } from "@/queries/metaTracking";
 import { deleteUserAttributes, deleteUserNindo } from "@/queries/profile";
 import { deleteRankedQueueForUser } from "@/queries/pvprank";
@@ -275,7 +277,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Batch 5: History, logs, AI & security
   await Promise.all([
-    // Inventory deletion waits for any scroll debit and its recipe grants to commit.
+    // Inventory deletion waits for scroll debits, recipe grants and history to commit.
+    deleteRowsForUser(client, itemHistory, userId),
     deleteRowsForUser(client, userCraftingRecipe, userId),
     deleteHistoricalAvatarForDeleteUserInternal(client, userId),
     deleteHistoricalIpForDeleteUserInternal(client, userId),
@@ -300,6 +303,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
   // Batch 6: Reports & moderation
   await deleteUserReportEmbeddings(client, userId);
   await Promise.all([
+    // Unlink counterparties separately so the two history writes cannot lock the same row.
+    changeItemHistoryCounterparty(client, userId, null),
     deleteReportLogForDeleteUserInternal(client, userId),
     deleteReportLogForDeleteUserInternal2(client, userId),
     deleteUserReportForDeleteUserInternal(client, userId),

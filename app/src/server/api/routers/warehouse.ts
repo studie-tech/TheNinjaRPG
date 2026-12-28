@@ -398,9 +398,12 @@ export const warehouseRouter = createTRPCRouter({
         addWithdrawnUnits(ctx.drizzle, ctx.userId, input.itemId, input.quantity),
         insertWarehouseLogs(ctx.drizzle, [log], now),
       ]);
-      const { stacks } = await grantUserItems(ctx.drizzle, ctx.userId, [
-        { itemId: input.itemId, quantity: input.quantity },
-      ]);
+      const { stacks } = await grantUserItems(
+        ctx.drizzle,
+        ctx.userId,
+        [{ itemId: input.itemId, quantity: input.quantity }],
+        { historyReason: "Warehouse withdrawal" },
+      );
       // Filled stacks change their snapshot time in SQL, so the inventory reloads.
       return {
         success: true,

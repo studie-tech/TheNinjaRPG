@@ -822,7 +822,7 @@ export const summarizeItemOwnersForDelete = (
     .from(holdings);
 };
 
-/** List each player holding copies of the item across stacks, live imbuements and cosmetics. */
+/** Keep all owners in deletion logs, including AI loadouts and orphaned holdings. */
 export const listItemOwnersForDelete = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
@@ -831,10 +831,12 @@ export const listItemOwnersForDelete = (
   return client
     .select({
       userId: holdings.userId,
+      isAi: userData.isAi,
       quantity: sql<number>`CAST(SUM(${holdings.quantity}) AS SIGNED)`.mapWith(Number),
     })
     .from(holdings)
-    .groupBy(holdings.userId)
+    .leftJoin(userData, eq(userData.userId, holdings.userId))
+    .groupBy(holdings.userId, userData.isAi)
     .orderBy(asc(holdings.userId));
 };
 
@@ -1255,7 +1257,7 @@ export const findUserItemForAdjustUserItem = (
       eq(userItem.userId, input.userId),
       gt(userItem.quantity, 0),
     ),
-    with: { item: true },
+    with: { item: true, user: { columns: { isAi: true } } },
   });
 
 /**
@@ -2871,6 +2873,7 @@ export const listItemForGrantUserItems = (
       itemId: item.id,
       canStack: item.canStack,
       stackSize: item.stackSize,
+      trackHistory: item.trackHistory,
       stackId: userItem.id,
       quantity: userItem.quantity,
     })

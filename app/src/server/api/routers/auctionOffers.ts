@@ -35,6 +35,7 @@ import { fetchItem } from "@/queries/item";
 import { findUserById } from "@/queries/profile";
 import { errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
+import { recordItemHistory } from "@/server/utils/itemHistory";
 import { mergeUserItemStacks, ownerOutOfBattle } from "@/server/utils/itemStacks";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { deferPushToUsers } from "@/server/utils/push/defer";
@@ -194,6 +195,22 @@ export const auctionOfferProcedures = {
           "The seller's offered item is currently unavailable; ask them to retrieve it or cancel the offer",
         );
       if (!supplied) return errorResponse("Item is unavailable");
+      const offered = offer.offerType === "TRADE" ? offer.offeredUserItem : null;
+      const deliveries = [
+        {
+          row: supplied,
+          quantity: offer.requestedQuantity,
+          to: offer.ownerId,
+          wasReserved: false,
+        },
+      ];
+      if (offered)
+        deliveries.push({
+          row: offered,
+          quantity: offered.quantity,
+          to: ctx.userId,
+          wasReserved: true,
+        });
       const result = await runOfferMutation(ctx.drizzle, async (tx) => {
         // Claim the offer before either side moves. Every subsequent write rolls back on conflict.
         const claim = await updateAuctionOfferForAcceptAuctionOffer(tx, ctx, offer);
@@ -204,26 +221,32 @@ export const auctionOfferProcedures = {
         // Stable account order keeps concurrent exchanges from taking opposite user-row locks.
         for (const id of [ctx.userId, offer.ownerId].sort())
           await claimOfferUser(tx, id);
-        await moveOfferItem(
-          tx,
-          supplied,
-          offer.requestedQuantity,
-          offer.ownerId,
-          false,
-        );
+        for (const { row, quantity, to, wasReserved } of deliveries)
+          await moveOfferItem(tx, row, quantity, to, false, wasReserved);
         if (offer.offerType === "REQUEST") {
           const payment = await updateUserDataForAcceptAuctionOffer(tx, offer, ctx);
           requireOfferWrite(payment.rowsAffected, acceptBankFullMessage);
-        } else if (offer.offeredUserItem) {
-          await moveOfferItem(
-            tx,
-            offer.offeredUserItem,
-            offer.offeredQuantity ?? 0,
-            ctx.userId,
-            false,
-            true,
-          );
         }
+        // Each side may independently opt in. Both movements share the offer id.
+        await recordItemHistory(
+          tx,
+          deliveries.flatMap(({ row, quantity, to }) =>
+            row.item.trackHistory
+              ? [
+                  {
+                    kind: "TRADE" as const,
+                    itemId: row.itemId,
+                    userId: row.userId,
+                    otherUserId: to,
+                    quantity,
+                    referenceId: offer.id,
+                    detail: offered ? "Item exchange" : `${offer.ryo} ryo`,
+                  },
+                ]
+              : [],
+          ),
+          true,
+        );
         await logOffer(tx, ctx.userId, offer.id, "ACCEPT", {
           ownerId: offer.ownerId,
           userItemId: supplied.id,

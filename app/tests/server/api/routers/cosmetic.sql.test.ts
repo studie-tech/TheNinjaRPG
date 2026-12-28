@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getInventoryQuantities } from "@/deltas/item";
 import {
   item,
+  itemHistory,
   itemVariant,
   userCosmetic,
   userCosmeticSlot,
@@ -22,6 +23,7 @@ import {
 describeWithDatabase("cosmetic ownership and selection", () => {
   beforeEach(async () => {
     await resetTables(
+      itemHistory,
       userCosmeticSlot,
       userCosmetic,
       userItemVariant,
@@ -32,7 +34,13 @@ describeWithDatabase("cosmetic ownership and selection", () => {
     );
     await insertUsers([{ userId: "cosmetic-owner", status: "AWAKE" }]);
     await insertItems([
-      { id: "cosmetic-hat", name: "Cosmetic hat", slot: "HEAD", itemType: "ARMOR" },
+      {
+        id: "cosmetic-hat",
+        name: "Cosmetic hat",
+        slot: "HEAD",
+        itemType: "ARMOR",
+        trackHistory: true,
+      },
     ]);
     await insertUserItems([
       {
@@ -98,6 +106,15 @@ describeWithDatabase("cosmetic ownership and selection", () => {
         ?.quantity,
     ).toBe(1);
     expect(await db.query.userCosmetic.findMany()).toHaveLength(1);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      {
+        userId: "cosmetic-owner",
+        itemId: "cosmetic-hat",
+        referenceId: "hat-stack",
+        kind: "CONSUME",
+        quantity: 1,
+      },
+    ]);
   });
 
   it("rolls back ownership when the source quantity changed", async () => {
@@ -107,6 +124,7 @@ describeWithDatabase("cosmetic ownership and selection", () => {
     ).toBe(false);
     const db = await getTestDatabase();
     expect(await db.query.userCosmetic.findMany()).toHaveLength(0);
+    expect(await db.select().from(itemHistory)).toHaveLength(0);
     expect((await db.query.userItem.findFirst())?.quantity).toBe(2);
   });
 

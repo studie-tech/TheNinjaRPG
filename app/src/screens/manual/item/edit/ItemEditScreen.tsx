@@ -550,6 +550,7 @@ const PACK_FORM_FIELDS = new Set<string>([
   "rarity",
   "description",
   "hidden",
+  "trackHistory",
   "isEventItem",
   "cost",
   "repsCost",

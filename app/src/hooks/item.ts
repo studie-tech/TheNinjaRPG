@@ -242,6 +242,13 @@ export const useItemEditForm = (
     { id: "battleDescription", type: "text", doubleWidth: true },
     { id: "hidden", type: "boolean" },
     { id: "isEventItem", type: "boolean" },
+    {
+      id: "trackHistory",
+      type: "boolean",
+      fullWidth: true,
+      label:
+        "Track item history · High-value items only. Each movement or quest roll adds a database record.",
+    },
   ];
   // Add crystal target types field only for CRYSTAL items
   if (itemType === "CRYSTAL") {
@@ -537,6 +544,7 @@ const MEAL_FORM_FIELDS = new Set<Path<ZodItemType>>([
   "stackSize",
   "canStack",
   "hidden",
+  "trackHistory",
   "isEventItem",
   "inShop",
   "canBeCrafted",
@@ -561,6 +569,7 @@ const CARD_FORM_FIELDS = new Set<Path<ZodItemType>>([
   "rarity",
   "description",
   "hidden",
+  "trackHistory",
   "bloodlineId",
   "cost",
   "repsCost",
@@ -584,6 +593,7 @@ const FURNITURE_FORM_FIELDS = new Set<Path<ZodItemType>>([
   "seichiSilverCost",
   "requiredLevel",
   "hidden",
+  "trackHistory",
   "isEventItem",
   "inShop",
   "purchaseLimitPeriod",

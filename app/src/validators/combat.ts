@@ -2312,6 +2312,7 @@ export const ItemValidatorRawSchema = z.object({
   maxImbueNumber: z.coerce.number().int().min(0).max(3),
   maxDurability: z.coerce.number().int().min(0).max(100),
   inShop: z.coerce.boolean().prefault(false),
+  trackHistory: z.boolean().prefault(false),
   isEventItem: z.coerce.boolean().prefault(false),
   preventBattleUsage: z.coerce.boolean().prefault(false),
   hidden: z.coerce.boolean(),

@@ -1,4 +1,6 @@
+import * as Sentry from "@sentry/nextjs";
 import { sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import { RECRUIT_PRESTIGE_SHARE, VILLAGE_WAR_TYPES } from "@/drizzle/constants";
 import { type UserData, userData } from "@/drizzle/schema";
 import { getGatheringItemDrops } from "@/libs/gathering";
@@ -12,6 +14,7 @@ import {
   type QuestCounterFieldName,
 } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
+import type { RewardItemRoll } from "@/libs/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
 import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
@@ -25,9 +28,8 @@ import {
   selectBadgeForUpdateRewards,
   selectBloodlineForUpdateRewards,
   selectItemForUpdateRewards,
-  selectItemForUpdateRewards2,
-  selectItemForUpdateRewards3,
   selectJutsuForUpdateRewards,
+  selectMaterialsForUpdateRewards,
   selectSageModeForUpdateRewards,
   selectTitleForUpdateRewards,
   selectVillageForUpdateRewards,
@@ -46,6 +48,7 @@ import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAv
 import { runRewardTasks } from "@/server/utils/concurrency";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { grantUserItems } from "@/server/utils/itemGrants";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import { grantTitles } from "@/server/utils/titleGrants";
 import { getRandomElement } from "@/utils/array";
@@ -73,6 +76,15 @@ export const updateRewards = async (info: {
   user: UserData;
   reason: string;
   rewards: GetRewardResult;
+  /** Optional audit context for immediate quest payouts and frozen reward offers. */
+  questId?: string;
+  getMaterialQuestId?: (itemId: string) => string | undefined;
+  referenceId?: string;
+  itemRolls?: RewardItemRoll[];
+  /** A choice claim covers both authored items and materials rolled during payout. */
+  itemRewardKind?: "REWARD" | "GRANT";
+  /** A tracked debit sharing this reward's receipt transaction, even if no items drop. */
+  consumptionHistory?: ItemHistoryEntry[];
   /** Skip for existing treasury transfers or rewards with their boost already applied. */
   pvpBoostApplied?: boolean;
   questCounterField?: QuestCounterFieldName;
@@ -108,6 +120,7 @@ export const updateRewards = async (info: {
     postClaimUserDataPatch,
     dropTrackerForQuestId,
     persistQuestData = true,
+    itemRewardKind = "REWARD",
     pvpBoostApplied = false,
   } = info;
   // Check if we need to fetch war data
@@ -119,7 +132,11 @@ export const updateRewards = async (info: {
   for (const id of rewards.reward_items ?? []) {
     itemIdCounts.set(id, (itemIdCounts.get(id) ?? 0) + 1);
   }
-  const uniqueItemIds = [...itemIdCounts.keys()];
+  // Include misses and unclaimed offers in the same catalog read; only actual grants have counts.
+  const uniqueItemIds = new Set(itemIdCounts.keys());
+  for (const { entry } of info.itemRolls ?? []) {
+    for (const id of entry.ids ?? []) uniqueItemIds.add(id);
+  }
   const hasRecruiterPrestige = !!user.recruiterId && rewards.reward_prestige > 0;
 
   // Fetch names from the database
@@ -153,16 +170,26 @@ export const updateRewards = async (info: {
         : undefined,
     () =>
       rewards.reward_hunter_items && user.occupation === "HUNTER"
-        ? selectItemForUpdateRewards(client)
+        ? selectMaterialsForUpdateRewards(client, "canBeHunted")
         : undefined,
     () =>
       rewards.reward_gathering_items && user.occupation === "GATHERING"
-        ? selectItemForUpdateRewards2(client)
+        ? selectMaterialsForUpdateRewards(client, "canBeGathered")
         : undefined,
-    () =>
-      uniqueItemIds.length > 0
-        ? selectItemForUpdateRewards3(client, uniqueItemIds)
-        : [],
+    async () => {
+      if (!uniqueItemIds.size) return [];
+      try {
+        return await selectItemForUpdateRewards(client, [...uniqueItemIds]);
+      } catch (error) {
+        // A standalone claim has already committed. A lookup solely for offer
+        // and miss history must not prevent delivery of the remaining rewards.
+        if (inTransaction || itemIdCounts.size > 0) throw error;
+        Sentry.captureException(error, {
+          tags: { operation: "selectItemForRewardHistory" },
+        });
+        return [];
+      }
+    },
     () =>
       (rewards.reward_jutsus?.length ?? 0) > 0
         ? selectJutsuForUpdateRewards(client, user, rewards)
@@ -198,23 +225,27 @@ export const updateRewards = async (info: {
     );
   }
 
-  // If we are rewarding hunter items, only select based on hunter rank
+  // Copy the authored rolls so material rolls cannot suppress direct grant history.
+  const itemRolls = [...(info.itemRolls ?? [])];
   const droppedHunterItems = getHuntingItemDrops(
     user.huntingExperience,
     hunterItems || [],
     rewards.reward_hunter_items_ids,
+    itemRolls,
   );
   const droppedGatheringItems = getGatheringItemDrops(
     user.gatheringExperience,
     gatheringItems || [],
     rewards.reward_gathering_items_ids,
     info.gatheringBonusQuantity ?? 0,
+    itemRolls,
   );
 
   // Expand reward items based on quantities, respecting stack sizes
   const expandedRewardItems: { id: string; name: string; quantity: number }[] = [];
   for (const itemData of items) {
-    const count = itemIdCounts.get(itemData.id) ?? 1;
+    const count = itemIdCounts.get(itemData.id);
+    if (!count) continue;
     for (const quantity of splitIntoStacks(count, getEffectiveStackSize(itemData))) {
       expandedRewardItems.push({ id: itemData.id, name: itemData.name, quantity });
     }
@@ -230,6 +261,83 @@ export const updateRewards = async (info: {
       quantity: 1,
     })),
   ];
+
+  /** Keep audit writes behind successful delivery. Offers and misses need no inventory change. */
+  const grantItems = async () => {
+    if (!itemsToInsert.length && !itemRolls.length && !info.consumptionHistory?.length)
+      return;
+    const { history, referenceId } = getItemHistory();
+    if (itemsToInsert.length > 0) {
+      await grantUserItems(
+        client,
+        user.userId,
+        itemsToInsert.map(({ id, quantity }) => ({
+          itemId: id,
+          quantity,
+          questId: info.questId,
+        })),
+        {
+          inTransaction,
+          referenceId,
+          historyKind: itemRewardKind,
+          deliveryHistory: history.filter(({ kind }) => kind === itemRewardKind),
+        },
+      ).catch(async (error: unknown) => {
+        // Standalone offers and misses survive a failed grant. grantUserItems
+        // records any stack top-ups that already committed.
+        if (!inTransaction) {
+          const rolls = history.filter(
+            ({ kind }) => kind === "OFFER" || kind === "ROLL_MISS",
+          );
+          if (rolls.length) await recordItemHistory(client, rolls);
+        }
+        throw error;
+      });
+    }
+    if (history.length) await recordItemHistory(client, history, inTransaction);
+  };
+
+  /** Build tracked events from the loaded catalogs and rolls for this payout. */
+  const getItemHistory = () => {
+    const tracked = new Set<string>();
+    for (const catalog of [items, hunterItems, gatheringItems]) {
+      for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
+    }
+    if (!tracked.size && !info.consumptionHistory?.length) {
+      return { history: [], referenceId: info.referenceId };
+    }
+    const context = {
+      userId: user.userId,
+      questId: info.questId,
+      referenceId: info.referenceId ?? nanoid(),
+      detail: reason,
+    };
+    const history: ItemHistoryEntry[] = [...(info.consumptionHistory ?? [])];
+    for (const { entry, kind, roll, questId } of itemRolls) {
+      // A choice has one card per distinct ID. Immediate grants repeat duplicate IDs.
+      const ids = kind === "OFFER" ? new Set(entry.ids) : entry.ids;
+      for (const itemId of ids ?? []) {
+        if (!tracked.has(itemId)) continue;
+        history.push({
+          ...context,
+          itemId,
+          kind: kind === "REWARD" ? itemRewardKind : kind,
+          questId: questId ?? context.questId ?? info.getMaterialQuestId?.(itemId),
+          quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
+          roll,
+          chance: roll === null ? null : (entry.number ?? 100),
+        });
+      }
+    }
+    // Direct grants from callers without authored rolls still need history.
+    if (!info.itemRolls?.length) {
+      for (const [itemId, quantity] of itemIdCounts) {
+        if (tracked.has(itemId))
+          history.push({ ...context, itemId, quantity, kind: itemRewardKind });
+      }
+    }
+    return { history, referenceId: context.referenceId };
+  };
 
   // Fold the herbs-gathered tracker into this single questData write (avoids a second UPDATE in
   // the caller). Only the gathering-claim path drops gatherer items AND opts in via `questUser`.
@@ -327,14 +435,7 @@ export const updateRewards = async (info: {
       rolledSageMode
         ? insertSageModeRollsForUpdateRewards(client, user, rolledSageMode)
         : undefined,
-    () =>
-      itemsToInsert.length > 0 &&
-      grantUserItems(
-        client,
-        user.userId,
-        itemsToInsert.map(({ id, quantity }) => ({ itemId: id, quantity })),
-        { inTransaction },
-      ),
+    grantItems,
     () => badges.length > 0 && insertUserBadgeForUpdateRewards(client, badges, user),
     () =>
       grantTitles(

@@ -12,6 +12,7 @@ import {
   farmCollectionLog,
   farmPlot,
   item,
+  itemHistory,
   storeUserIdAlias,
   userData,
   userItem,
@@ -58,6 +59,7 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
       userItemImbuement,
       userItem,
       item,
+      itemHistory,
       userData,
       village,
     );
@@ -434,6 +436,7 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
 
   it("reserves a partial trade stack and transfers both sides while clearing cosmetics", async () => {
     const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true });
     const gemsReceived = new Date("2025-12-01T00:00:00Z");
     await db
       .update(userItem)
@@ -476,6 +479,26 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
       isInAuction: false,
       activeVariantId: null,
     });
+    expect(
+      await db.select().from(itemHistory).orderBy(itemHistory.itemId),
+    ).toMatchObject([
+      {
+        kind: "TRADE",
+        itemId: "gem",
+        userId: "owner",
+        otherUserId: "supplier",
+        quantity: 20,
+        referenceId: offer.id,
+      },
+      {
+        kind: "TRADE",
+        itemId: "ore",
+        userId: "supplier",
+        otherUserId: "owner",
+        quantity: 10,
+        referenceId: offer.id,
+      },
+    ]);
     // Both sides have just received what they traded for.
     expect(transferred[0]?.receivedAt.getTime()).toBeGreaterThan(longAgo.getTime());
     const ownerOre = await db

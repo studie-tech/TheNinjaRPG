@@ -472,6 +472,15 @@ describe("reward choice item drop chances", () => {
       makeUser({ reward: chanceReward, rewardMode: "choose", rewardPickCount: 1 }),
       "q1",
     );
+    expect(result.itemRolls).toMatchObject([
+      { kind: "OFFER", roll: 50, entry: { ids: ["common"], number: 100 } },
+      { kind: "ROLL_MISS", roll: 50, entry: { ids: ["rare"], number: 30 } },
+      {
+        kind: "OFFER",
+        roll: 50,
+        entry: { ids: ["uncommon-a", "uncommon-b"], number: 60, quantity: 2 },
+      },
+    ]);
     expect(result.rewardChoice?.cards.map((card) => card.id)).toEqual([
       "reward_exp",
       "reward_items:0:common",

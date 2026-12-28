@@ -641,15 +641,7 @@ export const overworldAiRouter = createTRPCRouter({
         // revert, structural consequences, sensei mission bonus, tier-quest bootstrap /
         // repeatable-achievement re-arm, and the reward payout via updateRewards), so the
         // overworld path stays in parity with the canonical reward claim.
-        const {
-          rewards,
-          trackers,
-          userQuest,
-          resolved,
-          notifications,
-          consequences,
-          rewardChoice,
-        } = getReward(
+        const reward = getReward(
           userForTrackers,
           bound.questId,
           input.dialogContentId,
@@ -663,12 +655,7 @@ export const overworldAiRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
           user: userForTrackers,
-          rewards,
-          trackers,
-          userQuest,
-          resolved,
-          notifications,
-          consequences,
+          ...reward,
           // Match only a real, persisted questHistory row. Achievements carry an in-memory
           // mock row (id === questId, no DB row) that would make existingHistory truthy and
           // skip the required INSERT in commitQuestObjectiveRewards — leaving the completion
@@ -677,7 +664,6 @@ export const overworldAiRouter = createTRPCRouter({
             activeUser.userQuests?.find(
               (q) => q.questId === bound.questId && !isMockQuestHistoryRow(q),
             ) ?? null,
-          rewardChoice,
           readiness,
           // The active-NPC-mission slot is freed centrally by commitQuestObjectiveRewards on
           // terminal completion (questId-scoped IF, folded into updateRewards' userData write),

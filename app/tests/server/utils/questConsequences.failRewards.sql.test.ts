@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import {
   badge,
   item,
+  itemHistory,
   quest,
   questHistory,
   questParty,
@@ -21,6 +22,7 @@ import { handleQuestConsequences } from "@/server/utils/questConsequences";
 import {
   type AllObjectivesType,
   DialogObjective,
+  InstantWinLoseObjective,
   ObjectiveTracker,
   QuestTracker,
 } from "@/validators/objectives";
@@ -144,6 +146,7 @@ const setupTitleFailQuest = async ({
 describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   beforeEach(async () => {
     await resetTables(
+      itemHistory,
       userItem,
       item,
       userTitle,
@@ -202,6 +205,112 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
       where: eq(userBadge.userId, playerId),
     });
     expect(grantedBadges.map((b) => b.badgeId)).toEqual([badgeId]);
+  });
+
+  it.each([
+    { occupation: "HUNTER", huntClosed: false, questId: "hunt" },
+    { occupation: "GATHERING", huntClosed: false, questId: null },
+    { occupation: "GATHERING", huntClosed: true, questId: "search" },
+  ] as const)(
+    "attributes a $occupation material roll only to a unique failed quest (hunt already closed: $huntClosed)",
+    async ({ occupation, huntClosed, questId }) => {
+      const db = await getTestDatabase();
+      await insertItems([
+        {
+          id: "material",
+          name: "Material",
+          rarity: "COMMON",
+          canBeHunted: true,
+          canBeGathered: true,
+          trackHistory: true,
+        },
+        { id: "token", name: "Token", trackHistory: true },
+      ]);
+      await insertFailStoryQuest(
+        "hunt",
+        "Failed hunt",
+        InstantWinLoseObjective.parse({
+          id: "fail-obj",
+          task: "fail_quest",
+          reward_hunter_items: true,
+          reward_gathering_items: true,
+        }),
+      );
+      await insertFailStoryQuest(
+        "search",
+        "Failed search",
+        InstantWinLoseObjective.parse({
+          id: "fail-obj",
+          task: "fail_quest",
+          reward_gathering_items: true,
+          reward_items: [{ ids: ["token"], number: 100, quantity: 1 }],
+        }),
+      );
+      await openStoryAttempt("attempt-hunt", "hunt");
+      await openStoryAttempt("attempt-search", "search");
+      const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+      if (huntClosed) {
+        await db
+          .update(questHistory)
+          .set({ endAt: new Date() })
+          .where(eq(questHistory.id, "attempt-hunt"));
+      }
+      await handleQuestConsequences(
+        db,
+        { ...user!, occupation },
+        [
+          { type: "fail_quest", ids: ["hunt"], objectiveId: "fail-obj" },
+          { type: "fail_quest", ids: ["search"], objectiveId: "fail-obj" },
+        ],
+        [],
+      );
+      const history = await db.select().from(itemHistory).orderBy(itemHistory.itemId);
+      expect(history).toMatchObject([
+        { itemId: "material", questId },
+        { itemId: "token", questId: "search" },
+      ]);
+    },
+  );
+
+  it("attributes each material to the failed quests eligible for that roll", async () => {
+    const db = await getTestDatabase();
+    await insertItems(
+      ["a", "b", "shared"].map((id) => ({
+        id,
+        name: id,
+        rarity: "COMMON" as const,
+        canBeGathered: true,
+        trackHistory: true,
+      })),
+    );
+    const ids = ["a", "b"];
+    for (const id of ids) {
+      await insertFailStoryQuest(
+        id,
+        `Gather ${id}`,
+        InstantWinLoseObjective.parse({
+          id: "fail-obj",
+          task: "fail_quest",
+          reward_gathering_items: true,
+          reward_gathering_items_ids: [id, "shared"],
+        }),
+      );
+      await openStoryAttempt(`attempt-${id}`, id);
+    }
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    await handleQuestConsequences(
+      db,
+      { ...user!, occupation: "GATHERING" },
+      ids.map((id) => ({ type: "fail_quest", ids: [id], objectiveId: "fail-obj" })),
+      [],
+    );
+    expect(
+      await db.select().from(itemHistory).orderBy(itemHistory.itemId),
+    ).toMatchObject([
+      { itemId: "a", questId: "a" },
+      { itemId: "b", questId: "b" },
+      { itemId: "shared", questId: null },
+    ]);
   });
 
   it("appends Received notification when handleQuestConsequences closes a rewarded fail_quest", async () => {

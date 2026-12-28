@@ -9,6 +9,7 @@ import {
   type RankDropCandidate,
   rollRankItemDrops,
 } from "@/libs/occupationRank";
+import type { RewardItemRoll } from "@/libs/rewards";
 
 /**
  * Get the hunting rank based on the experience
@@ -31,15 +32,19 @@ export const getHuntingRankProgress = (experience: number) =>
  * @param huntingExperience - The hunting experience of the user
  * @param items - The items to get the drops for
  * @param validIds - An empty list allows all candidate items
+ * @param rolls - Tracked material rolls for reward history.
  * @returns The item drops
  */
 export const getHuntingItemDrops = (
   huntingExperience: number,
   items: RankDropCandidate[],
   validIds: string[] = [],
+  rolls?: RewardItemRoll[],
 ) =>
   rollRankItemDrops(
     HUNTING_ITEM_DROP_CHANCES[getHuntingRank(huntingExperience)],
     items,
     validIds,
+    0,
+    rolls,
   );

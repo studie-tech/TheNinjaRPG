@@ -30,7 +30,7 @@ import {
   raidRewardBlockMessage,
   validateRaidIsActive,
 } from "@/libs/raids";
-import { withPermittedReputation } from "@/libs/rewards";
+import { type RewardItemRoll, withPermittedReputation } from "@/libs/rewards";
 import {
   deleteBattleQueueMemberById,
   deleteBattleQueueMembersForTeam,
@@ -1259,7 +1259,8 @@ export const raidsRouter = createTRPCRouter({
       }
 
       // Derived - post-process rewards to convert item format
-      const processedRewards = postProcessRewards(rewards, user);
+      const itemRolls: RewardItemRoll[] = [];
+      const processedRewards = postProcessRewards(rewards, user, itemRolls);
 
       // Mutation - grant all reward types
       // Note: We intentionally do NOT roll back the claim on failure because updateRewards is not atomic.
@@ -1269,6 +1270,8 @@ export const raidsRouter = createTRPCRouter({
         client: ctx.drizzle,
         user,
         rewards: processedRewards,
+        itemRolls,
+        questId: input.questId,
         reason: "RAID",
       });
 

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   actionLog,
   item,
+  itemHistory,
   itemVariant,
   quest,
   userCosmetic,
@@ -46,6 +47,7 @@ describeWithDatabase("item.delete owner guard", () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
+      itemHistory,
       userCosmeticSlot,
       userCraftingRecipe,
       userCosmetic,
@@ -189,7 +191,10 @@ describeWithDatabase("item.delete owner guard", () => {
     ]);
   });
 
-  it("logs every owner and quantity when a forced delete removes their copies", async () => {
+  it("logs every owner on force delete but only tracks player losses", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "cookie_1"));
+    await db.update(userData).set({ isAi: true }).where(eq(userData.userId, "bob"));
     await insertUserItems([
       { id: "a1", userId: "alice", itemId: "cookie_1", quantity: 2 },
       { id: "a2", userId: "alice", itemId: "cookie_1", quantity: 1 },
@@ -197,15 +202,21 @@ describeWithDatabase("item.delete owner guard", () => {
       { id: "keep", userId: "bob", itemId: "cookieX1", quantity: 9 },
     ]);
     const api = await callerFor(itemRouter, "staff");
+    expect(await api.delete({ id: "cookie_1" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("2 players own it (7 in total)"),
+    });
     const result = await api.delete({ id: "cookie_1", force: true });
     expect(result).toMatchObject({ success: true });
     expect(result.message).toContain("removed 7 from 2 players");
 
-    const db = await getTestDatabase();
     expect(await db.select().from(item).where(eq(item.id, "cookie_1"))).toHaveLength(0);
     expect(await userItemsOf("cookie_1")).toHaveLength(0);
     expect(await userItemsOf("cookieX1")).toHaveLength(1);
 
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: "alice", quantity: 3, kind: "DELETE", otherUserId: "staff" },
+    ]);
     const logs = await db
       .select()
       .from(actionLog)
@@ -696,6 +707,42 @@ describeWithDatabase("item.delete owner guard", () => {
     }
     expect(await db.select().from(userCosmetic)).toHaveLength(1);
     expect(await db.select().from(userCraftingRecipe)).toHaveLength(1);
+  });
+
+  it("records tracked owners once when variant cleanup needs a retry", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "cookie_1"));
+    await db.insert(itemVariant).values({
+      id: "red",
+      itemId: "cookie_1",
+      name: "Red",
+      image: "/red.png",
+      costType: "VARIANT_TOKEN",
+    });
+    await insertUserItems([
+      { id: "a1", userId: "alice", itemId: "cookie_1", quantity: 2 },
+    ]);
+    const input = { id: "cookie_1", force: true };
+    const failing = callerForDatabase(
+      itemRouter,
+      "staff",
+      failStatements(db, itemVariant, 1, { operations: ["delete"] }),
+    );
+    await expect(failing.delete(input)).rejects.toThrow("Statement failed on purpose");
+    expect(await userItemsOf(input.id)).toHaveLength(1);
+    expect((await (await callerFor(itemRouter, "staff")).delete(input)).success).toBe(
+      true,
+    );
+    expect(await userItemsOf(input.id)).toHaveLength(0);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      {
+        userId: "alice",
+        itemId: "cookie_1",
+        quantity: 2,
+        kind: "DELETE",
+        otherUserId: "staff",
+      },
+    ]);
   });
 
   it("skips the upfront reference impact scan on forced deletes", async () => {

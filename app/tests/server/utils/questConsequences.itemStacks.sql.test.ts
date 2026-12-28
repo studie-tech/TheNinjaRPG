@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import {
   item,
+  itemHistory,
   quest,
   questHistory,
   sectorMap,
@@ -23,7 +24,7 @@ import {
   insertUsers,
   insertUserVotes,
 } from "../../setup/factories";
-import { beforeStatements } from "../../setup/statements";
+import { beforeStatements, failStatements } from "../../setup/statements";
 import {
   callerFor,
   describeWithDatabase,
@@ -39,6 +40,7 @@ describeWithDatabase("collected quest items", () => {
     await resetTables(
       userItem,
       item,
+      itemHistory,
       questHistory,
       quest,
       sectorMap,
@@ -60,7 +62,9 @@ describeWithDatabase("collected quest items", () => {
       },
     ]);
     await insertUserVotes([{ userId: playerId }]);
-    await insertItems([{ id: "herb", name: "Herb", canStack: true, stackSize: 100 }]);
+    await insertItems([
+      { id: "herb", name: "Herb", canStack: true, stackSize: 100, trackHistory: true },
+    ]);
     await insertUserItems([
       { id: "herb-stack", userId: playerId, itemId: "herb", quantity: 10 },
     ]);
@@ -97,6 +101,35 @@ describeWithDatabase("collected quest items", () => {
       .where(eq(userItem.userId, playerId))
       .orderBy(asc(userItem.id));
     expect(rows).toEqual([{ id: "herb-stack", quantity: 11 }]);
+    expect(await (await getTestDatabase()).select().from(itemHistory)).toMatchObject([
+      { itemId: "herb", questId: "herb-collection", kind: "REWARD", quantity: 1 },
+    ]);
+  });
+
+  it("keeps each quest's share of a collection that fills one stack", async () => {
+    const db = await getTestDatabase();
+    await db.delete(quest);
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    const result = await handleQuestConsequences(
+      db,
+      user!,
+      [
+        { type: "add_item", questId: "garden", ids: ["herb"] },
+        { type: "add_item", questId: "forest", ids: ["herb"] },
+        { type: "add_item", questId: "garden", ids: ["herb"] },
+      ],
+      [],
+    );
+    expect(result.claimed).toBe(true);
+    expect(await db.select().from(userItem)).toMatchObject([
+      { id: "herb-stack", quantity: 13 },
+    ]);
+    expect(
+      await db.select().from(itemHistory).orderBy(asc(itemHistory.questId)),
+    ).toMatchObject([
+      { itemId: "herb", questId: "forest", kind: "REWARD", quantity: 1 },
+      { itemId: "herb", questId: "garden", kind: "REWARD", quantity: 2 },
+    ]);
   });
 
   it.each([1, 2])(
@@ -144,6 +177,20 @@ describeWithDatabase("collected quest items", () => {
         .from(userItem)
         .where(eq(userItem.userId, playerId));
       expect(rows).toEqual([{ id: "herb-stack", quantity: 10 - deliveries }]);
+      expect(
+        await (await getTestDatabase())
+          .select()
+          .from(itemHistory)
+          .orderBy(asc(itemHistory.questId)),
+      ).toMatchObject(
+        questIds.map((questId) => ({
+          itemId: "herb",
+          questId,
+          kind: "CONSUME",
+          quantity: 1,
+          referenceId: "herb-stack",
+        })),
+      );
     },
   );
 
@@ -225,6 +272,69 @@ describeWithDatabase("collected quest items", () => {
       expect(result.inventoryChanges).toBeUndefined();
     },
   );
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [1, 2],
+    [2, 1],
+  ] as const)(
+    "skips a delivery when the stack changes item between read (%i) and debit (%i)",
+    async (read, current) => {
+      const db = await getTestDatabase();
+      await db.delete(quest);
+      const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+      await insertItems([{ id: "leaf", name: "Leaf" }]);
+      await db
+        .update(userItem)
+        .set({ quantity: read })
+        .where(eq(userItem.id, "herb-stack"));
+      const changed = beforeStatements(
+        db,
+        userItem,
+        [
+          () =>
+            db
+              .update(userItem)
+              .set({ itemId: "leaf", quantity: current })
+              .where(eq(userItem.id, "herb-stack")),
+        ],
+        { operations: ["delete", "update"] },
+      );
+      const result = await handleQuestConsequences(
+        changed,
+        user!,
+        [{ type: "remove_item", ids: ["herb"] }],
+        [],
+      );
+      expect(await db.select().from(userItem)).toMatchObject([
+        { id: "herb-stack", itemId: "leaf", quantity: current },
+      ]);
+      expect(await db.select().from(itemHistory)).toEqual([]);
+      expect(result.inventoryChanges).toBeUndefined();
+    },
+  );
+
+  it("logs a successful delivery even if another stack debit fails", async () => {
+    const db = await getTestDatabase();
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    await insertItems([{ id: "leaf", name: "Leaf", trackHistory: true }]);
+    await insertUserItems([
+      { id: "leaf-stack", userId: playerId, itemId: "leaf", quantity: 1 },
+    ]);
+    await db.delete(itemHistory);
+    await expect(
+      handleQuestConsequences(
+        failStatements(db, userItem, 1, { operations: ["delete"] }),
+        user!,
+        [{ type: "remove_item", ids: ["leaf", "herb"] }],
+        [],
+      ),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: playerId, itemId: "herb", kind: "CONSUME", quantity: 1 },
+    ]);
+  });
 
   it("takes what the backpack lacks from the equipped stack", async () => {
     const db = await getTestDatabase();

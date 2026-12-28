@@ -19,6 +19,7 @@ import {
 import { errorResponse } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
+import { recordItemHistory, stackHistory } from "@/server/utils/itemHistory";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { getNextUserSnapshotAt } from "@/utils/time";
 
@@ -138,18 +139,24 @@ export const consumeMeal = async ({
   );
   if (consumed.rowsAffected === 0)
     return errorResponse("Your state or meal stack changed. Please try again");
-  if (expectedQuantity === 1) {
-    try {
-      await retryOnDeadlock(() => deleteEmptyUserItem(client, owned.id, user.userId));
-    } catch (error) {
-      // Consumption already committed. Inventory reads hide zero stacks and reclaim
-      // stale tombstones; report success so the player does not retry the same meal.
-      Sentry.captureException(error, {
-        level: "warning",
-        tags: { source: "consumeMeal" },
-      });
-    }
-  }
+  const message = `Ate ${owned.item.name}. ${extendsMeal ? "Extended" : "Applied"} its meal effect.`;
+  await Promise.all([
+    owned.item.trackHistory
+      ? recordItemHistory(client, stackHistory(owned, "CONSUME", 1, message))
+      : undefined,
+    expectedQuantity === 1
+      ? retryOnDeadlock(() => deleteEmptyUserItem(client, owned.id, user.userId)).catch(
+          (error) => {
+            // Inventory reads hide zero stacks and reclaim stale tombstones.
+            // Report success so the player does not retry the committed meal.
+            Sentry.captureException(error, {
+              level: "warning",
+              tags: { source: "consumeMeal" },
+            });
+          },
+        )
+      : undefined,
+  ]);
   const raidBuffs = [
     ...(user.raidBuffs ?? []).filter((buff) => buff.id !== id),
     {
@@ -164,7 +171,7 @@ export const consumeMeal = async ({
   ];
   return {
     success: true,
-    message: `Ate ${owned.item.name}. ${extendsMeal ? "Extended" : "Applied"} its meal effect.`,
+    message,
     inventoryChanges: getInventoryQuantityChanges(
       [owned],
       [{ id: owned.id, quantity: expectedQuantity - 1 }],

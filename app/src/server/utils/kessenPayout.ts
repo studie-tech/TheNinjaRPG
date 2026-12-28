@@ -181,7 +181,10 @@ const applyKessenPayout = async (
         : null,
     () =>
       grants.length > 0
-        ? grantUserItems(client, userId, grants, { inTransaction })
+        ? grantUserItems(client, userId, grants, {
+            inTransaction,
+            historyReason: "Kessen",
+          })
         : null,
     () =>
       badgeNames.length > 0

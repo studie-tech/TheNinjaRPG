@@ -410,6 +410,7 @@ import { planConsumeEffects } from "@/server/utils/consumeEffects";
 import { consumeMeal } from "@/server/utils/cooking";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
+import { recordItemHistory, stackHistory } from "@/server/utils/itemHistory";
 import { joinFinishedCrafts } from "@/server/utils/itemStacks";
 import {
   KessenPackRaceError,
@@ -804,6 +805,7 @@ export const itemRouter = createTRPCRouter({
         id: newItemId,
         name: `${itemData.name.slice(0, 191 - suffix.length)}${suffix}`,
         hidden: true,
+        trackHistory: false,
         effects: clonedEffects,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -904,28 +906,40 @@ export const itemRouter = createTRPCRouter({
               : "Delete incomplete — a player, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
           );
         }
-        // Record the deletion before retryable cleanup loses the item's metadata.
-        await insertActionLogForDelete(ctx.drizzle, ctx, entry);
       }
-      // Variant saves require a live parent; load variant and owner cleanup lists together
-      // once the parent is gone.
-      const [variants, owners] = await Promise.all([
-        listItemVariantForDelete(ctx.drizzle, input),
+      // Only the request that deleted the catalog row records the loss. Finish the
+      // audit before retryable cleanup can fail or remove any part of an owner's total.
+      const [owners] = await Promise.all([
         listItemOwnersForDelete(ctx.drizzle, input),
+        entry && insertActionLogForDelete(ctx.drizzle, ctx, entry),
+      ]);
+      const [variants] = await Promise.all([
+        listItemVariantForDelete(ctx.drizzle, input),
+        owners.length > 0 &&
+          recordOwnedDeleteActionLogs(
+            ctx.drizzle,
+            ctx,
+            { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
+            owners,
+          ),
+        entry?.trackHistory &&
+          recordItemHistory(
+            ctx.drizzle,
+            owners
+              .filter(({ isAi }) => !isAi)
+              .map(({ userId, quantity }) => ({
+                itemId: entry.id,
+                userId,
+                quantity,
+                kind: "DELETE",
+                otherUserId: ctx.userId,
+                detail: `Catalog deletion: ${entry.name}`,
+              })),
+          ),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
         await deleteItemVariantForDelete(ctx.drizzle, input);
-      }
-      // Log owners before removing stacks, imbuements and cosmetics so a failed cleanup
-      // never loses the record.
-      if (owners.length > 0) {
-        await recordOwnedDeleteActionLogs(
-          ctx.drizzle,
-          ctx,
-          { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
-          owners,
-        );
       }
       await Promise.all([
         deleteItemCosmetics(ctx.drizzle, input.id),
@@ -1615,7 +1629,7 @@ export const itemRouter = createTRPCRouter({
       if (isRestrictedToSelf(user.role, user.userId, input.userId)) {
         return errorResponse("You can only edit your own items");
       }
-      if (!owned?.item) {
+      if (!owned?.item || !owned.user) {
         return errorResponse("Item not found for user");
       }
 
@@ -1628,7 +1642,16 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("Item changed concurrently — refresh and try again");
       }
 
-      await insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input);
+      await Promise.all([
+        insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input),
+        !owned.user.isAi &&
+          recordItemHistory(
+            ctx.drizzle,
+            stackHistory(owned, "ADJUST", 0, `Level ${owned.level} → ${input.level}`, {
+              otherUserId: ctx.userId,
+            }),
+          ),
+      ]);
       return { success: true, message: "Item updated" };
     }),
   getVariantNames: protectedProcedure.query(({ ctx }) => listVariantNames(ctx.drizzle)),
@@ -2026,6 +2049,10 @@ export const itemRouter = createTRPCRouter({
       try {
         const [insertResult] = await Promise.all([
           insertUserItemVariantForPurchaseVariant(ctx.drizzle, ctx, input),
+          recordItemHistory(
+            ctx.drizzle,
+            stackHistory(tokenItem, "CONSUME", 1, `Variant token for ${variant.name}`),
+          ),
           tokenItem.quantity === 1
             ? deleteEmptyUserItem(ctx.drizzle, tokenItem.id, ctx.userId).catch(
                 (error: unknown) => {
@@ -2314,6 +2341,7 @@ export const itemRouter = createTRPCRouter({
       await Promise.all([
         deleteEmptyUserItem(ctx.drizzle, input.userItemId, ctx.userId),
         deleteUserItemImbuementForSellUserItem(ctx.drizzle, input),
+        recordItemHistory(ctx.drizzle, saleHistory(useritem, cost)),
         ...(useritem.item.cost >= 500000
           ? [insertActionLogForSellUserItem(ctx.drizzle, ctx, useritem, cost)]
           : []),
@@ -2437,6 +2465,10 @@ export const itemRouter = createTRPCRouter({
             ctx.drizzle,
             sold.map((useritem) => useritem.id),
             ctx.userId,
+          ),
+          recordItemHistory(
+            ctx.drizzle,
+            sold.flatMap((row, i) => saleHistory(row, prices[i] ?? 0)),
           ),
           ...sold.flatMap((useritem, index) =>
             useritem.item.cost >= 500000
@@ -3125,7 +3157,25 @@ export const itemRouter = createTRPCRouter({
         }
         // Card packs reserve their pity counters after the debit, inside the receipt transaction.
         if (kessenOpening) await kessenOpening.commit(client);
-        // Mutate
+        const notifications = preparedGains
+          ? Object.entries(preparedGains).flatMap(([label, gain]) =>
+              gain > 0 ? [`You healed ${gain} ${label}`] : [],
+            )
+          : messages;
+        const consumptionHistory = useritem.item.trackHistory
+          ? stackHistory(
+              useritem,
+              "CONSUME",
+              1,
+              grantedQuest
+                ? `Quest started: ${grantedQuest.name}`
+                : notifications.join(" "),
+              { questId: grantedQuest?.id },
+            )
+          : undefined;
+        // A receipt transaction can record the debit and delivered items in one insert.
+        // Standalone debits are already committed, independent of reward delivery.
+        const batchWithRewards = inTransaction && !!grantedRewards;
         const rewardTask = () =>
           grantedRewards
             ? updateRewards({
@@ -3133,6 +3183,8 @@ export const itemRouter = createTRPCRouter({
                 user: consumptionUser,
                 rewards: grantedRewards,
                 reason: "ITEM/CONSUME",
+                referenceId: useritem.id,
+                consumptionHistory: batchWithRewards ? consumptionHistory : undefined,
                 inTransaction,
               })
             : {
@@ -3144,6 +3196,10 @@ export const itemRouter = createTRPCRouter({
                 titles: [],
               };
         const tasks = [
+          () =>
+            !batchWithRewards && consumptionHistory
+              ? recordItemHistory(client, consumptionHistory, inTransaction)
+              : undefined,
           () => (petReward ? insertUserPet(client, petReward) : undefined),
           () =>
             changedBloodlineId !== undefined
@@ -3196,11 +3252,7 @@ export const itemRouter = createTRPCRouter({
           {
             success: true as const,
             message: grantMessages.join(" · ") || `You used ${useritem.item.name}`,
-            notifications: preparedGains
-              ? Object.entries(preparedGains).flatMap(([label, gain]) =>
-                  gain > 0 ? [`You healed ${gain} ${label}`] : [],
-                )
-              : messages,
+            notifications,
             rewards: grantedRewards,
             cacheRewards,
             ...(kessenOpening ? { kessenReveal: kessenOpening.reveal } : {}),
@@ -3617,6 +3669,16 @@ export const itemRouter = createTRPCRouter({
             ctx.drizzle,
           );
         }
+        if (repairUserItem.item.trackHistory)
+          await recordItemHistory(
+            ctx.drizzle,
+            stackHistory(
+              repairUserItem,
+              "CONSUME",
+              1,
+              `Repaired ${targetUserItem.item.name}`,
+            ),
+          );
       }
       return actionReadinessResponse(
         {
@@ -3737,7 +3799,7 @@ export const itemRouter = createTRPCRouter({
       // Consume repair kits only after every target write succeeded. calculateKitsToUse clamps
       // quantityUsed to the stack quantity, so the helper's delete-at-zero branch covers the
       // full-stack case.
-      const kitConsumeResults = await Promise.all(
+      const kitDebits = await Promise.allSettled(
         kitsToUse.map(async ({ repairItemId, quantityUsed }) => {
           const repairKitRow = useritems.find((ui) => ui.id === repairItemId);
           if (!repairKitRow?.item.destroyOnUse) {
@@ -3768,37 +3830,65 @@ export const itemRouter = createTRPCRouter({
           return consumed ? { repairKitRow, quantityConsumed: quantityUsed } : false;
         }),
       );
-      if (kitConsumeResults.some((result) => result === false)) {
-        await Promise.all([
-          ...itemsNeedingRepair.map((useritem) =>
-            restoreUserItemDurability(
-              ctx.drizzle,
-              useritem.durability,
-              useritem.id,
-              ctx.userId,
-              useritem.item.maxDurability,
+      // Each debit commits independently. Only a known CAS miss permits compensation.
+      const rejected = kitDebits.find((result) => result.status === "rejected");
+      const consumedKits = kitDebits.flatMap((result) =>
+        result.status === "fulfilled" && result.value ? [result.value] : [],
+      );
+      const changed = kitDebits.some(
+        (result) => result.status === "fulfilled" && result.value === false,
+      );
+      if (!rejected && changed) {
+        const [restores, refunds] = await Promise.all([
+          Promise.allSettled(
+            itemsNeedingRepair.map((useritem) =>
+              restoreUserItemDurability(
+                ctx.drizzle,
+                useritem.durability,
+                useritem.id,
+                ctx.userId,
+                useritem.item.maxDurability,
+              ),
             ),
           ),
-          ...kitConsumeResults.flatMap((result) =>
-            result
-              ? [
-                  refundUserItemQuantityAtomically({
-                    client: ctx.drizzle,
-                    // Admission may have captured the decremented stack. Refund separately
-                    // so settlement cannot overwrite it or recreate an occupied equipped slot.
-                    itemSnapshot: {
-                      ...result.repairKitRow,
-                      id: nanoid(),
-                      equipped: "NONE",
-                      createdAt: new Date(),
-                      updatedAt: new Date(),
-                    },
-                    quantity: result.quantityConsumed,
-                  }),
-                ]
-              : [],
+          Promise.allSettled(
+            consumedKits.map(({ repairKitRow, quantityConsumed }) =>
+              refundUserItemQuantityAtomically({
+                client: ctx.drizzle,
+                // Admission may have captured the decremented stack. Refund separately
+                // so settlement cannot overwrite it or recreate an occupied equipped slot.
+                itemSnapshot: {
+                  ...repairKitRow,
+                  id: nanoid(),
+                  equipped: "NONE",
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                },
+                quantity: quantityConsumed,
+              }),
+            ),
           ),
         ]);
+        const failure = [...restores, ...refunds].find(
+          (result) => result.status === "rejected",
+        );
+        if (failure) {
+          // A rejected refund leaves the debit confirmed and the refund outcome unknown.
+          await recordItemHistory(
+            ctx.drizzle,
+            consumedKits.flatMap(({ repairKitRow, quantityConsumed }, index) =>
+              refunds[index]?.status === "rejected"
+                ? stackHistory(
+                    repairKitRow,
+                    "CONSUME",
+                    quantityConsumed,
+                    "Repair all (refund unconfirmed)",
+                  )
+                : [],
+            ),
+          );
+          throw failure.reason;
+        }
         return actionReadinessResponse(
           errorResponse(
             "Could not consume repair kits — inventory changed, please try again",
@@ -3808,6 +3898,13 @@ export const itemRouter = createTRPCRouter({
         );
       }
 
+      await recordItemHistory(
+        ctx.drizzle,
+        consumedKits.flatMap(({ repairKitRow, quantityConsumed }) =>
+          stackHistory(repairKitRow, "CONSUME", quantityConsumed, "Repair all"),
+        ),
+      );
+      if (rejected) throw rejected.reason;
       return actionReadinessResponse(
         {
           success: true,
@@ -3816,16 +3913,10 @@ export const itemRouter = createTRPCRouter({
               before: row,
               durability: row.item.maxDurability,
             })),
-            ...kitConsumeResults.flatMap((result) =>
-              result
-                ? [
-                    {
-                      before: result.repairKitRow,
-                      quantity: result.repairKitRow.quantity - result.quantityConsumed,
-                    },
-                  ]
-                : [],
-            ),
+            ...consumedKits.map(({ repairKitRow, quantityConsumed }) => ({
+              before: repairKitRow,
+              quantity: repairKitRow.quantity - quantityConsumed,
+            })),
           ]),
           message: `Repaired ${itemsNeedingRepair.length} item${itemsNeedingRepair.length !== 1 ? "s" : ""} using ${kitsUsedSummary}`,
         },
@@ -4131,6 +4222,20 @@ export const itemRouter = createTRPCRouter({
           // Only content staff reach this with an unreleased item; keep it auditable.
           if (info.hidden)
             await insertActionLogForBuyHiddenItem(tx, uid, info, input.stack);
+          if (info.trackHistory)
+            await recordItemHistory(
+              tx,
+              [
+                {
+                  userId: uid,
+                  itemId: iid,
+                  kind: "PURCHASE",
+                  quantity: input.stack,
+                  detail: `${ryoCost} ryo, ${repsCost} reputation, ${seichiSilverCost} Seichi Silver`,
+                },
+              ],
+              true,
+            );
           return true;
         }),
       ).catch((error: unknown) => {
@@ -4362,6 +4467,15 @@ export const itemRouter = createTRPCRouter({
       );
     }),
 });
+
+/** A zero-proceeds sale is a player drop, including in the bulk sale flow. */
+const saleHistory = (row: UserItem & { item: Item }, price: number) =>
+  stackHistory(
+    row,
+    price > 0 ? "SALE" : "DELETE",
+    row.quantity,
+    price > 0 ? `${price} ryo` : "Dropped",
+  );
 
 /**
  * Persist owner-removal ActionLog rows in bounded sequential multi-row INSERTs so

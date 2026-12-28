@@ -229,7 +229,11 @@ import {
   controlShownQuestLocationInformation,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
-import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
+import {
+  getIsolatedPyramid,
+  getQuestEntryRequirements,
+  isBetweenPyramidBattles,
+} from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
@@ -304,7 +308,7 @@ import {
 } from "@/queries/jutsu";
 import { selectProtectedMinigameUsers } from "@/queries/minigame";
 import { fetchAllGameSettings } from "@/queries/profile";
-import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quests";
+import { listCarriedQuestItems, listVisibleRaidQuests } from "@/queries/quests";
 import { findSectorWithVillage } from "@/queries/shrine";
 import { fetchUserSkills } from "@/queries/skillTree";
 import { fetchActiveTerritoryWar } from "@/queries/territoryWar";
@@ -2675,7 +2679,13 @@ export const initiateBattle = async (
     info.questAttempt &&
     !info.questAttempt.entryPaid &&
     info.questAttempt.quest.content.entryItems?.length
-      ? fetchQuestEntryInventory(client, info.questAttempt.userId)
+      ? listCarriedQuestItems(
+          client,
+          info.questAttempt.userId,
+          getQuestEntryRequirements(info.questAttempt.quest.content).map(
+            ({ itemId }) => itemId,
+          ),
+        )
       : [],
     // Open-world attacks must not pull waiting event entrants out of their ready checks
     battleType === "COMBAT" ? listTournamentForInitiateBattle(client) : [],

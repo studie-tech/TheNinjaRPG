@@ -121,7 +121,7 @@ describe("consecutive objective evaluation order", () => {
       [{ type: "start_quest", ids: ["followup"] }],
     );
     expect(result.consequences.filter((entry) => entry.type === "add_item")).toEqual([
-      { type: "add_item", ids: ["scroll"] },
+      { type: "add_item", questId: quest.id, ids: ["scroll"] },
     ]);
     expect(result.consequences.filter((entry) => entry.type === "combat")).toHaveLength(
       1,

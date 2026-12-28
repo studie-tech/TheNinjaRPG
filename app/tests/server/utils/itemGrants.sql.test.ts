@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { item, userData, userItem, userItemImbuement } from "@/drizzle/schema";
+import {
+  item,
+  itemHistory,
+  userData,
+  userItem,
+  userItemImbuement,
+} from "@/drizzle/schema";
 import { listItemForGrantUserItems } from "@/queries/item";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
+import { failStatements } from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -31,7 +38,7 @@ const grant = async (
 
 describeWithDatabase("granted items join compatible backpack stacks", () => {
   beforeEach(async () => {
-    await resetTables(userItemImbuement, userItem, item, userData);
+    await resetTables(userItemImbuement, userItem, itemHistory, item, userData);
     await insertUsers([{ userId: PLAYER }]);
     await insertItems([
       { id: "ore", name: "Ore", canStack: true, stackSize: 100 },
@@ -98,6 +105,79 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     ]);
     expect(await stacks()).toEqual([15]);
     expect(await stacks("pill")).toEqual([2]);
+  });
+
+  it("counts tracked units delivered across stacks once and skips untracked items", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "ore"));
+    await insertUserItems([
+      { id: "ores", userId: PLAYER, itemId: "ore", quantity: 99 },
+    ]);
+    await grant(
+      [
+        { itemId: "ore", quantity: 150 },
+        { itemId: "ore", quantity: 1 },
+        { itemId: "pill", quantity: 3 },
+      ],
+      { historyReason: "Hunting" },
+    );
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { itemId: "ore", quantity: 151, kind: "REWARD", detail: "Hunting" },
+    ]);
+  });
+
+  it("records only committed top-ups when opening the remaining stacks fails", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "ore"));
+    await insertUserItems([
+      { id: "ores", userId: PLAYER, itemId: "ore", quantity: 99 },
+    ]);
+    const grants = [
+      { itemId: "ore", quantity: 1, questId: "first" },
+      { itemId: "ore", quantity: 1, questId: "second" },
+    ];
+    const historyReason = "Quest collection";
+    const failInsert = (client: typeof db) =>
+      failStatements(client, userItem, 1, { operations: ["insert"] });
+    await expect(
+      db.transaction((tx) =>
+        grantUserItems(failInsert(tx), PLAYER, grants, {
+          historyReason,
+          inTransaction: true,
+        }),
+      ),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await stacks()).toEqual([99]);
+    expect(await db.select().from(itemHistory)).toEqual([]);
+
+    await expect(
+      grantUserItems(failInsert(db), PLAYER, grants, { historyReason }),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await stacks()).toEqual([100]);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { itemId: "ore", quantity: 1, questId: "first", detail: historyReason },
+    ]);
+  });
+
+  it("records a sibling top-up before rejecting a grant whose caller owns success history", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true });
+    await insertUserItems([
+      { id: "ores", userId: PLAYER, itemId: "ore", quantity: 99 },
+      { id: "pills", userId: PLAYER, itemId: "pill", quantity: 19 },
+    ]);
+    const client = failStatements(db, userItem, 1, { operations: ["update"] });
+    await expect(
+      grantUserItems(client, PLAYER, [
+        { itemId: "ore", quantity: 1 },
+        { itemId: "pill", quantity: 2 },
+      ]),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { itemId: "pill", quantity: 1, kind: "REWARD", detail: "Partial item grant" },
+    ]);
+    expect(await stacks()).toEqual([99]);
+    expect(await stacks("pill")).toEqual([20]);
   });
 
   it("never stacks items that cannot stack", async () => {
