@@ -20,12 +20,10 @@ import { requireUser } from "../../../setup/userReads";
 
 const userId = "skill-resetter";
 
-/** Reset with one activated skill, unless the test says the tree is empty. */
-const reset = async (input?: { expectFree: boolean }, hasSkill = true) => {
+/** Reset with one activated skill. */
+const resetWithSkill = async (input?: { expectFree?: boolean }) => {
   const db = await getTestDatabase();
-  await db.delete(userSkill);
-  if (hasSkill)
-    await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
+  await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
   return callerForDatabase(skillTreeRouter, userId, db).resetSkillPoints(input);
 };
 
@@ -39,7 +37,7 @@ describeWithDatabase("skill point resets", () => {
 
   it("names no supporter tier for the reset every account gets", async () => {
     await insertUsers([{ userId, username: "Resetter", federalStatus: "NONE" }]);
-    const result = await reset();
+    const result = await resetWithSkill({});
     expect(result.message).toBe("Skill points reset! (Free monthly allowance)");
     expect(result.resetInfo).toEqual({
       isFree: false,
@@ -57,10 +55,10 @@ describeWithDatabase("skill point resets", () => {
 
   it("names the supporter tier when it made the reset free", async () => {
     await insertUsers([{ userId, username: "Resetter", federalStatus: "GOLD" }]);
-    expect((await reset()).message).toBe(
+    expect((await resetWithSkill()).message).toBe(
       "Skill points reset! (Free monthly allowance)",
     );
-    expect((await reset()).message).toBe(
+    expect((await resetWithSkill()).message).toBe(
       "Skill points reset! (Free for GOLD supporter)",
     );
   });
@@ -69,7 +67,7 @@ describeWithDatabase("skill point resets", () => {
     await insertUsers([
       { userId, username: "Resetter", reputationPoints: 100, skillPoints: 3 },
     ]);
-    await reset({ expectFree: true });
+    await resetWithSkill({ expectFree: true });
     const db = await getTestDatabase();
     const special = {
       image: "",
@@ -114,7 +112,7 @@ describeWithDatabase("skill point resets", () => {
     "preserves skills and reputation when a change to %s makes the reset free",
     async (field) => {
       await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
-      expect((await reset({ expectFree: true })).success).toBe(true);
+      expect((await resetWithSkill({ expectFree: true })).success).toBe(true);
       const db = await getTestDatabase();
       await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
       const client = beforeTransaction(db, () =>
@@ -141,7 +139,7 @@ describeWithDatabase("skill point resets", () => {
 
   it("rolls back a paid reset when deleting the skills fails", async () => {
     await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
-    await reset({ expectFree: true });
+    await resetWithSkill({ expectFree: true });
     const db = await getTestDatabase();
     await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
     const client = inTransactions(db, (tx) => failStatements(tx, userSkill));
@@ -178,17 +176,20 @@ describeWithDatabase("skill point resets", () => {
     await insertUsers([
       { userId, username: "Resetter", federalStatus: "NONE", reputationPoints: 100 },
     ]);
-    expect((await reset({ expectFree: true })).success).toBe(true);
+    expect((await resetWithSkill({ expectFree: true })).success).toBe(true);
     const db = await getTestDatabase();
 
-    const refused = await reset({ expectFree: true });
+    const refused = await resetWithSkill({ expectFree: true });
     expect(refused.success).toBe(false);
     expect(refused.message).toContain("already been used");
     const user = await requireUser(userId, db);
     expect(user.reputationPoints).toBe(100);
     expect(await db.select().from(userSkill)).toHaveLength(1);
 
-    expect((await reset({ expectFree: false })).message).toBe("Skill points reset!");
+    const caller = callerForDatabase(skillTreeRouter, userId, db);
+    expect((await caller.resetSkillPoints({ expectFree: false })).message).toBe(
+      "Skill points reset!",
+    );
   });
 
   it("spends neither the free reset nor reputation on an empty tree", async () => {
@@ -196,13 +197,14 @@ describeWithDatabase("skill point resets", () => {
       { userId, username: "Resetter", federalStatus: "NONE", reputationPoints: 100 },
     ]);
     const db = await getTestDatabase();
-    const empty = await reset({ expectFree: true }, false);
+    const caller = callerForDatabase(skillTreeRouter, userId, db);
+    const empty = await caller.resetSkillPoints({ expectFree: true });
     expect(empty).toMatchObject({
       success: false,
       message: "You have no activated skills to reset",
     });
-    expect((await reset({ expectFree: true })).success).toBe(true);
-    expect((await reset({ expectFree: false }, false)).success).toBe(false);
+    expect((await resetWithSkill({ expectFree: true })).success).toBe(true);
+    expect((await caller.resetSkillPoints({ expectFree: false })).success).toBe(false);
     const user = await requireUser(userId, db);
     expect(user.reputationPoints).toBe(100);
   });

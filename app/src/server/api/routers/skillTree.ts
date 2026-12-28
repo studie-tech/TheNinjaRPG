@@ -92,7 +92,9 @@ import {
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 /** What the player confirmed, so a reset shown as free is never charged. */
-const resetSkillPointsSchema = z.object({ expectFree: z.boolean() }).optional();
+const resetSkillPointsSchema = z
+  .object({ expectFree: z.boolean().optional() })
+  .optional();
 
 const skillTreeFolderSchema = z.object({
   name: z.string().min(1).max(191),

@@ -44,19 +44,18 @@ const read = () => requireUser(userId);
 /** Give the player one activated skill, which a skill reset needs. */
 const learnSkill = async () => {
   const db = await getTestDatabase();
-  await db.delete(userSkill).where(eq(userSkill.userId, userId));
   await db
     .insert(userSkill)
     .values({ id: "reset-skill", userId, skillId: "root", activated: true });
 };
 /** The profile a skill reset reads, with the player's activated skills. */
-const readWithSkills = async () => ({
-  ...(await read()),
-  userSkills: await (await getTestDatabase()).query.userSkill.findMany({
-    where: eq(userSkill.userId, userId),
-    with: { skill: true },
-  }),
-});
+const readWithSkills = async () =>
+  (await getTestDatabase()).query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    with: {
+      userSkills: { where: eq(userSkill.activated, true), with: { skill: true } },
+    },
+  });
 const tier = (id: string, tier = 1, requiredSkillIds: string[] = []) => ({
   id,
   name: id,
