@@ -2553,12 +2553,10 @@ export const itemRouter = createTRPCRouter({
           isInventoryStale: true,
         };
       }
-      // Equip rules read only the target and the worn gear; hidden items stay out of
-      // both, as they do in the full inventory.
       const useritems = [
         ...target,
         ...user.items.filter((ui) => ui.id !== input.userItemId),
-      ].filter((ui) => ui.item && !ui.item.hidden);
+      ];
       // Mutate
       const result = await toggleEquipItem(
         ctx.drizzle,
@@ -4927,7 +4925,7 @@ const readWithItemDefinitions = async <
 /**
  * @param client - The database client
  * @param userItemId - The ID of the user item to toggle
- * @param useritems - The user items to toggle
+ * @param inventory - The target and all worn rows, including hidden slot occupants
  * @param user - The user data with the sources of their mastery tags
  * @param slot - The slot to toggle (optional)
  * @returns A promise that resolves to the result of the toggle
@@ -4935,11 +4933,12 @@ const readWithItemDefinitions = async <
 export const toggleEquipItem = async (
   client: DrizzleClient,
   userItemId: string,
-  useritems: UserItemWithRelations[],
+  inventory: UserItemWithRelations[],
   user: UserData & Required<MasterySources>,
   slot?: ItemSlot,
 ) => {
-  // Create a clone to be returned
+  // Only visible gear can be selected, swapped between hands or saved to a loadout.
+  const useritems = inventory.filter((ui) => ui.item && !ui.item.hidden);
   const newUserItems = structuredClone(useritems);
   // Get the user item
   const useritem = newUserItems.find((i) => i.id === userItemId);
@@ -5045,12 +5044,23 @@ export const toggleEquipItem = async (
     message = `Unequipped ${info.name}`;
   }
   const equipmentChanges = getInventoryEquipmentChanges(useritems, newUserItems);
+  // Clear hidden occupants atomically without sending absent rows to the inventory cache.
+  const hiddenOccupants = inventory.filter(
+    (ui) =>
+      ui.item?.hidden &&
+      ui.equipped !== "NONE" &&
+      equipmentChanges.some((change) => change.equipped === ui.equipped),
+  );
+  const writeChanges = [
+    ...equipmentChanges,
+    ...getUnequippedEquipmentChanges(hiddenOccupants),
+  ];
   return {
     success: true,
     message,
     equipmentChanges,
-    write: updateUserItemForToggleEquipItem(client, equipmentChanges, user),
-    expectedRowsAffected: equipmentChanges.length,
+    write: updateUserItemForToggleEquipItem(client, writeChanges, user),
+    expectedRowsAffected: writeChanges.length,
     newUserItems,
   };
 };
