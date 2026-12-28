@@ -7,6 +7,7 @@ import { REGEN_SECONDS } from "@/drizzle/constants";
 import {
   craftingRequirement,
   item,
+  itemHistory,
   userCookingJob,
   userData,
   userItem,
@@ -74,6 +75,7 @@ const mealSnapshot = async (id = "edible") => {
 describeWithDatabase("Cooking production and consumption", () => {
   beforeEach(async () => {
     await resetTables(
+      itemHistory,
       userCookingJob,
       userRaidBuff,
       userQueue,
@@ -929,8 +931,9 @@ describeWithDatabase("Cooking production and consumption", () => {
     expect((await readUser())?.updatedAt).toEqual(snapshot.user.updatedAt);
   });
 
-  it("reports committed consumption as success when empty-stack cleanup fails", async () => {
+  it("records committed consumption once when empty-stack cleanup fails", async () => {
     const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "meal"));
     await insertUserItems([{ id: "edible", userId, itemId: "meal", quantity: 1 }]);
     const snapshot = await mealSnapshot();
     const failure = new Error("Empty stack cleanup failed");
@@ -943,7 +946,8 @@ describeWithDatabase("Cooking production and consumption", () => {
     const warning = vi
       .spyOn(Sentry, "captureException")
       .mockReturnValue("warning-event");
-    expect(await consumeMeal({ ...snapshot, client })).toMatchObject({
+    const result = await consumeMeal({ ...snapshot, client });
+    expect(result).toMatchObject({
       success: true,
       userPatch: { raidBuffs: expect.any(Array) },
     });
@@ -959,6 +963,16 @@ describeWithDatabase("Cooking production and consumption", () => {
     });
     expect((await consumeMeal(snapshot)).success).toBe(false);
     expect(await db.query.userRaidBuff.findMany()).toEqual([buff]);
+    expect(await db.query.itemHistory.findMany()).toMatchObject([
+      {
+        userId,
+        itemId: "meal",
+        referenceId: "edible",
+        kind: "CONSUME",
+        quantity: 1,
+        detail: result.message,
+      },
+    ]);
   });
 
   it("settles expired regeneration before the normal five-minute throttle and includes queued Energy", async () => {

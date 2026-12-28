@@ -2743,11 +2743,6 @@ export const itemRouter = createTRPCRouter({
         });
         if (!("userPatch" in result)) return result;
         const { userPatch, ...response } = result;
-        if (useritem.item.trackHistory)
-          await recordItemHistory(
-            ctx.drizzle,
-            stackHistory(useritem, "CONSUME", 1, response.message),
-          );
         if (updatedUser.requiresProgressionRefresh !== false)
           return actionReadinessResponse(response, readiness, ctx.drizzle);
         const progression = getUserProgressionUpdate(

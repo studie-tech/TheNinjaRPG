@@ -76,13 +76,20 @@ describe("useUserEditForm form entries", () => {
       message,
     };
     const invalidateItems = vi.fn();
+    const invalidateProfile = vi.fn();
+    const invalidateJutsus = vi.fn();
     type Submission = client.RouterInputs["profile"]["updateUser"];
     const submissions: Submission[] = [];
     Object.assign(client.api, {
       useUtils: () => ({
         item: { getPublicUserItems: { invalidate: invalidateItems } },
-        profile: { getPublicUser: { invalidate: vi.fn() } },
-        jutsu: { getPublicUserJutsus: { invalidate: vi.fn() } },
+        profile: {
+          getUser: {
+            getData: () => ({ userData: { userId: "staff", role: "OWNER" } }),
+          },
+          getPublicUser: { invalidate: invalidateProfile },
+        },
+        jutsu: { getPublicUserJutsus: { invalidate: invalidateJutsus } },
       }),
       profile: {
         updateUser: {
@@ -106,6 +113,7 @@ describe("useUserEditForm form entries", () => {
     ];
     const target = {
       ...user,
+      jutsus: ["chidori"],
       items: ["item-1", "removed"],
       expectedItems,
       rankedLp: 23,
@@ -114,6 +122,7 @@ describe("useUserEditForm form entries", () => {
       (profile: EditUserProfile) =>
         useUserEditForm("user-1", profile, {
           canEditItems: true,
+          canEditJutsus: true,
           canEditRank: true,
           canEditRankedLp: true,
         }),
@@ -126,6 +135,10 @@ describe("useUserEditForm form entries", () => {
       await result.current.handleUserSubmit();
     });
     expect(invalidateItems).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(invalidateProfile).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(invalidateJutsus).not.toHaveBeenCalled();
+    expect(submissions[0]?.data.jutsus).toBeUndefined();
+    expect(result.current.form.getValues("jutsus")).toEqual(target.jutsus);
     expect(result.current.saveFeedback?.message).toBe(message);
     expect(result.current.form.getValues("items")).toEqual(target.items);
     expect(result.current.form.getValues("reason")).toBe("");
@@ -191,6 +204,19 @@ describe("useUserEditForm form entries", () => {
     });
     expect(submissions[5]?.data.items).toEqual(target.items);
     expect(submissions[5]?.expectedItems).toEqual(refreshed);
+    expect(invalidateJutsus).not.toHaveBeenCalled();
+    expect(submissions.every(({ data }) => data.jutsus === undefined)).toBe(true);
+
+    response = saved;
+    await act(async () => {
+      result.current.form.setValue("items", []);
+      result.current.form.setValue("jutsus", []);
+      result.current.form.setValue("reason", "Clear the reviewed jutsus");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions[6]?.data.jutsus).toEqual([]);
+    expect(submissions[6]?.data.items).toBeUndefined();
+    expect(invalidateJutsus).toHaveBeenCalledWith({ userId: "user-1" });
   });
 
   it("preserves unrelated drafts across stack changes and omits refreshed items on save", async () => {

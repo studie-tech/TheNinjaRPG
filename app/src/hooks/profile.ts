@@ -119,16 +119,31 @@ export const useUserEditForm = (
       if (data.success) {
         form.reset(
           data.skippedItemRemovals
-            ? { ...submitted.data, items: user.items, reason: "" }
+            ? {
+                jutsus: form.getValues("jutsus"),
+                ...submitted.data,
+                items: user.items,
+                reason: "",
+              }
             : { ...form.getValues(), reason: "" },
         );
       }
+      // A change to the viewer's own role can change visibility on every profile.
+      const viewer = utils.profile.getUser.getData()?.userData;
+      const viewerRoleChanged =
+        data.success &&
+        viewer?.userId === submitted.id &&
+        viewer.role !== submitted.data.role;
+      const target = { userId: submitted.id };
+      const scope = viewerRoleChanged ? undefined : target;
       // Keep Save pending until staff can review the confirmed inventory.
       await Promise.all([
-        utils.profile.getPublicUser.invalidate(),
-        utils.jutsu.getPublicUserJutsus.invalidate(),
+        utils.profile.getPublicUser.invalidate(scope),
+        submitted.data.jutsus || viewerRoleChanged
+          ? utils.jutsu.getPublicUserJutsus.invalidate(scope)
+          : undefined,
         submitted.data.items
-          ? utils.item.getPublicUserItems.invalidate({ userId: submitted.id })
+          ? utils.item.getPublicUserItems.invalidate(target)
           : undefined,
       ]);
     },
@@ -143,8 +158,10 @@ export const useUserEditForm = (
     if (diff.length > 0) {
       // Omission preserves concurrent grants even if the profile refresh failed.
       // An explicit change to [] still requests removal of the reviewed items.
-      if (!calculateContentDiff(baseline.items ?? [], data.items ?? []).length)
-        delete data.items;
+      for (const field of ["items", "jutsus"] as const) {
+        if (!calculateContentDiff(baseline[field] ?? [], data[field] ?? []).length)
+          delete data[field];
+      }
       updateUser({
         id: userId,
         data,
