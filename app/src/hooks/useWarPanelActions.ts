@@ -38,6 +38,18 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
           : false,
     },
   );
+  // A boss kill can settle a hunt before the dashboard's countdown expires.
+  const hunts = info.data?.cypherHunts;
+  useEffect(() => {
+    const resolved = hunts?.filter((hunt) => hunt.resolvedAt);
+    if (!resolved?.length) return;
+    const cached = utils.war.getWarCypherNotices.getData();
+    if (!cached?.length) return;
+    const open = cached.filter(({ id }) => !resolved.some((hunt) => hunt.id === id));
+    if (open.length !== cached.length)
+      utils.war.getWarCypherNotices.setData(undefined, open);
+  }, [hunts, utils]);
+
   // Elimination clears missions and caps structures while the other settlements keep fighting.
   const wasEliminated =
     user?.isWorldWarParticipant &&
@@ -49,7 +61,9 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
     if (!wasEliminated || refreshedWarId.current === warId) return;
     refreshedWarId.current = warId;
     void refreshUser();
-  }, [wasEliminated, warId, refreshUser]);
+    void utils.war.getWarCampNotices.invalidate();
+    void utils.war.getWarCypherNotices.invalidate();
+  }, [wasEliminated, warId, refreshUser, utils]);
 
   const onError = (error: { message: string }) =>
     setFeedback({ success: false, message: error.message });

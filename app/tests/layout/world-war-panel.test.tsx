@@ -210,6 +210,7 @@ const invalidateEnded = vi.fn();
 const invalidatePreview = vi.fn();
 const invalidateCamps = vi.fn();
 const invalidateCyphers = vi.fn();
+const setCyphers = vi.fn();
 const refreshUser = vi.fn();
 let profileWarId: string;
 let viewerVillageId: string;
@@ -262,7 +263,11 @@ beforeEach(() => {
         getRaidOptions: { invalidate: vi.fn() },
         getAllyOffers: { invalidate: vi.fn() },
         getWarCampNotices: { invalidate: invalidateCamps },
-        getWarCypherNotices: { invalidate: invalidateCyphers },
+        getWarCypherNotices: {
+          invalidate: invalidateCyphers,
+          getData: () => [{ id: "hunt-1" }],
+          setData: setCyphers,
+        },
       },
     }),
     war: {
@@ -544,6 +549,7 @@ describe("WorldWarPanel", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     fireEvent.mouseDown(view.getByRole("tab", { name: "Events (0)" }), { button: 0 });
     expect(view.getByText("Cypher Hunt · Won by Shroud")).toBeDefined();
+    expect(setCyphers).toHaveBeenCalledWith(undefined, []);
     expect(view.getByText("Syndicate")).toBeDefined();
     expect(view.queryByText(/Ends in/)).toBeNull();
     expect(view.queryByText("Create Boss Group")).toBeNull();
@@ -629,11 +635,15 @@ describe("WorldWarPanel", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
     expect(view.getByText(/Start espionage/)).toBeDefined();
+    expect(invalidateCamps).not.toHaveBeenCalled();
+    expect(invalidateCyphers).not.toHaveBeenCalled();
 
     info = makeWorldWarInfo({ viewerParticipant: eliminated });
     view.rerender(<WorldWarPanel warId="ww-1" />);
     view.rerender(<WorldWarPanel warId="ww-1" />);
     expect(refreshUser).toHaveBeenCalledTimes(1);
+    expect(invalidateCamps).toHaveBeenCalledTimes(1);
+    expect(invalidateCyphers).toHaveBeenCalledTimes(1);
     expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
     expect(view.queryByRole("tab", { name: /Shrines|Missions/ })).toBeNull();
     expect(view.queryByText(/Start espionage/)).toBeNull();

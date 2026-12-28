@@ -76,6 +76,9 @@ let mercenaries: RouterOutputs["war"]["getMercenaries"];
 let claims: RouterOutputs["war"]["getWarPointClaims"];
 let camps: RouterOutputs["war"]["getWarCampNotices"];
 let cyphers: RouterOutputs["war"]["getWarCypherNotices"];
+const setCyphers = vi.fn((_input: undefined, data: typeof cyphers) => {
+  cyphers = data;
+});
 let claimError: Error | null;
 
 const makeInfo = (): ObjectiveInfo => ({
@@ -243,7 +246,11 @@ beforeEach(() => {
         getObjectiveWarInfo: { invalidate: invalidateObjective },
         getActiveWars: { invalidate: invalidateWars },
         getWarPointClaims: { invalidate: invalidateClaims },
-        getWarCypherNotices: { invalidate: invalidateCyphers },
+        getWarCypherNotices: {
+          invalidate: invalidateCyphers,
+          getData: () => cyphers,
+          setData: setCyphers,
+        },
       },
       profile: { getUser: { invalidate: invalidateUser } },
     }),
@@ -954,6 +961,27 @@ describe("war field objectives", () => {
 });
 
 describe("war dashboard updates", () => {
+  it("removes only the cached hunt that the panel saw end early", () => {
+    const hunt = { ...makeCypherHunt(), decryptedAt: new Date(NOW - 5000), sector: 20 };
+    cyphers = [
+      { ...hunt, warType: "VILLAGE_WAR" },
+      { ...makeCypherHunt(), id: "hunt-2", warType: "WORLD_WAR" },
+    ];
+    info!.cypherHunts = [hunt];
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    expect(setCyphers).not.toHaveBeenCalled();
+    info!.cypherHunts = [
+      { ...hunt, resolvedAt: new Date(NOW), winnerVillageId: "enemy" },
+    ];
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(setCyphers).toHaveBeenCalledTimes(1);
+    expect(invalidateCyphers).not.toHaveBeenCalled();
+    view.rerender(<WarDashboardNotices />);
+    expect(view.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(view.getByRole("link", { name: "View Cypher Hunt" })).toBeDefined();
+  });
+
   it("hides a cached Cypher Boss when returning at the server deadline", () => {
     timeDiff = 5000;
     cyphers = [
