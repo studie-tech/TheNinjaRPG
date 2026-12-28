@@ -5,8 +5,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 
 /**
  * Skill points the player has earned but not activated on the skill tree. Zero below the
- * skill tree rank and until the activated skills have loaded. Purchases and resets
- * invalidate the skills query, so the count follows them.
+ * skill tree rank and until the activated skills have loaded.
  */
 export const useUnspentSkillPoints = () => {
   const { data: skillPoints } = useUserDataSelector((user) =>

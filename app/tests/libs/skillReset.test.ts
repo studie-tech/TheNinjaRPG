@@ -1,18 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import type { UserData } from "@/drizzle/schema";
 import {
   freeResetNote,
   getFreeResetAmount,
   getMonthlyResetState,
   getResetAllowance,
 } from "@/libs/skillReset";
+import { getUtcMonthKey } from "@/utils/time";
 
 describe("freeResetNote", () => {
   it("counts the remaining shared allowance", () => {
-    expect(freeResetNote(false, 2)).toBe("2 free resets remaining");
-    expect(freeResetNote(false, 1, "free shared resets")).toBe(
-      "1 free shared resets remaining",
-    );
+    expect(freeResetNote(false, 2)).toBe("2 free resets left");
+    expect(freeResetNote(false, 1)).toBe("1 free reset left");
   });
 
   it("checks staff first, since staff resets do not consume the allowance", () => {
@@ -31,36 +29,30 @@ describe("shared monthly reset allowance", () => {
     ["SILVER", 1],
     ["GOLD", 2],
   ] as const)("gives %s supporters %i free resets", (federalStatus, expected) => {
-    expect(getFreeResetAmount({ federalStatus, staffAccount: false } as UserData)).toBe(
-      expected,
-    );
+    expect(getFreeResetAmount({ federalStatus, staffAccount: false })).toBe(expected);
   });
   it("counts the resets persisted for the current month", () => {
-    const month = new Date().toISOString().slice(0, 7);
+    const month = getUtcMonthKey();
     expect(
-      getMonthlyResetState({ monthlySkillResets: { month, count: 2 } } as UserData)
-        .count,
+      getMonthlyResetState({ monthlySkillResets: { month, count: 2 } }).count,
     ).toBe(2);
   });
   it("starts a new allowance when the month changes", () => {
     expect(
       getMonthlyResetState({
         monthlySkillResets: { month: "2000-01", count: 2 },
-      } as UserData).count,
+      }).count,
     ).toBe(0);
   });
 });
 
 describe("getResetAllowance", () => {
-  const month = getMonthlyResetState({
-    monthlySkillResets: null,
-  } as unknown as UserData).month;
-  const user = (count: number, staffAccount = false) =>
-    ({
-      federalStatus: "GOLD",
-      staffAccount,
-      monthlySkillResets: { month, count },
-    }) as UserData;
+  const month = getUtcMonthKey();
+  const user = (count: number, staffAccount = false) => ({
+    federalStatus: "GOLD" as const,
+    staffAccount,
+    monthlySkillResets: { month, count },
+  });
 
   it("counts a member's free reset against the month", () => {
     expect(getResetAllowance(user(0))).toMatchObject({

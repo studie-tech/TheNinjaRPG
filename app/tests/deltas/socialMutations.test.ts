@@ -14,11 +14,7 @@ import {
   getQueuedCrafts,
 } from "@/deltas/occupation";
 import { getFeedPetUserUpdate, getPetOwnerProgress } from "@/deltas/pets";
-import {
-  getPurchasedFolderStats,
-  getPurchasedSkill,
-  getPurchasedUserSkills,
-} from "@/deltas/skillTree";
+import { getPurchasedSkill, getPurchasedUserSkills } from "@/deltas/skillTree";
 import type { Item, UserItem } from "@/drizzle/schema";
 import { toCraftingQueueEntry } from "@/libs/crafting";
 
@@ -363,36 +359,6 @@ describe("skill purchase reconciliation", () => {
       getPurchasedUserSkills({ ...owned, activatedSkillIds: ["s1"] }, purchase),
     ).toBeUndefined();
     expect(getPurchasedUserSkills(owned, undefined)).toBeUndefined();
-  });
-
-  it("counts the activation in its folder and reads an unlisted folder again", () => {
-    const stats = [
-      {
-        folderId: "f1",
-        folderName: "One",
-        folderImage: "",
-        totalSkills: 4,
-        ownedSkills: 1,
-      },
-      {
-        folderId: "f2",
-        folderName: "Two",
-        folderImage: "",
-        totalSkills: 2,
-        ownedSkills: 0,
-      },
-    ];
-    expect(
-      getPurchasedFolderStats(stats, purchase)?.map((row) => row.ownedSkills),
-    ).toEqual([2, 0]);
-    const loose = { ...purchase, skill: { ...purchase.skill, folderId: null } };
-    expect(getPurchasedFolderStats(stats, loose)).toBeUndefined();
-    expect(
-      getPurchasedFolderStats(
-        [...stats, { ...stats[0]!, folderId: "", ownedSkills: 0 }],
-        loose,
-      )?.at(-1)?.ownedSkills,
-    ).toBe(1);
   });
 });
 

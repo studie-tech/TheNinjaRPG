@@ -5,7 +5,7 @@ import type { SQL } from "drizzle-orm";
 import { and, asc, eq, gt, gte, inArray, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { COST_SKILL_RESET, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
-import type { SkillTree } from "@/drizzle/schema";
+import type { SkillTree, UserData } from "@/drizzle/schema";
 import {
   actionLog,
   item,
@@ -21,6 +21,13 @@ import { insertValuesWhere } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
 import type { ZodSkillTreeType } from "@/validators/combat";
+
+/** Load only the fields that determine the next reset price. */
+export const findSkillResetUser = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    columns: { monthlySkillResets: true, staffAccount: true, federalStatus: true },
+    where: eq(userData.userId, userId),
+  });
 
 /**
  * Fetch the user's skills
@@ -406,31 +413,38 @@ export const insertActionLogForDelete = (
     relatedImage: entry.image,
   });
 
-/**
- * Build the `userData` update for `resetSkillPoints`, using predicates on `userId`,
- * `monthlySkillResets`, `reputationPoints`.
- */
+/** Claim the shared reset allowance only while there is still an active skill to refund. */
 export const updateUserDataForResetSkillPoints = (
   client: Pick<DrizzleClient, "update">,
-  user: { updatedAt: Date; monthlySkillResets: { month: string; count: number } },
-  isFreeReset: false | true,
-  monthlySkillResets: { month: string; count: number },
-  ctx: { userId: string },
-) =>
-  client
+  user: Pick<
+    UserData,
+    "userId" | "updatedAt" | "monthlySkillResets" | "staffAccount" | "federalStatus"
+  >,
+  isFreeReset: boolean,
+  monthlySkillResets: UserData["monthlySkillResets"],
+) => {
+  const cost = isFreeReset ? 0 : COST_SKILL_RESET;
+  return client
     .update(userData)
     .set({
       updatedAt: getNextUserSnapshotAt(user.updatedAt),
-      reputationPoints: sql`${userData.reputationPoints} - ${isFreeReset ? 0 : COST_SKILL_RESET}`,
+      reputationPoints: sql`${userData.reputationPoints} - ${cost}`,
       monthlySkillResets,
     })
     .where(
       and(
-        eq(userData.userId, ctx.userId),
+        eq(userData.userId, user.userId),
+        eq(userData.staffAccount, user.staffAccount),
+        eq(userData.federalStatus, user.federalStatus),
         sql`${userData.monthlySkillResets} = CAST(${JSON.stringify(user.monthlySkillResets)} AS JSON)`,
-        gte(userData.reputationPoints, isFreeReset ? 0 : COST_SKILL_RESET),
+        gte(userData.reputationPoints, cost),
+        sql`EXISTS (
+          SELECT 1 FROM ${userSkill}
+          WHERE ${userSkill.userId} = ${user.userId} AND ${userSkill.activated} = true
+        )`,
       ),
     );
+};
 
 /** Build deletion of all skills belonging to one user. */
 export const deleteUserSkills = (

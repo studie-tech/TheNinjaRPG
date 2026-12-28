@@ -58,7 +58,7 @@ const flows = [
       maxEnergy: 100,
       effectiveMasteries: {},
     },
-    invalidations: 2,
+    invalidations: 0,
   },
   {
     file: "layout/clan/ClanInfo.tsx",
@@ -151,7 +151,7 @@ const setup = (file: string, procedure: string) => {
     bloodright: { get: leaf },
     item: { getUserItems: leaf },
     jutsu: { getUserJutsus: leaf },
-    skillTree: { getUserSkills: leaf, getResetInfo: leaf },
+    skillTree: { getUserSkills: leaf },
     quests: { allianceBuilding: leaf, getQuestHistory: leaf },
     occupation: { getCraftingQueue: leaf },
     raids: { getRaidDetails: leaf, getUserRaidQueue: leaf },
@@ -239,6 +239,7 @@ const setup = (file: string, procedure: string) => {
     "actionFeedback",
     "sector",
     "invalidateInventory",
+    "skillCache",
     `${factory}\nreturn callbackOptions();`,
   )(
     utils,
@@ -285,6 +286,7 @@ const setup = (file: string, procedure: string) => {
     { report: vi.fn() },
     NPC_SECTOR,
     invalidate,
+    { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
   ) as {
     onMutate: () => unknown;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;

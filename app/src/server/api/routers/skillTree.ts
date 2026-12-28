@@ -21,7 +21,8 @@ import {
   SKILL_RESET_WARNING,
   skillsConflict,
 } from "@/libs/skillRequirements";
-import { getResetAllowance } from "@/libs/skillReset";
+import { getResetAllowance, getSkillResetInfo } from "@/libs/skillReset";
+import { getSkillFolderStats } from "@/libs/skillTree";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
@@ -30,6 +31,7 @@ import {
   deleteUserSkillForResetAllUsersSkillPoints,
   deleteUserSkills,
   fetchUserSkills,
+  findSkillResetUser,
   findSkillTreeFolderForDeleteFolder,
   findSkillTreeFolderForUpdate,
   findSkillTreeFolderForUpdateFolder,
@@ -71,6 +73,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { calculateContentDiff } from "@/utils/diff";
 import { freeAllowanceNote, getUserFederalStatus } from "@/utils/paypal";
@@ -87,6 +90,11 @@ import {
   skillTreeFilteringSchema,
 } from "@/validators/skillTree";
 import { userDeltaResponseSchema } from "@/validators/userCache";
+
+/** The confirmed price, when supplied by the caller. */
+const resetSkillPointsSchema = z
+  .object({ expectFree: z.boolean().optional() })
+  .optional();
 
 const skillTreeFolderSchema = z.object({
   name: z.string().min(1).max(191),
@@ -545,8 +553,19 @@ export const skillTreeRouter = createTRPCRouter({
   // Reset user's skill points (clear all skills and refund points)
   resetSkillPoints: protectedProcedure
     .meta({ mcp: { description: "Reset user's skill tree" } })
-    .output(userDeltaResponseSchema)
-    .mutation(async ({ ctx }) => {
+    .input(resetSkillPointsSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        resetInfo: z
+          .object({
+            isFree: z.boolean(),
+            freeResetsUsed: z.int(),
+            freeResetsRemaining: z.int(),
+          })
+          .optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
       // Fetch user data
       const updatedUser = await fetchUpdatedUser({
         client: ctx.drizzle,
@@ -555,6 +574,9 @@ export const skillTreeRouter = createTRPCRouter({
       const { user } = updatedUser;
       // Guard
       if (!user) return errorResponse("User not found");
+      // Another session may have reset them already; never spend a reset on nothing
+      if (!user.userSkills?.length)
+        return errorResponse("You have no activated skills to reset");
 
       // Determine if this reset is free: always for staff, otherwise within the monthly
       // SKILL_TREE_RESET_FREE allowance every federal status has
@@ -572,6 +594,15 @@ export const skillTreeRouter = createTRPCRouter({
         isStaffFreeReset,
       );
 
+      // Protect both reputation and the monthly allowance shared with Bloodright.
+      if (input?.expectFree !== undefined && input.expectFree !== isFreeReset) {
+        return errorResponse(
+          isFreeReset
+            ? "A free reset is now available. Confirm again to use it."
+            : "Your free reset has already been used. Nothing was reset or charged.",
+        );
+      }
+
       // Guard: if not free, ensure user can afford
       if (!isFreeReset && user.reputationPoints < COST_SKILL_RESET) {
         return errorResponse(
@@ -579,17 +610,24 @@ export const skillTreeRouter = createTRPCRouter({
         );
       }
 
-      // Both trees share one persisted allowance; CAS prevents concurrent free resets.
-      const result = await updateUserDataForResetSkillPoints(
-        ctx.drizzle,
-        user,
-        isFreeReset,
-        monthlySkillResets,
-        ctx,
+      // MySQL cannot charge the reset and delete skills in one statement.
+      // Deactivating instead would let players reuse revoked special unlocks.
+      const reset = await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const result = await updateUserDataForResetSkillPoints(
+            tx,
+            user,
+            isFreeReset,
+            monthlySkillResets,
+          );
+          if (result.rowsAffected !== 1) return false;
+          await deleteUserSkills(tx, ctx.userId);
+          return true;
+        }),
       );
-      if (result.rowsAffected !== 1)
+      if (!reset)
         return errorResponse(
-          "Your reset allowance or reputation balance changed. Refresh and try again",
+          "Your skills, reset allowance or reputation balance changed. Refresh and try again",
         );
 
       const resetActionLogDetails = !isFreeReset
@@ -610,19 +648,16 @@ export const skillTreeRouter = createTRPCRouter({
               relatedValue: 0,
             };
 
-      // Perform the reset
-      await Promise.all([
-        deleteUserSkills(ctx.drizzle, ctx.userId),
-        insertActionLogForResetSkillPoints(
-          ctx.drizzle,
-          ctx,
-          user,
-          resetActionLogDetails,
-        ),
-      ]);
+      await insertActionLogForResetSkillPoints(
+        ctx.drizzle,
+        ctx,
+        user,
+        resetActionLogDetails,
+      );
 
       return {
         success: true,
+        resetInfo: getSkillResetInfo({ ...user, monthlySkillResets }),
         ...getResetSkillPointsUserUpdate({
           updatedUserRequiresUserRefresh: updatedUser.requiresUserRefresh,
           isFreeReset,
@@ -640,14 +675,10 @@ export const skillTreeRouter = createTRPCRouter({
       mcp: { description: "Get skill reset info and free resets" },
     })
     .query(async ({ ctx }) => {
-      // Query
-      const user = await findUserById(ctx.drizzle, ctx.userId);
-      // Guard
-      if (!user) return { isFree: false, freeResetsUsed: 0, freeResetsRemaining: 0 };
-      // Derived
-      const { isFree, used, remaining } = getResetAllowance(user);
-      // Return
-      return { isFree, freeResetsUsed: used, freeResetsRemaining: remaining };
+      const user = await findSkillResetUser(ctx.drizzle, ctx.userId);
+      return user
+        ? getSkillResetInfo(user)
+        : { isFree: false, freeResetsUsed: 0, freeResetsRemaining: 0 };
     }),
 
   // Reset all users' skill points (staff only)
@@ -757,46 +788,11 @@ export const skillTreeRouter = createTRPCRouter({
         fetchContentViewerRole(ctx.drizzle, ctx.userId),
       ]);
       const includeHidden = canAccessHiddenSkillTree(viewerRole);
-      const folders = allFolders.filter((folder) => includeHidden || !folder.hidden);
-      const ownedIds = new Set(userSkillsData.map((entry) => entry.skillId));
-      const allSkills = skills.filter(
-        (skill) =>
-          isSkillVisible(skill, includeHidden) &&
-          (skill.skillType !== "SPECIAL" || ownedIds.has(skill.id)),
+      return getSkillFolderStats(
+        allFolders.filter((folder) => includeHidden || !folder.hidden),
+        skills.filter((skill) => isSkillVisible(skill, includeHidden)),
+        userSkillsData,
       );
-
-      // Get activated skill IDs (only activated skills count toward progression)
-      const ownedSkillIds = new Set(
-        userSkillsData.filter((us) => us.activated).map((us) => us.skillId),
-      );
-
-      // Calculate stats per folder
-      const folderStats = folders.map((folder) => {
-        const folderSkills = allSkills.filter((s) => s.folderId === folder.id);
-        const totalSkills = folderSkills.length;
-        const ownedSkills = folderSkills.filter((s) => ownedSkillIds.has(s.id)).length;
-        return {
-          folderId: folder.id,
-          folderName: folder.name,
-          folderImage: folder.image,
-          totalSkills,
-          ownedSkills,
-        };
-      });
-
-      // Also add stats for skills without a folder (if any)
-      const unassignedSkills = allSkills.filter((s) => !s.folderId);
-      if (unassignedSkills.length > 0) {
-        folderStats.push({
-          folderId: "",
-          folderName: "Uncategorized",
-          folderImage: "",
-          totalSkills: unassignedSkills.length,
-          ownedSkills: unassignedSkills.filter((s) => ownedSkillIds.has(s.id)).length,
-        });
-      }
-
-      return folderStats;
     }),
 
   // Admin: Create new folder

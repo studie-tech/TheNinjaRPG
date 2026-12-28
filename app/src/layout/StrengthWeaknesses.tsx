@@ -1,7 +1,7 @@
 "use client";
 
 import type { Chart } from "chart.js";
-import { CircleHelp, Leaf, Lock } from "lucide-react";
+import { CircleHelp, Leaf, List, Lock } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -24,6 +24,7 @@ import {
 } from "@/drizzle/constants";
 import { useSkillTreeCacheUpdate } from "@/hooks/useSkillTreeCacheUpdate";
 import { useUnspentSkillPoints } from "@/hooks/useUnspentSkillPoints";
+import { ActivatedSkillsModal } from "@/layout/ActivatedSkillsModal";
 import { Bloodright } from "@/layout/Bloodright";
 import ContentBox from "@/layout/ContentBox";
 import { CovertStatCard } from "@/layout/CovertStatCard";
@@ -42,6 +43,7 @@ import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
 import { withCappedStats } from "@/libs/profile";
 import { hasRequiredRank } from "@/libs/rank";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
+import { getSkillFolderStats } from "@/libs/skillTree";
 import { getStealthStatus } from "@/libs/stealth";
 import { getEffectiveThemeTextColor } from "@/libs/themePreference";
 import { showMutationToast } from "@/libs/toast";
@@ -533,6 +535,8 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEffects, setSelectedEffects] = useState<string[]>([]);
+  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+  const overviewButtonRef = useRef<HTMLButtonElement>(null);
 
   const { prepareSkillUpdate, updateSkills } = useSkillTreeCacheUpdate();
 
@@ -553,13 +557,11 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
     catalog.fetchNextPage,
   ]);
 
-  const { data: userSkills } = api.skillTree.getUserSkills.useQuery();
+  const skills = api.skillTree.getUserSkills.useQuery();
 
   const { data: folders } = api.skillTree.getAllFolders.useQuery({
     includeHidden,
   });
-
-  const { data: folderStats } = api.skillTree.getFolderStats.useQuery();
 
   // Skill Tree Mutations
   const { mutate: purchaseSkill, isPending: isPurchasing } =
@@ -576,10 +578,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
 
   // Skill tree derived data
   const allSkillsData = catalog.data?.pages.flatMap((page) => page.data) ?? [];
-  const ownedSkills = userSkills?.skills ?? [];
-  const activatedSkillCount = userSkills?.activatedSkillCount ?? 0;
   const totalSkillPoints = userData.skillPoints;
-  const usedSkillPoints = userSkills?.usedSkillPoints ?? 0;
 
   // Get selected folder
   const selectedFolder = folders?.find((f) => f.id === selectedFolderId) ?? null;
@@ -622,21 +621,41 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         }
       />
     );
-  if (catalog.isPending || catalog.hasNextPage)
+  if (skills.isError && !skills.data)
+    return (
+      <QueryError
+        message="Unable to load your skills."
+        onRetry={() => void skills.refetch()}
+      />
+    );
+  if (catalog.isPending || catalog.hasNextPage || !skills.data)
     return <Loader explanation="Loading skills" />;
+
+  const userSkills = skills.data;
+  const { activatedSkillCount, usedSkillPoints } = userSkills;
 
   return (
     <>
       {/* Skill Stats */}
       <div className="mb-6 grid grid-cols-3 gap-4">
-        <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-center dark:border-green-800 dark:bg-green-950/30">
-          <div className="font-bold text-2xl text-green-600 dark:text-green-400">
+        <button
+          ref={overviewButtonRef}
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setIsOverviewOpen(true)}
+          className="relative cursor-pointer rounded-lg border border-green-200 bg-green-50 p-4 text-center transition-all duration-200 hover:border-green-500 hover:shadow-md dark:border-green-800 dark:bg-green-950/30 dark:hover:border-green-500"
+        >
+          <List
+            aria-hidden
+            className="absolute top-2 right-2 h-4 w-4 text-green-700 dark:text-green-300"
+          />
+          <span className="block text-2xl font-bold text-green-600 dark:text-green-400">
             {activatedSkillCount}
-          </div>
-          <div className="text-green-700 text-sm dark:text-green-300">
-            Skills Activated
-          </div>
-        </div>
+          </span>{" "}
+          <span className="block text-sm text-green-700 dark:text-green-300">
+            {activatedSkillCount === 1 ? "Skill" : "Skills"} Activated
+          </span>
+        </button>
 
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-center dark:border-blue-800 dark:bg-blue-950/30">
           <div className="font-bold text-2xl text-blue-600 dark:text-blue-400">
@@ -661,13 +680,26 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       <div className="mb-6">
         <SkillTreeFolderGrid
           folders={folders ?? []}
-          folderStats={folderStats ?? []}
+          folderStats={getSkillFolderStats(
+            folders ?? [],
+            allSkillsData,
+            userSkills.skills,
+          )}
           allSkills={allSkillsData}
           onFolderClick={handleFolderClick}
           selectedEffects={selectedEffects}
           onEffectsChange={setSelectedEffects}
         />
       </div>
+
+      {/* Activated Skills Overview */}
+      <ActivatedSkillsModal
+        isOpen={isOverviewOpen}
+        setIsOpen={setIsOverviewOpen}
+        userSkills={userSkills}
+        totalSkillPoints={totalSkillPoints}
+        returnFocusRef={overviewButtonRef}
+      />
 
       {/* Folder Modal */}
       <SkillTreeFolderModal
@@ -677,9 +709,9 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         folder={selectedFolder}
         folders={folders ?? []}
         allSkills={allSkillsData}
-        userSkills={ownedSkills}
-        activatedSkillIds={userSkills?.activatedSkillIds ?? []}
-        blockedSkillIds={userSkills?.blockedSkillIds ?? []}
+        userSkills={userSkills.skills}
+        activatedSkillIds={userSkills.activatedSkillIds}
+        blockedSkillIds={userSkills.blockedSkillIds}
         userSkillPoints={totalSkillPoints - usedSkillPoints}
         onPurchaseSkill={(skillId) => purchaseSkill({ skillId })}
         onNavigateToFolder={handleNavigateToFolder}
