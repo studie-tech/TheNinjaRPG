@@ -192,52 +192,48 @@ export const performAIaction = (
       if (puppetActionBlockedReason(action, user, nextBattle)) return false;
       return true;
     });
-    const hasPlayerRules = usesPlayerAiRules(user);
-    // In a player's rules, effect searches and random picks never move or summon: those
-    // need a chosen tile, so they are left to rules that name the action.
-    const allActions = affordableActions.filter((action) => {
-      if (hasPlayerRules && action.id !== "move") {
-        if (
-          action.effects.some((e) => "type" in e && e.type === "move") ||
-          action.effects.some((e) => "type" in e && e.type === "summon")
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-    const canActWith = (action: CombatAction) =>
-      actionPointsAfterAction(user, nextBattle, action).canAct;
-    const availActions = allActions.filter(canActWith);
-    // availableUserActions filters blocked jumps and summons on jutsu. Named items
-    // need the same checks before the AI spends the player's resources.
-    const isImmobilized =
-      hasPlayerRules && isUserImmobilized(user.userId, nextBattle.usersEffects);
-    const skipSummons =
-      hasPlayerRules &&
-      (nextBattle.battleType === "KAGE_PVP" ||
-        isUserSummonPrevented(user.userId, nextBattle.usersEffects));
-    const namedActions = affordableActions.filter((action) => {
-      if (!canActWith(action)) return false;
-      if (!hasPlayerRules) return true;
-      if (isImmobilized && action.effects.some((e) => e.type === "move")) return false;
-      if (!action.effects.some((e) => e.type === "summon")) return true;
-      if (skipSummons || summonActionBlockedReason(action, user, nextBattle.usersState))
-        return false;
-      // An injected jutsu can be in the catalog without a template or combatant to clone.
-      return action.effects.every(
-        (tag) =>
-          tag.type !== "summon" ||
-          nextBattle.usersState.some((u) => u.controllerId === tag.aiId),
+    // Check AP once per candidate. The end_turn fallback also considers actions
+    // that cost more AP than the actor has left.
+    const eligibleActions = affordableActions.filter(
+      (action) => actionPointsAfterAction(user, nextBattle, action).canAct,
+    );
+    let availActions = eligibleActions;
+    let namedActions = eligibleActions;
+    if (usesPlayerAiRules(user)) {
+      // Player searches and random picks leave jumps and summons to named rules.
+      availActions = eligibleActions.filter(
+        (action) =>
+          action.id === "move" ||
+          !action.effects.some((e) => e.type === "move" || e.type === "summon"),
       );
-    });
+      // availableUserActions filters blocked jumps and summons on jutsu. Named items
+      // need the same checks before the AI spends the player's resources.
+      const isImmobilized = isUserImmobilized(user.userId, nextBattle.usersEffects);
+      const skipSummons =
+        nextBattle.battleType === "KAGE_PVP" ||
+        isUserSummonPrevented(user.userId, nextBattle.usersEffects);
+      namedActions = eligibleActions.filter((action) => {
+        if (isImmobilized && action.effects.some((e) => e.type === "move"))
+          return false;
+        if (!action.effects.some((e) => e.type === "summon")) return true;
+        if (
+          skipSummons ||
+          summonActionBlockedReason(action, user, nextBattle.usersState)
+        )
+          return false;
+        // An injected jutsu can lack a template or combatant to clone.
+        return action.effects.every(
+          (tag) =>
+            tag.type !== "summon" ||
+            nextBattle.usersState.some((u) => u.controllerId === tag.aiId),
+        );
+      });
+    }
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.
-    const availBasicActions = affordableActions.filter(
+    const availBasicActions = eligibleActions.filter(
       (action) =>
-        action.type === "basic" &&
-        AI_BASIC_ACTION_IDS.some((id) => id === action.id) &&
-        canActWith(action),
+        action.type === "basic" && AI_BASIC_ACTION_IDS.some((id) => id === action.id),
     );
     // User hex
     const origin = findHex(grid, user);
