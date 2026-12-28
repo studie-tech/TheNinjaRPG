@@ -8,6 +8,11 @@ import * as clanCache from "@/hooks/useClanCacheUpdate";
 import * as AvatarImage from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
 import { ClanInfo } from "@/layout/clan/ClanInfo";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 type ClanData = ComponentProps<typeof ClanInfo>["clanData"];
@@ -127,10 +132,36 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
   setSystemTime();
   vi.restoreAllMocks();
+});
+
+it("discards the leadership confirmation when staff access goes away", () => {
+  installBrowserGlobals();
+  const data = {
+    userId: "visitor",
+    clanId: null,
+    money: 0,
+    reputationPoints: 0,
+    role: "OWNER",
+    playsAsPlayer: false,
+  };
+  mockUserContextValue({ data });
+  const clanData = clan();
+  const view = render(<ClanInfo clanData={clanData} />);
+  const trigger = { name: "Take leadership of Leaf Clan" };
+  fireEvent.click(view.getByRole("button", trigger));
+  expect(view.getByRole("dialog")).toBeTruthy();
+  for (const playsAsPlayer of [true, false]) {
+    data.playsAsPlayer = playsAsPlayer;
+    view.rerender(<ClanInfo clanData={clanData} />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(!!view.queryByRole("button", trigger)).toBe(!playsAsPlayer);
+  }
 });
 
 const section = (view: ReturnType<typeof render>) =>

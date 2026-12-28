@@ -42,6 +42,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
   const weatherId = useId(),
     strengthId = useId();
   const canPreview = isStaffRole(userData?.role) && !!onPreviewDateChange;
+  if (!canPreview && isOpen) setOpen(false);
   const selectedDate = canPreview ? previewDate : null;
   const selectedWeather = canPreview && onPreviewWeatherChange ? previewWeather : null;
   // A frozen preview has no live clock changes to publish to the controls.

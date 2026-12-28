@@ -134,6 +134,20 @@ it.each(["Escape", "Close"])(
   },
 );
 
+it("closes the bundle editor across a round trip through player view", () => {
+  const data = { userId: "buyer", role: "CONTENT-ADMIN", playsAsPlayer: false };
+  vi.spyOn(UserContext, "useRequiredUserData").mockReturnValue({ data } as never);
+  const view = render(<StoreBundles />);
+  fireEvent.click(view.getByRole("button", { name: "Edit" }));
+  expect(view.getByRole("dialog", { name: "Edit bundle" })).toBeTruthy();
+  for (const playsAsPlayer of [true, false]) {
+    data.playsAsPlayer = playsAsPlayer;
+    view.rerender(<StoreBundles />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(!!view.queryByRole("button", { name: "Edit" })).toBe(!playsAsPlayer);
+  }
+});
+
 it.each(["Create bundle", "Edit"])(
   "associates the limit instructions with the field in %s",
   async (action) => {

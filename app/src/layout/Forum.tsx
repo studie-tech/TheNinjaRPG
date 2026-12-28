@@ -34,7 +34,7 @@ import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi, getContentRole } from "@/utils/permissions";
-import { useUserPicker } from "@/utils/search";
+import { useSenderPicker } from "@/utils/search";
 import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -281,8 +281,8 @@ export const ForumComposer = ({
   const form = useForm<Draft>({
     defaultValues: { content: "", title: "", kind: defaultKind, tags: "", image: "" },
   });
-  const { methods: senderForm, users: senders } = useUserPicker();
   const canPickSender = !!title && !!user && canPostAsAi(user.role);
+  const { methods: senderForm, user: sender } = useSenderPicker(canPickSender);
   const values = useWatch({ control: form.control });
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -338,7 +338,7 @@ export const ForumComposer = ({
         ...value,
         tags,
         image: value.image || null,
-        senderId: canPickSender ? (senders?.[0]?.userId ?? null) : null,
+        senderId: sender?.userId ?? null,
       });
       if (success) draft.complete(snapshot);
     } catch (e) {

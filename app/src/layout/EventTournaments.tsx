@@ -57,6 +57,7 @@ export const EventTournaments = ({
   const reconcile = useEventActionCache();
   const [editing, setEditing] = useState(false);
   const canManage = canManageTournaments(user?.role ?? "USER");
+  if (!canManage && editing) setEditing(false);
   // Shared staff URLs give non-managers the player view and registration navigation.
   const staffView = staff && canManage;
   const basePath = staffView ? "/manual/tournaments" : "/tournaments";

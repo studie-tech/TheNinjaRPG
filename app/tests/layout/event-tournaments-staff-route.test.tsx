@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
@@ -72,6 +72,7 @@ const mockApi = (status?: "DRAFT") => {
         ]),
       },
       getEvent: { useQuery: query({ eventData: event(status), eligibility: [] }) },
+      saveEvent: { useMutation: mutation },
       manageEvent: { useMutation: mutation },
       participateEvent: { useMutation: mutation },
     },
@@ -176,6 +177,24 @@ describe("draft tournaments", () => {
     });
 
   beforeEach(() => mockApi("DRAFT"));
+
+  it("leaves the tournament editor closed after a round trip through player view", () => {
+    signInAs(false);
+    const list = () => (
+      <AppRouterContext.Provider value={router}>
+        <EventTournaments />
+      </AppRouterContext.Provider>
+    );
+    const view = render(list());
+    const create = { name: "Create tournament" };
+    fireEvent.click(view.getByRole("button", create));
+    expect(view.queryByRole("button", create)).toBeNull();
+    for (const playsAsPlayer of [true, false]) {
+      signInAs(playsAsPlayer);
+      view.rerender(list());
+      expect(!!view.queryByRole("button", create)).toBe(!playsAsPlayer);
+    }
+  });
 
   it("stay off the player page for managers who play as a regular player", () => {
     signInAs(true);

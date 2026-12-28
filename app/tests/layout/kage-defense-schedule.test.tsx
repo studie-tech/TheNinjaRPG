@@ -20,7 +20,12 @@ import {
 import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
 import { KageDefense } from "@/layout/KageDefense";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { KageHall } from "@/layout/KageHall";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 const publish = vi.fn();
@@ -57,6 +62,7 @@ beforeEach(() => {
   const defenses = { isPending: false, data: { hall } };
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ kage: { getDefenses: {} }, village: { get: {} } }),
+    village: { get: { useQuery: () => ({ data: { villageData: { kageId: null } } }) } },
     kage: new Proxy(
       {
         getDefenses: { useQuery: () => defenses },
@@ -73,8 +79,9 @@ beforeEach(() => {
   } as never);
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   restoreBrowserGlobals();
   vi.restoreAllMocks();
 });
@@ -91,6 +98,36 @@ const chooseOption = async (
   const choice = await view.findByRole("option", { name: option });
   await act(async () => fireEvent.click(choice));
 };
+
+it("requires a fresh staff takeover and reason after returning from player view", () => {
+  const townHall = (playsAsPlayer: boolean) => (
+    <KageHall
+      user={
+        {
+          userId: "visitor",
+          villageId: "village",
+          role: "OWNER",
+          playsAsPlayer,
+        } as never
+      }
+      navTabs={null}
+    />
+  );
+  const view = render(townHall(false));
+  const open = () =>
+    fireEvent.click(view.getByRole("button", { name: "Take kage as Staff" }));
+  const reason = () =>
+    view.getByRole("textbox", { name: /Reason/ }) as HTMLInputElement;
+  open();
+  fireEvent.change(reason(), { target: { value: "Replace an absent leader" } });
+  expect(reason().value).toBe("Replace an absent leader");
+  for (const playsAsPlayer of [true, false]) {
+    view.rerender(townHall(playsAsPlayer));
+    expect(view.queryByRole("dialog")).toBeNull();
+  }
+  open();
+  expect(reason().value).toBe("");
+});
 
 describe("kage defense schedule editor", () => {
   it("starts from two default windows and publishes the edited schedule", async () => {

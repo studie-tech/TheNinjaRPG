@@ -197,6 +197,26 @@ it("closes the dialog on dismissal and after a successful top-up", async () => {
   expect(updateBoard).toHaveBeenCalledWith(confirmed, boardSnapshot);
 });
 
+it("discards a top-up when player view hides its target", () => {
+  rows = [bounty("b1", "Neighbor", "home"), bounty("b2", "Beta")];
+  const board = (playsAsPlayer: boolean) => (
+    <BountyBoard
+      userData={
+        { role: "MODERATOR", villageId: "home", playsAsPlayer, money: 5000 } as never
+      }
+    />
+  );
+  const view = render(board(false));
+  fireEvent.click(addMoneyButton(view, "Neighbor"));
+  fireEvent.input(view.getByLabelText("Amount (Ryo)"), { target: { value: "250" } });
+  for (const playsAsPlayer of [true, false]) {
+    view.rerender(board(playsAsPlayer));
+    expect(view.queryByRole("dialog")).toBeNull();
+  }
+  fireEvent.click(addMoneyButton(view, "Beta"));
+  expect((view.getByLabelText("Amount (Ryo)") as HTMLInputElement).value).toBe("0");
+});
+
 it("hides cached staff details and fellow villagers in player view", () => {
   const person = { username: "Placer", level: 5, rank: "JONIN", isOutlaw: false };
   rows = [

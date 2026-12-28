@@ -436,6 +436,9 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const inClan = !hasLeftGroup && userData.clanId === clanData.id;
   const isInDifferentClan = userData.clanId !== null && userData.clanId !== clanData.id;
   const isLeader = userData.userId === clanData.leaderId;
+  const canTakeLeadership =
+    !hasInstantlyTakenLeadership && !isLeader && canEditClans(userData.role);
+  if (!canTakeLeadership && isInstantJoinModalOpen) setIsInstantJoinModalOpen(false);
   const isCoLeader = checkCoLeader(userData.userId, clanData);
   const leaderLike = isLeader || isCoLeader;
   const hasEligibleSuccessor = clanData.members.some(
@@ -1034,7 +1037,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               </div>
             </Confirm>
           )}
-          {!hasInstantlyTakenLeadership && !isLeader && canEditClans(userData.role) && (
+          {canTakeLeadership && (
             <>
               <Button
                 id="instant-join-lead"

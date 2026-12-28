@@ -40,7 +40,7 @@ import { subscribeConversation } from "@/libs/conversationEvents";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi, getConversationComposeRestriction } from "@/utils/permissions";
-import { useUserPicker } from "@/utils/search";
+import { useSenderPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 import { type SearchFormSchema, searchFormSchema } from "@/validators/chat";
@@ -428,10 +428,8 @@ export const useConversation = (props: ConversationLogicProps) => {
 
   // User search for sender selection (AI posting)
   const staffRole = useStaffRole();
-  const { methods: userSearchMethods, user: pickedSender } = useUserPicker();
   const canPostAsAI = canPostAsAi(staffRole ?? "USER");
-  // A sender picked before the permission went away must not be used.
-  const senderUser = canPostAsAI ? pickedSender : undefined;
+  const { methods: userSearchMethods, user: senderUser } = useSenderPicker(canPostAsAI);
 
   // Current quote ID
   const quoteIds = useWatch({

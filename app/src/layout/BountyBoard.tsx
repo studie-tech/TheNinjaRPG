@@ -128,6 +128,13 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
     setAddMoneyAmount(0);
   };
 
+  if (
+    addingMoneyTo &&
+    !allBounties.some((b) => b.id === addingMoneyTo && b.status === "OPEN")
+  ) {
+    closeAddMoney();
+  }
+
   // Mutations
   // Confirmed actions patch the shown board pages and the balance they changed; a rejected
   // action reads the shown filter again, since its rows were stale.

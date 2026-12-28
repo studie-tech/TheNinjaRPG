@@ -57,6 +57,10 @@ export function StoreBundles() {
   const [isCheckoutPending, setIsCheckoutPending] = useState(false);
   const [editing, setEditing] = useState<{ id?: string; data: StoreBundleInput }>();
   const [message, setMessage] = useState<string>();
+  if (!canManage && (editing || message)) {
+    setEditing(undefined);
+    setMessage(undefined);
+  }
   const returnFocusRef = useRef<HTMLElement>(null);
   const selectedBundleRef = useRef<HTMLDivElement>(null);
   const { methods, users } = useUserPicker();

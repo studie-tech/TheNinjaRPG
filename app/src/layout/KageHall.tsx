@@ -197,7 +197,8 @@ export const KageHall: React.FC<{
           nominate an eligible successor in the Elders tab.
         </ContentBox>
       )}
-      <KageChallenge user={user} />
+      <KageDefense user={user} />
+      {canTakeKage(getContentRole(user)) && <StaffLeadership user={user} />}
       {village.defendedChallenges && village.defendedChallenges.length > 0 && (
         <ContentBox
           title="Challenge Record"
@@ -239,8 +240,8 @@ export const KageHall: React.FC<{
   );
 };
 
-/** Show the incumbent and public defenses, with reasoned staff takeover when permitted. */
-const KageChallenge = ({ user }: { user: NonNullable<UserWithRelations> }) => {
+/** Keep the takeover confirmation and reason scoped to staff access. */
+const StaffLeadership = ({ user }: { user: NonNullable<UserWithRelations> }) => {
   const utils = api.useUtils();
   const [showTakeKageModal, setShowTakeKageModal] = useState(false);
   const [takeKageReason, setTakeKageReason] = useState("");
@@ -261,71 +262,66 @@ const KageChallenge = ({ user }: { user: NonNullable<UserWithRelations> }) => {
     },
   });
   return (
-    <>
-      <KageDefense user={user} />
-      {canTakeKage(getContentRole(user)) && (
-        <ContentBox title="Staff leadership" initialBreak>
-          {!isKage && (
-            <div className="p-3">
-              <Button
-                id="challenge"
-                variant="destructive"
-                className="my-2 w-full"
-                onClick={() => setShowTakeKageModal(true)}
-                loading={isTaking}
-              >
-                <ShieldPlus className="mr-2 h-6 w-6" />
-                Take kage as Staff
-              </Button>
-            </div>
-          )}
-
-          {/* Take Kage Modal */}
-          {showTakeKageModal && (
-            <Modal
-              title="Take Kage as Staff"
-              isOpen={showTakeKageModal}
-              setIsOpen={setShowTakeKageModal}
-              proceed_label="Take Kage"
-              confirmClassName="bg-red-600 hover:bg-red-700"
-              onAccept={() => {
-                if (takeKageReason.trim().length >= 10) {
-                  take({ reason: takeKageReason.trim() });
-                } else {
-                  setReasonError("Reason must be at least 10 characters long");
-                }
-              }}
-              isValid={takeKageReason.trim().length >= 10}
-            >
-              <div className="space-y-4">
-                {reasonError && (
-                  <p role="alert" className="text-destructive text-sm">
-                    {reasonError}
-                  </p>
-                )}
-                <p className="text-muted-foreground text-sm">
-                  You are about to take the kage position as staff. This action will be
-                  logged and should only be used for administrative purposes.
-                </p>
-
-                <div className="space-y-2">
-                  <Label htmlFor="reason">Reason *</Label>
-                  <Input
-                    id="reason"
-                    value={takeKageReason}
-                    onChange={(e) => setTakeKageReason(e.target.value)}
-                    placeholder="Enter reason for taking kage position (minimum 10 characters)..."
-                  />
-                  <p className="text-muted-foreground text-xs">
-                    This reason will be logged in the action log. Minimum 10 characters
-                    required.
-                  </p>
-                </div>
-              </div>
-            </Modal>
-          )}
-        </ContentBox>
+    <ContentBox title="Staff leadership" initialBreak>
+      {!isKage && (
+        <div className="p-3">
+          <Button
+            id="challenge"
+            variant="destructive"
+            className="my-2 w-full"
+            onClick={() => setShowTakeKageModal(true)}
+            loading={isTaking}
+          >
+            <ShieldPlus className="mr-2 h-6 w-6" />
+            Take kage as Staff
+          </Button>
+        </div>
       )}
-    </>
+
+      {/* Take Kage Modal */}
+      {showTakeKageModal && (
+        <Modal
+          title="Take Kage as Staff"
+          isOpen={showTakeKageModal}
+          setIsOpen={setShowTakeKageModal}
+          proceed_label="Take Kage"
+          confirmClassName="bg-red-600 hover:bg-red-700"
+          onAccept={() => {
+            if (takeKageReason.trim().length >= 10) {
+              take({ reason: takeKageReason.trim() });
+            } else {
+              setReasonError("Reason must be at least 10 characters long");
+            }
+          }}
+          isValid={takeKageReason.trim().length >= 10}
+        >
+          <div className="space-y-4">
+            {reasonError && (
+              <p role="alert" className="text-destructive text-sm">
+                {reasonError}
+              </p>
+            )}
+            <p className="text-muted-foreground text-sm">
+              You are about to take the kage position as staff. This action will be
+              logged and should only be used for administrative purposes.
+            </p>
+
+            <div className="space-y-2">
+              <Label htmlFor="reason">Reason *</Label>
+              <Input
+                id="reason"
+                value={takeKageReason}
+                onChange={(e) => setTakeKageReason(e.target.value)}
+                placeholder="Enter reason for taking kage position (minimum 10 characters)..."
+              />
+              <p className="text-muted-foreground text-xs">
+                This reason will be logged in the action log. Minimum 10 characters
+                required.
+              </p>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </ContentBox>
   );
 };
