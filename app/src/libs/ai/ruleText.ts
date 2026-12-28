@@ -71,9 +71,9 @@ const describeCondition = (condition: ZodAllAiCondition): string => {
     case "health_below":
       return `my health is below ${shown(condition.value)}%`;
     case "distance_higher_than":
-      return `${targetText(condition)} is at least ${pathSteps(condition.value)} away`;
+      return `${targetText(condition)} is at least ${pathDistance(condition.value)}`;
     case "distance_lower_than":
-      return `${targetText(condition)} is at most ${pathSteps(condition.value)} away`;
+      return `${targetText(condition)} is at most ${pathDistance(condition.value)}`;
     case "specific_round":
       return `it is round ${roundList(condition.value)}`;
     case "round_greater_than":
@@ -198,7 +198,7 @@ const roundList = (rounds: number[]) => {
   return names.length ? `${names.join(", ")} or ${last}` : `${last ?? "…"}`;
 };
 
-/** An effect a fighter carries, with the summed power the check needs (0 always passes). */
+/** At zero power no effect is required, but a ranked or protected target may be missing. */
 const effectPower = ({
   effectType,
   threshold,
@@ -208,12 +208,16 @@ const effectPower = ({
 }) =>
   !(threshold <= 0)
     ? `${effectLabel(effectType)} with at least ${shown(threshold)} power`
-    : `${effectLabel(effectType)} (at power 0 this is always true)`;
+    : `${effectLabel(effectType)} (effect optional at power 0)`;
 
-/** A path distance as steps: battles count the fighter's own tile in the path's length. */
-const pathSteps = (distance: number) => {
+/** Multi-tile fighters use direct distance between their nearest occupied tiles. */
+export const edgeDistance = (distance: number) =>
+  `${shown(distance)} ${distance === 1 ? "tile" : "tiles"} edge to edge`;
+
+/** Only single-tile paths include the starting tile in the stored threshold. */
+const pathDistance = (distance: number) => {
   const steps = distance - 1;
-  return steps === 1 ? "1 step" : `${shown(steps)} steps`;
+  return `${shown(steps)} ${steps === 1 ? "step" : "steps"} away (${edgeDistance(distance)} if either fighter spans multiple tiles)`;
 };
 
 /** A number as typed, or a placeholder while its field is blank or invalid. */

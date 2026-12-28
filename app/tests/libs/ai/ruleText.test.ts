@@ -53,7 +53,7 @@ describe("conditions as sentences", () => {
   it.each<[string, ZodAllAiCondition[]]>([
     ["Always", []],
     [
-      "When my health is below 30% and the closest opponent is at least 2 steps away and an enemy player is 1 to 4 tiles away",
+      "When my health is below 30% and the closest opponent is at least 2 steps away (3 tiles edge to edge if either fighter spans multiple tiles) and an enemy player is 1 to 4 tiles away",
       [
         ConditionHealthBelow.parse({ value: 30 }),
         ConditionDistanceHigherThan.parse({ value: 3, target: "CLOSEST_OPPONENT" }),
@@ -61,14 +61,29 @@ describe("conditions as sentences", () => {
       ],
     ],
     [
-      "When the closest opponent is at most 1 step away",
+      "When the closest opponent is at most 1 step away (2 tiles edge to edge if either fighter spans multiple tiles)",
       [ConditionDistanceLowerThan.parse({ value: 2, target: "CLOSEST_OPPONENT" })],
     ],
     [
-      "When I have stun (at power 0 this is always true) and the closest opponent has poison with at least 20 power",
+      "When a random opponent is at most 0 steps away (1 tile edge to edge if either fighter spans multiple tiles)",
+      [ConditionDistanceLowerThan.parse({ value: 1 })],
+    ],
+    [
+      "When I have stun (effect optional at power 0) and the closest opponent has poison with at least 20 power",
       [
         ConditionHasEffect.parse({ effectType: "stun", threshold: 0 }),
         ConditionTargetHasEffect.parse({ effectType: "poison", threshold: 20 }),
+      ],
+    ],
+    [
+      "When the opponent with the 3rd most aggro has poison (effect optional at power 0)",
+      [
+        ConditionTargetHasEffect.parse({
+          target: "HIGHEST_ENMITY_OPPONENT",
+          enmityRank: 3,
+          effectType: "poison",
+          threshold: 0,
+        }),
       ],
     ],
     [
@@ -217,7 +232,7 @@ describe("actions as sentences", () => {
         .map((rule) => [describeConditions(rule), describeAction(rule.action, nameOf)]),
     ).toEqual([
       [
-        "When a random opponent is at most 1 step away",
+        "When a random opponent is at most 1 step away (2 tiles edge to edge if either fighter spans multiple tiles)",
         `${strongest} on a random opponent`,
       ],
       ["Always", `${strongest} on the barrier blocking the closest opponent`],

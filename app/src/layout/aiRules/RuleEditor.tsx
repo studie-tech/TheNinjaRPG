@@ -19,6 +19,7 @@ import { SearchSelect } from "@/layout/SearchSelect";
 import {
   ACTION_LABELS,
   CONDITION_LABELS,
+  edgeDistance,
   effectLabel,
   TARGET_LABELS,
 } from "@/libs/ai/ruleText";
@@ -259,30 +260,29 @@ const ConditionPhrase: React.FC<{
   );
   // Path distances count the fighter's own tile; steps leave it out.
   const steps = { min: 0, offset: 1 };
-  const pathHint = "Steps along the shortest way there, around obstacles.";
-  const effectHint = "At power 0 this is always true, even without the effect.";
+  const effectHint = "At power 0, no effect is required.";
   switch (condition.type) {
     case "health_below":
       return phrase(
         <>
           <span>My health is below</span>
-          {number("value", condition.value, "health percentage", { min: 1, max: 100 })}
+          {number("value", condition.value, "health percentage", { min: 1 })}
           <span>%</span>
         </>,
       );
     case "distance_higher_than":
-    case "distance_lower_than":
+    case "distance_lower_than": {
+      const bound = condition.type === "distance_higher_than" ? "at least" : "at most";
       return phrase(
         <>
           {target(condition)}
-          <span>
-            is at {condition.type === "distance_higher_than" ? "least" : "most"}
-          </span>
+          <span>is {bound}</span>
           {number("value", condition.value, "steps", steps)}
           <span>{condition.value - 1 === 1 ? "step away" : "steps away"}</span>
         </>,
-        pathHint,
+        `Steps follow the shortest path around obstacles. If either fighter spans multiple tiles, the limit is ${bound} ${edgeDistance(condition.value)}.`,
       );
+    }
     case "specific_round":
       return (
         <RoundsInput
@@ -472,7 +472,7 @@ const ActionFields: React.FC<RuleEditorProps> = ({
 }) => {
   const { action } = rule;
   const misaimedId = useId();
-  const effectNoteId = useId();
+  const targetNoteId = useId();
   const basic = "actionId" in action ? getAiBasicAction(action.actionId) : undefined;
   const update = (patch: (current: ZodAllAiAction) => ZodAllAiAction) =>
     onChange((current) => ({ ...current, action: patch(current.action) }));
@@ -508,11 +508,10 @@ const ActionFields: React.FC<RuleEditorProps> = ({
       ? effectUse(action.effect, !!availableActionEffects)
       : undefined;
   // Only the battle knows which action with an effect is used, so no target is called wrong.
+  const choices = usedBy(action);
   const misaimed =
     target && !effect
-      ? usedBy(action).flatMap((used) =>
-          used && !suits(target, used) ? [used.name] : [],
-        )
+      ? choices.flatMap((used) => (used && !suits(target, used) ? [used.name] : []))
       : [];
   if (target && misaimed.length === 0 && !offeredTargets.some((o) => o === target))
     misaimed.push("this action");
@@ -526,9 +525,14 @@ const ActionFields: React.FC<RuleEditorProps> = ({
         ?.scrollIntoView({ block: "nearest" });
     actionType.current = action.type;
   }, [action.type]);
+  const targetNote = effect
+    ? `${effectUsers(effect)} Battles may skip this rule if the target does not fit the action used.`
+    : target && !SELF_TARGETS.includes(target) && choices.some(isZeroRangePattern)
+      ? "If a pattern starts at the target, zero range only reaches your own tile. Choose Myself to aim there."
+      : undefined;
   const noteIds = [
     ...(misaimed.length > 0 ? [misaimedId] : []),
-    ...(effect ? [effectNoteId] : []),
+    ...(targetNote ? [targetNoteId] : []),
   ];
   return (
     <>
@@ -582,16 +586,14 @@ const ActionFields: React.FC<RuleEditorProps> = ({
             }
           >
             <SelectTrigger aria-label="Item" className="min-h-[44px]">
-              <SelectValue placeholder="Choose an item">
-                {items.find((entry) => entry.itemId === action.itemId)?.item.name ||
-                  (action.itemId
-                    ? unequippedLabel(
-                        savedName(action.itemId),
-                        "Selected item unavailable",
-                      )
-                    : items.length
-                      ? "Choose an item"
-                      : "No equipped items")}
+              <SelectValue
+                placeholder={items.length ? "Choose an item" : "No equipped items"}
+              >
+                {items.find((entry) => entry.itemId === action.itemId)?.item.name ??
+                  unequippedLabel(
+                    savedName(action.itemId),
+                    "Selected item unavailable",
+                  )}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -691,10 +693,9 @@ const ActionFields: React.FC<RuleEditorProps> = ({
                   : "Battles may skip this rule, so choose another target."}
               </p>
             )}
-            {effect && (
-              <p id={effectNoteId} className="text-sm">
-                {effectUsers(effect)} Battles may skip this rule if the target does not
-                fit the action used.
+            {targetNote && (
+              <p id={targetNoteId} className="text-sm">
+                {targetNote}
               </p>
             )}
             <PlainSelect
@@ -950,10 +951,13 @@ const effectUse = (effect: string, isCompanion: boolean): Usable => {
 
 /** Without reach, only the fighter's own tile can be picked. */
 const isSelfOnly = ({ target, range, method }: Usable) =>
-  target === "SELF" || (range === 0 && !hitsWholeMap(method));
+  target === "SELF" || (range === 0 && !canIgnoreRange(method));
 
-/** These hit every tile they are made for, wherever they are aimed. */
-const hitsWholeMap = (method: string) => method === "ALL" || method === "COORDINATES";
+/** A pattern anchored to the target, including an effect's pattern, still checks range. */
+const canIgnoreRange = (method: string) => method === "ALL" || method === "COORDINATES";
+
+const isZeroRangePattern = (used: Usable | undefined) =>
+  used?.range === 0 && canIgnoreRange(used.method);
 
 /** Whether a jutsu or item can land when a rule aims it at this AI target. */
 const suits = (target: string, used: Usable | undefined) => {
@@ -962,7 +966,7 @@ const suits = (target: string, used: Usable | undefined) => {
   if (isSelfOnly(used)) return SELF_TARGETS.includes(target);
   const isFreeTile = FREE_TILES.includes(target);
   // Free tiles are looked for within reach.
-  if (hitsWholeMap(used.method)) return !isFreeTile || used.range !== 0;
+  if (canIgnoreRange(used.method)) return !isFreeTile || used.range !== 0;
   if (target === "COORDINATE") return true;
   switch (used.target) {
     case "EMPTY_GROUND":
@@ -994,8 +998,17 @@ const usualTarget = (used: Usable) => {
  * different targets, or are not equipped, leave the choice to the player.
  */
 const aimedFor = (action: ZodAllAiAction, used: readonly (Usable | undefined)[]) => {
-  if (!("target" in action) || used.every((entry) => suits(action.target, entry)))
-    return action;
+  if (!("target" in action)) return action;
+  // The picker lacks pattern origins. A ground pattern can start on the caster either way.
+  const [choice] = used;
+  if (
+    action.target === "RANDOM_OPPONENT" &&
+    used.length === 1 &&
+    choice?.target === "GROUND" &&
+    isZeroRangePattern(choice)
+  )
+    return withTarget(action, "SELF");
+  if (used.every((entry) => suits(action.target, entry))) return action;
   const usual = new Set(used.map((entry) => entry && usualTarget(entry)));
   const [target] = usual;
   return target && usual.size === 1 ? withTarget(action, target) : action;

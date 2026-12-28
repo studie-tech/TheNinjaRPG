@@ -545,7 +545,7 @@ describe("rules that cannot be saved yet", () => {
     });
     const invalid = vi.fn();
     health.addEventListener("invalid", invalid);
-    fireEvent.input(health, { target: { value: "150" } });
+    fireEvent.input(health, { target: { value: "0" } });
     fireEvent.click(saveButton(view));
     expect(invalid).toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
@@ -568,6 +568,9 @@ describe("rules that cannot be saved yet", () => {
     fireEvent.click(saveButton(view));
     expect(mocks.save).not.toHaveBeenCalled();
     expect(errors(view)).toEqual(["Give every group a name before saving."]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Edit group Unnamed group",
+    );
     expect(rows(view)).toHaveLength(1);
   });
 
@@ -585,12 +588,23 @@ describe("rules that cannot be saved yet", () => {
     expect(errors(view)).toEqual([`Rule 1: choose ${what}.`]);
     expect(rows(view)[0]?.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(rows(view)[0]!);
-    // A corrected retry clears the message.
     choose(view, "Action", "End my turn");
+    expect(view.queryByText(`Rule 1: choose ${what}.`)).toBeNull();
     choose(view, "Add condition", "No summon out");
     save(view);
     expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(errors(view)).toEqual([]);
+  });
+
+  it("clears the validation error when the unfinished rule is deleted", () => {
+    const view = mount();
+    fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    choose(view, "Action", "Use a jutsu");
+    fireEvent.click(saveButton(view));
+    expect(errors(view)).toEqual(["Rule 2: choose a jutsu."]);
+    ruleMenu(view, 2, "Delete rule");
+    expect(view.queryByText("Rule 2: choose a jutsu.")).toBeNull();
+    expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
   });
 
   it("opens and names a later unfinished rule inside a folded group", () => {
@@ -1470,6 +1484,15 @@ describe("AI action pickers", () => {
       "Not equipped: Fire Ball",
     );
   });
+  it("explains why a new item action has no choices", () => {
+    const view = mount();
+    fireEvent.click(rows(view)[0]!);
+    choose(view, "Action", "Use an item");
+    const item = view.getByRole("combobox", { name: "Item" });
+    expect(isDisabled(item)).toBe(true);
+    expect(item.textContent).toBe("No equipped items");
+  });
+
   it("names a saved item that is not equipped", () => {
     mocks.profile.rules[0]!.action = ActionUseSpecificItem.parse({ itemId: "pill" });
     const view = picker(jutsus, { pill: "Chakra Pill" });
@@ -1594,7 +1617,7 @@ describe("AI rule conditions and order", () => {
     ];
     const view = mount();
     expect(rows(view)[0]?.textContent).toContain(
-      "When a random opponent is at least 2 steps away and an enemy player is 0 to 3 tiles away",
+      "When a random opponent is at least 2 steps away (3 tiles edge to edge if either fighter spans multiple tiles) and an enemy player is 0 to 3 tiles away",
     );
     fireEvent.click(rows(view)[0]!);
     // Steps leave out the fighter's own tile, which the stored distance counts.
@@ -1603,6 +1626,7 @@ describe("AI rule conditions and order", () => {
     expect(steps.parentElement?.textContent).toContain("steps away");
     fireEvent.input(steps, { target: { value: "1" } });
     expect(steps.parentElement?.textContent).toContain("step away");
+    expect(view.getByText(/at least 2 tiles edge to edge/)).toBeTruthy();
     expect(steps.parentElement?.textContent).not.toContain("steps away");
     fireEvent.input(steps, { target: { value: "4" } });
     fireEvent.input(
@@ -1634,15 +1658,25 @@ describe("AI rule conditions and order", () => {
     ]);
   });
 
-  it.each([
-    ["health percentage", "1", ConditionHealthBelow.parse({ value: 30 })],
-    ["minimum power", "0", ConditionHasEffect.parse({ effectType: "stun" })],
-  ])("keeps %s within %s to 100", (label, min, condition) => {
-    mocks.profile.rules[0]!.conditions = [condition];
+  it("keeps a health threshold above full health valid while the rule is open", () => {
+    mocks.profile.rules[0]!.conditions = [ConditionHealthBelow.parse({ value: 101 })];
     const view = mount();
     fireEvent.click(rows(view)[0]!);
-    const input = view.getByRole("spinbutton", { name: `Condition 1 ${label}` });
-    expect(input.getAttribute("min")).toBe(min);
+    choose(view, "Add condition", "No summon out");
+    expect(save(view).rules[0]?.conditions[0]).toMatchObject({
+      type: "health_below",
+      value: 101,
+    });
+  });
+
+  it("keeps minimum power within 0 to 100", () => {
+    mocks.profile.rules[0]!.conditions = [
+      ConditionHasEffect.parse({ effectType: "stun" }),
+    ];
+    const view = mount();
+    fireEvent.click(rows(view)[0]!);
+    const input = view.getByRole("spinbutton", { name: "Condition 1 minimum power" });
+    expect(input.getAttribute("min")).toBe("0");
     expect(input.getAttribute("max")).toBe("100");
   });
 
@@ -1863,6 +1897,10 @@ it("treats a companion's confirmed draft as saved before its profile reloads", (
   view.rerender(component(onSave.mock.lastCall?.[0]));
   expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
   expect(rows(view)).toHaveLength(2);
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  fireEvent.click(view.getByRole("button", { name: "Discard" }));
+  expect(rows(view)).toHaveLength(2);
+  expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
 });
 
 describe("basic actions", () => {
@@ -1990,6 +2028,22 @@ it("aims an item without reach at the fighter itself", () => {
   choose(view, "Item", "Soldier Pill");
   expect(save(view).rules[0]?.action).toMatchObject({ itemId: "pill", target: "SELF" });
 });
+
+it.each(["COORDINATES", "ALL"])(
+  "starts a zero-range %s ground pattern on the caster and keeps a chosen aim",
+  (method) => {
+    mocks.profile.rules[0]!.action = ActionUseSpecificItem.parse({});
+    const item = usable("Quake", "GROUND", 0, method);
+    const view = mount({}, { items: [{ itemId: "quake", item }] });
+    fireEvent.click(rows(view)[0]!);
+    choose(view, "Item", "Quake");
+    expect(save(view).rules[0]?.action).toMatchObject({ target: "SELF" });
+    choose(view, "Target", "A random opponent");
+    expect(view.getByText(/If a pattern starts at the target/)).toBeTruthy();
+    expect(view.queryByText(/does not suit/)).toBeNull();
+    expect(save(view).rules[0]?.action).toMatchObject({ target: "RANDOM_OPPONENT" });
+  },
+);
 
 it("says when a chosen target does not suit the jutsu", () => {
   mocks.profile.rules[0]!.action = ActionUseSpecificJutsu.parse({

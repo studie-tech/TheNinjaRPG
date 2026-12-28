@@ -114,7 +114,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const [rules, setRules] = useState<AiRuleType[]>([]);
   const [activeElement, setActiveElement] = useState<string>("");
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
-  // The hydrated draft, to tell saved rules from unsaved edits; bumping `hydration` discards edits.
+  // Compare the editable draft with the last confirmed rules, ignoring editor IDs.
   const [savedDraft, setSavedDraft] = useState("");
   const [copyingId, setCopyingId] = useState<string | null>(null);
   // Copied rules wait here until they can replace the draft they were copied for.
@@ -124,7 +124,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     rules: AiRuleType[];
     name: string;
   } | null>(null);
-  const [hydration, setHydration] = useState(0);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [confirming, setConfirming] = useState<
     { kind: "copy"; id: string; name: string } | { kind: "reset" } | null
@@ -133,7 +132,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const moreRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const isFloatingSave = useRef(false);
-  const isKeyboardDiscard = useRef(false);
   // The control that takes focus once an edit has moved or removed the one that had it.
   const [focusRequest, setFocusRequest] = useState<string | null>(null);
   const ownUnsavedId = useId();
@@ -158,14 +156,10 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       { id: aiProfileId },
       { enabled: !props.configuration },
     );
-  const profile = props.configuration?.profile ?? loadedProfile;
+  const profile =
+    props.configuration?.savedProfile ?? props.configuration?.profile ?? loadedProfile;
   const isPending = !props.configuration && isLoadingProfile;
 
-  const savedProfile = props.configuration?.savedProfile;
-  useEffect(() => {
-    if (savedProfile)
-      setSavedDraft(draftKey(savedProfile.rules, savedProfile.includeDefaultRules));
-  }, [savedProfile]);
   const ownerFeedback = props.configuration?.feedback;
   // Discarding the draft settles a refusal of it.
   const [discardedFeedback, setDiscardedFeedback] = useState<typeof ownerFeedback>();
@@ -289,23 +283,32 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     });
   };
 
-  // Hydrate when switching profiles, receiving a saved profile or discarding edits.
-  useEffect(() => {
+  /** Restore the current profile on a switch, a confirmed change or an explicit discard. */
+  const hydrate = (discard = false) => {
     if (!profile) return;
-    void hydration;
     const copyRules = normalizeAiRuleRounds(structuredClone(profile.rules));
     // A player's own rules always end with the fallback rules, as in battle.
     const includes = profile.includeDefaultRules || (!editsAsStaff && !isControlled);
     if (includes) enforceExtraRules(copyRules, getBackupRules());
+    const key = draftKey(copyRules, includes);
+    // A companion reload can echo a confirmed save after the next edit has started.
+    if (isControlled && !discard && key === savedDraft) return;
     setRules(copyRules.map((rule) => ({ ...rule, id: nanoid() })));
     setIncludeDefault(includes);
-    setSavedDraft(draftKey(copyRules, includes));
+    setSavedDraft(key);
     setActiveElement("");
     setCollapsedGroups([]);
-    // Focus waits for the rows drawn from the saved rules.
-    if (isKeyboardDiscard.current) setFocusRequest(ADD_RULE);
-    isKeyboardDiscard.current = false;
-  }, [profile, editsAsStaff, isControlled, hydration]);
+  };
+  useEffect(() => {
+    hydrate();
+  }, [profile, editsAsStaff, isControlled]);
+
+  // A refusal belongs to the draft that was submitted, including its rule numbers.
+  useEffect(() => {
+    void rules;
+    void includeDefault;
+    if (saveFeedback.feedback?.success === false) saveFeedback.clear();
+  }, [rules, includeDefault]);
 
   // Edits, a switch to other rules or a reload while copying made a new draft; that one stays.
   // Rules locked meanwhile are about to be replaced, so the copy is dropped too.
@@ -485,6 +488,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     const rule = rules[index];
     if (rule?.group) unfoldGroup(rule.group.id);
     if (issue?.path[2] === "group") {
+      setFocusRequest("[data-unnamed-group]");
       reject("Give every group a name before saving.");
       return;
     }
@@ -866,9 +870,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                       saveFeedback.clear();
                       copyFeedback.clear();
                       setDiscardedFeedback(ownerFeedback);
-                      setHydration((value) => value + 1);
+                      hydrate(true);
                       // Only the keyboard reaches the controls in place while a copy floats.
-                      isKeyboardDiscard.current = !isFloating;
+                      if (!isFloating) setFocusRequest(ADD_RULE);
                     }}
                   >
                     Discard

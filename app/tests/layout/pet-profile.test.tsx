@@ -1651,6 +1651,37 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
   expect(saveAi.mock.calls[0]?.[0].rules).toHaveLength(1);
 });
 
+it("discards to confirmed pet rules when a reload fails and keeps later edits on recovery", async () => {
+  const view = mount();
+  await view.findByRole("tab", { name: "Battle" });
+  selectTab(view, "Battle");
+  const battle = within(view.getByRole("tabpanel", { name: "Battle" }));
+  const add = () => fireEvent.click(battle.getByText("Add rule"));
+  const ruleCount = () => battle.queryAllByText(/^Rule \d+:/).length;
+  add();
+  getPet.mockImplementationOnce(() => {
+    throw new Error("Connection lost");
+  });
+  fireEvent.click(battle.getByText("Save rules"));
+  await view.findByText(/could not be refreshed/);
+  await view.findByText("Saved");
+  add();
+  fireEvent.click(battle.getByText("Discard"));
+  expect(ruleCount()).toBe(1);
+
+  add();
+  const pet = { ...data.pet!, revision: 1, aiRules: saveAi.mock.calls[0]![0].rules };
+  data = { ...data, pet, pets: [pet] };
+  await act(async () => {
+    await queryClient.invalidateQueries();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect(view.queryAllByText(/could not be refreshed/)).toHaveLength(0);
+  expect(ruleCount()).toBe(2);
+  fireEvent.click(battle.getByText("Discard"));
+  expect(ruleCount()).toBe(1);
+});
+
 it("keeps rules added after a save once the companion is loaded again", async () => {
   saveAi.mockImplementation((input: { rules: AiRuleType[] }) => {
     const pet = data.pet!;

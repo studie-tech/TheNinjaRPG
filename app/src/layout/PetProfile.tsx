@@ -131,9 +131,12 @@ export function PetProfile() {
   } | null>(null);
   const [savedAi, setSavedAi] = useState<{
     petId?: string;
-    profile?: NonNullable<typeof aiProfile>;
     feedback: MutationFeedback;
   } | null>(null);
+  // A confirmed save can outlive a failed refresh or a later rejected edit.
+  const [confirmedRules, setConfirmedRules] = useState<
+    Record<string, { revision: number; profile: NonNullable<typeof aiProfile> }>
+  >({});
   const nameForm = useForm({ defaultValues: { name: "" } });
   const petName = useWatch({ control: nameForm.control, name: "name" });
   const [genderDraft, setGenderDraft] = useState<PetGender | null>(null);
@@ -349,20 +352,25 @@ export function PetProfile() {
     onError: failMutation,
   });
   const updateAi = api.pets.updateAiConfig.useMutation({
-    onMutate: prepareSettingsUpdate,
+    onMutate: () => ({ ...prepareSettingsUpdate(), revision: pet?.revision ?? 0 }),
     onSuccess: async (result, variables, context) => {
-      setSavedAi(
-        result.success
-          ? {
-              petId: variables.petId,
-              profile: petAiProfileSchema.parse(variables),
-              feedback: { success: true, message: "Saved" },
-            }
-          : {
-              petId: variables.petId,
-              feedback: { success: false, message: result.message },
-            },
-      );
+      const { petId } = variables;
+      if (result.success && petId) {
+        const profile = petAiProfileSchema.parse(variables);
+        // Recovery can omit the settings delta. A successful write still advances the pet.
+        const revision = result.petSettingsUpdate?.revision ?? context.revision + 1;
+        setConfirmedRules((previous) => ({
+          ...previous,
+          [petId]: { revision, profile },
+        }));
+      }
+      setSavedAi({
+        petId,
+        feedback: {
+          success: result.success,
+          message: result.success ? "Saved" : result.message,
+        },
+      });
       await finishSettings(result, variables, context);
     },
     onError: async (error, { petId }) => {
@@ -884,6 +892,7 @@ export function PetProfile() {
     PET_CHARACTERISTICS[pet.characteristicIndex],
     PET_AURAS[pet.auraIndex],
   ];
+  const confirmed = confirmedRules[pet.id];
   // Drafts belong to a pet ID so switching companions cannot apply another's edits.
   // Saved selections missing from current eligible content are omitted from the draft.
   const abilities =
@@ -1624,7 +1633,10 @@ export function PetProfile() {
                 profile: aiProfile,
                 isSaving: updateAi.isPending,
                 feedback: savedAi?.petId === pet.id ? savedAi.feedback : undefined,
-                savedProfile: savedAi?.petId === pet.id ? savedAi.profile : undefined,
+                savedProfile:
+                  confirmed && pet.revision < confirmed.revision
+                    ? confirmed.profile
+                    : undefined,
                 disabled: rulesDisabled || !rankAllowed,
                 onSave: (profile) => updateAi.mutate({ ...profile, petId: pet.id }),
               }}

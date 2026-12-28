@@ -212,6 +212,7 @@ const GroupHeading: React.FC<{
                 size="icon"
                 className="size-[44px] shrink-0 focus-visible:ring-2"
                 aria-label={`Edit group ${name}`}
+                data-unnamed-group={isNameEmpty || undefined}
               >
                 <Pencil className="h-4 w-4" aria-hidden />
               </Button>
