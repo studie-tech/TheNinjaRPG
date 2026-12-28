@@ -17,6 +17,7 @@ import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
 import { packSectorMap, unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
+import { storyActorKey } from "@/libs/storyActors";
 import {
   encounterProblem,
   encounterSectorProblem,
@@ -301,7 +302,9 @@ describe("Village encounters", () => {
     const saved = unpackSectorMap(packSectorMap(map));
     const { actors, landmarks } = villageCast(saved);
     expect(actors[0]).toMatchObject({ longitude: 2, latitude: 2, username: "Keeper" });
-    expect(landmarks).toEqual([{ kind: "gate", x: 2, y: 2 }]);
+    expect(landmarks).toEqual([
+      { key: storyActorKey("post:gate"), kind: "gate", x: 2, y: 2 },
+    ]);
     expect(validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).success).toBe(
       true,
     );

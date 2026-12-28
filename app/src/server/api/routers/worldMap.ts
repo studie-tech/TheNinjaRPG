@@ -49,7 +49,7 @@ import {
 import { publishedVillagePosts, villageRoutes } from "@/server/utils/villageEncounters";
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { canChangeContent } from "@/utils/permissions";
-import { missingPost, villagePost } from "@/validators/encounter";
+import { missingPost, usesEncounterPosts, villagePost } from "@/validators/encounter";
 import { sectorIdSchema as sectorSchema } from "@/validators/travel";
 
 const cell = { x: z.int().nonnegative(), y: z.int().nonnegative() };
@@ -151,6 +151,7 @@ export const worldMapRouter = createTRPCRouter({
         anchors: [
           ...new Set([
             ...(r.route.briefing.anchor ? [r.route.briefing.anchor] : []),
+            ...(r.route.briefing.boardAnchor ? [r.route.briefing.boardAnchor] : []),
             ...r.route.steps.map((s) => s.anchor),
           ]),
         ],
@@ -327,13 +328,8 @@ export const worldMapRouter = createTRPCRouter({
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
       if (village)
         for (const { route, name, requiredVillage } of routes) {
-          if (
-            requiredVillage
-              ? requiredVillage !== village.id
-              : village.type !== "VILLAGE"
-          )
-            continue;
-          const problem = missingPost(route, map.anchors);
+          if (!usesEncounterPosts(requiredVillage, route, village)) continue;
+          const problem = missingPost(route, map.anchors, village.id);
           if (problem) return errorResponse(`${name}: ${problem}`);
         }
       const problem = validateMapLocationTiles(

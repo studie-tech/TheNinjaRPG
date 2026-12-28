@@ -15,7 +15,7 @@ import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { VillageEncounter } from "@/validators/encounter";
+import { briefingAnchor, type VillageEncounter } from "@/validators/encounter";
 import type { ObjectiveTrackerType } from "@/validators/objectives";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
@@ -136,11 +136,11 @@ function MissionDialogue({
   const idle = stage === "greeting";
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
-  const contact =
-    !stage && destination && !route?.underway ? scene?.briefing.anchor : undefined;
+  const speaker = briefingAnchor(scene, user?.villageId);
+  const contact = !stage && destination && !route?.underway ? speaker : undefined;
   const anchorKey =
     briefing || contact
-      ? scene?.briefing.anchor
+      ? speaker
       : idle
         ? greeting
         : stage === "followUp"
@@ -149,7 +149,11 @@ function MissionDialogue({
   const post = map?.anchors.find((a) => a.key === anchorKey)?.post;
   const officer = offer || (briefing && !anchorKey);
   const resident = officer ? dutyOfficer : post?.resident;
-  const role = officer ? "officer" : resident ? `post:${anchorKey}` : undefined;
+  const role = officer
+    ? "officer"
+    : resident || post?.prop
+      ? `post:${anchorKey}`
+      : undefined;
   const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
   function go() {
@@ -217,7 +221,11 @@ function MissionDialogue({
     const dialogue: MissionFrame["dialogue"] = {
       speaker:
         talking && role
-          ? { key: storyActorKey(role), since: performance.now(), silent: !!timer }
+          ? {
+              key: storyActorKey(role),
+              since: performance.now(),
+              silent: !resident || !!timer,
+            }
           : undefined,
       tap: (id) => {
         if (contact && id === storyPlacementId(`post:${contact}`)) {
@@ -235,6 +243,7 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    resident,
     contact,
     arrived,
     step?.anchor,

@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
@@ -10,9 +11,11 @@ import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import {
+  briefingAnchor,
   encounterProblem,
   encounterSectorProblem,
   missingPost,
+  usesEncounterPosts,
   type VillageEncounter,
   villageEncounter,
 } from "@/validators/encounter";
@@ -56,11 +59,12 @@ export function VillageEncounterEditor({
     refetchOnWindowFocus: "always",
   });
   const villages =
-    data?.villages.filter((v) =>
-      quest.requiredVillage ? v.id === quest.requiredVillage : v.type === "VILLAGE",
-    ) ?? [];
+    data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
+    [];
   const village = villages.find((v) => v.id === villageId) ?? villages[0];
   const anchors = village?.anchors ?? [];
+  const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
+  const sharedErrand = !quest.requiredVillage && quest.questType === "errand";
   const steps = objectives.map(
     (o) => scene?.steps.find((s) => s.objectiveId === o.id) ?? blankStep(o.id),
   );
@@ -120,7 +124,8 @@ export function VillageEncounterEditor({
     (returning
       ? steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
       : undefined);
-  const focus = target?.anchor ?? (!returning ? scene.briefing.anchor : undefined);
+  const focus =
+    target?.anchor ?? (!returning ? briefingAnchor(scene, village?.id) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
   const problem = encounterProblem(quest);
   const validation = villageEncounter.safeParse(scene);
@@ -221,26 +226,51 @@ export function VillageEncounterEditor({
         <div className="grid gap-3 @xl:grid-cols-2">
           <div className="min-w-0">
             {!step && !returning && (
-              <label>
-                Briefing speaker
-                <select
-                  className={field}
-                  value={scene.briefing.anchor ?? ""}
-                  onChange={(e) => update({ anchor: e.target.value || undefined })}
-                >
-                  <option value="">{dutyOfficer.name} · Mission Hall</option>
-                  {focus && !anchor?.post?.resident && (
-                    <option value={focus}>{focus} (missing resident)</option>
-                  )}
-                  {anchors.map((a) =>
-                    a.post?.resident ? (
-                      <option key={a.key} value={a.key}>
-                        {a.post.resident.name} · {a.key}
+              <>
+                {(!sharedErrand || village?.id !== VILLAGE_SYNDICATE_ID) && (
+                  <label>
+                    Briefing speaker
+                    <select
+                      className={field}
+                      value={scene.briefing.anchor ?? ""}
+                      onChange={(e) => update({ anchor: e.target.value || undefined })}
+                    >
+                      <option value="">
+                        {village?.id === VILLAGE_SYNDICATE_ID
+                          ? "Choose a resident"
+                          : `${dutyOfficer.name} · Mission Hall`}
                       </option>
-                    ) : null,
-                  )}
-                </select>
-              </label>
+                      <ResidentOptions
+                        anchors={anchors}
+                        value={scene.briefing.anchor}
+                      />
+                    </select>
+                  </label>
+                )}
+                {(sharedErrand || scene.briefing.boardAnchor) && (
+                  <label>
+                    Crimes Board speaker
+                    <select
+                      className={field}
+                      value={scene.briefing.boardAnchor ?? ""}
+                      onChange={(e) => {
+                        const boardAnchor = e.target.value || undefined;
+                        change({
+                          ...scene,
+                          briefing: { ...scene.briefing, boardAnchor },
+                        });
+                        chooseVillage(boardAnchor ? VILLAGE_SYNDICATE_ID : "");
+                      }}
+                    >
+                      <option value="">Travel only in the Syndicate</option>
+                      <ResidentOptions
+                        anchors={board?.anchors ?? []}
+                        value={scene.briefing.boardAnchor}
+                      />
+                    </select>
+                  </label>
+                )}
+              </>
             )}
             {step && (
               <>
@@ -463,7 +493,7 @@ export function VillageEncounterEditor({
                 <p key={v.id}>
                   {v.name} ·{" "}
                   {encounterSectorProblem(objectives, v.sector) ??
-                    missingPost(scene, v.anchors) ??
+                    missingPost(scene, v.anchors, v.id) ??
                     "✓ Ready"}
                 </p>
               ))}
@@ -471,6 +501,29 @@ export function VillageEncounterEditor({
         </div>
       </fieldset>
     </ContentBox>
+  );
+}
+
+/** Preserve a missing speaker so editors can see which reference needs repair. */
+function ResidentOptions({
+  anchors,
+  value,
+}: {
+  anchors: readonly { key: string; post?: { resident?: { name: string } } }[];
+  value?: string;
+}) {
+  const people = anchors.filter((a) => a.post?.resident);
+  return (
+    <>
+      {value && !people.some((a) => a.key === value) && (
+        <option value={value}>{value} (missing resident)</option>
+      )}
+      {people.map((a) => (
+        <option key={a.key} value={a.key}>
+          {a.post?.resident?.name} · {a.key}
+        </option>
+      ))}
+    </>
   );
 }
 

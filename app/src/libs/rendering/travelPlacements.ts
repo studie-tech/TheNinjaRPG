@@ -231,6 +231,7 @@ export const travelAvatar = (
   IMG_AVATAR_DEFAULT;
 /** Physical scenery stands on its own tile independently of character models and dialogue. */
 export type StoryLandmark = {
+  key: string;
   kind: NonNullable<VillagePost["prop"]>;
   x: number;
   y: number;
@@ -249,7 +250,7 @@ export type TravelActorsSnapshot = {
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
   showAmbient?: boolean;
-  /** A conversation uses the live figure and starts its gestures with each new line. */
+  /** The live figure or unattended prop in focus. Only a speaking figure gestures. */
   speaker?: { key: string; since: number; silent: boolean };
   /** Local story actors stand in for the illustrated objective marker. */
   liveQuestId?: string;

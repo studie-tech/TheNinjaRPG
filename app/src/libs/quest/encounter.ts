@@ -1,3 +1,4 @@
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
 import { isQuestObjectiveAvailable } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -5,23 +6,25 @@ import type { VillageEncounter } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
- * Unrestricted encounters require posts only in regular villages. Outlaws can draw
- * the same errands, so use ordinary travel and claims unless the route names a village.
+ * Shared errands use ordinary travel and claims in hideouts. Syndicate residents
+ * can work at local posts when the errand names a Crimes Board contact.
  */
 export function getVillageEncounter(
   quest: Pick<Quest, "content" | "requiredVillage">,
   user:
-    | Partial<Pick<UserData, "isOutlaw" | "tutorialOn" | "tutorialStep">>
+    | Partial<Pick<UserData, "isOutlaw" | "villageId" | "tutorialOn" | "tutorialStep">>
     | null
     | undefined,
 ) {
+  const scene = quest.content.encounter;
+  if (!scene || isTutorialActive(user)) return;
   if (
-    !quest.content.encounter ||
-    isTutorialActive(user) ||
-    (user?.isOutlaw && !quest.requiredVillage)
+    user?.isOutlaw &&
+    !quest.requiredVillage &&
+    (user.villageId !== VILLAGE_SYNDICATE_ID || !scene.briefing.boardAnchor)
   )
     return;
-  return quest.content.encounter;
+  return scene;
 }
 
 /** The map, logbook and dialogue share the same run-specific destinations. */

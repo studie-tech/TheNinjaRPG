@@ -34,7 +34,10 @@ export type VillagePost = z.infer<typeof villagePost>;
 
 /** A dialogue is local to the current step. Only a verified interaction advances the graph. */
 export const villageEncounter = z.object({
-  briefing: conversation.extend({ anchor: anchor.optional() }),
+  briefing: conversation.extend({
+    anchor: anchor.optional(),
+    boardAnchor: anchor.optional(),
+  }),
   steps: z
     .array(
       conversation.extend({
@@ -51,6 +54,26 @@ export const villageEncounter = z.object({
   handIn: conversation.extend({ objectiveId: z.string().min(1).max(191), label }),
 });
 export type VillageEncounter = z.infer<typeof villageEncounter>;
+
+/** A shared errand can name a Syndicate resident in place of its village speaker. */
+export function briefingAnchor(scene?: VillageEncounter, villageId?: string | null) {
+  const briefing = scene?.briefing;
+  return villageId === VILLAGE_SYNDICATE_ID
+    ? (briefing?.boardAnchor ?? briefing?.anchor)
+    : briefing?.anchor;
+}
+
+/** Quest and map publication must agree on which villages need the route's posts. */
+export function usesEncounterPosts(
+  requiredVillage: string | null | undefined,
+  scene: VillageEncounter | undefined,
+  village: { id: string; type: string },
+) {
+  return requiredVillage
+    ? requiredVillage === village.id
+    : village.type === "VILLAGE" ||
+        (village.id === VILLAGE_SYNDICATE_ID && !!scene?.briefing.boardAnchor);
+}
 
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
@@ -87,6 +110,11 @@ export function encounterProblem(quest: {
   if (quest.publicLocations && objectives.some((o) => o.structureAssetId))
     return "Use a village post instead of a public structure for encounter stops.";
   const first = objectives[0];
+  if (
+    encounter.briefing.boardAnchor &&
+    (quest.questType !== "errand" || quest.requiredVillage)
+  )
+    return "Only errands open to every village can add a Crimes Board resident.";
   if (
     quest.requiredVillage === VILLAGE_SYNDICATE_ID &&
     (first?.sectorType !== "specific" || !encounter.briefing.anchor)
@@ -149,8 +177,9 @@ export function encounterSectorProblem(
 export function missingPost(
   encounter: VillageEncounter,
   anchors: readonly { key: string; post?: VillagePost }[],
+  villageId?: string,
 ) {
-  const briefing = encounter.briefing.anchor;
+  const briefing = briefingAnchor(encounter, villageId);
   if (briefing && !anchors.find((a) => a.key === briefing)?.post?.resident)
     return `The briefing post “${briefing}” needs a resident.`;
   for (const step of encounter.steps) {

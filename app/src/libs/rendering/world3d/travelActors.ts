@@ -215,28 +215,33 @@ export const createWorldTravelActors = (options: {
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
   } as const;
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
-  const landmarks = new Map<string, { root: Group; release: () => void }>();
-  const landmarkKey = (site: StoryLandmark) => `${site.kind}:${site.x}:${site.y}`;
+  const landmarks = new Map<
+    string,
+    { kind: StoryLandmark["kind"]; root: Group; release: () => void }
+  >();
+  const landmarkPosition = (key: string) => landmarks.get(key)?.root.position;
   const syncLandmarks = (next: TravelActorsSnapshot) => {
-    for (const [kind, prop] of landmarks) {
-      if (next.landmarks?.some((site) => landmarkKey(site) === kind)) continue;
+    for (const [key, prop] of landmarks) {
+      if (next.landmarks?.some((site) => site.key === key && site.kind === prop.kind))
+        continue;
       prop.root.removeFromParent();
       prop.release();
-      landmarks.delete(kind);
+      landmarks.delete(key);
     }
     if (!next.landmarks) return;
     for (const site of next.landmarks) {
       const point = options.point(next.sector, site.x, site.y);
       if (!point) continue;
       const prop = sceneryByKind[site.kind];
-      let root = landmarks.get(landmarkKey(site))?.root;
+      let root = landmarks.get(site.key)?.root;
       if (!root) {
         const source = scenery.models[prop.model];
         const lease = acquireModelMedia(source.media);
         const anchor = new Group();
         anchor.scale.setScalar(prop.scale);
         anchor.rotation.y = prop.yaw;
-        landmarks.set(landmarkKey(site), {
+        landmarks.set(site.key, {
+          kind: site.kind,
           root: anchor,
           release: () => lease.release(),
         });
@@ -377,6 +382,7 @@ export const createWorldTravelActors = (options: {
     container,
     dispose,
     records,
+    landmarkPosition,
     /** A resting reduced-motion scene only needs a new frame at a patrol step. */
     patrolChanged: (clock: number) => {
       for (const { placement, roam } of records.values()) {
@@ -795,9 +801,10 @@ export const createWorldTravelActors = (options: {
           !walking &&
           (own || snapshot.speaker.key === placement.key)
         ) {
-          const partner = records.get(
-            own ? snapshot.speaker.key : `user:${snapshot.viewer?.userId}`,
-          )?.root.position;
+          const partner = own
+            ? (records.get(snapshot.speaker.key)?.root.position ??
+              landmarkPosition(snapshot.speaker.key))
+            : records.get(`user:${snapshot.viewer?.userId}`)?.root.position;
           if (partner) {
             record.idleTurn = undefined;
             record.yaw = Math.atan2(partner.x - x, partner.z - z);

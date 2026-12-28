@@ -69,6 +69,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
+import { briefingAnchor } from "@/validators/encounter";
 import { getTravelHref } from "@/validators/travel";
 
 const TravelScreen = dynamic(
@@ -123,7 +124,8 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const canMeet =
     atDestination &&
     userData.status === "AWAKE" &&
-    (canMeetOfficer || !!currentQuest?.quest.content.encounter?.briefing.anchor);
+    (canMeetOfficer ||
+      !!briefingAnchor(currentQuest?.quest.content.encounter, userData.villageId));
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {

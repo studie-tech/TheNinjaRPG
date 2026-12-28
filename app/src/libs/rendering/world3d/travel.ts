@@ -932,6 +932,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               snapshot.enabled ? viewer?.speed : 0,
               leap.lift() ?? viewer?.lift,
               speaker?.model ? speaker.root.position : undefined,
+              !speaker && snapshot.speaker
+                ? actors.landmarkPosition(snapshot.speaker.key)
+                : undefined,
             ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {

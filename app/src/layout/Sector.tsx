@@ -725,6 +725,7 @@ const Sector = (props: SectorProps) => {
               questData: questData ?? null,
               tutorialOn: !thirdPerson,
               isOutlaw: profile?.isOutlaw,
+              villageId: profile?.villageId,
             },
             tutorialTravelDestination(currentStep),
             data?.questPlacements,
@@ -738,6 +739,7 @@ const Sector = (props: SectorProps) => {
       data?.questPlacements,
       thirdPerson,
       profile?.isOutlaw,
+      profile?.villageId,
     ],
   );
   const questLocations = useMemo<MapLocation[]>(

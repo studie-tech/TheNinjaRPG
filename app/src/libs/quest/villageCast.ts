@@ -5,7 +5,7 @@ import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { getNeighborCoordinates, getSectorTile } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { storyActorUser } from "@/libs/storyActors";
+import { storyActorKey, storyActorUser } from "@/libs/storyActors";
 import type { VillagePost } from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
@@ -59,8 +59,10 @@ export function villageCast(
     if (!post) continue;
     const at = getNeighborCoordinates(anchor)[post.side];
     if (!at) continue;
-    if (post.resident) place(`post:${anchor.key}`, at, post.resident);
-    if (post.prop) landmarks.push({ kind: post.prop, x: at.x, y: at.y });
+    const role = `post:${anchor.key}`;
+    if (post.resident) place(role, at, post.resident);
+    if (post.prop)
+      landmarks.push({ key: storyActorKey(role), kind: post.prop, x: at.x, y: at.y });
   }
   // The Crimes Board has a local contact instead of a village duty officer.
   if (hall && hall.villageId !== VILLAGE_SYNDICATE_ID) {

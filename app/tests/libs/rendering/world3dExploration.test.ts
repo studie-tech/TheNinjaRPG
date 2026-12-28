@@ -265,6 +265,30 @@ it("slides along a wall and releases movement when control is lost", () => {
   expect(walker.point()).toEqual(before);
 });
 
+it("keeps an unattended quest prop and the player above the choices on narrow and wide screens", () => {
+  const canvas = document.createElement("canvas");
+  let width = 390;
+  Object.defineProperties(canvas, {
+    clientWidth: { get: () => width },
+    clientHeight: { value: 840 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  const player = new Vector3(1, 0, 3.46);
+  const well = new Vector3(-1.24, 0, -1.22);
+  for (width of [390, 840, 1440]) {
+    chase.follow(player, 100, undefined, true, 0, 0, undefined, well);
+    for (const point of [player, well]) {
+      for (const height of [0, 1.8]) {
+        const projected = point.clone().setY(height).project(chase.camera);
+        expect(Math.abs(projected.x)).toBeLessThan(0.9);
+        expect(projected.y).toBeGreaterThan(-0.57);
+        expect(projected.y).toBeLessThan(1);
+      }
+    }
+  }
+  chase.dispose();
+});
+
 it("frames dialogue from the listener's side and clears the sightline only during the conversation", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const speaker = new Vector3(68, 0, -28);

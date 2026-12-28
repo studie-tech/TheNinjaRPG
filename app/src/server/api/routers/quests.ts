@@ -253,7 +253,11 @@ import {
 } from "@/utils/permissions";
 import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/time";
 import { canAccessStructure } from "@/utils/village";
-import { encounterSectorProblem, missingPost } from "@/validators/encounter";
+import {
+  encounterSectorProblem,
+  missingPost,
+  usesEncounterPosts,
+} from "@/validators/encounter";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { idSchema } from "@/validators/misc";
 import {
@@ -972,17 +976,21 @@ export const questsRouter = createTRPCRouter({
       if (!check) {
         return { success: false, message: `Objective flow invalid: ${message}` };
       }
-      if (input.data.content.encounter && !input.data.hidden) {
+      const encounter = input.data.content.encounter;
+      if (encounter && !input.data.hidden) {
         const eligible = posts.filter((v) =>
-          input.data.requiredVillage
-            ? input.data.requiredVillage === v.id
-            : v.type === "VILLAGE",
+          usesEncounterPosts(input.data.requiredVillage, encounter, v),
         );
         if (!eligible.length) return errorResponse("Choose a playable home village.");
+        if (
+          encounter.briefing.boardAnchor &&
+          !eligible.some((v) => v.id === VILLAGE_SYNDICATE_ID)
+        )
+          return errorResponse("The Crimes Board needs a published Syndicate map.");
         for (const village of eligible) {
           const problem =
             encounterSectorProblem(input.data.content.objectives, village.sector) ??
-            missingPost(input.data.content.encounter, village.anchors);
+            missingPost(encounter, village.anchors, village.id);
           if (problem) return errorResponse(`${village.name}: ${problem}`);
         }
       }

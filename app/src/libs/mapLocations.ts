@@ -269,7 +269,9 @@ export const getQuestMapLocations = (
 export const getGlobeQuestGoals = (
   user:
     | (Pick<UserData, "questData"> &
-        Partial<Pick<UserData, "isOutlaw" | "tutorialOn" | "tutorialStep">> & {
+        Partial<
+          Pick<UserData, "isOutlaw" | "villageId" | "tutorialOn" | "tutorialStep">
+        > & {
           userQuests: Pick<UserQuest, "questId" | "completed" | "endAt" | "quest">[];
         })
     | null
