@@ -25,10 +25,10 @@ import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
-  deleteInactiveUserSkills,
   deleteSkillTreeFolderForDeleteFolder,
   deleteSkillTreeForDelete,
   deleteUserSkillForResetAllUsersSkillPoints,
+  deleteUserSkills,
   fetchUserSkills,
   findSkillTreeFolderForDeleteFolder,
   findSkillTreeFolderForUpdate,
@@ -55,12 +55,12 @@ import {
   listSkillTreeForGetFolderStats,
   listSkillTreeForUpdate,
   listUserSkillForDelete,
-  resetActivatedUserSkills,
   selectSkillTreeFolderForGetAll,
   selectUserSkillForResetAllUsersSkillPoints,
   updateSkillTreeFolderForReorderFolders,
   updateSkillTreeFolderForUpdateFolder,
   updateSkillTreeForUpdate,
+  updateUserDataForResetSkillPoints,
   updateUserSkillForPurchaseSkill,
 } from "@/queries/skillTree";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -71,6 +71,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { calculateContentDiff } from "@/utils/diff";
 import { freeAllowanceNote, getUserFederalStatus } from "@/utils/paypal";
@@ -593,14 +594,22 @@ export const skillTreeRouter = createTRPCRouter({
         );
       }
 
-      // Both trees share one persisted allowance; CAS prevents concurrent free resets.
-      const result = await resetActivatedUserSkills(
-        ctx.drizzle,
-        user,
-        isFreeReset,
-        monthlySkillResets,
+      // MySQL cannot charge the reset and delete skills in one statement.
+      // Deactivating instead would let players reuse revoked special unlocks.
+      const reset = await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const result = await updateUserDataForResetSkillPoints(
+            tx,
+            user,
+            isFreeReset,
+            monthlySkillResets,
+          );
+          if (result.rowsAffected !== 1) return false;
+          await deleteUserSkills(tx, ctx.userId);
+          return true;
+        }),
       );
-      if (result.rowsAffected === 0)
+      if (!reset)
         return errorResponse(
           "Your skills, reset allowance or reputation balance changed. Refresh and try again",
         );
@@ -623,15 +632,12 @@ export const skillTreeRouter = createTRPCRouter({
               relatedValue: 0,
             };
 
-      await Promise.all([
-        deleteInactiveUserSkills(ctx.drizzle, ctx.userId),
-        insertActionLogForResetSkillPoints(
-          ctx.drizzle,
-          ctx,
-          user,
-          resetActionLogDetails,
-        ),
-      ]);
+      await insertActionLogForResetSkillPoints(
+        ctx.drizzle,
+        ctx,
+        user,
+        resetActionLogDetails,
+      );
 
       return {
         success: true,

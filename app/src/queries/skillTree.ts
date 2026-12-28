@@ -2,7 +2,7 @@
  * Database access for skill tree; authorization and transaction scopes stay in callers.
  */
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { COST_SKILL_RESET, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import type { SkillTree, UserData } from "@/drizzle/schema";
@@ -406,38 +406,33 @@ export const insertActionLogForDelete = (
     relatedImage: entry.image,
   });
 
-/**
- * MySQL updates the user once for all matching skills. Deactivate them in the same
- * statement so a second reset cannot spend the next allowance before cleanup.
- */
-export const resetActivatedUserSkills = (
-  client: Pick<DrizzleClient, "execute">,
+/** Claim the shared reset allowance only while there is still an active skill to refund. */
+export const updateUserDataForResetSkillPoints = (
+  client: Pick<DrizzleClient, "update">,
   user: Pick<UserData, "userId" | "updatedAt" | "monthlySkillResets">,
   isFreeReset: boolean,
   monthlySkillResets: UserData["monthlySkillResets"],
 ) => {
   const cost = isFreeReset ? 0 : COST_SKILL_RESET;
-  return client.execute(sql`
-    UPDATE ${userData}
-    INNER JOIN ${userSkill} ON ${userSkill.userId} = ${userData.userId}
-    SET ${userData.updatedAt} = ${sql.param(getNextUserSnapshotAt(user.updatedAt), userData.updatedAt)},
-        ${userData.reputationPoints} = ${userData.reputationPoints} - ${cost},
-        ${userData.monthlySkillResets} = ${JSON.stringify(monthlySkillResets)},
-        ${userSkill.activated} = false
-    WHERE ${userData.userId} = ${user.userId} AND ${userSkill.activated} = true
-      AND ${userData.monthlySkillResets} = CAST(${JSON.stringify(user.monthlySkillResets)} AS JSON)
-      AND ${userData.reputationPoints} >= ${cost}
-  `);
+  return client
+    .update(userData)
+    .set({
+      updatedAt: getNextUserSnapshotAt(user.updatedAt),
+      reputationPoints: sql`${userData.reputationPoints} - ${cost}`,
+      monthlySkillResets,
+    })
+    .where(
+      and(
+        eq(userData.userId, user.userId),
+        sql`${userData.monthlySkillResets} = CAST(${JSON.stringify(user.monthlySkillResets)} AS JSON)`,
+        gte(userData.reputationPoints, cost),
+        sql`EXISTS (
+          SELECT 1 FROM ${userSkill}
+          WHERE ${userSkill.userId} = ${user.userId} AND ${userSkill.activated} = true
+        )`,
+      ),
+    );
 };
-
-/** Remove reset skills and inactive unlocks while keeping purchases made after the reset. */
-export const deleteInactiveUserSkills = (
-  client: Pick<DrizzleClient, "delete">,
-  userId: string,
-) =>
-  client
-    .delete(userSkill)
-    .where(and(eq(userSkill.userId, userId), eq(userSkill.activated, false)));
 
 /** Build deletion of all skills belonging to one user. */
 export const deleteUserSkills = (
