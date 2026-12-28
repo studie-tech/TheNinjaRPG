@@ -143,6 +143,22 @@ it("shows the open tavern in the staff tavern picker before one is chosen", () =
   expect(view.getByRole("combobox").textContent).toBe("Global");
 });
 
+it.each(["Global", "Konoki"])(
+  "keeps an accessible %s conversation mounted across view switches",
+  (tavern) => {
+    storedTavern = tavern;
+    role = "MODERATOR";
+    const view = render(<Tavern />);
+    const heading = view.getByRole("heading", { name: `Conversation ${tavern}` });
+    for (const asPlayer of [true, false]) {
+      playsAsPlayer = asPlayer;
+      view.rerender(<Tavern />);
+      expect(heading.isConnected).toBe(true);
+      expect(!!view.queryByRole("combobox")).toBe(!asPlayer);
+    }
+  },
+);
+
 it("leaves a tavern picked with staff access once staff play as a regular player", () => {
   storedTavern = "Shroud";
   role = "MODERATOR";

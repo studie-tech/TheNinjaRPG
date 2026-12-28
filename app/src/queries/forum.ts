@@ -878,12 +878,6 @@ export const updateUserDataForCreateThread = (db: Client, ctx: { userId: string 
 export const selectDistinctUserDeviceForNotifyNewsSubscribers = (
   db: Pick<DrizzleClient, "selectDistinct">,
 ) => db.selectDistinct({ userId: userDevice.userId }).from(userDevice);
-/** Load the minimal News/History page account context alongside forum authorization. */
-export const findUserDataForFetchForumPageData = (db: Client, userId: string) =>
-  db.query.userData.findFirst({
-    where: eq(userData.userId, userId),
-    columns: { userId: true, role: true, playsAsPlayer: true, unreadNews: true },
-  });
 
 /** Find a restriction by stable ID so its existing scope is authorized before reassignment or removal. */
 export const findForumRestriction = (db: Client, id: string) =>

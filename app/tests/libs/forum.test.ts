@@ -32,9 +32,7 @@ describeWithDatabase("forum page snapshots", () => {
       userData,
     );
     const db = await getTestDatabase();
-    await insertUsers([
-      { userId: "author", username: "Author", role: "CODER", unreadNews: 3 },
-    ]);
+    await insertUsers([{ userId: "author", username: "Author", role: "CODER" }]);
     await db
       .insert(forumSection)
       .values({ id: "public", name: "Public", summary: "", policy: {} });
@@ -82,30 +80,35 @@ describeWithDatabase("forum page snapshots", () => {
     ).toEqual({ board: null, threads: [], nextCursor: null });
   });
 
-  it("loads only page permission and notification fields for signed-in readers", async () => {
+  it("uses the forum actor for page access and posting in one wave", async () => {
     const client = await getTestDatabase();
     const measured = await recordQueries(() =>
       fetchForumPageData(client, "News", "author"),
     );
-    expect(measured.result.userData).toEqual({
-      userId: "author",
-      role: "CODER",
-      unreadNews: 3,
-    });
+    expect(measured.result.hasCharacter).toBe(true);
     expect(measured.result.canPost).toBe(true);
     expect(measured.result.initialThreads.threads.map(({ id }) => id)).toEqual([
       "new",
       "old",
     ]);
-    expect(measured.statements.length).toBeLessThanOrEqual(7);
+    expect(measured.statements.length).toBeLessThanOrEqual(6);
     expect(measured.roundTrips).toBe(1);
     expect(
       (await recordQueries(() => fetchForumPageData(client, "News", null))).roundTrips,
     ).toBe(1);
     expect((await fetchForumPageData(client, "News", null)).canPost).toBeNull();
-    expect(
-      (await fetchForumPageData(client, "News", "unregistered")).userData,
-    ).toBeNull();
+    expect(await fetchForumPageData(client, "News", "unregistered")).toMatchObject({
+      hasCharacter: false,
+      canPost: null,
+    });
+    await client
+      .update(userData)
+      .set({ playsAsPlayer: true })
+      .where(eq(userData.userId, "author"));
+    expect(await fetchForumPageData(client, "News", "author")).toMatchObject({
+      hasCharacter: true,
+      canPost: false,
+    });
   });
 
   it("seeds the first page in the board's pinned order", async () => {

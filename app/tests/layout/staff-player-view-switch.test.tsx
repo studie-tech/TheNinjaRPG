@@ -83,13 +83,28 @@ for (const initialView of [false, true]) {
       ["jutsu", "getAll"],
       ["item", "getAll"],
       ["sageMode", "getAll"],
-      ["data", "getSkillStats"],
-      ["profile", "getDashboard"],
+      ["data", "getSkillTreeBalanceStatistics"],
+      ["data", "getSkillTreeEffectsBalanceStatistics"],
+      ["data", "getItemEffectsBalanceStatistics"],
+      ["data", "getJutsuEffectsBalanceStatistics"],
+      ["data", "getBloodlineEffectsBalanceStatistics"],
+      ["bloodright", "catalog"],
+      ["bloodline", "getAllReskins"],
+      ["jutsu", "getAllReskins"],
+      ["jutsu", "getReskinParents"],
+      ["ai", "getAiRelations"],
+      ["item", "getItemRelations"],
+      ["jutsu", "getJutsuRelations"],
+      ["skillTree", "get"],
+      ["quests", "get"],
     ]) {
       expect(refreshed(path)).toBe(true);
     }
     // UserContext owns the profile refresh; other queries use their existing keys.
     expect(refreshed(["profile", "getUser"])).toBe(false);
+    expect(refreshed(["profile", "getDashboard"])).toBe(false);
+    expect(refreshed(["comments", "getUserConversations"])).toBe(false);
+    expect(refreshed(["data", "getAiEffectsBalanceStatistics"])).toBe(false);
   });
 }
 

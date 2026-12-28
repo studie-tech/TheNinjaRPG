@@ -8,11 +8,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import * as navigation from "next/navigation";
 import type { RouterInputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Forum from "@/app/[shell]/forum/page";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import * as ContentBox from "@/layout/ContentBox";
 import { FancyForumThreads } from "@/layout/FancyForumThreads";
 import * as Link from "@/layout/Link";
@@ -42,6 +44,7 @@ beforeEach(() => {
   vi.spyOn(navigation, "useSearchParams").mockImplementation(() => params as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     forum: testApi.forum,
+    profile: testApi.profile,
     useUtils: testApi.useUtils,
   });
   mockUserContextValue({
@@ -365,5 +368,27 @@ it.each([
     view.rerender(page());
     expect(view.getByText("Seed topic")).toBeTruthy();
     expect(!!newLink()).toBe(canPost);
+
+    // A cross-tab change should fetch only the incoming key, even while the old one is observed.
+    trackPlayerViewReads(queryClient);
+    const readProfile = async (asPlayer: boolean) => {
+      const data = { userId: "reader", role: "MODERATOR", playsAsPlayer: asPlayer };
+      mockUserContextValue({ data });
+      await queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        staleTime: 0,
+        queryFn: async () => ({ userData: data }),
+      });
+    };
+    await act(async () => {
+      await readProfile(!playsAsPlayer);
+      await readProfile(playsAsPlayer);
+    });
+    view.rerender(page());
+    expect(view.queryByText("Seed topic")).toBeNull();
+    expect(
+      await view.findByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
+    ).toBeTruthy();
+    expect(respond).toHaveBeenCalledTimes(2);
   },
 );

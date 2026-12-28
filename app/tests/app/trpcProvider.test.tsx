@@ -63,6 +63,7 @@ const mountProvider = (activeSession: Clerk["session"], children?: React.ReactNo
     Provider: testApi.Provider,
     createClient: testApi.createClient,
     profile: testApi.profile,
+    forum: testApi.forum,
     meta: testApi.meta,
   });
   let trpc!: TRPCClient<AppRouter>;
@@ -408,6 +409,11 @@ it("clears staff data when a profile read discovers a view switch in another tab
   const profile = getQueryKey(testApi.profile.getUser, undefined, "query");
   const filteredKeys = [
     getQueryKey(testApi.forum.getContext, undefined, "query"),
+    getQueryKey(testApi.forum.getThreads, { boardId: "forum" }, "infinite"),
+    getQueryKey(testApi.ai.getAiRelations, { aiId: "ai" }, "query"),
+    getQueryKey(testApi.item.getItemRelations, { itemId: "item" }, "query"),
+    getQueryKey(testApi.jutsu.getJutsuRelations, { jutsuId: "jutsu" }, "query"),
+    getQueryKey(testApi.bloodright.catalog, {}, "query"),
     getQueryKey(testApi.bloodright.get, undefined, "query"),
     getQueryKey(testApi.coop.quest.overview, undefined, "query"),
     getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
@@ -434,45 +440,65 @@ it("clears staff data when a profile read discovers a view switch in another tab
       staleTime: 0,
       queryFn: async () => ({ userData: { userId: "staff", playsAsPlayer } }),
     });
-  const result = deferred<string[]>();
+  const result = deferred<{ name: string }>();
   const load = vi.fn(() => result.promise);
-  const ownProfile = new QueryObserver(queryClient, {
-    queryKey: getQueryKey(testApi.profile.getPublicUser, { userId: "staff" }, "query"),
-    initialData: ["equipped jutsu"],
-    queryFn: load,
-  });
-  profileObservers.push(ownProfile.subscribe(() => {}));
-  const observers = filteredKeys.map((queryKey) => {
+  const observe = (
+    queryKey: readonly unknown[],
+    initialData: { name: string; hidden?: boolean; folder?: { hidden: boolean } },
+  ) => {
     const observer = new QueryObserver(queryClient, {
       queryKey,
-      initialData: ["staff"],
+      initialData,
       queryFn: load,
     });
     profileObservers.push(observer.subscribe(() => {}));
     return observer;
-  });
+  };
+  const ownProfile = observe(
+    getQueryKey(testApi.profile.getPublicUser, { userId: "staff" }, "query"),
+    { name: "equipped jutsu" },
+  );
+  const editors = [
+    observe(getQueryKey(testApi.quests.get, { id: "quest" }, "query"), {
+      name: "editing",
+    }),
+    observe(getQueryKey(testApi.skillTree.get, { id: "skill" }, "query"), {
+      name: "editing",
+      hidden: false,
+    }),
+  ];
+  const observers = [
+    ...filteredKeys.map((key) => observe(key, { name: "staff" })),
+    observe(getQueryKey(testApi.skillTree.get, { id: "hidden" }, "query"), {
+      name: "staff",
+      hidden: false,
+      folder: { hidden: true },
+    }),
+  ];
   queryClient.setQueryData(queue, ["staff review"]);
   await readProfile(false);
   await readProfile(false);
   expect(load).not.toHaveBeenCalled();
   expect(queryClient.getQueryData(queue)).toEqual(["staff review"]);
   await readProfile(true);
-  expect(ownProfile.getCurrentResult().data).toEqual(["equipped jutsu"]);
-  expect(load).toHaveBeenCalledTimes(observers.length);
+  expect(ownProfile.getCurrentResult().data?.name).toBe("equipped jutsu");
+  expect(load).toHaveBeenCalledTimes(observers.length + editors.length);
   for (const observer of observers)
     expect(observer.getCurrentResult().data).toBeUndefined();
   expect(queryClient.getQueryData(queue)).toBeUndefined();
-  result.resolve(["public"]);
+  for (const editor of editors)
+    expect(editor.getCurrentResult().data?.name).toBe("editing");
+  result.resolve({ name: "public" });
   await waitFor(() => {
-    for (const observer of observers)
-      expect(observer.getCurrentResult().data).toEqual(["public"]);
+    for (const observer of [...observers, ...editors])
+      expect(observer.getCurrentResult().data?.name).toBe("public");
   });
   // The local switch patches the profile before its own awaited invalidation.
   queryClient.setQueryData(profile, {
     userData: { userId: "staff", playsAsPlayer: false },
   });
   await readProfile(false);
-  expect(load).toHaveBeenCalledTimes(observers.length);
+  expect(load).toHaveBeenCalledTimes(observers.length + editors.length);
 });
 
 it("shares equal Dates across every query, including imperative reads", async () => {

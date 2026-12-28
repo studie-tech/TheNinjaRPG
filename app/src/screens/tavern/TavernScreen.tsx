@@ -59,13 +59,11 @@ export function TavernScreen() {
 
   // Derived: the selector and the conversation share this fallback.
   const defaultTavern = canAccessGlobal ? "Global" : localTavern;
-  const conversation =
-    !activeTab ||
-    (activeTab === "Global" && !canAccessGlobal) ||
-    // A tavern picked with staff access is out of reach while playing as a regular player.
-    (userData?.playsAsPlayer && !availTaverns.includes(activeTab))
-      ? defaultTavern
-      : activeTab;
+  const lostAccess =
+    !!activeTab &&
+    ((activeTab === "Global" && !canAccessGlobal) ||
+      (userData?.playsAsPlayer && !availTaverns.includes(activeTab)));
+  const conversation = !activeTab || lostAccess ? defaultTavern : activeTab;
   const tavernId = tavernIds?.find((tavern) => tavern.title === conversation)?.id;
   const convoProps = {
     refreshKey: 0,
@@ -105,8 +103,9 @@ export function TavernScreen() {
     );
 
   return (
+    // A fallback must never show the inaccessible tavern's messages while it loads.
     <Conversation
-      key={String(userData.playsAsPlayer)}
+      key={lostAccess ? "fallback" : "selected"}
       {...convoProps}
       convo_title={conversation}
       tavernStyling

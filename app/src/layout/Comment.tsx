@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ConversationComment, UserReportComment } from "@/drizzle/schema";
-import { useStaffRole } from "@/hooks/useStaffRole";
+import { useIsStaffPage } from "@/hooks/useStaffRole";
 import {
   ChallengeButton,
   type ChallengeFrom,
@@ -75,11 +75,11 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
   const [editing, setEditing] = useState(false);
   const utils = api.useUtils();
   const deleteInFlightRef = useRef(false);
-  const staffRole = useStaffRole() ?? "USER";
+  const isStaffPage = useIsStaffPage();
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     // Floating chat stays in the player view even when opened over a staff page.
-    role: props.compact ? getContentRole(u) : staffRole,
+    role: isStaffPage && !props.compact ? u.role : getContentRole(u),
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
   }));
@@ -201,11 +201,12 @@ interface BaseCommentProps extends PostProps {
   challengeFrom?: ChallengeFrom;
 }
 const BaseComment: React.FC<BaseCommentProps> = (props) => {
+  const isStaffPage = useIsStaffPage();
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     username: u.username,
+    role: isStaffPage ? u.role : getContentRole(u),
   }));
-  const staffRole = useStaffRole() ?? "USER";
   const [emojiOpen, setEmojiOpen] = useState(false);
 
   // Handle submit: an edit sends only the author's own text; the server keeps attached quotes
@@ -277,10 +278,7 @@ const BaseComment: React.FC<BaseCommentProps> = (props) => {
         )}
         {props.user &&
           userData &&
-          canDeleteComment(
-            { userId: userData.userId, role: staffRole },
-            props.user.userId,
-          ) &&
+          canDeleteComment(userData, props.user.userId) &&
           props.deleteComment && (
             <DeleteCommentConfirm
               comment={props.comment}
@@ -375,7 +373,7 @@ const BaseComment: React.FC<BaseCommentProps> = (props) => {
                 className={postActionClassName}
               />
             )}
-            {userData && (isAuthor || canSeeSecretData(staffRole)) && (
+            {userData && (isAuthor || canSeeSecretData(userData.role)) && (
               <ModerationSummary
                 userId={props.user.userId}
                 username={props.user.username}

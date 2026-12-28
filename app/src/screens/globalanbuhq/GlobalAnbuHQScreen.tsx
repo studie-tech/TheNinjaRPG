@@ -11,7 +11,7 @@ export async function GlobalAnbuHQScreen() {
   // Session information
   const { userId } = await auth();
   // Initial data from server for speed
-  const { initialThreads, userData, canPost } = await fetchForumPageData(
+  const { initialThreads, hasCharacter, canPost } = await fetchForumPageData(
     drizzleDB,
     "ANBU HQ",
     userId,
@@ -27,7 +27,7 @@ export async function GlobalAnbuHQScreen() {
         image={IMG_BUILDING_GLOBALANBU}
         initialData={initialThreads}
       />
-      {userData && (
+      {hasCharacter && (
         <>
           <RaidBrowser
             title="Raids"

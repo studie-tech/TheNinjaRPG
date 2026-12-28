@@ -6,8 +6,13 @@ import { useUserDataSelector } from "@/utils/UserContext";
 /** Pages where staff do their work; every other page belongs to the game players see. */
 const STAFF_PAGES = ["/manual", "/reports", "/support"];
 
-const isStaffPage = (pathname: string | null) =>
-  STAFF_PAGES.some((page) => pathname === page || pathname?.startsWith(`${page}/`));
+/** Whether shared controls on this route use the account's own staff permissions. */
+export const useIsStaffPage = () => {
+  const pathname = usePublicPathname();
+  return STAFF_PAGES.some(
+    (page) => pathname === page || pathname?.startsWith(`${page}/`),
+  );
+};
 
 /**
  * The role that staff controls in a component shared by staff pages and player pages answer
@@ -15,7 +20,7 @@ const isStaffPage = (pathname: string | null) =>
  * that appears on player pages alone reads `getContentRole` instead.
  */
 export const useStaffRole = (): UserRole | undefined => {
-  const isOnStaffPage = isStaffPage(usePublicPathname());
+  const isOnStaffPage = useIsStaffPage();
   const { data: role } = useUserDataSelector((user) =>
     isOnStaffPage ? user.role : getContentRole(user),
   );

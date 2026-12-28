@@ -1,8 +1,15 @@
-import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import {
+  partialMatchKey,
+  type Query,
+  type QueryClient,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
 import type { UserCache } from "@/deltas/profile";
 import { trpcPathFromKey } from "@/libs/queryTelemetry";
+import { isSkillVisible } from "@/libs/skillRequirements";
+import { canCreateNews, getContentRole } from "@/utils/permissions";
 import { useUserInfo } from "@/utils/UserContext";
 
 /** Reconcile content filtered by the saved player view, including omitted profile relations. */
@@ -12,15 +19,10 @@ export const useStaffPlayerViewCacheUpdate = () => {
 
   /** Apply the saved preference and reload content that cannot be recovered from cached rows. */
   const updatePlayerView = async (playsAsPlayer: boolean) => {
-    clearPlayerViewQueries(client, userId);
+    const predicate = preparePlayerViewRefresh(client, userId);
     await updateUser({ playsAsPlayer });
     // Changing the view can hide or restore quest history and concealed locations.
-    await Promise.all([
-      refreshUser(),
-      client.invalidateQueries({
-        predicate: (query) => trpcPathFromKey(query.queryKey) !== "profile.getUser",
-      }),
-    ]);
+    await Promise.all([refreshUser(), client.invalidateQueries({ predicate })]);
   };
 
   return { updatePlayerView };
@@ -47,12 +49,22 @@ export const trackPlayerViewReads = (client: QueryClient) => {
     previousView = user?.playsAsPlayer;
     // Local patches update the baseline, but the switch awaits its own refresh.
     if (!changed || event.action.manual) return;
-    const predicate = clearPlayerViewQueries(client, user.userId);
-    void client.refetchQueries({ type: "active", predicate });
+    const predicate = preparePlayerViewRefresh(client, user.userId);
+    // Named boards switch keys with posting access. Clear the old key above, but let
+    // FancyForumThreads load the new one instead of refetching the departing view.
+    const outgoingThreads = getQueryKey(
+      api.forum.getThreads,
+      { staffView: !canCreateNews(getContentRole(user)) },
+      "infinite",
+    );
+    void client.invalidateQueries({
+      predicate: (query) =>
+        predicate(query) && !partialMatchKey(query.queryKey, outgoingThreads),
+    });
   });
 };
 
-const clearPlayerViewQueries = (
+const preparePlayerViewRefresh = (
   client: QueryClient,
   userId: string | null | undefined,
 ) => {
@@ -73,6 +85,13 @@ const clearPlayerViewQueries = (
       cache.remove(query);
       continue;
     }
+    // Keep an open editor mounted while its row refreshes, unless the skill can disappear.
+    const path = trpcPathFromKey(query.queryKey);
+    if (path === "quests.get" && query.state.data) continue;
+    if (path === "skillTree.get") {
+      const skill = query.state.data as RouterOutputs["skillTree"]["get"] | undefined;
+      if (skill && isSkillVisible(skill, false)) continue;
+    }
     // Keep observers attached, but never reset to a server seed from the previous view.
     void query.cancel({ silent: true });
     query.setState({
@@ -88,6 +107,7 @@ const clearPlayerViewQueries = (
 
 /** Reads whose results depend on the viewer's role but whose keys can outlive a view switch. */
 const playerViewQueries = new Set([
+  "ai.getAiRelations",
   "anbu.get",
   "anbu.getAll",
   "anbu.getRequests",
@@ -96,21 +116,33 @@ const playerViewQueries = new Set([
   "blackmarket.getRyoOffers",
   "bloodline.getAll",
   "bloodline.getAllNames",
+  "bloodline.getAllReskins",
+  "bloodright.catalog",
   "bloodright.get",
   "bounty.board",
   "comments.getForumComments",
   "comments.getReportComments",
   "coop.quest.overview",
+  "data.getBloodlineEffectsBalanceStatistics",
+  "data.getItemEffectsBalanceStatistics",
+  "data.getJutsuEffectsBalanceStatistics",
+  "data.getSkillTreeBalanceStatistics",
+  "data.getSkillTreeEffectsBalanceStatistics",
   "item.getAll",
   "item.getAllNames",
   "item.getEvolutions",
+  "item.getItemRelations",
   "jutsu.getAll",
   "jutsu.getAllNames",
+  "jutsu.getAllReskins",
   "jutsu.getEvolutions",
+  "jutsu.getJutsuRelations",
+  "jutsu.getReskinParents",
   "linkPromotion.getLinkPromotions",
   "logs.getContentChanges",
   "profile.getPublicUser",
   "quests.allianceBuilding",
+  "quests.get",
   "quests.getAll",
   "quests.getAllNames",
   "quests.getPetTask",
@@ -120,6 +152,7 @@ const playerViewQueries = new Set([
   "sageMode.getAll",
   "sageMode.getAllNames",
   "shrine.getBoostTemplate",
+  "skillTree.get",
   "skillTree.getAll",
   "skillTree.getAllFolders",
   "skillTree.getAllNames",

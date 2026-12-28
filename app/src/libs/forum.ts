@@ -8,7 +8,6 @@ import {
   fetchThread,
   findForumActor,
   findForumPostWithThread,
-  findUserDataForFetchForumPageData,
   forumBoardIdsByName,
   forumPostPosition,
   listForumBoards,
@@ -197,9 +196,8 @@ export const fetchForumPageData = async (
   boardName: string,
   userId: string | null,
 ) => {
-  const [context, userRow, threads] = await Promise.all([
+  const [context, threads] = await Promise.all([
     getForumContext(client, userId),
-    userId ? findUserDataForFetchForumPageData(client, userId) : null,
     listForumThreads(client, {
       boards: forumBoardIdsByName(client, boardName),
       offset: 0,
@@ -218,14 +216,8 @@ export const fetchForumPageData = async (
       FANCY_FORUM_THREADS_PER_PAGE,
       0,
     ),
-    userData: userRow
-      ? {
-          userId: userRow.userId,
-          role: userRow.role,
-          unreadNews: userRow.unreadNews,
-        }
-      : null,
-    canPost: userRow ? canCreateNews(getContentRole(userRow)) : null,
+    hasCharacter: !!context.actor,
+    canPost: context.actor ? canCreateNews(context.actor.role) : null,
   };
 };
 /**
