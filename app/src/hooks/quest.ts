@@ -151,7 +151,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   const utils = api.useUtils();
   const { mutateAsync: updateQuest, isPending: isUpdating } =
     api.quests.update.useMutation({
-      onSuccess: async (data) => {
+      onSuccess: async (data, variables) => {
         saveFeedback.report(data, "Saved");
         if (data.success) form.reset(form.getValues());
         if (!data.success) return;
@@ -162,6 +162,9 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
         await Promise.allSettled([
           refetch(),
           utils.quests.getAchievementCatalogue.invalidate(),
+          ...(quest.content.encounter || variables.data.content.encounter
+            ? [utils.worldMap.encounterPosts.invalidate()]
+            : []),
         ]);
       },
     });
@@ -212,6 +215,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       startsAt: data.startsAt ? data.startsAt : null,
       content: {
         nodePositions: data.content.nodePositions,
+        encounter: data.content.encounter,
         entryItems: data.content.entryItems,
         isolated: data.content.isolated,
         sceneBackground: data.sceneBackground,
@@ -262,19 +266,33 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     control: form.control,
   }) as ZodQuestFormType;
 
-  /** Replace objectives while retaining saved positions only for remaining nodes. */
+  /** Keep dialogue and positions on their graph nodes, including when undoing a deletion. */
   const setObjectives = (values: AllObjectivesType[]) => {
-    // Cast content to output type for proper typing
+    // Undo runs from the removal render. Prefer later edits and recover only the missing node.
+    const latest = form.getValues("content") as ZodQuestFormType["content"];
+    const encounter = latest.encounter;
     const newContent = {
-      ...(content as ZodQuestFormType["content"]),
+      ...latest,
       objectives: values,
-      nodePositions: content.nodePositions
-        ? Object.fromEntries(
-            values.flatMap(({ id }) =>
-              content.nodePositions?.[id] ? [[id, content.nodePositions[id]]] : [],
-            ),
-          )
-        : undefined,
+      encounter: encounter && {
+        ...encounter,
+        steps: values.flatMap(
+          ({ id }) =>
+            encounter.steps.find((s) => s.objectiveId === id) ??
+            content.encounter?.steps.find((s) => s.objectiveId === id) ??
+            [],
+        ),
+      },
+      nodePositions:
+        latest.nodePositions || content.nodePositions
+          ? Object.fromEntries(
+              values.flatMap(({ id }) => {
+                const position =
+                  latest.nodePositions?.[id] ?? content.nodePositions?.[id];
+                return position ? [[id, position]] : [];
+              }),
+            )
+          : undefined,
     };
     form.setValue("content", newContent, { shouldDirty: true });
   };

@@ -62,6 +62,7 @@ import {
   isLocationObjective,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import { atHandIn, canFinishInteraction } from "@/libs/quest/encounter";
 import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
 import { toQuestListing } from "@/libs/quest/listing";
 import {
@@ -86,13 +87,6 @@ import {
   getReward,
   postProcessRewards,
 } from "@/libs/quest/rewards";
-import {
-  atShrineGate,
-  canFinishSweep,
-  hasShrineScene,
-  SHRINE_GATE,
-  SHRINE_STEPS,
-} from "@/libs/quest/shrineSteps";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -240,6 +234,7 @@ import {
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
+import { publishedVillagePosts } from "@/server/utils/villageEncounters";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAbandonQuestType,
@@ -254,6 +249,7 @@ import {
 } from "@/utils/permissions";
 import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/time";
 import { canAccessStructure } from "@/utils/village";
+import { missingPost } from "@/validators/encounter";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { idSchema } from "@/validators/misc";
 import {
@@ -907,6 +903,7 @@ export const questsRouter = createTRPCRouter({
         titleError,
         structureError,
         protectionError,
+        posts,
       ] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchQuest(ctx.drizzle, input.id),
@@ -915,6 +912,9 @@ export const questsRouter = createTRPCRouter({
         validateTitleRewardIds(ctx.drizzle, input.data.content),
         validateQuestStructures(ctx.drizzle, input.data),
         validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
+        input.data.content.encounter && !input.data.hidden
+          ? publishedVillagePosts(ctx.drizzle)
+          : [],
       ]);
       // Guards
       if (titleError) return errorResponse(titleError);
@@ -968,6 +968,18 @@ export const questsRouter = createTRPCRouter({
       if (!check) {
         return { success: false, message: `Objective flow invalid: ${message}` };
       }
+      if (input.data.content.encounter && !input.data.hidden) {
+        const eligible = posts.filter((v) =>
+          input.data.requiredVillage
+            ? input.data.requiredVillage === v.id
+            : v.type === "VILLAGE",
+        );
+        if (!eligible.length) return errorResponse("Choose a playable home village.");
+        for (const village of eligible) {
+          const problem = missingPost(input.data.content.encounter, village.anchors);
+          if (problem) return errorResponse(`${village.name}: ${problem}`);
+        }
+      }
       // Shared Village Missions and concurrent war missions progress outside quest scenes.
       const isConcurrentWarMission =
         input.data.questType === "war" &&
@@ -984,6 +996,7 @@ export const questsRouter = createTRPCRouter({
         !input.data.hidden &&
         input.data.questType !== "village_mission" &&
         !isConcurrentWarMission &&
+        !input.data.content.encounter &&
         !hasMainSceneCharacters &&
         !allObjectivesHaveSceneCharacters
       ) {
@@ -1658,17 +1671,17 @@ export const questsRouter = createTRPCRouter({
       const definition = user.userQuests.find(
         (entry) => entry.questId === input.questId,
       )?.quest;
-      // The well supplies the water. Only Miyo at the original gate accepts the handoff.
+      const encounter = definition?.content.encounter;
       if (
-        definition &&
-        hasShrineScene(definition) &&
+        encounter &&
         !isTutorialActive(user) &&
-        !atShrineGate(
+        !atHandIn(
           user,
-          user.questData?.find((t) => t.id === SHRINE_STEPS),
+          encounter,
+          user.questData?.find((t) => t.id === input.questId),
         )
       )
-        return errorResponse("Bring the water back to Miyo at the shrine gate.");
+        return errorResponse(encounter.handIn.label);
       const villageBlock = await getVillageChoiceBlock(
         ctx.drizzle,
         definition?.content,
@@ -1922,14 +1935,16 @@ export const questsRouter = createTRPCRouter({
         ...getClaimedRewardChoiceUserUpdate({ user, rewards }),
       };
     }),
-  // The goal stores the server clock in the same slot as timed gathering. No polling
-  // or reward writes here: the ordinary well arrival and reward claim still own those.
-  sweepShrine: protectedProcedure
+  /** Only the active goal at the player's actual tile may start or complete work.
+   * The tracker stores the server clock. Reward delivery stays in checkRewards. */
+  interactAtPost: protectedProcedure
     .input(
-      z.discriminatedUnion("action", [
-        z.object({ action: z.literal("start") }),
-        z.object({ action: z.enum(["cancel", "finish"]), start: z.iso.datetime() }),
-      ]),
+      z.object({
+        questId: z.string().min(1),
+        objectiveId: z.string().min(1),
+        action: z.enum(["start", "cancel", "finish"]),
+        start: z.iso.datetime().optional(),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       const { user, isPyramidIsolated } = await fetchUpdatedUser({
@@ -1943,36 +1958,61 @@ export const questsRouter = createTRPCRouter({
         isPyramidIsolated ||
         user.status !== "AWAKE" ||
         user.isBanned ||
-        !getUserQuests(user).some(hasShrineScene)
+        isTutorialActive(user)
       )
-        return errorResponse("Shrine Steps is no longer available.");
-      const objective = getActiveObjectives(user).find(
-        (o) => o.questId === SHRINE_STEPS && o.id === SHRINE_GATE,
+        return errorResponse("You cannot interact here right now.");
+      const quest = getUserQuests(user).find((q) => q.id === input.questId);
+      const step = quest?.content.encounter?.steps.find(
+        (s) => s.objectiveId === input.objectiveId,
       );
-      const tracker = user.questData?.find((t) => t.id === SHRINE_STEPS);
-      const goal = tracker?.goals.find((g) => g.id === SHRINE_GATE);
-      if (!objective || !goal || !isLocationObjective(user, objective))
-        return errorResponse("Stand at the shrine gate to sweep the steps.");
-      const now = new Date();
+      const objective = getActiveObjectives(user).find(
+        (o) => o.questId === input.questId && o.id === input.objectiveId,
+      );
+      const goal = user.questData
+        ?.find((t) => t.id === input.questId)
+        ?.goals.find((g) => g.id === input.objectiveId);
       if (
-        input.action !== "start" &&
-        (input.start !== goal.timestamp ||
-          (input.action === "finish" &&
-            !canFinishSweep(goal.timestamp, input.start, now.getTime())))
+        !step ||
+        !goal ||
+        !objective ||
+        objective.task !== "move_to_location" ||
+        !isLocationObjective(user, objective)
       )
-        return errorResponse("This sweep is no longer current. Please start again.");
+        return errorResponse("Return to the active quest location and try again.");
+      const now = new Date();
+      if (input.action === "start" && !step.seconds)
+        return errorResponse("This action is instant.");
+      if (
+        input.action === "cancel"
+          ? !input.start || input.start !== goal.timestamp
+          : input.action === "finish" &&
+            step.seconds &&
+            (!input.start ||
+              !canFinishInteraction(
+                goal.timestamp,
+                input.start,
+                now.getTime(),
+                step.seconds,
+              ))
+      )
+        return errorResponse("This action expired. Please start again.");
       goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
       if (input.action === "finish") {
-        // Restrict the event to this errand so unrelated location effects stay in checkLocationQuest.
         getNewTrackers(
           {
             ...user,
-            userQuests: user.userQuests.filter((q) => q.questId === SHRINE_STEPS),
+            userQuests: user.userQuests.filter((q) => q.questId === input.questId),
           },
-          [{ task: "move_to_location", contentId: SHRINE_GATE, text: SHRINE_STEPS }],
+          [
+            {
+              task: "move_to_location",
+              contentId: input.objectiveId,
+              text: input.questId,
+            },
+          ],
         );
         if (!goal.done)
-          return errorResponse("The gate objective changed. Reopen Shrine Steps.");
+          return errorResponse("The objective changed. Reopen the errand.");
       }
       const claim = await claimUserSnapshot({
         client: ctx.drizzle,

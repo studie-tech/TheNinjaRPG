@@ -1,0 +1,77 @@
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { isWanderTile } from "@/libs/overworldWander";
+import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
+import { getNeighborCoordinates, getSectorTile } from "@/libs/sector-map/validation";
+import type { SectorUser } from "@/libs/sector-map/world-types";
+import { storyActorUser } from "@/libs/storyActors";
+import type { VillagePost } from "@/validators/encounter";
+import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
+
+type Resident = NonNullable<VillagePost["resident"]>;
+export const dutyOfficer: Resident = {
+  name: "Captain Ren",
+  role: "Duty officer",
+  gender: "Male",
+  attributes: [
+    "Topknot",
+    "Gray hair",
+    "Olive skin",
+    "Brown eyes",
+    "Hard features",
+    "Short Goatee",
+  ],
+  clothing: { top: "green", trousers: "gray", footwear: "black" },
+  greeting: "I have a stack of requests from the village. Can you take the next one?",
+};
+
+/** Residents stay at the same map post across quests, visits and changes of speaker. */
+export function villageCast(
+  map: NormalizedSectorMap,
+  hall?: { longitude: number; latitude: number },
+  covered?: (point: SectorCoordinate) => boolean,
+) {
+  const actors: SectorUser[] = [];
+  const landmarks: StoryLandmark[] = [];
+  function place(id: string, at: SectorCoordinate, person: Resident) {
+    actors.push(
+      storyActorUser({
+        id,
+        at,
+        name: person.name,
+        sector: map.sector,
+        interaction: id === "officer" ? "AMBIENT" : "FRIENDLY",
+        walk: { tiles: [at], startAt: 0, stepMs: 1 },
+        appearance: resolveSpriteAppearance({
+          gender: person.gender,
+          attributes: person.attributes,
+          spriteWardrobe: {
+            clothing: person.clothing,
+            accessories: defaultSpriteAccessories,
+          },
+        }),
+      }),
+    );
+  }
+  for (const anchor of map.anchors) {
+    const post = anchor.post;
+    if (!post) continue;
+    const at = getNeighborCoordinates(anchor)[post.side];
+    if (!at) continue;
+    if (post.resident) place(`post:${anchor.key}`, at, post.resident);
+    if (post.prop) landmarks.push({ kind: post.prop, x: at.x, y: at.y });
+  }
+  if (hall) {
+    const spot = { x: hall.longitude, y: hall.latitude };
+    const neighbors = getNeighborCoordinates(spot);
+    const at = [neighbors[1], ...neighbors].find(
+      (p) =>
+        p &&
+        isWanderTile(getSectorTile(map, p), false) &&
+        !covered?.(p) &&
+        !actors.some((a) => a.longitude === p.x && a.latitude === p.y),
+    );
+    place("officer", at ?? spot, dutyOfficer);
+  }
+  return { actors, landmarks };
+}

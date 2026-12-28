@@ -3,6 +3,7 @@
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
@@ -10,7 +11,10 @@ import type { SectorPreviewData } from "@/libs/rendering/world3d/sector";
 import type { SectorEditing } from "@/libs/rendering/world3d/sectorPreview";
 
 /** The same interactive terrain serves the sector workspace and read-only quest previews. */
-const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) => {
+const SectorPreview = (
+  props: SectorPreviewData & { editing?: SectorEditing; focusPost?: string },
+) => {
+  const sources = useCharacterModelSources();
   const mount = useRef<HTMLDivElement>(null);
   const [missing, setMissing] = useState(0);
   const [attempt, retry] = useState(0);
@@ -55,6 +59,7 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
       signal.throwIfAborted();
       return createWorldSectorPreview({
         mount: element,
+        sources,
         onMissingAssets: setMissing,
         signal,
         onError,
@@ -67,6 +72,9 @@ const SectorPreview = (props: SectorPreviewData & { editing?: SectorEditing }) =
   useEffect(() => {
     if (isReady) scene.current?.update(data, editing);
   }, [scene, isReady, data, editing]);
+  useEffect(() => {
+    if (isReady && props.focusPost) scene.current?.focusPost(props.focusPost);
+  }, [scene, isReady, props.focusPost]);
   return (
     <div
       className={editing ? "absolute inset-0" : "relative w-full"}

@@ -102,6 +102,12 @@ export const getNeighborCoordinates = (
   ];
 };
 
+/** The approach and its adjacent resident need the same clearance in streamed and editor scenes. */
+export const postCells = (anchor: NormalizedSectorAnchor) => {
+  const adjacent = anchor.post && getNeighborCoordinates(anchor)[anchor.post.side];
+  return adjacent ? [anchor, adjacent] : [anchor];
+};
+
 /**
  * Whether a walkable path exists from `from` to `to`, via BFS over walkable
  * tiles only. Both endpoints must themselves be walkable or this returns false
@@ -304,6 +310,32 @@ export const validateNormalizedSectorMap = (
       warnings.push(`Anchor ${anchor.key} is not on a walkable tile`);
     }
   });
+
+  const spawn = anchorsByKey.get("spawn.default");
+  const occupied = new Set(map.buildings?.map((b) => getSectorTileKey(b.x, b.y)));
+  for (const anchor of map.anchors) {
+    if (!anchor.post) continue;
+    const at = getNeighborCoordinates(anchor)[anchor.post.side];
+    if (
+      !spawn ||
+      !isReachableCoordinate(map, spawn, anchor) ||
+      !at ||
+      !isWalkableCoordinate(map, at)
+    ) {
+      errors.push(
+        `Quest post ${anchor.key} needs a reachable approach and an adjacent walkable tile.`,
+      );
+      continue;
+    }
+    for (const point of [anchor, at]) {
+      const key = getSectorTileKey(point.x, point.y);
+      if (occupied.has(key))
+        errors.push(
+          `Quest post ${anchor.key} overlaps another post or building entrance.`,
+        );
+      occupied.add(key);
+    }
+  }
 
   if (!anchorsByKey.has("spawn.default")) {
     errors.push("Missing required anchor spawn.default");

@@ -1,4 +1,5 @@
 import type { CombatBiome } from "@/drizzle/constants";
+import type { VillagePost } from "@/validators/encounter";
 
 /** Canonical tile zones for terrain painting */
 export const SECTOR_MAP_ZONES = [
@@ -62,6 +63,7 @@ export interface NormalizedSectorObject {
 }
 
 export interface NormalizedSectorAnchor {
+  post?: VillagePost;
   key: SectorMapAnchorKey;
   x: number;
   y: number;

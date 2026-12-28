@@ -341,3 +341,37 @@ type PublishedMapColumns = {
   version: true;
   normalizedJson: true;
 };
+
+/** Editor-only inventory. Avoid downloading whole sector maps to check named posts. */
+export const listVillagePosts = (client: DrizzleClient) =>
+  client
+    .select({
+      id: village.id,
+      name: village.name,
+      sector: village.sector,
+      type: village.type,
+      anchors: sql<string>`CAST(JSON_EXTRACT(${sectorMap.normalizedJson}, '$.anchors') AS CHAR)`,
+    })
+    .from(village)
+    .leftJoin(
+      sectorMap,
+      and(eq(sectorMap.sector, village.sector), eq(sectorMap.status, "PUBLISHED")),
+    )
+    .where(inArray(village.type, ["VILLAGE", "OUTLAW"]));
+
+/** Read only references needed to guard map publication against stranded errands. */
+export const listVillageEncounters = (client: DrizzleClient) =>
+  client
+    .select({
+      name: quest.name,
+      requiredVillage: quest.requiredVillage,
+      route: sql<string>`CAST(JSON_EXTRACT(${quest.content}, '$.encounter') AS CHAR)`,
+    })
+    .from(quest)
+    .where(
+      and(
+        eq(quest.questType, "errand"),
+        eq(quest.hidden, false),
+        sql`JSON_CONTAINS_PATH(${quest.content},'one','$.encounter') = 1`,
+      ),
+    );

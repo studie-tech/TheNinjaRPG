@@ -37,6 +37,7 @@ import type {
   ZodQuestFormType,
 } from "@/validators/objectives";
 import { QuestFormRawSchema, SimpleObjective } from "@/validators/objectives";
+import { VillageEncounterEditor } from "./VillageEncounterEditor";
 
 /** Load quest data and enforce staff access before mounting the editing form. */
 export function ManualQuestEditScreen(props: { params: { questid: string } }) {
@@ -288,6 +289,20 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           />
         </div>
       </ContentBox>
+      {props.canSave &&
+        (currentValues.questType === "errand" || currentValues.content.encounter) && (
+          <VillageEncounterEditor
+            quest={currentValues}
+            disabled={isUpdating}
+            setObjectives={setObjectives}
+            change={(value) =>
+              form.setValue("content.encounter", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
       <ObjectiveFlowGraph
         nodePositions={currentValues.content.nodePositions}
         setNodePositions={setNodePositions}

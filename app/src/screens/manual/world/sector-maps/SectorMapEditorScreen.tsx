@@ -72,6 +72,9 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
+import { characterColors } from "@/validators/characterSprites";
+import { type VillagePost, villagePost } from "@/validators/encounter";
+import { defaultStarterClothing } from "@/validators/spriteWardrobe";
 
 /** Staff workspace for editing the playable sector and its saved revisions. */
 export function SectorMapEditorScreen() {
@@ -234,6 +237,11 @@ function Workspace({
     () => village && placeVillageBuildings(village.structures, displayMap),
     [village, displayMap],
   );
+  const [checked, markChecked] = useState<{
+    map: NormalizedSectorMap;
+    problem?: string;
+  }>();
+  const postProblem = checked?.map === map ? checked.problem : undefined;
   const [facings, onFacings] = useState(() => new Map<string, number>());
   const dirty = map !== base.map || name !== base.map.name;
   const guard = useUnsavedChangesGuard(dirty);
@@ -267,6 +275,7 @@ function Workspace({
       utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
       utils.worldMap.getPackedSectorWindow.invalidate(),
       utils.worldMap.getPackedSectorEntries.invalidate(),
+      utils.worldMap.encounterPosts.invalidate(),
     ]);
   const save = api.worldMap.saveSectorMap.useMutation({
     onMutate: prepareUserUpdate,
@@ -481,7 +490,12 @@ function Workspace({
             </button>
             <button
               type="button"
-              disabled={invalid || (!dirty && current?.status === "PUBLISHED")}
+              disabled={
+                invalid ||
+                !!postProblem ||
+                (map.anchors.some((a) => a.post) && checked?.map !== map) ||
+                (!dirty && current?.status === "PUBLISHED")
+              }
               className={cn(
                 control,
                 "bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]",
@@ -492,9 +506,9 @@ function Workspace({
               Publish
             </button>
           </fieldset>
-          {(error || validation.errors[0]) && (
+          {(error || validation.errors[0] || postProblem) && (
             <div role="alert" className="bg-red-950 p-2 text-red-100">
-              {error || validation.errors[0]}
+              {error || validation.errors[0] || postProblem}
             </div>
           )}
           <div className="grid @min-[600px]:grid-cols-[minmax(0,1fr)_16rem]">
@@ -579,6 +593,7 @@ function Workspace({
                     selected: preview ? undefined : selected,
                     onStroke: stroke,
                     onFacings,
+                    onPostCheck: (map, problem) => markChecked({ map, problem }),
                     onHover,
                   }}
                 />
@@ -1322,13 +1337,29 @@ function AnchorEditor({
           <Check />
         </button>
       </form>
-      {anchors.map(({ key }) => {
+      {anchors.map(({ key, post }) => {
         const links = map.exits.filter((exit) => exit.fromAnchor === key);
         return (
           <details key={key}>
             <summary className="cursor-pointer break-all text-amber-200">
-              {key} · {links.length} exits
+              {key} ·{" "}
+              {post?.resident?.name ?? (post ? "Quest post" : `${links.length} exits`)}
             </summary>
+            {key !== "spawn.default" && (
+              <VillagePostEditor
+                key={JSON.stringify([key, post])}
+                anchor={key}
+                post={post}
+                save={(value) =>
+                  commit({
+                    ...map,
+                    anchors: map.anchors.map((a) =>
+                      a.key === key ? { ...a, post: value } : a,
+                    ),
+                  })
+                }
+              />
+            )}
             {links.map((exit) => (
               <div
                 key={JSON.stringify(exit)}
@@ -1455,3 +1486,170 @@ type MoveTarget = {
 type Confirmation =
   | { kind: "publish" }
   | { kind: "archive"; id: string; version: number };
+
+/** Apply one post edit as a single undoable map change, without rebuilding the scene per keystroke. */
+function VillagePostEditor({
+  post,
+  anchor,
+  save,
+}: {
+  post?: VillagePost;
+  anchor: string;
+  save: (post?: VillagePost) => void;
+}) {
+  const [person, enablePerson] = useState(!!post?.resident);
+  const [problem, report] = useState("");
+  const { data } = api.worldMap.encounterPosts.useQuery();
+  const dependencies = data?.routes
+    .filter((r) => r.anchors.includes(anchor))
+    .map((r) => r.name);
+  const resident = post?.resident;
+  return (
+    <form
+      className="my-2 space-y-2 border-y border-white/15 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const values = new FormData(e.currentTarget);
+        const read = (key: string) => String(values.get(key) ?? "").trim();
+        const parsed = villagePost.safeParse({
+          side: Number(read("side")),
+          prop: read("prop") || undefined,
+          resident: person
+            ? {
+                name: read("name"),
+                role: read("role"),
+                gender: read("gender"),
+                greeting: read("greeting"),
+                attributes: read("attributes")
+                  .split(",")
+                  .map((a) => a.trim())
+                  .filter(Boolean),
+                clothing: {
+                  top: read("top"),
+                  trousers: read("trousers"),
+                  footwear: read("footwear"),
+                },
+              }
+            : undefined,
+        });
+        if (!parsed.success) {
+          report(parsed.error.issues[0]?.message ?? "Check the resident details.");
+          return;
+        }
+        report("");
+        save(parsed.data);
+      }}
+    >
+      <p className={label}>Quest post</p>
+      <p className="text-xs text-slate-300">
+        Players stand on the anchor. Place the resident and scenery beside it.
+      </p>
+      {!!dependencies?.length && (
+        <p className="text-xs text-amber-200">Used by {dependencies.join(", ")}</p>
+      )}
+      <label>
+        Position
+        <select className={field} name="side" defaultValue={post?.side ?? 1}>
+          {["South", "North", "Southwest", "Southeast", "Northwest", "Northeast"].map(
+            (direction, i) => (
+              <option key={direction} value={i}>
+                {direction}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+      <label>
+        Scenery
+        <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
+          <option value="">None</option>
+          <option value="gate">Shrine gate</option>
+          <option value="well">Well</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={person}
+          onChange={(e) => enablePerson(e.target.checked)}
+        />
+        Resident
+      </label>
+      {person && (
+        <>
+          <label>
+            Name
+            <input
+              name="name"
+              className={field}
+              defaultValue={resident?.name}
+              maxLength={100}
+              required
+            />
+          </label>
+          <label>
+            Role
+            <input
+              name="role"
+              className={field}
+              defaultValue={resident?.role}
+              maxLength={100}
+              required
+            />
+          </label>
+          <label>
+            Greeting
+            <textarea
+              name="greeting"
+              className={cn(field, "h-20")}
+              defaultValue={resident?.greeting}
+              maxLength={1200}
+              required
+            />
+          </label>
+          <label>
+            Gender
+            <select name="gender" className={field} defaultValue={resident?.gender}>
+              <option>Female</option>
+              <option>Male</option>
+            </select>
+          </label>
+          <label>
+            Appearance
+            <textarea
+              name="attributes"
+              className={cn(field, "h-16")}
+              placeholder="Ponytail, Black hair, Amber eyes"
+              defaultValue={resident?.attributes.join(", ")}
+            />
+          </label>
+          {(["top", "trousers", "footwear"] as const).map((slot) => (
+            <label key={slot} className="capitalize">
+              {slot}
+              <select
+                className={field}
+                name={slot}
+                defaultValue={resident?.clothing[slot] ?? defaultStarterClothing[slot]}
+              >
+                {characterColors.map((color) => (
+                  <option key={color} value={color}>
+                    {color}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      <button type="submit" className={cn(control, "bg-amber-200/15 text-amber-200")}>
+        {post ? "Apply changes" : "Create post"}
+      </button>
+      {post && (
+        <button type="button" className={control} onClick={() => save()}>
+          Remove post
+        </button>
+      )}
+    </form>
+  );
+}

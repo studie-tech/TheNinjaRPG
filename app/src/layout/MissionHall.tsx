@@ -55,7 +55,6 @@ import {
   questDailyQuota,
 } from "@/libs/quest/missionHall";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
-import { hasShrineScene } from "@/libs/quest/shrineSteps";
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { cn } from "@/libs/shadui";
@@ -284,20 +283,20 @@ export default function MissionHall({ userData }: MissionHallProps) {
       )}
       {currentQuest && currentTracker && (
         <div className="p-3">
-          {hasShrineScene(currentQuest.quest) && !isTutorialActive(userData) && (
+          {currentQuest.quest.content.encounter && !isTutorialActive(userData) && (
             <button
               type="button"
               className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
               onClick={() => meet("briefing")}
             >
-              Continue Shrine Steps in the village
+              Continue {currentQuest.quest.name} in the village
             </button>
           )}
           <LogbookEntry
             userQuest={currentQuest}
             tracker={currentTracker}
             showScene={
-              !hasShrineScene(currentQuest.quest) || isTutorialActive(userData)
+              !currentQuest.quest.content.encounter || isTutorialActive(userData)
             }
           />
         </div>

@@ -1,0 +1,471 @@
+import { nanoid } from "nanoid";
+import { useMemo, useState } from "react";
+import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
+import ContentBox from "@/layout/ContentBox";
+import Link from "@/layout/Link";
+import SectorPreview from "@/layout/SectorPreview";
+import { dutyOfficer } from "@/libs/quest/villageCast";
+import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
+import { unpackSectorMap } from "@/libs/sector-map/packing";
+import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
+import {
+  encounterProblem,
+  missingPost,
+  type VillageEncounter,
+  villageEncounter,
+} from "@/validators/encounter";
+import {
+  type AllObjectivesType,
+  MoveToObjective,
+  type ZodQuestFormType,
+} from "@/validators/objectives";
+
+const field =
+  "mt-1 mb-2 w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-foreground";
+const blank = { line: "", questions: [] };
+const blankStep = (objectiveId: string) => ({
+  ...blank,
+  objectiveId,
+  anchor: "",
+  action: "",
+  label: "",
+  seconds: 0,
+  followUp: "",
+});
+
+/** Author interactions by stable graph ID, so rearranging nodes never reassigns dialogue. */
+export function VillageEncounterEditor({
+  quest,
+  change,
+  setObjectives,
+  disabled,
+}: {
+  quest: ZodQuestFormType;
+  change: (scene?: VillageEncounter) => void;
+  setObjectives: (nodes: AllObjectivesType[]) => void;
+  disabled: boolean;
+}) {
+  const { objectives, encounter: scene } = quest.content;
+  const [preview, showPreview] = useState(false);
+  const [tab, select] = useState("briefing");
+  const [villageId, chooseVillage] = useState("");
+  const { data, error } = api.worldMap.encounterPosts.useQuery(undefined, {
+    enabled: !!scene,
+    refetchOnWindowFocus: "always",
+  });
+  const villages =
+    data?.villages.filter((v) =>
+      quest.requiredVillage ? v.id === quest.requiredVillage : v.type === "VILLAGE",
+    ) ?? [];
+  const village = villages.find((v) => v.id === villageId) ?? villages[0];
+  const anchors = village?.anchors ?? [];
+  const steps = objectives.map(
+    (o) => scene?.steps.find((s) => s.objectiveId === o.id) ?? blankStep(o.id),
+  );
+  const start = () => {
+    const first =
+      objectives[0] ??
+      MoveToObjective.parse({
+        task: "move_to_location",
+        id: nanoid(5),
+        sectorType: "user_village",
+        locationType: "specific",
+      });
+    if (!objectives.length) setObjectives([first]);
+    change({
+      briefing: blank,
+      steps: steps.length ? steps : [blankStep(first.id)],
+      handIn: { ...blank, objectiveId: first.id, label: "Return for your reward" },
+    });
+    select("briefing");
+  };
+  if (!scene)
+    return (
+      <ContentBox title="Village encounter" initialBreak>
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <p>
+            Stage a solo errand at named posts in the player’s village. The tutorial
+            uses the travel objectives.
+          </p>
+          <Button
+            disabled={
+              disabled ||
+              !quest.consecutiveObjectives ||
+              quest.teamEnabled ||
+              objectives.some((o) => o.task !== "move_to_location")
+            }
+            onClick={start}
+          >
+            Set up live dialogue
+          </Button>
+        </div>
+      </ContentBox>
+    );
+  const step = steps.find((s) => s.objectiveId === tab);
+  const returning = tab === "return";
+  const dialogue = step ?? (returning ? scene.handIn : scene.briefing);
+  const update = (patch: Partial<VillageEncounter["steps"][number]>) => {
+    if (step)
+      change({
+        ...scene,
+        steps: steps.map((s) => (s === step ? { ...s, ...patch } : s)),
+      });
+    else if (returning) change({ ...scene, handIn: { ...scene.handIn, ...patch } });
+    else change({ ...scene, briefing: { ...scene.briefing, ...patch } });
+  };
+  const target =
+    step ??
+    (returning
+      ? steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
+      : undefined);
+  const anchor = anchors.find((a) => a.key === target?.anchor);
+  const problem = encounterProblem(quest);
+  const validation = villageEncounter.safeParse(scene);
+  const issue = validation.error?.issues[0];
+  const [section, index, part] = issue?.path ?? [];
+  const issueField =
+    section === "steps" && typeof index === "number"
+      ? `Stop ${index + 1} · ${String(part)}`
+      : `${String(section)} · ${String(index)}`;
+  const addStep = () => {
+    const next = MoveToObjective.parse({
+      task: "move_to_location",
+      id: nanoid(5),
+      sectorType: "user_village",
+      locationType: "specific",
+    });
+    setObjectives([
+      ...objectives.map((o) =>
+        o.task !== "move_to_location" || o.nextObjectiveId
+          ? o
+          : { ...o, nextObjectiveId: next.id },
+      ),
+      next,
+    ]);
+    change({ ...scene, steps: [...steps, blankStep(next.id)] });
+    select(next.id);
+  };
+  return (
+    <ContentBox title="Village encounter" initialBreak>
+      <fieldset className="@container space-y-3 p-3" disabled={disabled}>
+        <div className="flex flex-wrap items-center gap-2">
+          <label>
+            Rehearse in{" "}
+            <select
+              className="bg-background rounded border p-1"
+              value={village?.id ?? ""}
+              onChange={(e) => chooseVillage(e.target.value)}
+            >
+              {villages.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {village && (
+            <Link
+              className="underline"
+              href={`/manual/world/sector-maps?sector=${village.sector}`}
+              target="_blank"
+            >
+              Edit posts ↗
+            </Link>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Remove live dialogue from this draft? Travel objectives will remain.",
+                )
+              )
+                change(undefined);
+            }}
+          >
+            Remove dialogue
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {[
+            ["briefing", "Briefing"],
+            ...steps.map((s, i) => [s.objectiveId, `${i + 1} · ${s.anchor || "Post"}`]),
+            ["return", "Hand-in"],
+          ].map(([key, title]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={tab === key ? "default" : "outline"}
+              onClick={() => select(key ?? "briefing")}
+            >
+              {title}
+            </Button>
+          ))}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!problem || steps.length >= 50}
+            onClick={addStep}
+          >
+            + Stop
+          </Button>
+        </div>
+        <div className="grid gap-3 @xl:grid-cols-2">
+          <div className="min-w-0">
+            {step && (
+              <>
+                <label>
+                  Post
+                  <select
+                    className={field}
+                    value={step.anchor}
+                    onChange={(e) => update({ anchor: e.target.value })}
+                  >
+                    <option value="">Choose a post</option>
+                    {step.anchor && !anchor && (
+                      <option value={step.anchor}>{step.anchor} (missing)</option>
+                    )}
+                    {anchors.map((a) => (
+                      <option key={a.key} value={a.key}>
+                        {a.key} · {a.post?.resident?.name ?? a.post?.prop ?? "Location"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Map and travel prompt
+                  <input
+                    className={field}
+                    value={step.label}
+                    onChange={(e) => update({ label: e.target.value })}
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <label className="grow">
+                    Action
+                    <input
+                      className={field}
+                      value={step.action}
+                      onChange={(e) => update({ action: e.target.value })}
+                    />
+                  </label>
+                  <label className="w-24">
+                    Seconds
+                    <input
+                      className={field}
+                      type="number"
+                      min={0}
+                      max={300}
+                      value={step.seconds}
+                      onChange={(e) => update({ seconds: Number(e.target.value) })}
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+            {returning && (
+              <>
+                <label>
+                  Return to
+                  <select
+                    className={field}
+                    value={scene.handIn.objectiveId}
+                    onChange={(e) =>
+                      change({
+                        ...scene,
+                        handIn: { ...scene.handIn, objectiveId: e.target.value },
+                      })
+                    }
+                  >
+                    {steps.map((s) => (
+                      <option key={s.objectiveId} value={s.objectiveId}>
+                        {s.anchor || s.objectiveId}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Return prompt
+                  <input
+                    className={field}
+                    value={scene.handIn.label}
+                    onChange={(e) =>
+                      change({
+                        ...scene,
+                        handIn: { ...scene.handIn, label: e.target.value },
+                      })
+                    }
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              {target && !anchor?.post?.resident ? "Narration" : "Spoken line"}
+              <textarea
+                rows={3}
+                className={field}
+                value={dialogue.line}
+                onChange={(e) => update({ line: e.target.value })}
+              />
+            </label>
+            {step && (
+              <label>
+                After the action (optional)
+                <textarea
+                  className={field}
+                  value={step.followUp}
+                  onChange={(e) => update({ followUp: e.target.value })}
+                />
+              </label>
+            )}
+            {dialogue.questions.map((q, i) => (
+              <div className="mb-1 rounded border p-2" key={i}>
+                <label>
+                  Player question
+                  <input
+                    className={field}
+                    value={q.prompt}
+                    onChange={(e) =>
+                      update({
+                        questions: dialogue.questions.map((a) =>
+                          a === q ? { ...q, prompt: e.target.value } : a,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Reply
+                  <textarea
+                    className={field}
+                    value={q.answer}
+                    onChange={(e) =>
+                      update({
+                        questions: dialogue.questions.map((a) =>
+                          a === q ? { ...q, answer: e.target.value } : a,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    update({ questions: dialogue.questions.filter((a) => a !== q) })
+                  }
+                >
+                  Remove question
+                </Button>
+              </div>
+            ))}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={dialogue.questions.length >= 9}
+              onClick={() =>
+                update({
+                  questions: [...dialogue.questions, { prompt: "", answer: "" }],
+                })
+              }
+            >
+              + Optional question
+            </Button>
+          </div>
+          <div className="min-w-0">
+            {village && (
+              <Button
+                size="sm"
+                className="mb-2"
+                variant="outline"
+                onClick={() => showPreview(!preview)}
+              >
+                {preview ? "Close 3D preview" : "Preview in 3D"}
+              </Button>
+            )}
+            {preview && village && (
+              <PostPreview
+                sector={village.sector}
+                focus={target?.anchor ?? "officer"}
+              />
+            )}
+            <div className="space-y-2 rounded-xl border border-amber-300/50 bg-slate-950 p-4 text-amber-50">
+              <div className="text-xs tracking-wider text-amber-200 uppercase">
+                {anchor
+                  ? `${village?.name} · ${anchor.x}, ${anchor.y}`
+                  : "Mission Hall"}
+              </div>
+              <strong className="font-serif text-xl">
+                {target
+                  ? (anchor?.post?.resident?.name ?? target.label)
+                  : dutyOfficer.name}
+              </strong>
+              <p>{dialogue.line}</p>
+              {dialogue.questions.map((q) => (
+                <details key={q.prompt}>
+                  <summary className="cursor-pointer text-amber-200">
+                    {q.prompt}
+                  </summary>
+                  {q.answer}
+                </details>
+              ))}
+              <div className="border-t border-amber-200/30 pt-2 text-amber-200">
+                ›{" "}
+                {step
+                  ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
+                  : returning
+                    ? "Collect reward"
+                    : steps[0]?.label}
+              </div>
+              {step?.followUp && <p>{step.followUp}</p>}
+            </div>
+            <p className="mt-3 font-semibold">Publication checks</p>
+            {error && <p role="alert">{error.message}</p>}
+            {problem && <p role="alert">{problem}</p>}
+            {issue && (
+              <p role="alert">
+                {issueField} · {issue.message}
+              </p>
+            )}
+            {data && !villages.length && (
+              <p role="alert">Choose a playable home village.</p>
+            )}
+            {steps.every((s) => s.anchor) &&
+              villages.map((v) => (
+                <p key={v.id}>
+                  {v.name} · {missingPost(scene, v.anchors) ?? "✓ Ready"}
+                </p>
+              ))}
+          </div>
+        </div>
+      </fieldset>
+    </ContentBox>
+  );
+}
+
+/** Mount the shared interactive map only on request. Typing dialogue keeps its camera and assets. */
+function PostPreview({ sector, focus }: { sector: number; focus: string }) {
+  const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({ sector });
+  const { data: assets } = api.mapAsset.getAll.useQuery();
+  const { data: terrains } = api.mapTerrain.getAll.useQuery();
+  const center = data?.sectors.find((s) => s.sector === sector);
+  const map = useMemo(() => center && unpackSectorMap(center.map), [center]);
+  const decorationAssets = useMemo(() => mergeDecorationAssets(assets ?? []), [assets]);
+  const terrainRegistry = useMemo(() => mergeTerrainSpecs(terrains ?? []), [terrains]);
+  if (!map || !center)
+    return <p>{error?.message ?? (data ? "No published map." : "Loading map…")}</p>;
+  return (
+    <SectorPreview
+      focusPost={focus}
+      sector={sector}
+      map={map}
+      structures={center.structures}
+      villageType={center.villageType}
+      decorationAssets={decorationAssets}
+      terrainRegistry={terrainRegistry}
+    />
+  );
+}

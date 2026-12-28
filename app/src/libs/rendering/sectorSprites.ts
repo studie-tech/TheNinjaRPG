@@ -30,6 +30,7 @@ import {
   SPRITE_GROUND_LIFT,
 } from "@/libs/sector-map/decorations";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
 import {
   getVillageWallSpriteSpec,
   STONE_VILLAGE_WALL_KIT,
@@ -74,6 +75,11 @@ export const sectorSpriteDescriptions = (options: {
   const occupied = new Set(
     placed.map((location) => `${location.longitude},${location.latitude}`),
   );
+  for (const anchor of map.anchors ?? []) {
+    if (anchor.post)
+      for (const cell of postCells(anchor))
+        occupied.add(getSectorTileKey(cell.x, cell.y));
+  }
   const clearance = wall
     ? getVillageWallDecorationClearanceKeys(wall)
     : new Set<string>();

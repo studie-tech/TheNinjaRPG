@@ -1,0 +1,219 @@
+import { describe, expect, it } from "bun:test";
+import { getGlobeQuestGoals } from "@/libs/mapLocations";
+import {
+  getArrivalQuestTriggers,
+  getNewTrackers,
+  snapQuestTargetsToReachable,
+} from "@/libs/quest";
+import {
+  atHandIn,
+  canFinishInteraction,
+  encounterJourney,
+} from "@/libs/quest/encounter";
+import { villageCast } from "@/libs/quest/villageCast";
+import { packSectorMap, unpackSectorMap } from "@/libs/sector-map/packing";
+import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
+import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
+import {
+  encounterProblem,
+  missingPost,
+  villageEncounter,
+} from "@/validators/encounter";
+import { getObjectiveSchema } from "@/validators/objectives";
+import { trackerGoal, trackerQuest, trackerUser } from "../../setup/quest";
+import { sectorMap } from "../../setup/sectorMap";
+
+const QUEST = "example";
+const FIRST = "first";
+const SECOND = "second";
+const SWEEP_MS = 5000;
+const conversation = { line: "Welcome", questions: [] };
+const scene = villageEncounter.parse({
+  briefing: conversation,
+  steps: [FIRST, SECOND].map((objectiveId, i) => ({
+    ...conversation,
+    objectiveId,
+    anchor: i ? "well" : "gate",
+    seconds: i ? 0 : 5,
+    action: "Collect",
+    label: "Visit",
+    followUp: "",
+  })),
+  handIn: { ...conversation, objectiveId: FIRST, label: "Return" },
+});
+const gate = { tutorialOn: false, sector: 1, longitude: 22, latitude: 8 };
+const well = { tutorialOn: false, sector: 1, longitude: 12, latitude: 4 };
+const errand = trackerQuest(
+  QUEST,
+  [
+    {
+      task: "move_to_location",
+      id: FIRST,
+      ...gate,
+      nextObjectiveId: SECOND,
+    },
+    { task: "move_to_location", id: SECOND, ...well },
+  ].map((o) =>
+    getObjectiveSchema("move_to_location").parse({
+      ...o,
+      sectorType: "user_village",
+      locationType: "specific",
+    }),
+  ),
+  "errand",
+  { consecutiveObjectives: true, teamEnabled: false, content: { encounter: scene } },
+);
+const definition = trackerUser([errand]).userQuests[0]?.quest;
+if (!definition) throw new Error("Missing test quest");
+const finish = {
+  task: "move_to_location",
+  text: QUEST,
+  contentId: FIRST,
+} as const;
+
+describe("Village encounters", () => {
+  it("validates the full path and resident at publication", () => {
+    expect(encounterProblem(definition)).toBeUndefined();
+    expect(
+      encounterProblem({
+        ...definition,
+        content: {
+          ...definition.content,
+          encounter: { ...scene, steps: scene.steps.slice(1) },
+        },
+      }),
+    ).toContain("exactly one");
+    expect(missingPost(scene, [])).toContain("gate");
+    expect(missingPost(scene, [{ key: "gate", post: { side: 1 } }])).toContain(
+      "resident",
+    );
+  });
+  it("keeps the resident beside the approach on the wire and rejects overlapping posts", () => {
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "gate",
+      x: 2,
+      y: 3,
+      post: {
+        side: 1,
+        prop: "gate",
+        resident: {
+          name: "Keeper",
+          role: "Merchant",
+          greeting: "Hello",
+          attributes: [],
+          gender: "Female",
+          clothing: { top: "white", trousers: "black", footwear: "brown" },
+        },
+      },
+    });
+    const saved = unpackSectorMap(packSectorMap(map));
+    const { actors, landmarks } = villageCast(saved);
+    expect(actors[0]).toMatchObject({ longitude: 2, latitude: 2, username: "Keeper" });
+    expect(landmarks).toEqual([{ kind: "gate", x: 2, y: 2 }]);
+    expect(validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).success).toBe(
+      true,
+    );
+    saved.anchors.push({ key: "well", x: 2, y: 2, post: { side: 1, prop: "well" } });
+    expect(
+      validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).errors.join(),
+    ).toContain("overlaps");
+  });
+  it("resolves moved posts, clears stale work and follows the completed hand-in stop", () => {
+    const map = sectorMap(26, 26);
+    const user = trackerUser([structuredClone(errand)], [], gate);
+    const { trackers } = getNewTrackers(user, [{ task: "any" }]);
+    const goal = trackers[0]?.goals.find((g) => g.id === FIRST);
+    if (!goal) throw new Error("Missing first goal");
+    goal.timestamp = new Date().toISOString();
+    const post = { key: "gate", x: 4, y: 3, post: { side: 1 } };
+    map.anchors.push(post);
+    const maps = new Map([[1, map]]);
+    expect(snapQuestTargetsToReachable(user, trackers, maps)).toBe(true);
+    expect(goal).toMatchObject({ longitude: 4, latitude: 3 });
+    expect(goal.timestamp).toBeUndefined();
+    goal.done = true;
+    post.x = 5;
+    expect(snapQuestTargetsToReachable(user, trackers, maps)).toBe(true);
+    expect(goal.longitude).toBe(5);
+  });
+  it("keeps the gate pending across arrival and passive checks, including at an instant action", () => {
+    const user = trackerUser([errand], [], gate);
+    expect(getArrivalQuestTriggers(user, gate).shouldCheckQuest).toBe(false);
+    const arrival = getNewTrackers(user, [
+      { task: "any" },
+      { task: "move_to_location" },
+    ]);
+    expect(trackerGoal(arrival, QUEST, FIRST)?.done).toBe(false);
+    const swept = getNewTrackers(user, [finish]);
+    expect(trackerGoal(swept, QUEST, FIRST)?.done).toBe(true);
+    expect(trackerGoal(swept, QUEST, SECOND)?.done).toBe(false);
+    const atWell = trackerUser([errand], swept.trackers, well);
+    expect(getArrivalQuestTriggers(atWell, well).shouldCheckQuest).toBe(false);
+    expect(
+      trackerGoal(
+        getNewTrackers(atWell, [{ ...finish, contentId: SECOND }]),
+        QUEST,
+        SECOND,
+      )?.done,
+    ).toBe(true);
+  });
+  it("sends the player back to the same attendant after collecting water, including on reload", () => {
+    const swept = getNewTrackers(trackerUser([errand], [], gate), [finish]);
+    const outbound = encounterJourney(definition, swept.trackers[0]);
+    expect(outbound?.destination?.id).toBe(SECOND);
+    const water = getNewTrackers(trackerUser([errand], swept.trackers, well), [
+      { ...finish, contentId: SECOND },
+    ]);
+    expect(water.consequences).toContainEqual({
+      type: "update_user",
+      ids: [QUEST],
+    });
+    const resumed = trackerUser([errand], structuredClone(water.trackers), well);
+    const tracker = resumed.questData?.find((t) => t.id === QUEST);
+    const trip = encounterJourney(definition, tracker);
+    expect(trip?.returning).toBe(true);
+    expect(trip?.destination?.id).toBe(FIRST);
+    expect(atHandIn(well, scene, tracker)).toBe(false);
+    expect(atHandIn({ ...gate, sector: 2 }, scene, tracker)).toBe(false);
+    expect(atHandIn(gate, scene, tracker)).toBe(true);
+    expect(getGlobeQuestGoals(resumed).map((g) => g.tile)).toEqual([
+      { col: gate.longitude, row: gate.latitude },
+    ]);
+    expect(
+      getGlobeQuestGoals({ ...resumed, tutorialOn: true, tutorialStep: 0 }),
+    ).toEqual([]);
+  });
+  it("checks the location and scoped event and leaves cloned travel objectives alone", () => {
+    const clone = { ...errand, id: "clone" };
+    const elsewhere = getNewTrackers(trackerUser([errand], [], well), [finish]);
+    expect(trackerGoal(elsewhere, QUEST, FIRST)?.done).toBe(false);
+    const wrong = getNewTrackers(trackerUser([errand, clone], [], gate), [
+      { ...finish, text: clone.id },
+    ]);
+    expect(trackerGoal(wrong, QUEST, FIRST)?.done).toBe(false);
+    expect(trackerGoal(wrong, clone.id, FIRST)?.done).toBe(true);
+  });
+  it("preserves the guided arrival for the tutorial", () => {
+    const user = trackerUser([errand], [], {
+      ...gate,
+      tutorialOn: true,
+      tutorialStep: 0,
+    });
+    expect(getArrivalQuestTriggers(user, gate).shouldCheckQuest).toBe(true);
+    expect(
+      trackerGoal(getNewTrackers(user, [{ task: "move_to_location" }]), QUEST, FIRST)
+        ?.done,
+    ).toBe(true);
+  });
+  it("rejects early, cancelled, replaced or abandoned starts", () => {
+    const start = new Date(0).toISOString();
+    expect(canFinishInteraction(start, start, SWEEP_MS - 1, 5)).toBe(false);
+    expect(canFinishInteraction(start, start, SWEEP_MS, 5)).toBe(true);
+    expect(canFinishInteraction(undefined, start, SWEEP_MS, 5)).toBe(false);
+    expect(
+      canFinishInteraction(new Date(10).toISOString(), start, SWEEP_MS + 20, 5),
+    ).toBe(false);
+    expect(canFinishInteraction(start, start, 60000, 5)).toBe(false);
+  });
+});

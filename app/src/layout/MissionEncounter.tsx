@@ -1,86 +1,30 @@
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { ChevronRight, MapPin, X } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useCheckRewards } from "@/layout/Logbook";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import { isWanderTile } from "@/libs/overworldWander";
+import { encounterJourney } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import {
-  atShrineGate,
-  hasShrineScene,
-  SHRINE_STEPS,
-  SWEEP_MS,
-  shrineJourney,
-} from "@/libs/quest/shrineSteps";
+import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import {
-  findNearestReachableCoordinate,
-  getNeighborCoordinates,
-  getSectorTile,
-} from "@/libs/sector-map/validation";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
-import { storyActorKey, storyActorUser, storyPlacementId } from "@/libs/storyActors";
+import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
-import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
+import type { VillageEncounter } from "@/validators/encounter";
+import type { ObjectiveTrackerType } from "@/validators/objectives";
 
-/** Residents belong to the village, including before acceptance and after turn-in.
- * Resolve idle posts from the same published content as the quest. The live tracker
- * takes precedence if the server moved a target to reachable terrain. */
+/** The map owns the cast. Opening the logbook or accepting a different errand never moves a resident. */
 export function MissionEncounter(props: Props) {
-  const { sector, map, hall, covered, frame, progress, active, home, refresh } = props;
-  const { gate, well } = shrineJourney(progress);
-  const { data: definition } = api.quests.get.useQuery(
-    { id: SHRINE_STEPS },
-    {
-      enabled: home && !!hall && !progress,
-      staleTime: 30 * 60_000,
-      refetchOnWindowFocus: false,
-    },
-  );
-  // Cast and scenery depend on map anchors, never the active dialogue or target.
+  const { map, hall, covered, frame, refresh, active } = props;
+  const [greeting, setGreeting] = useState<string>();
+  const setStage = useSetAtom(missionEncounterAtom);
   const cast = useMemo(() => {
     if (!map) return;
-    const actors: SectorUser[] = [];
-    if (hall)
-      actors.push(resident(hall.longitude, hall.latitude, false, sector, map, covered));
-    const posts =
-      home && definition && !definition.hidden && hasShrineScene(definition)
-        ? definition.content.objectives
-        : undefined;
-    const post = (index: number) => {
-      const o = posts?.[index];
-      if (
-        o?.task !== "move_to_location" ||
-        o.hideLocation ||
-        o.sectorType !== "user_village" ||
-        o.locationType !== "specific"
-      )
-        return null;
-      return findNearestReachableCoordinate(map, { x: o.longitude, y: o.latitude });
-    };
-    const shrineTile = tileInSector(gate, sector) ?? post(0);
-    const wellTile = tileInSector(well, sector) ?? post(1);
-    const landmarks: StoryLandmark[] = [];
-    if (shrineTile) {
-      const miyo = resident(
-        shrineTile.x,
-        shrineTile.y,
-        true,
-        sector,
-        map,
-        covered,
-        !!progress,
-      );
-      actors.push(miyo);
-      landmarks.push({ kind: "gate", x: miyo.longitude, y: miyo.latitude });
-    }
-    if (wellTile) landmarks.push({ kind: "well", ...wellTile });
+    const { actors, landmarks } = villageCast(map, hall, covered);
     // Presence events can replace individual users in place without replacing the array.
     let lastRevision = -1;
     let last: SectorUser[] | undefined;
@@ -96,35 +40,39 @@ export function MissionEncounter(props: Props) {
         return merged;
       },
     };
-  }, [
-    map,
-    hall,
-    sector,
-    home,
-    definition,
-    !!progress,
-    gate?.sector,
-    gate?.longitude,
-    gate?.latitude,
-    well?.sector,
-    well?.longitude,
-    well?.latitude,
-    covered,
-  ]);
+  }, [map, hall, covered]);
   useLayoutEffect(() => {
     if (!cast) return;
     frame.current.cast = cast;
+    frame.current.greet = (id) => {
+      const post = map?.anchors.find(
+        (a) => a.post?.resident && storyPlacementId(`post:${a.key}`) === id,
+      );
+      if (!post) return false;
+      setGreeting(post.key);
+      setStage("greeting");
+      return true;
+    };
     refresh();
     return () => {
       frame.current.cast = undefined;
+      frame.current.greet = undefined;
       refresh();
     };
   }, [cast, frame]);
-  return active && cast ? <MissionDialogue {...props} /> : null;
+  return active && cast ? <MissionDialogue {...props} greeting={greeting} /> : null;
 }
 
 /** Only an active conversation or errand subscribes to movement and quest mutations. */
-function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props) {
+function MissionDialogue({
+  sector,
+  map,
+  frame,
+  refresh,
+  walk,
+  moving,
+  greeting,
+}: Props & { greeting?: string }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
@@ -132,21 +80,37 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
     data: user,
     prepareUserUpdate,
     updateUser,
-  } = useRequiredUserDataSelector((u) => ({
-    level: u.level,
-    villageId: u.villageId,
-    sector: u.sector,
-    longitude: u.longitude,
-    latitude: u.latitude,
-    errand: u.userQuests.find((q) => q.quest.questType === "errand" && !q.endAt)?.quest,
-    progress: u.questData?.find((t) => t.id === SHRINE_STEPS),
-  }));
-  const [question, ask] = useState(false);
+  } = useRequiredUserDataSelector((u) => {
+    const errand = u.userQuests.find(
+      (q) => q.quest.questType === "errand" && !q.endAt,
+    )?.quest;
+    return {
+      level: u.level,
+      villageId: u.villageId,
+      sector: u.sector,
+      longitude: u.longitude,
+      latitude: u.latitude,
+      errand,
+      progress: u.questData?.find((t) => t.id === errand?.id),
+    };
+  });
+  const quest = user?.errand;
+  const scene = quest?.content.encounter;
+  const route = quest && encounterJourney(quest, user?.progress);
+  const step = route?.step;
+  const destination = tileInSector(route?.destination, sector);
+  const arrived =
+    !!destination &&
+    user?.longitude === destination.x &&
+    user.latitude === destination.y &&
+    user.sector === sector;
+  const [answer, ask] = useState("");
   const [error, setError] = useState("");
   const [timer, setTimer] = useState<string>();
+  const [previous, setPrevious] = useState<VillageEncounter["steps"][number]>();
   const draw = useRandomMission();
   const { checkRewards, isCheckingRewards } = useCheckRewards();
-  const sweep = api.quests.sweepShrine.useMutation({
+  const interaction = api.quests.interactAtPost.useMutation({
     onMutate: () => prepareUserUpdate(),
     onSuccess: async (result, input, revision) => {
       if (!result.success) {
@@ -154,83 +118,102 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
         setTimer(undefined);
         return;
       }
-      await updateUser(
+      if (input.action === "finish") setPrevious(step);
+      const applied = await updateUser(
         { questData: result.questData, updatedAt: result.updatedAt },
         { revision },
       );
-      setTimer(result.start);
-      if (input.action === "finish") setStage("well");
+      setTimer(applied && input.action === "start" ? result.start : undefined);
+      if (!applied) {
+        setError("Your quest changed. Check your current objective.");
+        return;
+      }
+      if (input.action === "finish") setStage(step?.followUp ? "followUp" : "walking");
     },
     onError: () => {
       setTimer(undefined);
-      setError("Could not confirm the sweep. Please try again.");
+      setError("Could not confirm the action. Please try again.");
     },
   });
-  const { mutate } = sweep;
-  useEffect(() => {
-    if (!timer) return;
-    const id = setTimeout(() => mutate({ action: "finish", start: timer }), SWEEP_MS);
-    return () => clearTimeout(id);
-  }, [timer, mutate]);
-
-  const shrine = user?.errand && hasShrineScene(user.errand);
-  const { gate, well, returning, destination: goal } = shrineJourney(user?.progress);
-  const destination = tileInSector(goal, sector);
-  const arrived =
-    !!destination &&
-    user?.longitude === destination.x &&
-    user.latitude === destination.y;
-  const atGate = !!user && atShrineGate(user, user.progress);
+  const { mutate } = interaction;
   const talking = !!stage && stage !== "walking";
-  const attendant = stage === "gate" || stage === "well" || stage === "reward";
-  const role = attendant ? "gate-attendant" : "officer";
+  const offer = stage === "offer";
+  const reward = stage === "reward";
+  const briefing = stage === "briefing";
+  const working = stage === "interact";
+  const idle = stage === "greeting";
+  const returning = route?.returning;
+  const anchorKey = idle
+    ? greeting
+    : stage === "followUp"
+      ? previous?.anchor
+      : step?.anchor;
+  const post = map?.anchors.find((a) => a.key === anchorKey)?.post;
+  const resident = offer || briefing ? dutyOfficer : post?.resident;
+  const role =
+    offer || briefing ? "officer" : resident ? `post:${anchorKey}` : undefined;
+  const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
-  // A movement commit can precede the end of the visible walk.
   useEffect(() => {
-    if (stage !== "walking" || !atGate || !shrine || (gate?.done && !returning)) return;
+    if (!timer || !quest || !step || !working || !arrived) return;
+    const id = setTimeout(
+      () =>
+        mutate({
+          questId: quest.id,
+          objectiveId: step.objectiveId,
+          action: "finish",
+          start: timer,
+        }),
+      step.seconds * 1000,
+    );
+    return () => clearTimeout(id);
+  }, [timer, quest?.id, step?.objectiveId, step?.seconds, working, arrived, mutate]);
+
+  // Wait for the visible walk as well as the server position before cutting to the speaker.
+  useEffect(() => {
+    if (stage !== "walking" || !arrived || !step || busy) return;
     const id = setInterval(() => {
       if (moving()) return;
       clearInterval(id);
-      if (!gate?.done) setStage("gate");
-      else if (returning) setStage("reward");
+      setStage(returning ? "reward" : "interact");
     }, 100);
     return () => clearInterval(id);
-  }, [stage, atGate, shrine, gate?.done, returning, setStage, moving]);
-
+  }, [stage, arrived, !!step, busy, returning, setStage, moving]);
   useEffect(() => {
-    if (!stage || draw.isPending || isCheckingRewards) return;
-    if (stage === "offer" && shrine) setStage("briefing");
-    else if (stage === "briefing" && shrine && atGate)
-      setStage(returning ? "reward" : gate?.done ? "well" : "gate");
-    else if (stage === "briefing" && shrine && gate?.done) setStage("walking");
-    else if (attendant && !atGate) setStage("walking");
-    else if (stage !== "offer" && !shrine) setStage(null);
+    if (!stage || busy || idle) return;
+    if (offer && scene) setStage("briefing");
+    else if (!offer && !scene) setStage(null);
+    else if ((working || reward) && (!arrived || reward !== returning))
+      setStage("walking");
+    else if (stage === "followUp" && !previous) setStage("walking");
   }, [
     stage,
-    atGate,
-    attendant,
+    busy,
+    idle,
+    offer,
+    !!scene,
+    working,
+    reward,
+    arrived,
     returning,
-    shrine,
-    gate?.done,
-    well?.done,
-    draw.isPending,
-    isCheckingRewards,
+    previous,
     setStage,
   ]);
   useEffect(() => {
-    ask(false);
+    ask("");
     setError("");
-  }, [stage]);
-
+    if (!working) setTimer(undefined);
+  }, [stage, working]);
   useLayoutEffect(() => {
     frame.current.dialogue = {
-      speaker: talking
-        ? { key: storyActorKey(role), since: performance.now(), silent: !!timer }
-        : undefined,
+      speaker:
+        talking && role
+          ? { key: storyActorKey(role), since: performance.now(), silent: !!timer }
+          : undefined,
       tap: (id) => {
-        if (id !== storyPlacementId("gate-attendant") || !shrine) return false;
-        if (atGate) setStage(returning ? "reward" : gate?.done ? "well" : "gate");
-        else go();
+        if (!step || !destination || id !== storyPlacementId(`post:${step.anchor}`))
+          return false;
+        go();
         return true;
       },
     };
@@ -242,14 +225,11 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
   }, [
     frame,
     role,
-    atGate,
     arrived,
-    gate?.done,
-    well?.done,
+    step?.anchor,
     destination?.x,
     destination?.y,
     stage,
-    question,
     timer,
   ]);
   useEffect(() => {
@@ -261,7 +241,7 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
   if (!user) return null;
   const leave = () => {
     setStage(null);
-    if (world && stage === "offer") void router.push("/missionhall");
+    if (world && offer) void router.push("/missionhall");
   };
   function go() {
     if (!destination) {
@@ -270,16 +250,9 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
     }
     setStage("walking");
     if (!arrived) walk(destination);
-    else if (gate?.done && !well?.done)
-      void check().catch(() => setError("Could not confirm arrival."));
   }
   if (!talking) {
-    if (
-      !shrine ||
-      !destination ||
-      (stage === "walking" && arrived && (!gate?.done || well?.done))
-    )
-      return null;
+    if (!route || !destination || (stage === "walking" && arrived)) return null;
     return (
       <button
         type="button"
@@ -289,39 +262,43 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
         onClick={go}
       >
         <MapPin size={15} />
-        {error ||
-          (returning
-            ? atGate
-              ? "Give Miyo the water"
-              : "Water collected · Return to Miyo"
-            : arrived
-              ? gate?.done
-                ? "Draw water"
-                : "Talk to Miyo"
-              : gate?.done
-                ? "Shrine Steps · Well"
-                : "Shrine Steps · Gate")}
+        {arrived ? route.label : `${quest?.name} · ${route.label}`}
       </button>
     );
   }
-  const offer = stage === "offer";
-  const reward = stage === "reward";
-
-  const other = offer && user.errand && !shrine;
-  const dialogue = lines[stage];
-  const prompt = "prompt" in dialogue ? dialogue.prompt : null;
+  const other = offer && quest && !scene;
+  const dialogue = offer
+    ? {
+        line: dutyOfficer.greeting,
+        questions: [
+          {
+            prompt: "How does it work?",
+            answer: "One errand at a time. Take the next slip and see it through.",
+          },
+        ],
+      }
+    : briefing
+      ? scene?.briefing
+      : reward
+        ? scene?.handIn
+        : working
+          ? step
+          : undefined;
   const line = other
-    ? user.errand?.name
-    : question && "answer" in dialogue
-      ? dialogue.answer
-      : dialogue.line;
-  const busy = draw.isPending || sweep.isPending || isCheckingRewards;
+    ? quest.name
+    : answer || dialogue?.line || (idle ? resident?.greeting : previous?.followUp);
+  const action = offer
+    ? "Draw a random errand"
+    : reward
+      ? "Collect reward"
+      : idle
+        ? "Farewell"
+        : working && step
+          ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
+          : (route?.label ?? "Continue");
   const primary = () => {
     setError("");
-    if (timer) {
-      setTimer(undefined);
-      mutate({ action: "cancel", start: timer });
-    } else if (other) leave();
+    if (idle || other) leave();
     else if (offer)
       draw.mutate(
         {
@@ -338,9 +315,16 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
           },
         },
       );
-    else if (reward) checkRewards({ questId: SHRINE_STEPS });
-    else if (stage === "gate") mutate({ action: "start" });
-    else go();
+    else if (reward && quest) checkRewards({ questId: quest.id });
+    else if (working && step && quest) {
+      mutate({
+        questId: quest.id,
+        objectiveId: step.objectiveId,
+        action: timer ? "cancel" : step.seconds ? "start" : "finish",
+        start: timer,
+      });
+      setTimer(undefined);
+    } else go();
   };
   return (
     <section
@@ -352,24 +336,24 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
       <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
         <div aria-live="polite" className="text-shadow-black text-shadow-lg">
           <p className="text-[11px] font-bold tracking-[.2em] text-amber-200 uppercase">
-            {offer ? "Mission Hall" : "Shrine Steps"} ·{" "}
-            {attendant ? "Shrine attendant" : "Duty officer"}
+            {offer ? "Mission Hall" : idle ? "Village" : quest?.name} ·{" "}
+            {resident?.role ?? "Location"}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">
-            {attendant ? "Miyo" : "Captain Ren"}
+            {resident?.name ?? (stage === "followUp" ? previous?.label : step?.label)}
           </h2>
           <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
-            {timer ? "Sweeping the shrine steps…" : line}
+            {timer ? `${step?.action}…` : line}
           </p>
           {timer && (
             <div
               role="progressbar"
-              aria-label="Sweeping"
+              aria-label={step?.action}
               className="mt-3 h-1 overflow-hidden rounded bg-white/25"
             >
               <div
                 className="h-full origin-left bg-amber-200"
-                style={{ animation: `mission-sweep ${SWEEP_MS}ms linear both` }}
+                style={{ animation: `mission-sweep ${step?.seconds}s linear both` }}
               />
             </div>
           )}
@@ -390,23 +374,26 @@ function MissionDialogue({ sector, frame, refresh, walk, moving, check }: Props)
             {busy
               ? "Please wait…"
               : timer
-                ? "Stop sweeping"
+                ? "Cancel action"
                 : other
                   ? "Review assignment"
-                  : dialogue.action}
+                  : action}
           </button>
-          {!timer && !other && !question && prompt && (
-            <button
-              type="button"
-              className="mission-choice"
-              disabled={busy}
-              onClick={() => ask(true)}
-            >
-              <ChevronRight size={16} />
-              {prompt}
-            </button>
-          )}
-          {!timer && !other && (
+          {!timer &&
+            !other &&
+            dialogue?.questions.map((q) => (
+              <button
+                key={q.prompt}
+                type="button"
+                className="mission-choice"
+                disabled={busy}
+                onClick={() => ask(answer === q.answer ? "" : q.answer)}
+              >
+                <ChevronRight size={16} />
+                {answer === q.answer ? "Back" : q.prompt}
+              </button>
+            ))}
+          {!timer && !other && !idle && (
             <button
               type="button"
               className="mission-choice"
@@ -432,94 +419,8 @@ function tileInSector(goal: ObjectiveTrackerType | undefined, sector: number) {
     : null;
 }
 
-/** Give each stationary resident one identity and a walkable spot beside their post. */
-function resident(
-  x: number,
-  y: number,
-  attendant: boolean,
-  sector: number,
-  map: NormalizedSectorMap,
-  covered: Props["covered"],
-  interactive = false,
-) {
-  const neighbors = getNeighborCoordinates({ x, y });
-  const at = [neighbors[1], ...neighbors].find(
-    (p) => p && isWanderTile(getSectorTile(map, p), false) && !covered(p),
-  ) ?? { x, y };
-  return storyActorUser({
-    id: attendant ? "gate-attendant" : "officer",
-    name: attendant ? "Miyo" : "Captain Ren",
-    sector,
-    at,
-    interaction: interactive ? "FRIENDLY" : "AMBIENT",
-    walk: { tiles: [at], startAt: 0, stepMs: 1 },
-    appearance: resolveSpriteAppearance(
-      attendant
-        ? {
-            gender: "Female",
-            spriteWardrobe: {
-              clothing: { top: "white", trousers: "black", footwear: "brown" },
-              accessories: defaultSpriteAccessories,
-            },
-            attributes: [
-              "Ponytail",
-              "Black hair",
-              "Light skin",
-              "Amber eyes",
-              "Soft features",
-            ],
-          }
-        : {
-            gender: "Male",
-            spriteWardrobe: {
-              clothing: { top: "green", trousers: "gray", footwear: "black" },
-              accessories: defaultSpriteAccessories,
-            },
-            attributes: [
-              "Topknot",
-              "Gray hair",
-              "Olive skin",
-              "Brown eyes",
-              "Hard features",
-              "Short Goatee",
-            ],
-          },
-    ),
-  });
-}
-
-/** Presentation only. The tracker determines which beats are available and pays all rewards. */
-const lines = {
-  offer: {
-    line: "I have a stack of requests from the village. Can you take the next one?",
-    action: "Draw a random errand",
-    prompt: "How does it work?",
-    answer: "One errand at a time. Take the next slip and see it through.",
-  },
-  briefing: {
-    line: "Miyo needs a hand before prayers. Meet her at the shrine gate. She’ll have a broom ready for you.",
-    action: "Meet Miyo at the gate",
-    prompt: "How will I know her?",
-    answer:
-      "Look for the white tunic by the red gate. She’s been tending those steps since before I could hold a kunai.",
-  },
-  gate: {
-    line: "The whole path, please, from the gate to the steps. The spirits notice corners.",
-    action: "Start sweeping · 5s",
-    prompt: "Why the corners?",
-    answer: "A leaf caught in a corner can stay there all winter. So can a bad habit.",
-  },
-  well: {
-    line: "Bring me fresh water from the well for the offering bowls. I’ll wait here by the gate.",
-    action: "Fetch water at the well",
-  },
-  reward: {
-    line: "Thank you. I’ll fill the bowls before prayers. And I saw you got every last corner.",
-    action: "Collect reward",
-  },
-} as const;
-
 export type MissionFrame = {
+  greet?: (id: string) => boolean;
   cast?: {
     landmarks: StoryLandmark[];
     withCast: (users: SectorUser[], revision: number) => SectorUser[];
@@ -531,8 +432,6 @@ export type MissionFrame = {
 };
 type Props = {
   active: boolean;
-  home: boolean;
-  progress: QuestTrackerType | undefined;
   sector: number;
   map: NormalizedSectorMap | null | undefined;
   hall?: { longitude: number; latitude: number };
@@ -541,5 +440,4 @@ type Props = {
   covered: (point: SectorPoint) => boolean;
   walk: (point: SectorPoint) => void;
   moving: () => boolean;
-  check: () => Promise<unknown>;
 };

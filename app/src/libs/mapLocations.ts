@@ -5,7 +5,7 @@ import {
   getObjectiveImage,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
-import { hasShrineScene, shrineJourney } from "@/libs/quest/shrineSteps";
+import { encounterJourney } from "@/libs/quest/encounter";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { calculateContentDiff } from "@/utils/diff";
@@ -282,22 +282,25 @@ export const getGlobeQuestGoals = (
     if (entry.completed || entry.endAt || !entry.quest) return [];
     const quest = entry.quest;
     const tracker = user.questData?.find((q) => q.id === entry.questId);
-    if (hasShrineScene(quest) && !isTutorialActive(user)) {
-      const { gate, returning } = shrineJourney(tracker);
+    if (quest.content.encounter && !isTutorialActive(user)) {
+      const route = encounterJourney(quest, tracker);
+      const target = route?.destination;
       if (
-        returning &&
-        gate?.sector !== undefined &&
-        gate.longitude !== undefined &&
-        gate.latitude !== undefined
+        route &&
+        target?.sector !== undefined &&
+        target.longitude !== undefined &&
+        target.latitude !== undefined
       ) {
         return [
           {
-            id: questLocationId(entry.questId, gate.id),
-            sector: gate.sector,
-            tile: { col: gate.longitude, row: gate.latitude },
+            id: questLocationId(entry.questId, target.id),
+            sector: target.sector,
+            tile: { col: target.longitude, row: target.latitude },
             quest: quest.name,
-            goal: "Return to Miyo",
-            details: "Bring the water back to the shrine gate.",
+            goal: route.label,
+            details: route.returning
+              ? quest.content.encounter.handIn.line
+              : route.step.action,
           },
         ];
       }

@@ -31,6 +31,7 @@ import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { postCells } from "@/libs/sector-map/validation";
 import type { VillageWallPlan } from "@/libs/sector-map/village-walls";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -148,7 +149,7 @@ export const createWorldSector = async (
             sites,
             roads: roadLayout,
             walls: wallsToClear,
-            anchors: data.map.anchors,
+            anchors: data.map.anchors.flatMap(postCells),
           },
       container.position,
       options.yieldToFrame,

@@ -32,7 +32,6 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
-import { hasShrineScene, SHRINE_GATE, SHRINE_WELL } from "@/libs/quest/shrineSteps";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -372,11 +371,7 @@ export const getArrivalQuestTriggers = (
       // A minigame challenge completes only from its run's claim, never on arrival.
       const completesOnArrival =
         !isQuestChallengeTask(objective.task) &&
-        !(
-          objective.id === SHRINE_GATE &&
-          hasShrineScene(userquest.quest) &&
-          !isTutorialActive(userData)
-        );
+        !(userquest.quest.content.encounter && !isTutorialActive(userData));
       if (
         (!tracker || isQuestObjectiveAvailable(userquest.quest, tracker, i)) &&
         ((completesOnArrival &&
@@ -1025,23 +1020,18 @@ export const getNewTrackers = (
           // over the objective's stored coordinates.
           if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
             if (task === "move_to_location") {
-              // Arrival enables sweeping. Only the server-verified action advances the gate.
-              if (
-                objective.id === SHRINE_GATE &&
-                hasShrineScene(quest) &&
-                !isTutorialActive(user) &&
-                !(
-                  taskUpdate.task === task &&
-                  taskUpdate.contentId === objective.id &&
-                  taskUpdate.text === quest.id
+              // A live action is local to one quest and objective. Arrival and passive
+              // updates alone must never complete it, even when a clone shares the ID.
+              if (quest.content.encounter && !isTutorialActive(user)) {
+                if (
+                  taskUpdate.task !== task ||
+                  taskUpdate.contentId !== objective.id ||
+                  taskUpdate.text !== quest.id
                 )
-              )
-                return;
-              // Quiet arrivals need a write signal so water survives the trip back to the gate.
-              if (!hasShrineScene(quest) || isTutorialActive(user))
-                notifications.push(`You arrived at destination for ${quest.name}.`);
-              else if (objective.id === SHRINE_WELL)
+                  return;
                 consequences.push({ type: "update_user", ids: [quest.id] });
+              } else
+                notifications.push(`You arrived at destination for ${quest.name}.`);
               status.done = true;
             } else if (
               status.partyEffectsApplied &&
@@ -1155,8 +1145,8 @@ export const getNewTrackers = (
             }
           } else if (
             status.timestamp &&
-            objective.id === SHRINE_GATE &&
-            hasShrineScene(quest)
+            task === "move_to_location" &&
+            quest.content.encounter
           ) {
             status.timestamp = undefined;
           }
@@ -1747,13 +1737,22 @@ const getLocatedGoalsToCheck = (
   trackers: QuestTrackerType[],
   recheckCurrentSector = false,
 ) => {
-  const located: { goal: ObjectiveTrackerType; objective: AllObjectivesType }[] = [];
+  const located: {
+    goal: ObjectiveTrackerType;
+    objective: AllObjectivesType;
+    anchor?: string;
+  }[] = [];
   for (const quest of getUserQuests(user)) {
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker) continue;
+    const scene =
+      quest.content.encounter && !isTutorialActive(user)
+        ? quest.content.encounter
+        : undefined;
     for (const goal of tracker.goals) {
+      // A completed stop can still be the hand-in destination when its post moves.
       if (
-        goal.done ||
+        (goal.done && scene?.handIn.objectiveId !== goal.id) ||
         (goal.locationChecked && !(recheckCurrentSector && goal.sector === user.sector))
       ) {
         continue;
@@ -1774,7 +1773,8 @@ const getLocatedGoalsToCheck = (
       ) {
         continue;
       }
-      located.push({ goal, objective });
+      const anchor = scene?.steps.find((s) => s.objectiveId === goal.id)?.anchor;
+      located.push({ goal, objective, anchor });
     }
   }
   return located;
@@ -1811,16 +1811,23 @@ export const snapQuestTargetsToReachable = (
   >,
 ) => {
   let changed = false;
-  for (const { goal, objective } of getLocatedGoalsToCheck(user, trackers, true)) {
+  for (const { goal, objective, anchor } of getLocatedGoalsToCheck(
+    user,
+    trackers,
+    true,
+  )) {
     // Without a published map (or any walkable tile) the goal stays unchecked so it is
     // re-evaluated once the sector has a usable map.
     const map = maps.get(goal.sector as number);
-    const reachable = map
-      ? findNearestReachableCoordinate(map, {
-          x: goal.longitude as number,
-          y: goal.latitude as number,
-        })
-      : null;
+    const post = anchor && map?.anchors.find((a) => a.key === anchor);
+    const reachable =
+      post ||
+      (map
+        ? findNearestReachableCoordinate(map, {
+            x: goal.longitude as number,
+            y: goal.latitude as number,
+          })
+        : null);
     if (!reachable) continue;
     if (
       goal.locationChecked &&
@@ -1829,6 +1836,8 @@ export const snapQuestTargetsToReachable = (
     ) {
       continue;
     }
+    if (anchor && (goal.longitude !== reachable.x || goal.latitude !== reachable.y))
+      goal.timestamp = undefined;
     goal.longitude = reachable.x;
     goal.latitude = reachable.y;
     if ("sector" in objective) {

@@ -8,6 +8,8 @@ import {
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
+import { villageCast } from "@/libs/quest/villageCast";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   lightOutdoorScene,
   outdoorSunlight,
@@ -18,14 +20,19 @@ import {
   createWorldSector,
   type SectorPreviewData,
 } from "@/libs/rendering/world3d/sector";
-import { structureFootprint } from "@/libs/rendering/world3d/structureLayout";
+import {
+  insideStructure,
+  structureFootprint,
+} from "@/libs/rendering/world3d/structureLayout";
 import {
   worldGroundCorners,
   worldGroundHeight,
+  worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { brushCells } from "@/libs/sector-map/editing";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
-import { getSectorTileKey } from "@/libs/sector-map/validation";
+import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
 
 export type SectorTool = "inspect" | "paint" | "place" | "erase" | "move";
 export interface SectorEditing {
@@ -33,6 +40,7 @@ export interface SectorEditing {
   grid: boolean;
   wide: boolean;
   selected?: SectorCoordinate;
+  onPostCheck?: (map: SectorPreviewData["map"], problem?: string) => void;
   onFacings?: (angles: Map<string, number>) => void;
   onStroke: (cells: SectorCoordinate[], structureId?: string) => void;
   onHover: (cell?: SectorCoordinate) => void;
@@ -41,6 +49,7 @@ export interface SectorEditing {
 /** Keep one camera and WebGL context across edits. Swap in a complete landscape only once its assets are ready. */
 export const createWorldSectorPreview = async (options: {
   mount: HTMLElement;
+  sources?: CharacterModelSources;
   signal: AbortSignal;
   onError: (error: unknown) => void;
   data: SectorPreviewData;
@@ -60,6 +69,46 @@ export const createWorldSectorPreview = async (options: {
   let data = options.data;
   let sector: Awaited<ReturnType<typeof createWorldSector>> | undefined;
   let pending: AbortController | undefined;
+  let cast: ReturnType<typeof createWorldTravelActors> | undefined;
+  const point = (_sector: number, x: number, y: number) => {
+    const tile = sector?.grid.getHex({ col: x, row: y });
+    return tile
+      ? {
+          ...worldGroundPoint(tile, tile.width),
+          y: worldGroundHeight(tile),
+          openWater: !!tile.spec?.isWater && !tile.frozen,
+        }
+      : null;
+  };
+  const syncCast = () => {
+    if (!sector) return;
+    const hall = data.structures?.find((s) => s.route === "/missionhall");
+    const { actors, landmarks } = villageCast(data.map, hall);
+    if (!cast && !actors.length && !landmarks.length) return;
+    if (!cast) {
+      cast = createWorldTravelActors({
+        signal,
+        sources: options.sources,
+        point,
+        map: () => data.map,
+        near: () => true,
+        invalidate: game.invalidate,
+        pixelsPerMetre: () =>
+          Math.abs(camera.projectionMatrix.elements[5]) * canvas.height * 0.5,
+      });
+      game.scene.add(cast.container);
+    }
+    cast.sync({
+      users: actors,
+      landmarks,
+      sector: data.sector,
+      viewer: undefined,
+      grid: sector.grid,
+      showUsers: true,
+      bracketFilter: null,
+      unmarkedObjectiveIds: new Set(),
+    });
+  };
   const outline = (color: number, opacity: number, order: number) => {
     const line = new LineSegments(
       new BufferGeometry(),
@@ -147,6 +196,7 @@ export const createWorldSectorPreview = async (options: {
     if (disposed) return;
     disposed = true;
     pending?.abort();
+    cast?.dispose();
     sector?.dispose();
     for (const line of [grid, focus, cursor]) {
       line.geometry.dispose();
@@ -185,6 +235,25 @@ export const createWorldSectorPreview = async (options: {
       const first = !sector;
       sector?.dispose();
       sector = fresh;
+      syncCast();
+      // Logical hex reachability cannot see a rotated building extending over another tile.
+      if (editing?.onPostCheck) {
+        const boxes = fresh.sites.flatMap((s) =>
+          s.definition ? [structureFootprint(s.point, s.definition, s.yaw)] : [],
+        );
+        const blocked = next.map.anchors.find(
+          (a) =>
+            a.post &&
+            postCells(a).some((cell) => {
+              const p = point(next.sector, cell.x, cell.y);
+              return p && boxes.some((box) => insideStructure(box, p.x, p.z, 0.65));
+            }),
+        );
+        editing.onPostCheck(
+          next.map,
+          blocked ? `Move ${blocked.key} clear of the building footprint.` : undefined,
+        );
+      }
       editing?.onFacings?.(
         new Map(
           fresh.sites.flatMap(({ structureIds, yaw }) =>
@@ -208,6 +277,7 @@ export const createWorldSectorPreview = async (options: {
   const updateLight = () => lightOutdoorScene(game, controls.target, noon);
   game.setOnChange(updateLight);
   game.setBeforeRender((view, shadow) => {
+    cast?.update(performance.now(), 0, true);
     const detail = game.detail.scenery;
     const density = Math.abs(view.projectionMatrix.elements[5]) * canvas.height * 0.5;
     sector?.structures.updateDetail(
@@ -345,6 +415,25 @@ export const createWorldSectorPreview = async (options: {
       dispose,
       home,
       zoom,
+      focusPost(key: string) {
+        const anchor =
+          data.map.anchors.find((a) => a.key === key) ??
+          (key === "officer"
+            ? data.structures?.find((s) => s.route === "/missionhall")
+            : undefined);
+        if (!anchor) return;
+        const at =
+          "longitude" in anchor
+            ? point(data.sector, anchor.longitude, anchor.latitude)
+            : point(data.sector, anchor.x, anchor.y);
+        if (!at) return;
+        home();
+        const offset = camera.position.clone().sub(controls.target);
+        controls.target.set(at.x, at.y, at.z);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+        zoom(5);
+      },
       update(next: SectorPreviewData, mode?: SectorEditing) {
         const previous = editing;
         editing = mode;

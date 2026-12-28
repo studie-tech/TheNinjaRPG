@@ -32,7 +32,7 @@ import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { getSectorTile } from "@/libs/sector-map/validation";
+import { getSectorTile, postCells } from "@/libs/sector-map/validation";
 import {
   getVillageWallDecorationClearanceKeys,
   planVillageWallWindow,
@@ -147,7 +147,7 @@ export const createSectorWorkerHandler = () => {
             sites: scenery.sites,
             roads: roadLayout,
             walls: wall ? getVillageWallDecorationClearanceKeys(wall) : new Set(),
-            anchors: source.map.anchors,
+            anchors: source.map.anchors.flatMap(postCells),
           });
         }
         const transfer = [

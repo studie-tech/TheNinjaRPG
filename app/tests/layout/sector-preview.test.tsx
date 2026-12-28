@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as modelHooks from "@/hooks/characterModels";
 import SectorPreview from "@/layout/SectorPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as terrain from "@/libs/rendering/world3d/sectorPreview";
@@ -11,6 +12,8 @@ afterEach(() => {
 });
 
 it("retries a failed 3D terrain preview", async () => {
+  vi.spyOn(modelHooks, "useCharacterModelSources").mockReturnValue(async () => ({}));
+  const focusPost = vi.fn();
   vi.spyOn(telemetry, "reportRendererFailure").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   const create = vi
@@ -24,6 +27,7 @@ it("retries a failed 3D terrain preview", async () => {
       update: vi.fn(),
       zoom: vi.fn(),
       home: vi.fn(),
+      focusPost,
     };
   });
   const map = sectorMap(3, 3);
@@ -39,6 +43,8 @@ it("retries a failed 3D terrain preview", async () => {
 
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(view.queryByRole("status")).toBeNull());
+  view.rerender(<SectorPreview {...props} focusPost="gate" />);
+  await waitFor(() => expect(focusPost).toHaveBeenCalledWith("gate"));
   expect(create).toHaveBeenCalledTimes(2);
   expect(view.container.querySelector("canvas")).not.toBeNull();
   expect(view.queryByText("Error loading the game renderer.")).toBeNull();

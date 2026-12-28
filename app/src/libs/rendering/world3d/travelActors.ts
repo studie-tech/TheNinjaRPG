@@ -197,13 +197,11 @@ export const createWorldTravelActors = (options: {
     record.root.removeFromParent();
   };
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
-  const landmarks = new Map<
-    StoryLandmark["kind"],
-    { root: Group; release: () => void }
-  >();
+  const landmarks = new Map<string, { root: Group; release: () => void }>();
+  const landmarkKey = (site: StoryLandmark) => `${site.kind}:${site.x}:${site.y}`;
   const syncLandmarks = (next: TravelActorsSnapshot) => {
     for (const [kind, prop] of landmarks) {
-      if (next.landmarks?.some((site) => site.kind === kind)) continue;
+      if (next.landmarks?.some((site) => landmarkKey(site) === kind)) continue;
       prop.root.removeFromParent();
       prop.release();
       landmarks.delete(kind);
@@ -213,7 +211,7 @@ export const createWorldTravelActors = (options: {
       const point = options.point(next.sector, site.x, site.y);
       if (!point) continue;
       const gate = site.kind === "gate";
-      let root = landmarks.get(site.kind)?.root;
+      let root = landmarks.get(landmarkKey(site))?.root;
       if (!root) {
         const source =
           scenery.models[gate ? "woodland.torii-cf278a6d6e" : "oasis.well-7d1fa9ae55"];
@@ -221,7 +219,10 @@ export const createWorldTravelActors = (options: {
         const anchor = new Group();
         anchor.scale.setScalar(gate ? 0.86 : 0.78);
         anchor.rotation.y = gate ? 0.1 : 0.48;
-        landmarks.set(site.kind, { root: anchor, release: () => lease.release() });
+        landmarks.set(landmarkKey(site), {
+          root: anchor,
+          release: () => lease.release(),
+        });
         container.add(anchor);
         root = anchor;
         void lease.resource

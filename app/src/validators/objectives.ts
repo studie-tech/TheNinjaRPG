@@ -115,6 +115,11 @@ import {
   questDebuffTypes,
   questStartingEffectsSchema,
 } from "@/validators/combat";
+import {
+  encounterProblem,
+  type VillageEncounter,
+  villageEncounter,
+} from "@/validators/encounter";
 import { mapLocationFields, supportsMapStructure } from "@/validators/mapLocation";
 import { masteryRequirementFields } from "@/validators/mastery";
 import { partyCapacitySchema } from "@/validators/partyCapacity";
@@ -1158,6 +1163,7 @@ export const questNodePositionsSchema = z.record(
 export type QuestNodePositions = z.infer<typeof questNodePositionsSchema>;
 
 export type QuestContentType = {
+  encounter?: VillageEncounter;
   nodePositions?: QuestNodePositions;
   /** Personal-run item requirements, consumed once when the run starts. */
   entryItems?: z.infer<typeof questEntryItemsSchema>;
@@ -1224,6 +1230,7 @@ export const QuestValidatorRawSchema = z.object({
   content: z.object({
     ...questRunFields,
     nodePositions: questNodePositionsSchema.optional(),
+    encounter: villageEncounter.optional(),
     objectives: z.array(AllObjectives),
     reward: QuestReward,
     ...questRewardModeFields,
@@ -1248,6 +1255,9 @@ const questSuperRefine = (
   val: z.infer<typeof QuestValidatorRawSchema>,
   ctx: z.RefinementCtx,
 ) => {
+  const problem = encounterProblem(val);
+  if (problem)
+    ctx.addIssue({ code: "custom", message: problem, path: ["content", "encounter"] });
   val.content.objectives.forEach((objective, index) => {
     if (
       objective.task === "protect_ally" &&

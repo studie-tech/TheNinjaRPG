@@ -117,7 +117,6 @@ import {
   getBoundObjectiveCandidates,
 } from "@/libs/quest";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import { hasShrineScene, SHRINE_STEPS } from "@/libs/quest/shrineSteps";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   TRAVEL_GUIDED_ZOOM,
@@ -687,7 +686,9 @@ const Sector = (props: SectorProps) => {
   // itself changes on every step, and a new list rebuilds the travel window.
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
-  const liveShrine = thirdPerson && userQuests?.some((q) => hasShrineScene(q.quest));
+  const liveQuestId = thirdPerson
+    ? userQuests?.find((q) => !q.endAt && q.quest.content.encounter)?.quest.id
+    : undefined;
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
@@ -909,8 +910,7 @@ const Sector = (props: SectorProps) => {
           userData?.userQuests,
           result.questIdsUpdated,
         );
-        if (questId && !(liveShrine && questId === SHRINE_STEPS))
-          setLogbookModalQuestId(questId);
+        if (questId && questId !== liveQuestId) setLogbookModalQuestId(questId);
       }
     },
   });
@@ -2800,7 +2800,11 @@ const Sector = (props: SectorProps) => {
 
     // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
     if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
-      if (missionFrame.current.dialogue?.tap(actor.npcPlacementId)) return;
+      if (
+        missionFrame.current.dialogue?.tap(actor.npcPlacementId) ||
+        missionFrame.current.greet?.(actor.npcPlacementId)
+      )
+        return;
       const tap = onStoryTapRef.current(actor.npcPlacementId);
       if (tap?.attacked) setTargetUser(tap.attacked);
       if (tap) return;
@@ -2903,7 +2907,7 @@ const Sector = (props: SectorProps) => {
   const travelWindow = useRef<TravelSnapshot["window"]>([]);
   const inputs = {
     thirdPerson,
-    liveQuestId: liveShrine ? SHRINE_STEPS : undefined,
+    liveQuestId,
     autoAttackMode,
     showUsers: showActive,
     bracketFilter: storedBrackets,
@@ -3306,16 +3310,16 @@ const Sector = (props: SectorProps) => {
         {props.isActive &&
           travel.isReady &&
           profile?.status === "AWAKE" &&
-          (encounter || liveShrine || (thirdPerson && ownSector && missionHall)) && (
+          thirdPerson &&
+          (encounter ||
+            liveQuestId ||
+            (ownSector && missionHall) ||
+            sectorMap?.anchors.some((a) => a.post)) && (
             <MissionEncounter
               sector={sector}
               map={sectorMap}
-              hall={missionHall}
-              active={!!encounter || !!liveShrine}
-              home={ownSector}
-              progress={
-                liveShrine ? questData?.find((t) => t.id === SHRINE_STEPS) : undefined
-              }
+              hall={ownSector ? missionHall : undefined}
+              active={!!encounter || !!liveQuestId}
               frame={missionFrame}
               covered={isMissionTileCovered}
               moving={() => movePendingRef.current || walkAnimatingRef.current}
@@ -3323,7 +3327,6 @@ const Sector = (props: SectorProps) => {
                 actorRevisionRef.current++;
               }}
               walk={setTarget}
-              check={checkQuest}
             />
           )}
         {/* Lesson anchors keep a hex on the tile of the viewer's objective marker, and of what
@@ -3640,14 +3643,12 @@ const Sector = (props: SectorProps) => {
           }}
         />
       )}
-      {props.isActive &&
-        logbookModalQuestId &&
-        !(liveShrine && logbookModalQuestId === SHRINE_STEPS) && (
-          <QuestUpdateModal
-            questId={logbookModalQuestId}
-            onClose={() => setLogbookModalQuestId(null)}
-          />
-        )}
+      {props.isActive && logbookModalQuestId && logbookModalQuestId !== liveQuestId && (
+        <QuestUpdateModal
+          questId={logbookModalQuestId}
+          onClose={() => setLogbookModalQuestId(null)}
+        />
+      )}
       {props.isActive &&
         targetUser &&
         (isAttacking || storyScene.isAttacking || userData?.status === "BATTLE") && (

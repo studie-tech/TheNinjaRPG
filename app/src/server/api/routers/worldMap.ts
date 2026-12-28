@@ -46,8 +46,10 @@ import {
   hashSectorMap,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
+import { publishedVillagePosts, villageRoutes } from "@/server/utils/villageEncounters";
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { canChangeContent } from "@/utils/permissions";
+import { missingPost, villagePost } from "@/validators/encounter";
 import { sectorIdSchema as sectorSchema } from "@/validators/travel";
 
 const cell = { x: z.int().nonnegative(), y: z.int().nonnegative() };
@@ -110,7 +112,9 @@ const mapSchema = z.object({
       }),
     )
     .max(maxTiles * 2),
-  anchors: z.array(z.object({ ...cell, key })).max(maxTiles),
+  anchors: z
+    .array(z.object({ ...cell, key, post: villagePost.optional() }))
+    .max(maxTiles),
   exits: z
     .array(
       z.object({
@@ -131,6 +135,24 @@ export const worldMapRouter = createTRPCRouter({
    * keep the listing light. Optional sector/status filters run in SQL against
    * the SectorMap_sector_status_idx index.
    */
+  encounterPosts: protectedProcedure.query(async ({ ctx }) => {
+    const user = await fetchUser(ctx.drizzle, ctx.userId);
+    if (user.isBanned || !canChangeContent(user.role))
+      throw serverError("FORBIDDEN", "Not allowed");
+    const [villages, routes] = await Promise.all([
+      publishedVillagePosts(ctx.drizzle),
+      villageRoutes(ctx.drizzle),
+    ]);
+    return {
+      villages,
+      routes: routes.map((r) => ({
+        name: r.name,
+        requiredVillage: r.requiredVillage,
+        anchors: r.route.steps.map((s) => s.anchor),
+      })),
+    };
+  }),
+
   listSectorMaps: protectedProcedure
     .input(
       z
@@ -274,7 +296,7 @@ export const worldMapRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { map, publish } = input;
-      const [user, registry, version, village, locations] = await Promise.all([
+      const [user, registry, version, village, locations, routes] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchTerrainRegistry(ctx.drizzle),
         getNextSectorMapVersion(ctx.drizzle, map.sector),
@@ -285,6 +307,7 @@ export const worldMapRouter = createTRPCRouter({
               includeScheduled: true,
             })
           : [],
+        publish ? villageRoutes(ctx.drizzle) : [],
       ]);
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
@@ -297,6 +320,17 @@ export const worldMapRouter = createTRPCRouter({
       const validation = validateNormalizedSectorMap(map, registry);
       if (!validation.success)
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
+      if (village)
+        for (const { route, name, requiredVillage } of routes) {
+          if (
+            requiredVillage
+              ? requiredVillage !== village.id
+              : village.type !== "VILLAGE"
+          )
+            continue;
+          const problem = missingPost(route, map.anchors);
+          if (problem) return errorResponse(`${name}: ${problem}`);
+        }
       const problem = validateMapLocationTiles(
         locations.filter((location) => location.sector === map.sector),
         new Map([[map.sector, map]]),

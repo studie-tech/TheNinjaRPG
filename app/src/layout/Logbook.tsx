@@ -54,12 +54,12 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp } from "@/libs/quest";
+import { encounterJourney } from "@/libs/quest/encounter";
 import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
-import { hasShrineScene, shrineJourney } from "@/libs/quest/shrineSteps";
 import {
   getIsolatedPyramid,
   hasQuestContentChanged,
@@ -817,10 +817,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // The finished quest's reward, named like the objective claims.
   const questClaim = allDone && !userQuest.completed && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      {hasShrineScene(quest) && !userData?.tutorialActive ? (
+      {quest.content.encounter && !userData?.tutorialActive ? (
         <Button asChild className="w-full">
-          <Link href={getTravelHref(shrineJourney(tracker).gate ?? {})}>
-            Return to Miyo at the shrine gate
+          <Link
+            href={getTravelHref(encounterJourney(quest, tracker)?.destination ?? {})}
+          >
+            {quest.content.encounter.handIn.label}
           </Link>
         </Button>
       ) : (
