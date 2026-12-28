@@ -37,19 +37,25 @@ export const useUserEditForm = (
   const form = useForm<UpdateUserInput, unknown, UpdateUserSchema>({
     mode: "all",
     criteriaMode: "all",
-    values: user,
     defaultValues: user,
     resolver: zodResolver(updateUserSchema),
   });
 
-  // A top-up or replacement can leave every editable value unchanged. Clear
-  // just the stale item selection so staff can review it alongside their draft.
-  const reviewedItems = useRef(expectedItems);
+  // Inventory changes invalidate the reviewed selection, even when a top-up
+  // or replacement leaves the catalog IDs unchanged. Keep unrelated drafts.
+  const reviewed = useRef(profile);
   useEffect(() => {
-    if (!calculateContentDiff(reviewedItems.current, expectedItems).length) return;
-    reviewedItems.current = expectedItems;
-    form.setValue("items", user.items, { shouldDirty: true });
-  }, [expectedItems, form, user.items]);
+    const { expectedItems: stacks, items: _items, ...previous } = reviewed.current;
+    const { expectedItems: nextStacks, items, ...next } = profile;
+    reviewed.current = profile;
+    if (calculateContentDiff(previous, next).length) {
+      form.reset({ ...next, items });
+    } else if (calculateContentDiff(stacks, nextStacks).length) {
+      // resetField requires registration even while the editor tab is hidden.
+      form.register("items");
+      form.resetField("items", { defaultValue: items });
+    }
+  }, [form, profile]);
 
   // Permissions with defaults set to false
   const {

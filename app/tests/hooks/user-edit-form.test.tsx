@@ -193,20 +193,27 @@ describe("useUserEditForm form entries", () => {
     expect(submissions[5]?.expectedItems).toEqual(refreshed);
   });
 
-  it("resets just a pending removal when a refresh changes only the stack size", () => {
+  it("preserves unrelated drafts across stack changes and omits refreshed items on save", async () => {
+    const mutate =
+      vi.fn<(input: client.RouterInputs["profile"]["updateUser"]) => void>();
+    Object.assign(client.api.profile.updateUser, {
+      useMutation: () => ({ mutate, isPending: false }),
+    });
+    const first = { id: "stack-1", itemId: "item-1", quantity: 7 };
+    const grant = { id: "stack-2", itemId: "item-2", quantity: 1 };
     const { result, rerender } = renderHook(
-      ({ quantity, rankedLp }) =>
+      ({ expectedItems, rankedLp }) =>
         useUserEditForm(
           "user-1",
           {
             ...user,
-            items: ["item-1"],
-            expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+            items: expectedItems.map((stack) => stack.itemId),
+            expectedItems,
             rankedLp,
           },
           { canEditItems: true, canEditRankedLp: true },
         ),
-      { initialProps: { quantity: 7, rankedLp: 23 } },
+      { initialProps: { expectedItems: [first], rankedLp: 23 } },
     );
     const reason = "Correct the player's points and inventory";
     act(() => {
@@ -215,9 +222,10 @@ describe("useUserEditForm form entries", () => {
       setValue("rankedLp", 144, { shouldDirty: true });
       setValue("reason", reason, { shouldDirty: true });
     });
-    rerender({ quantity: 7, rankedLp: 23 });
+    rerender({ expectedItems: [{ ...first }], rankedLp: 23 });
     expect(result.current.form.getValues("items")).toEqual([]);
-    rerender({ quantity: 8, rankedLp: 23 });
+    const toppedUp = { ...first, quantity: 8 };
+    rerender({ expectedItems: [toppedUp], rankedLp: 23 });
     expect(result.current.form.getValues()).toMatchObject({
       items: ["item-1"],
       rankedLp: 144,
@@ -226,8 +234,21 @@ describe("useUserEditForm form entries", () => {
     expect(result.current.form.getFieldState("items").isDirty).toBe(false);
     expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(true);
 
+    act(() => result.current.form.setValue("items", [], { shouldDirty: true }));
+    rerender({ expectedItems: [toppedUp, grant], rankedLp: 23 });
+    expect(result.current.form.getValues("items")).toEqual(["item-1", "item-2"]);
+    expect(result.current.form.getFieldState("items").isDirty).toBe(false);
+    await act(async () => {
+      await result.current.handleUserSubmit();
+    });
+    expect(mutate).toHaveBeenCalledTimes(1);
+    const submitted = mutate.mock.calls[0]?.[0];
+    expect(submitted?.data).toMatchObject({ rankedLp: 144, reason });
+    expect(submitted?.data.items).toBeUndefined();
+    expect(submitted?.expectedItems).toBeUndefined();
+
     // A concurrent profile edit still replaces the outdated draft.
-    rerender({ quantity: 9, rankedLp: 42 });
+    rerender({ expectedItems: [first], rankedLp: 42 });
     expect(result.current.form.getValues("rankedLp")).toBe(42);
     expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(false);
   });

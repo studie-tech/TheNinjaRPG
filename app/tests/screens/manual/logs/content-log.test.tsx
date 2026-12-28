@@ -365,6 +365,38 @@ it("lets moderators filter by an unlisted quest from a rare roll and clear it", 
   });
 });
 
+it("keeps loaded events and retries the failed page of older events", async () => {
+  params.set("view", "items");
+  params.set("itemId", "egg");
+  const fetchNextPage = vi.fn();
+  const refetch = vi.fn();
+  const row = {
+    id: "claim",
+    itemId: "egg",
+    kind: "GRANT",
+    quantity: 1,
+    createdAt: new Date(0),
+    chance: null,
+    roll: null,
+  };
+  itemHistory.mockReturnValue({
+    data: { pages: [{ data: [row] }] },
+    hasNextPage: true,
+    isError: true,
+    isFetchNextPageError: true,
+    fetchNextPage,
+    refetch,
+  });
+  const view = render(<ActionLogScreen />);
+  expect((await view.findByRole("alert")).textContent).toBe(
+    "Could not load older events.",
+  );
+  expect(view.getByText("Claimed")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Retry loading older events" }));
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  expect(refetch).not.toHaveBeenCalled();
+});
+
 it("counts offered rewards once across pages and hides the rate on filtered outcomes", async () => {
   params.set("view", "items");
   params.set("itemId", "egg");

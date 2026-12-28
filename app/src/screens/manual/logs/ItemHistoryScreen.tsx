@@ -127,7 +127,7 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
         <Loader explanation="Loading item history" />
       ) : (
         <>
-          {history.isError && (
+          {history.isError && !history.isFetchNextPageError && (
             <p role="alert" className="mt-3 text-sm">
               Could not load history. Refresh to try again.
             </p>
@@ -148,13 +148,22 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
               />
             ))}
           </div>
+          {history.isFetchNextPageError && (
+            <p role="alert" className="mb-2 text-sm">
+              Could not load older events.
+            </p>
+          )}
           {history.hasNextPage && (
             <Button
               variant="outline"
               disabled={history.isFetching}
               onClick={() => void history.fetchNextPage()}
             >
-              {history.isFetchingNextPage ? "Loading…" : "Load older events"}
+              {history.isFetchingNextPage
+                ? "Loading…"
+                : history.isFetchNextPageError
+                  ? "Retry loading older events"
+                  : "Load older events"}
             </Button>
           )}
         </>
