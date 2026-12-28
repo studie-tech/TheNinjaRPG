@@ -98,6 +98,10 @@ export const insertGameSettingForSetWorldWarRules = (
 export const activeWorldWarWhere = () =>
   and(eq(war.type, "WORLD_WAR"), eq(war.status, "ACTIVE"), isNull(war.endedAt));
 
+/** Match isLivingWorldWarParticipant even before a zero-health elimination is recorded. */
+export const livingWorldWarParticipantWhere = () =>
+  and(isNull(warParticipant.eliminatedAt), gt(warParticipant.warHealth, 0));
+
 /** Find any currently active World War (lightweight guard check). */
 export const findActiveWorldWar = (client: Pick<DrizzleClient, "query">) =>
   client.query.war.findFirst({
@@ -716,8 +720,7 @@ export const damageWorldWarParticipantsExcept = (
       and(
         eq(warParticipant.warId, warId),
         ne(warParticipant.villageId, winnerVillageId),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
+        livingWorldWarParticipantWhere(),
       ),
     );
 
@@ -763,7 +766,7 @@ export const executeDecryptWorldWarCypherHunt = (
       AND ${warCypherHuntParticipant.villageId} = ${villageId}
       AND ${war.id} = ${warId}
       AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
-      AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0
+      AND ${livingWorldWarParticipantWhere()}
       AND ${activeCypherHuntSql()}
       AND ${warCypherHuntParticipant.progress} >= ${cypherHuntTargetSql()}
       AND ${warCypherHuntParticipant.decryptedAt} IS NULL
@@ -876,13 +879,7 @@ export const selectAllLivingWarParticipantsForUpdate = (
         : {}),
     })
     .from(warParticipant)
-    .where(
-      and(
-        eq(warParticipant.warId, warId),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
-      ),
-    )
+    .where(and(eq(warParticipant.warId, warId), livingWorldWarParticipantWhere()))
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 
@@ -1144,8 +1141,7 @@ export const healWorldWarParticipantHealth = (
       and(
         eq(warParticipant.warId, warId),
         eq(warParticipant.villageId, villageId),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
+        livingWorldWarParticipantWhere(),
         notExists(
           client
             .select({ id: war.id })

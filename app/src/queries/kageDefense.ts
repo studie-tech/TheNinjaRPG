@@ -5,19 +5,7 @@ import { clampActionLogText } from "@/utils/actionLog";
  * Database access for kage defense; authorization and transaction scopes stay in callers.
  */
 
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   KAGE_DEFENSE_GRACE_MINUTES,
@@ -35,7 +23,10 @@ import {
   warParticipant,
 } from "@/drizzle/schema";
 import { announcementDeliverySet } from "@/queries/notifications";
-import { activeWorldWarWhere } from "@/queries/worldWar";
+import {
+  activeWorldWarWhere,
+  livingWorldWarParticipantWhere,
+} from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { KageDefenseHall } from "@/server/utils/kage";
 import { periodStart, secondsFromDate } from "@/utils/time";
@@ -214,7 +205,7 @@ export const executeResultForRequestInstantDefense = (
               INNER JOIN ${war} ON ${war.id} = ${warParticipant.warId}
               WHERE ${activeWorldWarWhere()}
                 AND ${warParticipant.villageId} = ${village.id}
-                AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0)
+                AND ${livingWorldWarParticipantWhere()})
         `);
 
 /** Execute the database statement for `dismissInstantDefense`. */
@@ -780,10 +771,6 @@ const pausesKageDefense = () =>
     eq(war.status, "ACTIVE"),
     or(
       eq(war.type, "VILLAGE_WAR"),
-      and(
-        isNull(war.endedAt),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
-      ),
+      and(isNull(war.endedAt), livingWorldWarParticipantWhere()),
     ),
   );

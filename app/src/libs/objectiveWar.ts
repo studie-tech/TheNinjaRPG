@@ -133,6 +133,7 @@ export const isLivingWorldWarParticipant = (
   participant: Pick<WarParticipant, "warHealth" | "eliminatedAt">,
 ) => !participant.eliminatedAt && participant.warHealth > 0;
 
+/** Keep the caller’s participant fields and order when selecting surviving settlements. */
 export const getLivingWorldWarParticipants = <
   T extends Pick<WarParticipant, "villageId" | "warHealth" | "eliminatedAt">,
 >(activeWar: {

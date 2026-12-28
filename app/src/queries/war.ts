@@ -95,6 +95,7 @@ import { announcementDeliverySet } from "@/queries/notifications";
 import {
   activeCypherHuntSql,
   cypherHuntTargetSql,
+  livingWorldWarParticipantWhere,
   pendingWarStep,
   stepReceipt,
   villageNotFrozenByWorldWar,
@@ -1134,8 +1135,7 @@ export const updateUserDataForFinishWarSettlement2 = (
             .where(
               and(
                 isNull(war.endedAt),
-                isNull(warParticipant.eliminatedAt),
-                gt(warParticipant.warHealth, 0),
+                livingWorldWarParticipantWhere(),
                 eq(warParticipant.villageId, userData.villageId),
               ),
             ),
@@ -2049,7 +2049,7 @@ export const openCypherHunt = (huntId: string, sideVillageId?: string) => sql`EX
             SELECT 1 FROM ${warParticipant}
             WHERE ${warParticipant.warId} = ${war.id}
               AND ${warParticipant.villageId} = ${sideVillageId}
-              AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0
+              AND ${livingWorldWarParticipantWhere()}
             FOR SHARE
           ))`
     }
@@ -2183,8 +2183,7 @@ export const listWarCypherHuntForNotices = (
       and(
         eq(warParticipant.warId, war.id),
         eq(warParticipant.villageId, userData.villageId),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
+        livingWorldWarParticipantWhere(),
       ),
     )
     .leftJoin(
@@ -2485,8 +2484,7 @@ export const selectWarCampForGetWarCampNotices = (
                 and(
                   eq(warParticipant.warId, war.id),
                   eq(warParticipant.villageId, userData.villageId),
-                  isNull(warParticipant.eliminatedAt),
-                  gt(warParticipant.warHealth, 0),
+                  livingWorldWarParticipantWhere(),
                 ),
               ),
           ),
