@@ -102,9 +102,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
   // Load the rest of the catalog so chips, counts and sorting cover every item. A failed
   // page stops here; the player retries from the message under the toolbar.
   useEffect(() => {
-    if (hasNextPage && !isFetching && !isError && !isFetchNextPageError)
-      void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, isFetchNextPageError, fetchNextPage]);
+    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isError, fetchNextPage]);
 
   if (!isAwake) return <Loader explanation="Redirecting because not awake" />;
 
@@ -283,7 +282,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             ? "Loading catalog…"
             : `${shown.length} ${shown.length === 1 ? "item" : "items"} shown`}
         </p>
-        {(isError || isFetchNextPageError) && (
+        {isError && (
           <QueryError
             message="Some items could not load."
             onRetry={() => void (isFetchNextPageError ? fetchNextPage() : refetch())}

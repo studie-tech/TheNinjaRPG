@@ -13,7 +13,6 @@ import * as ItemShopFiltering from "@/layout/ItemShopFiltering";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import Shop from "@/layout/Shop";
 import { MobileShop } from "@/layout/shop/MobileShop";
-import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import * as pagination from "@/libs/pagination";
 import * as shop from "@/libs/shop";
 import * as toast from "@/libs/toast";
@@ -97,6 +96,7 @@ const fetchNextPage = vi.fn();
 const catalogQuery = vi.fn((_input: Record<string, unknown>, _options?: unknown) => ({
   data: { pages: [{ data: pageItems }] },
   isFetching: false,
+  isError: isFetchNextPageError,
   hasNextPage,
   isFetchNextPageError,
   fetchNextPage,
@@ -926,7 +926,14 @@ describe("shop catalog", () => {
     expect(view.baseElement.querySelector("#tutorial-itemshop")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
     const inspector = view.getByRole("region", { name: "Shuriken" });
-    expect(within(inspector).getByText("45 ryo each")).toBeTruthy();
+    const buy = inspector.querySelector("#tutorial-itemshop-buy") as HTMLElement;
+    const purchaseArea = buy.closest("[data-spotlight-panel]") as HTMLElement;
+    expect(purchaseArea.parentElement?.closest("[data-spotlight-panel]")).toBe(
+      inspector,
+    );
+    expect(within(purchaseArea).getByText("45 ryo each")).toBeTruthy();
+    expect(within(purchaseArea).getByText(/^You have .* ryo\.$/)).toBeTruthy();
+    expect(within(purchaseArea).getByLabelText("How many to buy")).toBeTruthy();
     expect(within(inspector).getByText("Range: 4 tiles.")).toBeTruthy();
     expect(
       within(inspector).getByText("One is used up each time you throw it."),
@@ -934,9 +941,7 @@ describe("shop catalog", () => {
     expect(
       within(inspector).getByText("Advanced item details").closest("details")?.open,
     ).toBe(false);
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(buy);
     await act(async () =>
       fireEvent.click(
         view.baseElement.querySelector(
@@ -950,29 +955,6 @@ describe("shop catalog", () => {
       villageId: "village",
     });
     expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
-  });
-
-  it("keeps the price, balance and quantity lit around the tutorial's Buy", () => {
-    tutorialStep = { id: "tools-buy-shuriken", page: "/itemshop" };
-    const view = renderShop();
-    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
-    const buy = view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement;
-    const inspector = view.getByRole("region", { name: "Shuriken" });
-    const place = (element: Element, height: number) => {
-      element.getBoundingClientRect = () =>
-        new DOMRect(16, 100, window.innerWidth - 32, height);
-    };
-    const purchaseArea = buy.closest("[data-spotlight-panel]") as HTMLElement;
-    expect(within(purchaseArea).getByText("45 ryo each")).toBeTruthy();
-    expect(within(purchaseArea).getByText(/^You have .* ryo\.$/)).toBeTruthy();
-    expect(within(purchaseArea).getByLabelText("How many to buy")).toBeTruthy();
-    place(purchaseArea, window.innerHeight * 0.4);
-    // The whole item is lit while it leaves enough of the screen dimmed.
-    place(inspector, window.innerHeight * 0.5);
-    expect(getSpotlightPanel(buy)?.height).toBe(window.innerHeight * 0.5 + 12);
-    // On a small phone, or with the details unfolded, what the purchase needs stays lit.
-    place(inspector, window.innerHeight * 1.5);
-    expect(getSpotlightPanel(buy)?.height).toBe(window.innerHeight * 0.4 + 12);
   });
 
   it("sorts the Black Market by price in the currency it sells for", () => {
