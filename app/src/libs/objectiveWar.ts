@@ -613,10 +613,6 @@ export type ObjectiveWarRole =
   | "assassin"
   | "regular";
 
-/** Timed objective-war slots alternate strictly between War Camps and Cypher Hunts. */
-export const getWarEventTypeForSlot = (slot: number): "WAR_CAMP" | "CYPHER_HUNT" =>
-  slot % 2 === 0 ? "WAR_CAMP" : "CYPHER_HUNT";
-
 /** Cypher Hunt encryption points earned per defeated/fled enemy war participant by killer role. */
 export const getCypherHuntPointsForRole = (
   role: ObjectiveWarRole,

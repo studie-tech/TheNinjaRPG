@@ -8,7 +8,6 @@ import {
   getCypherHuntBossHealPercentForRole,
   getCypherHuntPointsForRole,
   getVillageWarShrineAction,
-  getWarEventTypeForSlot,
   getWarObjectives,
   getWarSide,
   maskCypherHuntForViewer,
@@ -300,13 +299,6 @@ describe("shrine war lookup", () => {
 });
 
 describe("cypher hunt helpers", () => {
-  it("alternates war camp and cypher hunt slots deterministically", () => {
-    expect(getWarEventTypeForSlot(0)).toBe("WAR_CAMP");
-    expect(getWarEventTypeForSlot(1)).toBe("CYPHER_HUNT");
-    expect(getWarEventTypeForSlot(2)).toBe("WAR_CAMP");
-    expect(getWarEventTypeForSlot(3)).toBe("CYPHER_HUNT");
-  });
-
   it("maps killer roles to 1/2/3 encryption points and enemy boss heal percentages", () => {
     expect(getCypherHuntPointsForRole("regular")).toBe(1);
     expect(getCypherHuntPointsForRole("anbu")).toBe(2);

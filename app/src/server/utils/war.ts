@@ -39,7 +39,6 @@ import {
   executeRowsForFinishWarSettlement,
   executeRowsForFinishWarSettlement2,
   executeRowsForFinishWarSettlement3,
-  executeRowsForFinishWarSettlement4,
   executeRowsForFinishWarSettlement5,
   executeRowsForFinishWarSettlement6,
   fetchSettlementWar,
@@ -54,6 +53,7 @@ import {
   listWarForResumePendingWarSettlements,
   listWarForStartDeclaredWar,
   listWarForStartSectorWar,
+  markWarSettlementNotified,
   selectClanMemberCountForVillage,
   selectVillageForStartSectorWar,
   selectVillageStructureForStartDeclaredWar,
@@ -408,7 +408,11 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
     // The feed entry is durable before its count receipt is claimed; retries never increment twice.
     if (!receipt.notified)
       await retryOnDeadlock(() =>
-        executeRowsForFinishWarSettlement4(client, endedWar, stepGuard),
+        markWarSettlementNotified(
+          client,
+          [endedWar.attackerVillageId, endedWar.defenderVillageId],
+          stepGuard,
+        ),
       );
     await Promise.all([
       retryOnDeadlock(() => updateUserDataForFinishWarSettlement2(client, receipt)),

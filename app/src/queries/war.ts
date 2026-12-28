@@ -1042,18 +1042,15 @@ export const executeRowsForFinishWarSettlement3 = (
           AND ${inArray(userData.villageId, receipt.villageIds)}
       `);
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement4 = (
+/** Increment unread counts for the selected villages and mark the settlement notified atomically. */
+export const markWarSettlementNotified = (
   client: Pick<DrizzleClient, "execute">,
-  endedWar: { attackerVillageId: string; defenderVillageId: string },
-
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
+  villageIds: string[],
+  stepGuard: (key: "notified") => SQL<unknown>,
 ) =>
   client.execute(sql`
       UPDATE ${war} INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
-      LEFT JOIN ${userData} ON ${inArray(userData.villageId, [endedWar.attackerVillageId, endedWar.defenderVillageId])}
+      LEFT JOIN ${userData} ON ${inArray(userData.villageId, villageIds)}
       SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
           ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
           ${war.settlement} = ${stepReceipt("notified")}

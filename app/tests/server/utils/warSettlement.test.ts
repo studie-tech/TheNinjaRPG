@@ -373,6 +373,7 @@ describeWithDatabase("guarded war settlement and delivery", () => {
   it("pays the winning side once across concurrent claims and stale retries, without transactions", async () => {
     const db = await seed();
     await addAlly(db);
+    await insertUsers([{ userId: "ally-user", username: "Ally", villageId: "ally" }]);
     await db.insert(warAlly).values({
       id: "losing-membership",
       warId,
@@ -401,14 +402,11 @@ describeWithDatabase("guarded war settlement and delivery", () => {
     expect(await balance(db, "other")).toBe(tokens);
     const announcements = await db.select().from(notification);
     expect(announcements).toHaveLength(1);
-    expect(
-      (await db.select().from(userData)).every(
-        (user) =>
-          user.unreadNotifications === 1 &&
-          user.unreadNotificationIds.length === 1 &&
-          user.unreadNotificationIds[0] === announcements[0]?.id,
-      ),
-    ).toBe(true);
+    for (const user of await db.select().from(userData)) {
+      const expectedIds = user.villageId === "ally" ? [] : [announcements[0]?.id];
+      expect(user.unreadNotifications).toBe(expectedIds.length);
+      expect(user.unreadNotificationIds).toEqual(expectedIds);
+    }
     expect(await savedWar(db)).toMatchObject({
       settlementPending: false,
       settlement: { boostsDelivered: true, structuresDelivered: true, notified: true },

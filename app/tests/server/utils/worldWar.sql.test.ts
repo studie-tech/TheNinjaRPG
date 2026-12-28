@@ -438,7 +438,24 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const denied = await modCaller.triggerWorldWar();
     expect(denied.success).toBe(false);
 
-    // Seed an active village war + contribution + pending alliance request
+    const declaration = {
+      type: "WAR_DECLARATION" as const,
+      villageId: "v-konoki",
+      initiatedByUserId: "kage-konoki",
+      targetId: "v-shroud",
+      endsAt: new Date(Date.now() + 3600_000),
+    };
+    await db.insert(villageElderVote).values([
+      { ...declaration, id: "pending" },
+      { ...declaration, id: "approved", status: "APPROVED" },
+      {
+        ...declaration,
+        id: "removal",
+        type: "KAGE_REMOVAL",
+        targetId: "kage-konoki",
+      },
+    ]);
+
     await db.insert(war).values({
       id: "old-war",
       type: "VILLAGE_WAR",
@@ -487,6 +504,14 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const started = await ownerCaller.triggerWorldWar();
     expect(started.success).toBe(true);
     expect(started.warId).toBeDefined();
+    const votes = await db.query.villageElderVote.findMany({
+      columns: { id: true, status: true },
+    });
+    expect(Object.fromEntries(votes.map((vote) => [vote.id, vote.status]))).toEqual({
+      pending: "REJECTED",
+      approved: "APPROVED",
+      removal: "PENDING",
+    });
 
     // Old war is CANCELLED with no settlement pending, and earned contribution remains convertible
     const oldWarRow = await db.query.war.findFirst({ where: eq(war.id, "old-war") });
@@ -882,6 +907,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     expect(synStructure?.temporaryLevelBonus).toBe(
       WAR_VICTORY_STRUCTURE_BOOST_LEVELS * 2,
+    );
+    expect(finishedWar?.settlement?.notificationContent).toContain(
+      `+${synStructure?.temporaryLevelBonus} structure levels`,
     );
 
     const regenBoost = await db.query.gameSetting.findFirst({

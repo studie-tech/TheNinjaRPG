@@ -217,20 +217,9 @@ export const cancelPendingAllianceAndWarAllyRequests = (
       ),
     );
 
-/** List pending WAR_DECLARATION elder votes to cancel when a World War triggers. */
-export const listPendingWarDeclarationVotes = (client: Pick<DrizzleClient, "query">) =>
-  client.query.villageElderVote.findMany({
-    where: and(
-      eq(villageElderVote.type, "WAR_DECLARATION"),
-      eq(villageElderVote.status, "PENDING"),
-    ),
-    columns: { id: true, initiatedByUserId: true, targetId: true },
-  });
-
 /** Reject pending WAR_DECLARATION elder votes superseded by a World War. */
 export const rejectPendingWarDeclarationVotes = (
   client: Pick<DrizzleClient, "update">,
-  voteIds: string[],
   now: Date,
 ) =>
   client
@@ -238,7 +227,7 @@ export const rejectPendingWarDeclarationVotes = (
     .set({ status: "REJECTED", endsAt: now })
     .where(
       and(
-        inArray(villageElderVote.id, voteIds),
+        eq(villageElderVote.type, "WAR_DECLARATION"),
         eq(villageElderVote.status, "PENDING"),
       ),
     );
@@ -1007,16 +996,6 @@ export const selectAllLivingWarParticipantsForUpdate = (
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 
-/** List all participants (living and eliminated) of a World War. */
-export const listWarParticipants = (
-  client: Pick<DrizzleClient, "query">,
-  warId: string,
-) =>
-  client.query.warParticipant.findMany({
-    where: eq(warParticipant.warId, warId),
-    with: { village: true },
-  });
-
 /** Apply computed reset HP values across all living participants in a single batched UPDATE. */
 export const updateWorldWarParticipantsHealthBatch = (
   client: Pick<DrizzleClient, "execute">,
@@ -1267,22 +1246,6 @@ export const deliverWorldWarVictoryStructures = (
     WHERE ${stepGuard("structuresDelivered")}
   `);
 };
-
-/** Increment unread notifications across all World War participants once via settlement receipt. */
-export const markWorldWarNotified = (
-  client: Pick<DrizzleClient, "execute">,
-  villageIds: string[],
-  stepGuard: (key: "notified") => SQL<unknown>,
-) =>
-  client.execute(sql`
-    UPDATE ${war}
-    INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
-    LEFT JOIN ${userData} ON ${inArray(userData.villageId, villageIds)}
-    SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
-        ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
-        ${war.settlement} = JSON_SET(${war.settlement}, '$.notified', CAST('true' AS JSON))
-    WHERE ${stepGuard("notified")}
-  `);
 
 /** Heal a living World War participant's townhall from quest/silo war healing rewards. */
 export const healWorldWarParticipantHealth = (

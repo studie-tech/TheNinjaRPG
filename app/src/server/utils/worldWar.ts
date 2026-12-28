@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import {
   WAR_ESPIONAGE_TARGET,
   WAR_VICTORY_STRUCTURE_BOOST_DAYS,
+  WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_VICTORY_TOKEN_BONUS,
   WAR_WINNING_BOOST_DAYS,
   WAR_WINNING_BOOST_REGEN_PERC,
@@ -38,6 +39,7 @@ import {
   insertWarActionReceiptForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
   listWarCampForSettleObjectiveWarSchedule,
+  markWarSettlementNotified,
   updateUserDataForFinishWarSettlement2,
   updateWarForFinishWarSettlement,
   updateWarMercenaryForFinishWarSettlement,
@@ -67,7 +69,6 @@ import {
   deleteWarParticipantsByWarId,
   deliverWorldWarVictoryBoosts,
   deliverWorldWarVictoryStructures,
-  findActiveWorldWar,
   findEligibleWorldWarActor,
   findOpenWarCampForUpdate,
   healWorldWarCypherEnemyBoss,
@@ -84,12 +85,9 @@ import {
   listCypherHuntIdsByWarIds,
   listGameSettingForFetchWorldWarRules,
   listLivingWarCampScores,
-  listPendingWarDeclarationVotes,
   listUnclaimedQueuesForEliminatedVillage,
   listUnclaimedQueuesForWarCleanup,
-  listWarParticipants,
   lockActiveWarsForWorldWarCancellation,
-  markWorldWarNotified,
   rejectPendingWarDeclarationVotes,
   resolveWarCampsForCancelledWars,
   resolveWarCypherHuntsForCancelledWars,
@@ -246,7 +244,6 @@ export const startWorldWar = async (
       );
 
       const cancelledWarIds = activeWars.map((w) => w.id);
-      const pendingVotes = await listPendingWarDeclarationVotes(tx);
 
       if (cancelledWarIds.length > 0) {
         await cancelWarsForWorldWar(tx, cancelledWarIds, now);
@@ -257,13 +254,7 @@ export const startWorldWar = async (
         await clearWarMissionsForWars(tx, cancelledWarIds);
       }
       await cancelPendingAllianceAndWarAllyRequests(tx);
-      if (pendingVotes.length > 0) {
-        await rejectPendingWarDeclarationVotes(
-          tx,
-          pendingVotes.map((v) => v.id),
-          now,
-        );
-      }
+      await rejectPendingWarDeclarationVotes(tx, now);
 
       await insertWorldWarRow(tx, {
         warId,
@@ -1273,7 +1264,7 @@ export const handleWorldWarEnd = async (
     rewardMultiplier,
     notificationContent: isDraw
       ? "World War has ended in a draw."
-      : `World War has ended! ${winnerName} is victorious and receives ${winnerTokens.toLocaleString()} tokens, +${WAR_WINNING_BOOST_REGEN_PERC * rewardMultiplier}% regen, +${WAR_WINNING_BOOST_TRAINING_PERC * rewardMultiplier}% training, and +${3 * rewardMultiplier} structure levels!`,
+      : `World War has ended! ${winnerName} is victorious and receives ${winnerTokens.toLocaleString()} tokens, +${WAR_WINNING_BOOST_REGEN_PERC * rewardMultiplier}% regen, +${WAR_WINNING_BOOST_TRAINING_PERC * rewardMultiplier}% training, and +${WAR_VICTORY_STRUCTURE_BOOST_LEVELS * rewardMultiplier} structure levels!`,
     boostsDelivered: isDraw,
     structuresDelivered: isDraw,
     warehouseDelivered: true,
@@ -1390,7 +1381,7 @@ export const finishWorldWarSettlement = async (
 
     if (!receipt.notified && receipt.villageIds.length > 0) {
       await retryOnDeadlock(() =>
-        markWorldWarNotified(client, receipt.villageIds, stepGuard),
+        markWarSettlementNotified(client, receipt.villageIds, stepGuard),
       );
     }
 
@@ -1413,5 +1404,3 @@ export const finishWorldWarSettlement = async (
     });
   }
 };
-
-export { findActiveWorldWar, listWarParticipants };
