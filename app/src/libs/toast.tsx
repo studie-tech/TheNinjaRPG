@@ -263,6 +263,20 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
   });
 };
 
+/** The reward adds to history and leaves the equipped bloodline alone. */
+const BloodlineHistoryNotice: React.FC<{
+  names: string[];
+  swap?: BloodlineSwapStatus;
+}> = ({ names, swap }) => (
+  <div className="break-words">
+    <b>Added to your bloodline history: </b> {names.join(", ")}
+    <p>{describeBloodlineSwap(swap)}</p>
+    <Link href={BLOODLINE_SWAP_HREF} className="font-semibold underline">
+      Open bloodline swap
+    </Link>
+  </div>
+);
+
 /**
  * Show a success toast listing collected rewards, then trigger confetti
  * @param notifications - Objective descriptions and reward-choice notices to show
@@ -274,28 +288,6 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
  * @param cacheRewards - Cache rewards to show
  * @param petRewards - Pets with a link to generate their appearance
  */
-/**
- * Bloodline rewards only join the player's history; equipping one is a separate swap with
- * its own cooldown and cost, so the toast says so and links to the swap.
- */
-const BloodlineHistoryNotice: React.FC<{
-  names: string[];
-  swap?: BloodlineSwapStatus;
-}> = ({ names, swap }) => (
-  <div className="break-words">
-    <b>Added to your bloodline history: </b> {names.join(", ")}
-    <p>
-      Not equipped yet.{" "}
-      {swap
-        ? `You can swap to ${names.length === 1 ? "it" : "one of them"} ${describeBloodlineSwap(swap)}.`
-        : "Swap under Profile → Swap bloodline."}
-    </p>
-    <Link href={BLOODLINE_SWAP_HREF} className="font-semibold underline">
-      Open bloodline swap
-    </Link>
-  </div>
-);
-
 export const showRewardToast = (
   notifications: string[],
   rewards: PostProcessedRewards,

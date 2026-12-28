@@ -175,18 +175,26 @@ export const describeBloodlineSwapCost = (
   return `${COST_SWAP_BLOODLINE} reputation points`;
 };
 
-/**
- * When a history swap opens and what it costs, to follow "You can swap to it", e.g.
- * "in 4 days, 20 hours for 50 reputation points" or "now for free with your Gold support".
- */
+/** Explain a bloodline reward without assuming a Diamond pick needs a history swap. */
 export const describeBloodlineSwap = (
-  status: BloodlineSwapStatus,
+  status: BloodlineSwapStatus | undefined,
   now = new Date(),
 ) => {
+  const unchanged = "Your equipped bloodline is unchanged.";
+  if (!status) return unchanged;
+  if (status.federalStatus === "DIAMOND") {
+    return status.isStaffFree
+      ? `${unchanged} Staff swaps are free. Diamond swaps have no cooldown.`
+      : `${unchanged} Eligible Diamond swaps are free with no cooldown.`;
+  }
   const at = status.availableAt && new Date(status.availableAt);
+  const cost = describeBloodlineSwapCost(status);
+  // A supporter allowance may reset before the cooldown ends.
   const when =
-    at && at > now ? `in ${getTimeLeftStr(at.getTime() - now.getTime())}` : "now";
-  return `${when} for ${describeBloodlineSwapCost(status)}`;
+    at && at > now
+      ? `in ${getTimeLeftStr(at.getTime() - now.getTime())} (currently ${cost})`
+      : `now for ${cost}`;
+  return `Not equipped yet. You can swap ${when}.`;
 };
 
 /** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */

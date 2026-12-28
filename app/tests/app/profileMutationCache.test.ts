@@ -32,6 +32,7 @@ const flows = [
     file: "layout/profileEdit/SwapBloodline.tsx",
     procedure: "bloodline.swapDiamondBloodline",
     patch: { bloodlineId: "new", bloodline: { id: "new" } },
+    invalidations: 2,
   },
   {
     file: "layout/profileEdit/ManagementCommands.tsx",

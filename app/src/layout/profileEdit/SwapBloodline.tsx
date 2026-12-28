@@ -31,8 +31,8 @@ import {
 } from "@/libs/bloodline";
 import { cn } from "@/libs/shadui";
 import { getUserFederalStatus } from "@/utils/paypal";
-import { canChangeContent, getContentRole, isStaffMember } from "@/utils/permissions";
-import { DAY_S, secondsFromDate } from "@/utils/time";
+import { canChangeContent, getContentRole } from "@/utils/permissions";
+import { DAY_S, getTimeLeftStr, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -91,11 +91,14 @@ export const SwapBloodline: React.FC = () => {
   const utils = api.useUtils();
   const isDiamond = !!userData && hasDiamondBloodlineSwaps(userData);
 
-  // Fetch data
+  // Quest rewards can add history and bloodline changes elsewhere restart the cooldown.
   const { data: bloodlines, isFetching } =
-    api.bloodline.getUserHistoricBloodlines.useQuery(undefined);
+    api.bloodline.getUserHistoricBloodlines.useQuery(undefined, {
+      refetchOnMount: "always",
+    });
   const { data: swapInfo } = api.bloodline.getSwapInfo.useQuery(undefined, {
     enabled: !!userData,
+    refetchOnMount: "always",
   });
   const { data: diamondLines, isPending: isLoadingDiamondLines } =
     api.bloodline.getDiamondSwapBloodlines.useQuery(undefined, {
@@ -123,10 +126,10 @@ export const SwapBloodline: React.FC = () => {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
         actionFeedback.report(data);
-        // A Diamond swap writes no swap log and keeps the tier, so getSwapInfo stays valid;
-        // the profile reconciles the remembered bloodline and Bloodright refund.
+        // Diamond picks skip the cooldown but still restart it for history swaps.
         await Promise.all([
           updateUser(data, { revision }),
+          utils.bloodline.getSwapInfo.invalidate(),
           utils.bloodright.get.invalidate(),
         ]);
       },
@@ -144,7 +147,7 @@ export const SwapBloodline: React.FC = () => {
   // Check for free swap eligibility
   const federalStatus = getUserFederalStatus(userData);
   const hasFreeSwapEligibility = getFreeBloodlineSwaps(federalStatus) > 0;
-  const hasFreeSwapAvailable = swapInfo?.isFree ?? false;
+  const isFreeSwap = swapInfo?.isFree ?? false;
 
   // Calculate when free swap resets (30 days from oldest free swap)
   const getFreeSwapResetTime = () => {
@@ -170,7 +173,6 @@ export const SwapBloodline: React.FC = () => {
   );
   const hasAvailableSwaps = visibleHistory && visibleHistory.length > 0;
   const isDisabled = !hasAvailableSwaps;
-  const isFreeSwap = hasFreeSwapAvailable;
   // The bloodline a Diamond supporter returns to when Diamond support ends.
   const restoreId =
     bloodlines &&
@@ -203,18 +205,7 @@ export const SwapBloodline: React.FC = () => {
     ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
     : swappableHistory;
   const historyInDiamond = swappableHistory.length - historyLines.length;
-  // When the next history swap opens; the server re-checks it on every swap. The
-  // deadline is server time, so compare it on the server clock like Countdown does.
-  const availableAt =
-    swapInfo?.availableAt &&
-    new Date(swapInfo.availableAt).getTime() + timeDiff > Date.now()
-      ? new Date(swapInfo.availableAt)
-      : null;
-  const historyCost = isStaffMember(userData)
-    ? "free for staff"
-    : isFreeSwap
-      ? "uses your free monthly swap"
-      : `costs ${COST_SWAP_BLOODLINE} reputation points`;
+  const availableNow = <span data-available>Available now</span>;
   const exclusionNote = (rank: LetterRank) => {
     if (!isDiamond) return undefined;
     const reasons = new Set(
@@ -301,9 +292,10 @@ export const SwapBloodline: React.FC = () => {
             : "Your bloodline history"}
         </h3>
         <p className="text-muted-foreground text-sm">
-          {isDiamond
-            ? `Diamond swaps only reach released ${DIAMOND_RANK_RANGE} rank bloodlines open to your village, so H and S rank bloodlines are never in the list above. You can still swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`
-            : `Swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`}
+          {isDiamond &&
+            `Diamond swaps only reach released ${DIAMOND_RANK_RANGE} rank bloodlines open to your village, so H and S rank bloodlines are never in the list above. `}
+          You can equip a bloodline from your history {BLOODLINE_SWAP_COOLDOWN_HOURS}{" "}
+          hours after any bloodline change.
         </p>
         {swapInfo && (
           <dl
@@ -313,38 +305,29 @@ export const SwapBloodline: React.FC = () => {
             <div
               className={cn(
                 "flex items-center gap-2 rounded-md border px-3 py-2",
-                availableAt
-                  ? "border-amber-500/60 bg-amber-50 dark:bg-amber-950/30"
-                  : "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/30",
+                "border-amber-500/60 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300",
+                "has-[[data-available]]:border-emerald-500/60 has-[[data-available]]:bg-emerald-50 has-[[data-available]]:text-emerald-700",
+                "dark:has-[[data-available]]:bg-emerald-950/30 dark:has-[[data-available]]:text-emerald-300",
               )}
             >
               <Clock className="h-4 w-4 shrink-0" aria-hidden />
               <dt className="text-muted-foreground">Next swap</dt>
-              <dd
-                className={cn(
-                  "ml-auto text-right font-semibold",
-                  availableAt
-                    ? "text-amber-800 dark:text-amber-300"
-                    : "text-emerald-700 dark:text-emerald-300",
-                )}
-              >
-                {availableAt ? (
-                  <>
-                    in{" "}
-                    <Countdown
-                      targetDate={availableAt}
-                      timeDiff={timeDiff}
-                      onFinish={() => void utils.bloodline.getSwapInfo.invalidate()}
-                    />
-                  </>
+              <dd className="ml-auto text-right font-semibold">
+                {swapInfo.availableAt ? (
+                  <Countdown
+                    targetDate={new Date(swapInfo.availableAt)}
+                    timeDiff={timeDiff}
+                    format={(ms) => `in ${getTimeLeftStr(ms)}`}
+                    onEndShow={availableNow}
+                  />
                 ) : (
-                  "Available now"
+                  availableNow
                 )}
               </dd>
             </div>
             <div className="flex items-center gap-2 rounded-md border px-3 py-2">
               <Coins className="h-4 w-4 shrink-0" aria-hidden />
-              <dt className="text-muted-foreground">Cost</dt>
+              <dt className="text-muted-foreground">Current cost</dt>
               <dd className="ml-auto text-right font-semibold first-letter:uppercase">
                 {describeBloodlineSwapCost(swapInfo)}
               </dd>
@@ -362,8 +345,13 @@ export const SwapBloodline: React.FC = () => {
                 {BLOODLINE_SWAP_FREE_DAYS}-day reset or pay reputation points.
               </p>
               <p className="font-semibold">
-                Next free bloodline swap available:{" "}
-                <Countdown targetDate={freeSwapResetTime} />
+                <Countdown
+                  targetDate={freeSwapResetTime}
+                  timeDiff={timeDiff}
+                  format={(ms) => `Free swap resets in ${getTimeLeftStr(ms)}`}
+                  onEndShow="Free swap reset"
+                  onFinish={() => void utils.bloodline.getSwapInfo.invalidate()}
+                />
               </p>
             </div>
           )}
