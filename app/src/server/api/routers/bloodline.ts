@@ -61,6 +61,7 @@ import {
   findBloodlineForUpdate,
   findBloodlineReskinForUpdateReskin,
   findBloodlineRollsForRoll,
+  findBloodlineSwapUser,
   insertActionLogForCreateReskin,
   insertActionLogForDelete,
   insertActionLogForDeleteReskin,
@@ -326,11 +327,8 @@ export const bloodlineRouter = createTRPCRouter({
     })
     .query(async ({ ctx }) => {
       // Query
-      const [{ user }, recentSwaps, lastChange] = await Promise.all([
-        fetchUpdatedUser({
-          client: ctx.drizzle,
-          userId: ctx.userId,
-        }),
+      const [user, recentSwaps, lastChange] = await Promise.all([
+        findBloodlineSwapUser(ctx.drizzle, ctx.userId),
         fetchMonthlyBloodlineSwaps(ctx.drizzle, ctx.userId),
         findActionLogForSwapBloodline(ctx.drizzle, ctx),
       ]);

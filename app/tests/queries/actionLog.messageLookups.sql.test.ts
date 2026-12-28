@@ -24,6 +24,8 @@ const insertLogs = async (
     .values(rows.map((row) => ({ id: nanoid(), changes: [], ...row })));
 
 describeWithDatabase("ActionLog message lookups", () => {
+  const latestSwapAt = daysAgo(10);
+
   beforeEach(async () => {
     await resetTables(actionLog);
     await insertLogs([
@@ -74,7 +76,7 @@ describeWithDatabase("ActionLog message lookups", () => {
         tableName: "user",
         relatedMsg: "Bloodline Changed",
         relatedId: "latest-swap",
-        createdAt: daysAgo(10),
+        createdAt: latestSwapAt,
       },
       {
         userId: "player",
@@ -100,6 +102,6 @@ describeWithDatabase("ActionLog message lookups", () => {
     const swap = await findActionLogForSwapBloodline(await getTestDatabase(), {
       userId: "player",
     });
-    expect(swap?.relatedId).toBe("latest-swap");
+    expect(swap).toEqual({ createdAt: latestSwapAt });
   });
 });

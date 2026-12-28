@@ -197,12 +197,20 @@ export const insertBloodlineForCreate = (
     hidden: true,
   });
 
-/** Build the `actionLog` lookup for `swapBloodline`, using predicates on `userId`, `tableName`, `relatedMsg`. */
+/** Load the account fields that determine the free bloodline swap allowance. */
+export const findBloodlineSwapUser = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    columns: { staffAccount: true, federalStatus: true },
+    where: eq(userData.userId, userId),
+  });
+
+/** Load the latest bloodline change timestamp for the swap cooldown. */
 export const findActionLogForSwapBloodline = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
 ) =>
   client.query.actionLog.findFirst({
+    columns: { createdAt: true },
     where: and(
       eq(actionLog.userId, ctx.userId),
       eq(actionLog.tableName, "user"),
