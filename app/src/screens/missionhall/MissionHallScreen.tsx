@@ -27,11 +27,12 @@ export function MissionHallScreen() {
   const showBounties = activeTab === "Bounties";
 
   if (!userData) return <Loader explanation="Loading userdata" />;
+  const title = userData.isOutlaw ? "Crimes Board" : "Mission Hall";
   if (deniedMessage) {
     const homeSector = userData.village?.sector;
     return (
       <ContentBox
-        title="Mission Hall"
+        title={title}
         subtitle="Not reachable from here"
         defaultBackHref="/village"
       >
@@ -52,7 +53,7 @@ export function MissionHallScreen() {
 
   return (
     <ContentBox
-      title={userData.isOutlaw ? "Crimes Board" : "Mission Hall"}
+      title={title}
       subtitle={
         userData.isOutlaw ? "Small and big assignments" : "Help the village grow"
       }
@@ -66,7 +67,7 @@ export function MissionHallScreen() {
         />
       }
     >
-      <SystemIntroBanner system="missionhall" className="m-3" />
+      {!userData.isOutlaw && <SystemIntroBanner system="missionhall" className="m-3" />}
       {showMissions && <MissionHall userData={userData} />}
       {showBounties && <BountyBoard userData={userData} />}
     </ContentBox>

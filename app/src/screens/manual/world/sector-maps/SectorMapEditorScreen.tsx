@@ -1563,7 +1563,8 @@ function VillagePostEditor({
         Scenery
         <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
           <option value="">None</option>
-          <option value="gate">Shrine gate</option>
+          <option value="gate">Gate</option>
+          <option value="crates">Supply crates</option>
           <option value="well">Well</option>
         </select>
       </label>

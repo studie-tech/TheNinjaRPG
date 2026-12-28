@@ -1,3 +1,4 @@
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { isWanderTile } from "@/libs/overworldWander";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
@@ -28,7 +29,7 @@ export const dutyOfficer: Resident = {
 /** Residents stay at the same map post across quests, visits and changes of speaker. */
 export function villageCast(
   map: NormalizedSectorMap,
-  hall?: { longitude: number; latitude: number },
+  hall?: { longitude: number; latitude: number; villageId?: string },
   covered?: (point: SectorCoordinate) => boolean,
 ) {
   const actors: SectorUser[] = [];
@@ -61,7 +62,8 @@ export function villageCast(
     if (post.resident) place(`post:${anchor.key}`, at, post.resident);
     if (post.prop) landmarks.push({ kind: post.prop, x: at.x, y: at.y });
   }
-  if (hall) {
+  // The Crimes Board has a local contact instead of a village duty officer.
+  if (hall && hall.villageId !== VILLAGE_SYNDICATE_ID) {
     const spot = { x: hall.longitude, y: hall.latitude };
     const neighbors = getNeighborCoordinates(spot);
     const at = [neighbors[1], ...neighbors].find(

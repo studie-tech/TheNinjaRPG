@@ -194,6 +194,37 @@ describe("Mission Hall tiles", () => {
     },
   );
 
+  it("follows the board contact even when a faction member lives elsewhere", () => {
+    vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
+    const profile = assignment(true);
+    const quest = profile.userQuests[0]?.quest;
+    if (!quest?.content.encounter) throw new Error("Missing test assignment");
+    quest.questType = "errand";
+    quest.requiredVillage = "board";
+    quest.content.encounter.briefing = {
+      line: "A request",
+      questions: [],
+      anchor: "clerk",
+    };
+    const visitor = {
+      ...profile,
+      isOutlaw: true,
+      villageId: "hideout",
+      village: { ...profile.village, sector: 2 },
+    } as HallUser;
+    const hall = (sector: number) => (
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <MissionHall userData={{ ...visitor, sector }} />
+      </LayoutContextProvider>
+    );
+    const view = render(hall(2));
+    fireEvent.click(view.getByRole("button", { name: /Travel to continue/ }));
+    expect(push).toHaveBeenCalledWith("/travel?sector=1&longitude=0&latitude=3");
+    view.rerender(hall(1));
+    fireEvent.click(view.getByRole("button", { name: /Continue Quest delivery/ }));
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe("briefing");
+  });
+
   it("uses the saved home destination from an allied hall", () => {
     vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
     const profile = assignment(true, 2, true);
@@ -274,7 +305,10 @@ describe("Mission Hall tiles", () => {
   });
 
   it("uses crime as the type for outlaws", () => {
-    render(<MissionHall userData={user({ isOutlaw: true })} />);
+    const view = render(<MissionHall userData={user({ isOutlaw: true })} />);
+    expect(view.queryByText(/at the Mission Hall/)).toBeNull();
+    fireEvent.click(view.getByText("Errand"));
+    expect(view.getByRole("button", { name: "Accept Errand" })).toBeDefined();
     expect(pickers["A-rank"]?.ids.sort()).toEqual(
       ["a-crime", "a-crime-village", "a-mission-syndicate"].sort(),
     );

@@ -702,10 +702,13 @@ const Sector = (props: SectorProps) => {
           !q.completed &&
           (encounter === "offer"
             ? q.quest.questType === "errand"
-            : isVillageAssignment(q.quest)),
+            : isVillageAssignment(q.quest, profile)),
       )?.quest
     : undefined;
-  const liveQuestId = encounterQuest?.content.encounter ? encounterQuest.id : undefined;
+  const liveQuestId =
+    encounterQuest && isVillageAssignment(encounterQuest, profile)
+      ? encounterQuest.id
+      : undefined;
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
@@ -717,7 +720,12 @@ const Sector = (props: SectorProps) => {
     () =>
       hasMinimap && userQuests
         ? getGlobeQuestGoals(
-            { userQuests, questData: questData ?? null, tutorialOn: !thirdPerson },
+            {
+              userQuests,
+              questData: questData ?? null,
+              tutorialOn: !thirdPerson,
+              isOutlaw: profile?.isOutlaw,
+            },
             tutorialTravelDestination(currentStep),
             data?.questPlacements,
           )
@@ -729,6 +737,7 @@ const Sector = (props: SectorProps) => {
       currentStep,
       data?.questPlacements,
       thirdPerson,
+      profile?.isOutlaw,
     ],
   );
   const questLocations = useMemo<MapLocation[]>(

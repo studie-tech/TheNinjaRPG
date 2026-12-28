@@ -54,7 +54,7 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp } from "@/libs/quest";
-import { encounterJourney } from "@/libs/quest/encounter";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
@@ -497,6 +497,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     battleId: u.battleId,
     tutorialActive: isTutorialActive(u),
     tutorialStep: u.tutorialStep,
+    encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
   const { userQuest, tracker, hideTitle, showScene } = props;
   const quest = userQuest.quest;
@@ -817,12 +818,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // The finished quest's reward, named like the objective claims.
   const questClaim = allDone && !userQuest.completed && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      {quest.content.encounter && !userData?.tutorialActive ? (
+      {userData?.encounter ? (
         <Button asChild className="w-full">
           <Link
             href={getTravelHref(encounterJourney(quest, tracker)?.destination ?? {})}
           >
-            {quest.content.encounter.handIn.label}
+            {userData.encounter.handIn.label}
           </Link>
         </Button>
       ) : (

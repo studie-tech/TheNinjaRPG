@@ -148,7 +148,12 @@ export const worldMapRouter = createTRPCRouter({
       routes: routes.map((r) => ({
         name: r.name,
         requiredVillage: r.requiredVillage,
-        anchors: r.route.steps.map((s) => s.anchor),
+        anchors: [
+          ...new Set([
+            ...(r.route.briefing.anchor ? [r.route.briefing.anchor] : []),
+            ...r.route.steps.map((s) => s.anchor),
+          ]),
+        ],
       })),
     };
   }),

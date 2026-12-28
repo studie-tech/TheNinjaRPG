@@ -7,6 +7,8 @@ import * as random from "@/hooks/useRandomMission";
 import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter } from "@/layout/MissionEncounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { dutyOfficer } from "@/libs/quest/villageCast";
+import { storyActorKey } from "@/libs/storyActors";
 import { trackerQuest, trackerUser } from "../setup/quest";
 import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
@@ -18,7 +20,7 @@ afterEach(() => {
 });
 
 it.each(["mission", "errand"] as const)(
-  "resumes the saved %s stop and returns to the first post for hand-in",
+  "focuses the %s briefing speaker, resumes a saved stop and returns for hand-in",
   async (type) => {
     const interact = vi.fn();
     const checkRewards = vi.fn();
@@ -37,8 +39,9 @@ it.each(["mission", "errand"] as const)(
       },
     });
     const line = { line: "Welcome", questions: [] };
+    const speaker = type === "mission" ? "watch" : undefined;
     const encounter = {
-      briefing: { ...line, line: "Pick up the parcel" },
+      briefing: { ...line, line: "Pick up the parcel", anchor: speaker },
       steps: ["pickup", "delivery"].map((id) => ({
         ...line,
         objectiveId: id,
@@ -61,7 +64,7 @@ it.each(["mission", "errand"] as const)(
     );
     const pickup = {
       id: "pickup",
-      done: true,
+      done: false,
       selectedNextObjectiveId: "delivery",
       sector: 1,
       longitude: 0,
@@ -80,15 +83,44 @@ it.each(["mission", "errand"] as const)(
       tutorialOn: false,
     });
     mockUserContextValue({ data: user });
+    const updateFrame = vi.fn();
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "watch",
+      x: 2,
+      y: 3,
+      post: { side: 1, resident: { ...dutyOfficer, name: "Keeper" } },
+    });
     const props = {
       sector: 1,
-      map: sectorMap(6, 6),
+      map,
+      hall: { longitude: 1, latitude: 1 },
       quest: user.userQuests[0]?.quest,
       covered: () => false,
       moving: () => false,
-      updateFrame: () => {},
+      updateFrame,
       walk,
     };
+    // A remote assignment arrives via the map without the hall's transient state.
+    if (!speaker) getDefaultStore().set(missionEncounterAtom, "briefing");
+    const briefing = render(<MissionEncounter active {...props} />);
+    if (speaker) {
+      fireEvent.click(briefing.getByRole("button", { name: /Talk to Keeper/ }));
+      expect(walk).not.toHaveBeenCalled();
+    }
+    expect(briefing.getByText("Pick up the parcel")).toBeTruthy();
+    expect(briefing.getByRole("heading").textContent).toBe(
+      speaker ? "Keeper" : dutyOfficer.name,
+    );
+    expect(updateFrame).toHaveBeenCalledWith({
+      dialogue: expect.objectContaining({
+        speaker: expect.objectContaining({
+          key: storyActorKey(speaker ? "post:watch" : "officer"),
+        }),
+      }),
+    });
+    briefing.unmount();
+    pickup.done = true;
     getDefaultStore().set(missionEncounterAtom, "resume");
     const view = render(<MissionEncounter active {...props} />);
     expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });

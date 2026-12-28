@@ -1,9 +1,15 @@
 import { z } from "zod";
-import { type QuestType, VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
+import {
+  type QuestType,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
 
 const label = z.string().trim().min(1).max(100);
 const line = z.string().trim().min(1).max(1200);
+const anchor = z.string().trim().min(1).max(191);
 const conversation = z.object({
   line,
   questions: z.array(z.object({ prompt: label, answer: line })).max(9),
@@ -12,7 +18,7 @@ const conversation = z.object({
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z.object({
   side: z.int().min(0).max(5),
-  prop: z.enum(["gate", "well"]).optional(),
+  prop: z.enum(["gate", "well", "crates"]).optional(),
   resident: z
     .object({
       name: label,
@@ -28,12 +34,12 @@ export type VillagePost = z.infer<typeof villagePost>;
 
 /** A dialogue is local to the current step. Only a verified interaction advances the graph. */
 export const villageEncounter = z.object({
-  briefing: conversation,
+  briefing: conversation.extend({ anchor: anchor.optional() }),
   steps: z
     .array(
       conversation.extend({
         objectiveId: z.string().min(1).max(191),
-        anchor: z.string().trim().min(1).max(191),
+        anchor,
         label,
         action: label,
         seconds: z.int().min(0).max(300),
@@ -49,17 +55,21 @@ export type VillageEncounter = z.infer<typeof villageEncounter>;
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
   questType: QuestType;
+  requiredVillage?: string | null;
   consecutiveObjectives: boolean;
   teamEnabled: boolean;
+  publicLocations?: boolean;
   content: {
     encounter?: VillageEncounter;
     objectives: readonly {
       id: string;
       task: string;
       sectorType?: string;
+      sector?: number;
       locationType?: string;
       hideLocation?: boolean;
       overworldPlacementId?: string;
+      structureAssetId?: string;
       attackers?: unknown[];
       nextObjectiveId?: unknown;
     }[];
@@ -73,18 +83,38 @@ export function encounterProblem(quest: {
     quest.teamEnabled
   )
     return "Village encounters require a solo mission or errand with consecutive objectives.";
+  // A public entrance pins the tracker to its own tile and would reset the post timer.
+  if (quest.publicLocations && objectives.some((o) => o.structureAssetId))
+    return "Use a village post instead of a public structure for encounter stops.";
+  const first = objectives[0];
+  if (
+    quest.requiredVillage === VILLAGE_SYNDICATE_ID &&
+    (first?.sectorType !== "specific" || !encounter.briefing.anchor)
+  )
+    return "Choose a briefing resident and a fixed sector for the Crimes Board.";
+  if (first?.sectorType === "specific") {
+    if (!quest.requiredVillage?.trim())
+      return "Choose a required village for a fixed-sector encounter.";
+    if (
+      first.sector === undefined ||
+      !isValidSectorId(first.sector) ||
+      objectives.some((o) => o.sector !== first.sector)
+    )
+      return "Use the same village sector for every stop.";
+  } else if (first?.sectorType !== "user_village")
+    return "Choose the player's village or a specific village sector.";
   if (
     objectives.some(
       (o) =>
         o.task !== "move_to_location" ||
-        o.sectorType !== "user_village" ||
+        o.sectorType !== first.sectorType ||
         o.locationType !== "specific" ||
         o.hideLocation ||
         o.overworldPlacementId ||
         o.attackers?.length,
     )
   )
-    return "Use visible home-village travel objectives with specific tiles, without ambushes or NPC bindings.";
+    return "Use visible travel objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
   const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
     ids.size !== objectives.length ||
@@ -106,11 +136,23 @@ export function encounterProblem(quest: {
     return "Choose a return location on the route.";
 }
 
+/** Fixed stops must belong to the published village whose posts they use. */
+export function encounterSectorProblem(
+  objectives: readonly { sectorType?: string; sector?: number }[],
+  sector: number,
+) {
+  if (objectives.some((o) => o.sectorType === "specific" && o.sector !== sector))
+    return `Set every stop to the required village’s sector (${sector}).`;
+}
+
 /** A route must remain playable in every village where it can be drawn. */
 export function missingPost(
   encounter: VillageEncounter,
   anchors: readonly { key: string; post?: VillagePost }[],
 ) {
+  const briefing = encounter.briefing.anchor;
+  if (briefing && !anchors.find((a) => a.key === briefing)?.post?.resident)
+    return `The briefing post “${briefing}” needs a resident.`;
   for (const step of encounter.steps) {
     const post = anchors.find((a) => a.key === step.anchor)?.post;
     if (!post) return `Missing quest post “${step.anchor}”.`;

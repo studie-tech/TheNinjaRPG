@@ -196,6 +196,24 @@ export const createWorldTravelActors = (options: {
     unload(record);
     record.root.removeFromParent();
   };
+  // Keep the approach clear while placing each prop beside its resident.
+  const sceneryByKind = {
+    gate: {
+      model: "woodland.torii-cf278a6d6e",
+      scale: 0.86,
+      yaw: 0.1,
+      x: -0.58,
+      z: -1.52,
+    },
+    well: {
+      model: "oasis.well-7d1fa9ae55",
+      scale: 0.78,
+      yaw: 0.48,
+      x: -1.24,
+      z: -1.22,
+    },
+    crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
+  } as const;
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
   const landmarks = new Map<string, { root: Group; release: () => void }>();
   const landmarkKey = (site: StoryLandmark) => `${site.kind}:${site.x}:${site.y}`;
@@ -210,15 +228,14 @@ export const createWorldTravelActors = (options: {
     for (const site of next.landmarks) {
       const point = options.point(next.sector, site.x, site.y);
       if (!point) continue;
-      const gate = site.kind === "gate";
+      const prop = sceneryByKind[site.kind];
       let root = landmarks.get(landmarkKey(site))?.root;
       if (!root) {
-        const source =
-          scenery.models[gate ? "woodland.torii-cf278a6d6e" : "oasis.well-7d1fa9ae55"];
+        const source = scenery.models[prop.model];
         const lease = acquireModelMedia(source.media);
         const anchor = new Group();
-        anchor.scale.setScalar(gate ? 0.86 : 0.78);
-        anchor.rotation.y = gate ? 0.1 : 0.48;
+        anchor.scale.setScalar(prop.scale);
+        anchor.rotation.y = prop.yaw;
         landmarks.set(landmarkKey(site), {
           root: anchor,
           release: () => lease.release(),
@@ -236,8 +253,8 @@ export const createWorldTravelActors = (options: {
               reportRendererFailure(error, { surface: "travel", phase: "init" });
           });
       }
-      const x = point.x - (gate ? 0.58 : 1.24);
-      const z = point.z - (gate ? 1.52 : 1.22);
+      const x = point.x + prop.x;
+      const z = point.z + prop.z;
       root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
     }
   };

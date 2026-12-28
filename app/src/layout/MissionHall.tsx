@@ -98,7 +98,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const randomStartRequestRef = useRef(false);
   const [committedStart, setCommittedStart] = useState<
     | { context: string; questId: string }
-    | { context: string; missionRank: LetterRank }
+    | { context: string; type: "mission" | "errand"; rank: LetterRank }
     | null
   >(null);
 
@@ -110,10 +110,20 @@ export default function MissionHall({ userData }: MissionHallProps) {
   );
   const tutorial = isTutorialActive(userData);
   const liveAssignment =
-    currentQuest && !tutorial && isVillageAssignment(currentQuest.quest);
+    currentQuest && isVillageAssignment(currentQuest.quest, userData);
+  const journey = liveAssignment
+    ? encounterJourney(currentQuest.quest, currentTracker)
+    : undefined;
   const atHome = userData.village?.sector === userData.sector;
   const canMeetOfficer =
     atHome && !tutorial && userData.status === "AWAKE" && !userData.isOutlaw;
+
+  // The resident who gave a local assignment may live outside a faction member’s home.
+  const atDestination = journey?.destination?.sector === userData.sector;
+  const canMeet =
+    atDestination &&
+    userData.status === "AWAKE" &&
+    (canMeetOfficer || !!currentQuest?.quest.content.encounter?.briefing.anchor);
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {
@@ -199,7 +209,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const availableWarMissions = warMissions.filter((q) =>
     availableUserRanks.includes(q.questRank),
   );
-  // A random draw only identifies its rank. The settled profile supplies the actual
+  // A random draw only identifies its type and rank. The settled profile supplies the actual
   // assignment, including when a start required a refresh instead of a profile patch.
   const committedStartIsReflected =
     !!committedStart &&
@@ -208,29 +218,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
       ? userData.userQuests?.some(
           (entry) => entry.questId === committedStart.questId && !entry.endAt,
         )
-      : currentQuest?.quest.questType === "mission" &&
-        currentQuest.quest.questRank === committedStart.missionRank);
+      : currentQuest?.quest.questType === committedStart.type &&
+        currentQuest.quest.questRank === committedStart.rank);
   useEffect(() => {
     if (
       committedStart &&
       (committedStart.context !== activeContext || committedStartIsReflected)
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
-      if (
-        committedStartIsReflected &&
-        canMeetOfficer &&
-        liveAssignment &&
-        currentQuest.quest.questType === "mission"
-      )
-        meet("briefing");
+      if (committedStartIsReflected && canMeet && liveAssignment) meet("briefing");
     }
   }, [
     activeContext,
     committedStart,
     committedStartIsReflected,
-    canMeetOfficer,
+    canMeet,
     liveAssignment,
-    currentQuest,
   ]);
   const hasUnrefreshedCommittedStart =
     !!committedStart &&
@@ -263,7 +266,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
             className="mission-viewport block h-[min(82dvh,720px)] overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white md:max-w-[min(94vw,1120px)]"
           >
             <DialogTitle className="sr-only">
-              Mission Hall · Village assignment
+              {userData.isOutlaw ? "Crimes Board" : "Mission Hall"} · Village assignment
             </DialogTitle>
             <TravelScreen immersive />
           </DialogContent>
@@ -273,8 +276,9 @@ export default function MissionHall({ userData }: MissionHallProps) {
         <>
           <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
           <p className="p-3 text-center font-bold">
-            Missions are special assignments that advance the game&apos;s narrative.
-            They can only be started here at the Mission Hall.
+            {userData.isOutlaw
+              ? "Pick an errand or a crime from the board. Finish one assignment before taking another."
+              : "Missions are special assignments that advance the game's narrative. They can only be started here at the Mission Hall."}
           </p>
           <ul
             aria-label="Daily limits"
@@ -320,22 +324,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
               type="button"
               className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
               onClick={() => {
-                if (canMeetOfficer) {
-                  const underway = currentTracker.goals.some(
-                    (goal) => goal.done || goal.timestamp,
-                  );
-                  meet(underway ? "resume" : "briefing");
+                if (canMeet) {
+                  meet(journey?.underway ? "resume" : "briefing");
                 } else {
-                  const route = encounterJourney(currentQuest.quest, currentTracker);
                   void router.push(
                     getTravelHref(
-                      route?.destination ?? { sector: userData.village?.sector },
+                      journey?.destination ?? { sector: userData.village?.sector },
                     ),
                   );
                 }
               }}
             >
-              {atHome ? "Continue" : "Travel home to continue"}{" "}
+              {atDestination
+                ? "Continue"
+                : userData.isOutlaw
+                  ? "Travel to continue"
+                  : "Travel home to continue"}{" "}
               {currentQuest.quest.name}
             </button>
           )}
@@ -485,7 +489,10 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 isReducedMissionReward(userData.dailyMissions, {
                   phase: "pre-start",
                 });
-              const assignment = isErrand ? "errand" : "mission";
+              const assignment = isErrand ? "errand" : classifier;
+              const action = userData.isOutlaw
+                ? capitalizeFirstLetter(assignment)
+                : "Mission";
               return (
                 <Fragment key={setting.name}>
                   <AlertDialog>
@@ -544,7 +551,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Accept Random Mission</AlertDialogTitle>
+                        <AlertDialogTitle>Accept Random {action}</AlertDialogTitle>
                         <AlertDialogDescription>
                           {capped ? (
                             `You have reached your daily ${assignment} limit of ${quota?.limit} ${assignment}s. Please try again tomorrow.`
@@ -552,7 +559,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                             <>
                               Are you sure you want to accept a random{" "}
                               {`${setting.rank}-rank ${setting.type}`}? You can only
-                              have one active {classifier} at a time.
+                              have one active assignment at a time.
                               {rewardPreview && (
                                 <>
                                   <br />
@@ -613,13 +620,15 @@ export default function MissionHall({ userData }: MissionHallProps) {
                                   onSuccess: (result) => {
                                     if (
                                       result.success &&
-                                      setting.type === "mission" &&
-                                      canMeetOfficer &&
+                                      (setting.type === "mission" ||
+                                        setting.type === "errand") &&
+                                      !tutorial &&
                                       activeContextRef.current === activeContext
                                     ) {
                                       setCommittedStart({
                                         context: activeContext,
-                                        missionRank: setting.rank,
+                                        type: setting.type,
+                                        rank: setting.rank,
                                       });
                                     }
                                   },
@@ -630,7 +639,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                               );
                             }}
                           >
-                            Accept Mission
+                            Accept {action}
                           </AlertDialogAction>
                         )}
                       </AlertDialogFooter>

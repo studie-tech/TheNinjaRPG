@@ -5,9 +5,8 @@ import {
   getObjectiveImage,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
-import { encounterJourney } from "@/libs/quest/encounter";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
-import { isTutorialActive } from "@/libs/tutorialStatus";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { stripHtmlPreview } from "@/utils/string";
@@ -270,7 +269,7 @@ export const getQuestMapLocations = (
 export const getGlobeQuestGoals = (
   user:
     | (Pick<UserData, "questData"> &
-        Partial<Pick<UserData, "tutorialOn" | "tutorialStep">> & {
+        Partial<Pick<UserData, "isOutlaw" | "tutorialOn" | "tutorialStep">> & {
           userQuests: Pick<UserQuest, "questId" | "completed" | "endAt" | "quest">[];
         })
     | null
@@ -282,7 +281,8 @@ export const getGlobeQuestGoals = (
     if (entry.completed || entry.endAt || !entry.quest) return [];
     const quest = entry.quest;
     const tracker = user.questData?.find((q) => q.id === entry.questId);
-    if (quest.content.encounter && !isTutorialActive(user)) {
+    const scene = getVillageEncounter(quest, user);
+    if (scene) {
       const route = encounterJourney(quest, tracker);
       const target = route?.destination;
       if (
@@ -298,9 +298,7 @@ export const getGlobeQuestGoals = (
             tile: { col: target.longitude, row: target.latitude },
             quest: quest.name,
             goal: route.label,
-            details: route.returning
-              ? quest.content.encounter.handIn.line
-              : route.step.action,
+            details: route.returning ? scene.handIn.line : route.step.action,
           },
         ];
       }

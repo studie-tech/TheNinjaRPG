@@ -1,7 +1,28 @@
-import type { Quest } from "@/drizzle/schema";
+import type { Quest, UserData } from "@/drizzle/schema";
 import { isQuestObjectiveAvailable } from "@/libs/objectives";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { VillageEncounter } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
+
+/**
+ * Unrestricted encounters require posts only in regular villages. Outlaws can draw
+ * the same errands, so use ordinary travel and claims unless the route names a village.
+ */
+export function getVillageEncounter(
+  quest: Pick<Quest, "content" | "requiredVillage">,
+  user:
+    | Partial<Pick<UserData, "isOutlaw" | "tutorialOn" | "tutorialStep">>
+    | null
+    | undefined,
+) {
+  if (
+    !quest.content.encounter ||
+    isTutorialActive(user) ||
+    (user?.isOutlaw && !quest.requiredVillage)
+  )
+    return;
+  return quest.content.encounter;
+}
 
 /** The map, logbook and dialogue share the same run-specific destinations. */
 export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
@@ -23,6 +44,7 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
   if (!step) return;
   return {
     step,
+    underway: tracker.goals.some((g) => g.done || g.timestamp),
     returning,
     destination: goal(step.objectiveId),
     label: returning ? scene.handIn.label : step.label,

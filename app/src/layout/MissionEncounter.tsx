@@ -6,7 +6,7 @@ import type { Quest } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useCheckRewards } from "@/layout/Logbook";
-import { encounterJourney } from "@/libs/quest/encounter";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
@@ -78,14 +78,17 @@ function MissionDialogue({
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
     level: u.level,
+    isOutlaw: u.isOutlaw,
+    tutorialOn: u.tutorialOn,
+    tutorialStep: u.tutorialStep,
     villageId: u.villageId,
     sector: u.sector,
     longitude: u.longitude,
     latitude: u.latitude,
     progress: u.questData?.find((t) => t.id === quest?.id),
   }));
-  const scene = quest?.content.encounter;
-  const route = quest && encounterJourney(quest, user?.progress);
+  const scene = user && quest && getVillageEncounter(quest, user);
+  const route = scene && quest && encounterJourney(quest, user.progress);
   const step = route?.step;
   const destination = tileInSector(route?.destination, sector);
   const arrived =
@@ -132,20 +135,26 @@ function MissionDialogue({
   const working = stage === "interact";
   const idle = stage === "greeting";
   const returning = route?.returning;
-  const anchorKey = idle
-    ? greeting
-    : stage === "followUp"
-      ? previous?.anchor
-      : step?.anchor;
+  // A traveler can reach the commissioning village without reopening its board.
+  const contact =
+    !stage && destination && !route?.underway ? scene?.briefing.anchor : undefined;
+  const anchorKey =
+    briefing || contact
+      ? scene?.briefing.anchor
+      : idle
+        ? greeting
+        : stage === "followUp"
+          ? previous?.anchor
+          : step?.anchor;
   const post = map?.anchors.find((a) => a.key === anchorKey)?.post;
-  const resident = offer || briefing ? dutyOfficer : post?.resident;
-  const role =
-    offer || briefing ? "officer" : resident ? `post:${anchorKey}` : undefined;
+  const officer = offer || (briefing && !anchorKey);
+  const resident = officer ? dutyOfficer : post?.resident;
+  const role = officer ? "officer" : resident ? `post:${anchorKey}` : undefined;
   const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
   function go() {
     if (!destination) {
-      setError("Return to your home village to continue.");
+      setError("Return to the assignment’s village to continue.");
       return;
     }
     setStage("walking");
@@ -211,6 +220,10 @@ function MissionDialogue({
           ? { key: storyActorKey(role), since: performance.now(), silent: !!timer }
           : undefined,
       tap: (id) => {
+        if (contact && id === storyPlacementId(`post:${contact}`)) {
+          setStage("briefing");
+          return true;
+        }
         if (!step || !destination || id !== storyPlacementId(`post:${step.anchor}`))
           return false;
         go();
@@ -222,6 +235,7 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    contact,
     arrived,
     step?.anchor,
     destination?.x,
@@ -248,10 +262,14 @@ function MissionDialogue({
         data-map-hud=""
         className="absolute left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
         style={{ bottom: "calc(var(--sector-bottom-nav-space,0px) + 1rem)" }}
-        onClick={go}
+        onClick={contact && resident ? () => setStage("briefing") : go}
       >
         <MapPin size={15} />
-        {arrived ? route.label : `${quest?.name} · ${route.label}`}
+        {contact && resident
+          ? `${quest?.name} · Talk to ${resident.name}`
+          : arrived
+            ? route.label
+            : `${quest?.name} · ${route.label}`}
       </button>
     );
   }

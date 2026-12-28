@@ -11,6 +11,7 @@ import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import {
   encounterProblem,
+  encounterSectorProblem,
   missingPost,
   type VillageEncounter,
   villageEncounter,
@@ -85,8 +86,8 @@ export function VillageEncounterEditor({
       <ContentBox title="Village encounter" initialBreak>
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
-            Stage this solo {quest.questType} at named posts in the player’s village.
-            Use consecutive travel objectives. The tutorial uses their travel tiles.
+            Stage this solo {quest.questType} at named posts in one village. Use
+            consecutive travel objectives. The tutorial uses their travel tiles.
           </p>
           <Button
             disabled={
@@ -119,7 +120,8 @@ export function VillageEncounterEditor({
     (returning
       ? steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
       : undefined);
-  const anchor = anchors.find((a) => a.key === target?.anchor);
+  const focus = target?.anchor ?? (!returning ? scene.briefing.anchor : undefined);
+  const anchor = anchors.find((a) => a.key === focus);
   const problem = encounterProblem(quest);
   const validation = villageEncounter.safeParse(scene);
   const issue = validation.error?.issues[0];
@@ -129,10 +131,13 @@ export function VillageEncounterEditor({
       ? `Stop ${index + 1} · ${String(part)}`
       : `${String(section)} · ${String(index)}`;
   const addStep = () => {
+    const first = objectives[0];
+    const fixed = first?.task === "move_to_location" && first.sectorType === "specific";
     const next = MoveToObjective.parse({
       task: "move_to_location",
       id: nanoid(5),
-      sectorType: "user_village",
+      sectorType: fixed ? "specific" : "user_village",
+      sector: fixed ? first.sector : undefined,
       locationType: "specific",
     });
     setObjectives([
@@ -215,6 +220,28 @@ export function VillageEncounterEditor({
         </div>
         <div className="grid gap-3 @xl:grid-cols-2">
           <div className="min-w-0">
+            {!step && !returning && (
+              <label>
+                Briefing speaker
+                <select
+                  className={field}
+                  value={scene.briefing.anchor ?? ""}
+                  onChange={(e) => update({ anchor: e.target.value || undefined })}
+                >
+                  <option value="">{dutyOfficer.name} · Mission Hall</option>
+                  {focus && !anchor?.post?.resident && (
+                    <option value={focus}>{focus} (missing resident)</option>
+                  )}
+                  {anchors.map((a) =>
+                    a.post?.resident ? (
+                      <option key={a.key} value={a.key}>
+                        {a.post.resident.name} · {a.key}
+                      </option>
+                    ) : null,
+                  )}
+                </select>
+              </label>
+            )}
             {step && (
               <>
                 <label>
@@ -387,10 +414,7 @@ export function VillageEncounterEditor({
               </Button>
             )}
             {preview && village && (
-              <PostPreview
-                sector={village.sector}
-                focus={target?.anchor ?? "officer"}
-              />
+              <PostPreview sector={village.sector} focus={focus ?? "officer"} />
             )}
             <div className="space-y-2 rounded-xl border border-amber-300/50 bg-slate-950 p-4 text-amber-50">
               <div className="text-xs tracking-wider text-amber-200 uppercase">
@@ -399,9 +423,10 @@ export function VillageEncounterEditor({
                   : "Mission Hall"}
               </div>
               <strong className="font-serif text-xl">
-                {target
-                  ? (anchor?.post?.resident?.name ?? target.label)
-                  : dutyOfficer.name}
+                {anchor?.post?.resident?.name ??
+                  target?.label ??
+                  focus ??
+                  dutyOfficer.name}
               </strong>
               <p>{dialogue.line}</p>
               {dialogue.questions.map((q) => (
@@ -436,7 +461,10 @@ export function VillageEncounterEditor({
             {steps.every((s) => s.anchor) &&
               villages.map((v) => (
                 <p key={v.id}>
-                  {v.name} · {missingPost(scene, v.anchors) ?? "✓ Ready"}
+                  {v.name} ·{" "}
+                  {encounterSectorProblem(objectives, v.sector) ??
+                    missingPost(scene, v.anchors) ??
+                    "✓ Ready"}
                 </p>
               ))}
           </div>

@@ -13,12 +13,13 @@ import {
   encounterJourney,
 } from "@/libs/quest/encounter";
 import { getReward } from "@/libs/quest/rewards";
-import { villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
 import { packSectorMap, unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
 import {
   encounterProblem,
+  encounterSectorProblem,
   missingPost,
   villageEncounter,
 } from "@/validators/encounter";
@@ -188,6 +189,95 @@ describe("Village encounters", () => {
     expect(missingPost(scene, [{ key: "gate", post: { side: 1 } }])).toContain(
       "resident",
     );
+  });
+  it("requires a resident at an optional briefing post even outside the route", () => {
+    const anchors = [
+      { key: "gate", post: { side: 1, resident: dutyOfficer } },
+      { key: "well", post: { side: 2 } },
+    ];
+    expect(missingPost(scene, anchors)).toBeUndefined();
+    const encounter = { ...scene, briefing: { ...conversation, anchor: "watch" } };
+    const draft = QuestFormSchema.parse({
+      ...mission,
+      content: { ...mission.content, encounter },
+    });
+    expect(QuestValidator.parse(draft).content.encounter).toEqual(encounter);
+    expect(missingPost(encounter, anchors)).toContain("watch");
+    const watch = { key: "watch", post: { side: 3 } };
+    expect(missingPost(encounter, [...anchors, watch])).toContain("resident");
+    expect(
+      missingPost(encounter, [
+        ...anchors,
+        { ...watch, post: { ...watch.post, resident: dutyOfficer } },
+      ]),
+    ).toBeUndefined();
+  });
+  it("allows a return visit to the briefing resident as a distinct final stop", () => {
+    const encounter = {
+      ...scene,
+      briefing: { ...conversation, anchor: "gate" },
+      steps: [...scene.steps, { ...scene.steps[0]!, objectiveId: "report" }],
+      handIn: { ...scene.handIn, objectiveId: "report" },
+    };
+    const [first, second] = definition.content.objectives;
+    if (!first || !second) throw new Error("Missing route");
+    const objectives = [
+      first,
+      { ...second, nextObjectiveId: "report" },
+      { ...first, id: "report", nextObjectiveId: undefined },
+    ];
+    expect(
+      encounterProblem({ ...definition, content: { encounter, objectives } }),
+    ).toBeUndefined();
+    expect(
+      missingPost(encounter, [
+        { key: "gate", post: { side: 1, resident: dutyOfficer } },
+        { key: "well", post: { side: 2 } },
+      ]),
+    ).toBeUndefined();
+  });
+  it("allows one fixed sector matching the required village and rejects mixed routes", () => {
+    const objectives = mission.content.objectives.map((o) => ({
+      ...o,
+      sectorType: "specific",
+      sector: 0,
+    }));
+    const fixed = { ...mission, content: { ...mission.content, objectives } };
+    const draft = QuestValidator.parse(QuestFormSchema.parse(fixed));
+    expect(encounterSectorProblem(draft.content.objectives, 0)).toBeUndefined();
+    expect(encounterSectorProblem(draft.content.objectives, 1)).toContain("sector");
+    expect(encounterSectorProblem(definition.content.objectives, 0)).toBeUndefined();
+    const landmark = {
+      ...fixed,
+      publicLocations: true,
+      content: {
+        ...fixed.content,
+        objectives: objectives.map((o) => ({
+          ...o,
+          structureAssetId: "gate",
+          locationName: "Gate",
+          locationDescription: "A public entrance.",
+        })),
+      },
+    };
+    expect(
+      QuestValidator.safeParse(landmark).error?.issues.some((issue) =>
+        issue.message.includes("public structure"),
+      ),
+    ).toBe(true);
+    for (const requiredVillage of [null, "", " "])
+      expect(QuestValidator.safeParse({ ...fixed, requiredVillage }).success).toBe(
+        false,
+      );
+    for (const patch of [{ sector: 1 }, { sectorType: "user_village" }]) {
+      const mixed = objectives.map((o, i) => (i ? { ...o, ...patch } : o));
+      expect(
+        QuestValidator.safeParse({
+          ...fixed,
+          content: { ...fixed.content, objectives: mixed },
+        }).success,
+      ).toBe(false);
+    }
   });
   it("keeps the resident beside the approach on the wire and rejects overlapping posts", () => {
     const map = sectorMap(6, 6);

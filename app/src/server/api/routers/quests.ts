@@ -62,7 +62,11 @@ import {
   isLocationObjective,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
-import { atHandIn, canFinishInteraction } from "@/libs/quest/encounter";
+import {
+  atHandIn,
+  canFinishInteraction,
+  getVillageEncounter,
+} from "@/libs/quest/encounter";
 import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
 import { toQuestListing } from "@/libs/quest/listing";
 import {
@@ -249,7 +253,7 @@ import {
 } from "@/utils/permissions";
 import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/time";
 import { canAccessStructure } from "@/utils/village";
-import { missingPost } from "@/validators/encounter";
+import { encounterSectorProblem, missingPost } from "@/validators/encounter";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { idSchema } from "@/validators/misc";
 import {
@@ -976,7 +980,9 @@ export const questsRouter = createTRPCRouter({
         );
         if (!eligible.length) return errorResponse("Choose a playable home village.");
         for (const village of eligible) {
-          const problem = missingPost(input.data.content.encounter, village.anchors);
+          const problem =
+            encounterSectorProblem(input.data.content.objectives, village.sector) ??
+            missingPost(input.data.content.encounter, village.anchors);
           if (problem) return errorResponse(`${village.name}: ${problem}`);
         }
       }
@@ -1671,10 +1677,9 @@ export const questsRouter = createTRPCRouter({
       const definition = user.userQuests.find(
         (entry) => entry.questId === input.questId,
       )?.quest;
-      const encounter = definition?.content.encounter;
+      const encounter = definition && getVillageEncounter(definition, user);
       if (
         encounter &&
-        !isTutorialActive(user) &&
         !atHandIn(
           user,
           encounter,
@@ -1962,9 +1967,11 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("You cannot interact here right now.");
       const quest = getUserQuests(user).find((q) => q.id === input.questId);
-      const step = quest?.content.encounter?.steps.find(
-        (s) => s.objectiveId === input.objectiveId,
-      );
+      const step =
+        quest &&
+        getVillageEncounter(quest, user)?.steps.find(
+          (s) => s.objectiveId === input.objectiveId,
+        );
       const objective = getActiveObjectives(user).find(
         (o) => o.questId === input.questId && o.id === input.objectiveId,
       );

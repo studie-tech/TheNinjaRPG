@@ -32,6 +32,7 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
+import { getVillageEncounter } from "@/libs/quest/encounter";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -371,7 +372,7 @@ export const getArrivalQuestTriggers = (
       // A minigame challenge completes only from its run's claim, never on arrival.
       const completesOnArrival =
         !isQuestChallengeTask(objective.task) &&
-        !(userquest.quest.content.encounter && !isTutorialActive(userData));
+        !getVillageEncounter(userquest.quest, userData);
       if (
         (!tracker || isQuestObjectiveAvailable(userquest.quest, tracker, i)) &&
         ((completesOnArrival &&
@@ -1022,7 +1023,7 @@ export const getNewTrackers = (
             if (task === "move_to_location") {
               // A live action is local to one quest and objective. Arrival and passive
               // updates alone must never complete it, even when a clone shares the ID.
-              if (quest.content.encounter && !isTutorialActive(user)) {
+              if (getVillageEncounter(quest, user)) {
                 if (
                   taskUpdate.task !== task ||
                   taskUpdate.contentId !== objective.id ||
@@ -1294,7 +1295,7 @@ export const getNewTrackers = (
  */
 const instantiateGoalLocation = (
   user: TrackerUser,
-  quest: Pick<Quest, "content" | "publicLocations">,
+  quest: Pick<Quest, "content" | "publicLocations" | "requiredVillage">,
   questTracker: QuestTrackerType,
   objective: AllObjectivesType,
   status: ObjectiveTrackerType,
@@ -1327,22 +1328,23 @@ const instantiateGoalLocation = (
     consequences.push({ type: "update_user", ids: ["location_update"] });
   }
 
-  // A published encounter can replace a remote stop on an accepted route. Rebind its
-  // location to the home map without discarding completed work or rerolling normal quests.
-  if (
-    quest.content.encounter &&
-    objective.task === "move_to_location" &&
-    objective.sectorType === "user_village" &&
-    user.village &&
-    status.sector !== undefined &&
-    status.sector !== user.village.sector
-  ) {
-    status.sector = user.village.sector;
-    status.longitude = objective.longitude;
-    status.latitude = objective.latitude;
-    delete status.locationChecked;
-    delete status.timestamp;
-    consequences.push({ type: "update_user", ids: ["location_update"] });
+  // A new route can relocate accepted stops. Faction members can live outside the
+  // commissioning village, so a fixed post follows the published sector even for them.
+  if (objective.task === "move_to_location" && getVillageEncounter(quest, user)) {
+    const sector =
+      objective.sectorType === "specific" ? objective.sector : user.village?.sector;
+    if (
+      sector !== undefined &&
+      status.sector !== undefined &&
+      status.sector !== sector
+    ) {
+      status.sector = sector;
+      status.longitude = objective.longitude;
+      status.latitude = objective.latitude;
+      delete status.locationChecked;
+      delete status.timestamp;
+      consequences.push({ type: "update_user", ids: ["location_update"] });
+    }
   }
 
   if ("sectorType" in objective && status.sector === undefined) {
@@ -1763,10 +1765,7 @@ const getLocatedGoalsToCheck = (
   for (const quest of getUserQuests(user)) {
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker) continue;
-    const scene =
-      quest.content.encounter && !isTutorialActive(user)
-        ? quest.content.encounter
-        : undefined;
+    const scene = getVillageEncounter(quest, user);
     for (const goal of tracker.goals) {
       // A completed stop can still be the hand-in destination when its post moves.
       if (

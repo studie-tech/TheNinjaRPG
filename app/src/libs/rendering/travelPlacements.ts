@@ -14,6 +14,7 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
 import { aleaUint32 } from "@/utils/math";
+import type { VillagePost } from "@/validators/encounter";
 
 /** Characters walk on water; frozen lakes, bridges and foundations remain dry. */
 const isOpenWater = (tile: TerrainHex) =>
@@ -229,7 +230,11 @@ export const travelAvatar = (
   (user.isNpc ? user.avatar || user.avatarLight : user.avatarLight || user.avatar) ||
   IMG_AVATAR_DEFAULT;
 /** Physical scenery stands on its own tile independently of character models and dialogue. */
-export type StoryLandmark = { kind: "gate" | "well"; x: number; y: number };
+export type StoryLandmark = {
+  kind: NonNullable<VillagePost["prop"]>;
+  x: number;
+  y: number;
+};
 export type TravelActorsSnapshot = {
   landmarks?: readonly StoryLandmark[];
   grid: Grid<TerrainHex>;
