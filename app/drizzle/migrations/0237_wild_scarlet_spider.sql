@@ -80,7 +80,6 @@ ALTER TABLE `WarActionReceipt` ADD `targetVillageId` varchar(191);
 CREATE INDEX `WarCampScore_campId_score_idx` ON `WarCampScore` (`campId`,`score`);
 CREATE INDEX `WarCypherHunt_warId_idx` ON `WarCypherHunt` (`warId`);
 CREATE INDEX `WarCypherHunt_unresolved_idx` ON `WarCypherHunt` (`resolvedAt`,`endsAt`);
-CREATE INDEX `WarCypherHuntParticipant_huntId_idx` ON `WarCypherHuntParticipant` (`huntId`);
 CREATE INDEX `WarObjective_sector_destroyed_idx` ON `WarObjective` (`sector`,`destroyed`);
 CREATE INDEX `WarObjective_warId_villageId_idx` ON `WarObjective` (`warId`,`villageId`);
 CREATE INDEX `WarParticipant_villageId_idx` ON `WarParticipant` (`villageId`);

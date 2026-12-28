@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "609d5284-3b91-4947-96b2-33ed1cce08b7",
+  "id": "328df163-6207-47bb-9387-cdc97f9de0e8",
   "prevId": "01204b10-2d1d-489b-a7f8-96460b5c12bd",
   "tables": {
     "AbEvent": {
@@ -28198,15 +28198,7 @@
           "autoincrement": false
         }
       },
-      "indexes": {
-        "WarCypherHuntParticipant_huntId_idx": {
-          "name": "WarCypherHuntParticipant_huntId_idx",
-          "columns": [
-            "huntId"
-          ],
-          "isUnique": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "WarCypherHuntParticipant_huntId_villageId_pk": {

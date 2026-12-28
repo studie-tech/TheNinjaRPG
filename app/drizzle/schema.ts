@@ -8889,7 +8889,6 @@ export const warCypherHuntParticipant = mysqlTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.huntId, table.villageId] }),
-    huntIdx: index("WarCypherHuntParticipant_huntId_idx").on(table.huntId),
   }),
 );
 export type WarCypherHuntParticipant = InferSelectModel<
