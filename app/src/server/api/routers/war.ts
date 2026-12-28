@@ -81,6 +81,7 @@ import { fetchElderVote } from "@/queries/elder";
 import { incrementNotificationCounters } from "@/queries/misc";
 import { fetchAllGameSettings, fetchUser, wakeQueuedUser } from "@/queries/profile";
 import { fetchQuest, listVisibleRaidQuests } from "@/queries/quests";
+import { findQueuedBattleSeat } from "@/queries/queuedActivity";
 import {
   claimBattleQueue,
   deleteEmptyQueueById,
@@ -1099,6 +1100,11 @@ export const warRouter = createTRPCRouter({
         sector: revealedSector,
       };
     }),
+  /** A claimed lobby still holds its players while combat starts. */
+  getCypherQueue: protectedProcedure.query(async ({ ctx }) => {
+    const seat = await findQueuedBattleSeat(ctx.drizzle, ctx.userId);
+    return seat?.clanBattle?.battleType === "CYPHER_HUNT" ? seat.clanBattleId : null;
+  }),
   /** Create or join a group lobby for the viewer's side's unveiled Cypher Boss. */
   joinCypherQueue: protectedProcedure
     .input(joinCypherQueueSchema)

@@ -101,10 +101,8 @@ export const getUserFactionNotifications = (
     (w) => w.type === "WORLD_WAR" && !!warSideOf(w),
   );
   if (activeWorldWar) {
-    const isFaction =
-      user?.village?.type === "HIDEOUT" || user?.village?.type === "STRONGHOLD";
     notifications.push({
-      href: isFaction ? "/clanhall" : "/townhall#Wars",
+      href: "/townhall#Wars",
       name: "World War active",
       color: "red",
       alwaysShow: true,

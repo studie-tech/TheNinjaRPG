@@ -336,9 +336,11 @@ describeWithDatabase("war mercenary contracts", () => {
       { ...group, id: "fighting", defenderEntityId: "a", battleId: "battle" },
       { ...group, id: "rival", defenderEntityId: "b" },
     ]);
-    const panel = await callerForDatabase(warRouter, "merc", db).getObjectiveWarInfo({
-      warId: "w",
-    });
+    const merc = callerForDatabase(warRouter, "merc", db);
+    const seat = await recordQueries(() => merc.getCypherQueue());
+    expect(seat.statements).toHaveLength(1);
+    expect(seat.result).toBe(teamId);
+    const panel = await merc.getObjectiveWarInfo({ warId: "w" });
     expect(panel?.cypherHunts.find((h) => h.id === "hunt")?.activeTeamCount).toBe(2);
     expect(panel?.cypherHunts.find((h) => h.id === "other")?.activeTeamCount).toBe(0);
     expect(panel?.cypherTeams).toEqual([]);
@@ -522,11 +524,14 @@ describeWithDatabase("war mercenary contracts", () => {
         },
       })
       .where(eq(userData.userId, "merc"));
-    await queueCypherMercenary(db);
+    const teamId = await queueCypherMercenary(db);
+    const merc = callerForDatabase(warRouter, "merc", db);
+    expect(await merc.getCypherQueue()).toBe(teamId);
     expect(
       (await callerForDatabase(warRouter, "staff", db).adminEndWar({ warId: "w" }))
         .success,
     ).toBe(true);
+    expect(await merc.getCypherQueue()).toBeNull();
     expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
     expect(await db.query.mpvpBattleUser.findMany()).toEqual([]);
     expect((await db.query.warCypherHunt.findFirst())?.resolvedAt).toBeInstanceOf(Date);

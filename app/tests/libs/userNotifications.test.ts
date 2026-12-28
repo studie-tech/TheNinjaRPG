@@ -113,6 +113,26 @@ describe("getUserFactionNotifications", () => {
     ]);
   });
 
+  it.each(["VILLAGE", "HIDEOUT", "STRONGHOLD"])(
+    "links an active %s participant to the Wars tab",
+    (type) => {
+      const participants = [{ villageId: "home", warHealth: 1, eliminatedAt: null }];
+      expect(
+        notify({
+          village: { type },
+          activeWars: [war({ type: "WORLD_WAR", sector: 0, participants })],
+        }),
+      ).toEqual([
+        {
+          href: "/townhall#Wars",
+          name: "World War active",
+          color: "red",
+          alwaysShow: true,
+        },
+      ]);
+    },
+  );
+
   it("names the opposing village in wars and raids for direct parties and supporters", () => {
     const type = "VILLAGE_WAR";
     const allies = [{ villageId: "home", supportVillageId: "friend" }];

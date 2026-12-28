@@ -34,6 +34,15 @@ const updateUser = vi.fn(async () => true);
 const refreshRankedQueueCount = vi.fn(async () => true);
 const refreshRankedQueue = vi.fn();
 const refreshActivity = vi.fn();
+const refreshUser = vi.fn(async () => true);
+const readCypherSeat = vi.fn(
+  (_input: undefined, _options: { initialData: string; refetchInterval: number }) => ({
+    data: "c" as string | null,
+    dataUpdatedAt: 1,
+    isFetchedAfterMount: true,
+    isSuccess: true,
+  }),
+);
 type ReadOptions = {
   refetchInterval: (query: { state: { data: QueuedActivity } }) => number | false;
 };
@@ -49,6 +58,8 @@ beforeEach(() => {
     refreshRankedQueueCount,
     refreshRankedQueue,
     refreshActivity,
+    refreshUser,
+    readCypherSeat,
   ])
     mock.mockClear();
   vi.spyOn(queueCount, "useRankedQueueCountCache").mockReturnValue({
@@ -68,17 +79,20 @@ beforeEach(() => {
         data: { userId: "player", status },
         prepareUserUpdate: () => 7,
         updateUser,
+        refreshUser,
       }) as never,
   );
   const mutation = (mutate: () => void) => ({
     useMutation: () => ({ mutate, isPending: false }),
   });
+  const utils = {
+    pvpRank: { getRankedPvpQueue: { invalidate: refreshRankedQueue } },
+    raids: { getQueuedActivity: { invalidate: refreshActivity } },
+    war: { getObjectiveWarInfo: { invalidate: vi.fn() } },
+    profile: { getUser: { getData: () => ({ userData: { status } }) } },
+  };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({
-      pvpRank: { getRankedPvpQueue: { invalidate: refreshRankedQueue } },
-      raids: { getQueuedActivity: { invalidate: refreshActivity } },
-      war: { getObjectiveWarInfo: { invalidate: vi.fn() } },
-    }),
+    useUtils: () => utils,
     raids: {
       getQueuedActivity: { useQuery: read },
       leaveRaidQueue: mutation(leave.raid),
@@ -87,7 +101,10 @@ beforeEach(() => {
     shrine: { leaveShrineBattle: mutation(leave.shrine) },
     clan: { leaveClanBattle: mutation(leave.clan) },
     territoryWar: { leaveTeam: mutation(leave.territory) },
-    war: { leaveCypherQueue: mutation(leave.cypher) },
+    war: {
+      getCypherQueue: { useQuery: readCypherSeat },
+      leaveCypherQueue: mutation(leave.cypher),
+    },
     pvpRank: {
       leaveRankedPvpQueue: {
         useMutation: (options: typeof rankedOptions) => {
@@ -173,10 +190,56 @@ describe("queue notice", () => {
     expect(refreshActivity).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["AWAKE", "BATTLE"])(
+    "retries a failed profile read after Cypher seat loss and accepts %s",
+    async (confirmedStatus) => {
+      activity = { kind: "CYPHER_HUNT", lobbyId: "c", sector: 201 };
+      const lostSeat = {
+        data: null,
+        dataUpdatedAt: 2,
+        isFetchedAfterMount: true,
+        isSuccess: true,
+      };
+      readCypherSeat.mockReturnValueOnce({ ...lostSeat, isFetchedAfterMount: false });
+      const view = render(<QueueNotice />);
+      expect(readCypherSeat.mock.calls[0]![1].initialData).toBe("c");
+      expect(readCypherSeat.mock.calls[0]![1].refetchInterval).toBeGreaterThan(0);
+      view.rerender(<QueueNotice />);
+      expect(refreshUser).not.toHaveBeenCalled();
+
+      refreshUser.mockResolvedValueOnce(false);
+      readCypherSeat.mockReturnValueOnce(lostSeat);
+      view.rerender(<QueueNotice />);
+      await Promise.resolve();
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      expect(refreshActivity).not.toHaveBeenCalled();
+
+      readCypherSeat.mockReturnValueOnce({ ...lostSeat, dataUpdatedAt: 3 });
+      view.rerender(<QueueNotice />);
+      status = confirmedStatus;
+      await Promise.resolve();
+      view.rerender(<QueueNotice />);
+      expect(refreshUser).toHaveBeenCalledTimes(2);
+      expect(refreshActivity).not.toHaveBeenCalled();
+      expect(updateUser).not.toHaveBeenCalled();
+      expect(view.container.textContent).toBe("");
+    },
+  );
+
+  it("identifies a replacement queue when the profile is still queued", async () => {
+    activity = { kind: "CYPHER_HUNT", lobbyId: "other", sector: 201 };
+    render(<QueueNotice />);
+    await Promise.resolve();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    expect(refreshActivity).toHaveBeenCalledTimes(1);
+  });
+
   it("waits for details while the queued activity is unknown", () => {
     activity = { kind: "UNKNOWN" };
     const view = render(<QueueNotice />);
     expect(view.getByText("Waiting for queue details...")).toBeTruthy();
+    expect(readCypherSeat).not.toHaveBeenCalled();
+    expect(refreshUser).not.toHaveBeenCalled();
     expect(view.queryByRole("button")).toBeNull();
     // A seat stored just after the status claim must replace this text with its exit.
     const interval = read.mock.calls[0]![1].refetchInterval;
