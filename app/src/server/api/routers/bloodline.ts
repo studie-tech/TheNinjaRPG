@@ -316,7 +316,7 @@ export const bloodlineRouter = createTRPCRouter({
       }
       return historic;
     }),
-  // Get bloodline swap info
+  /** Include server time so reward notices can show the wait without a user clock offset. */
   getSwapInfo: protectedProcedure
     .meta({
       mcp: {
@@ -344,23 +344,14 @@ export const bloodlineRouter = createTRPCRouter({
           availableAt: null,
         };
       // Derived
-      const { isFree, isStaffFree, federalStatus, freeSwapsUsed, freeSwapsRemaining } =
+      const { hasFreeSwapAvailable: _available, ...allowance } =
         getBloodlineSwapAllowance(user, recentSwaps.length);
       const availableAt = getBloodlineSwapAvailableAt(
         lastChange?.createdAt,
         serverTime,
       );
       // Return
-      return {
-        isFree,
-        isStaffFree,
-        federalStatus,
-        freeSwapsUsed,
-        freeSwapsRemaining,
-        recentSwaps,
-        serverTime,
-        availableAt,
-      };
+      return { ...allowance, recentSwaps, serverTime, availableAt };
     }),
   // Bloodlines a Diamond supporter may switch to without owning them
   getDiamondSwapBloodlines: protectedProcedure

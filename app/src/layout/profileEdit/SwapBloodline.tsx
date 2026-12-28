@@ -1,5 +1,6 @@
 "use client";
 
+import { min } from "date-fns";
 import { Clock, Coins, Gem, History } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
@@ -30,9 +31,8 @@ import {
   hasDiamondBloodlineSwaps,
 } from "@/libs/bloodline";
 import { cn } from "@/libs/shadui";
-import { getUserFederalStatus } from "@/utils/paypal";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
-import { DAY_S, getTimeLeftStr, secondsFromDate } from "@/utils/time";
+import { addDays, getTimeLeftStr } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -144,29 +144,17 @@ export const SwapBloodline: React.FC = () => {
     return <Loader explanation="Loading profile page..." />;
   }
 
-  // Check for free swap eligibility
-  const federalStatus = getUserFederalStatus(userData);
-  const hasFreeSwapEligibility = getFreeBloodlineSwaps(federalStatus) > 0;
-  const isFreeSwap = swapInfo?.isFree ?? false;
-
-  // Calculate when free swap resets (30 days from oldest free swap)
-  const getFreeSwapResetTime = () => {
-    if (
-      !swapInfo?.recentSwaps ||
-      swapInfo.recentSwaps.length === 0 ||
-      !hasFreeSwapEligibility
-    )
-      return null;
-
-    const oldestSwapTime = Math.min(
-      ...swapInfo.recentSwaps.map((swap) => new Date(swap.createdAt).getTime()),
-    );
-    return secondsFromDate(BLOODLINE_SWAP_FREE_DAYS * DAY_S, new Date(oldestSwapTime));
-  };
-
-  const freeSwapResetTime = getFreeSwapResetTime();
-
   // Derived data
+  const freeSwapResetTime =
+    swapInfo &&
+    !swapInfo.isFree &&
+    getFreeBloodlineSwaps(swapInfo.federalStatus) > 0 &&
+    swapInfo.recentSwaps.length > 0
+      ? addDays(
+          min(swapInfo.recentSwaps.map((swap) => swap.createdAt)),
+          BLOODLINE_SWAP_FREE_DAYS,
+        )
+      : null;
   // Match ActionSelector visibility so group counts and empty states describe its tiles.
   const visibleHistory = bloodlines?.filter(
     (line) => !line.hidden || canChangeContent(getContentRole(userData)),
@@ -315,7 +303,7 @@ export const SwapBloodline: React.FC = () => {
               <dd className="ml-auto text-right font-semibold">
                 {swapInfo.availableAt ? (
                   <Countdown
-                    targetDate={new Date(swapInfo.availableAt)}
+                    targetDate={swapInfo.availableAt}
                     timeDiff={timeDiff}
                     format={(ms) => `in ${getTimeLeftStr(ms)}`}
                     onEndShow={availableNow}
@@ -334,27 +322,23 @@ export const SwapBloodline: React.FC = () => {
             </div>
           </dl>
         )}
-        {/* Free Swap Timer */}
-        {hasFreeSwapEligibility &&
-          swapInfo &&
-          !swapInfo.isFree &&
-          freeSwapResetTime && (
-            <div className="rounded-lg bg-slate-100 p-3 text-center dark:bg-slate-800">
-              <p className="text-muted-foreground text-sm">
-                You have used your free bloodline swap. You must wait for the{" "}
-                {BLOODLINE_SWAP_FREE_DAYS}-day reset or pay reputation points.
-              </p>
-              <p className="font-semibold">
-                <Countdown
-                  targetDate={freeSwapResetTime}
-                  timeDiff={timeDiff}
-                  format={(ms) => `Free swap resets in ${getTimeLeftStr(ms)}`}
-                  onEndShow="Free swap reset"
-                  onFinish={() => void utils.bloodline.getSwapInfo.invalidate()}
-                />
-              </p>
-            </div>
-          )}
+        {freeSwapResetTime && (
+          <div className="rounded-lg bg-slate-100 p-3 text-center dark:bg-slate-800">
+            <p className="text-muted-foreground text-sm">
+              You have used your free bloodline swap. You must wait for the{" "}
+              {BLOODLINE_SWAP_FREE_DAYS}-day reset or pay reputation points.
+            </p>
+            <p className="font-semibold">
+              <Countdown
+                targetDate={freeSwapResetTime}
+                timeDiff={timeDiff}
+                format={(ms) => `Free swap resets in ${getTimeLeftStr(ms)}`}
+                onEndShow="Free swap reset"
+                onFinish={() => void utils.bloodline.getSwapInfo.invalidate()}
+              />
+            </p>
+          </div>
+        )}
         {isFetching && <Loader explanation="Loading bloodlines" />}
         {!isFetching && historyLines.length > 0 && (
           <RankGroups
@@ -402,7 +386,7 @@ export const SwapBloodline: React.FC = () => {
         cost={COST_SWAP_BLOODLINE}
         reputationPoints={userData.reputationPoints}
         verb="Swap"
-        isFree={isFreeSwap}
+        isFree={swapInfo?.isFree ?? false}
         isPending={isSwapping}
         isOpen={isOpen}
         setIsOpen={setIsOpen}

@@ -14,6 +14,7 @@ import type {
 } from "@/drizzle/schema";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { isStaffMember } from "@/utils/permissions";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { getTimeLeftStr } from "@/utils/time";
 
 export type BloodlineCollectionProgress = {
@@ -153,9 +154,7 @@ export const describeBloodlineSwapCost = (
 ) => {
   if (status.isStaffFree) return "free as staff";
   if (status.isFree) {
-    const tier =
-      status.federalStatus.charAt(0) + status.federalStatus.slice(1).toLowerCase();
-    return `free with your ${tier} support`;
+    return `free with your ${capitalizeFirstLetter(status.federalStatus)} support`;
   }
   return `${COST_SWAP_BLOODLINE} reputation points`;
 };
