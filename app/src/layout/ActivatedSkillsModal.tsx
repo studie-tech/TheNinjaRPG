@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,15 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
 }) => {
   const skillReset = useSkillReset({ enabled: isOpen });
   const { activatedSkillCount } = userSkills;
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  // A completed reset removes the confirmation trigger. Close can take focus
+  // once the pending request stops disabling the footer.
+  useEffect(() => {
+    if (isOpen && !skillReset.isPending && activatedSkillCount === 0) {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [isOpen, skillReset.isPending, activatedSkillCount]);
 
   return (
     <Modal
@@ -51,6 +60,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
         <>
           {/* First in the DOM, so opening the overview never focuses the reset. */}
           <Button
+            ref={closeButtonRef}
             variant="outline"
             className="order-1"
             disabled={skillReset.isPending}

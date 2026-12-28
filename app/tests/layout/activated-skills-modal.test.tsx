@@ -325,11 +325,15 @@ it("shows a completed reset whose response was lost", async () => {
   ).toContainEqual(["profile", "getUser"]);
 });
 
-it("focuses Close rather than the reset when it opens", async () => {
+it("focuses Close on opening and Reset Skills after cancelling confirmation", async () => {
   const view = mount([owned("Vampire", 1, 1, utility)]);
   await openOverview(view, 1);
-  await view.findByRole("button", { name: /^Reset Skills/ });
+  const reset = await view.findByRole("button", { name: /^Reset Skills/ });
   expect(document.activeElement?.textContent).toBe("Close");
+  fireEvent.click(reset);
+  const confirmation = await view.findByRole("dialog", { name: "Confirm Skill Reset" });
+  fireEvent.keyDown(confirmation, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement === reset).toBe(true));
 });
 
 it("reads the price again on every visit", async () => {
@@ -368,6 +372,8 @@ it("stays open and accepts no second reset while one is pending", async () => {
   expect(view.getByRole("dialog")).toBe(dialog);
   finish();
   expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
+  const close = within(dialog).getByText("Close", { selector: "button" });
+  await waitFor(() => expect(document.activeElement === close).toBe(true));
   expect(onReset).toHaveBeenCalledTimes(1);
 });
 
