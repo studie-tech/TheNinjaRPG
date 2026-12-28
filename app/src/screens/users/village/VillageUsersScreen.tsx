@@ -118,6 +118,11 @@ export function VillageUsersScreen(props: { params: { villageid: string } }) {
         </div>
       }
     >
+      {kick.isWorldWarLocked && (
+        <p role="status" className="text-muted-foreground p-3 text-sm">
+          You cannot expel village members during a World War.
+        </p>
+      )}
       {kick.canKick && coolingDown && (
         <p className="p-3 text-sm">
           You can expel another player after {kick.availableAt?.toLocaleString()}.

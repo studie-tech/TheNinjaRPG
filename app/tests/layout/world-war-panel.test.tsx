@@ -166,6 +166,13 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
       resolvedAt: null,
       rivals: [
         {
+          villageId: VILLAGE_SYNDICATE_ID,
+          villageName: "Syndicate",
+          progress: 100,
+          decrypted: true,
+          bossHpPercent: 12,
+        },
+        {
           villageId: "v-2",
           villageName: "Shroud",
           progress: 80,
@@ -397,6 +404,8 @@ describe("WorldWarPanel", () => {
     expect(view.getByText(/War Camp · Sector 300/)).toBeDefined();
     expect(view.getByText("15 pts")).toBeDefined();
     expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
+    expect(view.getByText("Shroud")).toBeDefined();
+    expect(view.queryByText("Syndicate")).toBeNull();
   });
 
   it("shows a settlement's camp score below the top six", () => {
@@ -530,6 +539,7 @@ describe("WorldWarPanel", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     fireEvent.mouseDown(view.getByRole("tab", { name: "Events (0)" }), { button: 0 });
     expect(view.getByText("Cypher Hunt · Won by Shroud")).toBeDefined();
+    expect(view.getByText("Syndicate")).toBeDefined();
     expect(view.queryByText(/Ends in/)).toBeNull();
     expect(view.queryByText("Create Boss Group")).toBeNull();
   });

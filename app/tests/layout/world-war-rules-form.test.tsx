@@ -18,6 +18,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { controllableMutation } from "./helpers/warUi";
 
 let rules: WorldWarRules | undefined;
@@ -280,6 +281,7 @@ describe("WorldWarAdminControls", () => {
   it.each(["CODING-ADMIN", "OWNER"])(
     "allows a nonparticipating %s to confirm cancellation from the preview",
     async (role) => {
+      stopClocks();
       viewerRole = role;
       const view = render(<WorldWarAdminControls />);
       expect(view.getByRole("button", { name: "Trigger World War" })).toBeDefined();
@@ -288,9 +290,13 @@ describe("WorldWarAdminControls", () => {
       view.rerender(<WorldWarAdminControls />);
       expect(view.queryByRole("button", { name: "Trigger World War" })).toBeNull();
       fireEvent.click(view.getByRole("button", { name: "End World War" }));
-      expect(adminEndWar.mutate).not.toHaveBeenCalled();
       const dialog = within(view.getByRole("dialog"));
-      fireEvent.click(dialog.getByRole("button", { name: "End World War" }));
+      const proceed = dialog.getByRole("button", { name: "End World War" });
+      fireEvent.click(proceed);
+      waitOutSecondPress();
+      expect(fireEvent.keyDown(proceed, { key: "Enter", repeat: true })).toBe(false);
+      expect(adminEndWar.mutate).not.toHaveBeenCalled();
+      fireEvent.click(proceed);
       expect(adminEndWar.mutate).toHaveBeenCalledWith({ warId: "ww-1" });
       await act(() => adminEndWar.respond({ success: false, message: "Try again" }));
       expect(invalidatePreview).not.toHaveBeenCalled();

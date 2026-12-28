@@ -811,6 +811,9 @@ export const WorldWarPanel = ({
               </p>
             ) : (
               currentHunts.map((hunt) => {
+                const rivals = hunt.resolvedAt
+                  ? hunt.rivals
+                  : hunt.rivals?.filter((r) => livingIds.has(r.villageId));
                 const progressPct = Math.min(
                   100,
                   Math.floor((hunt.ownProgress / Math.max(1, hunt.target)) * 100),
@@ -1032,13 +1035,13 @@ export const WorldWarPanel = ({
                     )}
 
                     {/* Sanitized rival progress table (never exposes rival sectors) */}
-                    {hunt.rivals && hunt.rivals.length > 0 && (
+                    {rivals && rivals.length > 0 && (
                       <div className="bg-muted/20 space-y-1 rounded border p-2">
                         <p className="text-[11px] font-medium">
                           Rival Progress (sectors hidden)
                         </p>
                         <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-                          {hunt.rivals.map((r) => (
+                          {rivals.map((r) => (
                             <div
                               key={r.villageId}
                               className="bg-popover flex items-center justify-between rounded px-2 py-1"

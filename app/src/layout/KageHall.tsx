@@ -120,7 +120,12 @@ export const KageHall: React.FC<{
           generation of warriors. The Kage is a symbol of strength, wisdom, and dignity,
           known to have the power to shape the destiny of the village.
         </p>
-        {isKage && (
+        {isKage && user.activeWorldWarId && (
+          <p role="status" className="text-muted-foreground my-2 text-sm">
+            You cannot resign as Kage during a World War.
+          </p>
+        )}
+        {isKage && !user.activeWorldWarId && (
           <Confirm
             title="Resign as Kage"
             proceed_label="Resign"

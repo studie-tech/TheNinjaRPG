@@ -31,6 +31,7 @@ export const WorldWarEndButton = ({
       confirmClassName="bg-amber-700 text-white hover:bg-amber-800"
       isLoading={adminEnd.isPending}
       keepOpenOnAccept={true}
+      guardsSecondPress
       onAccept={adminEnd.endWar}
     >
       <div className="space-y-3 text-sm">
