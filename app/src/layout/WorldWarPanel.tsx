@@ -13,15 +13,13 @@ import {
   WAR_CAMP_SCORE_PER_WIN,
   WAR_ESPIONAGE_TARGET,
 } from "@/drizzle/constants";
-import { useCombatEntry } from "@/hooks/combatEntry";
-import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { useWarPanelActions } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
-import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
-import { showActionReadinessToast } from "@/libs/actionFeedback";
 import {
   areWarObjectivesRevealed,
   getLivingWorldWarParticipants,
@@ -30,10 +28,7 @@ import {
   getWarSide,
   isObjectiveWarActive,
 } from "@/libs/objectiveWar";
-import { pushToCombat } from "@/utils/routing";
 import { formatSecondsToTimeDisplay, secondsFromDate } from "@/utils/time";
-import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { UserDeltaResponse } from "@/validators/userCache";
 import { resolveWorldWarRules } from "@/validators/war";
 
 /** Present N-sided World War standings, temporary shrines, missions, FFA events, and contributions. */
@@ -46,25 +41,25 @@ export const WorldWarPanel = ({
   isFieldView?: boolean;
   onNavigate?: () => void;
 }) => {
-  const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   const [shrineQuery, setShrineQuery] = useState("");
   const [shrineFilter, setShrineFilter] = useState<"all" | "enemy" | "own" | "intact">(
     "enemy",
   );
   const {
-    data: user,
-    pusher,
-    updateUser,
-    prepareUserUpdate,
+    user,
     timeDiff,
-  } = useRequiredUserDataSelector((u) => ({
-    userId: u.userId,
-    sector: u.sector,
-    villageId: u.villageId,
-  }));
-  const router = useRouter();
-  const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const utils = api.useUtils();
+    pusher,
+    feedback,
+    startMission,
+    finishMission,
+    cancelMission,
+    attackShrine,
+    attackCamp,
+    decryptCypher,
+    joinCypher,
+    leaveCypher,
+    startCypher,
+  } = useWarPanelActions(warId);
   const { data, error, isPending, refetch } = api.war.getObjectiveWarInfo.useQuery(
     { warId },
     {
@@ -74,96 +69,6 @@ export const WorldWarPanel = ({
           : false,
     },
   );
-
-  const refresh = async (
-    result: UserDeltaResponse,
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success || result.userPatch || result.userRecovery) {
-      await updateUser(result, { revision });
-    }
-    setFeedback(result);
-    void utils.war.getObjectiveWarInfo.invalidate({ warId });
-    void utils.war.getActiveWars.invalidate();
-  };
-
-  const onBattleSuccess = async (
-    result: UserDeltaResponse & { battleId?: string },
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success && result.battleId) loadBattle(result.battleId);
-    setFeedback(result);
-    showActionReadinessToast(result);
-    if (result.userRecovery || (result.success && result.battleId)) {
-      await updateUser(result, { revision, refetch: false });
-    }
-    if (result.success && result.battleId) {
-      pushToCombat(router, result.battleId);
-    }
-  };
-
-  const onError = (err: { message: string }) =>
-    setFeedback({ success: false, message: err.message });
-  const onMutate = () => {
-    setFeedback(null);
-    return prepareUserUpdate();
-  };
-  const onBattleMutate = () => {
-    prepareCombatEntry();
-    return onMutate();
-  };
-
-  const startMission = api.war.startWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const finishMission = api.war.completeWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const cancelMission = api.war.cancelWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const attackShrine = api.combat.startShrineBattle.useMutation({
-    onSuccess: onBattleSuccess,
-    onError,
-    onMutate: onBattleMutate,
-  });
-  const attackCamp = api.war.attackWarCamp.useMutation({
-    onSuccess: onBattleSuccess,
-    onError,
-    onMutate: onBattleMutate,
-  });
-  const decryptCypher = api.war.decryptCypherHunt.useMutation({
-    onSuccess: (result) => {
-      setFeedback(result);
-      void utils.war.getObjectiveWarInfo.invalidate({ warId });
-      void utils.war.getWarCypherNotices.invalidate();
-    },
-    onError,
-    onMutate: () => setFeedback(null),
-  });
-  const joinCypher = api.war.joinCypherQueue.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const leaveCypher = api.war.leaveCypherQueue.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const startCypher = api.war.startCypherBattle.useMutation({
-    onSuccess: onBattleSuccess,
-    onError,
-    onMutate: onBattleMutate,
-  });
 
   const rules = useMemo(() => resolveWorldWarRules(data?.war.rules), [data?.war.rules]);
 

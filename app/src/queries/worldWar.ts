@@ -134,14 +134,19 @@ export const listAllSectorsForWorldWar = (client: Pick<DrizzleClient, "query">) 
     columns: { sector: true, villageId: true, shrineLevel: true },
   });
 
-/** List all currently ACTIVE wars before cancelling them for a World War. */
+/** Preview cancellations or lock the same active wars while starting a World War. */
 export const listActiveWarsForWorldWarCancellation = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
 ) =>
-  client.query.war.findMany({
-    where: eq(war.status, "ACTIVE"),
-    columns: { id: true, type: true, status: true },
-  });
+  client
+    .select({ id: war.id, type: war.type })
+    .from(war)
+    .where(eq(war.status, "ACTIVE"));
+
+/** Wait for pending mission admissions before starting the cancellation snapshot. */
+export const lockActiveWarsForWorldWarCancellation = (
+  client: Pick<DrizzleClient, "select">,
+) => listActiveWarsForWorldWarCancellation(client).for("update");
 
 /** Mark all superseded active wars CANCELLED without settlement payouts or penalties. */
 export const cancelWarsForWorldWar = (
@@ -197,21 +202,6 @@ export const resolveWarCypherHuntsForCancelledWars = (
     .update(warCypherHunt)
     .set({ resolvedAt: now })
     .where(and(inArray(warCypherHunt.warId, warIds), isNull(warCypherHunt.resolvedAt)));
-
-/** Clear active war missions belonging to any cancelled war. */
-export const clearWarMissionsForCancelledWars = (
-  client: Pick<DrizzleClient, "update">,
-  warIds: string[],
-) =>
-  client
-    .update(userData)
-    .set({ warMission: null })
-    .where(
-      inArray(
-        sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId'))`,
-        warIds,
-      ),
-    );
 
 /** Cancel all pending WAR_ALLY and ALLIANCE requests when a World War starts. */
 export const cancelPendingAllianceAndWarAllyRequests = (
@@ -434,16 +424,19 @@ export const incrementUnreadNotificationsForVillages = (
 // World War Admin End Cleanup
 // =============================================
 
+/** Remove the cancelled World War's standings without touching historical contributions. */
 export const deleteWarParticipantsByWarId = (
   client: Pick<DrizzleClient, "delete">,
   warId: string,
 ) => client.delete(warParticipant).where(eq(warParticipant.warId, warId));
 
+/** Discard temporary World War shrines while preserving permanent sector shrines. */
 export const deleteWarObjectivesByWarId = (
   client: Pick<DrizzleClient, "delete">,
   warId: string,
 ) => client.delete(warObjective).where(eq(warObjective.warId, warId));
 
+/** Remove village scores before deleting the corresponding War Camps. */
 export const deleteWarCampScoresByCampIds = (
   client: Pick<DrizzleClient, "delete">,
   campIds: string[],
@@ -452,11 +445,13 @@ export const deleteWarCampScoresByCampIds = (
     ? Promise.resolve()
     : client.delete(warCampScore).where(inArray(warCampScore.campId, campIds));
 
+/** Remove all scheduled and resolved camps for an administratively ended World War. */
 export const deleteWarCampsByWarId = (
   client: Pick<DrizzleClient, "delete">,
   warId: string,
 ) => client.delete(warCamp).where(eq(warCamp.warId, warId));
 
+/** Discard each village's boss state before deleting its Cypher Hunt. */
 export const deleteWarCypherHuntParticipantsByHuntIds = (
   client: Pick<DrizzleClient, "delete">,
   huntIds: string[],
@@ -467,11 +462,13 @@ export const deleteWarCypherHuntParticipantsByHuntIds = (
         .delete(warCypherHuntParticipant)
         .where(inArray(warCypherHuntParticipant.huntId, huntIds));
 
+/** Remove all Cypher Hunts for an administratively ended World War. */
 export const deleteWarCypherHuntsByWarId = (
   client: Pick<DrizzleClient, "delete">,
   warId: string,
 ) => client.delete(warCypherHunt).where(eq(warCypherHunt.warId, warId));
 
+/** Identify camps whose village scores must be removed during World War cleanup. */
 export const listCampIdsByWarId = (
   client: Pick<DrizzleClient, "query">,
   warId: string,

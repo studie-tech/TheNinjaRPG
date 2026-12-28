@@ -519,7 +519,7 @@ export const updateUserDataForBuyFood = (
  * The World War trigger locks all villages before inserting the war. Take a shared
  * lock on the village before checking for that row, held through the membership write.
  */
-const villageMembershipOpen = (
+export const villageMembershipOpen = (
   client: Pick<DrizzleClient, "select">,
   villageId: string | typeof userData.villageId,
 ) =>

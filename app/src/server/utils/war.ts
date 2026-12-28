@@ -32,6 +32,7 @@ import {
 } from "@/queries/misc";
 import { findSectorByNumber } from "@/queries/shrine";
 import {
+  clearWarMissionsForWars,
   deleteMpvpBattleQueueForFinishWarSettlement,
   deleteUserRequestForFinishWarSettlement,
   executeClaimedForHandleWarEnd,
@@ -56,7 +57,6 @@ import {
   selectClanMemberCountForVillage,
   selectVillageForStartSectorWar,
   selectVillageStructureForStartDeclaredWar,
-  updateUserDataForFinishWarSettlement,
   updateUserDataForFinishWarSettlement2,
   updateVillageElderVoteForStartApprovedVoteWar,
   updateVillageForStartDeclaredWar,
@@ -353,7 +353,7 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
         : Promise.resolve(),
       updateWarMercenaryForFinishWarSettlement(client, endedAt, endedWar),
       endedWar.rules
-        ? retryOnDeadlock(() => updateUserDataForFinishWarSettlement(client, endedWar))
+        ? retryOnDeadlock(() => clearWarMissionsForWars(client, [endedWar.id]))
         : Promise.resolve(),
       !receipt.boostsDelivered
         ? retryOnDeadlock(() =>

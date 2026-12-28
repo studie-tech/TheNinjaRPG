@@ -18,6 +18,7 @@ afterEach(() => {
 });
 
 const makeWorldWarDb = ({
+  rowsAffected = 0,
   activeWorldWar = ACTIVE_WORLD_WAR as typeof ACTIVE_WORLD_WAR | null,
   villageRow = {
     id: "v-shroud",
@@ -82,6 +83,7 @@ const makeWorldWarDb = ({
     },
   },
 }: {
+  rowsAffected?: number;
   activeWorldWar?: typeof ACTIVE_WORLD_WAR | null;
   villageRow?: Record<string, unknown>;
   clanRow?: Record<string, unknown>;
@@ -91,7 +93,7 @@ const makeWorldWarDb = ({
   let writes = 0;
   const write = async () => {
     writes++;
-    return { rowsAffected: 0 };
+    return { rowsAffected };
   };
   const db = {
     query: {
@@ -431,6 +433,7 @@ describe("World War village and faction membership lock", () => {
       userId: "member-2",
     }));
     const promoteMock = makeWorldWarDb({
+      rowsAffected: 1,
       clanRow: {
         id: "f-clan",
         name: "Shadow Hideout",
@@ -459,6 +462,7 @@ describe("World War village and faction membership lock", () => {
       userId: "assassin-1",
     }));
     const demoteMock = makeWorldWarDb({
+      rowsAffected: 1,
       clanRow: {
         id: "f-clan",
         name: "Shadow Hideout",
@@ -524,6 +528,7 @@ describe("World War village and faction membership lock", () => {
     stubProfile("fetchUser", async () => owner);
     stubProfile("findUserById", async () => member);
     const mock = makeWorldWarDb({
+      rowsAffected: 1,
       clanRow: {
         id: "regular",
         villageId: "home",

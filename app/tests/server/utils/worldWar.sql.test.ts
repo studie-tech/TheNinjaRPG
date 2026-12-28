@@ -45,7 +45,7 @@ import {
   listOpenWarCypherHuntsForInitiateBattle,
 } from "@/queries/combat";
 import { listWarForGetSectorData } from "@/queries/travel";
-import { fetchSettlementWar } from "@/queries/war";
+import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
 import { shrineRouter } from "@/server/api/routers/shrine";
@@ -75,6 +75,8 @@ import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  lockWaitObserved,
+  recordQueries,
   resetTables,
 } from "../../setup/testDatabase";
 
@@ -340,6 +342,69 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     }
     await db.update(warCypherHunt).set({ resolvedAt: new Date() });
     expect(await enter("v-horizon", 110)).toBe(true);
+  });
+
+  it("waits for mission admissions before clearing holders of all cancelled wars by ID", async () => {
+    const db = await seedWorld();
+    await db.insert(war).values(
+      ["first", "second"].map((id) => ({
+        id,
+        type: "VILLAGE_WAR" as const,
+        status: "ACTIVE" as const,
+        attackerVillageId: "v-konoki",
+        defenderVillageId: "v-shroud",
+        combatStartedAt: new Date(Date.now() - 3600_000),
+        rules: defaultWarRules,
+      })),
+    );
+    const mission = (warId: string) => ({
+      id: `attempt-${warId}`,
+      warId,
+      questId: "quest",
+      objectiveId: "target",
+      villageId: "v-konoki",
+      sideVillageId: "v-konoki",
+      sector: 10,
+      task: "espionage" as const,
+      value: 1,
+      endsAt: new Date().toISOString(),
+    });
+    await db
+      .update(userData)
+      .set({ warMission: mission("first") })
+      .where(eq(userData.userId, "owner-1"));
+    await db
+      .update(userData)
+      .set({ warMission: mission("unrelated") })
+      .where(eq(userData.userId, "mod-1"));
+    const { start, waited } = await db.transaction(async (tx) => {
+      const attempt = mission("second");
+      const admitted = await updateUserDataForStartWarMission(
+        tx,
+        attempt,
+        { userId: "kage-konoki" },
+        attempt,
+        { id: attempt.warId },
+        attempt.sideVillageId,
+      );
+      expect(admitted.rowsAffected).toBe(1);
+      const start = recordQueries(() => startWorldWar(db, "owner-1"));
+      const waited = await lockWaitObserved({ table: "War", requestedMode: "X" });
+      return { start, waited };
+    });
+    const { result, statements } = await start;
+    expect(waited).toBe(true);
+    expect(result.success).toBe(true);
+    const cleanup = statements.find((sql) =>
+      /update .UserData. set .warMission. = null/i.test(sql),
+    );
+    expect(cleanup).toMatch(/userId. in .*JSON_EXTRACT/i);
+    const rows = await db.query.userData.findMany({
+      columns: { userId: true, warMission: true },
+    });
+    expect(rows.filter((row) => row.warMission)).toEqual([
+      { userId: "mod-1", warMission: expect.objectContaining({ warId: "unrelated" }) },
+    ]);
   });
 
   it("rolls back admin cancellation when the audit insert fails", async () => {

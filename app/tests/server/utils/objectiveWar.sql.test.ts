@@ -35,6 +35,7 @@ import {
   syncWarCamps,
 } from "@/server/utils/objectiveWar";
 import { defaultWarRules } from "@/validators/war";
+import { makeBattleUser } from "../../setup/combat";
 import { cypherRaid } from "../../setup/cypherBoss";
 import { insertUsers } from "../../setup/factories";
 import { failStatements, inTransactions } from "../../setup/statements";
@@ -42,6 +43,7 @@ import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
   runRawSql,
 } from "../../setup/testDatabase";
@@ -851,6 +853,12 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       .set({ attackerWarHealth: 9000, defenderWarHealth: 9000 })
       .where(eq(war.id, "w"));
     const kill = makeBossBattle("raid-2", 320, 320);
+    // Seven attackers leave remainders for both damage and healing.
+    const allies = Array.from({ length: 6 }, (_, index) => `ally-${index}`);
+    kill.usersState.push(...allies.map((id) => makeBattleUser(id, { isAi: false })));
+    await db
+      .insert(warContribution)
+      .values({ warId: "w", userId: "foe", damage: 5, recovery: 8 });
     await db.insert(battle).values(kill);
     const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
     const failing = inTransactions(db, (tx) => failStatements(tx, warContribution));
@@ -870,8 +878,22 @@ describeWithDatabase("objective war atomic strategic actions", () => {
         where: eq(warCypherHunt.id, "live-hunt"),
       }),
     ).toMatchObject({ defenderBossCurrentHealth: 320, resolvedAt: null });
-    expect((await updateBattle(db, win, "foe", kill, 0))?.battleOver).toBe(true);
+    const payout = await recordQueries(() => updateBattle(db, win, "foe", kill, 0));
+    expect(payout.result?.battleOver).toBe(true);
+    expect(
+      payout.statements.filter((query) => /insert into .WarContribution./i.test(query)),
+    ).toHaveLength(1);
     expect(await updateBattle(db, win, "foe", kill, 0)).toBeNull();
+    const shares = await db.query.warContribution.findMany();
+    expect(shares.find((share) => share.userId === "foe")).toMatchObject({
+      damage: 53,
+      recovery: 32,
+    });
+    for (const id of allies)
+      expect(shares.find((share) => share.userId === id)).toMatchObject({
+        damage: 42,
+        recovery: 21,
+      });
     const afterKill = (await db.query.warCypherHunt.findFirst({
       where: eq(warCypherHunt.id, "live-hunt"),
     }))!;

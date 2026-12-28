@@ -67,6 +67,7 @@ import {
   selectUnresolvedClanLobbyEntry,
 } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
+import { villageMembershipOpen } from "@/queries/village";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
@@ -673,20 +674,30 @@ export const updateVillageForEditClanColor = (
     .set({ hexColor: input.color })
     .where(eq(village.id, fetchedClan.villageId));
 
-/** Build the `clan` update for `promoteMember`, using predicates on `id`. */
-export const updateClanForPromoteMember = (
-  client: Pick<DrizzleClient, "update">,
-  updateData:
-    | Pick<
-        import("@/drizzle/schema").Clan,
-        "leaderId" | "coLeader1" | "coLeader2" | "coLeader3"
-      >
-    | { [x: string]: string }
-    | { coLeader1: string }
-    | { coLeader2: string }
-    | { coLeader3: string },
-  fetchedClan: { id: string },
-) => client.update(clan).set(updateData).where(eq(clan.id, fetchedClan.id));
+/** Guard a single faction leadership write against a concurrent World War trigger. */
+export const updateClanLeadership = (
+  client: Pick<DrizzleClient, "update" | "select">,
+  fetchedClan: Pick<Clan, "id" | "villageId">,
+  updateData: Partial<
+    Pick<
+      Clan,
+      "leaderId" | "coLeader1" | "coLeader2" | "coLeader3" | CLAN_ASSASSIN_SLOT
+    >
+  >,
+  protectFaction: boolean,
+) =>
+  client
+    .update(clan)
+    .set(updateData)
+    .where(
+      and(
+        eq(clan.id, fetchedClan.id),
+        eq(clan.villageId, fetchedClan.villageId),
+        protectFaction
+          ? villageMembershipOpen(client, fetchedClan.villageId)
+          : undefined,
+      ),
+    );
 
 /** Build the village leader assignment used by clan leadership changes. */
 export const setClanVillageKage = (
@@ -694,14 +705,6 @@ export const setClanVillageKage = (
   userId: string,
   villageId: string,
 ) => client.update(village).set({ kageId: userId }).where(eq(village.id, villageId));
-
-/** Persist the demotion fields shared with the caller's clan cache projection. */
-export const updateClanForDemoteMember = (
-  client: Pick<DrizzleClient, "update">,
-  updateData: Pick<Clan, "coLeader1" | "coLeader2" | "coLeader3"> &
-    Partial<Pick<Clan, CLAN_ASSASSIN_SLOT>>,
-  clanData: { id: string },
-) => client.update(clan).set(updateData).where(eq(clan.id, clanData.id));
 
 /**
  * Build the `clan` update for `convertPointsToRyo`, setting `points` and `bank`,
@@ -974,14 +977,16 @@ export const updateClanForInstantJoinAndLead = (
     })
     .where(eq(clan.id, fetchedClan.id));
 
-/** Build the `clan` update for `clearLeadership`, using predicates on `id`. */
+/** Clear every co-leader and assassin slot while faction leadership changes are open. */
 export const updateClanForClearLeadership = (
-  client: Pick<DrizzleClient, "update">,
-  fetchedClan: { id: string },
+  client: Pick<DrizzleClient, "update" | "select">,
+  fetchedClan: Pick<Clan, "id" | "villageId">,
+  protectFaction: boolean,
 ) =>
-  client
-    .update(clan)
-    .set({
+  updateClanLeadership(
+    client,
+    fetchedClan,
+    {
       coLeader1: null,
       coLeader2: null,
       coLeader3: null,
@@ -995,8 +1000,9 @@ export const updateClanForClearLeadership = (
       assassin8: null,
       assassin9: null,
       assassin10: null,
-    })
-    .where(eq(clan.id, fetchedClan.id));
+    },
+    protectFaction,
+  );
 
 /**
  * Build the `mpvpBattleQueue` lookup for `hasClanBattleJoin`, selecting only `id`,

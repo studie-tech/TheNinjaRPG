@@ -103,14 +103,13 @@ import {
   setClanVillageKage,
   updateClanForClearLeadership,
   updateClanForConvertPointsToRyo,
-  updateClanForDemoteMember,
   updateClanForEditClan,
   updateClanForInstantJoinAndLead,
   updateClanForNominateElder,
-  updateClanForPromoteMember,
   updateClanForPurchaseBoost,
   updateClanForPurchaseHideout,
   updateClanForRemoveFromClan,
+  updateClanLeadership,
   updateMpvpBattleQueueForInitiateClanBattle,
   updateUserDataForChallengeClan,
   updateUserDataForCreateClan,
@@ -974,11 +973,9 @@ export const clanRouter = createTRPCRouter({
       if (!member) return errorResponse("Member not found");
       const isMemberToAssassinPromotion =
         !isMemberLeader && !isMemberColeader && member.isOutlaw && !isMemberAssassin;
-      if (
-        activeWorldWar &&
-        isOutlawFaction(fetchedClan, member) &&
-        !isMemberToAssassinPromotion
-      ) {
+      const protectFaction =
+        isOutlawFaction(fetchedClan, member) && !isMemberToAssassinPromotion;
+      if (activeWorldWar && protectFaction) {
         return errorResponse(
           "You cannot change faction leaders or co-leaders during a World War",
         );
@@ -1044,22 +1041,29 @@ export const clanRouter = createTRPCRouter({
         );
       }
       // Mutate
-      const changed = await withWorldWarFreeze(
-        ctx.drizzle,
-        isOutlawFaction(fetchedClan, member) &&
-          !isMemberToAssassinPromotion &&
-          fetchedClan.villageId,
-        async (db) => {
-          await updateClanForPromoteMember(db, updateData, fetchedClan);
-          if (isMemberColeader && hadHideout) {
-            await setClanVillageKage(db, input.memberId, fetchedClan.villageId);
-          }
-          return true;
-        },
-      );
-      if (changed === null)
+      const changed =
+        isMemberColeader && hadHideout
+          ? await withWorldWarFreeze(ctx.drizzle, fetchedClan.villageId, async (db) => {
+              const result = await updateClanLeadership(
+                db,
+                fetchedClan,
+                updateData,
+                false,
+              );
+              if (result.rowsAffected) {
+                await setClanVillageKage(db, input.memberId, fetchedClan.villageId);
+              }
+              return result;
+            })
+          : await updateClanLeadership(
+              ctx.drizzle,
+              fetchedClan,
+              updateData,
+              protectFaction,
+            );
+      if (!changed?.rowsAffected)
         return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
+          "Leadership changed or a World War started. Refresh and try again.",
         );
       // Create
       return {
@@ -1103,11 +1107,9 @@ export const clanRouter = createTRPCRouter({
       // Guards
       if (!clanData) return errorResponse(`${groupLabel} not found`);
       if (!member) return errorResponse("Member not found");
-      if (
-        activeWorldWar &&
-        isOutlawFaction(clanData, member) &&
-        (isMemberLeader || isMemberColeader)
-      ) {
+      const protectFaction =
+        isOutlawFaction(clanData, member) && (isMemberLeader || isMemberColeader);
+      if (activeWorldWar && protectFaction) {
         return errorResponse(
           "You cannot change faction leaders or co-leaders during a World War",
         );
@@ -1129,16 +1131,15 @@ export const clanRouter = createTRPCRouter({
         ...(assasinField ? { [assasinField]: null } : {}),
       };
       // Mutate
-      const changed = await withWorldWarFreeze(
+      const changed = await updateClanLeadership(
         ctx.drizzle,
-        isOutlawFaction(clanData, member) && isMemberColeader && clanData.villageId,
-        async (db) => {
-          return updateClanForDemoteMember(db, updateData, clanData);
-        },
+        clanData,
+        updateData,
+        protectFaction,
       );
-      if (changed === null)
+      if (!changed.rowsAffected)
         return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
+          "Leadership changed or a World War started. Refresh and try again.",
         );
       // Create
       return {
@@ -2077,7 +2078,8 @@ export const clanRouter = createTRPCRouter({
 
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
-      if (activeWorldWar && isOutlawFaction(fetchedClan)) {
+      const protectFaction = isOutlawFaction(fetchedClan);
+      if (activeWorldWar && protectFaction) {
         return errorResponse(
           "You cannot change faction leaders or co-leaders during a World War",
         );
@@ -2088,16 +2090,14 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(user.isOutlaw ? "!= syndicate" : "!= village");
 
       // Mutate - Clear all co-leader and assassin slots
-      const changed = await withWorldWarFreeze(
+      const changed = await updateClanForClearLeadership(
         ctx.drizzle,
-        isOutlawFaction(fetchedClan) && fetchedClan.villageId,
-        async (db) => {
-          return updateClanForClearLeadership(db, fetchedClan);
-        },
+        fetchedClan,
+        protectFaction,
       );
-      if (changed === null)
+      if (!changed.rowsAffected)
         return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
+          "Leadership changed or a World War started. Refresh and try again.",
         );
 
       return {

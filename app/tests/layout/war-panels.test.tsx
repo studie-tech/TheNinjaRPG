@@ -891,6 +891,23 @@ describe("war field objectives", () => {
         queue: [{ user: { username: "Ninja" } }],
       },
     ];
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    invalidateObjective.mockClear();
+    fireEvent.click(view.getByRole("button", { name: "Join group" }));
+    expect(joinCypher.mutate).toHaveBeenCalledWith({
+      huntId: "hunt-1",
+      teamId: "team-1",
+    });
+    const joined = {
+      success: true,
+      message: "Joined",
+      userPatch: { status: "QUEUED" as const },
+    };
+    await act(() => joinCypher.respond(joined));
+    expect(updateUser).toHaveBeenCalledWith(joined, { revision: 7 });
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).not.toHaveBeenCalled();
+
     info!.userCypherTeamId = "team-1";
     view.rerender(<ObjectiveWarPanel warId="war-1" />);
     expect(view.getByText(/12,500 \/ 20,000/)).toBeDefined();
@@ -904,6 +921,17 @@ describe("war field objectives", () => {
     );
     fireEvent.click(view.getByRole("button", { name: "Leave group" }));
     expect(leaveCypher.mutate).toHaveBeenCalled();
+    invalidateObjective.mockClear();
+    view.rerender(<ObjectiveWarPanel warId="war-2" />);
+    const left = {
+      success: true,
+      message: "Left",
+      userPatch: { status: "AWAKE" as const },
+    };
+    await act(() => leaveCypher.respond(left));
+    expect(updateUser).toHaveBeenCalledWith(left, { revision: 7 });
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).not.toHaveBeenCalled();
   });
 });
 

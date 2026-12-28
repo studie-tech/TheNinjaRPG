@@ -16,6 +16,7 @@ import {
   villageStructure,
   war,
 } from "@/drizzle/schema";
+import { selectAllVillagesForUpdate } from "@/queries/worldWar";
 import { clanRouter } from "@/server/api/routers/clan";
 import * as profileApi from "@/server/api/routers/profile";
 import { profileRouter } from "@/server/api/routers/profile";
@@ -30,11 +31,12 @@ import {
   insertUserVotes,
 } from "../../../../setup/factories";
 import { comparableTrackers } from "../../../../setup/quest";
-import { beforeTransaction } from "../../../../setup/statements";
+import { beforeTransaction, withoutTransactions } from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  lockWaitObserved,
   resetTables,
 } from "../../../../setup/testDatabase";
 import { countUserReads } from "../../../../setup/userReads";
@@ -312,6 +314,38 @@ describeWithDatabase("clan village membership progression", () => {
     expect(result.userPatch?.userQuests).toBeUndefined();
     expect(result.achievementProgress).toBeUndefined();
   });
+
+  it.each(["promoteMember", "demoteMember", "clearLeadership"] as const)(
+    "guards %s in one statement when a World War starts during the write",
+    async (operation) => {
+      const db = await getTestDatabase();
+      const seats = {
+        coLeader1: operation === "promoteMember" ? null : userId,
+        assassin1: userId,
+      };
+      await db.update(clan).set(seats).where(eq(clan.id, clanId));
+      const caller = callerForDatabase(clanRouter, "leader", withoutTransactions(db));
+      const { write, waited } = await db.transaction(async (tx) => {
+        await selectAllVillagesForUpdate(tx);
+        const write =
+          operation === "clearLeadership"
+            ? caller.clearLeadership({ clanId })
+            : caller[operation]({ clanId, memberId: userId });
+        const waited = await lockWaitObserved({ table: "Village" });
+        await tx
+          .insert(war)
+          .values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+        return { write, waited };
+      });
+      const result = await write;
+      expect(waited).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("World War");
+      expect(
+        await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
+      ).toMatchObject(seats);
+    },
+  );
 
   it.each([false, true])(
     "returns saved leadership fields when demoting a member (self=%s)",

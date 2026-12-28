@@ -55,6 +55,7 @@ import {
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_WINNING_BOOST_REGEN_PERC,
   WAR_WINNING_BOOST_TRAINING_PERC,
+  type WarType,
 } from "@/drizzle/constants";
 import {
   actionLog,
@@ -679,21 +680,18 @@ export const findWarActionReceiptById = (
     columns: { damage: true, recovery: true, captured: true },
   });
 
-/** Record a participant's applied damage and recovery, including first-time zero totals. */
-export const upsertWarContributionDelta = (
+/** Add each participant's applied damage and recovery, including first-time zero totals. */
+export const upsertWarContributionDeltas = (
   client: Pick<DrizzleClient, "insert">,
-  warId: string,
-  userId: string,
-  damage: number,
-  recovery: number,
+  rows: { warId: string; userId: string; damage: number; recovery: number }[],
 ) =>
   client
     .insert(warContribution)
-    .values({ warId, userId, damage, recovery })
+    .values(rows)
     .onDuplicateKeyUpdate({
       set: {
-        damage: sql`${warContribution.damage} + ${damage}`,
-        recovery: sql`${warContribution.recovery} + ${recovery}`,
+        damage: sql`${warContribution.damage} + VALUES(damage)`,
+        recovery: sql`${warContribution.recovery} + VALUES(recovery)`,
       },
     });
 
@@ -911,16 +909,17 @@ export const updateWarMercenaryForFinishWarSettlement = (
     .where(and(eq(warMercenary.warId, endedWar.id), isNull(warMercenary.endedAt)));
 
 /**
- * Clear `warMission` for the war in `finishWarSettlement` and `adminEndWar`. The JSON
- * predicate has no index: a locking UPDATE over it scans and locks every UserData row and
- * deadlocks with ordinary player writes. Find the holders with a plain read, then clear
- * them by primary key, re-checking the predicate.
+ * A locking scan of the unindexed mission JSON can deadlock with ordinary player
+ * writes. Find holders with a plain read, then recheck the war IDs by primary key.
  */
-export const updateUserDataForFinishWarSettlement = async (
+export const clearWarMissionsForWars = async (
   client: Pick<DrizzleClient, "update" | "select">,
-  endedWar: { id: string },
+  warIds: string[],
 ) => {
-  const onWar = sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${endedWar.id}`;
+  const onWar = inArray(
+    sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId'))`,
+    warIds,
+  );
   const holders = await client
     .select({ userId: userData.userId })
     .from(userData)
@@ -964,7 +963,7 @@ export const executeRowsForFinishWarSettlement2 = (
   client: Pick<DrizzleClient, "execute">,
   loserId: string,
   endedWar: {
-    type: import("@/drizzle/constants").WarType;
+    type: WarType;
     targetStructureRoute: string;
     rules: null | import("@/validators/war").WarRules;
   },
@@ -1278,7 +1277,7 @@ export const insertWarForStartDeclaredWar = (
   declaration: {
     attackerVillageId: string;
     defenderVillageId: string;
-    warType: import("@/drizzle/constants").WarType;
+    warType: WarType;
     targetStructureRoute: string;
   },
   rules: null | import("@/validators/war").WarRules,
@@ -1976,7 +1975,7 @@ export const updateUserDataToQueuedForCypher = (
     );
 
 /** Lock the live hunt during admission so resolution and lobby writes serialize. */
-const openCypherHunt = (huntId: string) => sql`EXISTS (
+export const openCypherHunt = (huntId: string) => sql`EXISTS (
   SELECT 1 FROM ${warCypherHunt}
   INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
   WHERE ${warCypherHunt.id} = ${huntId}
@@ -1987,6 +1986,16 @@ const openCypherHunt = (huntId: string) => sql`EXISTS (
     AND ${objectiveWarCombatGuard()}
   FOR UPDATE
 )`;
+
+/** Recheck the hunt after releasing a failed lobby claim. */
+export const selectOpenCypherHunt = (
+  client: Pick<DrizzleClient, "select">,
+  huntId: string,
+) =>
+  client
+    .select({ id: warCypherHunt.id })
+    .from(warCypherHunt)
+    .where(and(eq(warCypherHunt.id, huntId), openCypherHunt(huntId)));
 
 /** Create a new Cypher Hunt group lobby while enforcing the per-side concurrent team cap. */
 export const executeCreateCypherQueue = (
@@ -2283,7 +2292,7 @@ export const updateUserDataForStartWarMission = (
         eq(userData.isBanned, false),
         sql`EXISTS (SELECT 1 FROM War currentWar WHERE currentWar.id = ${activeWar.id}
               AND ${objectiveWarActiveSql("currentWar")}
-              AND ${warMembershipGuard(activeWar.id, side, ctx.userId)})`,
+              AND ${warMembershipGuard(activeWar.id, side, ctx.userId)} FOR SHARE)`,
       ),
     );
 

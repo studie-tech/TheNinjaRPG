@@ -1,0 +1,110 @@
+import { useState } from "react";
+import { api } from "@/app/_trpc/client";
+import { useCombatEntry } from "@/hooks/combatEntry";
+import { useNavigationRouter } from "@/hooks/navigation";
+import type { MutationFeedback } from "@/layout/FeedbackAlert";
+import { showActionReadinessToast } from "@/libs/actionFeedback";
+import { pushToCombat } from "@/utils/routing";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import type { UserDeltaResponse } from "@/validators/userCache";
+
+/** Bind objective and World War actions to the war and profile revision that started them. */
+export const useWarPanelActions = (warId: string) => {
+  const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
+  const {
+    data: user,
+    pusher,
+    updateUser,
+    prepareUserUpdate,
+    timeDiff,
+  } = useRequiredUserDataSelector((u) => ({
+    userId: u.userId,
+    sector: u.sector,
+    villageId: u.villageId,
+  }));
+  const router = useNavigationRouter();
+  const { prepareCombatEntry, loadBattle } = useCombatEntry();
+  const utils = api.useUtils();
+  const onError = (error: { message: string }) =>
+    setFeedback({ success: false, message: error.message });
+  const onMutate = () => {
+    setFeedback(null);
+    return { warId, revision: prepareUserUpdate() };
+  };
+  const panelOptions = (action: "mission" | "lobby") => ({
+    onMutate,
+    onError,
+    onSuccess: async (
+      result: UserDeltaResponse,
+      _input: unknown,
+      snapshot: ReturnType<typeof onMutate>,
+    ) => {
+      if (result.success || result.userPatch || result.userRecovery) {
+        await updateUser(result, { revision: snapshot.revision });
+      }
+      setFeedback(result);
+      // Lobby seats are visible only in this war's objective data.
+      void utils.war.getObjectiveWarInfo.invalidate({ warId: snapshot.warId });
+      if (action === "mission") void utils.war.getActiveWars.invalidate();
+    },
+  });
+  const battleOptions = {
+    onError,
+    onMutate: () => {
+      prepareCombatEntry();
+      return onMutate();
+    },
+    onSuccess: async (
+      result: UserDeltaResponse & { battleId?: string },
+      _input: unknown,
+      snapshot: ReturnType<typeof onMutate>,
+    ) => {
+      // Publish BATTLE locally before navigation so the route guard sees the claim.
+      if (result.success && result.battleId) loadBattle(result.battleId);
+      setFeedback(result);
+      showActionReadinessToast(result);
+      if (result.userRecovery || (result.success && result.battleId)) {
+        await updateUser(result, { revision: snapshot.revision, refetch: false });
+      }
+      if (result.success && result.battleId) pushToCombat(router, result.battleId);
+    },
+  };
+
+  const mission = panelOptions("mission");
+  const lobby = panelOptions("lobby");
+  const startMission = api.war.startWarMission.useMutation(mission);
+  const finishMission = api.war.completeWarMission.useMutation(mission);
+  const cancelMission = api.war.cancelWarMission.useMutation(mission);
+  const attackShrine = api.combat.startShrineBattle.useMutation(battleOptions);
+  const attackCamp = api.war.attackWarCamp.useMutation(battleOptions);
+  const decryptCypher = api.war.decryptCypherHunt.useMutation({
+    onMutate: () => {
+      setFeedback(null);
+      return warId;
+    },
+    onSuccess: (result, _input, id) => {
+      setFeedback(result);
+      void utils.war.getObjectiveWarInfo.invalidate({ warId: id });
+      void utils.war.getWarCypherNotices.invalidate();
+    },
+    onError,
+  });
+  const joinCypher = api.war.joinCypherQueue.useMutation(lobby);
+  const leaveCypher = api.war.leaveCypherQueue.useMutation(lobby);
+  const startCypher = api.war.startCypherBattle.useMutation(battleOptions);
+  return {
+    user,
+    timeDiff,
+    pusher,
+    feedback,
+    startMission,
+    finishMission,
+    cancelMission,
+    attackShrine,
+    attackCamp,
+    decryptCypher,
+    joinCypher,
+    leaveCypher,
+    startCypher,
+  };
+};

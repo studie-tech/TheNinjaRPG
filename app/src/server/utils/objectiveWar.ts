@@ -52,7 +52,7 @@ import {
   listWarCampForSyncWarCamps,
   listWarCypherHuntForSync,
   updateWarForApplyObjectiveWarDecay,
-  upsertWarContributionDelta,
+  upsertWarContributionDeltas,
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -374,21 +374,15 @@ export const applyCypherBossBattleResult = async (
   const remDamage = receipt.damage - baseDamage * count;
   const baseRecovery = Math.floor(receipt.recovery / count);
   const remRecovery = receipt.recovery - baseRecovery * count;
-  for (let i = 0; i < attackers.length; i++) {
-    const member = attackers[i];
-    if (!member) continue;
-    const damageShare = baseDamage + (i === 0 ? remDamage : 0);
-    const recoveryShare = baseRecovery + (i === 0 ? remRecovery : 0);
-    if (damageShare > 0 || recoveryShare > 0) {
-      await upsertWarContributionDelta(
-        tx,
-        cypherBoss.warId,
-        member.userId,
-        damageShare,
-        recoveryShare,
-      );
-    }
-  }
+  const shares = attackers
+    .map(({ userId }, i) => ({
+      warId: cypherBoss.warId,
+      userId,
+      damage: baseDamage + (i === 0 ? remDamage : 0),
+      recovery: baseRecovery + (i === 0 ? remRecovery : 0),
+    }))
+    .filter(({ damage, recovery }) => damage > 0 || recovery > 0);
+  if (shares.length) await upsertWarContributionDeltas(tx, shares);
 
   return (client: DrizzleClient) =>
     cypherBoss.isWorldWar

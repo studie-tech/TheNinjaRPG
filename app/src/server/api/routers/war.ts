@@ -98,6 +98,7 @@ import {
 } from "@/queries/village";
 import {
   approvePendingWarDeclaration,
+  clearWarMissionsForWars,
   deleteLeavingCypherQueueMember,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
@@ -162,7 +163,6 @@ import {
   updateUserDataForCancelWarMission,
   updateUserDataForClaim,
   updateUserDataForDeclareSectorWar,
-  updateUserDataForFinishWarSettlement,
   updateUserDataForStartWarMission,
   updateUserDataToQueuedForCypher,
   updateVillageElderVoteForCancelWarDeclaration,
@@ -505,7 +505,6 @@ export const warRouter = createTRPCRouter({
         missions,
         camps,
         rawCypherHunts,
-        cypherSeat,
         contributions,
         completedQuests,
         ownVillage,
@@ -519,7 +518,6 @@ export const warRouter = createTRPCRouter({
         listQuestForGetObjectiveWarInfo(ctx.drizzle),
         listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
         listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
-        findCypherQueueMemberForUser(ctx.drizzle, ctx.userId),
         selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
         listQuestHistoryForGetObjectiveWarInfo(ctx.drizzle, ctx),
         selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
@@ -556,11 +554,9 @@ export const warRouter = createTRPCRouter({
         ? await listCypherQueuesForSide(ctx.drizzle, openHuntIds, side)
         : [];
       const userCypherTeamId =
-        cypherSeat?.clanBattle?.battleType === "CYPHER_HUNT" &&
-        cypherSeat.clanBattle.battleId === null &&
-        openHuntIds.includes(cypherSeat.clanBattle.attackerEntityId)
-          ? cypherSeat.clanBattleId
-          : null;
+        cypherTeams.find((team) =>
+          team.queue.some((seat) => seat.userId === ctx.userId),
+        )?.id ?? null;
       const isLeader = isWarObjectiveLeader(user, ownVillage[0], ownVillage[0]);
       const canDecrypt =
         !!side &&
@@ -1614,7 +1610,7 @@ export const warRouter = createTRPCRouter({
         deleteWarKillForAdminEndWar(ctx.drizzle, input),
         deleteWarAllyForAdminEndWar(ctx.drizzle, input),
         updateWarMercenaryForFinishWarSettlement(ctx.drizzle, endedAt, activeWar),
-        updateUserDataForFinishWarSettlement(ctx.drizzle, activeWar),
+        clearWarMissionsForWars(ctx.drizzle, [activeWar.id]),
         insertActionLogForAdminEndWar(ctx.drizzle, ctx, activeWar, input),
       ]);
       return { success: true, message: "War ended successfully" };

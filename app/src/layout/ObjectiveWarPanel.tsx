@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -7,16 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WAR_CAMP_SCORE_PER_WIN, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
-import { useCombatEntry } from "@/hooks/combatEntry";
-import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { useWarPanelActions } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
-import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
 import { WarMercenaries } from "@/layout/WarMercenaries";
-import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import {
   getObjectiveWarDeadline,
@@ -24,10 +22,7 @@ import {
   getWarSide,
   isObjectiveWarOpen,
 } from "@/libs/objectiveWar";
-import { pushToCombat } from "@/utils/routing";
 import { formatSecondsToTimeDisplay, secondsFromDate } from "@/utils/time";
-import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { UserDeltaResponse } from "@/validators/userCache";
 import { resolveWarRules, type WarRules } from "@/validators/war";
 
 /** Present masked objectives and war actions using the shared game surfaces and controls. */
@@ -42,21 +37,21 @@ export const ObjectiveWarPanel = ({
   /** Close the field dialog only when a link performs client-side navigation. */
   onNavigate?: () => void;
 }) => {
-  const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   const {
-    data: user,
-    pusher,
-    updateUser,
-    prepareUserUpdate,
+    user,
     timeDiff,
-  } = useRequiredUserDataSelector((u) => ({
-    userId: u.userId,
-    sector: u.sector,
-    villageId: u.villageId,
-  }));
-  const router = useRouter();
-  const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const utils = api.useUtils();
+    pusher,
+    feedback,
+    startMission: start,
+    finishMission: finish,
+    cancelMission: cancel,
+    attackShrine: attack,
+    attackCamp: camp,
+    decryptCypher,
+    joinCypher,
+    leaveCypher,
+    startCypher,
+  } = useWarPanelActions(warId);
   const { data, error, isPending, refetch } = api.war.getObjectiveWarInfo.useQuery(
     { warId },
     {
@@ -66,97 +61,6 @@ export const ObjectiveWarPanel = ({
           : false,
     },
   );
-  /** Refresh eligibility after accepted and rejected responses, retaining feedback by the controls. */
-  const refresh = async (
-    result: UserDeltaResponse,
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success || result.userPatch || result.userRecovery)
-      await updateUser(result, { revision });
-    setFeedback(result);
-    void utils.war.getObjectiveWarInfo.invalidate({ warId });
-    void utils.war.getActiveWars.invalidate();
-  };
-  /** Publish the claimed battle locally before navigation so route guards see BATTLE. */
-  const onBattleSuccess = async (
-    result: UserDeltaResponse & { battleId?: string },
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success && result.battleId) loadBattle(result.battleId);
-    setFeedback(result);
-    showActionReadinessToast(result);
-    if (result.userRecovery || (result.success && result.battleId))
-      await updateUser(result, { revision, refetch: false });
-    if (result.success && result.battleId) {
-      pushToCombat(router, result.battleId);
-    }
-  };
-  /** Transport failures leave actions available for retry and remain visible in the panel. */
-  const onError = (error: { message: string }) =>
-    setFeedback({ success: false, message: error.message });
-  const onMutate = () => {
-    setFeedback(null);
-    return prepareUserUpdate();
-  };
-  const start = api.war.startWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const finish = api.war.completeWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const cancel = api.war.cancelWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const onBattleMutate = () => {
-    prepareCombatEntry();
-    return onMutate();
-  };
-  const attack = api.combat.startShrineBattle.useMutation({
-    onSuccess: onBattleSuccess,
-    onError: (error) => {
-      onError(error);
-    },
-    onMutate: onBattleMutate,
-  });
-  const camp = api.war.attackWarCamp.useMutation({
-    onSuccess: onBattleSuccess,
-    onError: (error) => {
-      onError(error);
-    },
-    onMutate: onBattleMutate,
-  });
-  const decryptCypher = api.war.decryptCypherHunt.useMutation({
-    onSuccess: (result) => {
-      setFeedback(result);
-      void utils.war.getObjectiveWarInfo.invalidate({ warId });
-      void utils.war.getWarCypherNotices.invalidate();
-    },
-    onError,
-    onMutate: () => setFeedback(null),
-  });
-  const joinCypher = api.war.joinCypherQueue.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const leaveCypher = api.war.leaveCypherQueue.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const startCypher = api.war.startCypherBattle.useMutation({
-    onSuccess: onBattleSuccess,
-    onError,
-    onMutate: onBattleMutate,
-  });
   const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
     data?.war.combatStartedAt && resolvedRules

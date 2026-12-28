@@ -25,6 +25,7 @@ import {
   selectWorldWarObjectives,
 } from "@/libs/objectiveWar";
 import {
+  clearWarMissionsForWars,
   deleteMpvpBattleQueueForFinishWarSettlement,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
@@ -37,11 +38,10 @@ import {
   insertWarActionReceiptForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
   listWarCampForSettleObjectiveWarSchedule,
-  updateUserDataForFinishWarSettlement,
   updateUserDataForFinishWarSettlement2,
   updateWarForFinishWarSettlement,
   updateWarMercenaryForFinishWarSettlement,
-  upsertWarContributionDelta,
+  upsertWarContributionDeltas,
 } from "@/queries/war";
 import {
   advanceWorldWarCypherProgress,
@@ -54,7 +54,6 @@ import {
   claimWorldWarParticipantElimination,
   claimWorldWarSettlement,
   clearEliminatedParticipantUserState,
-  clearWarMissionsForCancelledWars,
   closeWarAlliesForCancelledWars,
   closeWarMercenariesForCancelledWars,
   damageWorldWarParticipant,
@@ -80,7 +79,6 @@ import {
   insertWorldWarCypherHuntParticipants,
   insertWorldWarNotification,
   insertWorldWarRow,
-  listActiveWarsForWorldWarCancellation,
   listAllSectorsForWorldWar,
   listCampIdsByWarId,
   listCypherHuntIdsByWarIds,
@@ -90,6 +88,7 @@ import {
   listUnclaimedQueuesForEliminatedVillage,
   listUnclaimedQueuesForWarCleanup,
   listWarParticipants,
+  lockActiveWarsForWorldWarCancellation,
   markWorldWarNotified,
   rejectPendingWarDeclarationVotes,
   resolveWarCampsForCancelledWars,
@@ -202,8 +201,8 @@ const announceWorldWar = async (
 /**
  * Cancel all active wars and trigger an immediate N-sided World War across every
  * eligible village, Hideout/Stronghold faction, and Syndicate.
- * Uses a transaction because cancelling wars, locking all villages against racing
- * declarations, and creating participants + temporary shrine objectives span multiple tables.
+ * Cancellation updates and participant and shrine inserts must commit together.
+ * Village locks keep a concurrent declaration from escaping cancellation.
  */
 export const startWorldWar = async (
   client: DrizzleClient,
@@ -225,7 +224,9 @@ export const startWorldWar = async (
     client.transaction(async (tx) => {
       // Lock all villages in sorted ID order to serialize against startDeclaredWar / startSectorWar.
       const allVillages = await selectAllVillagesForUpdate(tx);
-      const activeWars = await listActiveWarsForWorldWarCancellation(tx);
+      // Mission admission takes a shared war lock. Finish waiting for those writes
+      // before the first plain read establishes the mission cleanup snapshot.
+      const activeWars = await lockActiveWarsForWorldWarCancellation(tx);
       if (activeWars.some((w) => w.type === "WORLD_WAR")) {
         return { error: "A World War is already active" as const };
       }
@@ -253,7 +254,7 @@ export const startWorldWar = async (
         await closeWarMercenariesForCancelledWars(tx, cancelledWarIds, now);
         await resolveWarCampsForCancelledWars(tx, cancelledWarIds, now);
         await resolveWarCypherHuntsForCancelledWars(tx, cancelledWarIds, now);
-        await clearWarMissionsForCancelledWars(tx, cancelledWarIds);
+        await clearWarMissionsForWars(tx, cancelledWarIds);
       }
       await cancelPendingAllianceAndWarAllyRequests(tx);
       if (pendingVotes.length > 0) {
@@ -360,7 +361,7 @@ export const adminEndWorldWar = async (
       await deleteWarKillForAdminEndWar(tx, { warId: activeWar.id });
       await deleteWarAllyForAdminEndWar(tx, { warId: activeWar.id });
       await updateWarMercenaryForFinishWarSettlement(tx, new Date(), activeWar);
-      await updateUserDataForFinishWarSettlement(tx, activeWar);
+      await clearWarMissionsForWars(tx, [activeWar.id]);
       await deleteWarForAdminEndWar(tx, { warId: activeWar.id });
       await insertActionLogForWorldWar(
         tx,
@@ -379,7 +380,8 @@ export const adminEndWorldWar = async (
 /**
  * Commit an atomic, receipt-guarded World War strategic action (PvP kill, shrine hit,
  * espionage mission, sabotage mission, or War Camp win).
- * Locks WarParticipant rows in sorted villageId order to prevent deadlocks across
+ * The action receipt insert must commit with its health changes and any kills.
+ * Lock WarParticipant rows in sorted villageId order to prevent deadlocks across
  * simultaneous mutual kills.
  */
 export const applyWorldWarAction = async (
@@ -555,13 +557,14 @@ export const applyWorldWarAction = async (
           action.targetVillageId ?? objectiveOwnerParticipant?.villageId ?? null,
       });
 
-      await upsertWarContributionDelta(
-        tx,
-        activeWar.id,
-        action.userId,
-        totalDamageApplied,
-        clampedRecovery,
-      );
+      await upsertWarContributionDeltas(tx, [
+        {
+          warId: activeWar.id,
+          userId: action.userId,
+          damage: totalDamageApplied,
+          recovery: clampedRecovery,
+        },
+      ]);
 
       if (clampedRecovery > 0 || (action.espionage ?? 0) > 0) {
         await updateActingWorldWarParticipant(
@@ -781,6 +784,8 @@ export const finishWorldWarCypherHunt = async (
 
 /** Resolve an expired World War camp: unique highest living scorer damages all other living sides. */
 export const resolveWorldWarCamp = async (client: DrizzleClient, camp: WarCamp) => {
+  // Keep the claim, winner selection and damage together. Elimination needs the
+  // pre-hit health of exactly the living sides that took damage.
   const outcome = await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
       const claimed = await claimWorldWarCampResolution(tx, camp.id);
@@ -921,6 +926,8 @@ export const applyWorldWarDailyReset = async (
       );
   const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
 
+  // The receipt insert and the health and reset-time updates must commit together
+  // so a retry can neither skip a day nor charge a second drain.
   const outcome = await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
       const receipt = await insertWarActionReceiptForApplyObjectiveWarAction(
@@ -1339,7 +1346,7 @@ export const finishWorldWarSettlement = async (
     const writes = await Promise.allSettled([
       resolveWarCampsForCancelledWars(client, [endedWar.id], endedAt),
       resolveWarCypherHuntsForCancelledWars(client, [endedWar.id], endedAt),
-      updateUserDataForFinishWarSettlement(client, endedWar),
+      clearWarMissionsForWars(client, [endedWar.id]),
       !receipt.boostsDelivered && winnerId
         ? retryOnDeadlock(() =>
             deliverWorldWarVictoryBoosts(
