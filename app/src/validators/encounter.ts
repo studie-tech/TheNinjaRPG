@@ -23,6 +23,7 @@ export const villageScenery = {
   cornerChair: { label: "Corner chair", closeUp: true },
   firewood: { label: "Firewood", closeUp: false },
   gate: { label: "Gate", closeUp: false },
+  gingerCat: { label: "Ginger cat", closeUp: true },
   iceCarving: { label: "Ice carving", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },
   overturnedCart: { label: "Overturned cart", closeUp: false },

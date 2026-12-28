@@ -15,6 +15,7 @@ export type StreetCargo = {
     | "supplies"
     | "lantern"
     | "cat"
+    | "gingerCat"
     | "penguin"
     | "crestedPenguin"
     | "iceCarving"
@@ -35,6 +36,7 @@ export const cargoHalfWidth = {
   supplies: 0.55,
   lantern: 0.18,
   cat: 0.32,
+  gingerCat: 0.32,
   penguin: 0.36,
   crestedPenguin: 0.36,
   iceCarving: 0.36,
@@ -95,7 +97,8 @@ export const createStreetCargo = (
     batch.add(transform, show, (wall) => {
       const face = wall(0, 1, 0, fabric);
       if (kind === "lantern") snowLantern(face);
-      else if (kind === "cat") sittingCat(face);
+      else if (kind === "cat" || kind === "gingerCat")
+        sittingCat(face, kind === "gingerCat");
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
       else if (kind === "iceCarving") iceCarving(face);
@@ -160,14 +163,15 @@ const joinRings = (
   });
 };
 
-const sittingCat = (face: Face) => {
-  const grey: RGB = [101, 109, 127],
+/** Give each cat a distinct silhouette and collar while sharing the same mesh budget. */
+const sittingCat = (face: Face, ginger: boolean) => {
+  const fur: RGB = ginger ? [225, 107, 28] : [101, 109, 127],
     ivory: RGB = [250, 247, 232],
-    shale: RGB = [57, 61, 76],
-    charcoal: RGB = [23, 24, 34],
+    shale: RGB = ginger ? [160, 62, 16] : [57, 61, 76],
+    charcoal: RGB = ginger ? [96, 33, 7] : [23, 24, 34],
     ink: RGB = [3, 2, 4],
     rose: RGB = [208, 54, 45],
-    silk: RGB = [212, 7, 5],
+    silk: RGB = ginger ? [17, 83, 169] : [212, 7, 5],
     gold: RGB = [255, 133, 16];
   // Successive elliptical sections shape the haunches, paws and face.
   const coat = (
@@ -177,7 +181,7 @@ const sittingCat = (face: Face) => {
     surface = face,
   ) => {
     let last: Point[] = [];
-    for (const [y, z, w, d, colour = grey] of levels) {
+    for (const [y, z, w, d, colour = fur] of levels) {
       const next = Array.from({ length: n }, (_, i): Point => {
         const a = (2 * Math.PI * i) / n;
         return [x + w * Math.sin(a), y, z + d * Math.cos(a)];
@@ -186,13 +190,14 @@ const sittingCat = (face: Face) => {
       last = next;
     }
   };
+  const girth = ginger ? 1.27 : 1;
   coat(0, 12, [
     [0, -0.07, 0.11, 0.12],
-    [0.09, -0.055, 0.145, 0.168, shale],
-    [0.18, -0.027, 0.133, 0.161],
-    [0.248, 0.018, 0.109, 0.118],
+    [0.09, -0.055, 0.145 * girth, 0.168 * girth, shale],
+    [0.18, -0.027, 0.133 * girth, 0.161 * girth],
+    [0.248, 0.018, 0.109 * girth, 0.118 * girth],
     [0.27, 0.034, 0.105, 0.109],
-    [0.279, 0.034, 0.116, 0.118, [135, 4, 2]],
+    [0.279, 0.034, 0.116, 0.118, ginger ? [6, 25, 82] : [135, 4, 2]],
     [0.314, 0.034, 0.117, 0.12, silk],
     [0.333, 0.034, 0.104, 0.107, silk],
     [0.387, 0.042, 0, 0],
@@ -205,6 +210,37 @@ const sittingCat = (face: Face) => {
     [0.282, 0.153, 0.014, 0.014, gold],
     [0.294, 0.153, 0, 0, gold],
   ]);
+  // A torn strand of basket weave catches under the blue collar.
+  if (ginger) {
+    face(
+      straw,
+      [0.049, 0.294, 0.133],
+      [0.109, 0.205, 0.187],
+      [0.128, 0.2, 0.187],
+      [0.064, 0.295, 0.131],
+    );
+    face(
+      ivory,
+      [0.075, 0.265, 0.163],
+      [0.085, 0.25, 0.175],
+      [0.138, 0.257, 0.157],
+      [0.133, 0.27, 0.147],
+    );
+    face(
+      straw,
+      [0.133, 0.27, 0.147],
+      [0.138, 0.257, 0.157],
+      [0.155, 0.276, 0.134],
+      [0.153, 0.282, 0.127],
+    );
+    face(
+      ivory,
+      [0.08, 0.231, 0.18],
+      [0.069, 0.217, 0.193],
+      [0.111, 0.225, 0.19],
+      [0.103, 0.24, 0.183],
+    );
+  }
   for (const s of [-1, 1]) {
     coat(s * 0.101, 8, [
       [0, -0.027, 0.055, 0.107],
@@ -228,9 +264,9 @@ const sittingCat = (face: Face) => {
     [0.08, 0.072, 0, 0.03, charcoal],
     [0.195, 0.072, 0.3, 0.035, charcoal],
     [0.246, 0.106, 1, 0.036, charcoal],
-    [0.269, 0.168, 1.3, 0.036, grey],
+    [0.269, 0.168, 1.3, 0.036, fur],
     [0.281, 0.226, 1.5, 0.035, charcoal],
-    [0.277, 0.273, 1.9, 0.034, grey],
+    [0.277, 0.273, 1.9, 0.034, fur],
     [0.25, 0.306, 2.7, 0.032, charcoal],
     [0.215, 0.308, 3.55, 0.028, charcoal],
     [0.19, 0.286, 4.1, 0.021, ivory],
@@ -279,7 +315,7 @@ const sittingCat = (face: Face) => {
       inner: Point = [s * 0.04, 0.49, 0.139],
       outer: Point = [s * 0.154, 0.445, 0.093],
       back: Point = [s * 0.092, 0.45, -0.021];
-    const ear = s > 0 ? ivory : charcoal;
+    const ear = ginger ? fur : s > 0 ? ivory : charcoal;
     head(ear, inner, outer, tip);
     head(ear, outer, back, tip);
     head(ear, back, inner, tip);
