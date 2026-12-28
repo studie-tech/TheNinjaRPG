@@ -35,7 +35,7 @@ export const cargoHalfWidth = {
   cat: 0.32,
   iceCarving: 0.36,
   koiPond: 0.35,
-  blossomBasket: 0.36,
+  blossomBasket: 0.43,
   cornerChair: 0.35,
 };
 export const cargoHalfDepth = 0.38;
@@ -514,7 +514,7 @@ const blossomBasket = (face: Face) => {
     [0.078, 0.386, 0.192, 0.105, 0.47, 0.52, -0.46, blush],
     [0.241, 0.358, 0.187, 0.119, 0.72, 0.32, -0.17, pearl],
     [0.008, 0.287, 0.282, 0.095, 0.29, 0.18, 0.48, pink],
-    [0.19, 0.006, 0.299, 0.076, 0, Math.PI / 2, 0.28, blush],
+    [-0.36, 0.006, 0.125, 0.07, 0, Math.PI / 2, 0.28, blush],
   ] as const) {
     const bloom = new Matrix4()
       .makeRotationY(yaw)
