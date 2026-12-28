@@ -6,6 +6,7 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
+import { routeScenery } from "@/libs/quest/encounter";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageCast";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
@@ -154,9 +155,12 @@ export function VillageEncounterEditor({
     target?.anchor ??
     (!returning ? (briefingAnchor(scene, village?.id) ?? officer?.key) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
+  const pendingProp = routeScenery(objectives, steps, objective).find(
+    (s) => s.anchor === focus,
+  )?.pendingProp;
   const prop =
     step && anchor?.post?.resident && anchor.post.prop
-      ? villageScenery[step.pendingProp ?? anchor.post.prop]
+      ? villageScenery[pendingProp ?? anchor.post.prop]
       : undefined;
   const problem = encounterProblem(quest);
   const validation = villageEncounter.safeParse(scene);
@@ -518,7 +522,8 @@ export function VillageEncounterEditor({
               <PostPreview
                 sector={village.sector}
                 focus={focus ?? "officer"}
-                step={step}
+                pendingProp={pendingProp}
+                visit={!!step}
                 showDetail={
                   question !== undefined && !!step?.questions[question]?.showDetail
                 }
@@ -616,12 +621,14 @@ function ResidentOptions({
 function PostPreview({
   sector,
   focus,
-  step,
+  pendingProp,
+  visit,
   showDetail,
 }: {
   sector: number;
   focus: string;
-  step?: VillageEncounter["steps"][number];
+  pendingProp?: VillagePost["prop"];
+  visit: boolean;
   showDetail: boolean;
 }) {
   const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({ sector });
@@ -629,8 +636,6 @@ function PostPreview({
   const { data: terrains } = api.mapTerrain.getAll.useQuery();
   const center = data?.sectors.find((s) => s.sector === sector);
   const map = useMemo(() => center && unpackSectorMap(center.map), [center]);
-  const pendingProp = step?.pendingProp;
-  const visit = !!step;
   const focusPost = useMemo(
     () => ({ anchor: focus, pendingProp, visit, showDetail }),
     [focus, pendingProp, visit, showDetail],

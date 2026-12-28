@@ -271,6 +271,8 @@ it.each([
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
   ["sealedCargo", 1, 0, true],
+  ["raidStone", 1, 0, undefined],
+  ["recoveryStone", 0, 2, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
@@ -333,6 +335,47 @@ it.each([
     }
   },
 );
+
+it("adds a separate white strip beside the first in the narrow recovery close-up", () => {
+  const { actors, snapshot } = fixture();
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 350 },
+    clientHeight: { value: 840 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  cleanups.push(chase.dispose);
+  const signal = (kind: "raidStone" | "recoveryStone") => {
+    const stone = { key: "site", kind, x: 2, y: 3, facing: 2 } as const;
+    actors.sync({ ...snapshot, landmarks: [stone] });
+    const site = actors.landmark(stone.key)!;
+    const player = site.root.position.clone().add(new Vector3(0, 0, 3.46));
+    chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
+    const mesh = site.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${kind}`);
+    mesh.updateWorldMatrix(true, false);
+    const colour = mesh.geometry.getAttribute("color");
+    const positions = mesh.geometry.getAttribute("position");
+    const left = new Box3(),
+      right = new Box3();
+    for (let i = 0; i < positions.count; i++) {
+      if (Math.min(colour.getX(i), colour.getY(i), colour.getZ(i)) < 0.65) continue;
+      const point = new Vector3().fromBufferAttribute(positions, i);
+      const strip = point.x < 0.185 ? left : right;
+      strip.expandByPoint(point.applyMatrix4(mesh.matrixWorld).project(chase.camera));
+    }
+    return { left, right };
+  };
+  const pending = signal("raidStone");
+  expect(pending.right.isEmpty()).toBeTrue();
+  const ready = signal("recoveryStone");
+  expect(ready.left).toEqual(pending.left);
+  for (const strip of [ready.left, ready.right]) {
+    expect(strip.max.y - strip.min.y).toBeGreaterThan(0.35);
+    expect(strip.max.x - strip.min.x).toBeGreaterThan(0.2);
+  }
+  expect(ready.right.min.x - ready.left.max.x).toBeGreaterThan(0.1);
+});
 
 it("relights the four paper panes without moving the watch lamp or its flask", () => {
   const { actors, snapshot } = fixture();

@@ -35,6 +35,8 @@ export const cargoHalfWidth = {
   inkCase: 0.3,
   ledgerPacket: 0.35,
   sealedCargo: 0.3,
+  raidStone: 0.35,
+  recoveryStone: 0.35,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -122,6 +124,8 @@ export const createStreetCargo = (
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "sealedCargo") sealedCargo(face);
+      else if (kind === "raidStone" || kind === "recoveryStone")
+        raidStone(face, kind === "recoveryStone");
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1358,6 +1362,196 @@ const sealedCargo = (face: Face) => {
   joinRings(face, [255, 31, 5], lip, stamp, false);
   joinRings(face, [226, 4, 2], stamp, ring(0, 0.227), true);
   bolt([82, 1, 1], 0.105, 0.378, 0.229, 0.059);
+};
+
+/** A second strip on the same crosspiece calls the stretcher crew forward. */
+const raidStone = (face: Face, safe: boolean) => {
+  const basalt: RGB = [17, 15, 23],
+    ash: RGB = [50, 45, 54],
+    char: RGB = [5, 3, 9];
+  // The strike runs down the sloping fracture plane between the chipped edges.
+  const rock = (x: number, y: number, lift = 0): Point => [
+    x,
+    y,
+    0.134 - 0.22 * y - 0.18 * x + lift,
+  ];
+  const rim = [
+    rock(-0.283, 0),
+    rock(-0.016, 0),
+    rock(0.029, 0.131),
+    rock(0.018, 0.327),
+    rock(-0.031, 0.432),
+    rock(-0.115, 0.406),
+    rock(-0.19, 0.54),
+    rock(-0.27, 0.492),
+    rock(-0.299, 0.345),
+    rock(-0.285, 0.229),
+  ];
+  const shoulder = rim.map(
+    ([x, y, z], i): Point => [x * 1.17 + 0.023, y * (i % 2 ? 1.05 : 1.1), z - 0.051],
+  );
+  const back = rim.map(([x, y], i): Point => [x, y * 0.92, i % 2 ? -0.17 : -0.141]);
+  joinRings(
+    face,
+    basalt,
+    rim,
+    rim.map(() => rock(-0.14, 0.235)),
+    true,
+  );
+  joinRings(face, ash, rim, shoulder, false);
+  joinRings(face, basalt, shoulder, back, false);
+  joinRings(
+    face,
+    char,
+    back,
+    back.map(() => [-0.14, 0.235, -0.17]),
+    true,
+  );
+
+  // Taper the bright vein and its scorched margins together at each fork.
+  const layers: [scale: number, lift: number, colour: RGB][] = [
+    [2.4, 0.001, char],
+    [1, 0.002, [91, 4, 246]],
+    [0.4, 0.003, [196, 81, 255]],
+  ];
+  const fissure = (path: [x: number, y: number, width: number][]) => {
+    for (const [scale, lift, colour] of layers) {
+      for (const [i, [x, y, width]] of path.entries()) {
+        const next = path[i + 1];
+        if (!next) break;
+        const [u, v, w] = next;
+        face(
+          colour,
+          rock(x - width * scale, y, lift),
+          rock(u - w * scale, v, lift),
+          w ? rock(u + w * scale, v, lift) : rock(x + width * scale, y, lift),
+          w && width ? rock(x + width * scale, y, lift) : undefined,
+        );
+      }
+    }
+  };
+  fissure([
+    [-0.19, 0.54, 0],
+    [-0.154, 0.389, 0.014],
+    [-0.207, 0.329, 0.019],
+    [-0.172, 0.314, 0.011],
+    [-0.114, 0.253, 0.016],
+    [-0.16, 0.218, 0.014],
+    [-0.11, 0.155, 0.008],
+    [-0.119, 0.124, 0.007],
+    [-0.076, 0.043, 0],
+  ]);
+  fissure([
+    [-0.154, 0.389, 0.008],
+    [-0.228, 0.418, 0.007],
+    [-0.264, 0.473, 0],
+  ]);
+  fissure([
+    [-0.114, 0.253, 0.009],
+    [-0.061, 0.314, 0.01],
+    [-0.04, 0.303, 0.007],
+    [0.003, 0.347, 0],
+  ]);
+  fissure([
+    [-0.16, 0.218, 0.009],
+    [-0.244, 0.174, 0.011],
+    [-0.277, 0.089, 0],
+  ]);
+  fissure([
+    [-0.061, 0.314, 0.006],
+    [-0.069, 0.363, 0.004],
+    [-0.102, 0.403, 0],
+  ]);
+  fissure([
+    [-0.11, 0.155, 0.006],
+    [-0.06, 0.121, 0.005],
+    [-0.023, 0.124, 0],
+  ]);
+  for (const [x, z, size] of [
+    [-0.233, 0.161, 0.081],
+    [-0.13, 0.203, 0.039],
+    [0.007, 0.114, 0.073],
+    [0.088, 0.148, 0.035],
+    [0.23, 0.017, 0.087],
+    [0.164, 0.073, 0.053],
+  ] as const) {
+    const base = Array.from({ length: 5 }, (_, i): Point => {
+      const angle = x * 19 + (2 * Math.PI * i) / 5;
+      return [x + size * Math.cos(angle), 0, z + size * Math.sin(angle)];
+    });
+    const top = base.map(
+      ([u, , v], i): Point => [
+        x + 0.78 * (u - x),
+        size * (i % 2 ? 0.46 : 0.68),
+        z + 0.71 * (v - z),
+      ],
+    );
+    joinRings(face, basalt, base, top, false);
+    joinRings(
+      face,
+      ash,
+      top,
+      top.map(() => [x, size, z]),
+      true,
+    );
+  }
+
+  plank(face, bark, 0.185, 0, 0.013, 0.051, 0.626, 0.05);
+  plank(face, cut, 0.185, 0.533, 0.055, 0.31, 0.045, 0.044);
+  for (const s of [-1, 1]) {
+    const z = 0.083 + s * 0.004,
+      x = 0.185 + s * 0.026,
+      u = 0.185 - s * 0.026;
+    face(
+      straw,
+      [x - 0.008, 0.53, z],
+      [x + 0.008, 0.53, z],
+      [u + 0.008, 0.581, z],
+      [u - 0.008, 0.581, z],
+    );
+    face(
+      straw,
+      [u - 0.008, 0.581, z],
+      [u + 0.008, 0.581, z],
+      [u + 0.008, 0.581, -0.01],
+      [u - 0.008, 0.581, -0.01],
+    );
+  }
+  // Loop each strip over the rail, gather it, then open a fold down to a torn hem.
+  const strip = (x: number, hem: number) => {
+    const ivory: RGB = [255, 249, 218],
+      shade: RGB = [181, 190, 202],
+      edge: RGB = [68, 61, 64];
+    let last: Point[] = [];
+    for (const [offset, y, z, w] of [
+      [0, 0.533, 0.026, 0.032],
+      [0, 0.586, 0.026, 0.038],
+      [0, 0.586, 0.082, 0.038],
+      [0, 0.517, 0.089, 0.026],
+      [0.014, 0.463, 0.107, 0.048],
+      [0.033, 0.374, 0.122, 0.051],
+      [0.028, 0.297, 0.105, 0.051],
+      [0.012, 0.246, 0.076, 0.05],
+      [0.032, hem, 0.092, 0.052],
+    ] as const) {
+      const row = [-1, -0.88, 0.26, 0.87, 1].map(
+        (t, i): Point => [
+          x + offset + t * w,
+          y + (y === hem ? (i === 2 ? 0.047 : t * 0.014) : 0),
+          z + (i === 2 ? 0.014 : 0),
+        ],
+      );
+      for (const [i, colour] of [edge, ivory, shade, edge].entries()) {
+        const a = last[i],
+          b = last[i + 1],
+          c = row[i + 1];
+        if (a && b && c) face(colour, a, b, c, row[i]);
+      }
+      last = row;
+    }
+  };
+  strip(0.099, 0.177);
+  if (safe) strip(0.265, 0.153);
 };
 
 /** A loose stone pins the wallet against a broken flagstone, exposing the stained page. */

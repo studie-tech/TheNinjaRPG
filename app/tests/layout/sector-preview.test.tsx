@@ -104,13 +104,18 @@ it("rehearses a close-up only for the selected reply at a resident's post", asyn
   function Editor() {
     const [encounter, change] = useState<VillageEncounter | undefined>({
       briefing: { ...dialogue, anchor: stop.anchor },
-      steps: [stop],
+      steps: [stop, { ...stop, objectiveId: "look" }],
       handIn: { ...dialogue, objectiveId: stop.objectiveId, label: "Return" },
     });
-    const quest = trackerQuest("cargo", [objective], "mission", {
-      consecutiveObjectives: true,
-      content: { encounter },
-    }) as unknown as ZodQuestFormType;
+    const quest = trackerQuest(
+      "cargo",
+      [objective, { ...objective, id: "look", nextObjectiveId: "cargo" }],
+      "mission",
+      {
+        consecutiveObjectives: true,
+        content: { encounter },
+      },
+    ) as unknown as ZodQuestFormType;
     return (
       <VillageEncounterEditor
         quest={quest}
@@ -138,6 +143,11 @@ it("rehearses a close-up only for the selected reply at a resident's post", asyn
   fireEvent.change(second, { target: { value: "When?" } });
   fireEvent.click(view.getByText("When?"));
   await view.findByText("Resident");
+  fireEvent.click(view.getByText("Why?"));
+  await view.findByText("sealedCargo");
+  // This earlier visit points to the work step even when listed below it.
+  fireEvent.click(view.getByText("2 · gate"));
+  fireEvent.click(view.getByRole("checkbox", { name: /Sealed transit crate/ }));
   fireEvent.click(view.getByText("Why?"));
   await view.findByText("sealedCargo");
   fireEvent.click(view.getByText("Hand-in"));

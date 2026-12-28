@@ -152,6 +152,29 @@ describe("Village battle stops", () => {
     expect(getReward(user, quest.id).resolved).toBe(true);
   });
 
+  it.each(["Won", "Lost", "Draw", "Fled"])(
+    "reports the %s outcome once for a fight against two matching opponents",
+    (text) => {
+      for (const tutorialOn of [false, true]) {
+        const user = mission();
+        const battle = user.userQuests[0]!.quest.content.objectives[1]!;
+        Object.assign(battle, {
+          opponentAIs: [{ ids: ["escort"], number: 2 }],
+          successDescription: "Won",
+          failDescription: "Lost",
+          drawDescription: "Draw",
+          fleeDescription: "Fled",
+        });
+        const result = getNewTrackers(
+          { ...user, tutorialOn, tutorialStep: 0 },
+          [outcome(text), outcome(text)],
+          context,
+        );
+        expect(result.notifications).toEqual([text]);
+      }
+    },
+  );
+
   it.each(["Lost", "Draw", "Fled"])(
     "returns to the desk on the first profile after %s",
     (text) => {

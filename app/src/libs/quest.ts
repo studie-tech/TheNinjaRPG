@@ -888,7 +888,9 @@ export const getNewTrackers = (
         }
       }
 
-      // Specific updates requested by the caller
+      // Combat sends one result per opponent. A village post resolves the whole
+      // fight once, including a defeat that leaves the same stop open for retry.
+      let postBattleReported = false;
       tasks
         .filter((taskUpdate) => taskUpdate.task === task || taskUpdate.task === "any")
         .forEach((taskUpdate) => {
@@ -1223,12 +1225,14 @@ export const getNewTrackers = (
               quest.content.isolated ||
               (quest.questType === "battlepyramid" && quest.questVersion);
             if (
+              postBattleReported ||
               !killCounts ||
               (task === "start_battle" && objective.combatLesson) ||
               (requiresBattleSource && !matchesBattleSource) ||
               !opponentIds.includes(taskUpdate.contentId || "1337")
             )
               return;
+            if (quest.content.encounter) postBattleReported = true;
           } else return;
 
           const completionOutcome = objective.completionOutcome || "Win";

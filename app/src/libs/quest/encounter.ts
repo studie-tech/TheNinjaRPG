@@ -7,7 +7,7 @@ import {
 } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { postPickupSeconds, type VillageEncounter } from "@/validators/encounter";
-import type { QuestTrackerType } from "@/validators/objectives";
+import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 
 /**
  * Shared errands use ordinary travel and claims in hideouts. Syndicate residents
@@ -70,14 +70,27 @@ export function pendingScenery(
 ) {
   const { encounter, objectives } = quest.content;
   if (!encounter?.steps.some((s) => s.pendingProp)) return [];
-  let current = getActiveObjective(quest, tracker);
+  return routeScenery(objectives, encounter.steps, getActiveObjective(quest, tracker), {
+    tracker,
+    sector,
+  });
+}
+
+/** A visit can see a prop that changes later at the same post. Rehearsals follow the authored path. */
+export function routeScenery(
+  objectives: AllObjectivesType[],
+  steps: VillageEncounter["steps"],
+  first: AllObjectivesType | null | undefined,
+  run?: { tracker: QuestTrackerType; sector: number },
+) {
+  let current = first;
   const pending: VillageEncounter["steps"] = [];
   // Publication requires a single path. Bound the walk in case a saved link loops back.
   for (let i = 0; current && i < objectives.length; i++) {
     const id = current.id;
-    const goal = tracker.goals.find((g) => g.id === id);
-    if (goal?.sector === sector && !goal.done) {
-      const step = encounter.steps.find((s) => s.objectiveId === id);
+    const goal = run?.tracker.goals.find((g) => g.id === id);
+    if (!run || (goal?.sector === run.sector && !goal.done)) {
+      const step = steps.find((s) => s.objectiveId === id);
       if (step?.pendingProp) pending.push(step);
     }
     // Passive checks can save the next link even before the player finishes this stop.
