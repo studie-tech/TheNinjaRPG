@@ -156,6 +156,7 @@ export const sectorSpriteDescriptions = (options: {
               point &&
               !point.spec?.isWater &&
               !point.hasStructure &&
+              !occupied.has(getSectorTileKey(point.col, point.row)) &&
               !options.roads?.has(`${point.col},${point.row}`) &&
               !clearance.has(`${point.col},${point.row}`),
           )

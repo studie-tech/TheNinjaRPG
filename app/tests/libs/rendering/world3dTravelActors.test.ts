@@ -211,7 +211,7 @@ it("keeps firewood on its post and releases the woodpile when the post or scene 
   actors.sync({ ...snapshot, landmarks });
   const pile = actors.container.getObjectByName("village-street-cargo");
   if (!(pile instanceof Mesh)) throw new Error("Missing firewood");
-  const target = actors.landmarkPosition(site.key)!;
+  const target = actors.landmark(site.key)!.root.position;
   expect(pile.getWorldPosition(new Vector3())).toEqual(target);
   const bounds = new Box3().setFromObject(pile);
   expect(bounds.min.y).toBeCloseTo(1.5);
@@ -221,9 +221,9 @@ it("keeps firewood on its post and releases the woodpile when the post or scene 
   const x = target.x;
   actors.sync({ ...snapshot, landmarks: [{ ...site, x: site.x + 1 }] });
   expect(pile.getWorldPosition(new Vector3()).x).toBeCloseTo(x + 3);
-  expect(actors.landmarkPosition(site.key)).toBe(target);
+  expect(actors.landmark(site.key)?.root.position).toBe(target);
   actors.sync(snapshot);
-  expect(actors.landmarkPosition(site.key)).toBeUndefined();
+  expect(actors.landmark(site.key)?.root.position).toBeUndefined();
   expect(geometry).toHaveBeenCalledTimes(1);
   expect(material).toHaveBeenCalledTimes(1);
   actors.sync({ ...snapshot, landmarks });
@@ -231,6 +231,23 @@ it("keeps firewood on its post and releases the woodpile when the post or scene 
   if (!(replacement instanceof Mesh)) throw new Error("Missing replacement firewood");
   const dispose = vi.spyOn(replacement.geometry, "dispose");
   controller.abort();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("places a visiting cat on the ground facing the player and removes it on departure", () => {
+  const { actors, snapshot } = fixture(false, () => 1.5);
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({ side: 1, prop: "cat", propOnVisit: true });
+  map.anchors.push({ key: "lane", x: 2, y: 3, post });
+  const { landmarks } = villageCast(map);
+  expect(landmarks[0]).toMatchObject({ onVisit: "lane", facing: 0 });
+  actors.sync({ ...snapshot, landmarks });
+  const cat = actors.container.getObjectByName("village-street-cargo");
+  if (!(cat instanceof Mesh)) throw new Error("Missing cat");
+  cat.updateWorldMatrix(true, false);
+  expect(new Box3().setFromObject(cat).min.y).toBeCloseTo(1.5, 1);
+  const dispose = vi.spyOn(cat.geometry, "dispose");
+  actors.sync(snapshot);
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 

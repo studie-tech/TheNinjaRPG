@@ -26,12 +26,18 @@ export function MissionEncounter(props: Props) {
   const cast = useMemo(() => {
     if (!map) return;
     const { actors, landmarks } = villageCast(map, hall, covered);
+    // Build the visit variants once. The render loop only looks up the current stop.
+    const permanent = landmarks.filter((site) => !site.onVisit);
+    const visits = new Map<string, StoryLandmark[]>();
+    for (const site of landmarks) {
+      if (site.onVisit) visits.set(site.onVisit, [...permanent, site]);
+    }
     // Presence events can replace individual users in place without replacing the array.
     let lastRevision = -1;
     let last: SectorUser[] | undefined;
     let merged: SectorUser[] = [];
     return {
-      landmarks,
+      landmarksFor: (visit?: string) => (visit && visits.get(visit)) || permanent,
       withCast: (users: SectorUser[], revision: number) => {
         if (last !== users || lastRevision !== revision) {
           lastRevision = revision;
@@ -223,6 +229,12 @@ function MissionDialogue({
   }, [stage, working]);
   useLayoutEffect(() => {
     const dialogue: MissionFrame["dialogue"] = {
+      visit:
+        stage === "followUp"
+          ? previous?.anchor
+          : destination && !returning
+            ? step?.anchor
+            : undefined,
       speaker:
         talking && role
           ? {
@@ -247,6 +259,8 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    returning,
+    previous,
     resident,
     contact,
     arrived,
@@ -442,10 +456,11 @@ function tileInSector(goal: ObjectiveTrackerType | undefined, sector: number) {
 export type MissionFrame = {
   greet?: (id: string) => boolean;
   cast?: {
-    landmarks: StoryLandmark[];
+    landmarksFor: (visit?: string) => StoryLandmark[];
     withCast: (users: SectorUser[], revision: number) => SectorUser[];
   };
   dialogue?: {
+    visit?: string;
     speaker?: { key: string; since: number; silent: boolean };
     tap: (id: string) => boolean;
   };

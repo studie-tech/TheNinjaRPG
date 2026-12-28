@@ -658,7 +658,7 @@ export const createChaseCamera = (
       speed = 0,
       liftAboveGround = 0,
       speaker?: Vector3,
-      landmark?: Vector3,
+      site?: { root: { position: Vector3 }; closeUp: boolean },
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
@@ -735,6 +735,7 @@ export const createChaseCamera = (
           ? 0
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
+      const landmark = site?.root.position;
       const goal = speaker || landmark ? 1 : 0;
       framingSpeaker = reducedMotion
         ? goal
@@ -875,6 +876,13 @@ export const createChaseCamera = (
         // Shoot from the listener's side, just off the line between their faces.
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
+      } else if (landmark && site?.closeUp) {
+        // A small animal needs an eye-level shot, with its paws above the choices.
+        const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
+        face.copy(landmark).y += 0.18;
+        eye
+          .setFromCylindricalCoords(Math.max(1.55, 1.12 / aspect), yaw + 0.34, 0.86)
+          .add(landmark);
       } else if (landmark) {
         // Frame the player and the actual prop above the dialogue. Narrow screens
         // look along the approach so the gap between them takes less screen width.

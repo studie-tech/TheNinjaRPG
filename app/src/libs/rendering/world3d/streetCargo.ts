@@ -8,7 +8,7 @@ import {
 } from "@/libs/rendering/world3d/streetBatch";
 
 export type StreetCargo = {
-  kind: "cart" | "overturnedCart" | "firewood" | "supplies" | "lantern";
+  kind: "cart" | "overturnedCart" | "firewood" | "supplies" | "lantern" | "cat";
   x: number;
   y: number;
   z: number;
@@ -22,6 +22,7 @@ export const cargoHalfWidth = {
   firewood: 0.51,
   supplies: 0.55,
   lantern: 0.18,
+  cat: 0.32,
 };
 export const cargoHalfDepth = 0.38;
 
@@ -76,6 +77,7 @@ export const createStreetCargo = (
     batch.add(transform, show, (wall) => {
       const face = wall(0, 1, 0, fabric);
       if (kind === "lantern") snowLantern(face);
+      else if (kind === "cat") sittingCat(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
         handcart(face, fabric, kind === "overturnedCart");
@@ -118,6 +120,204 @@ const bark: RGB = [64, 28, 11],
   straw: RGB = [206, 144, 63],
   iron: RGB = [19, 16, 19],
   rope: RGB = [43, 18, 8];
+
+const sittingCat = (face: Face) => {
+  const grey: RGB = [101, 109, 127],
+    ivory: RGB = [250, 247, 232],
+    shale: RGB = [57, 61, 76],
+    charcoal: RGB = [23, 24, 34],
+    ink: RGB = [3, 2, 4],
+    rose: RGB = [208, 54, 45],
+    silk: RGB = [212, 7, 5],
+    gold: RGB = [255, 133, 16];
+  const join = (
+    surface: Face,
+    colour: RGB,
+    last: Point[],
+    next: Point[],
+    cap: boolean,
+  ) => {
+    last.forEach((p, i) => {
+      const j = (i + 1) % last.length,
+        b = last[j],
+        c = next[j];
+      if (b && c) surface(colour, p, b, c, cap ? undefined : next[i]);
+    });
+  };
+  // Successive elliptical sections shape the haunches, paws and face.
+  const coat = (
+    x: number,
+    n: number,
+    levels: [y: number, z: number, width: number, depth: number, colour?: RGB][],
+    surface = face,
+  ) => {
+    let last: Point[] = [];
+    for (const [y, z, w, d, colour = grey] of levels) {
+      const next = Array.from({ length: n }, (_, i): Point => {
+        const a = (2 * Math.PI * i) / n;
+        return [x + w * Math.sin(a), y, z + d * Math.cos(a)];
+      });
+      join(surface, colour, last, next, w === 0);
+      last = next;
+    }
+  };
+  coat(0, 12, [
+    [0, -0.07, 0.11, 0.12],
+    [0.09, -0.055, 0.145, 0.168, shale],
+    [0.18, -0.027, 0.133, 0.161],
+    [0.248, 0.018, 0.109, 0.118],
+    [0.27, 0.034, 0.105, 0.109],
+    [0.279, 0.034, 0.116, 0.118, [135, 4, 2]],
+    [0.314, 0.034, 0.117, 0.12, silk],
+    [0.333, 0.034, 0.104, 0.107, silk],
+    [0.387, 0.042, 0, 0],
+  ]);
+  coat(0, 8, [
+    [0.219, 0.153, 0.014, 0.014],
+    [0.233, 0.153, 0.032, 0.03, gold],
+    [0.238, 0.153, 0.034, 0.032, bark],
+    [0.26, 0.153, 0.034, 0.032, gold],
+    [0.282, 0.153, 0.014, 0.014, gold],
+    [0.294, 0.153, 0, 0, gold],
+  ]);
+  for (const s of [-1, 1]) {
+    coat(s * 0.101, 8, [
+      [0, -0.027, 0.055, 0.107],
+      [0.046, -0.028, 0.068, 0.121, ivory],
+      [0.111, -0.05, 0.071, 0.099],
+      [0.168, -0.061, 0.053, 0.081],
+      [0.199, -0.057, 0, 0],
+    ]);
+    coat(s * 0.054, 8, [
+      [0, 0.133, 0.045, 0.052],
+      [0.027, 0.134, 0.052, 0.067, ivory],
+      [0.053, 0.115, 0.041, 0.045, ivory],
+      [0.18, 0.089, 0.05, 0.049],
+      [0.23, 0.061, 0.039, 0.042],
+      [0.247, 0.052, 0, 0],
+    ]);
+  }
+  // Ringed tail curls up beside the haunch.
+  let last: Point[] = [];
+  for (const [x, y, angle, r, colour] of [
+    [0.08, 0.072, 0, 0.03, charcoal],
+    [0.195, 0.072, 0.3, 0.035, charcoal],
+    [0.246, 0.106, 1, 0.036, charcoal],
+    [0.269, 0.168, 1.3, 0.036, grey],
+    [0.281, 0.226, 1.5, 0.035, charcoal],
+    [0.277, 0.273, 1.9, 0.034, grey],
+    [0.25, 0.306, 2.7, 0.032, charcoal],
+    [0.215, 0.308, 3.55, 0.028, charcoal],
+    [0.19, 0.286, 4.1, 0.021, ivory],
+    [0.186, 0.266, 4.7, 0, ivory],
+  ] as const) {
+    const next = Array.from({ length: 6 }, (_, i): Point => {
+      const a = (i * Math.PI) / 3,
+        edge = r * Math.cos(a);
+      return [
+        x - edge * Math.sin(angle),
+        y + edge * Math.cos(angle),
+        -0.07 - y * 0.3 + r * Math.sin(a),
+      ];
+    });
+    join(face, colour, last, next, r === 0);
+    last = next;
+  }
+  // Lift the chin toward the person approaching and tip one ear.
+  const tilt = new Matrix4()
+    .makeRotationZ(-0.066)
+    .multiply(new Matrix4().makeRotationX(-0.25))
+    .setPosition(0, 0.418, 0.069);
+  const point = new Vector3();
+  const look = ([x, y, z]: Point): Point => {
+    point.set(x, y - 0.418, z - 0.069).applyMatrix4(tilt);
+    return [point.x, point.y, point.z];
+  };
+  const head: Face = (colour, a, b, c, d) =>
+    face(colour, look(a), look(b), look(c), d && look(d));
+  coat(
+    0,
+    16,
+    [
+      [0.308, 0.068, 0.073, 0.082],
+      [0.341, 0.075, 0.135, 0.118, ivory],
+      [0.391, 0.08, 0.169, 0.137],
+      [0.444, 0.074, 0.158, 0.137],
+      [0.502, 0.06, 0.131, 0.11],
+      [0.536, 0.055, 0.083, 0.076],
+      [0.55, 0.055, 0, 0],
+    ],
+    head,
+  );
+  for (const s of [-1, 1]) {
+    const tip: Point = [s * 0.15, 0.606, 0.042],
+      inner: Point = [s * 0.04, 0.49, 0.139],
+      outer: Point = [s * 0.154, 0.445, 0.093],
+      back: Point = [s * 0.092, 0.45, -0.021];
+    const ear = s > 0 ? ivory : charcoal;
+    head(ear, inner, outer, tip);
+    head(ear, outer, back, tip);
+    head(ear, back, inner, tip);
+    head(
+      rose,
+      [s * 0.079, 0.506, 0.114],
+      [s * 0.142, 0.481, 0.089],
+      [s * 0.142, 0.579, 0.056],
+    );
+    // Let the eyes follow the cheek round to each side of the muzzle.
+    const eye = (
+      colour: RGB,
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+    ) => {
+      const rim = Array.from({ length: 8 }, (_, i): Point => {
+        const u = w * Math.cos((i * Math.PI) / 4),
+          v = h * Math.sin((i * Math.PI) / 4);
+        return [x + u, y + v, z - s * u * 0.43 - v * 0.2];
+      });
+      rim.forEach((p, i) => {
+        const q = rim[(i + 1) % rim.length];
+        if (!q) return;
+        head(colour, p, q, [x, y, z]);
+        if (colour === ink) head(ink, p, q, [x, y, z - 0.027]);
+      });
+    };
+    eye(ink, s * 0.073, 0.431, 0.2, 0.029, 0.033);
+    eye(gold, s * 0.073, 0.426, 0.203, 0.024, 0.026);
+    eye(ink, s * 0.071, 0.435, 0.204, 0.019, 0.026);
+    eye(ivory, s * 0.071 - 0.006, 0.446, 0.204 + s * 0.003, 0.007, 0.008);
+    for (const i of [-1, 0, 1]) {
+      const y = 0.376 + i * 0.012;
+      head(
+        ink,
+        [s * 0.057, y, 0.197],
+        [s * 0.057, y + 0.006, 0.197],
+        [s * (0.236 - Math.abs(i) * 0.013), y + i * 0.027, 0.166],
+      );
+    }
+    coat(
+      s * 0.021,
+      8,
+      [
+        [0.344, 0.19, 0.015, 0.01],
+        [0.369, 0.197, 0.038, 0.026, ivory],
+        [0.387, 0.199, 0.034, 0.026, ivory],
+        [0.406, 0.201, 0, 0, ivory],
+      ],
+      head,
+    );
+    const lip: Point = [s * 0.018, 0.36, 0.222],
+      ridge: Point = [s * 0.018, 0.367, 0.225];
+    head(ink, [0, 0.371, 0.227], lip, ridge, [0, 0.381, 0.23]);
+    head(ink, lip, [s * 0.038, 0.372, 0.223], ridge);
+    head(rose, [0, 0.386, 0.209], [s * 0.019, 0.393, 0.229], [0, 0.373, 0.233]);
+  }
+  head(rose, [-0.019, 0.393, 0.229], [0, 0.386, 0.209], [0.019, 0.393, 0.229]);
+  head(rose, [-0.019, 0.393, 0.229], [0, 0.373, 0.233], [0.019, 0.393, 0.229]);
+};
 
 // Chamfered corner posts frame four paper panels. The panels share the
 // street lantern's UV band, light level and painted ribs.

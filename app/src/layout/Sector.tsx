@@ -3004,7 +3004,9 @@ const Sector = (props: SectorProps) => {
               missionFrame.current.cast?.withCast(users, actorRevisionRef.current) ??
               users,
             speaker: missionFrame.current.dialogue?.speaker,
-            landmarks: missionFrame.current.cast?.landmarks,
+            landmarks: missionFrame.current.cast?.landmarksFor(
+              missionFrame.current.dialogue?.visit,
+            ),
             cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,

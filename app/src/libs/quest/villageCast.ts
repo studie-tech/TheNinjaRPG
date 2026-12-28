@@ -79,7 +79,14 @@ export function villageCast(
     const role = `post:${anchor.key}`;
     if (post.resident) place(role, at, post.resident, post.side);
     if (post.prop)
-      landmarks.push({ key: storyActorKey(role), kind: post.prop, x: at.x, y: at.y });
+      landmarks.push({
+        key: storyActorKey(role),
+        kind: post.prop,
+        x: at.x,
+        y: at.y,
+        facing: post.prop === "cat" ? facingApproach[post.side] : undefined,
+        onVisit: post.propOnVisit ? anchor.key : undefined,
+      });
   }
   // The Crimes Board has a local contact instead of a village duty officer.
   if (hall && hall.villageId !== VILLAGE_SYNDICATE_ID && !officerPost(map.anchors)) {

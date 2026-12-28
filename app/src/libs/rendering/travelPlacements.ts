@@ -14,6 +14,7 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
 import { aleaUint32 } from "@/utils/math";
+import type { CharacterDirection } from "@/validators/characterSprites";
 import type { VillagePost } from "@/validators/encounter";
 
 /** Characters walk on water; frozen lakes, bridges and foundations remain dry. */
@@ -233,6 +234,8 @@ export const travelAvatar = (
 export type StoryLandmark = {
   key: string;
   kind: NonNullable<VillagePost["prop"]>;
+  facing?: CharacterDirection;
+  onVisit?: string;
   x: number;
   y: number;
 };

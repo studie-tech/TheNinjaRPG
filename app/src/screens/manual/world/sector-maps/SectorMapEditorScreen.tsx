@@ -1514,6 +1514,7 @@ function VillagePostEditor({
         const parsed = villagePost.safeParse({
           side: Number(read("side")),
           prop: read("prop") || undefined,
+          propOnVisit: read("prop") && read("propOnVisit") ? true : undefined,
           resident: person
             ? {
                 name: read("name"),
@@ -1564,12 +1565,17 @@ function VillagePostEditor({
         Scenery
         <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
           <option value="">None</option>
+          <option value="cat">Cat</option>
           <option value="firewood">Firewood</option>
           <option value="gate">Gate</option>
           <option value="overturnedCart">Overturned cart</option>
           <option value="crates">Supply crates</option>
           <option value="well">Well</option>
         </select>
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="propOnVisit" defaultChecked={post?.propOnVisit} />
+        Show scenery only during a quest stop
       </label>
       <label className="flex items-center gap-2">
         <input

@@ -214,6 +214,7 @@ export const createWorldTravelActors = (options: {
       z: -1.22,
     },
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
+    cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
     firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
     // Keep the wheel beside the resident's shoulder when approached from the south.
     overturnedCart: {
@@ -250,7 +251,7 @@ export const createWorldTravelActors = (options: {
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
   const landmarks = new Map<
     string,
-    { kind: StoryLandmark["kind"]; root: Group; release: () => void }
+    { kind: StoryLandmark["kind"]; root: Group; release: () => void; closeUp: boolean }
   >();
   const landmarkPosition = (key: string) => landmarks.get(key)?.root.position;
   const syncLandmarks = (next: TravelActorsSnapshot) => {
@@ -271,11 +272,13 @@ export const createWorldTravelActors = (options: {
         root = new Group();
         landmarks.set(site.key, {
           kind: site.kind,
+          closeUp: site.kind === "cat",
           root,
           release: mountLandmark(root, site.kind),
         });
         container.add(root);
       }
+      if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
       const x = point.x + prop.x;
       const z = point.z + prop.z;
       root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
@@ -400,7 +403,7 @@ export const createWorldTravelActors = (options: {
     container,
     dispose,
     records,
-    landmarkPosition,
+    landmark: (key: string) => landmarks.get(key),
     /** A resting reduced-motion scene only needs a new frame at a patrol step. */
     patrolChanged: (clock: number) => {
       for (const { placement, roam } of records.values()) {

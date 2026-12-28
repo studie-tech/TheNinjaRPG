@@ -63,6 +63,7 @@ const desertDecoration = (
   object: NormalizedSectorMap["objects"][number],
   water?: { col: number; row: number },
   filepath?: string,
+  anchors: NormalizedSectorMap["anchors"] = [],
 ) => {
   const grid = createHexGrid(40, 26, 26, { x: 0, y: 0 }).map((tile) => {
     tile.spec = BUILTIN_TERRAINS_BY_KEY.get(
@@ -73,7 +74,7 @@ const desertDecoration = (
   const registered = DECORATION_ASSETS_BY_KEY.get(object.assetKey!)!;
   const sprites = sectorSpriteDescriptions({
     grid,
-    map: { sector: 0, objects: [object] } as NormalizedSectorMap,
+    map: { sector: 0, objects: [object], anchors } as NormalizedSectorMap,
     structures: [],
     wall: null,
     lightLayout: false,
@@ -108,6 +109,23 @@ describe("sector scenery recipes", () => {
       expect([...native.groups.values()][0]?.matrices[0]?.elements[13]).toBe(0);
     },
   );
+  it("keeps a nearby cactus from clustering onto a quest post", () => {
+    const { grid, sprite } = desertDecoration(
+      {
+        id: "cactus",
+        type: "decoration",
+        assetKey: "cactus.barrel",
+        x: 8,
+        y: 5,
+        offsetX: -0.08,
+      },
+      undefined,
+      undefined,
+      [{ key: "lane", x: 9, y: 6, post: { side: 1, prop: "cat" } }],
+    );
+    const tile = grid.getHex({ col: 8, row: 5 })!;
+    expect(sprite.groundPoint).toEqual({ x: tile.x - tile.width * 0.08, y: tile.y });
+  });
   it("retains dry clustering and applies authored offsets once", () => {
     const { grid, sprite } = desertDecoration({
       id: "cactus",

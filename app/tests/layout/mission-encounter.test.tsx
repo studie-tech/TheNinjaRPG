@@ -5,7 +5,7 @@ import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
 import * as random from "@/hooks/useRandomMission";
 import * as Logbook from "@/layout/Logbook";
-import { MissionEncounter } from "@/layout/MissionEncounter";
+import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer } from "@/libs/quest/villageCast";
 import { storyActorKey } from "@/libs/storyActors";
@@ -83,7 +83,10 @@ it.each(["mission", "errand"] as const)(
       tutorialOn: false,
     });
     mockUserContextValue({ data: user });
-    const updateFrame = vi.fn();
+    const frame: MissionFrame = {};
+    const updateFrame = vi.fn((changes: MissionFrame) => Object.assign(frame, changes));
+    const visibleProps = () =>
+      frame.cast?.landmarksFor(frame.dialogue?.visit).map((l) => l.kind);
     const map = sectorMap(6, 6);
     map.anchors.push({
       key: "watch",
@@ -100,6 +103,15 @@ it.each(["mission", "errand"] as const)(
         resident: { ...dutyOfficer, isDutyOfficer: true, name: "Saki" },
       },
     });
+    map.anchors.push(
+      { key: "pickup", x: 0, y: 2, post: { side: 1, prop: "well" } },
+      {
+        key: "delivery",
+        x: 4,
+        y: 3,
+        post: { side: 1, prop: "cat", propOnVisit: true },
+      },
+    );
     const props = {
       sector: 1,
       map,
@@ -126,11 +138,13 @@ it.each(["mission", "errand"] as const)(
         }),
       }),
     });
+    expect(visibleProps()).toEqual(["well"]);
     briefing.unmount();
     pickup.done = true;
     getDefaultStore().set(missionEncounterAtom, "resume");
     const view = render(<MissionEncounter active {...props} />);
     expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });
+    expect(visibleProps()).toEqual(["well", "cat"]);
     expect(view.queryByText("Pick up the parcel")).toBeNull();
     Object.assign(user, { longitude: 4, latitude: 3 });
     view.rerender(<MissionEncounter active {...props} />);
@@ -154,6 +168,7 @@ it.each(["mission", "errand"] as const)(
     delivery.done = true;
     const resumed = render(<MissionEncounter active {...props} />);
     fireEvent.click(resumed.getByRole("button", { name: /Report back/ }));
+    expect(visibleProps()).toEqual(["well"]);
     expect(walk).toHaveBeenLastCalledWith({ x: 0, y: 2 });
     Object.assign(user, { longitude: 0, latitude: 2 });
     resumed.rerender(<MissionEncounter active {...props} />);

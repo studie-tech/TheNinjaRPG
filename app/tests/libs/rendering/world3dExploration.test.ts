@@ -276,7 +276,10 @@ it("keeps an unattended quest prop and the player above the choices on narrow an
   const player = new Vector3(1, 0, 3.46);
   const well = new Vector3(-1.24, 0, -1.22);
   for (width of [390, 840, 1440]) {
-    chase.follow(player, 100, undefined, true, 0, 0, undefined, well);
+    chase.follow(player, 100, undefined, true, 0, 0, undefined, {
+      root: { position: well },
+      closeUp: false,
+    });
     for (const point of [player, well]) {
       for (const height of [0, 1.8]) {
         const projected = point.clone().setY(height).project(chase.camera);
@@ -285,6 +288,27 @@ it("keeps an unattended quest prop and the player above the choices on narrow an
         expect(projected.y).toBeLessThan(1);
       }
     }
+  }
+  chase.dispose();
+});
+
+it("frames a small quest animal above the choices on phone and desktop", () => {
+  const canvas = document.createElement("canvas");
+  let width = 390;
+  Object.defineProperties(canvas, {
+    clientWidth: { get: () => width },
+    clientHeight: { value: 840 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  const player = new Vector3(0, 0, 3.46);
+  const animal = { root: { position: new Vector3() }, closeUp: true };
+  for (width of [350, 390, 1440]) {
+    chase.follow(player, 100, undefined, true, 0, 0, undefined, animal);
+    const ear = new Vector3(0.13, 0.7, 0.13).project(chase.camera);
+    const paw = new Vector3(-0.15, 0, 0.25).project(chase.camera);
+    expect(ear.y).toBeLessThan(0.96);
+    expect(paw.y).toBeGreaterThan(-0.55);
+    expect(ear.y - paw.y).toBeGreaterThan(0.65);
   }
   chase.dispose();
 });
@@ -300,7 +324,10 @@ it("keeps a quest crate in sight when a roof blocks one side of the shot", () =>
   const chase = createChaseCamera(canvas, 0, vi.fn(), (subject, eye) =>
     subject.z === 0 && eye.x > 0 ? 0.4 : 1,
   );
-  chase.follow(player, 100, undefined, true, 0, 0, undefined, crates);
+  chase.follow(player, 100, undefined, true, 0, 0, undefined, {
+    root: { position: crates },
+    closeUp: false,
+  });
   expect(chase.camera.position.x).toBeLessThan(0);
   for (const point of [player, crates]) {
     expect(Math.abs(point.clone().project(chase.camera).x)).toBeLessThan(0.9);

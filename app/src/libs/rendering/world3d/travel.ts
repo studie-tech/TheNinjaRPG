@@ -933,7 +933,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               leap.lift() ?? viewer?.lift,
               speaker?.model ? speaker.root.position : undefined,
               !speaker && snapshot.speaker
-                ? actors.landmarkPosition(snapshot.speaker.key)
+                ? actors.landmark(snapshot.speaker.key)
                 : undefined,
             ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
