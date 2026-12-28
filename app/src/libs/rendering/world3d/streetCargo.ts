@@ -8,7 +8,14 @@ import {
 } from "@/libs/rendering/world3d/streetBatch";
 
 export type StreetCargo = {
-  kind: "cart" | "overturnedCart" | "firewood" | "supplies" | "lantern" | "cat";
+  kind:
+    | "cart"
+    | "overturnedCart"
+    | "firewood"
+    | "supplies"
+    | "lantern"
+    | "cat"
+    | "iceCarving";
   x: number;
   y: number;
   z: number;
@@ -23,6 +30,7 @@ export const cargoHalfWidth = {
   supplies: 0.55,
   lantern: 0.18,
   cat: 0.32,
+  iceCarving: 0.36,
 };
 export const cargoHalfDepth = 0.38;
 
@@ -78,6 +86,7 @@ export const createStreetCargo = (
       const face = wall(0, 1, 0, fabric);
       if (kind === "lantern") snowLantern(face);
       else if (kind === "cat") sittingCat(face);
+      else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
         handcart(face, fabric, kind === "overturnedCart");
@@ -393,6 +402,79 @@ const plank = (
   face(colour, [a, t, d], [b, t, d], [b, t, c], [a, t, c]);
   for (const x of [a, b]) face(colour, [x, y, c], [x, y, d], [x, t, d], [x, t, c]);
   if (y > 0) face(colour, [a, y, d], [b, y, d], [b, y, c], [a, y, c]);
+};
+
+const iceCarving = (face: Face) => {
+  const frost: RGB = [237, 253, 255],
+    ice: RGB = [113, 211, 255],
+    sky: RGB = [50, 154, 240],
+    blue: RGB = [18, 83, 171],
+    deep: RGB = [7, 37, 94];
+
+  // Low timber stand with a narrow gilded band below the slab.
+  for (const x of [-0.25, 0.25]) plank(face, crate, x, 0, 0, 0.09, 0.12, 0.33);
+  plank(face, bark, 0, 0.068, 0, 0.65, 0.042, 0.355);
+  plank(face, straw, 0, 0.11, 0, 0.695, 0.017, 0.395);
+  plank(face, rope, 0, 0.127, 0, 0.72, 0.047, 0.41);
+
+  // The cut ridges meet beneath the flower. Stagger the snow line on each face.
+  for (const [x, z, width, top] of [
+    [-0.174, 0.017, 0.145, 0.37],
+    [0.163, 0.014, 0.152, 0.337],
+    [-0.012, -0.035, 0.199, 0.51],
+  ] as const) {
+    const peak: Point = [x, top, z];
+    const edge = (i: number, t: number): Point => [
+      x + Math.sin((i * Math.PI) / 3) * width * t,
+      top + (0.174 - top) * t,
+      z + Math.cos((i * Math.PI) / 3) * 0.14 * t,
+    ];
+    for (let i = 0; i < 6; i++) {
+      const a = edge(i, i % 2 ? 0.27 : 0.45),
+        b = edge(i + 1, i % 2 ? 0.45 : 0.27);
+      face(i % 2 ? ice : frost, a, b, peak);
+      face(i % 2 ? sky : blue, edge(i, 1), edge(i + 1, 1), b, a);
+    }
+  }
+
+  // Tilt the Heart of Kuraokami toward the approach. Cut a white bevel
+  // along each petal in two staggered rings around a crystal centre.
+  const bloom = new Matrix4()
+    .makeRotationY(0.18)
+    .multiply(new Matrix4().makeRotationX(-0.36))
+    .setPosition(-0.012, 0.489, -0.035);
+  const point = new Vector3();
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6,
+      dx = Math.sin(angle),
+      dy = Math.cos(angle);
+    const p = (r: number, w: number, h: number): Point => {
+      point.set(dx * r + dy * w, dy * r - dx * w, h).applyMatrix4(bloom);
+      return [point.x, point.y, point.z];
+    };
+    const [length, width, height, lift] =
+      i % 2
+        ? ([0.263, 0.07, 0.03, 0.065] as const)
+        : ([0.169, 0.048, 0.094, 0.146] as const);
+    const root = p(0, 0, height - 0.03),
+      ridge = p(length * 0.54, 0, height + 0.042),
+      tip = p(length, 0, lift),
+      back = p(length * 0.56, 0, height - 0.041);
+    for (const s of [-1, 1]) {
+      const edge = p(length * 0.59, s * width, height),
+        lip = p(length * 0.59, s * (width - 0.011), height + 0.011);
+      face(s > 0 ? blue : sky, root, ridge, lip);
+      face(s > 0 ? ice : sky, ridge, tip, lip);
+      face(frost, root, lip, edge);
+      face(frost, lip, tip, edge);
+      face(deep, root, edge, back);
+      face(blue, back, edge, tip);
+    }
+    const a = p(0.046, 0, 0.122),
+      b = p(0.046 * Math.cos(Math.PI / 6), 0.023, 0.122);
+    face(i % 2 ? blue : deep, p(0, 0, 0), a, b);
+    face(i % 2 ? frost : ice, a, b, p(0, 0, 0.168));
+  }
 };
 
 const parcel = (

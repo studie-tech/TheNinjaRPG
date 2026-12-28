@@ -877,7 +877,7 @@ export const createChaseCamera = (
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
       } else if (landmark && site?.closeUp) {
-        // A small animal needs an eye-level shot, with its paws above the choices.
+        // Frame small quest props at eye level above the dialogue choices.
         const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
         face.copy(landmark).y += 0.18;
         eye

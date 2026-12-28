@@ -215,6 +215,7 @@ export const createWorldTravelActors = (options: {
     },
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
     cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
+    iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
     firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
     // Keep the wheel beside the resident's shoulder when approached from the south.
     overturnedCart: {
@@ -272,7 +273,7 @@ export const createWorldTravelActors = (options: {
         root = new Group();
         landmarks.set(site.key, {
           kind: site.kind,
-          closeUp: site.kind === "cat",
+          closeUp: site.kind === "cat" || site.kind === "iceCarving",
           root,
           release: mountLandmark(root, site.kind),
         });

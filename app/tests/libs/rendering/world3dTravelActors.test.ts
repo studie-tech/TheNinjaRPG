@@ -38,6 +38,7 @@ import {
   createTravelPose,
   createTravelTurn,
 } from "@/libs/rendering/world3d/characterWalk";
+import { createChaseCamera } from "@/libs/rendering/world3d/exploration";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -249,6 +250,47 @@ it("places a visiting cat on the ground facing the player and removes it on depa
   const dispose = vi.spyOn(cat.geometry, "dispose");
   actors.sync(snapshot);
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("frames the visiting ice carving and stand together above the dialogue choices", () => {
+  const { actors, snapshot } = fixture(false, () => 1.5);
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({ side: 0, prop: "iceCarving", propOnVisit: true });
+  map.anchors.push({ key: "bench", x: 2, y: 3, post });
+  const { landmarks } = villageCast(map);
+  expect(landmarks[0]).toMatchObject({ onVisit: "bench", facing: 2 });
+  actors.sync({ ...snapshot, landmarks });
+  const site = actors.landmark(landmarks[0]!.key)!;
+  expect(site.closeUp).toBeTrue();
+  expect(site.root.children).toHaveLength(1);
+  const mesh = site.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing ice carving");
+  mesh.updateWorldMatrix(true, false);
+  expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(1.5);
+  const player = site.root.position.clone().add(new Vector3(0, 0, 3.46));
+  const canvas = document.createElement("canvas");
+  let width = 350;
+  Object.defineProperties(canvas, {
+    clientWidth: { get: () => width },
+    clientHeight: { value: 840 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  cleanups.push(chase.dispose);
+  const positions = mesh.geometry.getAttribute("position");
+  for (width of [350, 610, 1440]) {
+    chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
+    const frame = new Box3();
+    const point = new Vector3();
+    for (let i = 0; i < positions.count; i++) {
+      point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+      frame.expandByPoint(point.project(chase.camera));
+    }
+    expect(frame.min.x).toBeGreaterThan(-0.96);
+    expect(frame.max.x).toBeLessThan(0.96);
+    expect(frame.min.y).toBeGreaterThan(-0.55);
+    expect(frame.max.y).toBeLessThan(0.96);
+    expect(frame.max.y - frame.min.y).toBeGreaterThan(0.65);
+  }
 });
 
 it("faces each idle resident toward the approach on either column stagger", () => {

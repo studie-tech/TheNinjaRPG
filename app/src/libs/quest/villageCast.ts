@@ -84,7 +84,10 @@ export function villageCast(
         kind: post.prop,
         x: at.x,
         y: at.y,
-        facing: post.prop === "cat" ? facingApproach[post.side] : undefined,
+        facing:
+          post.prop === "cat" || post.prop === "iceCarving"
+            ? facingApproach[post.side]
+            : undefined,
         onVisit: post.propOnVisit ? anchor.key : undefined,
       });
   }

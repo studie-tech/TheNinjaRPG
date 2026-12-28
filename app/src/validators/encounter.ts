@@ -19,7 +19,7 @@ const conversation = z.object({
 export const villagePost = z.object({
   side: z.int().min(0).max(5),
   prop: z
-    .enum(["gate", "well", "crates", "firewood", "overturnedCart", "cat"])
+    .enum(["gate", "well", "crates", "firewood", "overturnedCart", "cat", "iceCarving"])
     .optional(),
   propOnVisit: z.literal(true).optional(),
   resident: z

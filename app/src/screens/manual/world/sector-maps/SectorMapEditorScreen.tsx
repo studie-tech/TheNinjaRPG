@@ -1568,6 +1568,7 @@ function VillagePostEditor({
           <option value="cat">Cat</option>
           <option value="firewood">Firewood</option>
           <option value="gate">Gate</option>
+          <option value="iceCarving">Ice carving</option>
           <option value="overturnedCart">Overturned cart</option>
           <option value="crates">Supply crates</option>
           <option value="well">Well</option>
