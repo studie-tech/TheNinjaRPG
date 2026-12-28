@@ -239,15 +239,8 @@ export const resourceSilosRouter = createTRPCRouter({
         const side = getWarSide(war, user.villageId, user.userId);
         if (!side) continue;
         if (war.type === "WORLD_WAR") {
-          wars.push({
-            id: war.id,
-            type: war.type,
-            attackerWarHealth: 0,
-            defenderWarHealth: 0,
-            side: "attacker",
-            sideVillageId: side,
-          });
-        } else if (["VILLAGE_WAR", "WAR_RAID"].includes(war.type)) {
+          wars.push({ id: war.id, type: war.type, sideVillageId: side });
+        } else if (war.type === "VILLAGE_WAR" || war.type === "WAR_RAID") {
           wars.push({
             id: war.id,
             type: war.type,

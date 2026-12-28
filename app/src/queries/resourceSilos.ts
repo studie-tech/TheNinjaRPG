@@ -204,7 +204,7 @@ export const claimResourceSiloWithRewards = (
   for (const [index, entry] of wars.entries()) {
     const target = alias(war, `siloWar${index}`);
     if (entry.type === "WORLD_WAR") {
-      if (rewards.reward_war_healing > 0 && entry.sideVillageId) {
+      if (rewards.reward_war_healing > 0) {
         const targetParticipant = alias(warParticipant, `siloWp${index}`);
         joins.push(
           sql`LEFT JOIN ${war} AS ${sql.identifier(`siloWar${index}`)} ON ${and(eq(target.id, entry.id), eq(target.status, "ACTIVE"), isNull(target.endedAt))}`,
@@ -282,15 +282,16 @@ const resourceSiloClaimWhere = (
 
 /** Server-derived boundaries persisted with the guarded spawn receipt. */
 type ResourceSiloWindow = { id: string; start: Date; end: Date };
-/** Loaded allegiance and health used to preserve damage-before-healing in joined writes. */
-type ResourceSiloWarReward = {
-  id: string;
-  side: "attacker" | "defender";
-  type: typeof war.$inferSelect.type;
-  attackerWarHealth: number;
-  defenderWarHealth: number;
-  sideVillageId?: string;
-};
+/** World War heals a participant. Two-sided wars also need health for damage-before-healing. */
+type ResourceSiloWarReward =
+  | { type: "WORLD_WAR"; id: string; sideVillageId: string }
+  | {
+      type: "VILLAGE_WAR" | "WAR_RAID";
+      id: string;
+      side: "attacker" | "defender";
+      attackerWarHealth: number;
+      defenderWarHealth: number;
+    };
 
 /** A paid revival spends money and consumes the death choice in the same guarded statement. */
 export const resolveWarTornRespawn = (
