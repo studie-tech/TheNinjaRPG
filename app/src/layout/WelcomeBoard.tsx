@@ -13,6 +13,7 @@ import {
   Shield,
   Swords,
 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -151,11 +152,14 @@ function SplashVideo({
   video: NonNullable<ReturnType<typeof parseSplashVideo>>;
 }) {
   const hasMarketingConsent = useCookieConsent("marketing");
+  const poster = entry.image || video.thumbnailUrl;
+  const [failedPoster, setFailedPoster] = useState<string>();
   return (
     <Dialog>
       <DialogTrigger className="splash-video-poster">
         <Image
-          src={entry.image || IMG_WALLPAPER_AKIKAZE}
+          src={failedPoster === poster ? IMG_WALLPAPER_AKIKAZE : poster}
+          onError={failedPoster === poster ? undefined : () => setFailedPoster(poster)}
           alt=""
           width={640}
           height={360}

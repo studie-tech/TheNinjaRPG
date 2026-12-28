@@ -539,7 +539,11 @@ function AnnouncementEditor({
                         id={imageRelationId}
                         prompt={`${video ? "Landscape video poster" : "Welcome announcement"}: ${values.name ?? ""}. ${values.description ?? ""}`}
                         allowImageUpload
-                        emptyImageLabel="Generate or upload announcement artwork"
+                        emptyImageLabel={
+                          video
+                            ? "Leave blank to use the YouTube thumbnail"
+                            : "Generate or upload announcement artwork"
+                        }
                         type="splash"
                         size={video ? "landscape" : "portrait"}
                         maxDim={1024}
@@ -554,7 +558,7 @@ function AnnouncementEditor({
                           disabled={pending}
                           onClick={() => imageField.onChange("")}
                         >
-                          Remove image
+                          {video ? "Use YouTube thumbnail" : "Remove image"}
                         </Button>
                       )}
                     </div>
