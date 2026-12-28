@@ -15,6 +15,7 @@ import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
 import Loader from "@/layout/Loader";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
+import { slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
@@ -95,8 +96,8 @@ export function ShopInspector({
     stackCapacity,
     allowance.data?.remaining ?? Number.POSITIVE_INFINITY,
   );
-  // A cleared or invalid field reads as NaN: prices and the stepper use 1 meanwhile, while
-  // the field keeps the player's draft and Buy stays off until the number is valid.
+  // NumberInput keeps an invalid draft and reports NaN. Start the stepper at 1
+  // without quoting that as the player's total.
   const isQuantityEntered = Number.isFinite(requestedQuantity);
   const quantity = isQuantityEntered ? requestedQuantity : 1;
   const quantityLimitMessage =
@@ -127,7 +128,7 @@ export function ShopInspector({
     rep: userData.reputationPoints,
     silver: userData.seichiSilver,
   };
-  const prices = shopItemPrices(item, ryoFactor, quantity);
+  const prices = isQuantityEntered ? shopItemPrices(item, ryoFactor, quantity) : [];
   const { ryoCost: unitRyoPrice } = getShopStackPrice(item, 1, ryoFactor);
   const missing = missingForPrices(prices, wallet);
   const currencyName = (currency: ShopCurrency) =>
@@ -160,7 +161,9 @@ export function ShopInspector({
     ? "Buying…"
     : maxQuantity === 0
       ? "Limit reached"
-      : (shortfall ?? `Buy for ${costText}`);
+      : !isQuantityEntered
+        ? "Buy"
+        : (shortfall ?? `Buy for ${costText}`);
   const allowanceError = allowance.isError && (
     <p role="alert" className="text-sm">
       Could not load purchase limits.{" "}
@@ -196,8 +199,7 @@ export function ShopInspector({
           <h2 className="text-foreground text-lg font-bold">{item.name}</h2>
           <p className={cn("text-sm font-medium", rarityTextClass[item.rarity])}>
             {rarityLabel[item.rarity]} {item.itemType.toLowerCase()}
-            {item.slot !== "NONE" &&
-              ` · fits ${item.slot.charAt(0)}${item.slot.slice(1).toLowerCase()}`}
+            {item.slot !== "NONE" && ` · fits ${slotName(item.slot)}`}
           </p>
         </div>
         <Button
@@ -230,11 +232,19 @@ export function ShopInspector({
         )}
         {hasBloodlineRoll && <BloodlineOdds rollOdds={rollOdds} />}
         <div className="bg-card flex flex-col gap-2 rounded-lg border p-3">
-          <ShopPriceTag
-            prices={prices}
-            wallet={wallet}
-            silverLabel={silverCopy.catalog}
-          />
+          {isQuantityEntered ? (
+            <ShopPriceTag
+              prices={prices}
+              wallet={wallet}
+              silverLabel={silverCopy.catalog}
+            />
+          ) : maxQuantity > 0 ? (
+            <p role="alert" className="text-destructive text-sm">
+              {maxQuantity === 1
+                ? "Enter 1 to buy this item."
+                : `Enter a whole number from 1 to ${maxQuantity}.`}
+            </p>
+          ) : null}
           {stackCapacity > 1 && (
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="font-semibold">How many</span>
@@ -251,12 +261,12 @@ export function ShopInspector({
                 </Button>
                 <NumberInput
                   aria-label="How many to buy"
-                  className="h-9 w-16 text-center tabular-nums pointer-coarse:h-[44px]"
+                  className="h-9 w-16 text-center tabular-nums pointer-coarse:h-[44px] pointer-coarse:px-1 pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))]"
                   min={1}
                   // The allowance can reset while typing. Keep the draft numeric so
                   // isQuantityValid can recheck it whenever the allowance changes.
                   max={stackCapacity}
-                  value={isQuantityEntered ? quantity : requestedQuantity}
+                  value={requestedQuantity}
                   onValueChange={setQuantity}
                 />
                 <Button
@@ -314,6 +324,7 @@ export function ShopInspector({
             proceed_label={`Buy for ${costText}`}
             proceed_loading_label="Buying…"
             isLoading={isPurchasing}
+            guardsSecondPress
             keepOpenOnAccept
             disabled={!canBuy}
             confirmDisabled={!canBuy}

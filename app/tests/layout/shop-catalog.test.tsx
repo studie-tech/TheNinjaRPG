@@ -25,6 +25,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Kept from before the tests replace them.
@@ -140,7 +141,10 @@ const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
   fireEvent.click(view.getByRole("button", { name: /Bow/ }));
   const buy = () =>
     fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
-  if (mobile) buy();
+  if (mobile) {
+    buy();
+    waitOutSecondPress();
+  }
   buy();
   const options = purchaseOptions;
   const [input] = purchase.mock.calls[0]!;
@@ -298,6 +302,17 @@ describe("shop catalog", () => {
       ),
     ).toBe(true);
     expect(chip(view, /^All 4$/)).toBeTruthy();
+  });
+
+  it("distinguishes an empty shop from a filter that matched nothing", () => {
+    pageItems = [];
+    const view = renderShop();
+    expect(view.getByText("Nothing for sale here right now.")).toBeTruthy();
+    vi.spyOn(ItemShopFiltering, "getShopFilter").mockReturnValue({
+      itemRarity: "RARE",
+    });
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(view.getByText(/No items match.*filters/)).toBeTruthy();
   });
 
   it("labels an exhausted purchase allowance", () => {
@@ -694,8 +709,9 @@ describe("shop catalog", () => {
     const quantity = view.getByRole("spinbutton", {
       name: "How many to buy",
     }) as HTMLInputElement;
-    const buy = view.getByRole("button", { name: /^Buy for/ }) as HTMLButtonElement;
+    const buy = view.getByRole("button", { name: "Buy" }) as HTMLButtonElement;
     expect(quantity.value).toBe("");
+    expect(view.getByRole("alert").textContent).toBe("Enter 1 to buy this item.");
     expect(buy.disabled).toBe(true);
     expect(
       (view.getByRole("button", { name: "One more" }) as HTMLButtonElement).disabled,
@@ -749,6 +765,7 @@ describe("shop catalog", () => {
     expect(within(inspector).getByRole("region", { name: "Details" })).toBeDefined();
     expect(within(inspector).queryByText("All details")).toBeNull();
     expect(within(inspector).getByText("Restores a little chakra.")).toBeDefined();
+    expect(inspector.textContent).toContain("fits Pouch");
     // The header already shows the description, so the details start with the stats.
     const details = (
       ItemWithEffects.default as unknown as {
@@ -798,19 +815,25 @@ describe("shop catalog", () => {
     expect(document.activeElement).toBe(view.getByRole("list", { name: "Shop items" }));
   });
 
-  it("keeps a cleared quantity editable without breaking the price or stepper", () => {
+  it("keeps invalid drafts editable and replaces the total with the allowed range", () => {
     const view = renderShop({ defaultType: "CONSUMABLE" });
     fireEvent.click(view.getByRole("button", { name: /Pill/ }));
     const quantity = view.getByRole("spinbutton", {
       name: "How many to buy",
     }) as HTMLInputElement;
-    fireEvent.input(quantity, { target: { value: "" } });
-    expect(quantity.value).toBe("");
     const inspector = view.getByRole("region", { name: "Pill" });
-    expect(inspector.textContent).not.toContain("NaN");
-    expect(
-      (view.getByRole("button", { name: /^Buy for/ }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    for (const value of ["51", "1.5", ""]) {
+      fireEvent.input(quantity, { target: { value } });
+      expect(quantity.value).toBe(value);
+      expect(view.getByRole("alert").textContent).toBe(
+        "Enter a whole number from 1 to 50.",
+      );
+      expect(inspector.textContent).not.toContain("NaN");
+      expect(inspector.textContent).not.toContain("20 ryo");
+      expect(
+        (view.getByRole("button", { name: "Buy" }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    }
     fireEvent.click(view.getByRole("button", { name: "One more" }));
     expect(quantity.value).toBe("2");
     expect(inspector.textContent).toContain("Buy for 40 ryo");
@@ -937,14 +960,20 @@ describe("shop catalog", () => {
     expect(inspector.textContent).toContain("Buy for 15 ryo");
   });
 
-  it("sends one purchase however often the confirmation is pressed", () => {
-    purchase.mockImplementation(() => {});
+  it("ignores a double tap or held Enter, then sends one confirmed purchase", () => {
+    vi.spyOn(Modal, "default").mockImplementation(actualModal);
+    stopClocks();
+    purchase.mockImplementationOnce(() => {});
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
     fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
-    const confirm = within(view.getByRole("dialog", { name: "" })).getByRole("button", {
+    const confirm = view.getByRole("button", {
       name: "Buy for 300 ryo",
     });
+    fireEvent.click(confirm);
+    expect(purchase).not.toHaveBeenCalled();
+    waitOutSecondPress();
+    expect(fireEvent.keyDown(confirm, { key: "Enter", repeat: true })).toBe(false);
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     expect(purchase).toHaveBeenCalledTimes(1);

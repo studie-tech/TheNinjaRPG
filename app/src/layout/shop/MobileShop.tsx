@@ -240,7 +240,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       <div>
         <div className="flex flex-col gap-2 border-b p-2">
           <div className="flex gap-2">
-            <label className="bg-background text-muted-foreground flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 pointer-coarse:h-[44px]">
+            <label className="bg-background text-muted-foreground focus-within:ring-ring flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 focus-within:ring-2 pointer-coarse:h-[44px]">
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sr-only">Search items</span>
               <input
@@ -248,7 +248,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
                 value={filteringState.name}
                 onChange={(event) => filteringState.setName(event.target.value)}
                 placeholder="Search"
-                className="text-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+                className="text-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))]"
               />
             </label>
             <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -334,6 +334,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
                   <Loader explanation="Loading catalog" />
                 ) : isError ? (
                   "Please retry loading the catalog."
+                ) : Object.keys(queryFilter).length > 0 ? (
+                  "No items match. Try clearing or changing your filters."
                 ) : loaded.length === 0 ? (
                   "Nothing for sale here right now."
                 ) : (
