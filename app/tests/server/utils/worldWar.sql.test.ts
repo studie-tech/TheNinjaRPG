@@ -1493,11 +1493,29 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       const started = await startWorldWar(db, "owner-1");
       if (!started.success) throw new Error(started.message);
       const active = (await fetchSettlementWar(db, started.warId))!;
+      const cypher = scenario === "Cypher";
+      if (cypher) {
+        await db.update(war).set({ rules: { ...active.rules!, cypherHuntTarget: 2 } });
+        await spawnWorldWarCypherHunt(
+          db,
+          active,
+          [],
+          [10, 20, 30, 484],
+          [{ userId: "cypher-boss", maxHealth: 1000 }],
+          new Date(Date.now() - 30000),
+          new Date(Date.now() + 60000),
+        );
+      }
+      const hunt = cypher ? await db.query.warCypherHunt.findFirst() : undefined;
+      const progress = hunt && { cypherHuntId: hunt.id, cypherProgress: 3 };
       let other: Promise<boolean> | undefined;
       let observed = false;
       const racing = inTransactions(db, (tx) =>
-        beforeStatements(tx, warActionReceipt, [
-          async () => {
+        aroundStatements(
+          tx,
+          cypher ? warCypherHuntParticipant : warActionReceipt,
+          async (run) => {
+            const result = await run();
             other = applyWorldWarAction(db, active, {
               id: "other",
               userId: "leader-hideout",
@@ -1505,22 +1523,22 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
               targetVillageId:
                 scenario === "same target" ? "v-shroud" : VILLAGE_SYNDICATE_ID,
               damage: 10,
-              ...(scenario === "Cypher" && { cypherHuntId: "hunt", cypherProgress: 1 }),
+              ...progress,
             });
-            // A disjoint attack can commit before this one writes its receipt.
-            // A shared target or a Cypher update must wait for the corresponding lock.
+            // Disjoint attacks can commit even while the first holds its hunt row.
             observed =
-              scenario === "disjoint"
-                ? await pollUntil(
+              scenario === "same target"
+                ? await lockWaitObserved({
+                    table: "WarParticipant",
+                    requestedMode: "X",
+                  })
+                : await pollUntil(
                     async () => !!(await db.query.warActionReceipt.findFirst()),
                     { intervalMs: 10 },
-                  )
-                : await lockWaitObserved({
-                    table: scenario === "Cypher" ? "War" : "WarParticipant",
-                    requestedMode: "X",
-                  });
+                  );
+            return result;
           },
-        ]),
+        ),
       );
       const applied = await applyWorldWarAction(racing, active, {
         id: "first",
@@ -1528,10 +1546,15 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         sideVillageId: "v-konoki",
         targetVillageId: "v-shroud",
         damage: 5,
+        ...progress,
       });
       expect(await other).toBe(true);
       expect(applied).toBe(true);
       expect(observed).toBe(true);
+      if (cypher) {
+        const participants = await db.query.warCypherHuntParticipant.findMany();
+        expect(participants.filter((p) => p.progress === 2)).toHaveLength(2);
+      }
     },
   );
 

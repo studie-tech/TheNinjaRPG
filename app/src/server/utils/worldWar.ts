@@ -401,24 +401,19 @@ export const applyWorldWarAction = async (
   action: WorldWarAction,
 ) => {
   if (!activeWar.rules) return false;
-  const rules = resolveWorldWarRules(activeWar.rules);
   const rejected = new Error("World War action prerequisites changed");
 
   const result = await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
       if (action.claim && !(await action.claim(tx))) return null;
 
-      // Disjoint actions can share the war lock. Cypher progress joins War in its
-      // update, so take the exclusive lock up front to avoid a lock upgrade.
-      const [warRow] = await lockActiveWorldWar(
-        tx,
-        activeWar.id,
-        action.cypherHuntId ? "update" : "share",
-      );
+      // Hold off settlement while disjoint attacks update their own participants.
+      const [warRow] = await lockActiveWorldWar(tx, activeWar.id, "share");
       if (!warRow?.combatStartedAt || warRow.combatStartedAt > new Date()) {
         throw rejected;
       }
 
+      const rules = resolveWorldWarRules(warRow.rules);
       const [lockedObjective] =
         action.objectiveSector === undefined
           ? []
@@ -575,6 +570,7 @@ export const applyWorldWarAction = async (
           activeWar.id,
           action.sideVillageId,
           action.cypherProgress,
+          rules.cypherHuntTarget,
         );
       }
       if (

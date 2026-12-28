@@ -645,13 +645,12 @@ export const advanceWorldWarCypherProgress = (
   warId: string,
   villageId: string,
   points: number,
+  cypherTarget: number,
 ) => {
-  const cypherTarget = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntTarget') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget})`;
   const autoDecrypt = villageId === VILLAGE_SYNDICATE_ID;
   return client.execute(sql`
     UPDATE ${warCypherHuntParticipant}
     INNER JOIN ${warCypherHunt} ON ${warCypherHunt.id} = ${warCypherHuntParticipant.huntId}
-    INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
     SET ${warCypherHuntParticipant.progress} = LEAST(${cypherTarget}, ${warCypherHuntParticipant.progress} + ${points})
         ${
           autoDecrypt
@@ -660,7 +659,7 @@ export const advanceWorldWarCypherProgress = (
         }
     WHERE ${warCypherHuntParticipant.huntId} = ${huntId}
       AND ${warCypherHuntParticipant.villageId} = ${villageId}
-      AND ${war.id} = ${warId}
+      AND ${warCypherHunt.warId} = ${warId}
       AND ${warCypherHunt.resolvedAt} IS NULL
       AND ${warCypherHunt.startsAt} <= SYSDATE(3)
       AND ${warCypherHunt.endsAt} > SYSDATE(3)
