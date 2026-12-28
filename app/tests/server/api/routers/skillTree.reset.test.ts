@@ -46,7 +46,7 @@ describeWithDatabase("skill point resets", () => {
       freeResetsRemaining: 0,
     });
     const caller = callerForDatabase(skillTreeRouter, userId, await getTestDatabase());
-    expect(await caller.getResetInfo()).toEqual(result.resetInfo);
+    expect(result.resetInfo).toEqual(await caller.getResetInfo());
     const [log] = await (await getTestDatabase())
       .select()
       .from(actionLog)
