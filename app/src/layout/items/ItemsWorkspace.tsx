@@ -210,6 +210,7 @@ export function ItemsWorkspace({
   const slotListRef = useRef<HTMLDivElement>(null);
   const equippedRef = useRef<HTMLElement>(null);
   const backpackRef = useRef<HTMLElement>(null);
+  const storageRef = useRef<HTMLElement>(null);
   const bagTitleRef = useRef<HTMLDivElement>(null);
   const bagToolsRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef<HTMLElement>(null);
@@ -801,7 +802,13 @@ export function ItemsWorkspace({
       if (key === "search") {
         // Under a slot's list or a sheet the backpack's search is out of sight.
         if (listedSlot || (hasPanel && isNarrow)) return false;
-        const root = rootRef.current;
+        // A Home card covers the other list, which can still have an open field.
+        const root =
+          isHomeOpen && inspected
+            ? inspected.storedAtHome
+              ? storageRef.current
+              : backpackRef.current
+            : rootRef.current;
         const field = root?.querySelector<HTMLInputElement>('input[type="search"]');
         // Opening the field puts the cursor in it.
         if (field) field.focus();
@@ -1433,6 +1440,7 @@ export function ItemsWorkspace({
   const isBackpackCovered = !!slotListPanel || (!!coveringPanel && !isStorageCovered);
   const homePanel = home && (
     <section
+      ref={storageRef}
       aria-label="Storage"
       className={cn(
         PANEL,

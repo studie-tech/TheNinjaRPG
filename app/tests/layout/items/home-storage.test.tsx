@@ -721,6 +721,23 @@ const withKeys = () =>
 const pressKey = (key: string) =>
   act(() => void fireEvent.keyDown(document.activeElement!, { key }));
 
+it("searches only the list beside an open Home card", () => {
+  withKeys();
+  renderWorkspace();
+  openStorage();
+  act(() => fireEvent.click(card("Chakra Pill")));
+  pressKey("/");
+  expect(document.activeElement).toBe(backpack().getByLabelText("Search items"));
+  expect(storage().queryByRole("searchbox")).toBeNull();
+
+  // An open field behind the next card must not take focus either.
+  act(() => card("Chakra Pill").focus());
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(card("Iron Ore")));
+  pressKey("/");
+  expect(document.activeElement).toBe(storage().getByLabelText("Search storage"));
+});
+
 it("keeps selecting and the other ticks when an open card's stack moves", () => {
   withKeys();
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});

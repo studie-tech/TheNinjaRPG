@@ -230,9 +230,11 @@ export function CosmeticCollection({
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   // The tile being changed shows its new state until the server answers.
-  const [pending, setPending] = useState<{ key: string; isShown: boolean } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{
+    key: string;
+    slot: ItemSlot;
+    isShown: boolean;
+  } | null>(null);
   /**
    * Shows a cosmetic on a slot, or stops showing it. The undo bar says what changed; only a
    * failure gets a toast.
@@ -245,7 +247,7 @@ export function CosmeticCollection({
     variantId: string | null,
   ) => {
     if (isUndoing) return;
-    setPending({ key, isShown: !!itemId });
+    setPending({ key, slot, isShown: !!itemId });
     const next = { slot: slot as LookSelection["slot"], itemId, variantId };
     offer(
       changeMessage(name, next, !!wornIn(user, slot)),
@@ -293,14 +295,24 @@ export function CosmeticCollection({
     )
     .map((tile) => {
       const slots = cosmeticSlotsForItem(tile.item);
+      // A specific slot filter targets that slot even when the same look is on another.
+      const target =
+        filter !== "ALL" && filter !== "OFF_DOLL" && slots.includes(filter)
+          ? filter
+          : undefined;
       const shownOn = data.slots.find(
         (entry) =>
+          (!target || entry.slot === target) &&
           entry.itemId === tile.item.id &&
           entry.variantId === (tile.variant?.id ?? null),
       )?.slot;
-      // Where it shows, else where a click puts it: the first fitting slot with gear in it.
+      // For a group, prefer where it shows, then the first fitting slot with gear.
       const slot =
-        shownOn ?? slots.find((entry) => wornIn(user, entry)) ?? slots[0] ?? "NONE";
+        target ??
+        shownOn ??
+        slots.find((entry) => wornIn(user, entry)) ??
+        slots[0] ??
+        "NONE";
       return { ...tile, slots, shownOn, slot };
     });
   const slotKinds: {
@@ -408,9 +420,8 @@ export function CosmeticCollection({
             <Sparkles className="text-muted-foreground h-[24px] w-[24px]" aria-hidden />
             <p className="text-scaled-13 font-semibold">No cosmetics yet</p>
             <p className="text-muted-foreground text-scaled-12">
-              Make one from an item's card: open a piece of gear in your backpack and
-              choose Make Cosmetic. It keeps the look; the item's stats stay with the
-              item.
+              Open an item in your backpack and choose Make Cosmetic. This consumes one
+              copy to unlock its appearance. Your stats come from the gear you wear.
             </p>
           </div>
         ) : (
@@ -434,7 +445,10 @@ export function CosmeticCollection({
               {shown.map(({ item, variant, slot, slots, shownOn }) => {
                 const variantId = variant?.id ?? null;
                 const key = `${item.id}-${variantId ?? "base"}`;
-                const isShown = pending?.key === key ? pending.isShown : !!shownOn;
+                const isShown =
+                  pending?.key === key && pending.slot === slot
+                    ? pending.isShown
+                    : !!shownOn;
                 const name = variant?.name ?? item.name;
                 const label = slotName(slot);
                 const isSavedOnly = isShown && !wornIn(user, slot);
@@ -525,12 +539,12 @@ export function CosmeticCollection({
             )}
           </div>
         )}
-        {error && (
-          <p role="alert" className="text-destructive text-scaled-13 dark:text-red-400">
-            {error}
-          </p>
-        )}
       </div>
+      {error && (
+        <p role="alert" className="text-destructive text-scaled-13 dark:text-red-400">
+          {error}
+        </p>
+      )}
       <LookUndo />
       {isFilterOpen && (
         <FilterWindow

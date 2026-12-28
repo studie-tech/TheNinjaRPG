@@ -114,10 +114,12 @@ export function BackpackList({
   // Another choice shows another list, which is read from its start.
   const listKey = [bag, type, query, sort, ...rarities].join();
   const lastListKey = useRef(listKey);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const onNewList = pin?.onNewList;
   useLayoutEffect(() => {
     if (lastListKey.current === listKey) return;
     lastListKey.current = listKey;
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
     onNewList?.();
   }, [listKey, onNewList]);
 
@@ -195,6 +197,7 @@ export function BackpackList({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-[8px] @min-[600px]:flex-row">
         {!isStacked && types}
         <div
+          ref={scrollerRef}
           className={cn(
             // Positioned, so the screen-reader-only text inside the tiles stays inside this
             // scroller instead of stretching the panel or the page below it; isolated, so

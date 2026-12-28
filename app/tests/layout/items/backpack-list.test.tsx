@@ -155,6 +155,26 @@ const chooseSort = (name: string) => {
   pickInFilter(/^Show \d/);
 };
 
+it("scrolls to the start for another filter or sort and stays put for item updates", () => {
+  const view = renderList();
+  const scroller = screen.getByRole("list", { name: "Backpack items" }).parentElement!;
+  scroller.scrollTop = 700;
+  view.rerender(
+    <BackpackList
+      items={items.map((item) => ({ ...item, quantity: 2 }))}
+      userData={player}
+      selectedId={undefined}
+      onSelect={vi.fn()}
+    />,
+  );
+  expect(scroller.scrollTop).toBe(700);
+  press(/^Weapons/);
+  expect(scroller.scrollTop).toBe(0);
+  scroller.scrollTop = 200;
+  chooseSort("Name");
+  expect(scroller.scrollTop).toBe(0);
+});
+
 it("filters by type from the strip and names the filter above the items", () => {
   renderList();
   press(/^Weapons/);

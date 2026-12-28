@@ -159,7 +159,8 @@ it("explains how to make a cosmetic when the collection is empty", () => {
   state.wardrobe.data!.owned = [];
   render(<CosmeticCollection user={wearer([hood])} onOpen={vi.fn()} />);
   expect(screen.getByText("No cosmetics yet")).toBeDefined();
-  expect(screen.getByText(/Make one from an item's card/)).toBeDefined();
+  expect(screen.getByText(/Make Cosmetic.*consumes one copy/i)).toBeDefined();
+  expect(screen.getByText(/stats come from the gear you wear/i)).toBeDefined();
 });
 
 it("lists only slots with cosmetics and shares the backpack's search and filter", () => {
@@ -838,6 +839,54 @@ const orb = {
 } as Wardrobe["owned"][number]["item"];
 const bomb = { ...orb, id: "bomb", name: "Smoke Bomb", slot: "ITEM" } as typeof orb;
 const inPouch = { ...hood, id: "pills", equipped: "ITEM_6" } as UserItemWithRelations;
+
+it("shows and removes a cosmetic on the filtered hand independently of the other hand", async () => {
+  const blade: typeof helmet = {
+    ...helmet,
+    id: "blade",
+    name: "Blade",
+    itemType: "WEAPON",
+    slot: "HAND",
+    variants: [],
+  };
+  state.wardrobe.data!.owned = [{ item: blade }] as Wardrobe["owned"];
+  const first: typeof savedHelmet = {
+    ...savedHelmet,
+    slot: "HAND_1",
+    itemId: blade.id,
+    item: blade,
+  };
+  state.wardrobe.data!.slots = [first];
+  const mutateAsync = vi.fn(async () => ({ success: true }));
+  Object.assign(state.select, { mutateAsync });
+  const user = wearer([
+    { ...hood, id: "left", equipped: "HAND_1" },
+    { ...hood, id: "right", equipped: "HAND_2" },
+  ]);
+  const collection = () => <CosmeticCollection user={user} onOpen={vi.fn()} />;
+  const view = render(collection());
+  expect(
+    screen.getByRole("button", { name: "Blade, Hand 1", pressed: true }),
+  ).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Hand 2 cosmetics, 1" }));
+  const second = () => screen.getByRole("button", { name: "Blade, Hand 2" });
+  expect(second().getAttribute("aria-pressed")).toBe("false");
+  await act(async () => {
+    fireEvent.click(second());
+  });
+  expect(mutateAsync).toHaveBeenLastCalledWith({
+    slot: "HAND_2",
+    itemId: "blade",
+    variantId: null,
+  });
+  state.wardrobe.data!.slots = [first, { ...first, slot: "HAND_2" }];
+  view.rerender(collection());
+  expect(second().getAttribute("aria-pressed")).toBe("true");
+  await act(async () => {
+    fireEvent.click(second());
+  });
+  expect(mutateAsync).toHaveBeenLastCalledWith({ slot: "HAND_2", itemId: null });
+});
 
 it("lists keystone and pouch cosmetics in one group, to show and take off again", async () => {
   state.wardrobe.data!.owned = [
