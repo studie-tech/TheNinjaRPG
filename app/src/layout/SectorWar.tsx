@@ -51,6 +51,7 @@ export const SectorWar: React.FC<{
   if (war.status !== "ACTIVE") return null;
 
   // Derived
+  const canAdminEnd = canAdministrateWars(getContentRole(user));
   const isFaction = !!user.village && isFactionVillage(user.village);
   const canBuildShrine =
     isKage &&
@@ -66,7 +67,7 @@ export const SectorWar: React.FC<{
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-2">
           <div className="flex w-full justify-end">
-            {canAdministrateWars(getContentRole(user)) && (
+            {canAdminEnd && (
               <Button
                 variant="destructive"
                 size="icon"
@@ -164,14 +165,14 @@ export const SectorWar: React.FC<{
       <Modal
         id="sector-admin-end-war"
         title="End Sector War"
-        isOpen={adminEnd.showDialog}
+        isOpen={canAdminEnd && adminEnd.showDialog}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label="End sector war"
         proceed_loading_label="Ending"
         confirmClassName="bg-amber-600 text-white hover:bg-amber-700"
         isLoading={adminEnd.isPending}
         keepOpenOnAccept={true}
-        onAccept={adminEnd.endWar}
+        onAccept={canAdminEnd ? adminEnd.endWar : undefined}
       >
         <div className="space-y-3">
           <p>

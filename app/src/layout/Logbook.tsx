@@ -702,14 +702,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const isAbandoned =
     abandonedIdentity === abandonIdentity ||
     abandonedQuestAttemptTombstones.has(abandonIdentity);
-  const isAbandonDialogOpen = abandonDialogIdentity === abandonIdentity;
   const abandonBlocked = questAbandonBlockedMessage(
     quest.questType,
     userData ? getContentRole(userData) : "USER",
   );
 
+  const canAbandon =
+    !isAbandoned && !props.compact && !!questStartedAt && !abandonBlocked;
+
   const abandonCurrentQuest = async () => {
-    if (abandonFlight.current() || !questStartedAt) return;
+    if (!canAbandon || abandonFlight.current() || !questStartedAt) return;
 
     const request = { identity: abandonIdentity, revision: prepareUserUpdate() };
     await abandonFlight.run(request, async () => {
@@ -852,7 +854,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                 </PopoverContent>
               </Popover>
             )}
-            {!isAbandoned && !props.compact && !!questStartedAt && !abandonBlocked && (
+            {canAbandon && (
               <Button
                 type="button"
                 size="icon"
@@ -877,7 +879,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           <Modal
             id={`abandon-quest-${quest.id}`}
             title={`Abandon ${quest.name}?`}
-            isOpen={isAbandonDialogOpen}
+            isOpen={canAbandon && abandonDialogIdentity === abandonIdentity}
             setIsOpen={(open) =>
               setAbandonDialogIdentity(open ? abandonIdentity : null)
             }

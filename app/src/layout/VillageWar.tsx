@@ -262,6 +262,8 @@ export const VillageWar: React.FC<{
       },
     });
 
+  const canAdminEnd =
+    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
   const isAdminEnding = adminEnd.isPending;
   const competingVillageWarMutation =
     allyOffers.isPending || isCreatingOffer || isAdminEnding;
@@ -370,7 +372,7 @@ export const VillageWar: React.FC<{
               )}
             </Button>
           )}
-          {canAdministrateWars(getContentRole(user)) && war.status === "ACTIVE" && (
+          {canAdminEnd && (
             <Button
               variant="destructive"
               size="icon"
@@ -445,14 +447,14 @@ export const VillageWar: React.FC<{
       <Modal
         id="village-admin-end-war"
         title={war.type === "WAR_RAID" ? "End War Raid" : "End Village War"}
-        isOpen={adminEnd.showDialog && war.status === "ACTIVE"}
+        isOpen={canAdminEnd && adminEnd.showDialog}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label={war.type === "WAR_RAID" ? "End war raid" : "End village war"}
         proceed_loading_label="Ending"
         confirmClassName="bg-amber-700 text-white hover:bg-amber-800 focus-visible:ring-amber-500"
         isLoading={isAdminEnding}
         keepOpenOnAccept={true}
-        onAccept={adminEnd.endWar}
+        onAccept={canAdminEnd ? adminEnd.endWar : undefined}
         className="max-w-xl border-amber-900/60"
       >
         <div className="space-y-4">

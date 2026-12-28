@@ -9,6 +9,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import { ClanBattles } from "@/layout/clan/ClanBattles";
 import * as Image from "@/layout/Image";
 import * as Link from "@/layout/Link";
+import * as Modal from "@/layout/Modal";
 import { mockUserContextValue } from "../setup/userContext";
 
 let actor: Record<string, unknown>;
@@ -193,4 +194,18 @@ it("Clan controls preserve participant membership restriction for an awake actor
       view.getAllByRole("button", { name: "Join Home battle" }) as HTMLButtonElement[]
     ).every((button) => button.disabled),
   ).toBe(true);
+});
+
+it("closes staff-only clan battle deletion in player view", () => {
+  vi.spyOn(Modal, "default").mockImplementation(({ isOpen, title }) =>
+    isOpen ? <div role="dialog" aria-label={title} /> : null,
+  );
+  actor.role = "CONTENT";
+  const view = render(<ClanBattles clanId="home" canCreate={false} />);
+  fireEvent.click(view.getByRole("button", { name: "Delete battle" }));
+  expect(view.getByRole("dialog", { name: "Delete clan battle" })).toBeTruthy();
+  actor.playsAsPlayer = true;
+  view.rerender(<ClanBattles clanId="home" canCreate={false} />);
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(view.queryByRole("button", { name: "Delete battle" })).toBeNull();
 });

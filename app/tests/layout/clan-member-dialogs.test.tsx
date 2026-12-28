@@ -33,7 +33,7 @@ beforeEach(() => {
   const clanData = {
     id: "clan",
     leaderId: "leader",
-    coLeader1: null,
+    coLeader1: "deputy",
     coLeader2: null,
     coLeader3: null,
     assassin1: "assassin",
@@ -41,6 +41,7 @@ beforeEach(() => {
     assassin3: null,
     members: [
       member("leader", "Leader"),
+      member("deputy", "Deputy"),
       member("assassin", "Shade"),
       member("plain", "Plain"),
     ],
@@ -100,3 +101,25 @@ it.each([
   fireEvent.click(view.getByRole("button", { name: "Close" }));
   expect(view.queryByRole("dialog")).toBeNull();
 });
+
+it.each([
+  ["visitor", "Kick Plain", false],
+  ["visitor", "Promote Plain", false],
+  ["visitor", "Demote Shade", false],
+  ["leader", "Promote Plain", true],
+  ["deputy", "Kick Leader", false],
+  ["deputy", "Kick Plain", true],
+  ["deputy", "Step down Deputy", true],
+] as const)(
+  "checks %s's permission for %s on entering player view",
+  (userId, trigger, allowed) => {
+    const data = { userId, role: "CONTENT", playsAsPlayer: false };
+    mockUserContextValue({ data });
+    const view = render(<ClanMembers userId={userId} clanId="clan" />);
+    fireEvent.click(view.getByRole("button", { name: trigger }));
+    expect(view.getByRole("dialog")).toBeTruthy();
+    data.playsAsPlayer = true;
+    view.rerender(<ClanMembers userId={userId} clanId="clan" />);
+    expect(!!view.queryByRole("dialog")).toBe(allowed);
+  },
+);
