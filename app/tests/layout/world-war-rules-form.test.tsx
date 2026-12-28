@@ -191,6 +191,7 @@ describe("WorldWarAdminControls", () => {
       const confirm = within(view.getByRole("dialog")).getByRole("button", {
         name: "Trigger World War",
       });
+      waitOutSecondPress();
       fireEvent.click(confirm);
       await act(() => triggerWorldWar.respond({ success: false, message: "Retry" }));
       expect(refreshUser).not.toHaveBeenCalled();
@@ -225,6 +226,7 @@ describe("WorldWarAdminControls", () => {
     expect(view.getByRole("alert").textContent).toContain("4 active wars");
     expect(view.getByText("25,000")).toBeDefined();
     expect(confirm().disabled).toBe(false);
+    waitOutSecondPress();
     fireEvent.click(view.getByText("Close", { selector: "button" }));
     fireEvent.click(open);
     expect(refetchPreview).toHaveBeenCalledTimes(2);
@@ -250,7 +252,8 @@ describe("WorldWarAdminControls", () => {
     expect(warning).not.toContain("active wars");
   });
 
-  it("prevents confirmation when refreshing cached data fails and allows retry", () => {
+  it("requires a fresh confirmation after retrying a failed preview", () => {
+    stopClocks();
     const view = render(<WorldWarAdminControls />);
     fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
     previewFailed = true;
@@ -263,11 +266,14 @@ describe("WorldWarAdminControls", () => {
     previewFailed = false;
     previewStatus = "idle";
     view.rerender(<WorldWarAdminControls />);
-    fireEvent.click(
-      within(view.getByRole("dialog")).getByRole("button", {
-        name: "Trigger World War",
-      }),
-    );
+    const confirm = within(view.getByRole("dialog")).getByRole("button", {
+      name: "Trigger World War",
+    });
+    fireEvent.click(confirm);
+    waitOutSecondPress();
+    expect(fireEvent.keyDown(confirm, { key: "Enter", repeat: true })).toBe(false);
+    expect(triggerMutate).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
     expect(triggerMutate).toHaveBeenCalledTimes(1);
   });
 

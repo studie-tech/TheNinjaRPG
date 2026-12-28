@@ -206,6 +206,7 @@ export const WorldWarAdminControls = () => {
         isLoading={isPending}
         proceedDisabled={isLoadingPreview || !!activeWorldWarId || eligibleCount < 2}
         keepOpenOnAccept={true}
+        guardsSecondPress
         onAccept={() => triggerWorldWar()}
       >
         {isLoadingPreview ? (
