@@ -1307,17 +1307,20 @@ export const warRouter = createTRPCRouter({
       if (!team.queue.some((m) => m.userId === ctx.userId))
         return errorResponse("You are not in this group");
 
-      const closeGroup = async () => {
-        await cleanupCypherHuntQueues(ctx.drizzle, team.attackerEntityId);
+      const rejectWithRecovery = async (message: string) => {
         // The group wake count cannot confirm which player recovered.
         const actor = await fetchUser(ctx.drizzle, ctx.userId);
         return {
-          ...errorResponse("This Cypher Hunt has ended"),
+          ...errorResponse(message),
           userRecovery: {
             userId: actor.userId,
             activity: getActionRecoveryActivity(actor),
           },
         };
+      };
+      const closeGroup = async () => {
+        await cleanupCypherHuntQueues(ctx.drizzle, team.attackerEntityId);
+        return rejectWithRecovery("This Cypher Hunt has ended");
       };
       const [hunt, activeWar] = await Promise.all([
         findWarCypherHuntById(ctx.drizzle, team.attackerEntityId),
@@ -1400,13 +1403,13 @@ export const warRouter = createTRPCRouter({
         members: Awaited<ReturnType<typeof loadRoster>>,
         message: string,
       ) => {
-        const invalidSeats = members.filter((m) => !m.isEligible).map((m) => m.id);
+        const invalidSeats = members.filter((m) => !m.isEligible);
         if (invalidSeats.length) {
           await releaseInvalidCypherSeats(
             ctx.drizzle,
             input.teamId,
             claimId,
-            invalidSeats,
+            invalidSeats.map((m) => m.id),
           );
         } else {
           await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
@@ -1415,11 +1418,12 @@ export const warRouter = createTRPCRouter({
         // cleanup either sees the group or has already closed the hunt.
         const [open] = await selectOpenCypherHunt(ctx.drizzle, hunt.id);
         if (!open) return closeGroup();
-        return errorResponse(
-          invalidSeats.length
-            ? "Players who no longer represent this side were removed. Refresh and try again."
-            : message,
-        );
+        if (!invalidSeats.length) return errorResponse(message);
+        const removed =
+          "Players who no longer represent this side were removed. Refresh and try again.";
+        return invalidSeats.some((m) => m.userId === ctx.userId)
+          ? rejectWithRecovery(removed)
+          : errorResponse(removed);
       };
       try {
         const currentMembers = await loadRoster();

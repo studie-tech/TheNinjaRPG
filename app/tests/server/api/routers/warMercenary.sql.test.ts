@@ -361,6 +361,14 @@ describeWithDatabase("war mercenary contracts", () => {
         db,
       ).startCypherBattle({ teamId });
       expect(launched.success).toBe(false);
+      if (launcher === "merc") {
+        expect(launched.userRecovery).toMatchObject({
+          userId: "merc",
+          activity: { status: "AWAKE", battleId: null },
+        });
+      } else {
+        expect(launched.userRecovery).toBeUndefined();
+      }
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
       ).toMatchObject({ status: "AWAKE", battleId: null });
@@ -416,31 +424,68 @@ describeWithDatabase("war mercenary contracts", () => {
     },
   );
 
-  it("rejects the whole fight if a contract ends during admission and leaves the remaining group playable", async () => {
+  it("admits every member of an eligible Cypher group to the same battle", async () => {
     const db = await getTestDatabase();
-    const { contract, teamId, kage } = await prepareCypherGroup(db);
-    const raced = beforeStatements(
-      db,
-      userData,
-      [() => kage.leaveMercenary({ contractId: contract.id })],
-      { when: (values) => values.status === "BATTLE" },
-    );
-    const rejected = await callerForDatabase(
-      warRouter,
-      "kage",
-      raced,
-    ).startCypherBattle({ teamId });
-    expect(rejected.success).toBe(false);
-    expect(await db.query.battle.findMany()).toEqual([]);
-    expect(
-      await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
-    ).toMatchObject({ status: "AWAKE", battleId: null });
-    expect(
-      await db.query.userData.findFirst({ where: eq(userData.userId, "kage") }),
-    ).toMatchObject({ status: "QUEUED", battleId: null });
-    const retry = await kage.startCypherBattle({ teamId });
-    expect(retry.success, retry.message).toBe(true);
+    const { teamId, kage } = await prepareCypherGroup(db);
+    const started = await kage.startCypherBattle({ teamId });
+    expect(started.success, started.message).toBe(true);
+    for (const id of ["kage", "merc"]) {
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
+      ).toMatchObject({ status: "BATTLE", battleId: started.battleId, pveFights: 1 });
+    }
   });
+
+  it.each(["a contract ends", "a player leaves the queue", "a player switches groups"])(
+    "keeps the remaining Cypher group playable if %s during admission",
+    async (change) => {
+      const db = await getTestDatabase();
+      const { contract, teamId, kage } = await prepareCypherGroup(db);
+      const merc = callerForDatabase(warRouter, "merc", db);
+      const switchesGroups = change === "a player switches groups";
+      const raced = beforeStatements(
+        db,
+        userData,
+        [
+          async () => {
+            const result =
+              change === "a contract ends"
+                ? await kage.leaveMercenary({ contractId: contract.id })
+                : await merc.leaveCypherQueue();
+            expect(result.success, result.message).toBe(true);
+            if (switchesGroups) {
+              const joined = await merc.joinCypherQueue({ huntId: "hunt" });
+              expect(joined.success, joined.message).toBe(true);
+              expect(joined.teamId).not.toBe(teamId);
+            }
+          },
+        ],
+        { when: (values) => values.status === "BATTLE" },
+      );
+      const rejected = await callerForDatabase(
+        warRouter,
+        "kage",
+        raced,
+      ).startCypherBattle({ teamId });
+      expect(rejected.success).toBe(false);
+      expect(await db.query.battle.findMany()).toEqual([]);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
+      ).toMatchObject({
+        status: switchesGroups ? "QUEUED" : "AWAKE",
+        battleId: null,
+        pveFights: 0,
+      });
+      expect(
+        await db.query.userData.findFirst({
+          where: eq(userData.userId, "kage"),
+          columns: { status: true, battleId: true, pveFights: true },
+        }),
+      ).toEqual({ status: "QUEUED", battleId: null, pveFights: 0 });
+      const retry = await kage.startCypherBattle({ teamId });
+      expect(retry.success, retry.message).toBe(true);
+    },
+  );
 
   it("closes contracts, missions and Cypher groups when staff end the war", async () => {
     const db = await getTestDatabase();

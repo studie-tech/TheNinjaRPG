@@ -1204,12 +1204,14 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal, closed hunt or lost Cypher membership after preload must reject the entire group's entry. */
+/** A heal or a change to any Cypher participant's eligibility rejects the whole group. */
 const matchBattleParticipants = (
-  expectedRows: number,
+  participantIds: string[],
   snapshots: Pick<UserData, "userId" | "curHealth">[],
-  cypherBoss?: { huntId: string; warId: string; sideVillageId: string },
+  cypherBoss: { huntId: string; warId: string; sideVillageId: string } | undefined,
+  ...entryConditions: (SQL | undefined)[]
 ) => {
+  const expectedRows = participantIds.length;
   if (!snapshots[0] || snapshots.length !== expectedRows) return sql`false`;
   const cypherEntry =
     cypherBoss &&
@@ -1217,19 +1219,33 @@ const matchBattleParticipants = (
       openCypherHunt(cypherBoss.huntId),
       warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId),
     );
+  // Only claim the non-AI rows used to derive the expected count.
+  const participants = inArray(userData.userId, participantIds);
+  const eligible = and(...entryConditions);
   if (expectedRows === 1)
-    return and(eq(userData.curHealth, snapshots[0].curHealth), cypherEntry);
+    return and(
+      participants,
+      eligible,
+      eq(userData.curHealth, snapshots[0].curHealth),
+      cypherEntry,
+    );
 
   const matches = or(
     ...snapshots.map(({ userId, curHealth }) =>
       and(eq(userData.userId, userId), eq(userData.curHealth, curHealth)),
     ),
   );
-  // COUNT forces MySQL to materialize the self-read before the UPDATE. Lock the
-  // matching rows so a heal cannot commit between that check and battle entry.
-  return sql`(SELECT matched FROM (
-    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${and(matches, cypherEntry)} FOR UPDATE
-  ) AS battleHealth) = ${expectedRows}`;
+  // COUNT forces MySQL to materialize and lock the matching rows before the UPDATE.
+  // A Cypher player can leave a claimed lobby. Check every entry condition here so
+  // a lost seat cannot claim only the remaining players and wake them on rollback.
+  const counted = and(matches, cypherEntry, cypherBoss && eligible);
+  return and(
+    participants,
+    cypherBoss ? undefined : eligible,
+    sql`(SELECT matched FROM (
+      SELECT COUNT(*) AS matched FROM ${userData} WHERE ${counted} FOR UPDATE
+    ) AS battleHealth) = ${expectedRows}`,
+  );
 };
 
 /** Build the `userData` update for `createBattle`, including predicates on `userId`, `activePetId`, `petTask`. */
@@ -1376,17 +1392,23 @@ export const updateUserDataForCreateBattle = (
       minigameProtectionUntil: null,
     })
     .where(
-      and(
+      matchBattleParticipants(
+        allParticipantIds,
+        fetchedUsers
+          .filter((user) => allParticipantIds.includes(user.userId))
+          .map((user) => {
+            const recovering = info.actionReadiness?.initial;
+            return recovering?.userId === user.userId
+              ? recovering
+              : (queuedParticipants.find(
+                  ({ original }) => original.userId === user.userId,
+                )?.original ?? user);
+          }),
+        info.cypherBoss,
         // A rotated or released patrol lease must not admit a stale encounter.
         info.villageDuty
           ? sql`EXISTS (SELECT 1 FROM ${villageDutyShift} WHERE ${villageDutyShift.villageId} = ${info.villageDuty.villageId} AND ${villageDutyShift.startedAt} = ${new Date(info.villageDuty.startedAt)} AND JSON_UNQUOTE(JSON_EXTRACT(${villageDutyShift.patrols}, ${`$[${info.villageDuty.slot}].battleId`})) = ${info.villageDuty.battleId})`
           : undefined,
-        // Exactly the rows the CAS guard counts (expectedRows), so the
-        // predicate and the expected count derive from one source and cannot
-        // drift apart. The list already excludes AI rows, so the shared AI
-        // row is never even examined (or locked) by this update. Drizzle
-        // compiles an empty list to FALSE, matching expectedRows === 0.
-        inArray(userData.userId, allParticipantIds),
         // Protection granted after preload must also prevent the final incoming PvP claim.
         battleType === "COMBAT"
           ? or(
@@ -1397,20 +1419,6 @@ export const updateUserDataForCreateBattle = (
               ),
             )
           : undefined,
-        matchBattleParticipants(
-          allParticipantIds.length,
-          fetchedUsers
-            .filter((user) => allParticipantIds.includes(user.userId))
-            .map((user) => {
-              const recovering = info.actionReadiness?.initial;
-              return recovering?.userId === user.userId
-                ? recovering
-                : (queuedParticipants.find(
-                    ({ original }) => original.userId === user.userId,
-                  )?.original ?? user);
-            }),
-          info.cypherBoss,
-        ),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers
