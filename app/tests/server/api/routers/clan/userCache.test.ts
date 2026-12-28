@@ -34,6 +34,7 @@ import { comparableTrackers } from "../../../../setup/quest";
 import {
   beforeStatements,
   beforeTransaction,
+  oneStatementPerTransaction,
   withoutTransactions,
 } from "../../../../setup/statements";
 import {
@@ -41,6 +42,7 @@ import {
   describeWithDatabase,
   getTestDatabase,
   lockWaitObserved,
+  recordQueries,
   resetTables,
 } from "../../../../setup/testDatabase";
 import { countUserReads } from "../../../../setup/userReads";
@@ -54,6 +56,34 @@ const content = {
   reward: ObjectiveReward.parse({}),
   sceneBackground: "",
   sceneCharacters: [],
+};
+
+const isWrite = (sql: string) => /^\s*(insert|update|delete)\b/i.test(sql);
+
+const runFactionChange = async (
+  actorId: string,
+  method: "purchaseHideout" | "kickMember" | "leaveClan",
+) => {
+  const serial = oneStatementPerTransaction(await getTestDatabase());
+  const caller = callerForDatabase(clanRouter, actorId, serial.client);
+  const { result, statements } = await recordQueries<UserDeltaResponse>(() =>
+    method === "kickMember"
+      ? caller.kickMember({ clanId, memberId: userId })
+      : method === "purchaseHideout"
+        ? caller.purchaseHideout({ clanId, sector: 301 })
+        : caller.leaveClan({ clanId }),
+  );
+  expect(serial.overlaps).toEqual([]);
+  const begin = statements.findIndex((sql) =>
+    /^(begin|start transaction)\b/i.test(sql),
+  );
+  const commit = statements.findIndex((sql) => /^commit\b/i.test(sql));
+  expect(begin).toBeGreaterThanOrEqual(0);
+  expect(commit).toBeGreaterThan(begin);
+  const writes = statements.slice(begin + 1, commit).filter(isWrite);
+  if (method === "purchaseHideout") expect(writes).toHaveLength(6);
+  else expect(writes.length).toBeGreaterThan(2);
+  return result;
 };
 
 describeWithDatabase("clan village membership progression", () => {
@@ -199,13 +229,11 @@ describeWithDatabase("clan village membership progression", () => {
       try {
         const revision = prepareUserUpdate(client, key);
         const hydration = vi.spyOn(profileApi, "fetchUpdatedUser");
-        const caller = callerForDatabase(clanRouter, userId, db);
-        const result: UserDeltaResponse =
-          method === "kickMember"
-            ? await caller.kickMember({ clanId, memberId: userId })
-            : method === "purchaseHideout"
-              ? await caller.purchaseHideout({ clanId, sector: 301 })
-              : await caller[method]({ clanId });
+        const result = isJoining
+          ? await callerForDatabase(clanRouter, userId, db).instantJoinAndLead({
+              clanId,
+            })
+          : await runFactionChange(userId, method);
         expect(result.success, result.message).toBe(true);
         expect(hydration).not.toHaveBeenCalled();
         if (method === "purchaseHideout")
@@ -325,11 +353,11 @@ describeWithDatabase("clan village membership progression", () => {
       .update(clan)
       .set({ coLeader1: "other", coLeader2: userId })
       .where(eq(clan.id, clanId));
-    const result = await callerForDatabase(
-      clanRouter,
-      "leader",
-      withoutTransactions(db),
-    ).promoteMember({ clanId, memberId: userId });
+    const caller = callerForDatabase(clanRouter, "leader", withoutTransactions(db));
+    const { result, statements } = await recordQueries(() =>
+      caller.promoteMember({ clanId, memberId: userId }),
+    );
+    expect(statements.filter(isWrite)).toHaveLength(1);
     const seats = {
       leaderId: userId,
       coLeader1: "other",
@@ -567,6 +595,32 @@ describeWithDatabase("clan village membership progression", () => {
       await db.query.userData.findFirst({ where: eq(userData.userId, "leader") }),
     ).toMatchObject({ clanId: null });
   });
+
+  it.each(["leaveClan", "kickMember"] as const)(
+    "%s removes a hideout co-leader within the World War freeze transaction",
+    async (method) => {
+      const db = await getTestDatabase();
+      await db
+        .update(village)
+        .set({ type: "HIDEOUT" })
+        .where(eq(village.id, strongholdId));
+      await db
+        .update(clan)
+        .set({ coLeader1: userId, hasHideout: true })
+        .where(eq(clan.id, clanId));
+      const result = await runFactionChange(
+        method === "kickMember" ? "leader" : userId,
+        method,
+      );
+      expect(result.success, result.message).toBe(true);
+      expect(
+        await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
+      ).toMatchObject({ leaderId: "leader", coLeader1: null });
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
+      ).toMatchObject({ clanId: null, villageId: VILLAGE_SYNDICATE_ID });
+    },
+  );
 
   it.each(["leaveClan", "kickMember"] as const)(
     "%s frees the departing member's assassin slot",

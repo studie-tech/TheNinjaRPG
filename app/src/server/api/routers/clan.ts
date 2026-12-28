@@ -1154,19 +1154,10 @@ export const clanRouter = createTRPCRouter({
       if (!isLeader && isMemberColeader && !canEdit)
         return errorResponse(`Only ${groupLabel} leader can kick`);
       // Mutate
-      const protectFaction = isOutlawFaction(fetchedClan, member);
       const membership = await withWorldWarFreeze(
         ctx.drizzle,
-        protectFaction && fetchedClan.villageId,
-        (db) =>
-          removeFromClan(
-            db,
-            fetchedClan,
-            member,
-            [`Kicked by ${user.username}`],
-            undefined,
-            protectFaction,
-          ),
+        isOutlawFaction(fetchedClan, member) && fetchedClan.villageId,
+        (db) => removeFromClan(db, fetchedClan, member, [`Kicked by ${user.username}`]),
       );
       if (membership === null)
         return errorResponse("Membership changed. Please try again.");
@@ -1212,11 +1203,9 @@ export const clanRouter = createTRPCRouter({
       if (user.villageId !== fetchedClan.villageId) {
         return errorResponse(`Wrong ${locationLabel}`);
       }
-      // Derived
-      const protectFaction = isOutlawFaction(fetchedClan, user);
       const membership = await withWorldWarFreeze(
         ctx.drizzle,
-        protectFaction && fetchedClan.villageId,
+        isOutlawFaction(fetchedClan, user) && fetchedClan.villageId,
         (db) =>
           removeFromClan(
             db,
@@ -1224,7 +1213,6 @@ export const clanRouter = createTRPCRouter({
             user,
             [`Left ${groupLabel} on own accord`],
             readiness,
-            protectFaction,
           ),
       );
       if (membership === null)
@@ -2116,7 +2104,6 @@ export const removeFromClan = async (
   user: UserData,
   reasons: string[],
   readiness?: ActionReadinessWrite,
-  inTransaction = false,
 ): Promise<UserCachePatch | null | undefined> => {
   // Derived
   const userId = user.userId;
@@ -2156,7 +2143,7 @@ export const removeFromClan = async (
     const saved = await updateUserDataForRemoveFromClan(client, userId, readiness);
     if (!saved.rowsAffected) return null;
   }
-  const sequential = inTransaction || isTransactionClient(client);
+  const sequential = isTransactionClient(client);
   const disbands =
     !otherUser && ["HIDEOUT", "STRONGHOLD"].includes(clanData.village?.type);
   const cleanup = async () => {

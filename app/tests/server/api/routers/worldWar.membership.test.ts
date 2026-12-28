@@ -19,7 +19,6 @@ afterEach(() => {
 
 const makeWorldWarDb = ({
   rowsAffected = 0,
-  activeWorldWar = ACTIVE_WORLD_WAR as typeof ACTIVE_WORLD_WAR | null,
   villageRow = {
     id: "v-shroud",
     name: "Shroud",
@@ -84,7 +83,6 @@ const makeWorldWarDb = ({
   },
 }: {
   rowsAffected?: number;
-  activeWorldWar?: typeof ACTIVE_WORLD_WAR | null;
   villageRow?: Record<string, unknown>;
   clanRow?: Record<string, unknown>;
   requestRow?: Record<string, unknown>;
@@ -97,7 +95,7 @@ const makeWorldWarDb = ({
   };
   const db = {
     query: {
-      war: { findFirst: async () => activeWorldWar },
+      war: { findFirst: async () => ACTIVE_WORLD_WAR },
       village: {
         findFirst: async () => villageRow,
         findMany: async () => [villageRow],
@@ -581,176 +579,5 @@ describe("World War village and faction membership lock", () => {
     );
     expect(leaveRes.message).not.toContain("World War");
     expect(mock.writes()).toBeGreaterThan(0);
-  });
-
-  it("awaits clan freeze transaction statements sequentially without overlap", async () => {
-    const makeSequentialFreezeDb = ({
-      clanRow,
-      userRow,
-      villages = [],
-    }: {
-      clanRow: Record<string, unknown>;
-      userRow: Record<string, unknown>;
-      villages?: Record<string, unknown>[];
-    }) => {
-      let inFlight = 0;
-      let txWrites = 0;
-      const runTxStep = async <T>(result: T): Promise<T> => {
-        if (inFlight > 0) throw new Error("transaction in use");
-        inFlight++;
-        try {
-          await Promise.resolve();
-          return result;
-        } finally {
-          inFlight--;
-        }
-      };
-      const txWrite = () =>
-        runTxStep({ rowsAffected: 1 }).then((res) => {
-          txWrites++;
-          return res;
-        });
-      const tx = {
-        select: () => ({
-          from: () => ({
-            where: () => ({
-              for: () => runTxStep([{ id: clanRow.villageId }]),
-            }),
-          }),
-        }),
-        query: {
-          war: { findFirst: () => runTxStep(null) },
-        },
-        update: () => ({ set: () => ({ where: txWrite }) }),
-        insert: () => ({ values: txWrite }),
-        delete: () => ({ where: txWrite }),
-        execute: txWrite,
-      };
-      const db = {
-        query: {
-          war: { findFirst: async () => null },
-          village: {
-            findFirst: async () => clanRow.village,
-            findMany: async () => villages,
-          },
-          villageStructure: { findMany: async () => [] },
-          clan: {
-            findFirst: async () => clanRow,
-            findMany: async () => [clanRow],
-          },
-          userData: {
-            findFirst: async () => userRow,
-            findMany: async () => [userRow],
-          },
-          gameSetting: { findMany: async () => [] },
-        },
-        transaction: async <T>(cb: (client: unknown) => Promise<T>) => cb(tx),
-      };
-      return { db: db as unknown as DrizzleClient, txWrites: () => txWrites };
-    };
-
-    const leader = {
-      userId: "leader-1",
-      username: "Leader",
-      role: "USER",
-      isOutlaw: true,
-      isBanned: false,
-      status: "AWAKE",
-      rank: "JONIN",
-      villageId: VILLAGE_SYNDICATE_ID,
-      clanId: "f-clan",
-      village: { id: VILLAGE_SYNDICATE_ID, type: "OUTLAW", kageId: "syn-leader" },
-    };
-    const syndicateClan = {
-      id: "f-clan",
-      name: "Shadow Faction",
-      villageId: VILLAGE_SYNDICATE_ID,
-      leaderId: "leader-1",
-      coLeader1: "co-1",
-      coLeader2: null,
-      coLeader3: null,
-      hasHideout: false,
-      bank: 100_000_000,
-      village: { id: VILLAGE_SYNDICATE_ID, type: "OUTLAW", kageId: "syn-leader" },
-      members: [leader],
-    };
-    stubProfile("fetchUser", async () => leader);
-    const hideoutMock = makeSequentialFreezeDb({
-      clanRow: syndicateClan,
-      userRow: leader,
-    });
-    expect(
-      (
-        await callerForDatabase(clanRouter, "leader-1", hideoutMock.db).purchaseHideout(
-          { clanId: "f-clan", sector: 123 },
-        )
-      ).success,
-    ).toBe(true);
-    expect(hideoutMock.txWrites()).toBe(6);
-
-    const coLeader = {
-      ...leader,
-      userId: "co-1",
-      username: "CoLeader",
-      villageId: "f-hideout",
-      village: { id: "f-hideout", type: "HIDEOUT", kageId: "leader-1" },
-    };
-    const hideoutLeader = {
-      ...leader,
-      villageId: "f-hideout",
-      village: { id: "f-hideout", type: "HIDEOUT", kageId: "leader-1" },
-    };
-    const hideoutClan = {
-      ...syndicateClan,
-      villageId: "f-hideout",
-      hasHideout: true,
-      village: { id: "f-hideout", type: "HIDEOUT", kageId: "leader-1" },
-      members: [hideoutLeader, coLeader],
-    };
-    stubProfile("fetchUser", async () => hideoutLeader);
-    stubProfile("findUserById", async () => coLeader);
-    const promoteMock = makeWorldWarDb({
-      activeWorldWar: null,
-      rowsAffected: 1,
-      clanRow: hideoutClan,
-      userRow: hideoutLeader,
-    });
-    expect(
-      (
-        await callerForDatabase(clanRouter, "leader-1", promoteMock.db).promoteMember({
-          clanId: "f-clan",
-          memberId: "co-1",
-        })
-      ).success,
-    ).toBe(true);
-    expect(promoteMock.writes()).toBe(1);
-
-    const kickMock = makeSequentialFreezeDb({
-      clanRow: hideoutClan,
-      userRow: hideoutLeader,
-    });
-    expect(
-      (
-        await callerForDatabase(clanRouter, "leader-1", kickMock.db).kickMember({
-          clanId: "f-clan",
-          memberId: "co-1",
-        })
-      ).success,
-    ).toBe(true);
-    expect(kickMock.txWrites()).toBeGreaterThan(2);
-
-    stubProfile("fetchAllGameSettings", async () => []);
-    const leaveMock = makeSequentialFreezeDb({
-      clanRow: hideoutClan,
-      userRow: coLeader,
-    });
-    expect(
-      (
-        await callerForDatabase(clanRouter, "co-1", leaveMock.db).leaveClan({
-          clanId: "f-clan",
-        })
-      ).success,
-    ).toBe(true);
-    expect(leaveMock.txWrites()).toBeGreaterThan(2);
   });
 });
