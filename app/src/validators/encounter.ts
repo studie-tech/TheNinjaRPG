@@ -50,6 +50,8 @@ export const villageScenery = {
   sealedCargo: { label: "Sealed transit crate", closeUp: true },
   raidStone: { label: "Scorched stone with one signal strip", closeUp: true },
   recoveryStone: { label: "Scorched stone with two signal strips", closeUp: true },
+  blacksteelShard: { label: "Blacksteel shard in split stone", closeUp: true },
+  shardCut: { label: "Empty split stone with bell", closeUp: true },
   oilFlask: { label: "Oil flask", closeUp: true },
   coldLamp: { label: "Unlit watch lamp", closeUp: true },
   watchLamp: { label: "Lit watch lamp", closeUp: true },

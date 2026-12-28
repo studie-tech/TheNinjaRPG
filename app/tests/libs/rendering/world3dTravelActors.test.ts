@@ -273,6 +273,8 @@ it.each([
   ["sealedCargo", 1, 0, true],
   ["raidStone", 1, 0, undefined],
   ["recoveryStone", 0, 2, undefined],
+  ["blacksteelShard", 1, 0, undefined],
+  ["shardCut", 0, 2, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
@@ -375,6 +377,46 @@ it("adds a separate white strip beside the first in the narrow recovery close-up
     expect(strip.max.x - strip.min.x).toBeGreaterThan(0.2);
   }
   expect(ready.right.min.x - ready.left.max.x).toBeGreaterThan(0.1);
+});
+
+it("leaves the red cord and brass bell in place when the unlit shard comes free", () => {
+  const { actors, snapshot } = fixture();
+  const mount = (kind: "blacksteelShard" | "shardCut") => {
+    const site = { key: "cut", kind, x: 2, y: 3, facing: 2 } as const;
+    actors.sync({ ...snapshot, landmarks: [site] });
+    const mesh = actors.landmark(site.key)!.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${kind}`);
+    const colour = mesh.geometry.getAttribute("color");
+    const positions = mesh.geometry.getAttribute("position");
+    const uv = mesh.geometry.getAttribute("uv");
+    const cord = new Box3(),
+      bell = new Box3(),
+      veins = new Box3();
+    const point = new Vector3();
+    for (let i = 0; i < positions.count; i++) {
+      const r = colour.getX(i),
+        g = colour.getY(i),
+        b = colour.getZ(i);
+      point.fromBufferAttribute(positions, i);
+      if (r > 0.5 && g < 0.1) cord.expandByPoint(point);
+      if (r > 0.5 && g > 0.3) bell.expandByPoint(point);
+      if (b > r && r > 2 * g) {
+        veins.expandByPoint(point);
+        expect(uv.getY(i)).toBe(0);
+        expect(uv.getX(i)).toBe(0);
+      }
+    }
+    return { cord, bell, veins };
+  };
+  const embedded = mount("blacksteelShard");
+  expect(embedded.veins.max.y - embedded.veins.min.y).toBeGreaterThan(0.35);
+  expect(embedded.cord.max.x - embedded.cord.min.x).toBeGreaterThan(0.35);
+  expect(embedded.bell.max.x - embedded.bell.min.x).toBeGreaterThan(0.12);
+  expect(embedded.bell.max.y).toBeCloseTo(embedded.cord.min.y);
+  const extracted = mount("shardCut");
+  expect(extracted.veins.isEmpty()).toBeTrue();
+  expect(extracted.cord).toEqual(embedded.cord);
+  expect(extracted.bell).toEqual(embedded.bell);
 });
 
 it("relights the four paper panes without moving the watch lamp or its flask", () => {

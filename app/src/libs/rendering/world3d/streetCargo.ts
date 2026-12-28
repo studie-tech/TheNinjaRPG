@@ -37,6 +37,8 @@ export const cargoHalfWidth = {
   sealedCargo: 0.3,
   raidStone: 0.35,
   recoveryStone: 0.35,
+  blacksteelShard: 0.35,
+  shardCut: 0.35,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -126,6 +128,8 @@ export const createStreetCargo = (
       else if (kind === "sealedCargo") sealedCargo(face);
       else if (kind === "raidStone" || kind === "recoveryStone")
         raidStone(face, kind === "recoveryStone");
+      else if (kind === "blacksteelShard" || kind === "shardCut")
+        shardCut(face, kind === "blacksteelShard");
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -940,6 +944,24 @@ const lantern = (face: Face, kind: "lantern" | "watchLamp" | "coldLamp") => {
   }
 };
 
+const turn = (
+  face: Face,
+  x: number,
+  z: number,
+  n: number,
+  levels: [height: number, radius: number, colour: RGB, center?: number][],
+) => {
+  let last: Point[] = [];
+  for (const [y, r, colour, center = x] of levels) {
+    const next = Array.from({ length: n }, (_, i): Point => {
+      const a = (2 * Math.PI * i) / n;
+      return [center + r * Math.sin(a), y, z + r * Math.cos(a)];
+    });
+    joinRings(face, colour, last, next, !r);
+    last = next;
+  }
+};
+
 /** The cloth catches the striker against the right side of the bell. */
 const roadBell = (face: Face, bound: boolean) => {
   const bronze: RGB = [147, 59, 5],
@@ -976,22 +998,7 @@ const roadBell = (face: Face, bound: boolean) => {
   plank(face, iron, 0, 0.537, 0, 0.064, 0.096, 0.122);
   plank(face, bronze, 0, 0.519, 0, 0.069, 0.021, 0.063);
   // Follow the hollow profile from the throat down to the lip and back up the outside.
-  const turn = (
-    x: number,
-    n: number,
-    levels: [height: number, radius: number, colour: RGB, center?: number][],
-  ) => {
-    let last: Point[] = [];
-    for (const [y, r, colour, center = x] of levels) {
-      const next = Array.from({ length: n }, (_, i): Point => {
-        const a = (2 * Math.PI * i) / n;
-        return [center + r * Math.sin(a), y, r * Math.cos(a)];
-      });
-      joinRings(face, colour, last, next, !r);
-      last = next;
-    }
-  };
-  turn(0, 16, [
+  turn(face, 0, 0, 16, [
     [0.45, 0.013, rope],
     [0.432, 0.073, rope],
     [0.31, 0.128, bark],
@@ -1030,7 +1037,7 @@ const roadBell = (face: Face, bound: boolean) => {
   // The rod swings from a fixed pivot. Its weighted pull always hangs vertically.
   const x = bound ? 0.124 : 0,
     y = bound ? 0.19 : 0.16;
-  turn(x, 8, [
+  turn(face, x, 0, 8, [
     [y - 0.14, 0.011, rope],
     [y - 0.132, 0.026, rope],
     [y - 0.11, 0.027, straw],
@@ -1364,6 +1371,65 @@ const sealedCargo = (face: Face) => {
   bolt([82, 1, 1], 0.105, 0.378, 0.229, 0.059);
 };
 
+const capRing = (face: Face, colour: RGB, rim: Point[], centre: Point) =>
+  joinRings(
+    face,
+    colour,
+    rim,
+    rim.map(() => centre),
+    true,
+  );
+
+const surfaceVeins =
+  (
+    face: Face,
+    point: (x: number, y: number, lift: number) => Point,
+    layers: [scale: number, lift: number, colour: RGB][],
+  ) =>
+  (path: [x: number, y: number, width: number][]) => {
+    for (const [scale, lift, colour] of layers) {
+      for (const [i, [x, y, width]] of path.entries()) {
+        const next = path[i + 1];
+        if (!next) break;
+        const [u, v, w] = next;
+        face(
+          colour,
+          point(x - width * scale, y, lift),
+          point(u - w * scale, v, lift),
+          w ? point(u + w * scale, v, lift) : point(x + width * scale, y, lift),
+          w && width ? point(x + width * scale, y, lift) : undefined,
+        );
+      }
+    }
+  };
+
+const stoneChips = (face: Face, basalt: RGB, ash: RGB, offset = 0, scale = 1) => {
+  for (const [x, depth, radius] of [
+    [-0.233, 0.161, 0.081],
+    [-0.13, 0.203, 0.039],
+    [0.007, 0.114, 0.073],
+    [0.088, 0.148, 0.035],
+    [0.23, 0.017, 0.087],
+    [0.164, 0.073, 0.053],
+  ] as const) {
+    const z = depth + offset,
+      size = radius * scale;
+    const base = Array.from({ length: 5 }, (_, i): Point => {
+      const angle = x * 19 + (2 * Math.PI * i) / 5;
+      return [x + size * Math.cos(angle), 0, z + size * Math.sin(angle)];
+    });
+    const top = base.map(
+      ([u, , v], i): Point => [
+        x + 0.78 * (u - x),
+        size * (i % 2 ? 0.46 : 0.68),
+        z + 0.71 * (v - z),
+      ],
+    );
+    joinRings(face, basalt, base, top, false);
+    capRing(face, ash, top, [x, size, z]);
+  }
+};
+
 /** A second strip on the same crosspiece calls the stretcher crew forward. */
 const raidStone = (face: Face, safe: boolean) => {
   const basalt: RGB = [17, 15, 23],
@@ -1391,45 +1457,17 @@ const raidStone = (face: Face, safe: boolean) => {
     ([x, y, z], i): Point => [x * 1.17 + 0.023, y * (i % 2 ? 1.05 : 1.1), z - 0.051],
   );
   const back = rim.map(([x, y], i): Point => [x, y * 0.92, i % 2 ? -0.17 : -0.141]);
-  joinRings(
-    face,
-    basalt,
-    rim,
-    rim.map(() => rock(-0.14, 0.235)),
-    true,
-  );
+  capRing(face, basalt, rim, rock(-0.14, 0.235));
   joinRings(face, ash, rim, shoulder, false);
   joinRings(face, basalt, shoulder, back, false);
-  joinRings(
-    face,
-    char,
-    back,
-    back.map(() => [-0.14, 0.235, -0.17]),
-    true,
-  );
+  capRing(face, char, back, [-0.14, 0.235, -0.17]);
 
   // Taper the bright vein and its scorched margins together at each fork.
-  const layers: [scale: number, lift: number, colour: RGB][] = [
+  const fissure = surfaceVeins(face, rock, [
     [2.4, 0.001, char],
     [1, 0.002, [91, 4, 246]],
     [0.4, 0.003, [196, 81, 255]],
-  ];
-  const fissure = (path: [x: number, y: number, width: number][]) => {
-    for (const [scale, lift, colour] of layers) {
-      for (const [i, [x, y, width]] of path.entries()) {
-        const next = path[i + 1];
-        if (!next) break;
-        const [u, v, w] = next;
-        face(
-          colour,
-          rock(x - width * scale, y, lift),
-          rock(u - w * scale, v, lift),
-          w ? rock(u + w * scale, v, lift) : rock(x + width * scale, y, lift),
-          w && width ? rock(x + width * scale, y, lift) : undefined,
-        );
-      }
-    }
-  };
+  ]);
   fissure([
     [-0.19, 0.54, 0],
     [-0.154, 0.389, 0.014],
@@ -1467,34 +1505,7 @@ const raidStone = (face: Face, safe: boolean) => {
     [-0.06, 0.121, 0.005],
     [-0.023, 0.124, 0],
   ]);
-  for (const [x, z, size] of [
-    [-0.233, 0.161, 0.081],
-    [-0.13, 0.203, 0.039],
-    [0.007, 0.114, 0.073],
-    [0.088, 0.148, 0.035],
-    [0.23, 0.017, 0.087],
-    [0.164, 0.073, 0.053],
-  ] as const) {
-    const base = Array.from({ length: 5 }, (_, i): Point => {
-      const angle = x * 19 + (2 * Math.PI * i) / 5;
-      return [x + size * Math.cos(angle), 0, z + size * Math.sin(angle)];
-    });
-    const top = base.map(
-      ([u, , v], i): Point => [
-        x + 0.78 * (u - x),
-        size * (i % 2 ? 0.46 : 0.68),
-        z + 0.71 * (v - z),
-      ],
-    );
-    joinRings(face, basalt, base, top, false);
-    joinRings(
-      face,
-      ash,
-      top,
-      top.map(() => [x, size, z]),
-      true,
-    );
-  }
+  stoneChips(face, basalt, ash);
 
   plank(face, bark, 0.185, 0, 0.013, 0.051, 0.626, 0.05);
   plank(face, cut, 0.185, 0.533, 0.055, 0.31, 0.045, 0.044);
@@ -1552,6 +1563,120 @@ const raidStone = (face: Face, safe: boolean) => {
   };
   strip(0.099, 0.177);
   if (safe) strip(0.265, 0.153);
+};
+
+/** The cord and bell hang from the stone so they stay in place when the wedge comes free. */
+const shardCut = (face: Face, embedded: boolean) => {
+  const slate: RGB = [52, 50, 54],
+    granite: RGB = [114, 110, 102],
+    red: RGB = [230, 6, 3],
+    gold: RGB = [255, 202, 68];
+  const profile: Point[] = [
+    [0.009, 0, 0.167],
+    [0.23, 0, 0.146],
+    [0.286, 0.123, 0.126],
+    [0.255, 0.29, 0.096],
+    [0.205, 0.367, 0.076],
+    [0.147, 0.376, 0.056],
+    [0.106, 0.421, 0.064],
+    [0.068, 0.313, 0.108],
+    [0.091, 0.24, 0.131],
+    [0.038, 0.168, 0.145],
+    [0.046, 0.112, 0.155],
+  ];
+  for (const s of [-1, 1]) {
+    const rim = profile.map(([x, h, z]): Point => {
+      const y = s > 0 ? 1.24 * h : h;
+      return [s * x + 0.028 - 0.16 * y, y, z];
+    });
+    const shoulder = rim.map(([x, y, z]): Point => [x * 1.12, y * 1.08, z - 0.066]);
+    const back = rim.map(([x, y], i): Point => [x, y * 0.9, i % 2 ? -0.162 : -0.19]);
+    capRing(face, [83, 80, 78], rim, [s * 0.169, 0.195, 0.17]);
+    joinRings(face, granite, rim, shoulder, false);
+    joinRings(face, slate, shoulder, back, false);
+    capRing(face, slate, back, [s * 0.162, 0.192, -0.193]);
+  }
+  stoneChips(face, slate, granite, 0.09, 0.7);
+
+  // The weight of the bell pulls both spans down to the knot at its crown.
+  const knot = 0.122;
+  const cord = (x: number, y: number): Point[] => [
+    [x, y - 0.013, 0.246],
+    [x, y, 0.233],
+    [x, y + 0.013, 0.246],
+    [x, y, 0.259],
+  ];
+  for (const x of [-0.185, 0.2]) {
+    plank(face, iron, x, 0.285, 0.162, 0.027, 0.03, 0.2);
+    plank(face, lacquer, x, 0.27, 0.24, 0.049, 0.054, 0.03);
+    plank(face, iron, x, 0.278, 0.26, 0.04, 0.044, 0.015);
+    joinRings(face, red, cord(x, 0.297), cord(knot, 0.249), false);
+  }
+  turn(face, knot, 0.246, 10, [
+    [0.052, 0.005, iron],
+    [0.068, 0.023, brass],
+    [0.085, 0.008, gold],
+    [0.16, 0.009, iron],
+    [0.128, 0.038, bark],
+    [0.122, 0.073, bark],
+    [0.129, 0.076, gold],
+    [0.138, 0.071, brass],
+    [0.144, 0.058, gold],
+    [0.153, 0.056, bark],
+    [0.189, 0.048, brass],
+    [0.211, 0.03, gold],
+    [0.216, 0.013, brass],
+    [0.235, 0.012, lacquer],
+    [0.245, 0.029, red],
+    [0.26, 0.021, lacquer],
+    [0.271, 0, red],
+  ]);
+  if (!embedded) return;
+
+  // The broad face is matte. A narrow, lighter bevel follows the broken edges.
+  const metal = (x: number, y: number, lift = 0): Point => [
+    x + 0.028 - 0.16 * y,
+    y,
+    0.13 - 0.2 * y + lift,
+  ];
+  const blade = [
+    metal(-0.027, 0.126),
+    metal(0.044, 0.23),
+    metal(0.067, 0.588),
+    metal(0.009, 0.616),
+    metal(-0.089, 0.659),
+    metal(-0.074, 0.415),
+  ];
+  const bevel = blade.map(([x, y, z]): Point => [1.2 * x + 0.007, y, z - 0.018]);
+  const back = blade.map(([x, y, z]): Point => [x, y, z - 0.081]);
+  capRing(face, [4, 4, 8], blade, metal(0, 0.38));
+  joinRings(face, [45, 54, 72], blade, bevel, false);
+  joinRings(face, iron, bevel, back, false);
+  capRing(face, iron, back, metal(0, 0.38, -0.081));
+  const vein = surfaceVeins(face, metal, [[1, 0.001, [59, 23, 89]]]);
+  vein([
+    [-0.059, 0.644, 0],
+    [-0.015, 0.551, 0.012],
+    [-0.04, 0.502, 0.01],
+    [0.018, 0.418, 0.014],
+    [-0.013, 0.391, 0.01],
+    [0.007, 0.309, 0.009],
+    [-0.022, 0.206, 0],
+  ]);
+  vein([
+    [-0.015, 0.551, 0.008],
+    [0.027, 0.558, 0.006],
+    [0.054, 0.592, 0],
+  ]);
+  vein([
+    [-0.013, 0.391, 0.008],
+    [-0.048, 0.374, 0.006],
+    [-0.06, 0.342, 0],
+  ]);
+  vein([
+    [0.018, 0.418, 0.008],
+    [0.047, 0.456, 0],
+  ]);
 };
 
 /** A loose stone pins the wallet against a broken flagstone, exposing the stained page. */
