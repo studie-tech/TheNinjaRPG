@@ -25,10 +25,10 @@ import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
+  deleteInactiveUserSkills,
   deleteSkillTreeFolderForDeleteFolder,
   deleteSkillTreeForDelete,
   deleteUserSkillForResetAllUsersSkillPoints,
-  deleteUserSkills,
   fetchUserSkills,
   findSkillTreeFolderForDeleteFolder,
   findSkillTreeFolderForUpdate,
@@ -55,12 +55,12 @@ import {
   listSkillTreeForGetFolderStats,
   listSkillTreeForUpdate,
   listUserSkillForDelete,
+  resetActivatedUserSkills,
   selectSkillTreeFolderForGetAll,
   selectUserSkillForResetAllUsersSkillPoints,
   updateSkillTreeFolderForReorderFolders,
   updateSkillTreeFolderForUpdateFolder,
   updateSkillTreeForUpdate,
-  updateUserDataForResetSkillPoints,
   updateUserSkillForPurchaseSkill,
 } from "@/queries/skillTree";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -594,16 +594,15 @@ export const skillTreeRouter = createTRPCRouter({
       }
 
       // Both trees share one persisted allowance; CAS prevents concurrent free resets.
-      const result = await updateUserDataForResetSkillPoints(
+      const result = await resetActivatedUserSkills(
         ctx.drizzle,
         user,
         isFreeReset,
         monthlySkillResets,
-        ctx,
       );
-      if (result.rowsAffected !== 1)
+      if (result.rowsAffected === 0)
         return errorResponse(
-          "Your reset allowance or reputation balance changed. Refresh and try again",
+          "Your skills, reset allowance or reputation balance changed. Refresh and try again",
         );
 
       const resetActionLogDetails = !isFreeReset
@@ -624,9 +623,8 @@ export const skillTreeRouter = createTRPCRouter({
               relatedValue: 0,
             };
 
-      // Perform the reset
       await Promise.all([
-        deleteUserSkills(ctx.drizzle, ctx.userId),
+        deleteInactiveUserSkills(ctx.drizzle, ctx.userId),
         insertActionLogForResetSkillPoints(
           ctx.drizzle,
           ctx,

@@ -1,8 +1,10 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
+import { COST_SKILL_RESET } from "@/drizzle/constants";
 import { actionLog, skillTree, userData, userSkill } from "@/drizzle/schema";
 import { skillTreeRouter } from "@/server/api/routers/skillTree";
 import { insertUsers } from "../../../setup/factories";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -21,7 +23,7 @@ const reset = async (input?: { expectFree: boolean }, hasSkill = true) => {
   return callerForDatabase(skillTreeRouter, userId, db).resetSkillPoints(input);
 };
 
-describeWithDatabase("skill point reset messages", () => {
+describeWithDatabase("skill point resets", () => {
   beforeEach(async () => {
     await resetTables(actionLog, userSkill, skillTree, userData);
     await (await getTestDatabase())
@@ -51,12 +53,63 @@ describeWithDatabase("skill point reset messages", () => {
     );
   });
 
-  it("mentions nothing free for a paid reset", async () => {
+  it("charges once for all active skills even when a second reset arrives before cleanup", async () => {
     await insertUsers([
       { userId, username: "Resetter", federalStatus: "NONE", reputationPoints: 100 },
     ]);
-    await reset();
-    expect((await reset()).message).toBe("Skill points reset!");
+    await reset({ expectFree: true });
+    const db = await getTestDatabase();
+    const skill = { image: "", description: "", effects: [] };
+    await db.insert(skillTree).values([
+      { ...skill, id: "second", name: "Second" },
+      { ...skill, id: "unlock", name: "Unlock", skillType: "SPECIAL" },
+    ]);
+    await db.insert(userSkill).values([
+      { id: "first", userId, skillId: "skill" },
+      { id: "second", userId, skillId: "second" },
+      { id: "unlock", userId, skillId: "unlock", activated: false },
+    ]);
+    const paid = { expectFree: false };
+    const other = callerForDatabase(skillTreeRouter, userId, db);
+    const beforeCleanup = async () => {
+      expect((await other.resetSkillPoints(paid)).success).toBe(false);
+      // A skill reactivated after the reset must survive cleanup.
+      await db
+        .update(userSkill)
+        .set({ activated: true })
+        .where(eq(userSkill.id, "first"));
+    };
+    const client = beforeStatements(db, userSkill, [beforeCleanup], {
+      operations: ["delete"],
+    });
+    const caller = callerForDatabase(skillTreeRouter, userId, client);
+    expect((await caller.resetSkillPoints(paid)).message).toBe("Skill points reset!");
+    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
+    expect(user?.reputationPoints).toBe(100 - COST_SKILL_RESET);
+    expect(user?.monthlySkillResets.count).toBe(2);
+    expect(await db.select({ id: userSkill.id }).from(userSkill)).toEqual([
+      { id: "first" },
+    ]);
+  });
+
+  it("keeps the allowance and inactive unlocks if the last active skill disappears before the write", async () => {
+    await insertUsers([{ userId, username: "Resetter" }]);
+    const db = await getTestDatabase();
+    await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
+    const deactivate = () =>
+      db
+        .update(userSkill)
+        .set({ activated: false })
+        .where(eq(userSkill.userId, userId));
+    const client = beforeStatements(db, userData, [deactivate], {
+      operations: ["update", "execute"],
+    });
+    const caller = callerForDatabase(skillTreeRouter, userId, client);
+    expect((await caller.resetSkillPoints({ expectFree: true })).success).toBe(false);
+    expect(await db.select().from(userSkill)).toHaveLength(1);
+    expect(await db.select().from(actionLog)).toEqual([]);
+    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
+    expect(user?.monthlySkillResets.count).toBe(0);
   });
 
   it("charges nothing when the free reset the player confirmed is spent", async () => {
