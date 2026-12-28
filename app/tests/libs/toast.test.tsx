@@ -20,6 +20,7 @@ import {
 } from "@/libs/rewardChoice";
 import * as audio from "@/utils/audio";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { deferred } from "../setup/deferred";
 import {
   actualShowMutationToast,
   actualShowRewardToast,
@@ -197,8 +198,10 @@ describe("showRewardToast", () => {
       undefined,
       "query",
     );
-    queryClient.setQueryData(history, []);
-    const refreshHistory = vi.fn(async () => ["Sands of Time"]);
+    const initialHistory = deferred<string[]>();
+    const refreshHistory = vi
+      .fn(async () => ["Sands of Time"])
+      .mockImplementationOnce(() => initialHistory.promise);
     const unsubscribe = new QueryObserver(queryClient, {
       queryKey: history,
       queryFn: refreshHistory,
@@ -230,6 +233,7 @@ describe("showRewardToast", () => {
       </TrpcTestProviders>,
     );
     try {
+      initialHistory.resolve([]);
       expect(view.getByText(/Sands of Time/)).toBeTruthy();
       expect(
         view.getByText("Adding a bloodline to history doesn't equip it."),
@@ -238,7 +242,7 @@ describe("showRewardToast", () => {
         BLOODLINE_SWAP_HREF,
       );
       expect(await view.findByText(/in 1 day, 3 hours/)).toBeTruthy();
-      expect(refreshHistory).toHaveBeenCalledTimes(1);
+      expect(refreshHistory).toHaveBeenCalledTimes(2);
       expect(queryClient.getQueryData(history)).toEqual(["Sands of Time"]);
       expect(toastCalls()).toHaveLength(1);
       expect(toastCalls()[0]?.duration).toBe(15_000);

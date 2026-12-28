@@ -17,7 +17,9 @@ export const useBloodlineReward = () => {
   const utils = api.useUtils();
   const { swapInfo } = useBloodlineSwapInfo();
   useEffect(() => {
-    void utils.bloodline.getUserHistoricBloodlines.invalidate();
+    // Invalidation alone can reuse a first read that predates the reward.
+    const history = utils.bloodline.getUserHistoricBloodlines;
+    void history.cancel().then(() => history.invalidate());
   }, [utils]);
   return swapInfo;
 };

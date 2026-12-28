@@ -132,10 +132,11 @@ export const SwapBloodline: React.FC = () => {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
         actionFeedback.report(data);
-        // Diamond picks skip the cooldown but still restart it for history swaps.
+        // A Diamond pick can restart the cooldown while the first quote is in flight.
+        const swapStatus = utils.bloodline.getSwapInfo;
         await Promise.all([
           updateUser(data, { revision }),
-          utils.bloodline.getSwapInfo.invalidate(),
+          swapStatus.cancel().then(() => swapStatus.invalidate()),
           utils.bloodright.get.invalidate(),
         ]);
       },
