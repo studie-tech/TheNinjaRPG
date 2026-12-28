@@ -323,7 +323,17 @@ export const shadePaintedClothing = (shader: {
       "#include <begin_vertex>\npaintedPoint = position;",
     );
   shader.fragmentShader =
-    "uniform bool characterSunlight; uniform bool characterDaylight; uniform vec4 portraitEyes; uniform vec3 expression; uniform vec3 complexion;\n" +
+    `uniform bool characterSunlight;
+    uniform bool characterDaylight;
+    uniform vec4 portraitEyes;
+    uniform vec3 expression;
+    uniform vec3 complexion;
+
+    // One coordinate system for the painted crease, moving lash and iris.
+    vec2 eyelidPoint(vec2 face) {
+      return (face-vec2(portraitEyes.x,0.))/vec2(2.*portraitEyes.z,portraitEyes.w);
+    }
+    ` +
     point +
     shader.fragmentShader.replace(
       "#include <map_fragment>",
@@ -347,19 +357,26 @@ export const shadePaintedClothing = (shader: {
               diffuseColor.rgb=textureGrad(map,vMapUv+shift*(browShift+lipShift)*(1.-smoothstep(.001,.002,footprint)),atlasDx,atlasDy).rgb;
             }
           }
+          // Sweep the lash from the upper arch down to the resting crease.
+          // The lower lid rises to meet it so no iris shows through a closed eye.
           float close=expression.x;
-          if(close>0. && abs(features.y)<.012) {
-            float side=(features.x-portraitEyes.x)/.011;
-            float crease=.003-.003*side*side-.001*side;
-            float edge=mix(-.010,crease,close);
-            float width=.0005+min(footprint,.001);
-            float lid=smoothstep(.034,.042,paintedPoint.z)*smoothstep(-.011,-.008,features.y)*(1.-smoothstep(.0075,.011,features.y))*
-              (1.-smoothstep(1.09,1.43,abs(side)));
-            float cover=1.-smoothstep(edge-width,edge+width,features.y);
-            vec3 skin=complexion*vec3(.96,.85,.82);
-            float lash=(1.-smoothstep(.00035,.0011,abs(features.y-edge)))*(1.-smoothstep(.85,1.1,abs(side)));
-            diffuseColor.rgb=mix(diffuseColor.rgb,skin,lid*max(cover,smoothstep(.75,1.,close)));
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.008,.031),lash*smoothstep(.25,.55,close));
+          if (close>0. && abs(features.y)<.014) {
+            vec2 lid=eyelidPoint(features);
+            float side=lid.x;
+            float arch=side*side;
+            float crease=.44-.46*arch-.23*side;
+            float edge=mix(-.83+.47*arch-.56*side,crease,close);
+            float lower=mix(1.3,crease,smoothstep(.34,.95,close));
+            float width=.08+min(footprint,.001)/portraitEyes.w;
+            float cover=1.-smoothstep(edge-width,edge+width,lid.y)*(1.-smoothstep(lower-width,lower+width,lid.y));
+            float mask=smoothstep(-1.6,-1.13,lid.y+.28*side)*(1.-smoothstep(.92,1.68,lid.y+.37*arch))*
+              smoothstep(-1.12,-.73,side)*(1.-smoothstep(1.08,1.29,side))*
+              smoothstep(.034,.040,paintedPoint.z);
+            float fold=1.-smoothstep(.0,.72,abs(lid.y-edge+.32));
+            vec3 skin=complexion*mix(vec3(.97,.89,.87),vec3(.89,.73,.71),fold);
+            float lash=(1.-smoothstep(.055,.185+width*.3,abs(lid.y-edge)))*smoothstep(-.86,-.45,side)*(1.-smoothstep(.87,1.17,side));
+            diffuseColor.rgb=mix(diffuseColor.rgb,skin,mask*max(cover,smoothstep(.82,.98,close))*smoothstep(0.,.21,close));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.009,.031),lash*smoothstep(.02,.23,close));
           }
           if (footprint > .00046) {
             float lid = (1. - smoothstep(.013, .023, abs(paintedPoint.y - .924)))
@@ -424,58 +441,85 @@ const portraitPlanes = `
       float mask = smoothstep(.012,.036,paintedPoint.z)
         * (1.-smoothstep(.049,.058,face.y)) * smoothstep(-.046,-.024,face.y) * (1.-smoothstep(.033,.048,face.x));
       float openSky = smoothstep(.21,1.34,hemisphereLights[0].skyColor.b);
-      float cheekLight = smoothstep(-.32,-.05,dot(normal,directionalLights[0].direction));
-      vec3 tone = mix(vec3(.83,.71,.785),vec3(1.05,1.055,1.08),cheekLight);
-      vec3 bounce = mix(vec3(.08,.14,.29),vec3(1.05,1.025,1.05),openSky);
+      // Wrap the key across the cheek. Keep cool sky fill on the far
+      // side and preserve the scene's cast shadows and lantern light.
+      float cheekLight = smoothstep(-.51,.49,dot(normal,directionalLights[0].direction));
+      vec3 tone = mix(vec3(.80,.68,.79),vec3(1.09,1.055,1.045),cheekLight);
+      vec3 bounce = mix(vec3(.13,.20,.38),vec3(1.05,1.025,1.05),openSky);
       vec3 paint = diffuseColor.rgb;
       float blush = 1.-smoothstep(.002,.014,length((face-vec2(.021,.012))*vec2(.78,1.4)));
       paint *= mix(vec3(1.),vec3(1.02,.96,.96),blush);
       float brow = smoothstep(.001,.022,-face.y);
       tone *= mix(vec3(1.),vec3(.82,.69,.74),brow);
       float detail = 1.-smoothstep(.00065,.002,pixel);
-      if (expression.x<.75 && detail > 0. && abs(face.y)<.009 && abs(face.x-portraitEyes.x)<.007) {
-        // Work inside the illustrated iris so the original lash line and dye
-        // still define the eye. Both catchlights face the same light source.
-        vec2 eye = vec2(paintedPoint.x-sign(paintedPoint.x)*portraitEyes.x,face.y)/portraitEyes.zw;
-        float radius = length(eye);
-        float aa = max(.035,pixel/portraitEyes.z);
-        float disc = 1.-smoothstep(.88-aa,.95+aa,radius);
-        float pupil = 1.-smoothstep(.36-aa,.40+aa,length(eye*vec2(1.13,.91)));
-        float ring = 1.-smoothstep(.028,.072+aa,abs(radius-.70));
-        float bottom = smoothstep(-.16,.65,eye.y);
-        float rays = eye.x / max(radius,.01);
-        // Repeated double angles break the reflected crescent into fine facets.
-        rays = 2.*rays*rays-1.;
-        rays = 2.*rays*rays-1.;
-        rays = 2.*rays*rays-1.;
-        vec3 iris = mix(paint*.59, paint*(.98+.24*rays) + vec3(.02,.035,.066), bottom);
-        iris = mix(iris,vec3(.014,.007,.033),.86*pupil);
-        iris += ring*bottom*(.25*paint+vec3(.09,.15,.22));
-        iris += (.5+.5*rays)*smoothstep(.38,.57,radius)*bottom*vec3(.074,.05,.024);
-        float shine = 1.-smoothstep(.112-aa,.15+aa,length((eye-vec2(-.42,-.19))*vec2(.83,1.15)));
-        float spark = 1.-smoothstep(.046-aa,.09+aa,length(eye-vec2(.46,.29)));
-        iris = mix(iris,vec3(1.28,1.31,1.42),max(shine,spark*.87));
-        float lashes = smoothstep(-.47,-.25,eye.y)*(1.-smoothstep(.63,.78,eye.y));
-        paint = mix(paint,iris,disc*detail*lashes*(1.-smoothstep(.08,.39,expression.x)));
+      if (expression.x<.46 && detail > 0. && abs(face.y)<.010 && abs(face.x-portraitEyes.x)<.014) {
+        // Nest the eye in the socket with a shaded upper lid and a fine
+        // reflected edge on the lower lid. Follow the tilt of each eye.
+        vec2 lid=eyelidPoint(face);
+        float arch = lid.x*lid.x;
+        float fold = lid.y+.78-.64*arch+.58*lid.x;
+        float under = lid.y-.91+.36*arch+.16*lid.x;
+        float weight = detail*(1.-smoothstep(.14,.46,expression.x))*(1.-smoothstep(.58,1.04,abs(lid.x)));
+        float shadow=1.-smoothstep(.07,.55,abs(fold));
+        float highlight=1.-smoothstep(.01,.17,abs(under-.11)+.34*abs(lid.x+.26));
+        paint *= 1.-vec3(.22,.37,.31)*shadow*weight;
+        paint += vec3(.14,.11,.095)*highlight*weight;
+        if (abs(lid.x)<.54) {
+          // Work inside the illustrated iris so the original lash line and dye
+          // still define the eye. Both catchlights face the same light source.
+          vec2 eye = vec2(sign(paintedPoint.x)*lid.x*2.,lid.y);
+          float radius = length(eye);
+          float aa = max(.035,pixel/portraitEyes.z);
+          float disc = 1.-smoothstep(.88-aa,.95+aa,radius);
+          float pupil = 1.-smoothstep(.36-aa,.40+aa,length(eye*vec2(1.13,.91)));
+          float ring = 1.-smoothstep(.028,.072+aa,abs(radius-.70));
+          float bottom = smoothstep(-.16,.65,eye.y);
+          float rays = eye.x / max(radius,.01);
+          // Repeated double angles break the reflected crescent into fine facets.
+          rays = 2.*rays*rays-1.;
+          rays = 2.*rays*rays-1.;
+          rays = 2.*rays*rays-1.;
+          vec3 iris = mix(paint*.59, paint*(.98+.24*rays) + vec3(.02,.035,.066), bottom);
+          iris = mix(iris,vec3(.014,.007,.033),.86*pupil);
+          iris += ring*bottom*(.25*paint+vec3(.09,.15,.22));
+          iris += (.5+.5*rays)*smoothstep(.38,.57,radius)*bottom*vec3(.074,.05,.024);
+          float shine = 1.-smoothstep(.112-aa,.15+aa,length((eye-vec2(-.42,-.19))*vec2(.83,1.15)));
+          float spark = 1.-smoothstep(.046-aa,.09+aa,length(eye-vec2(.46,.29)));
+          iris = mix(iris,vec3(1.42,1.48,1.57) * (1.7-.7*openSky),max(shine,spark*.87));
+          float lashes = smoothstep(-.47,-.25,eye.y)*(1.-smoothstep(.63,.78,eye.y));
+          paint = mix(paint,iris,disc*weight*lashes);
+        }
       }
-      // Taper the mouth line into the cheeks. Use a softer, wider stroke
-      // at a distance so the lip doesn't sparkle on subpixel movement.
-      if (abs(face.y-.028)<.009 && face.x<.011) {
-        float mouth = face.y - .02795 + face.x*face.x*8. - expression.y*.00205*smoothstep(.001,.009,face.x);
-        float line = (1.-smoothstep(.00015,.00085+min(.0006,pixel),abs(mouth))) * (1.-smoothstep(.003,.008,face.x));
-        paint = mix(paint,vec3(.052,.012,.027),.56*line*detail);
-        if (expression.z>0. && abs(mouth)<.006 && face.x<.010) {
-          float inside = length(vec2(face.x*.45,mouth-.0008));
-          float opening=.003*expression.z;
-          vec3 voice=mix(vec3(.067,.009,.021),vec3(.38,.06,.089),smoothstep(.001,.0035,mouth));
-          voice=mix(voice,vec3(.91,.762,.69),smoothstep(.75,1.,expression.z)*(1.-smoothstep(-.001,-.00037,mouth)));
-          paint=mix(paint,voice,1.-smoothstep(opening-.0003,opening+.00038,inside));
+      // Pigment follows the same corner lift as the painted lips. Fade
+      // fine highlights before they become subpixel during travel.
+      if (detail>0. && abs(face.y-.028)<.009 && face.x<.011) {
+        float corner=smoothstep(.001,.009,face.x);
+        float mouth=face.y-.02795+face.x*face.x*8.-expression.y*.00205*corner;
+        float width=min(.0006,pixel);
+        float line=(1.-smoothstep(.00015,.00085+width,abs(mouth)))*(1.-smoothstep(.004,.008,face.x));
+        float tint=1.-smoothstep(.0,.0036,length(vec2(face.x*.32,mouth-.0004)));
+        paint*=mix(vec3(1.),vec3(1.02,.68,.71),tint*detail);
+        paint=mix(paint,vec3(.069,.014,.028),.59*line*detail);
+        float opening=.0034*expression.z;
+        float gloss=1.-smoothstep(.0001,.00085+width,length(vec2(face.x*.31,mouth-.0016-opening)));
+        paint+=vec3(.19,.105,.1)*gloss*detail*(1.-expression.z);
+        if (opening>0.) {
+          // Keep the corners anchored as the jaw drops. A small opening
+          // starts as a slit along the lip.
+          float inside=length(vec2(face.x*mix(.08,.39,expression.z),mouth-opening*(.29-.14*corner)));
+          vec3 voice=mix(vec3(.061,.007,.024),vec3(.56,.09,.13),smoothstep(.0014,.0032,mouth));
+          float teeth=1.-smoothstep(-.00092,-.00031+width,mouth-.00014*corner);
+          voice=mix(voice,vec3(.94,.82,.78),smoothstep(.58,.93,expression.z)*teeth);
+          voice*=1.-.61*smoothstep(opening-.00082,opening,inside);
+          float coverage=1.-smoothstep(opening-.00018,opening+.00038+width,inside);
+          paint=mix(paint,voice,coverage*detail*smoothstep(0.,.0009,opening));
         }
       }
       float chin = smoothstep(.044,.055,face.y);
       tone *= mix(vec3(1.),vec3(.82,.66,.72),chin);
       vec3 portrait = paint*tone*bounce;
-      outgoingLight = mix(outgoingLight,portrait,.79*mask);
+      portrait += paint * vec3(.10,.16,.21) * rim * (.35+.65*cheekLight) * (.35+.65*openSky);
+      outgoingLight = mix(outgoingLight,portrait,.87*mask);
     }
   #endif
 `;

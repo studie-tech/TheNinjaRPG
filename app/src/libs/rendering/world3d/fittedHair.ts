@@ -592,7 +592,8 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
       "varying float lockCrest;\n#undef FLAT_SHADED\n#ifndef HAS_NORMAL\n#define HAS_NORMAL\n#endif\n" +
       shader.vertexShader.replace(
         "#include <beginnormal_vertex>",
-        `lockCrest = position.y + .19*abs(position.x) + .09*position.z;
+        `lockCrest = position.y + 4.1*position.x*position.x + .12*position.z
+          + .002*sin(187.*position.x+105.*position.z);
       vec3 crown = position - vec3(0.,.94,0.);
       vec3 objectNormal = normalize(vec3(1.25*crown.x, max(-.032,crown.y), .9*crown.z));`,
       );
@@ -620,7 +621,7 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
         float edge = 1.-smoothstep(.15,.55,facing);
         vec3 warmth = sun / max(1.,sun.r);
         float facingLight = dot(normal,key);
-        vec3 scatter = mix(warmth,vec3(.54,.56,.81),day*.74) * lit * (.002+.038*edge) * smoothstep(-.02,.58,facingLight);
+        vec3 scatter = mix(warmth,vec3(.54,.56,.81),day*.74) * lit * (.002+.064*edge) * smoothstep(-.02,.58,facingLight);
         // A ribbon of sky light catches the outward planes of the locks.
         // Derivatives follow the animated facets without a normal buffer.
         vec3 facet = cross(dFdx(vViewPosition),dFdy(vViewPosition));
@@ -629,15 +630,19 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
         float crown = smoothstep(.986,1.016,lockCrest);
         float depth = mix(.33+.32*crown,1.,smoothstep(.14,.85,plane));
         float detail = 1.-smoothstep(.002,.007,fwidth(lockCrest));
-        float satin = 1.-smoothstep(.0015,.005,abs(lockCrest-.981+.006*facet.y));
-        float shimmer = smoothstep(.14,.66,abs(facet.x+.65*facet.y));
-        float shine = satin * smoothstep(.18,.79,facingLight) * smoothstep(.36,.91,plane);
+        // A broad reflection and a broken silk edge share the same crest.
+        // Lock the arc to the hair and let the light roll across it as the head turns.
+        float band = abs(lockCrest-.982+.006*facet.y+.011*normal.y);
+        float satin = 1.-smoothstep(.001,.008,band);
+        float silk = 1.-smoothstep(.00028,.0023,band);
+        float shine = smoothstep(.07,.82,facingLight) * smoothstep(.36,.91,plane);
         vec3 dye = diffuseColor.rgb;
-        vec3 glint = .23*dye+vec3(.087,.091,.148);
+        vec3 glint = .31*dye + vec3(.102,.105,.157);
+        float sheen = .45*satin + (.60*satin+1.32*silk)*smoothstep(.21,.89,abs(facet.x+.64*facet.y));
         vec3 base = dye * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
           + .55 * reflectedLight.indirectDiffuse + .72 * light;
         outgoingLight = base * mix(.51,.89,smoothstep(.15,.26,facingLight))
-          * mix(1.,depth,detail) + scatter + shine*glint*shimmer*(.26+.60*day)*detail;
+          * mix(1.,depth,detail) + scatter + shine*glint*sheen*(.38+.58*day)*detail;
       #else
         outgoingLight = diffuseColor.rgb;
       #endif
