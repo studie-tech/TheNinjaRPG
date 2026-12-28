@@ -148,6 +148,7 @@ import {
 import { isTransactionClient } from "@/server/utils/battleAdmission";
 import { closeVillageTrade } from "@/server/utils/caravan";
 import { clearClanCombat, deleteClanBattle } from "@/server/utils/clanBattle";
+import { queryInTransaction } from "@/server/utils/concurrency";
 import { syncStrongholdMembership } from "@/server/utils/faction";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
@@ -2149,47 +2150,35 @@ export const removeFromClan = async (
   const cleanup = async () => {
     // Trade ends first, so a settlement whose caravans could not be called off is not deleted.
     if (disbands) await closeVillageTrade(client, clanData.villageId);
-    const writes: (() => Promise<unknown>)[] = [
-      ...(readiness?.where
-        ? []
-        : [() => updateUserDataForRemoveFromClan(client, userId)]),
-      () => deleteUserRequestForRemoveFromClan(client, userId),
-      () => deleteBattleQueueMembersForUser(client, userId),
-      () => insertActionLogForRemoveFromClan(client, userId, reasons, clanData, user),
+    const writes = [
+      ...(readiness?.where ? [] : [updateUserDataForRemoveFromClan(client, userId)]),
+      deleteUserRequestForRemoveFromClan(client, userId),
+      deleteBattleQueueMembersForUser(client, userId),
+      insertActionLogForRemoveFromClan(client, userId, reasons, clanData, user),
       ...(disbands
         ? [
-            () => deleteVillageForRemoveFromClan(client, clanData),
-            () => deleteVillageStructureForRemoveFromClan(client, clanData),
-            () => deleteWarForRemoveFromClan(client, clanData),
-            () => deleteWarForRemoveFromClan2(client, clanData),
-            () => deleteWarAllyForRemoveFromClan(client, clanData),
-            () => deleteWarKillForRemoveFromClan(client, clanData),
-            () => deleteWarKillForRemoveFromClan2(client, clanData),
-            () => deleteSectorForRemoveFromClan(client, clanData),
+            deleteVillageForRemoveFromClan(client, clanData),
+            deleteVillageStructureForRemoveFromClan(client, clanData),
+            deleteWarForRemoveFromClan(client, clanData),
+            deleteWarForRemoveFromClan2(client, clanData),
+            deleteWarAllyForRemoveFromClan(client, clanData),
+            deleteWarKillForRemoveFromClan(client, clanData),
+            deleteWarKillForRemoveFromClan2(client, clanData),
+            deleteSectorForRemoveFromClan(client, clanData),
           ]
         : []),
       ...(!otherUser
         ? [
-            () => deleteClanForRemoveFromClan(client, clanData),
-            () => updateUserDataForRemoveFromClan2(client, clanData, userId),
+            deleteClanForRemoveFromClan(client, clanData),
+            updateUserDataForRemoveFromClan2(client, clanData, userId),
           ]
         : [
-            () => updateClanForRemoveFromClan(client, updateData, clanData),
-            () =>
-              updateVillageForRemoveFromClan(
-                client,
-                isLeader,
-                otherUser,
-                clanData,
-                user,
-              ),
+            updateClanForRemoveFromClan(client, updateData, clanData),
+            updateVillageForRemoveFromClan(client, isLeader, otherUser, clanData, user),
           ]),
     ];
-    if (sequential) {
-      for (const write of writes) await write();
-    } else {
-      await Promise.all(writes.map((write) => write()));
-    }
+    if (sequential) await queryInTransaction(writes);
+    else await Promise.all(writes);
     if (otherUser) await syncStrongholdMembership(client, clanData.villageId);
   };
   if (readiness?.where && !sequential) {
