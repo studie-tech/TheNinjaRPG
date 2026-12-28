@@ -21,6 +21,7 @@ export type StreetCargo = {
     | "iceCarving"
     | "koiPond"
     | "blossomBasket"
+    | "fieldComputer"
     | "cornerChair";
   x: number;
   y: number;
@@ -37,6 +38,7 @@ export const cargoHalfWidth = {
   lantern: 0.18,
   cat: 0.32,
   gingerCat: 0.32,
+  fieldComputer: 0.32,
   penguin: 0.36,
   crestedPenguin: 0.36,
   iceCarving: 0.36,
@@ -101,6 +103,7 @@ export const createStreetCargo = (
         sittingCat(face, kind === "gingerCat");
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
+      else if (kind === "fieldComputer") fieldComputer(face);
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
       else if (kind === "blossomBasket") blossomBasket(face);
@@ -608,6 +611,70 @@ const plank = (
   face(colour, [a, t, d], [b, t, d], [b, t, c], [a, t, c]);
   for (const x of [a, b]) face(colour, [x, y, c], [x, y, d], [x, t, d], [x, t, c]);
   if (y > 0) face(colour, [a, y, d], [b, y, d], [b, y, c], [a, y, c]);
+};
+
+/** The stuck number key is legible in the scene without a texture or a second draw. */
+const fieldComputer = (face: Face) => {
+  const patina: RGB = [51, 65, 69],
+    screen: RGB = [2, 14, 17],
+    phosphor: RGB = [89, 255, 190],
+    keys: RGB = [182, 170, 130];
+  parcel(face, 0, 0, 0.62, 0.39, 0.45, canvas.sand);
+  plank(face, iron, 0, 0.394, 0, 0.53, 0.048, 0.35);
+  plank(face, patina, 0, 0.442, -0.125, 0.53, 0.32, 0.07);
+  plank(face, iron, 0, 0.462, -0.09, 0.49, 0.28, 0.012);
+  plank(face, screen, 0, 0.478, -0.083, 0.46, 0.252, 0.007);
+  for (const sign of [-1, 1]) {
+    plank(face, straw, sign * 0.2, 0.428, -0.08, 0.056, 0.024, 0.046);
+    plank(face, iron, sign * 0.24, 0.41, 0.172, 0.03, 0.022, 0.016);
+  }
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 10; col++) {
+      plank(
+        face,
+        keys,
+        col * 0.046 - 0.207,
+        0.442,
+        row * 0.046 - 0.032,
+        0.032,
+        0.016,
+        0.031,
+      );
+    }
+  }
+  plank(face, keys, -0.02, 0.442, 0.125, 0.23, 0.016, 0.037);
+  // Keep the sunken key in front so the grass stays visible at a low camera angle.
+  plank(face, [255, 12, 4], 0.179, 0.442, 0.128, 0.086, 0.009, 0.058);
+  face(
+    [84, 171, 20],
+    [0.219, 0.445, 0.14],
+    [0.257, 0.526, 0.133],
+    [0.216, 0.446, 0.115],
+  );
+  face(
+    [132, 198, 33],
+    [0.219, 0.445, 0.14],
+    [0.255, 0.481, 0.16],
+    [0.257, 0.526, 0.133],
+  );
+  // Paint a single seven-digit order in the upper half of the glass.
+  const mark = (x: number, y: number, w: number, h: number) =>
+    face(
+      phosphor,
+      [x, y, -0.078],
+      [x + w, y, -0.078],
+      [x + w, y + h, -0.078],
+      [x, y + h, -0.078],
+    );
+  mark(-0.19, 0.6, 0.012, 0.069);
+  for (let i = 0; i < 6; i++) {
+    const x = i * 0.059 - 0.152;
+    mark(x, 0.6, 0.01, 0.069);
+    mark(x + 0.032, 0.6, 0.01, 0.069);
+    mark(x + 0.01, 0.6, 0.022, 0.01);
+    mark(x + 0.01, 0.659, 0.022, 0.01);
+  }
+  mark(-0.19, 0.525, 0.04, 0.011);
 };
 
 const blossomBasket = (face: Face) => {

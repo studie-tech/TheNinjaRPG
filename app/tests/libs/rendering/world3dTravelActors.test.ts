@@ -255,6 +255,7 @@ it("places a visiting cat on the ground facing the player and removes it on depa
 
 it.each([
   ["cat", 0, 2, true],
+  ["fieldComputer", 1, 0, true],
   ["gingerCat", 1, 0, true],
   ["iceCarving", 0, 2, true],
   ["koiPond", 1, 0, undefined],
