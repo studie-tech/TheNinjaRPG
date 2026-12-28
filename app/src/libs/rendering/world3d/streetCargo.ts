@@ -28,6 +28,9 @@ export type StreetCargo = {
     | "blossomBasket"
     | "taggedBasket"
     | "fieldComputer"
+    | "inkCase"
+    | "mapStand"
+    | "surveyDraft"
     | "noticeBoard"
     | "guardBoard"
     | "cornerChair";
@@ -52,6 +55,9 @@ export const cargoHalfWidth = {
   chewedRail: 0.47,
   packGoat: 0.46,
   fieldComputer: 0.32,
+  inkCase: 0.3,
+  mapStand: 0.34,
+  surveyDraft: 0.34,
   noticeBoard: 0.34,
   guardBoard: 0.34,
   penguin: 0.36,
@@ -130,6 +136,9 @@ export const createStreetCargo = (
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
       else if (kind === "fieldComputer") fieldComputer(face);
+      else if (kind === "inkCase") inkCase(face);
+      else if (kind === "mapStand" || kind === "surveyDraft")
+        mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
         noticeBoard(face, kind === "guardBoard");
       else if (kind === "iceCarving") iceCarving(face);
@@ -1043,6 +1052,180 @@ const plank = (
   face(colour, [a, t, d], [b, t, d], [b, t, c], [a, t, c]);
   for (const x of [a, b]) face(colour, [x, y, c], [x, y, d], [x, t, d], [x, t, c]);
   if (y > 0) face(colour, [a, y, d], [b, y, d], [b, y, c], [a, y, c]);
+};
+
+/** The brand and the survey use the same pass, including the cleft in the right summit. */
+const twinPeaks = (face: Face, x: number, y: number, z: number) => {
+  const p = (u: number, v: number): Point => [x + u, y + v, z];
+  const ink: RGB = [17, 7, 5],
+    shade: RGB = [52, 23, 12];
+  face(ink, p(-0.122, 0), p(-0.061, 0.112), p(-0.074, 0));
+  face(shade, p(-0.074, 0), p(-0.061, 0.112), p(-0.016, 0));
+  face(ink, p(0.016, 0), p(0.054, 0.132), p(0.07, 0.099), p(0.051, 0));
+  face(shade, p(0.051, 0), p(0.07, 0.099), p(0.086, 0.117), p(0.128, 0));
+};
+
+const inkCase = (face: Face) => {
+  const brass: RGB = [219, 128, 25],
+    cedar: RGB = [191, 99, 39],
+    cord: RGB = [6, 5, 85],
+    wax: RGB = [228, 3, 5];
+  // Two skids carry the short planked step.
+  for (const s of [-1, 1]) {
+    plank(face, crate, s * 0.205, 0, 0, 0.081, 0.078, 0.402);
+    plank(face, timber, 0, 0.078, s * 0.103, 0.6, 0.064, 0.202);
+  }
+  plank(face, cedar, 0, 0.142, 0, 0.524, 0.229, 0.312);
+  plank(face, bark, 0, 0.371, 0, 0.53, 0.083, 0.318);
+  plank(face, brass, 0, 0.454, 0, 0.518, 0.012, 0.306);
+  plank(face, cut, 0, 0.466, 0, 0.495, 0.013, 0.283);
+  for (const s of [-1, 1]) {
+    const x = s * 0.242;
+    for (const y of [0.143, 0.411]) {
+      plank(face, brass, x, y, 0, 0.052, 0.044, 0.326);
+      plank(face, crate, x, y + 0.015, 0.164, 0.014, 0.014, 0.005);
+    }
+    plank(face, brass, s * 0.093 - 0.034, 0.479, 0, 0.052, 0.021, 0.066);
+    plank(face, rope, s * 0.093 - 0.034, 0.5, 0, 0.027, 0.078, 0.034);
+  }
+  plank(face, rope, -0.034, 0.578, 0, 0.214, 0.035, 0.045);
+  twinPeaks(face, -0.077, 0.193, 0.158);
+
+  // The binding crosses the lid seam under a raised, unbroken wax seal.
+  plank(face, cord, 0, 0.355, 0, 0.541, 0.032, 0.329);
+  for (const x of [0.114, 0.15]) {
+    plank(face, cord, x, 0.142, 0, 0.027, 0.343, 0.336);
+    for (let i = 0; i < 6; i++) {
+      const y = 0.149 + i * 0.026;
+      face(
+        [15, 16, 136],
+        [x - 0.013, y, 0.169],
+        [x + 0.013, y + 0.014, 0.169],
+        [x + 0.013, y + 0.022, 0.169],
+        [x - 0.013, y + 0.008, 0.169],
+      );
+    }
+  }
+  const ring = (r: number, z: number) =>
+    Array.from({ length: 16 }, (_, i): Point => {
+      const a = (i * Math.PI) / 8;
+      const radius = r * (i % 2 ? 0.95 : 1);
+      return [0.132 + radius * Math.cos(a), 0.37 + radius * Math.sin(a), z];
+    });
+  const lip = ring(0.073, 0.192),
+    stamp = ring(0.056, 0.187);
+  joinRings(face, [104, 1, 2], ring(0.078, 0.154), lip, false);
+  joinRings(face, [255, 18, 8], lip, stamp, false);
+  joinRings(face, wax, stamp, ring(0, 0.187), true);
+  for (const s of [-1, 1]) {
+    const tip: Point = [0.132, 0.37 + s * 0.047, 0.189];
+    for (const side of [-1, 1]) {
+      face(
+        s * side > 0 ? [88, 1, 2] : [255, 54, 6],
+        [0.132, 0.37, 0.19],
+        tip,
+        [0.132 + side * 0.011, 0.37 + s * 0.011, 0.19],
+        [0.132 + side * 0.041, 0.37, 0.189],
+      );
+    }
+  }
+};
+
+const mapStand = (face: Face, finished: boolean) => {
+  const vellum: RGB = [255, 219, 142],
+    route: RGB = [183, 9, 3];
+  for (const s of [-1, 1]) {
+    plank(face, bark, s * 0.17, 0, 0, 0.069, 0.057, 0.383);
+    plank(face, timber, s * 0.17, 0.057, -0.025, 0.051, 0.451, 0.057);
+    plank(face, straw, s * 0.17, 0.268, -0.025, 0.055, 0.017, 0.061);
+  }
+  plank(face, bark, 0, 0.192, -0.025, 0.394, 0.052, 0.045);
+  // Lay out the open scroll in the plane of the sloping desk.
+  const p = ([x, y, z]: Point): Point => [
+    x,
+    0.343 + 0.8 * y + 0.6 * z,
+    0.153 - 0.6 * y + 0.8 * z,
+  ];
+  const desk: Face = (colour, a, b, c, d) => face(colour, p(a), p(b), p(c), d && p(d));
+  plank(desk, crate, 0, 0.001, -0.024, 0.664, 0.437, 0.048);
+  plank(desk, vellum, 0, 0.024, 0.003, 0.602, 0.39, 0.006);
+  for (const y of [0.034, 0.404]) {
+    const roll = (x: number, radius = 0.028) =>
+      Array.from({ length: 8 }, (_, i): Point => {
+        const a = (i * Math.PI) / 4;
+        return [x, y + radius * Math.cos(a), 0.028 + radius * Math.sin(a)];
+      });
+    joinRings(desk, vellum, roll(-0.303), roll(0.303), false);
+    for (const s of [-1, 1]) {
+      joinRings(desk, straw, roll(s * 0.303), roll(s * 0.329), false);
+      joinRings(desk, bark, roll(s * 0.329), roll(s * 0.329, 0), true);
+    }
+  }
+  // The left leaf shows the approach. The ridge profile and shelter fill the right leaf.
+  twinPeaks(desk, -0.154, 0.17, 0.009);
+  plank(desk, straw, 0, 0.048, 0.007, 0.005, 0.34, 0.002);
+  let left: Point = [-0.25, 0.101, 0.012],
+    right: Point = [-0.24, 0.087, 0.012];
+  for (const [x, y, tilt] of [
+    [-0.205, 0.122, 0.007],
+    [-0.17, 0.135, 0.004],
+    [-0.154, 0.17, 0],
+    [-0.147, 0.216, 0],
+    [-0.158, 0.259, 0],
+    [-0.15, 0.307, 0.004],
+    [-0.11, 0.333, 0.007],
+    [-0.047, 0.345, 0.007],
+  ] as const) {
+    const a: Point = [x - 0.007, y + tilt, 0.012],
+      b: Point = [x + 0.007, y - tilt, 0.012];
+    desk(route, left, right, b, a);
+    left = a;
+    right = b;
+  }
+  for (const [u, v] of [
+    [-0.245, 0.094],
+    [-0.047, 0.345],
+  ] as const)
+    desk(
+      route,
+      [u - 0.019, v, 0.013],
+      [u, v + 0.019, 0.013],
+      [u + 0.019, v, 0.013],
+      [u, v - 0.019, 0.013],
+    );
+  for (const [x, y] of [
+    [-0.265, 0.294],
+    [-0.243, 0.321],
+    [-0.224, 0.296],
+    [-0.073, 0.091],
+    [-0.051, 0.114],
+    [-0.097, 0.118],
+  ] as const) {
+    desk([5, 61, 40], [x - 0.014, y, 0.01], [x, y + 0.032, 0.01], [x + 0.014, y, 0.01]);
+  }
+  if (!finished) return;
+  const ink: RGB = [21, 9, 6];
+  let from: Point = [0.021, 0.178, 0.011];
+  for (const [x, y] of [
+    [0.08, 0.305],
+    [0.137, 0.211],
+    [0.19, 0.35],
+    [0.213, 0.303],
+    [0.232, 0.328],
+    [0.28, 0.181],
+  ] as const) {
+    desk(
+      ink,
+      from,
+      [x, y, 0.011],
+      [x, y - 0.027, 0.011],
+      [from[0], from[1] - 0.027, 0.011],
+    );
+    from = [x, y, 0.011];
+  }
+  // An unfilled square marks the refuge directly beneath the cleft.
+  plank(desk, ink, 0.213, 0.121, 0.01, 0.075, 0.075, 0.003);
+  plank(desk, vellum, 0.213, 0.137, 0.014, 0.043, 0.043, 0.003);
 };
 
 /** The stuck number key is legible in the scene without a texture or a second draw. */

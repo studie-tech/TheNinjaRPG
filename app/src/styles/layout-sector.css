@@ -1082,6 +1082,12 @@ body:has(.sector-drawer) .sector-chat-launcher,
   .sector-game:has([data-travel-minimap]) {
     --sector-map-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-map-inset));
     --sector-minimap-size: clamp(106px, 28vmin, 116px);
+
+    /* Chat, jump and the minimap occupy the row above the compact dock. */
+    & .mission-prompt {
+      top: var(--sector-header-height);
+      bottom: auto;
+    }
   }
   .world-dock {
     justify-content: flex-end;

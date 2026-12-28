@@ -266,6 +266,9 @@ it.each([
   ["chewedRail", 1, 0, true],
   ["packGoat", 0, 2, true],
   ["iceCarving", 0, 2, true],
+  ["inkCase", 1, 0, true],
+  ["mapStand", 0, 2, undefined],
+  ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
   ["blossomBasket", 0, 2, true],
   ["taggedBasket", 0, 2, true],
@@ -353,22 +356,25 @@ it("relights the four paper panes without moving the watch lamp or its flask", (
   );
 });
 
-it("keeps a pond beside its resident when the post is shared", () => {
-  const f = fixture();
-  const map = sectorMap(6, 6);
-  const post = villagePost.parse({ side: 1, prop: "koiPond", resident: dutyOfficer });
-  map.anchors.push({ key: "garden", x: 2, y: 3, post });
-  const { actors, landmarks } = villageCast(map);
-  f.actors.sync({ ...f.snapshot, users: actors, landmarks });
-  f.update(100);
-  const key = landmarks[0]!.key;
-  const site = f.actors.landmark(key)!;
-  const resident = f.actors.records.get(key)!;
-  site.root.updateMatrixWorld(true);
-  const bounds = new Box3().setFromObject(site.root);
-  expect(bounds.distanceToPoint(resident.root.position)).toBeGreaterThan(0.45);
-  expect(site.root.position.distanceTo(resident.root.position)).toBeLessThan(1.2);
-});
+it.each(["koiPond", "mapStand"] as const)(
+  "keeps %s beside its resident when the post is shared",
+  (prop) => {
+    const f = fixture();
+    const map = sectorMap(6, 6);
+    const post = villagePost.parse({ side: 1, prop, resident: dutyOfficer });
+    map.anchors.push({ key: "garden", x: 2, y: 3, post });
+    const { actors, landmarks } = villageCast(map);
+    f.actors.sync({ ...f.snapshot, users: actors, landmarks });
+    f.update(100);
+    const key = landmarks[0]!.key;
+    const site = f.actors.landmark(key)!;
+    const resident = f.actors.records.get(key)!;
+    site.root.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(site.root);
+    expect(bounds.distanceToPoint(resident.root.position)).toBeGreaterThan(0.45);
+    expect(site.root.position.distanceTo(resident.root.position)).toBeLessThan(1.2);
+  },
+);
 
 it("faces each idle resident toward the approach on either column stagger", () => {
   const tiles = createHexGrid(40, 6, 6, { x: 0, y: 0 }).toArray();

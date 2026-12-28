@@ -919,9 +919,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const viewer = actors.records.get(`user:${viewerId}`);
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
-      const speaker = snapshot.speaker
-        ? actors.records.get(snapshot.speaker.key)
-        : undefined;
+      // Hold small, hands-on details in view until the player advances the dialogue.
+      const site = snapshot.speaker && actors.landmark(snapshot.speaker.key);
+      const speaker =
+        snapshot.speaker && !(snapshot.speaker.showDetail && site?.closeUp)
+          ? actors.records.get(snapshot.speaker.key)
+          : undefined;
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
       let cameraMoving = switchedView;
       if (own && chase) {
@@ -937,9 +940,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               // Aim at the post while the model loads so detail selection uses
               // the dialogue distance even for a remote Mission Hall briefing.
               speaker?.root.position,
-              !speaker && snapshot.speaker
-                ? actors.landmark(snapshot.speaker.key)
-                : undefined,
+              speaker ? undefined : site,
             ) || switchedView;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();
@@ -1070,6 +1071,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         effects.dayNight ? snapshot.brightness : 1,
         landscape,
       );
+      // Fade in bounce with the dialogue camera so backlit faces and clues stay readable.
+      if (chase)
+        game.lighting.ambient.intensity +=
+          chase.dialogueFocus() * (1 - direction.day) * 0.3;
       windowLight = effects.localLights ? villageLightLevel(direction, landscape) : 0;
       streetLights(
         sectors.values(),

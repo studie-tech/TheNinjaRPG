@@ -626,6 +626,7 @@ export const createChaseCamera = (
     yaw: () => orbit.getAzimuthalAngle(),
     clickToMove: () => clickToMove,
     sprintIntensity: () => rush,
+    dialogueFocus: () => framingSpeaker,
     /** Keep other bodies out of the close-up without changing their world positions. */
     obscuresSpeaker: (foot: Vector3) => {
       if (framingSpeaker < 0.8) return false;

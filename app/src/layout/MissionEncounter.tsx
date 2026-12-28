@@ -289,6 +289,7 @@ function MissionDialogue({
               key: storyActorKey(role),
               since: performance.now(),
               silent: !resident || !!timer,
+              showDetail: stage === "followUp",
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
           : undefined,
@@ -347,11 +348,10 @@ function MissionDialogue({
       <button
         type="button"
         data-map-hud=""
-        className="absolute left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
-        style={{ bottom: "calc(var(--sector-bottom-nav-space,0px) + 1rem)" }}
+        className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
         onClick={contact && resident ? () => setStage("briefing") : go}
       >
-        <MapPin size={15} />
+        <MapPin size={15} className="shrink-0" />
         {contact && resident
           ? `${quest?.name} · Talk to ${resident.name}`
           : arrived

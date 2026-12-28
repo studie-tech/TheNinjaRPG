@@ -346,7 +346,9 @@ it("cuts across the village for a remote briefing but eases into a nearby conver
   const orbit = chase.camera.position.clone();
   chase.follow(listener, 116, undefined, false, 0, 0, officer);
   expect(chase.camera.position.distanceTo(officer)).toBeLessThan(3);
+  expect(chase.dialogueFocus()).toBe(1);
   chase.follow(listener, 132, undefined);
+  expect(chase.dialogueFocus()).toBe(0);
   expect(chase.camera.position.distanceTo(orbit)).toBeLessThan(0.01);
 
   // A wide shot aims between the player and the prop, closer than the prop itself.
@@ -359,6 +361,8 @@ it("cuts across the village for a remote briefing but eases into a nearby conver
   chase.follow(listener, 180, undefined, false, 0, 0, neighbor);
   expect(chase.camera.position.distanceTo(orbit)).toBeGreaterThan(0.01);
   expect(chase.camera.position.distanceTo(neighbor)).toBeGreaterThan(3);
+  expect(chase.dialogueFocus()).toBeGreaterThan(0);
+  expect(chase.dialogueFocus()).toBeLessThan(1);
   chase.dispose();
 });
 

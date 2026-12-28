@@ -255,8 +255,14 @@ export type TravelActorsSnapshot = {
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
   showAmbient?: boolean;
-  /** The live figure or unattended prop in focus. Only a speaking figure gestures. */
-  speaker?: { key: string; since: number; silent: boolean; onFramed?: () => void };
+  /** The resident can speak over a close-up of the work at their post. */
+  speaker?: {
+    key: string;
+    since: number;
+    silent: boolean;
+    showDetail?: boolean;
+    onFramed?: () => void;
+  };
   /** Local story actors stand in for the illustrated objective marker. */
   liveQuestId?: string;
 };
