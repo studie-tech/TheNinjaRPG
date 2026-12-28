@@ -1000,19 +1000,26 @@ export const applyWorldWarDefeatCooldown = (
     })
     .where(eq(village.id, villageId));
 
-/** Clear active war missions and warParticipantUntil for an eliminated World War settlement. */
+/** A mission can outlast the participation timer and still needs clearing on elimination. */
 export const clearEliminatedParticipantUserState = (
   client: Pick<DrizzleClient, "update">,
   warId: string,
   villageId: string,
-) =>
-  client
+) => {
+  const onWar = sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${warId}`;
+  return client
     .update(userData)
     .set({
-      warMission: sql`CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${warId} THEN NULL ELSE ${userData.warMission} END`,
+      warMission: sql`CASE WHEN ${onWar} THEN NULL ELSE ${userData.warMission} END`,
       warParticipantUntil: new Date(0),
     })
-    .where(eq(userData.villageId, villageId));
+    .where(
+      and(
+        eq(userData.villageId, villageId),
+        or(gt(userData.warParticipantUntil, sql`NOW(3)`), onWar),
+      ),
+    );
+};
 
 /**
  * Atomically close the World War, mark winner placement, pay scaled victory tokens,

@@ -1086,7 +1086,7 @@ export const markWarSettlementNotified = (
       WHERE ${pendingWarStep(warId, "notified")}
     `);
 
-/** Build the `userData` update for `finishWarSettlement`, setting `warParticipantUntil`, using predicates on `villageId`. */
+/** Expire active participation only when the village has no other ongoing war. */
 export const updateUserDataForFinishWarSettlement2 = (
   client: Pick<DrizzleClient, "update" | "select">,
   receipt: { villageIds: string[] },
@@ -1097,6 +1097,7 @@ export const updateUserDataForFinishWarSettlement2 = (
     .where(
       and(
         inArray(userData.villageId, receipt.villageIds),
+        gt(userData.warParticipantUntil, sql`NOW(3)`),
         notExists(
           client
             .select({ id: war.id })
