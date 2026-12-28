@@ -6,7 +6,7 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
-import { dutyOfficer } from "@/libs/quest/villageCast";
+import { dutyOfficer, officerPost } from "@/libs/quest/villageCast";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
@@ -124,8 +124,11 @@ export function VillageEncounterEditor({
     (returning
       ? steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
       : undefined);
+  const officer =
+    village?.id === VILLAGE_SYNDICATE_ID ? undefined : officerPost(anchors);
   const focus =
-    target?.anchor ?? (!returning ? briefingAnchor(scene, village?.id) : undefined);
+    target?.anchor ??
+    (!returning ? (briefingAnchor(scene, village?.id) ?? officer?.key) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
   const problem = encounterProblem(quest);
   const validation = villageEncounter.safeParse(scene);
@@ -238,7 +241,7 @@ export function VillageEncounterEditor({
                       <option value="">
                         {village?.id === VILLAGE_SYNDICATE_ID
                           ? "Choose a resident"
-                          : `${dutyOfficer.name} · Mission Hall`}
+                          : `${officer?.post?.resident?.name ?? dutyOfficer.name} · Default officer`}
                       </option>
                       <ResidentOptions
                         anchors={anchors}

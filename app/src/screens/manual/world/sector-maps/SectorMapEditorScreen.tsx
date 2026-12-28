@@ -1518,6 +1518,7 @@ function VillagePostEditor({
             ? {
                 name: read("name"),
                 role: read("role"),
+                isDutyOfficer: read("isDutyOfficer") ? true : undefined,
                 gender: read("gender"),
                 greeting: read("greeting"),
                 attributes: read("attributes")
@@ -1597,6 +1598,14 @@ function VillagePostEditor({
               maxLength={100}
               required
             />
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="isDutyOfficer"
+              defaultChecked={resident?.isDutyOfficer}
+            />
+            Mission Hall officer
           </label>
           <label>
             Greeting

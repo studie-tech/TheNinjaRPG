@@ -8,7 +8,7 @@ import { useRandomMission } from "@/hooks/useRandomMission";
 import { useCheckRewards } from "@/layout/Logbook";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer, officerPost, villageCast } from "@/libs/quest/villageCast";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
@@ -138,7 +138,9 @@ function MissionDialogue({
   // A traveler can reach the commissioning village without reopening its board.
   const speaker = briefingAnchor(scene, user?.villageId);
   const contact = !stage && destination && !route?.underway ? speaker : undefined;
-  const anchorKey =
+  // An explicit commissioning resident takes precedence over the local officer.
+  const officer = offer || (briefing && !speaker);
+  const targetKey =
     briefing || contact
       ? speaker
       : idle
@@ -146,14 +148,16 @@ function MissionDialogue({
         : stage === "followUp"
           ? previous?.anchor
           : step?.anchor;
-  const post = map?.anchors.find((a) => a.key === anchorKey)?.post;
-  const officer = offer || (briefing && !anchorKey);
-  const resident = officer ? dutyOfficer : post?.resident;
-  const role = officer
-    ? "officer"
-    : resident || post?.prop
-      ? `post:${anchorKey}`
-      : undefined;
+  const anchor = officer
+    ? officerPost(map?.anchors ?? [])
+    : map?.anchors.find((a) => a.key === targetKey);
+  const resident = anchor?.post?.resident ?? (officer ? dutyOfficer : undefined);
+  const role =
+    anchor?.post && (resident || anchor.post.prop)
+      ? `post:${anchor.key}`
+      : officer
+        ? "officer"
+        : undefined;
   const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
   function go() {
@@ -285,7 +289,7 @@ function MissionDialogue({
   const other = offer && quest && !scene;
   const dialogue = offer
     ? {
-        line: dutyOfficer.greeting,
+        line: resident?.greeting ?? dutyOfficer.greeting,
         questions: [
           {
             prompt: "How does it work?",

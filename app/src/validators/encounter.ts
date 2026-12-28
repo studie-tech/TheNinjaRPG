@@ -23,6 +23,7 @@ export const villagePost = z.object({
     .object({
       name: label,
       role: label,
+      isDutyOfficer: z.literal(true).optional(),
       gender: z.enum(["Male", "Female"]),
       attributes: z.array(z.string().trim().min(1).max(60)).max(15),
       clothing: starterClothingValidator,

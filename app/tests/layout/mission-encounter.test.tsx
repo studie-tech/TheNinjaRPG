@@ -91,6 +91,15 @@ it.each(["mission", "errand"] as const)(
       y: 3,
       post: { side: 1, resident: { ...dutyOfficer, name: "Keeper" } },
     });
+    map.anchors.push({
+      key: "dispatch",
+      x: 3,
+      y: 2,
+      post: {
+        side: 1,
+        resident: { ...dutyOfficer, isDutyOfficer: true, name: "Saki" },
+      },
+    });
     const props = {
       sector: 1,
       map,
@@ -109,13 +118,11 @@ it.each(["mission", "errand"] as const)(
       expect(walk).not.toHaveBeenCalled();
     }
     expect(briefing.getByText("Pick up the parcel")).toBeTruthy();
-    expect(briefing.getByRole("heading").textContent).toBe(
-      speaker ? "Keeper" : dutyOfficer.name,
-    );
+    expect(briefing.getByRole("heading").textContent).toBe(speaker ? "Keeper" : "Saki");
     expect(updateFrame).toHaveBeenCalledWith({
       dialogue: expect.objectContaining({
         speaker: expect.objectContaining({
-          key: storyActorKey(speaker ? "post:watch" : "officer"),
+          key: storyActorKey(speaker ? "post:watch" : "post:dispatch"),
         }),
       }),
     });

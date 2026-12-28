@@ -312,6 +312,10 @@ export const validateNormalizedSectorMap = (
   });
 
   const spawn = anchorsByKey.get("spawn.default");
+  if (map.anchors.filter((a) => a.post?.resident?.isDutyOfficer).length > 1)
+    errors.push(
+      "Only one resident can serve as the Mission Hall officer in this sector.",
+    );
   const occupied = new Set(map.buildings?.map((b) => getSectorTileKey(b.x, b.y)));
   for (const anchor of map.anchors) {
     if (!anchor.post) continue;

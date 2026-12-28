@@ -3,7 +3,11 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { isWanderTile } from "@/libs/overworldWander";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
-import { getNeighborCoordinates, getSectorTile } from "@/libs/sector-map/validation";
+import {
+  getNeighborCoordinates,
+  getSectorTile,
+  postCells,
+} from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyActorUser } from "@/libs/storyActors";
 import type { VillagePost } from "@/validators/encounter";
@@ -11,8 +15,8 @@ import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
 type Resident = NonNullable<VillagePost["resident"]>;
 export const dutyOfficer: Resident = {
-  name: "Captain Ren",
-  role: "Duty officer",
+  name: "Mission officer",
+  role: "Village staff",
   gender: "Male",
   attributes: [
     "Topknot",
@@ -25,6 +29,11 @@ export const dutyOfficer: Resident = {
   clothing: { top: "green", trousers: "gray", footwear: "black" },
   greeting: "I have a stack of requests from the village. Can you take the next one?",
 };
+
+/** Use the same authored post in the map, the conversation and the staff preview. */
+export function officerPost(anchors: NormalizedSectorMap["anchors"]) {
+  return anchors.find((a) => a.post?.resident?.isDutyOfficer);
+}
 
 /** Residents stay at the same map post across quests, visits and changes of speaker. */
 export function villageCast(
@@ -65,15 +74,16 @@ export function villageCast(
       landmarks.push({ key: storyActorKey(role), kind: post.prop, x: at.x, y: at.y });
   }
   // The Crimes Board has a local contact instead of a village duty officer.
-  if (hall && hall.villageId !== VILLAGE_SYNDICATE_ID) {
+  if (hall && hall.villageId !== VILLAGE_SYNDICATE_ID && !officerPost(map.anchors)) {
     const spot = { x: hall.longitude, y: hall.latitude };
     const neighbors = getNeighborCoordinates(spot);
+    const reserved = map.anchors.filter((a) => a.post).flatMap(postCells);
     const at = [neighbors[1], ...neighbors].find(
       (p) =>
         p &&
         isWanderTile(getSectorTile(map, p), false) &&
-        !covered?.(p) &&
-        !actors.some((a) => a.longitude === p.x && a.latitude === p.y),
+        !reserved.some((a) => a.x === p.x && a.y === p.y) &&
+        !covered?.(p),
     );
     place("officer", at ?? spot, dutyOfficer);
   }

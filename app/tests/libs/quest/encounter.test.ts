@@ -280,6 +280,34 @@ describe("Village encounters", () => {
       ).toBe(false);
     }
   });
+  it("keeps the fallback officer off a quest prop and its approach", () => {
+    const map = sectorMap(6, 6);
+    map.anchors.push({ key: "well", x: 2, y: 1, post: { side: 0, prop: "well" } });
+    for (const latitude of [0, 3]) {
+      const { actors } = villageCast(map, { longitude: 2, latitude });
+      expect(actors).toHaveLength(1);
+      expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 1 });
+      expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 2 });
+    }
+  });
+  it("uses the authored officer once and rejects competing appointments", () => {
+    const map = sectorMap(6, 6);
+    const hall = { longitude: 1, latitude: 1 };
+    const post = {
+      side: 1,
+      resident: { ...dutyOfficer, name: "Saki", isDutyOfficer: true as const },
+    };
+    expect(villageCast(map, hall).actors).toHaveLength(1);
+    map.anchors.push({ key: "dispatch", x: 2, y: 3, post });
+    const saved = unpackSectorMap(packSectorMap(map));
+    const { actors } = villageCast(saved, hall);
+    expect(actors).toHaveLength(1);
+    expect(actors[0]).toMatchObject({ username: "Saki", longitude: 2, latitude: 2 });
+    saved.anchors.push({ key: "second", x: 4, y: 3, post });
+    expect(
+      validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).errors.join(),
+    ).toContain("Only one resident");
+  });
   it("keeps the resident beside the approach on the wire and rejects overlapping posts", () => {
     const map = sectorMap(6, 6);
     map.anchors.push({
