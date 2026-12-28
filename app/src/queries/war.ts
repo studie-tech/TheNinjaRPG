@@ -73,6 +73,7 @@ import {
   village,
   villageElderVote,
   villageStructure,
+  type War,
   type WarAlly,
   type WarParticipant,
   war,
@@ -91,7 +92,12 @@ import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
-import { villageNotFrozenByWorldWar, worldWarDayKills } from "@/queries/worldWar";
+import {
+  pendingWarStep,
+  stepReceipt,
+  villageNotFrozenByWorldWar,
+  worldWarDayKills,
+} from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -943,12 +949,10 @@ export const clearWarMissionsForWars = async (
 /** Execute the database statement for `finishWarSettlement`. */
 export const executeRowsForFinishWarSettlement = (
   client: Pick<DrizzleClient, "execute">,
+  warId: string,
   boostNames: string[],
   trainBoostNames: string[],
   boostEnd: Date,
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
 ) =>
   client.execute(sql`
         UPDATE ${war} LEFT JOIN ${gameSetting} ON ${inArray(gameSetting.name, boostNames)}
@@ -956,28 +960,20 @@ export const executeRowsForFinishWarSettlement = (
           THEN CASE WHEN ${inArray(gameSetting.name, trainBoostNames)} THEN ${WAR_WINNING_BOOST_TRAINING_PERC} ELSE ${WAR_WINNING_BOOST_REGEN_PERC} END ELSE ${gameSetting.value} END,
             ${gameSetting.time} = GREATEST(${gameSetting.time}, ${boostEnd}),
             ${war.settlement} = ${stepReceipt("boostsDelivered")}
-        WHERE ${stepGuard("boostsDelivered")}
+        WHERE ${pendingWarStep(warId, "boostsDelivered")}
       `);
 
 /** Execute the database statement for `finishWarSettlement`. */
 export const executeRowsForFinishWarSettlement2 = (
   client: Pick<DrizzleClient, "execute">,
   loserId: string,
-  endedWar: {
-    type: WarType;
-    targetStructureRoute: string;
-    rules: null | import("@/validators/war").WarRules;
-  },
-  isDraw: false | true,
+  endedWar: Pick<War, "id" | "type" | "targetStructureRoute" | "rules">,
+  isDraw: boolean,
   winningIds: string[],
   winnerId: string,
   endedAt: Date,
   penaltyEnd: Date,
   structureEnd: Date,
-
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
 ) =>
   client.execute(sql`
         UPDATE ${war} LEFT JOIN ${villageStructure} ON
@@ -997,7 +993,7 @@ export const executeRowsForFinishWarSettlement2 = (
               THEN CASE WHEN ${isDraw} OR ${villageStructure.villageId} = ${loserId} THEN ${penaltyEnd} ELSE ${structureEnd} END
               ELSE ${villageStructure.temporaryLevelBonusExpiresAt} END,
             ${war.settlement} = ${stepReceipt("structuresDelivered")}
-        WHERE ${stepGuard("structuresDelivered")}
+        WHERE ${pendingWarStep(endedWar.id, "structuresDelivered")}
       `);
 
 /** Build the `notification` insert for `finishWarSettlement`, updating duplicate keys. */
@@ -1064,8 +1060,8 @@ export const deleteUnfinishedWarQuests = (
 /** Increment unread counts for the selected villages and mark the settlement notified atomically. */
 export const markWarSettlementNotified = (
   client: Pick<DrizzleClient, "execute">,
+  warId: string,
   villageIds: string[],
-  stepGuard: (key: "notified") => SQL<unknown>,
 ) =>
   client.execute(sql`
       UPDATE ${war} INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
@@ -1073,7 +1069,7 @@ export const markWarSettlementNotified = (
       SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
           ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
           ${war.settlement} = ${stepReceipt("notified")}
-      WHERE ${stepGuard("notified")}
+      WHERE ${pendingWarStep(warId, "notified")}
     `);
 
 /** Build the `userData` update for `finishWarSettlement`, setting `warParticipantUntil`, using predicates on `villageId`. */
@@ -2997,10 +2993,6 @@ const objectiveWarCombatGuard = () => sql`(${war.rules} IS NULL OR (
     OR
     (${war.type} != 'WORLD_WAR' AND SYSDATE(3) < ${objectiveWarDeadlineSql("War")} AND ${war.attackerWarHealth} > 0 AND ${war.defenderWarHealth} > 0)
   )))`;
-
-/** Mark one settlement delivery step in the same statement that publishes its effects. */
-const stepReceipt = (key: "boostsDelivered" | "structuresDelivered" | "notified") =>
-  sql`JSON_SET(${war.settlement}, ${`$.${key}`}, CAST('true' AS JSON))`;
 
 /** Two-sided war cards show both target structures. World War winners only need a label. */
 const warVillageRelations = () =>

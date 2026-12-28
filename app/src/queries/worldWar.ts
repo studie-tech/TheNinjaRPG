@@ -5,7 +5,6 @@
 import {
   and,
   asc,
-  desc,
   eq,
   exists,
   gt,
@@ -16,7 +15,6 @@ import {
   ne,
   notExists,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -708,30 +706,6 @@ export const claimWorldWarCampResolution = (
       ),
     );
 
-/** List WarCampScore rows for living participants in a World War camp, sorted highest first. */
-export const listLivingWarCampScores = (
-  client: Pick<DrizzleClient, "select">,
-  campId: string,
-  warId: string,
-) =>
-  client
-    .select({
-      villageId: warCampScore.villageId,
-      score: warCampScore.score,
-    })
-    .from(warCampScore)
-    .innerJoin(
-      warParticipant,
-      and(
-        eq(warParticipant.warId, warId),
-        eq(warParticipant.villageId, warCampScore.villageId),
-        isNull(warParticipant.eliminatedAt),
-        gt(warParticipant.warHealth, 0),
-      ),
-    )
-    .where(eq(warCampScore.campId, campId))
-    .orderBy(desc(warCampScore.score));
-
 /** Deduct townhall HP from every living World War participant except the winning settlement. */
 export const damageWorldWarParticipantsExcept = (
   client: Pick<DrizzleClient, "update">,
@@ -914,17 +888,32 @@ export const resolveWorldWarCypherHuntWinner = (
 // Daily Reset Drain & Kill Quota
 // =============================================
 
-/** Lock living settlements in village ID order. Only the daily reset needs their scores. */
+/** The camp claim excludes score writers. A scalar lookup keeps FOR UPDATE off missing score keys. */
+const participantCampScore = (client: Pick<DrizzleClient, "select">, campId: string) =>
+  client
+    .select({ score: warCampScore.score })
+    .from(warCampScore)
+    .where(
+      and(
+        eq(warCampScore.campId, campId),
+        eq(warCampScore.villageId, warParticipant.villageId),
+      ),
+    );
+
+/** Lock living settlements in village ID order, including unscored damage targets. */
 export const selectAllLivingWarParticipantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
-  includeScores = false,
+  { includeDailyKills, campId }: { includeDailyKills?: boolean; campId?: string } = {},
 ) =>
   client
     .select({
       villageId: warParticipant.villageId,
       warHealth: warParticipant.warHealth,
-      ...(includeScores ? { killsByDay: warParticipant.killsByDay } : {}),
+      ...(includeDailyKills ? { killsByDay: warParticipant.killsByDay } : {}),
+      ...(campId
+        ? { score: sql<number | null>`(${participantCampScore(client, campId)})` }
+        : {}),
     })
     .from(warParticipant)
     .where(
@@ -1101,14 +1090,29 @@ export const claimWorldWarSettlement = (
           AND ${war.endedAt} IS NULL
       `);
 
+type WarSettlementStep =
+  | "boostsDelivered"
+  | "structuresDelivered"
+  | "warehouseDelivered"
+  | "notified";
+
+/** Limit a delivery to an explicitly pending step of the claimed war. */
+export const pendingWarStep = (warId: string, key: WarSettlementStep) => sql`
+  ${war.id} = ${warId} AND ${war.settlementPending} = TRUE
+  AND JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, ${`$.${key}`})) = 'false'`;
+
+/** Mark one settlement delivery step in the same statement that publishes its effects. */
+export const stepReceipt = (key: WarSettlementStep) =>
+  sql`JSON_SET(${war.settlement}, ${`$.${key}`}, CAST('true' AS JSON))`;
+
 /** Deliver scaled (2x) regen & training boosts for a World War winner, overriding weaker boosts. */
 export const deliverWorldWarVictoryBoosts = (
   client: Pick<DrizzleClient, "execute">,
+  warId: string,
   boostNames: string[],
   trainBoostNames: string[],
   rewardMultiplier: number,
   boostEnd: Date,
-  stepGuard: (key: "boostsDelivered") => SQL<unknown>,
 ) => {
   const trainVal = WAR_WINNING_BOOST_TRAINING_PERC * rewardMultiplier;
   const regenVal = WAR_WINNING_BOOST_REGEN_PERC * rewardMultiplier;
@@ -1121,19 +1125,19 @@ export const deliverWorldWarVictoryBoosts = (
           THEN CASE WHEN ${inArray(gameSetting.name, trainBoostNames)} THEN ${trainVal} ELSE ${regenVal} END
           ELSE ${gameSetting.value} END,
         ${gameSetting.time} = GREATEST(${gameSetting.time}, ${boostEnd}),
-        ${war.settlement} = JSON_SET(${war.settlement}, '$.boostsDelivered', CAST('true' AS JSON))
-    WHERE ${stepGuard("boostsDelivered")}
+        ${war.settlement} = ${stepReceipt("boostsDelivered")}
+    WHERE ${pendingWarStep(warId, "boostsDelivered")}
   `);
 };
 
 /** Deliver scaled (2x) temporary structure level boost (+6 levels) to all structures of a World War winner. */
 export const deliverWorldWarVictoryStructures = (
   client: Pick<DrizzleClient, "execute">,
+  warId: string,
   winnerId: string,
   rewardMultiplier: number,
   endedAt: Date,
   structureEnd: Date,
-  stepGuard: (key: "structuresDelivered") => SQL<unknown>,
 ) => {
   const boostLevels = WAR_VICTORY_STRUCTURE_BOOST_LEVELS * rewardMultiplier;
   return client.execute(sql`
@@ -1152,8 +1156,8 @@ export const deliverWorldWarVictoryStructures = (
           WHEN ${village.lastWarEndedAt} IS NULL OR ${village.lastWarEndedAt} <= ${endedAt}
           THEN ${structureEnd}
           ELSE ${villageStructure.temporaryLevelBonusExpiresAt} END,
-        ${war.settlement} = JSON_SET(${war.settlement}, '$.structuresDelivered', CAST('true' AS JSON))
-    WHERE ${stepGuard("structuresDelivered")}
+        ${war.settlement} = ${stepReceipt("structuresDelivered")}
+    WHERE ${pendingWarStep(warId, "structuresDelivered")}
   `);
 };
 

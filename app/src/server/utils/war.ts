@@ -16,7 +16,7 @@ import {
   WAREHOUSE_RAID_STOCK_LOSS_PERCENT,
   type WarType,
 } from "@/drizzle/constants";
-import { mpvpBattleQueue, type War, war, warAlly } from "@/drizzle/schema";
+import { mpvpBattleQueue, type War, warAlly } from "@/drizzle/schema";
 import { getObjectiveWarDeadline, selectWarObjectives } from "@/libs/objectiveWar";
 import {
   computeWarOutcome,
@@ -66,6 +66,7 @@ import {
 import { destroyRaidedWarehouseStock } from "@/queries/warehouse";
 import {
   listCypherHuntIdsByWarIds,
+  pendingWarStep,
   resolveWarCypherHuntsForCancelledWars,
 } from "@/queries/worldWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
@@ -321,12 +322,6 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
       : WAR_DEFEAT_STRUCTURE_PENALTY_DAYS) * DAY_S,
     endedAt,
   );
-  const stepGuard = (
-    key: "boostsDelivered" | "structuresDelivered" | "warehouseDelivered" | "notified",
-  ) => sql`
-    ${war.id} = ${endedWar.id} AND ${war.settlementPending} = TRUE
-    AND JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, ${`$.${key}`})) = 'false'`;
-
   const queueMatch = and(
     eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
     isNull(mpvpBattleQueue.battleId),
@@ -357,10 +352,10 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
         ? retryOnDeadlock(() =>
             executeRowsForFinishWarSettlement(
               client,
+              endedWar.id,
               boostNames,
               trainBoostNames,
               boostEnd,
-              stepGuard,
             ),
           ).then(invalidateGameSettings)
         : Promise.resolve(),
@@ -376,8 +371,6 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
               endedAt,
               penaltyEnd,
               structureEnd,
-
-              stepGuard,
             ),
           )
         : Promise.resolve(),
@@ -387,7 +380,7 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
               client,
               endedWar.defenderVillageId,
               WAREHOUSE_RAID_STOCK_LOSS_PERCENT,
-              stepGuard("warehouseDelivered"),
+              pendingWarStep(endedWar.id, "warehouseDelivered"),
             ),
           )
         : Promise.resolve(),
@@ -404,11 +397,10 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
     // The feed entry is durable before its count receipt is claimed; retries never increment twice.
     if (!receipt.notified)
       await retryOnDeadlock(() =>
-        markWarSettlementNotified(
-          client,
-          [endedWar.attackerVillageId, endedWar.defenderVillageId],
-          stepGuard,
-        ),
+        markWarSettlementNotified(client, endedWar.id, [
+          endedWar.attackerVillageId,
+          endedWar.defenderVillageId,
+        ]),
       );
     await Promise.all([
       retryOnDeadlock(() => updateUserDataForFinishWarSettlement2(client, receipt)),

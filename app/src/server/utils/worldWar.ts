@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   TERR_BOT_ID,
@@ -18,7 +18,7 @@ import type {
   WarParticipant,
   warKill,
 } from "@/drizzle/schema";
-import { userData, war } from "@/drizzle/schema";
+import { userData } from "@/drizzle/schema";
 import type { CompleteBattle } from "@/libs/combat/types";
 import {
   describeWorldWarDefeat,
@@ -80,7 +80,6 @@ import {
   insertWorldWarRow,
   listAllSectorsForWorldWar,
   listGameSettingForFetchWorldWarRules,
-  listLivingWarCampScores,
   listUnclaimedQueuesForWarCleanup,
   lockActiveWarsForWorldWarCancellation,
   lockActiveWorldWar,
@@ -722,13 +721,14 @@ export const resolveWorldWarCamp = async (client: DrizzleClient, camp: WarCamp) 
       const [warRow] = await lockActiveWorldWar(tx, camp.warId, "update");
       if (!warRow) return { newlyZeroVillageIds: [] as string[] };
       const rules = resolveWorldWarRules(warRow.rules);
-      const living = await selectAllLivingWarParticipantsForUpdate(tx, camp.warId);
+      const living = await selectAllLivingWarParticipantsForUpdate(tx, camp.warId, {
+        campId: camp.id,
+      });
       if (living.length < 2) return { newlyZeroVillageIds: [] as string[] };
 
-      const scores = await listLivingWarCampScores(tx, camp.id, camp.warId);
-      const top = scores[0];
-      const second = scores[1];
-      if (!top || top.score <= 0 || (second && second.score === top.score)) {
+      const highScore = Math.max(...living.map((p) => p.score ?? 0));
+      const [top, tied] = living.filter((p) => p.score === highScore);
+      if (!top || tied || highScore <= 0) {
         return { newlyZeroVillageIds: [] as string[] };
       }
 
@@ -863,11 +863,9 @@ export const applyWorldWarDailyReset = async (
         return null;
       }
 
-      const living = await selectAllLivingWarParticipantsForUpdate(
-        tx,
-        activeWar.id,
-        true,
-      );
+      const living = await selectAllLivingWarParticipantsForUpdate(tx, activeWar.id, {
+        includeDailyKills: true,
+      });
       if (living.length < 2) return null;
 
       const day = getUtcDayKey(previousMidnight);
@@ -1255,11 +1253,6 @@ export const finishWorldWarSettlement = async (
     WAR_VICTORY_STRUCTURE_BOOST_DAYS * DAY_S,
     endedAt,
   );
-  const stepGuard = (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => sql`
-    ${war.id} = ${endedWar.id} AND ${war.settlementPending} = TRUE
-    AND JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, ${`$.${key}`})) = 'false'`;
 
   try {
     if (!receipt.boostsDelivered && boostNames.length > 0) {
@@ -1277,11 +1270,11 @@ export const finishWorldWarSettlement = async (
         ? retryOnDeadlock(() =>
             deliverWorldWarVictoryBoosts(
               client,
+              endedWar.id,
               boostNames,
               trainBoostNames,
               rewardMultiplier,
               boostEnd,
-              stepGuard,
             ),
           ).then(() =>
             // Victory boosts have committed. The 30-second TTL bounds stale settings.
@@ -1292,11 +1285,11 @@ export const finishWorldWarSettlement = async (
         ? retryOnDeadlock(() =>
             deliverWorldWarVictoryStructures(
               client,
+              endedWar.id,
               winnerId,
               rewardMultiplier,
               endedAt,
               structureEnd,
-              stepGuard,
             ),
           )
         : Promise.resolve(),
@@ -1309,7 +1302,7 @@ export const finishWorldWarSettlement = async (
 
     if (!receipt.notified && receipt.villageIds.length > 0) {
       await retryOnDeadlock(() =>
-        markWarSettlementNotified(client, receipt.villageIds, stepGuard),
+        markWarSettlementNotified(client, endedWar.id, receipt.villageIds),
       );
     }
 

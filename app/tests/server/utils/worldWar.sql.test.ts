@@ -1721,6 +1721,54 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await db.query.battle.findMany()).toEqual([]);
   });
 
+  it("resolves only a unique positive camp score, including wins committed while the claim waits", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const camp = (id: string) => ({
+      id,
+      warId: started.warId,
+      sector: 300,
+      guardianId: "cypher-boss",
+      startsAt: new Date(Date.now() - 7200_000),
+      endsAt: new Date(Date.now() - 60_000),
+      attackerScore: 0,
+      defenderScore: 0,
+      resolvedAt: null,
+    });
+    const last = camp("last");
+    await db.insert(warCamp).values([camp("empty"), camp("tie"), last]);
+    await db.insert(warCampScore).values([
+      { campId: "tie", villageId: "v-konoki", score: 5 },
+      { campId: "tie", villageId: "v-shroud", score: 5 },
+    ]);
+    await resolveWorldWarCamp(db, camp("empty"));
+    await resolveWorldWarCamp(db, camp("tie"));
+
+    const { resolution, waited } = await db.transaction(async (tx) => {
+      await tx.select().from(warCamp).where(eq(warCamp.id, last.id)).for("share");
+      await tx.insert(warCampScore).values({
+        campId: last.id,
+        villageId: "v-shroud",
+        score: 1,
+      });
+      const resolution = recordQueries(() => resolveWorldWarCamp(db, last));
+      const waited = await lockWaitObserved({ table: "WarCamp", requestedMode: "X" });
+      return { resolution, waited };
+    });
+    const { statements } = await resolution;
+    expect(waited).toBe(true);
+    expect(statements.filter((query) => query.includes("`WarCampScore`"))).toEqual([
+      expect.stringContaining("`WarParticipant`"),
+    ]);
+    const { townhallHp, campDamage } = defaultWorldWarRules;
+    for (const { villageId, warHealth } of await db.select().from(warParticipant)) {
+      expect(warHealth).toBe(
+        villageId === "v-shroud" ? townhallHp : townhallHp - campDamage,
+      );
+    }
+  });
+
   it("handles temporary shrine destruction without affecting normal shrines, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
