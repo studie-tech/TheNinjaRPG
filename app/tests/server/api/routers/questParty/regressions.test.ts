@@ -2378,6 +2378,81 @@ describeWithDatabase(
       ).toEqual([100, 100]);
     });
 
+    it("leaves a completed team on each member's final claim", async () => {
+      const client = await getTestDatabase();
+      await insertQuests([
+        {
+          id: "team-quest",
+          questType: "event",
+          teamEnabled: true,
+          hidden: false,
+          retryDelay: "none",
+          content: {
+            objectives: [
+              AllObjectives.parse({ id: "goal", task: "stats_trained", value: 1 }),
+            ],
+            reward: ObjectiveReward.parse({ reward_money: 100 }),
+            sceneBackground: "",
+            sceneCharacters: [],
+          },
+        },
+      ]);
+      const leader = await callerFor(questPartyRouter, "leader");
+      expect(
+        (await leader.create({ questId: "team-quest", isPublic: true })).success,
+      ).toBe(true);
+      const party = await client.query.questParty.findFirst();
+      if (!party) throw new Error("Missing team fixture");
+      expect(
+        (
+          await (
+            await callerFor(questPartyRouter, "helper")
+          ).join({ partyId: party.id })
+        ).success,
+      ).toBe(true);
+      const finishedTracker = structuredClone(party.tracker);
+      finishedTracker.goals.forEach((goal) => {
+        goal.done = true;
+      });
+      await client
+        .update(questParty)
+        .set({ tracker: finishedTracker, version: party.version + 1 })
+        .where(eq(questParty.id, party.id));
+
+      const claimed = await (await callerFor(questsRouter, "helper")).checkRewards({
+        questId: "team-quest",
+      });
+      expect(claimed).toMatchObject({ success: true, resolved: true });
+      const helper = await client.query.userData.findFirst({
+        where: eq(userData.userId, "helper"),
+      });
+      expect(helper).toMatchObject({ money: 200, questPartyId: null });
+      // The Logbook lists active attempts; the finished quest must not come back as one.
+      const { user } = await fetchUpdatedUser({ client, userId: "helper" });
+      expect(user?.userQuests.some((entry) => entry.questId === "team-quest")).toBe(
+        false,
+      );
+      expect((await client.query.questParty.findFirst())?.memberIds).toEqual([
+        "leader",
+      ]);
+
+      expect(
+        (
+          await (
+            await callerFor(questsRouter, "leader")
+          ).checkRewards({
+            questId: "team-quest",
+          })
+        ).success,
+      ).toBe(true);
+      expect(
+        await client.query.userData.findFirst({
+          where: eq(userData.userId, "leader"),
+        }),
+      ).toMatchObject({ money: 200, questPartyId: null });
+      expect(await client.query.questParty.findFirst()).toBeUndefined();
+    });
+
     it("reports a successful team completion and pays the eligible member", async () => {
       await insertQuests([
         {
@@ -2799,11 +2874,15 @@ describeWithDatabase(
             where: eq(questHistory.questId, "next-quest"),
           }),
         ).toEqual(nextReceipt);
+        // The recovered team is complete, so the replayed claim leaves it.
+        expect(await client.query.questParty.findFirst()).toBeUndefined();
         expect(
-          (await client.query.questParty.findFirst())?.tracker.goals.find(
-            (entry) => entry.id === "goal",
-          )?.value,
-        ).toBe(10);
+          (
+            await client.query.userData.findFirst({
+              where: eq(userData.userId, "leader"),
+            })
+          )?.questPartyId,
+        ).toBeNull();
       });
     }
   },
