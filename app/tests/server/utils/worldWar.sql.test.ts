@@ -55,7 +55,11 @@ import { deleteWarKillForRemoveFromClan2 } from "@/queries/clan";
 import { fetchBattleEssentials } from "@/queries/combat";
 import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
-import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
+import {
+  fetchSettlementWar,
+  insertWorldWarCypherHunt,
+  updateUserDataForStartWarMission,
+} from "@/queries/war";
 import { listOpenWars } from "@/queries/warehouse";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
@@ -1710,6 +1714,26 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       damage: 1000 + defaultWorldWarRules.objectiveDamage,
       recovery: 200,
     });
+  });
+
+  it("blocks overlapping World War events until an early Cypher kill frees the window", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const { warId } = started;
+    const startsAt = new Date();
+    const endsAt = new Date(startsAt.getTime() + 60_000);
+    const insert = () => insertWorldWarCypherHunt(db, warId, startsAt, endsAt);
+    const event = { warId, startsAt: new Date(startsAt.getTime() - 1000), endsAt };
+    await db
+      .insert(warCamp)
+      .values({ ...event, id: "camp", sector: 300, guardianId: "cypher-boss" });
+    expect((await insert()).rowsAffected).toBe(0);
+    await db.update(warCamp).set({ warId: "another-war" });
+    await db.insert(warCypherHunt).values({ ...event, id: "hunt" });
+    expect((await insert()).rowsAffected).toBe(0);
+    await db.update(warCypherHunt).set({ resolvedAt: startsAt });
+    expect((await insert()).rowsAffected).toBe(1);
   });
 
   it("applies partial Cypher boss damage once and skips receipts for expired raids", async () => {

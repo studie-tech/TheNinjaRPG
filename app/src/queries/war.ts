@@ -560,6 +560,24 @@ export const executeRowsForSyncWarCypherHunts = (
         `);
 };
 
+/** World War hunt sectors live on participant rows, so the shell reserves only the war window. */
+export const insertWorldWarCypherHunt = (
+  client: Pick<DrizzleClient, "execute">,
+  warId: string,
+  startsAt: Date,
+  endsAt: Date,
+  dueAt = startsAt,
+) =>
+  client.execute(sql`
+    INSERT IGNORE INTO ${warCypherHunt} (id, warId, startsAt, endsAt)
+    SELECT ${`${warId}:${dueAt.getTime()}`}, ${war.id}, ${startsAt}, ${endsAt}
+    FROM ${war}
+    WHERE ${war.id} = ${warId}
+      AND ${war.type} = 'WORLD_WAR'
+      AND ${objectiveWarOpenSql()}
+      AND ${warEventAvailable(startsAt, endsAt, [])}
+  `);
+
 /** Mark an expired unresolved Cypher Hunt closed without awarding a winner. */
 export const executeRowsForResolveDueCypherHunts = (
   client: Pick<DrizzleClient, "execute">,
@@ -2987,12 +3005,8 @@ export const warMembershipGuard = (
      AND ${warMercenary.sideVillageId} = ${side} AND ${activeWarMercenaryWhere()}))`;
 
 /** Reevaluate the deadline after row-lock waits rather than using the battle snapshot. */
-const objectiveWarCombatGuard = () => sql`(${war.rules} IS NULL OR (
-  ${war.combatStartedAt} <= SYSDATE(3) AND (
-    (${war.type} = 'WORLD_WAR' AND (SELECT COUNT(*) FROM WarParticipant wp WHERE wp.warId = ${war.id} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0) >= 2)
-    OR
-    (${war.type} != 'WORLD_WAR' AND SYSDATE(3) < ${objectiveWarDeadlineSql("War")} AND ${war.attackerWarHealth} > 0 AND ${war.defenderWarHealth} > 0)
-  )))`;
+const objectiveWarCombatGuard = () =>
+  sql`(${war.rules} IS NULL OR ${objectiveWarActiveSql()})`;
 
 /** Two-sided war cards show both target structures. World War winners only need a label. */
 const warVillageRelations = () =>

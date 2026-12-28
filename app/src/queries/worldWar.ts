@@ -727,38 +727,6 @@ export const damageWorldWarParticipantsExcept = (
       ),
     );
 
-/** Insert a World War Cypher Hunt shell row if no overlapping event exists for the due time. */
-export const insertWorldWarCypherHunt = (
-  client: Pick<DrizzleClient, "execute">,
-  warId: string,
-  startsAt: Date,
-  endsAt: Date,
-  dueAt = startsAt,
-) =>
-  client.execute(sql`
-    INSERT IGNORE INTO ${warCypherHunt} (id, warId, startsAt, endsAt)
-    SELECT ${`${warId}:${dueAt.getTime()}`}, ${war.id}, ${startsAt}, ${endsAt}
-    FROM ${war}
-    WHERE ${war.id} = ${warId}
-      AND ${war.type} = 'WORLD_WAR'
-      AND ${war.status} = 'ACTIVE'
-      AND ${war.endedAt} IS NULL
-      AND (SELECT COUNT(*) FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0) >= 2
-      AND NOT EXISTS (
-        SELECT 1 FROM ${warCamp} existingCamp
-        WHERE existingCamp.warId = ${war.id}
-          AND existingCamp.startsAt < ${endsAt}
-          AND existingCamp.endsAt > ${startsAt}
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM ${warCypherHunt} existingCypher
-        WHERE existingCypher.warId = ${war.id}
-          AND existingCypher.startsAt < ${endsAt}
-          AND existingCypher.endsAt > ${startsAt}
-          AND (existingCypher.resolvedAt IS NULL OR existingCypher.resolvedAt > ${startsAt})
-      )
-  `);
-
 /** Bulk insert per-participant Cypher Hunt rows for a newly created World War hunt. */
 export const insertWorldWarCypherHuntParticipants = (
   client: Pick<DrizzleClient, "insert">,
