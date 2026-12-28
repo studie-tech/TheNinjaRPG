@@ -8,6 +8,7 @@ import {
   vi,
 } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import {
@@ -375,9 +376,55 @@ describe("WorldWarCard", () => {
     expect(refreshUser).not.toHaveBeenCalled();
   });
 
-  it("does not refresh the war room for historical standings", () => {
+  it("polls only the visible tab and observes settlement on Contributions", async () => {
+    vi.useRealTimers();
+    const cache = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    });
+    const read = vi.fn(async () => info);
+    Object.assign(client.api.war.getObjectiveWarInfo, {
+      useQuery: (input: { isFieldView?: boolean }, options: object) =>
+        useQuery({ queryKey: [input], queryFn: read, ...options }),
+    });
+    const activeKeys = () =>
+      cache
+        .getQueryCache()
+        .findAll({ type: "active" })
+        .map((q) => q.queryKey);
+    const view = render(
+      <QueryClientProvider client={cache}>
+        <WorldWarCard war={info.war} user={user} />
+      </QueryClientProvider>,
+    );
+    const contributions = await view.findByRole("tab", { name: "Contributions" });
+    expect(activeKeys()).toEqual([[{ warId: "ww-1", isFieldView: true }]]);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    settleWorldWar(viewerVillageId);
+    fireEvent.mouseDown(contributions, { button: 0 });
+    expect(view.getByText("Loading contributions...")).toBeDefined();
+    expect(activeKeys()).toEqual([[{ warId: "ww-1" }]]);
+    await view.findByText("COMPLETED");
+    expect(view.getByText("Combat Record")).toBeDefined();
+    expect(invalidateActive).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    fireEvent.mouseDown(view.getByRole("tab", { name: /Standings/ }), { button: 0 });
+    expect(view.getByText("Winner")).toBeDefined();
+    expect(activeKeys()).toEqual([[{ warId: "ww-1", isFieldView: true }]]);
+    view.unmount();
+    cache.clear();
+  });
+
+  it("loads historical standings only on expansion without refreshing the war room", () => {
     settleWorldWar(null);
     const view = render(<WorldWarCard war={info.war} user={user} />);
+    expect(view.getByText("DRAW")).toBeDefined();
+    expect(client.api.war.getObjectiveWarInfo.useQuery).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ enabled: true }),
+    );
+    fireEvent.click(view.getByRole("button", { name: "Standings and contributions" }));
     expect(view.getByText(/ended in a draw/)).toBeDefined();
     expect(invalidateActive).not.toHaveBeenCalled();
     expect(refreshUser).not.toHaveBeenCalled();
@@ -388,8 +435,8 @@ describe("WorldWarPanel", () => {
   it("renders standings with kill quota badges, temporary shrines, and FFA events", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
-      { warId: "ww-1" },
-      expect.anything(),
+      { warId: "ww-1", isFieldView: true },
+      expect.objectContaining({ enabled: true }),
     );
     expect(view.getByText("2 / 3 alive")).toBeDefined();
     expect(view.getByText("#1 · 18,500 / 20,000 HP")).toBeDefined();

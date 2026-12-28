@@ -7,7 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WAR_CAMP_SCORE_PER_WIN, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
-import { useWarPanelActions } from "@/hooks/useWarPanelActions";
+import { useWarPanelActions, useWarPanelInfo } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
@@ -36,12 +36,12 @@ export const ObjectiveWarPanel = ({
   /** Close the field dialog only when a link performs client-side navigation. */
   onNavigate?: () => void;
 }) => {
+  const { data, error, isPending, refetch } = useWarPanelInfo(warId, isFieldView);
   const {
     user,
     timeDiff,
     pusher,
     feedback,
-    info: { data, error, isPending, refetch },
     anyPending: busy,
     startMission: start,
     finishMission: finish,
@@ -52,7 +52,7 @@ export const ObjectiveWarPanel = ({
     joinCypher,
     leaveCypher,
     startCypher,
-  } = useWarPanelActions(warId, isFieldView);
+  } = useWarPanelActions(warId, data);
   const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
     data?.war.combatStartedAt && resolvedRules

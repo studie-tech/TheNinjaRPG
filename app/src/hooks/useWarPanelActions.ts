@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
@@ -8,8 +8,43 @@ import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
+/** Poll a single panel variant while its war is active. */
+export const useWarPanelInfo = (
+  warId: string,
+  isFieldView: boolean,
+  enabled = true,
+  staleTime = Infinity,
+) =>
+  api.war.getObjectiveWarInfo.useQuery(
+    isFieldView ? { warId, isFieldView } : { warId },
+    {
+      enabled,
+      staleTime,
+      refetchInterval: (query) =>
+        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
+          ? 10000
+          : false,
+    },
+  );
+
+/** The card observes both keys. Only the visible panel tab polls, including after a switch. */
+export const useWorldWarInfo = (
+  warId: string,
+  view: "overview" | "contributions" | "observe",
+) => {
+  const full = useWarPanelInfo(warId, false, view === "contributions", 0);
+  const overview = useWarPanelInfo(warId, true, view === "overview", 0);
+  const selected = view === "contributions" ? full : overview;
+  // Switching keys must not restore stale actions or hide a settlement or cancellation.
+  const data = full.dataUpdatedAt > overview.dataUpdatedAt ? full.data : overview.data;
+  return { data, full, selected };
+};
+
 /** Bind objective and World War actions to the war and profile revision that started them. */
-export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
+export const useWarPanelActions = (
+  warId: string,
+  data: RouterOutputs["war"]["getObjectiveWarInfo"] | undefined,
+) => {
   const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   const {
     data: user,
@@ -29,17 +64,8 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
   const router = useNavigationRouter();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const utils = api.useUtils();
-  const info = api.war.getObjectiveWarInfo.useQuery(
-    isFieldView ? { warId, isFieldView } : { warId },
-    {
-      refetchInterval: (query) =>
-        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
-          ? 10000
-          : false,
-    },
-  );
   // A boss kill can settle a hunt before the dashboard's countdown expires.
-  const hunts = info.data?.cypherHunts;
+  const hunts = data?.cypherHunts;
   useEffect(() => {
     const resolved = hunts?.filter((hunt) => hunt.resolvedAt);
     if (!resolved?.length) return;
@@ -53,9 +79,9 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
   // Elimination clears missions and caps structures while the other settlements keep fighting.
   const wasEliminated =
     user?.isWorldWarParticipant &&
-    info.data?.war.status === "ACTIVE" &&
-    !info.data.war.endedAt &&
-    !!info.data.viewerParticipant?.eliminatedAt;
+    data?.war.status === "ACTIVE" &&
+    !data.war.endedAt &&
+    !!data.viewerParticipant?.eliminatedAt;
   const refreshedWarId = useRef<string | null>(null);
   useEffect(() => {
     if (!wasEliminated || refreshedWarId.current === warId) return;
@@ -142,7 +168,6 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
     timeDiff,
     pusher,
     feedback,
-    info,
     anyPending: Object.values(actions).some((action) => action.isPending),
     ...actions,
   };

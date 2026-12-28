@@ -13,11 +13,12 @@ import {
   WAR_ESPIONAGE_TARGET,
 } from "@/drizzle/constants";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
-import { useWarPanelActions } from "@/hooks/useWarPanelActions";
+import { useWarPanelActions, useWorldWarInfo } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { QueryError } from "@/layout/QueryError";
 import Table from "@/layout/Table";
 import {
   areWarObjectivesRevealed,
@@ -45,12 +46,17 @@ export const WorldWarPanel = ({
   const [shrineFilter, setShrineFilter] = useState<"all" | "enemy" | "own" | "intact">(
     "enemy",
   );
+  const [showContributions, setShowContributions] = useState(false);
+  const {
+    data,
+    full,
+    selected: { error, isPending, refetch },
+  } = useWorldWarInfo(warId, showContributions ? "contributions" : "overview");
   const {
     user,
     timeDiff,
     pusher,
     feedback,
-    info: { data, error, isPending, refetch },
     anyPending,
     startMission,
     finishMission,
@@ -61,7 +67,7 @@ export const WorldWarPanel = ({
     joinCypher,
     leaveCypher,
     startCypher,
-  } = useWarPanelActions(warId, isFieldView);
+  } = useWarPanelActions(warId, data);
 
   const rules = useMemo(() => resolveWorldWarRules(data?.war.rules), [data?.war.rules]);
 
@@ -143,7 +149,8 @@ export const WorldWarPanel = ({
     });
   }, [objectives, shrineFilter, shrineQuery, side, villageNames]);
 
-  if (isPending) return <Loader explanation="Loading World War details..." />;
+  if (data === undefined && isPending)
+    return <Loader explanation="Loading World War details..." />;
   if (!data || !user || !w) {
     return error ? (
       <Alert variant="destructive">
@@ -292,7 +299,14 @@ export const WorldWarPanel = ({
 
       <Tabs
         key={isActive ? (side ?? "spectator") : "ended"}
-        defaultValue={isActive && isFieldView && side ? "shrines" : "standings"}
+        defaultValue={
+          showContributions
+            ? "contributions"
+            : isActive && isFieldView && side
+              ? "shrines"
+              : "standings"
+        }
+        onValueChange={(tab) => setShowContributions(tab === "contributions")}
         className="space-y-3"
       >
         <TabsList className="flex w-full flex-wrap">
@@ -1075,17 +1089,26 @@ export const WorldWarPanel = ({
         </TabsContent>
 
         {/* CONTRIBUTIONS TAB */}
-        {!isFieldView && (
+        {!isFieldView && !full.data && (
+          <TabsContent value="contributions">
+            {full.error ? (
+              <QueryError message={full.error.message} onRetry={() => void refetch()} />
+            ) : (
+              <Loader explanation="Loading contributions..." />
+            )}
+          </TabsContent>
+        )}
+        {!isFieldView && full.data && (
           <TabsContent value="contributions" className="space-y-4">
             <div className="space-y-2">
               <h4 className="text-sm font-semibold">Strategic Contributions</h4>
-              {data.contributions.length === 0 ? (
+              {full.data.contributions.length === 0 ? (
                 <p className="text-muted-foreground text-xs">
                   No strategic contributions recorded yet.
                 </p>
               ) : (
                 <Table
-                  data={data.contributions}
+                  data={full.data.contributions}
                   columns={[
                     { key: "username", header: "Ninja", type: "string" },
                     { key: "damage", header: "War Points", type: "number" },
@@ -1099,13 +1122,13 @@ export const WorldWarPanel = ({
             </div>
             <div className="space-y-2">
               <h4 className="text-sm font-semibold">Combat Record</h4>
-              {data.combatContributions.length === 0 ? (
+              {full.data.combatContributions.length === 0 ? (
                 <p className="text-muted-foreground text-xs">
                   No PvP kills recorded yet.
                 </p>
               ) : (
                 <Table
-                  data={data.combatContributions}
+                  data={full.data.combatContributions}
                   columns={[
                     { key: "username", header: "Ninja", type: "string" },
                     { key: "kills", header: "Kills", type: "number" },

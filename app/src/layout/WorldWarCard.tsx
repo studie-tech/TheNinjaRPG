@@ -1,10 +1,11 @@
 "use client";
 import { Globe } from "lucide-react";
 import type React from "react";
-import { useEffect } from "react";
-import { api } from "@/app/_trpc/client";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { useAdminEndWar } from "@/hooks/useWarActions";
+import { useWorldWarInfo } from "@/hooks/useWarPanelActions";
+import Accordion from "@/layout/Accordion";
 import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
 import type { UserWithRelations } from "@/routers/profile";
@@ -26,11 +27,8 @@ export const WorldWarCard: React.FC<{
   user: NonNullable<UserWithRelations>;
 }> = ({ war: listedWar, user }) => {
   const adminEnd = useAdminEndWar(listedWar.id);
-  // Subscribe to the panel's poll without starting another request. Cancellation deletes the war.
-  const { data } = api.war.getObjectiveWarInfo.useQuery(
-    { warId: listedWar.id },
-    { enabled: false },
-  );
+  const [historyPanel, setHistoryPanel] = useState("");
+  const { data } = useWorldWarInfo(listedWar.id, "observe");
   const isStale =
     listedWar.status === "ACTIVE" &&
     data !== undefined &&
@@ -69,7 +67,18 @@ export const WorldWarCard: React.FC<{
         {canEnd && <WorldWarEndButton adminEnd={adminEnd} />}
       </div>
 
-      <WorldWarPanel warId={war.id} />
+      {listedWar.status === "ACTIVE" ? (
+        <WorldWarPanel warId={war.id} />
+      ) : (
+        <Accordion
+          title="Standings and contributions"
+          selectedTitle={historyPanel}
+          onClick={setHistoryPanel}
+          collapsible
+        >
+          <WorldWarPanel warId={war.id} />
+        </Accordion>
+      )}
     </div>
   );
 };
