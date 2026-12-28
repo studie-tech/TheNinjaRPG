@@ -1,4 +1,4 @@
-import { count, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, count, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import {
   economyDaily as daily,
   storePurchase,
@@ -138,7 +138,8 @@ export const listFlows = (db: DrizzleClient, day: string) =>
     })
     .from(daily)
     .leftJoin(u, eq(daily.userId, u.userId))
-    .where(gte(daily.day, day))
+    // Exclude AI recipients consistently with stock while keeping snapshots without a user.
+    .where(and(gte(daily.day, day), or(isNull(u.userId), eq(u.isAi, false))))
     .groupBy(daily.day, daily.source, sql`levelBand`, sql`ageBand`)
     .orderBy(daily.day, daily.source);
 

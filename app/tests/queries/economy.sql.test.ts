@@ -74,7 +74,10 @@ describeWithDatabase("Daily currency counters", () => {
   it("coalesces repeated credits and preserves the first snapshot", async () => {
     const db = await getTestDatabase();
     await resetTables(economyDaily, userData, ryoTrade);
-    await insertUsers([{ userId: "one", username: "One", reputationPoints: 10 }]);
+    await insertUsers([
+      { userId: "one", username: "One", reputationPoints: 10 },
+      { userId: "ai", isAi: true, reputationPoints: 20 },
+    ]);
     const day = getUtcDayKey();
     await db.insert(ryoTrade).values({
       id: "reserved",
@@ -94,8 +97,15 @@ describeWithDatabase("Daily currency counters", () => {
       .where(eq(ryoTrade.id, "reserved"));
     await captureStock(db, day);
     await Promise.all([1, 2].map((n) => recordFlow(db, "one", "Votes", n)));
+    await db.insert(economyDaily).values([
+      { day, userId: "one", source: "Stripe", reps: 4, silver: 0 },
+      { day, userId: "ai", source: "Stripe", reps: 20, silver: 0 },
+    ]);
     const rows = await listFlows(db, day);
-    expect(rows).toHaveLength(3);
+    expect(rows.filter((r) => r.source === "Stripe")).toMatchObject([
+      { accounts: 1, reps: 4, events: 1 },
+    ]);
+    expect(rows).toHaveLength(4);
     expect(rows.find((r) => r.source === "Opening")?.reps).toBe(10);
     expect(rows.find((r) => r.source === "Escrow")?.reps).toBe(5);
     expect(rows.find((r) => r.source === "Votes")).toMatchObject({
