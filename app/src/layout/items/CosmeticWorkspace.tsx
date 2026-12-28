@@ -25,7 +25,11 @@ import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useCosmetics } from "@/hooks/useCosmetics";
 import { useSpriteWardrobe } from "@/hooks/useSpriteWardrobe";
 import ContentImage from "@/layout/ContentImage";
-import { focusFilterTool, returnToTool } from "@/layout/items/BackpackList";
+import {
+  focusFilterTool,
+  returnToTool,
+  useListScroll,
+} from "@/layout/items/BackpackList";
 import { BagHeader, FilterChips } from "@/layout/items/BagHeader";
 import { MAIN_ACTION, SHEET_HEAD, THIN_SCROLL } from "@/layout/items/controls";
 import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
@@ -229,6 +233,7 @@ export function CosmeticCollection({
   const [query, setQuery] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useListScroll([filter, query, sort, ...rarities].join());
   // The tile being changed shows its new state until the server answers.
   const [pending, setPending] = useState<{
     key: string;
@@ -426,6 +431,7 @@ export function CosmeticCollection({
           </div>
         ) : (
           <div
+            ref={scrollerRef}
             className={cn(
               "relative isolate flex min-h-0 min-w-0 flex-1 flex-col gap-[8px] @min-[600px]:overflow-y-auto @min-[600px]:pr-[2px]",
               THIN_SCROLL,

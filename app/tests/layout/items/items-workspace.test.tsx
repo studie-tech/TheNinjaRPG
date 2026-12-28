@@ -3171,6 +3171,7 @@ it("pins the two sides of Home beside the page switch", () =>
       ...strippedGear,
       home: {
         place: "home",
+        bucket: "all",
         onPlaceChange,
         items: [],
         count: 0,

@@ -111,17 +111,10 @@ export function BackpackList({
     onShown?.(shown.map((ui) => ui.id));
   }, [shownKey, onShown]);
 
-  // Another choice shows another list, which is read from its start.
-  const listKey = [bag, type, query, sort, ...rarities].join();
-  const lastListKey = useRef(listKey);
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const onNewList = pin?.onNewList;
-  useLayoutEffect(() => {
-    if (lastListKey.current === listKey) return;
-    lastListKey.current = listKey;
-    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-    onNewList?.();
-  }, [listKey, onNewList]);
+  const scrollerRef = useListScroll(
+    [bag, type, query, sort, ...rarities].join(),
+    pin?.onNewList,
+  );
 
   // A star moves its tile to its new place, or back when it is refused, and the scroll must
   // not follow. Elsewhere the browser keeps the items in place as the panel changes width.
@@ -310,6 +303,19 @@ export function BackpackList({
     </div>
   );
 }
+
+/** Start a new list at the top while keeping the scroll position across item updates. */
+export const useListScroll = (listKey: string, onNewList?: () => void) => {
+  const lastListKey = useRef(listKey);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (lastListKey.current === listKey) return;
+    lastListKey.current = listKey;
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+    onNewList?.();
+  }, [listKey, onNewList]);
+  return scrollerRef;
+};
 
 /**
  * Search text, sort order and item type of one inventory view. Sort and type are

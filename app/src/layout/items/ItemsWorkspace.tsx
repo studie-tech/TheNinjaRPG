@@ -145,7 +145,7 @@ export function ItemsWorkspace({
   userData,
   userItems,
   bagItems,
-  bag,
+  bag: backpackBag,
   bagTabs,
   bagUsage,
   backpackNote,
@@ -154,6 +154,8 @@ export function ItemsWorkspace({
   renderMenu,
   lastVisit = null,
 }: ItemsWorkspaceProps) {
+  const isHome = home?.place === "home";
+  const bag = isHome ? `home:${home.bucket}` : backpackBag;
   const [opened, setOpened] = useState<{
     bag: string;
     view: ItemsView;
@@ -286,7 +288,6 @@ export function ItemsWorkspace({
     },
   });
   const isSelling = isSellingMany || isSplittingSurplus;
-  const isHome = home?.place === "home";
   // On screen, the home's list itself shows what a move did.
   const isStorageShown =
     mode === "home" && !!home && (!isNarrow || homeSide === "home");
@@ -368,7 +369,7 @@ export function ItemsWorkspace({
     );
     return ui ? applyActiveVariant(ui).name : "a stack";
   };
-  // The backpack column lists the open bag or, at home, the open storage bucket.
+  // Selection applies to the active inventory only.
   const listItems = isHome ? home.items : bagItems;
   // Cards sell only their surplus copies, judged across all stacks of the card. A stack
   // that also holds deck copies sells only its surplus, which is split off first.
@@ -1476,6 +1477,7 @@ export function ItemsWorkspace({
         isStacked={isNarrow}
         searchLabel="Search storage"
         items={home.items}
+        bag={home.bucket}
         bagNav={home.bagTabs}
         note={home.note}
         userData={userData}
@@ -1524,7 +1526,7 @@ export function ItemsWorkspace({
       ) : (
         <BackpackList
           items={bagItems}
-          bag={bag}
+          bag={backpackBag}
           bagNav={bagTabs}
           isStacked={isNarrow}
           pin={
@@ -2217,9 +2219,11 @@ interface ItemsWorkspaceProps {
   renderMenu?: (mode: ItemsMode) => React.ReactNode;
   /** Home storage; away from home it can only be looked at, see `unreachableReason`. */
   home?: {
-    /** Which list the backpack column shows. */
+    /** Which inventory is active for selection. */
     place: ItemsPlace;
     onPlaceChange: (place: ItemsPlace) => void;
+    /** The selected storage bucket. */
+    bucket: string;
     /** Stored stacks of the open storage bucket. */
     items: UserItemWithRelations[];
     /** Every stored stack shown on the Items page. */

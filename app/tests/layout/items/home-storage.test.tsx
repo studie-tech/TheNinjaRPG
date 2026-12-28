@@ -173,10 +173,11 @@ const renderWorkspace = ({
   stored = [ore, herb],
   lastVisit = null as Date | null,
 } = {}) => {
-  // The Items page owns the place and opens the matching bag, as it does here.
+  // The Items page owns which inventory is active for selection.
   function Page(lists: {
     carried: UserItemWithRelations[];
     stored: UserItemWithRelations[];
+    bucket?: string;
   }) {
     const [place, setPlace] = useState(initialPlace);
     return (
@@ -184,7 +185,7 @@ const renderWorkspace = ({
         userData={player}
         userItems={lists.carried}
         bagItems={lists.carried.filter((ui) => ui.equipped === "NONE")}
-        bag={place === "home" ? "home:all" : "all"}
+        bag="all"
         lastVisit={lastVisit}
         renderMenu={(mode) => <p>Menu in {mode}</p>}
         home={
@@ -195,6 +196,7 @@ const renderWorkspace = ({
                   onPlaceChange(next);
                   setPlace(next);
                 },
+                bucket: lists.bucket ?? "all",
                 items: lists.stored,
                 count: 2,
                 capacity: 15,
@@ -211,8 +213,11 @@ const renderWorkspace = ({
   const view = render(<Page carried={carried} stored={stored} />);
   return {
     onPlaceChange,
-    rerender: (carried: UserItemWithRelations[], stored: UserItemWithRelations[]) =>
-      view.rerender(<Page carried={carried} stored={stored} />),
+    rerender: (
+      carried: UserItemWithRelations[],
+      stored: UserItemWithRelations[],
+      bucket?: string,
+    ) => view.rerender(<Page carried={carried} stored={stored} bucket={bucket} />),
   };
 };
 
@@ -655,6 +660,22 @@ it("opens a card beside the list its item came from", () => {
   act(() => fireEvent.click(card("Chakra Pill")));
   expect(isIn("Storage")).toBe(true);
   expect(isIn("Backpack")).toBe(false);
+});
+
+it("keeps both lists in place on Select and restarts only the changed storage bucket", () => {
+  const { rerender } = renderWorkspace();
+  openStorage();
+  const carried = backpack().getByRole("list", { name: "Backpack items" })
+    .parentElement!;
+  const stored = storage().getByRole("list", { name: "Stored items" }).parentElement!;
+  carried.scrollTop = 929;
+  stored.scrollTop = 769;
+  selectIn(storage);
+  expect(carried.scrollTop).toBe(929);
+  expect(stored.scrollTop).toBe(769);
+  rerender([pill, scroll], [ore], "materials");
+  expect(stored.scrollTop).toBe(0);
+  expect(carried.scrollTop).toBe(929);
 });
 
 it("holds the scroll of both lists while a star is saving", () => {

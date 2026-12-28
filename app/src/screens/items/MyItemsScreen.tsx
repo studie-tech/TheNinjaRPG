@@ -248,13 +248,14 @@ export function MyItemsScreen() {
               userData={userData}
               userItems={availableItems ?? []}
               lastVisit={lastVisit}
-              bag={shownPlace === "home" ? `home:${homeTab}` : shownTab}
+              bag={shownTab}
               bagUsage={carriedTotal}
               home={
                 userData
                   ? {
                       unreachableReason: homeStorageBlockReason(userData),
                       place: shownPlace,
+                      bucket: homeTab,
                       onPlaceChange: setPlace,
                       items: storedItems.filter(
                         (ui) =>

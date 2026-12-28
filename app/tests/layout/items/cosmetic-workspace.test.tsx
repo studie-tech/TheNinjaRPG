@@ -194,6 +194,29 @@ it("lists only slots with cosmetics and shares the backpack's search and filter"
   expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
 });
 
+it("restarts the cosmetics list for search and sorting but keeps its place on wardrobe updates", () => {
+  const collection = () => (
+    <CosmeticCollection user={wearer([hood])} onOpen={vi.fn()} />
+  );
+  const view = render(collection());
+  const scroller = screen.getByRole("list", { name: "Cosmetics" }).parentElement!;
+  scroller.scrollTop = 700;
+  state.wardrobe.data!.slots = [savedHelmet];
+  view.rerender(collection());
+  expect(scroller.scrollTop).toBe(700);
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.change(screen.getByLabelText("Search cosmetics"), {
+    target: { value: "gold" },
+  });
+  expect(scroller.scrollTop).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+  scroller.scrollTop = 200;
+  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  const filter = within(screen.getByRole("dialog", { name: "Filter and sort" }));
+  fireEvent.click(filter.getByRole("button", { name: "Name" }));
+  expect(scroller.scrollTop).toBe(0);
+});
+
 it("hands the focus of a removed filter to the Filter tool", () => {
   state.wardrobe.data = {
     owned: [{ item: { ...helmet, rarity: "EPIC" } }],
@@ -868,7 +891,10 @@ it("shows and removes a cosmetic on the filtered hand independently of the other
   expect(
     screen.getByRole("button", { name: "Blade, Hand 1", pressed: true }),
   ).toBeDefined();
+  const scroller = screen.getByRole("list", { name: "Cosmetics" }).parentElement!;
+  scroller.scrollTop = 500;
   fireEvent.click(screen.getByRole("button", { name: "Hand 2 cosmetics, 1" }));
+  expect(scroller.scrollTop).toBe(0);
   const second = () => screen.getByRole("button", { name: "Blade, Hand 2" });
   expect(second().getAttribute("aria-pressed")).toBe("false");
   await act(async () => {
