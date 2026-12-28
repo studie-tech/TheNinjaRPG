@@ -32,12 +32,6 @@ beforeEach(() => {
     blackmarket: testApi.blackmarket,
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
-  mockUserContextValue({
-    userId: "viewer",
-    data: { playsAsPlayer: false },
-    updateUser,
-    refreshUser,
-  } as never);
 });
 
 afterEach(() => {
@@ -46,8 +40,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const mount = () =>
-  render(
+const mount = (playsAsPlayer = false) => {
+  mockUserContextValue({
+    userId: "viewer",
+    data: { playsAsPlayer },
+    updateUser,
+    refreshUser,
+  } as never);
+  return render(
     <TrpcTestProviders
       client={fakeTrpcClient(async (path, input) => {
         requests.push({ path, input });
@@ -58,58 +58,7 @@ const mount = () =>
       <StaffPlayerViewSwitch />
     </TrpcTestProviders>,
   );
-
-for (const initialView of [false, true]) {
-  it(`reconciles profile content and other queries when player view becomes ${!initialView}`, async () => {
-    mockUserContextValue({
-      data: { playsAsPlayer: initialView },
-      updateUser,
-      refreshUser,
-    } as never);
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    const view = mount();
-    await act(async () => {
-      fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
-    });
-    await waitFor(() =>
-      expect(updateUser).toHaveBeenCalledWith({ playsAsPlayer: !initialView }),
-    );
-    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
-    expect(requests).toEqual([
-      { path: "profile.updatePreferences", input: { playsAsPlayer: !initialView } },
-    ]);
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    const { predicate } = invalidate.mock.calls[0]![0] as unknown as {
-      predicate: (query: { queryKey: unknown[] }) => boolean;
-    };
-    const refreshed = (path: string[]) =>
-      predicate({ queryKey: [path, { type: "query" }] });
-    for (const path of [
-      ["quests", "getAll"],
-      ["skillTree", "getAll"],
-      ["bloodright", "get"],
-      ["sageMode", "getAll"],
-      ["data", "getSkillTreeBalanceStatistics"],
-      ["data", "getSkillTreeEffectsBalanceStatistics"],
-      ["bloodright", "catalog"],
-      ["jutsu", "getReskinParents"],
-      ["ai", "getAiRelations"],
-      ["item", "getItemRelations"],
-      ["jutsu", "getJutsuRelations"],
-      ["skillTree", "get"],
-      ["quests", "get"],
-    ]) {
-      expect(refreshed(path)).toBe(true);
-    }
-    // UserContext owns the profile refresh; other queries use their existing keys.
-    expect(refreshed(["profile", "getUser"])).toBe(false);
-    expect(refreshed(["profile", "getDashboard"])).toBe(false);
-    expect(refreshed(["comments", "getUserConversations"])).toBe(false);
-    expect(refreshed(["forum", "personal"])).toBe(false);
-    expect(refreshed(["forum", "uploads"])).toBe(false);
-    expect(refreshed(["data", "getAiEffectsBalanceStatistics"])).toBe(false);
-  });
-}
+};
 
 it("keeps public catalogue pages and only evicts requests for hidden content", async () => {
   const catalogueKeys = (filter: { hidden?: boolean }) => {
@@ -242,8 +191,9 @@ it("clears the outgoing named ledger without fetching it again after a profile r
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
-it("evicts inactive queries filtered by player view and preserves the conversation inbox", async () => {
+it.each([false, true])("switches player view from %p", async (initialView) => {
   const filteredKeys = [
+    getQueryKey(testApi.ai.getAiRelations, { aiId: "ai" }, "query"),
     getQueryKey(testApi.anbu.get, { id: "squad" }, "query"),
     getQueryKey(testApi.anbu.getAll, { villageId: "other" }, "query"),
     getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),
@@ -251,22 +201,30 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.auction.getAuctionListings, {}, "infinite"),
     getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
     getQueryKey(testApi.bloodline.getAllNames, undefined, "query"),
+    getQueryKey(testApi.bloodright.catalog, undefined, "query"),
     getQueryKey(testApi.bounty.board, {}, "infinite"),
     getQueryKey(testApi.comments.getReportComments, { id: "ban" }, "infinite"),
+    getQueryKey(testApi.data.getSkillTreeBalanceStatistics, { minCount: 1 }, "query"),
+    getQueryKey(testApi.data.getSkillTreeEffectsBalanceStatistics, {}, "query"),
     getQueryKey(testApi.forum.getContext, undefined, "query"),
     getQueryKey(testApi.forum.administration, { query: "", reviewPage: 0 }, "query"),
     getQueryKey(testApi.forum.getThreads, { boardId: "staff" }, "infinite"),
     getQueryKey(testApi.comments.getForumComments, { thread_id: "staff" }, "query"),
     getQueryKey(testApi.item.getAllNames, undefined, "query"),
+    getQueryKey(testApi.item.getItemRelations, { itemId: "item" }, "query"),
+    getQueryKey(testApi.jutsu.getJutsuRelations, { jutsuId: "jutsu" }, "query"),
+    getQueryKey(testApi.jutsu.getReskinParents, undefined, "query"),
     getQueryKey(testApi.jutsu.getAllNames, undefined, "query"),
     getQueryKey(testApi.linkPromotion.getLinkPromotions, {}, "infinite"),
     getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
+    getQueryKey(testApi.quests.get, { id: "quest" }, "query"),
     getQueryKey(testApi.quests.getAll, { limit: 10, hidden: true }, "infinite"),
     getQueryKey(testApi.quests.getAllNames, undefined, "query"),
     getQueryKey(testApi.reports.getBan, undefined, "query"),
     getQueryKey(testApi.sageMode.getAll, { limit: 10 }, "infinite"),
     getQueryKey(testApi.sageMode.getAllNames, undefined, "query"),
     getQueryKey(testApi.shrine.getBoostTemplate, { villageId: "other" }, "query"),
+    getQueryKey(testApi.skillTree.get, { id: "skill" }, "query"),
     getQueryKey(testApi.skillTree.getAll, { limit: 500 }, "infinite"),
     getQueryKey(testApi.skillTree.getAllFolders, { includeHidden: true }, "query"),
     getQueryKey(testApi.skillTree.getAllNames, undefined, "query"),
@@ -275,21 +233,49 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.villageMission.get, { id: "home" }, "query"),
     getQueryKey(testApi.war.getElderVotes, { villageId: "other" }, "query"),
   ];
-  const ownProfile = getQueryKey(
-    testApi.profile.getPublicUser,
-    { userId: "viewer" },
-    "query",
+  const retainedKeys = [
+    getQueryKey(testApi.comments.getUserConversations, undefined, "query"),
+    getQueryKey(
+      testApi.data.getAiEffectsBalanceStatistics,
+      { isAi: true, effect: ["damage"], limit: 100, orderBy: "Strongest" },
+      "query",
+    ),
+    getQueryKey(testApi.forum.personal, undefined, "query"),
+    getQueryKey(testApi.forum.uploads, undefined, "query"),
+    getQueryKey(testApi.profile.getDashboard, undefined, "query"),
+    getQueryKey(testApi.profile.getPublicUser, { userId: "viewer" }, "query"),
+    getQueryKey(testApi.profile.getUser, undefined, "query"),
+  ];
+
+  for (const key of [...filteredKeys, ...retainedKeys])
+    queryClient.setQueryData(key, initialView);
+  const activeKey = getQueryKey(testApi.bloodright.get, undefined, "query");
+  const observer = new QueryObserver(queryClient, {
+    queryKey: activeKey,
+    initialData: initialView,
+    queryFn: async () => !initialView,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const view = mount(initialView);
+  await act(async () => {
+    fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
+  });
+  await waitFor(() =>
+    expect(updateUser).toHaveBeenCalledWith({ playsAsPlayer: !initialView }),
   );
-  queryClient.setQueryData(ownProfile, { userId: "viewer" });
-  const inbox = getQueryKey(testApi.comments.getUserConversations, undefined, "query");
-  for (const key of filteredKeys) queryClient.setQueryData(key, { canModerate: true });
-  queryClient.setQueryData(inbox, ["conversation"]);
-  const view = mount();
-  fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
   await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
-  for (const key of filteredKeys) expect(queryClient.getQueryData(key)).toBeUndefined();
-  expect(queryClient.getQueryData(ownProfile)).toEqual({ userId: "viewer" });
-  expect(queryClient.getQueryData(inbox)).toEqual(["conversation"]);
+  expect(requests).toEqual([
+    { path: "profile.updatePreferences", input: { playsAsPlayer: !initialView } },
+  ]);
+  await waitFor(() => expect(queryClient.getQueryData(activeKey)).toBe(!initialView));
+  unsubscribe();
+  for (const key of filteredKeys)
+    expect(queryClient.getQueryState(key)).toBeUndefined();
+  for (const key of retainedKeys) {
+    expect(queryClient.getQueryData(key)).toBe(initialView);
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+  }
 });
 
 it("keeps the switch pending until filtered content has reloaded", async () => {

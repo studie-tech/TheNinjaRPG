@@ -97,7 +97,7 @@ describeWithDatabase("staff playing as a regular player", () => {
       sector: 1,
       kageId: "neighbour",
       type: "VILLAGE",
-    } as never);
+    });
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -195,7 +195,7 @@ describeWithDatabase("staff playing as a regular player", () => {
         ).getContentChanges({
           logtype: "jutsu",
           limit: 50,
-        } as never)
+        })
       ).data
         .map((entry) => entry.relatedId)
         .sort(),
@@ -288,7 +288,7 @@ describeWithDatabase("staff playing as a regular player", () => {
       url: "https://example.com/post",
       points: 0,
       reviewed: false,
-    } as never);
+    });
     const promotions = await readAll(async (userId) =>
       (
         await (

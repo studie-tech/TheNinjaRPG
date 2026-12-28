@@ -215,7 +215,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
             )}
             <ParsedReportJson
               report={report}
-              viewer={{ ...userData, role: staffRole ?? userData.role }}
+              viewer={{ role: staffRole ?? userData.role }}
             />
             {props.assessmentRefresh &&
               canSeeIps(userData.role) &&
