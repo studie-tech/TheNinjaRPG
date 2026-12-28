@@ -40,7 +40,7 @@ import {
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
-import { canRetryQuestBattle } from "@/libs/objectives";
+import { canRetryQuestBattle, isQuestComplete } from "@/libs/objectives";
 import {
   deriveOverworldOpponents,
   validateFriendlyPlacementBindings,
@@ -84,6 +84,7 @@ import {
   postProcessRewards,
 } from "@/libs/quest/rewards";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
+import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
   getQuestEntryStock,
@@ -182,6 +183,7 @@ import {
   fetchUpdatedUser,
   type UserWithRelations,
 } from "@/routers/profile";
+import { removeMember } from "@/routers/questParty";
 import { fetchActiveWars } from "@/routers/war";
 import { initiateBattle } from "@/server/api/routers/combat";
 import {
@@ -1718,6 +1720,28 @@ export const questsRouter = createTRPCRouter({
           ...errorResponse(REWARD_CHOICE_PENDING_MESSAGE),
           rewardChoicePending: true,
         };
+      }
+
+      // A completed team has nothing left to share. Leaving it on the final claim ends the
+      // projected attempt in the Logbook and frees the team slot for the next attempt.
+      const party = user.questParty;
+      if (
+        resolved &&
+        party?.questId === input.questId &&
+        !party.tracker.failed &&
+        isQuestComplete(party.quest, party.tracker)
+      ) {
+        // Rewards are already committed; a refused departure (e.g. a battle) leaves Leave Team.
+        const left = await removeMember(ctx.drizzle, party.id, ctx.userId).catch(
+          () => undefined,
+        );
+        if (left?.success) {
+          user.questPartyId = null;
+          user.questParty = null;
+          user.userQuests = user.userQuests.filter(
+            (entry) => !isQuestPartyHelperAttempt(entry, party.id),
+          );
+        }
       }
 
       if (resolved && userQuest?.questId === TUTORIAL_GENIN_EXAM_QUEST_ID) {

@@ -641,7 +641,7 @@ const acceptTeamQuest = async (
  * The canonical tracker survives partial cleanup; unrelated combat defers detachment so its
  * immutable quest snapshot cannot overwrite the saved personal receipts during settlement.
  */
-const removeMember = async (
+export const removeMember = async (
   client: DrizzleClient,
   partyId: string,
   userId: string,
