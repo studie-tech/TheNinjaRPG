@@ -393,7 +393,7 @@ describe("copying another loadout", () => {
   it("offers the other loadouts and disables empty ones", async () => {
     const { view, options } = openCopy();
     expect(view.getByRole("dialog").textContent).toContain(
-      "Replace the equipped jutsu in PVP",
+      "Replace the jutsu saved in PVP and equip the result immediately.",
     );
     expect(view.queryByLabelText("Loadout text")).toBeNull();
     expect(

@@ -27,7 +27,7 @@ import {
   getLoadoutEquippedJutsus,
   getTransferredJutsus,
   getUnequippedJutsus,
-  hasUnownedLoadoutJutsu,
+  hasLoadoutOwnershipMismatch,
 } from "@/deltas/jutsu";
 import type { ItemVariant, UserItem } from "@/drizzle/schema";
 
@@ -441,16 +441,28 @@ describe("jutsu mutation projections", () => {
     ).toBeUndefined();
   });
 
-  it("detects forgotten jutsu only in inventories that still list them", () => {
-    const entries = [
-      { jutsuId: "a", reason: null },
-      { jutsuId: "b", reason: "not-owned" as const },
-    ];
-    expect(hasUnownedLoadoutJutsu(jutsus, entries)).toBe(true);
-    expect(hasUnownedLoadoutJutsu([jutsus[0]!], entries)).toBe(false);
-    expect(
-      hasUnownedLoadoutJutsu(jutsus, [{ jutsuId: "b", reason: "requirements" }]),
-    ).toBe(false);
+  it("checks cached jutsu against both sides of the preview, ignoring unrelated rows", () => {
+    const preview = { before: ["b"], entries: [{ jutsuId: "a" }], owned: [jutsus[0]!] };
+    expect(hasLoadoutOwnershipMismatch(jutsus, preview, {})).toBe(true);
+    expect(hasLoadoutOwnershipMismatch([jutsus[0]!], preview, {})).toBe(false);
+    expect(hasLoadoutOwnershipMismatch(jutsus, { ...preview, before: [] }, {})).toBe(
+      false,
+    );
+    const source = { ...preview, before: [], entries: jutsus };
+    expect(hasLoadoutOwnershipMismatch(jutsus, source, { name: "search" })).toBe(true);
+    expect(hasLoadoutOwnershipMismatch(jutsus, { ...source, owned: jutsus }, {})).toBe(
+      false,
+    );
+  });
+
+  it("expects newly learned preview jutsu only in full inventories, even without an equip change", () => {
+    const preview = { before: [], entries: jutsus, owned: jutsus };
+    const rows = [jutsus[0]!];
+    expect(hasLoadoutOwnershipMismatch(rows, preview, { includeEquipped: true })).toBe(
+      true,
+    );
+    expect(hasLoadoutOwnershipMismatch(rows, preview, { name: "search" })).toBe(false);
+    expect(hasLoadoutOwnershipMismatch(undefined, preview, {})).toBe(false);
   });
 
   it("refetches a full inventory missing a jutsu equipped in another session", () => {

@@ -279,7 +279,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           </DialogTitle>
           <DialogDescription>
             {isCopy
-              ? `Replace the equipped jutsu in ${selected ? getLabel(selected) : "your active loadout"} with those of another loadout. Its name, battle hotkeys and AI rules stay the same.`
+              ? `Replace the jutsu saved in ${selected ? getLabel(selected) : "your active loadout"} and equip the result immediately. Its name, battle hotkeys and AI rules stay the same.`
               : mode === "export"
                 ? "Share this text to copy one ordinary jutsu loadout in order."
                 : "Only jutsu you own and can equip will be saved. Your destination name is kept."}

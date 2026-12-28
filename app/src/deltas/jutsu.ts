@@ -2,7 +2,6 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserQueueState } from "@/deltas/profile";
 import { getSavedTrainingQueueUserUpdate } from "@/deltas/train";
 import type { UserQueue } from "@/drizzle/schema";
-import type { JutsuLoadoutExclusionReason } from "@/libs/jutsu";
 import { hasEnergyQueue } from "@/libs/queue";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import type { JutsuLevelTransfer, UserJutsuFilteringSchema } from "@/validators/jutsu";
@@ -186,6 +185,11 @@ export const getUpdateUserJutsuOrderUserUpdate = ({
   userPatch: { loadout: { jutsuIds: newOrder } },
 });
 
+const isFilteredInventory = (input: UserJutsuFilteringSchema) =>
+  Object.entries(input).some(
+    ([key, value]) => key !== "includeEquipped" && value !== undefined,
+  );
+
 /** Apply a committed equip flag; filtered unequips need a read to resolve list membership. */
 export const getEquippedJutsus = <
   T extends { id: string; jutsuId: string; equipped: boolean },
@@ -201,14 +205,7 @@ export const getEquippedJutsus = <
   )
     return;
   // includeEquipped admits rows that need not match the other filters.
-  if (
-    !change.equipped &&
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
+  if (!change.equipped && input.includeEquipped && isFilteredInventory(input)) return;
   return rows.map((row) =>
     row.id === userJutsuId ? { ...row, equipped: change.equipped } : row,
   );
@@ -245,15 +242,28 @@ export const getInvalidatedJutsuUserUpdate = (
   },
 });
 
-/** Detect cached jutsu a confirmed import says the player no longer owns. */
-export const hasUnownedLoadoutJutsu = (
-  rows: { jutsuId: string }[],
-  entries: { jutsuId: string; reason: JutsuLoadoutExclusionReason | null }[],
-) =>
-  entries.some(
-    ({ jutsuId, reason }) =>
-      reason === "not-owned" && rows.some((row) => row.jutsuId === jutsuId),
+/** Identify inventories that disagree with either side of the import preview. */
+export const hasLoadoutOwnershipMismatch = (
+  rows: { jutsuId: string }[] | undefined,
+  preview: {
+    before: string[];
+    entries: { jutsuId: string }[];
+    owned: { jutsuId: string }[];
+  },
+  input: UserJutsuFilteringSchema,
+) => {
+  if (!rows) return false;
+  const filtered = isFilteredInventory(input);
+  const cached = new Set(rows.map(({ jutsuId }) => jutsuId));
+  const owned = new Set(preview.owned.map(({ jutsuId }) => jutsuId));
+  // Hidden jutsu are omitted from owned, so resolve mismatches by reloading the list.
+  const differs = (id: string) =>
+    cached.has(id) ? !owned.has(id) : !filtered && owned.has(id);
+  return (
+    preview.before.some(differs) ||
+    preview.entries.some(({ jutsuId }) => differs(jutsuId))
   );
+};
 
 /**
  * Set the equip flags a confirmed loadout selection applied: exactly the listed jutsu stay
@@ -266,9 +276,7 @@ export const getLoadoutEquippedJutsus = <
   equippedJutsuIds: string[],
   input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  const filtered = Object.entries(input).some(
-    ([key, value]) => key !== "includeEquipped" && value !== undefined,
-  );
+  const filtered = isFilteredInventory(input);
   if (filtered && input.includeEquipped) return;
   const remaining = new Set(equippedJutsuIds);
   const updated = rows.map((row) => {
@@ -285,13 +293,7 @@ export const getUnequippedJutsus = <T extends { equipped: boolean }>(
   rows: T[],
   input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
+  if (input.includeEquipped && isFilteredInventory(input)) return;
   return rows.map((row) => (row.equipped ? { ...row, equipped: false } : row));
 };
 
