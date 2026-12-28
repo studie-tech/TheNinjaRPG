@@ -631,8 +631,17 @@ export const performAIaction = (
         };
         // Aim a selected action at the rule's target, when both exist
         const aimAction = (action?: CombatAction) => {
+          if (!action) return undefined;
+          const isPlayerJutsuOrItem = hasPlayerRules && action.type !== "basic";
+          if (
+            isPlayerJutsuOrItem &&
+            action.effects.some(
+              (tag) => tag.type === "summon" && !canSpawnSummon(tag.aiId),
+            )
+          )
+            return undefined;
           const target = getTarget(rule.action, action);
-          if (!action || !target) return undefined;
+          if (!target) return undefined;
           const fighter =
             "userId" in target
               ? nextBattle.usersState.find((entry) => entry.userId === target.userId)
@@ -645,24 +654,15 @@ export const performAIaction = (
               : undefined;
           const long = tile?.col ?? target.longitude;
           const lat = tile?.row ?? target.latitude;
-          if (hasPlayerRules && action.type !== "basic") {
-            // Jumps with damage or buffs can still be useful on the caster's tile.
-            if (
-              long === user.longitude &&
-              lat === user.latitude &&
-              action.effects.some((tag) => tag.type === "move") &&
-              action.effects.every(
-                (tag) => tag.type === "move" || tag.type === "visual",
-              )
-            )
-              return undefined;
-            if (
-              action.effects.some(
-                (tag) => tag.type === "summon" && !canSpawnSummon(tag.aiId),
-              )
-            )
-              return undefined;
-          }
+          // Jumps with damage or buffs can still be useful on the caster's tile.
+          if (
+            isPlayerJutsuOrItem &&
+            long === user.longitude &&
+            lat === user.latitude &&
+            action.effects.some((tag) => tag.type === "move") &&
+            action.effects.every((tag) => tag.type === "move" || tag.type === "visual")
+          )
+            return undefined;
           return { action, long, lat };
         };
         // Go through different actions
