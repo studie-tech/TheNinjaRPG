@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import type Stripe from "stripe";
 import { MAX_REPS_PER_MONTH } from "@/drizzle/constants";
 import {
+  economyDaily,
   paypalSubscription,
   paypalTransaction,
   storeUserIdAlias,
@@ -185,12 +186,14 @@ const target = async () =>
 describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
   useStripeTestEnv();
   restoreEnvAfterEach(
+    "NEXT_PUBLIC_PAYPAL_URL",
     "NEXT_PUBLIC_PAYPAL_PLAN_ID_NORMAL",
     "NEXT_PUBLIC_PAYPAL_PLAN_ID_SILVER",
     "NEXT_PUBLIC_PAYPAL_PLAN_ID_GOLD",
   );
   beforeEach(async () => {
     await resetTables(
+      economyDaily,
       paypalSubscription,
       paypalTransaction,
       stripeCheckout,
@@ -500,6 +503,9 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       sessions.map((id) => fulfillStripeSession(db, id)),
     );
     expect(outcomes.sort()).toEqual(["fulfilled", "review_required"]);
+    expect(await db.query.economyDaily.findMany()).toMatchObject([
+      { userId: TARGET, source: "Sandbox", reps: 3000, events: 1 },
+    ]);
     expect((await target())?.reputationPoints).toBe(3000);
   });
   it.each([false, true])(
@@ -688,7 +694,17 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
     expect((await target())?.reputationPoints).toBe(0);
   });
   it("concurrent PayPal delivery retries cannot credit the same capture twice", async () => {
+    process.env.NEXT_PUBLIC_PAYPAL_URL = "https://api-m.sandbox.paypal.com";
     await Promise.all(Array.from({ length: 5 }, () => paid()));
+    const db = await getTestDatabase();
+    expect(await db.query.economyDaily.findMany()).toMatchObject([
+      {
+        userId: TARGET,
+        source: "Sandbox",
+        reps: dollars2reps(reps2dollars(20)),
+        events: 1,
+      },
+    ]);
     expect((await target())?.reputationPoints).toBe(dollars2reps(reps2dollars(20)));
     expect(
       await (await getTestDatabase()).query.paypalTransaction.findMany(),

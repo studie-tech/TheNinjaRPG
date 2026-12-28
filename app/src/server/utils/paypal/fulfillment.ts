@@ -403,8 +403,12 @@ export const deliverPaypalReputation = async (input: PaypalReputationPayment) =>
       const granted = await creditPaypalReputation(tx, input);
       if (granted.rowsAffected !== 1)
         throw new Error("PayPal recipient not found; delivery will retry");
-      if (!process.env.NEXT_PUBLIC_PAYPAL_URL?.includes("sandbox"))
-        await recordFlow(tx, input.affectedUserId, "PayPal", input.reps);
+      await recordFlow(
+        tx,
+        input.affectedUserId,
+        process.env.NEXT_PUBLIC_PAYPAL_URL?.includes("sandbox") ? "Sandbox" : "PayPal",
+        input.reps,
+      );
       return { success: true, message: "Reputation points purchased" };
     }),
   );

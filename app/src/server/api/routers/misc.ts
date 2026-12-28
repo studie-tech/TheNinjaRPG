@@ -459,15 +459,11 @@ export const miscRouter = createTRPCRouter({
       ]);
 
       if (input.reputationAmount && credited.rowsAffected === users.length)
-        await Promise.all(
-          users.map((user) =>
-            recordFlow(
-              ctx.drizzle,
-              user.userId,
-              "Staff grants",
-              input.reputationAmount,
-            ),
-          ),
+        await recordFlow(
+          ctx.drizzle,
+          users.filter((user) => !user.isAi).map((user) => user.userId),
+          "Staff grants",
+          input.reputationAmount,
         );
       return {
         success: true,

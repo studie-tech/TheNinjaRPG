@@ -184,8 +184,14 @@ export const deliverStoreOrder = async (
         if (credited.rowsAffected !== 1)
           throw new Error(STORE_DELIVERY_ERRORS.recipientUnavailable);
       }
-      if (!process.env.NEXT_PUBLIC_PAYPAL_URL?.includes("sandbox"))
-        await recordFlow(tx, order.recipientId, "Web store", contents.reputationPoints);
+      await recordFlow(
+        tx,
+        order.recipientId,
+        process.env.NEXT_PUBLIC_PAYPAL_URL?.includes("sandbox")
+          ? "Sandbox"
+          : "Web store",
+        contents.reputationPoints,
+      );
       if (grants.length) await insertUserItems(tx, grants);
       await insertPaypalTransactionForDeliverStoreOrder(tx, order, input, contents);
       return {

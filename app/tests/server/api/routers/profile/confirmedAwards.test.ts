@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from "bun:test";
 import { CLAN_COLOR_CHANGE_REP_COST } from "@/drizzle/constants";
+import { economyDaily, userData, userRewards } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import { miscRouter } from "@/server/api/routers/misc";
 import { profileRouter } from "@/server/api/routers/profile";
-import { callerForDatabase } from "../../../../setup/testDatabase";
+import { insertUsers } from "../../../../setup/factories";
+import {
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  recordQueries,
+  resetTables,
+} from "../../../../setup/testDatabase";
 
 const actor = {
   userId: "confirmed-award-actor",
@@ -29,7 +37,9 @@ const databaseFor = (rowsAffected = 1, queue: unknown[] = []) => ({
         where: async () => ({ rowsAffected }),
       }),
   })),
-  insert: vi.fn(() => ({ values: async () => ({ rowsAffected: 1 }) })),
+  insert: vi.fn(() => ({
+    values: () => ({ onDuplicateKeyUpdate: async () => ({ rowsAffected: 1 }) }),
+  })),
 });
 
 describe("confirmed self awards", () => {
@@ -179,6 +189,37 @@ describe("confirmed self awards", () => {
     });
     expect(experience.userDelta).toBeUndefined();
     expect(reputation.userDelta).toBeUndefined();
+  });
+});
+
+describeWithDatabase("staff reputation counters", () => {
+  it("counts player grants in one batch and leaves AI awards out of player totals", async () => {
+    const db = await getTestDatabase();
+    await resetTables(economyDaily, userData, userRewards);
+    await insertUsers([
+      { userId: "owner", username: "Owner", role: "OWNER" },
+      { userId: "player", username: "Player" },
+      { userId: "bot", username: "Bot", isAi: true },
+    ]);
+    const caller = callerForDatabase(miscRouter, "owner", db);
+    const { result, statements } = await recordQueries(() =>
+      caller.awardReputation({
+        userIds: ["owner", "player", "bot"],
+        reputationAmount: 5,
+        reason: "Award fixture",
+      }),
+    );
+    expect(result.success).toBe(true);
+    expect(statements.filter((query) => query.includes("EconomyDaily"))).toHaveLength(
+      1,
+    );
+    expect(
+      await db.select().from(economyDaily).orderBy(economyDaily.userId),
+    ).toMatchObject([
+      { userId: "owner", source: "Staff grants", reps: 5 },
+      { userId: "player", source: "Staff grants", reps: 5 },
+    ]);
+    expect(await db.query.userRewards.findMany()).toHaveLength(3);
   });
 });
 

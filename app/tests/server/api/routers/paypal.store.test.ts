@@ -39,6 +39,7 @@ import {
   storeBundleSchema,
   storeBundleSchemaForItems,
 } from "@/validators/points";
+import { restoreEnvAfterEach } from "../../../setup/env";
 import { insertItems, insertUsers } from "../../../setup/factories";
 import {
   beforeStatements,
@@ -171,6 +172,7 @@ describe("web store validation", () => {
 });
 
 describeWithDatabase("web store payments", () => {
+  restoreEnvAfterEach("NEXT_PUBLIC_PAYPAL_URL");
   beforeEach(async () => {
     await resetTables(
       economyDaily,
@@ -758,6 +760,7 @@ describeWithDatabase("web store payments", () => {
     expect(await db.query.paypalTransaction.findMany()).toHaveLength(0);
   });
   it("delivers the saved snapshot once under concurrent capture retries", async () => {
+    process.env.NEXT_PUBLIC_PAYPAL_URL = "https://api-m.sandbox.paypal.com";
     const order = await reserve();
     const db = await getTestDatabase();
     await db.insert(webStoreBundle).values({
@@ -771,6 +774,9 @@ describeWithDatabase("web store payments", () => {
       Array.from({ length: 5 }, () => deliverStoreOrder(db, capture(order.id))),
     );
     expect(results.every((result) => result.success)).toBe(true);
+    expect(await db.query.economyDaily.findMany()).toMatchObject([
+      { userId: "recipient", source: "Sandbox", reps: 20, events: 1 },
+    ]);
     expect(
       await db.query.userData.findFirst({ where: eq(userData.userId, "recipient") }),
     ).toMatchObject({ reputationPoints: 20, reputationPointsTotal: 20, money: 500 });

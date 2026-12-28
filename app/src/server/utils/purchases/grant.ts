@@ -14,7 +14,7 @@ import {
   STORE_REP_PRODUCTS,
   type StorePlatform,
 } from "@/drizzle/constants";
-import { recordStoreFlow } from "@/queries/economy";
+import { recordReceiptFlow } from "@/queries/economy";
 import {
   executeResultForApplyStorePurchase,
   executeResultForApplyStorePurchase2,
@@ -322,8 +322,8 @@ const applyStorePurchase = async (
       throw new Error(`Could not apply store receipt ${grant.transactionId}`);
     }
 
-    if (reps && !grant.isSandbox)
-      await recordStoreFlow(client, storedReceipt.id).catch((error) =>
+    if (reps)
+      await recordReceiptFlow(client, "Store", storedReceipt.id).catch((error) =>
         console.error("Store counter unavailable", error),
       );
     return { status: "granted" };

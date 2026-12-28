@@ -251,6 +251,13 @@ export const bloodrightRouter = createTRPCRouter({
         return errorResponse(
           "Your Bloodright or balance changed. Refresh and try again",
         );
+      await recordFlow(
+        ctx.drizzle,
+        ctx.userId,
+        "Bloodright purchases",
+        0,
+        -option.seichiSilverCost,
+      );
       return {
         success: true,
         message: `Activated ${option.name}`,
@@ -291,6 +298,7 @@ export const bloodrightRouter = createTRPCRouter({
       );
       if (result.rowsAffected !== 1)
         return errorResponse("Your Bloodright changed. Refresh and try again");
+      await recordFlow(ctx.drizzle, ctx.userId, "Bloodright refunds", 0, refund);
       return {
         success: true,
         ...getRefundUserUpdate({

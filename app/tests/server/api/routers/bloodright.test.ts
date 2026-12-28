@@ -5,6 +5,7 @@ import {
   actionLog,
   bloodline,
   bloodrightOption,
+  economyDaily,
   jutsu,
   skillTree,
   userData,
@@ -71,6 +72,7 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
     const db = await getTestDatabase();
     await resetTables(
       actionLog,
+      economyDaily,
       userSkill,
       skillTree,
       bloodrightOption,
@@ -441,6 +443,13 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
     ]);
     expect(refunds.filter((entry) => entry.success)).toHaveLength(1);
     expect((await read()).seichiSilver).toBe(1000);
+    const db = await getTestDatabase();
+    expect(
+      await db.select().from(economyDaily).orderBy(economyDaily.source),
+    ).toMatchObject([
+      { userId, source: "Bloodright purchases", silver: -100, events: 1 },
+      { userId, source: "Bloodright refunds", silver: 100, events: 1 },
+    ]);
   });
   it("enforces balance and five active options", async () => {
     for (const skillId of ["root", "child", "grandchild", "other", "fifth"])
@@ -499,6 +508,12 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
     expect((await invoke("reset")).success).toBe(true);
     expect((await read()).reputationPoints).toBe(100);
     const db = await getTestDatabase();
+    expect(
+      await db.select().from(economyDaily).orderBy(economyDaily.source),
+    ).toMatchObject([
+      { userId, source: "Bloodright purchases", silver: -100 },
+      { userId, source: "Skill resets", silver: 100 },
+    ]);
     expect(
       (await callerForDatabase(skillTreeRouter, userId, db).resetSkillPoints()).success,
     ).toBe(true);

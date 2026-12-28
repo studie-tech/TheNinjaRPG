@@ -7,7 +7,7 @@ import {
   listFlows,
   pruneFlows,
   recordFlow,
-  recordStoreFlow,
+  recordReceiptFlow,
 } from "@/queries/economy";
 import { getUtcDayKey } from "@/utils/time";
 import { insertUsers } from "../setup/factories";
@@ -18,10 +18,10 @@ import {
 } from "../setup/testDatabase";
 
 describeWithDatabase("Daily currency counters", () => {
-  it("records the granted receipt owner after a rename and excludes ungranted and sandbox receipts", async () => {
+  it("records the granted receipt owner after a rename and separates sandbox credits", async () => {
     const db = await getTestDatabase();
     await resetTables(storePurchase, economyDaily);
-    for (const id of ["first", "second", "pending", "sandbox"]) {
+    for (const id of ["first", "second", "pending", "sandbox", "federal"]) {
       await db.insert(storePurchase).values({
         id,
         transactionId: id,
@@ -29,7 +29,7 @@ describeWithDatabase("Daily currency counters", () => {
         originalUserId: "old",
         store: "APPLE",
         productId: "points",
-        reputationPoints: 20,
+        reputationPoints: id === "federal" ? 0 : 20,
         rawData: {},
         purchasedAt: new Date(),
         isSandbox: id === "sandbox",
@@ -39,9 +39,12 @@ describeWithDatabase("Daily currency counters", () => {
         .update(storePurchase)
         .set({ userId: "new" })
         .where(eq(storePurchase.id, id));
-      await recordStoreFlow(db, id);
+      await recordReceiptFlow(db, "Store", id);
     }
-    expect(await db.select().from(economyDaily)).toMatchObject([
+    expect(
+      await db.select().from(economyDaily).orderBy(economyDaily.source),
+    ).toMatchObject([
+      { userId: "new", source: "Sandbox", events: 1, reps: 20 },
       { userId: "new", source: "Store", events: 2, reps: 40 },
     ]);
   });

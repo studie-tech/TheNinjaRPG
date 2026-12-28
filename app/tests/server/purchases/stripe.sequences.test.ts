@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  economyDaily,
   paypalSubscription,
   storePurchase,
   stripeCheckout,
@@ -19,7 +20,11 @@ import {
 } from "@/server/utils/stripe/fulfillment";
 import { secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../setup/factories";
-import { failStatements, inTransactions } from "../../setup/statements";
+import {
+  beforeTransaction,
+  failStatements,
+  inTransactions,
+} from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -47,6 +52,7 @@ const user = async () =>
 describeWithDatabase("Stripe receipt delivery and federal provider coexistence", () => {
   beforeEach(async () => {
     await resetTables(
+      economyDaily,
       stripePayment,
       stripeCheckout,
       paypalSubscription,
@@ -71,6 +77,30 @@ describeWithDatabase("Stripe receipt delivery and federal provider coexistence",
     expect((await user())?.reputationPoints).toBe(20);
     expect((await user())?.reputationPointsTotal).toBe(20);
     expect(await db.query.stripePayment.findMany()).toHaveLength(1);
+    expect(await db.query.economyDaily.findMany()).toMatchObject([
+      { userId: USER, source: "Stripe", reps: 20, events: 1 },
+    ]);
+  });
+  it("attributes a gift to the recipient renamed between ID resolution and delivery", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([{ userId: "buyer", username: "Buyer" }]);
+    const client = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ userId: "renamed" })
+        .where(eq(userData.userId, USER));
+      await db
+        .update(stripePayment)
+        .set({ affectedUserId: "renamed" })
+        .where(eq(stripePayment.affectedUserId, USER));
+    });
+    await grantStripeReceipt(client, receipt({ createdById: "buyer" }));
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "renamed") }),
+    ).toMatchObject({ reputationPoints: 20 });
+    expect(await db.query.economyDaily.findMany()).toMatchObject([
+      { userId: "renamed", source: "Stripe", reps: 20, events: 1 },
+    ]);
   });
   it("recovers when delivery fails after recording a receipt", async () => {
     const db = await getTestDatabase();

@@ -7,6 +7,7 @@ import {
   type StorePlatform,
 } from "@/drizzle/constants";
 import {
+  economyDaily,
   paypalSubscription,
   storeEntitlementRevocation,
   storeEntitlementState,
@@ -278,6 +279,7 @@ describeWithDatabase("federal status across real webhook sequences", () => {
   beforeEach(async () => {
     env.STORE_SANDBOX_USER_IDS = ORIGINAL_SANDBOX_USER_IDS;
     await resetTables(
+      economyDaily,
       storeEntitlementState,
       storeEntitlementRevocation,
       storePurchaseTransfer,
@@ -2065,6 +2067,20 @@ describeWithDatabase("federal status across real webhook sequences", () => {
 
     await reconcileFederalStatuses(database);
     expect(await statusOf()).toBe("NORMAL");
+  });
+
+  it("records only delivered sandbox points, separately from paid purchases", async () => {
+    const database = await db();
+    const grant = federalReceipt({ productId: "tnr_reps_tier1", isSandbox: true });
+    env.STORE_SANDBOX_USER_IDS = "";
+    expect((await grantStorePurchase(database, grant)).status).toBe("ignored");
+    expect(await database.query.economyDaily.findMany()).toEqual([]);
+    env.STORE_SANDBOX_USER_IDS = USER;
+    expect((await grantStorePurchase(database, grant)).status).toBe("granted");
+    expect((await grantStorePurchase(database, grant)).status).toBe("duplicate");
+    expect(await database.query.economyDaily.findMany()).toMatchObject([
+      { userId: USER, source: "Sandbox", events: 1, reps: 8 },
+    ]);
   });
 
   it("leaves a failed grant pending, then applies it exactly once on retry", async () => {
