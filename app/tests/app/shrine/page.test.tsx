@@ -213,6 +213,11 @@ describe("shrine page war affiliation", () => {
     expect(view.queryByRole("button", { name: /attack/i })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Defend" }));
     expect(join).toHaveBeenCalledWith({ shrineBattleId: "party", side: "DEFENDER" });
+
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Sector Info" }), { button: 0 });
+    expect(view.getByText(/Team Battle to defend/)).toBeDefined();
+    expect(view.queryByText(/claim the sector/)).toBeNull();
+    expect(view.queryByText(/World War Shrine/)).toBeNull();
   });
 
   it("lets a hired attacker create a shrine party", () => {

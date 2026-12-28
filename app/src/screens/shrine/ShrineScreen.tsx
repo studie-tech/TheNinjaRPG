@@ -344,11 +344,15 @@ export function ShrineScreen() {
               </TabsContent>
               <TabsContent value="info" className="mt-4">
                 <div className="flex flex-col items-center">
-                  <SectorClaimDescription
-                    ownerVillage={sectorData.sectorData?.village.name}
-                    userIsOwner={userIsOwner}
-                    isProtected={isProtected}
-                  />
+                  {sectorData.canDefendHiddenShrine ? (
+                    <p>Open Team Battle to defend your settlement&apos;s shrine.</p>
+                  ) : (
+                    <SectorClaimDescription
+                      ownerVillage={sectorData.sectorData?.village.name}
+                      userIsOwner={userIsOwner}
+                      isProtected={isProtected}
+                    />
+                  )}
                 </div>
               </TabsContent>
             </Tabs>

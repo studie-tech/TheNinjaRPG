@@ -775,18 +775,21 @@ export const WorldWarPanel = ({
                             </Badge>
                           )}
                         </div>
-                        {sortedScores.slice(0, 6).map((row, idx) => (
-                          <div
-                            key={row.villageId}
-                            className="flex items-center justify-between text-xs"
-                          >
-                            <span>
-                              {idx + 1}. {villageNames.get(row.villageId) ?? "Unknown"}
-                              {row.villageId === side ? " (You)" : ""}
-                            </span>
-                            <strong>{row.score} pts</strong>
-                          </div>
-                        ))}
+                        <div className="max-h-32 space-y-1 overflow-y-auto">
+                          {sortedScores.map((row, idx) => (
+                            <div
+                              key={row.villageId}
+                              className="flex items-center justify-between text-xs"
+                            >
+                              <span>
+                                {idx + 1}.{" "}
+                                {villageNames.get(row.villageId) ?? "Unknown"}
+                                {row.villageId === side ? " (You)" : ""}
+                              </span>
+                              <strong>{row.score} pts</strong>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     ) : (
                       <p className="text-muted-foreground">

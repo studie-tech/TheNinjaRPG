@@ -10,7 +10,11 @@ import {
 import * as useSize from "@radix-ui/react-use-size";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
-import { VILLAGE_SYNDICATE_ID, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
+import {
+  VILLAGE_SYNDICATE_ID,
+  WAR_CAMP_SCORE_PER_WIN,
+  WAR_ESPIONAGE_TARGET,
+} from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import { WorldWarCard } from "@/layout/WorldWarCard";
@@ -363,6 +367,32 @@ describe("WorldWarPanel", () => {
     expect(view.getByText(/War Camp · Sector 300/)).toBeDefined();
     expect(view.getByText("15 pts")).toBeDefined();
     expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
+  });
+
+  it("shows a settlement's camp score below the top six", () => {
+    const rival = info.war.participants[1]!;
+    for (let i = 1; i <= 5; i++) {
+      const villageId = `rival-${i}`;
+      info.war.participants.push({
+        ...rival,
+        id: `wp-${villageId}`,
+        villageId,
+        village: { ...rival.village, id: villageId, name: `Rival ${i}` },
+      });
+    }
+    const camp = info.camps[0]!;
+    camp.scores = info.war.participants.map(({ villageId }) => ({
+      campId: camp.id,
+      villageId,
+      score: (villageId === viewerVillageId ? 1 : 2) * WAR_CAMP_SCORE_PER_WIN,
+    }));
+
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: /Events/ }), { button: 0 });
+    expect(view.getByText("7. Konoki (You)").parentElement?.textContent).toContain(
+      `${WAR_CAMP_SCORE_PER_WIN} pts`,
+    );
+    expect(view.getByText("Tied (0 damage)")).toBeDefined();
   });
 
   it("ranks a zero-HP tie-break winner first without a defeat penalty", () => {
