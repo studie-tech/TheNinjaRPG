@@ -14,9 +14,11 @@ import type { RouterInputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Forum from "@/app/[shell]/forum/page";
 import * as ContentBox from "@/layout/ContentBox";
+import { FancyForumThreads } from "@/layout/FancyForumThreads";
 import * as Link from "@/layout/Link";
+import * as pagination from "@/libs/pagination";
 import * as UserContext from "@/utils/UserContext";
-import { TrpcTestProviders, testApi } from "../../setup/trpc";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let params: URLSearchParams;
@@ -243,4 +245,37 @@ it("retains focused controls and unfinished search during debounce, and cancels 
     since: undefined,
     tag: "guide",
   });
+});
+
+it("honors denied board access over cached threads and refreshes invalidated boards on return", async () => {
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+  queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+  const denied = { board: null, threads: [], nextCursor: null };
+  const allowed = {
+    board: { id: "board", name: "News" },
+    threads: [{ id: "topic", title: "Staff topic", posts: [], createdAt: new Date() }],
+    nextCursor: null,
+  };
+  const respond = vi.fn(() => denied);
+  const trpcClient = fakeTrpcClient(respond);
+  const visit = (initialData: typeof denied | typeof allowed) =>
+    render(
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <FancyForumThreads board_name="News" initialData={initialData as never} />
+      </TrpcTestProviders>,
+    );
+
+  const staff = visit(allowed);
+  expect(staff.getByText("Staff topic")).toBeTruthy();
+  staff.unmount();
+  await queryClient.invalidateQueries();
+  const player = visit(denied);
+  expect(player.queryByText("Staff topic")).toBeNull();
+  expect(player.getByText(/This forum board does not exist/)).toBeTruthy();
+  expect(respond).not.toHaveBeenCalled();
+  player.unmount();
+
+  const revisit = visit(allowed);
+  expect(await revisit.findByText(/This forum board does not exist/)).toBeTruthy();
+  expect(respond).toHaveBeenCalledTimes(1);
 });

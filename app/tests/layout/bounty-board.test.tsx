@@ -10,6 +10,7 @@ import {
 } from "react";
 import * as client from "@/app/_trpc/client";
 import * as dialog from "@/components/ui/dialog";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import * as boardCache from "@/hooks/useBountyBoardCacheUpdate";
 import BountyBoard from "@/layout/BountyBoard";
 import * as Image from "@/layout/Image";
@@ -19,13 +20,20 @@ import * as toast from "@/libs/toast";
 import * as UserContext from "@/utils/UserContext";
 import { mockUserContextValue } from "../setup/userContext";
 
-const bounty = (id: string, username: string) => ({
+const bounty = (id: string, username: string, villageId = "other") => ({
   id,
   status: "OPEN",
   amountRyo: 1000,
   huntersCount: 0,
   targetUserId: `${id}-target`,
-  targetUser: { username, level: 10, rank: "GENIN", isOutlaw: false, avatar: null },
+  targetUser: {
+    username,
+    villageId,
+    level: 10,
+    rank: "GENIN",
+    isOutlaw: false,
+    avatar: null,
+  },
   creatorUserId: "creator",
   creatorUser: null,
   huntingUsers: null,
@@ -189,10 +197,15 @@ it("closes the dialog on dismissal and after a successful top-up", async () => {
   expect(updateBoard).toHaveBeenCalledWith(confirmed, boardSnapshot);
 });
 
-it("hides who placed a cached bounty once staff play as a regular player", () => {
+it("hides cached staff details and fellow villagers in player view", () => {
   const person = { username: "Placer", level: 5, rank: "JONIN", isOutlaw: false };
-  rows = [{ ...bounty("b1", "Alpha"), creatorUser: person, huntingUsers: [] } as never];
-  const board = (playsAsPlayer: boolean) =>
+  rows = [
+    { ...bounty("b1", "Alpha"), creatorUser: person, huntingUsers: [] } as never,
+    bounty("b2", "Neighbor", "home"),
+    { ...bounty("b3", "Own target", "home"), isCreator: true },
+    bounty("b4", "Outlaw", VILLAGE_SYNDICATE_ID),
+  ];
+  const board = (playsAsPlayer: boolean, villageId = "home") =>
     render(
       <BountyBoard
         userData={
@@ -200,6 +213,7 @@ it("hides who placed a cached bounty once staff play as a regular player", () =>
             userId: "me",
             role: "MODERATOR",
             playsAsPlayer,
+            villageId,
             money: 0,
             level: 50,
           } as never
@@ -209,8 +223,14 @@ it("hides who placed a cached bounty once staff play as a regular player", () =>
   const staff = board(false);
   expect(staff.queryAllByText("Placer").length).toBeGreaterThan(0);
   expect(staff.queryAllByText("Hunting").length).toBeGreaterThan(0);
+  expect(staff.getByText("Neighbor")).toBeTruthy();
   staff.unmount();
   const view = board(true);
   expect(view.queryByText("Placer")).toBeNull();
   expect(view.queryByText("Hunting")).toBeNull();
+  expect(view.queryByText("Neighbor")).toBeNull();
+  expect(view.getByText("Alpha")).toBeTruthy();
+  expect(view.getByText("Own target")).toBeTruthy();
+  view.unmount();
+  expect(board(true, VILLAGE_SYNDICATE_ID).getByText("Outlaw")).toBeTruthy();
 });

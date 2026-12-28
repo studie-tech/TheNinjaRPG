@@ -51,7 +51,11 @@ import { useInfinitePagination } from "@/libs/pagination";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { canSeeHiddenBountyInfo, getContentRole } from "@/utils/permissions";
+import {
+  canSeeHiddenBountyInfo,
+  canViewBounty,
+  getContentRole,
+} from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -108,8 +112,13 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
     });
 
-  // Flatten all pages data
-  const allBounties = data?.pages.flatMap((page) => page.data) ?? [];
+  // The OPEN pages may still contain staff rows while a view change refreshes them.
+  const allBounties =
+    data?.pages.flatMap((page) =>
+      page.data.filter((b) =>
+        canViewBounty(userData, b.targetUser?.villageId, b.isCreator),
+      ),
+    ) ?? [];
 
   // Use infinite pagination hook
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });

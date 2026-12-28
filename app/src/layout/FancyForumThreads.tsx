@@ -36,7 +36,7 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
       initialData: () => ({ pages: [props.initialData], pageParams: [null] }),
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       placeholderData: (previousData) => previousData,
-      refetchOnMount: false,
+      enabled: !!props.initialData.board,
       refetchOnReconnect: false,
     },
   );
@@ -49,7 +49,8 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
     lastElement,
   });
 
-  if (!board)
+  // A cached query ignores initialData, so enforce the server's read check here too.
+  if (!props.initialData.board || !board)
     return (
       <NotFoundPage
         message="This forum board does not exist. It may have been removed."

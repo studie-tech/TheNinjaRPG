@@ -14,6 +14,7 @@ import {
   SUPPORT_TICKET_STATUS_TRANSITIONS,
   TERR_BOT_ID,
   UserRoles,
+  VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import type {
   Conversation,
@@ -739,6 +740,17 @@ export const canRemoveBloodlineFromPool = (role: UserRole) =>
 export const canSeeHiddenBountyInfo = (role: UserRole) => {
   return isStaffRole(role);
 };
+
+/** Players outside the Syndicate see bounties on fellow villagers only if they placed them. */
+export const canViewBounty = (
+  viewer: Pick<UserData, "role" | "playsAsPlayer" | "villageId">,
+  targetVillageId: string | null | undefined,
+  isCreator: boolean,
+) =>
+  isCreator ||
+  targetVillageId !== viewer.villageId ||
+  viewer.villageId === VILLAGE_SYNDICATE_ID ||
+  canSeeHiddenBountyInfo(getContentRole(viewer));
 
 export const canReskinFreely = (role: UserRole) => {
   return [
