@@ -17,9 +17,10 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { NumberInput } from "@/components/ui/number-input";
-import { useTriggerWorldWar } from "@/hooks/useWarActions";
+import { useAdminEndWar, useTriggerWorldWar } from "@/hooks/useWarActions";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
 import { showMutationToast } from "@/libs/toast";
 import { canTriggerWorldWar } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -124,7 +125,7 @@ export const WorldWarRulesForm = () => {
   );
 };
 
-/** Admin/Owner control to preview and trigger a World War. */
+/** Admins and the owner can manage a World War from any settlement. */
 export const WorldWarAdminControls = () => {
   const { data: user } = useUserDataSelector((u) => ({ role: u.role }));
   const isAllowed = !!user && canTriggerWorldWar(user.role);
@@ -158,7 +159,7 @@ export const WorldWarAdminControls = () => {
       </div>
     );
 
-  const hasActiveWorldWar = !!preview?.hasActiveWorldWar;
+  const activeWorldWarId = preview?.activeWorldWarId;
   const eligibleCount = preview?.eligibleVillages.length ?? 0;
   const isLoadingPreview = fetchStatus !== "idle" || !preview;
 
@@ -168,24 +169,30 @@ export const WorldWarAdminControls = () => {
         <div className="space-y-0.5">
           <h4 className="flex items-center gap-1.5 font-semibold text-sm">
             <Globe className="h-4 w-4 text-destructive" aria-hidden />
-            World War Trigger
+            {activeWorldWarId ? "World War Active" : "World War Trigger"}
           </h4>
           <p className="text-muted-foreground text-xs">
-            Admins and Owner only. Cancels all active wars and launches a free-for-all.
+            {activeWorldWarId
+              ? "You can end the war without declaring a winner or granting victory rewards."
+              : "Admins and Owner only. Cancels all active wars and launches a free-for-all."}
           </p>
         </div>
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={isPending || hasActiveWorldWar || eligibleCount < 2}
-          onClick={() => {
-            void refetch();
-            setShowDialog(true);
-          }}
-        >
-          <Swords className="mr-1.5 h-4 w-4" aria-hidden />
-          {hasActiveWorldWar ? "World War Active" : "Trigger World War"}
-        </Button>
+        {activeWorldWarId ? (
+          <ActiveWorldWarControls key={activeWorldWarId} warId={activeWorldWarId} />
+        ) : (
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={isPending || eligibleCount < 2}
+            onClick={() => {
+              void refetch();
+              setShowDialog(true);
+            }}
+          >
+            <Swords className="mr-1.5 h-4 w-4" aria-hidden />
+            Trigger World War
+          </Button>
+        )}
       </div>
       <Modal
         id="trigger-world-war"
@@ -196,7 +203,7 @@ export const WorldWarAdminControls = () => {
         proceed_loading_label="Triggering..."
         confirmClassName="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         isLoading={isPending}
-        proceedDisabled={isLoadingPreview || hasActiveWorldWar || eligibleCount < 2}
+        proceedDisabled={isLoadingPreview || !!activeWorldWarId || eligibleCount < 2}
         keepOpenOnAccept={true}
         onAccept={() => triggerWorldWar()}
       >
@@ -260,6 +267,11 @@ export const WorldWarAdminControls = () => {
       </Modal>
     </section>
   );
+};
+
+const ActiveWorldWarControls = ({ warId }: { warId: string }) => {
+  const adminEnd = useAdminEndWar(warId);
+  return <WorldWarEndButton adminEnd={adminEnd} />;
 };
 
 const WORLD_WAR_RULE_GROUPS = [

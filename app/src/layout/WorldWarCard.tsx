@@ -1,12 +1,11 @@
 "use client";
-import { Globe, ShieldOff } from "lucide-react";
+import { Globe } from "lucide-react";
 import type React from "react";
 import { useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useAdminEndWar } from "@/hooks/useWarActions";
-import Modal from "@/layout/Modal";
+import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
 import type { UserWithRelations } from "@/routers/profile";
 import { canTriggerWorldWar } from "@/utils/permissions";
@@ -67,45 +66,10 @@ export const WorldWarCard: React.FC<{
           </p>
         </div>
 
-        {canEnd && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="border-amber-700 text-amber-600 hover:bg-amber-700/10"
-            onClick={() => adminEnd.setShowDialog(true)}
-          >
-            <ShieldOff className="mr-1.5 h-4 w-4" aria-hidden />
-            End World War
-          </Button>
-        )}
+        {canEnd && <WorldWarEndButton adminEnd={adminEnd} />}
       </div>
 
       <WorldWarPanel warId={war.id} />
-
-      <Modal
-        id="world-war-admin-end"
-        title="End World War"
-        isOpen={adminEnd.showDialog && canEnd}
-        setIsOpen={adminEnd.setShowDialog}
-        proceed_label="End World War"
-        proceed_loading_label="Ending..."
-        confirmClassName="bg-amber-700 text-white hover:bg-amber-800"
-        isLoading={adminEnd.isPending}
-        keepOpenOnAccept={true}
-        onAccept={adminEnd.endWar}
-      >
-        <div className="space-y-3 text-sm">
-          <p>
-            This administratively cancels the active World War without assigning a
-            winner or granting victory rewards. All active Cypher Hunt queues and war
-            missions are cleared, and diplomatic alliances resume immediately.
-          </p>
-          <p className="text-muted-foreground text-xs">
-            Already-eliminated settlements keep any defeat caps/cooldowns already
-            applied.
-          </p>
-        </div>
-      </Modal>
     </div>
   );
 };

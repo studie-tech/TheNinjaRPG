@@ -56,6 +56,7 @@ export const WarRoom: React.FC<{
 
   // Derived
   const isLeader = isKage(user);
+  const hasActiveWorldWar = activeWars?.some((war) => war.type === "WORLD_WAR");
   const villages = villageData?.villages;
   const userVillage = villages?.find((v) => v.id === user.villageId);
   const relationships = villageData?.relationships || [];
@@ -90,11 +91,13 @@ export const WarRoom: React.FC<{
         initialBreak={initialBreak}
       >
         <div className="space-y-4">
-          {canTriggerWorldWar(user.role) && <WorldWarAdminControls />}
+          {/* The active participant card carries its own cancellation control. */}
+          {canTriggerWorldWar(user.role) &&
+            (warType !== "Active" || !hasActiveWorldWar) && <WorldWarAdminControls />}
           <WarMap
             user={user}
             isKage={isLeader}
-            hasActiveWorldWar={activeWars?.some((war) => war.type === "WORLD_WAR")}
+            hasActiveWorldWar={hasActiveWorldWar}
             villages={villages}
             relationships={relationships}
           />

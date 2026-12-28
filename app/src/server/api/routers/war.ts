@@ -474,7 +474,7 @@ export const warRouter = createTRPCRouter({
         : 0;
     const temporaryShrineCount = previewObjectives.filter((o) => o.isTemporary).length;
     return {
-      hasActiveWorldWar: activeWars.some((w) => w.type === "WORLD_WAR"),
+      activeWorldWarId: activeWars.find((w) => w.type === "WORLD_WAR")?.id ?? null,
       activeWarCount: activeWars.filter((w) => w.type !== "WORLD_WAR").length,
       eligibleVillages,
       shrinesPerSide,

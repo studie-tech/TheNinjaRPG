@@ -18,12 +18,13 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { controllableMutation } from "./helpers/warUi";
 
 let rules: WorldWarRules | undefined;
 let isPending: boolean;
 let viewerRole: string;
 let previewData: {
-  hasActiveWorldWar: boolean;
+  activeWorldWarId: string | null;
   activeWarCount: number;
   eligibleVillages: { id: string; name: string; type: string; sector: number }[];
   shrinesPerSide: number;
@@ -38,6 +39,8 @@ const refetchPreview = vi.fn(() => {
   previewStatus = "fetching";
 });
 const triggerMutate = vi.fn();
+const adminEndWar = controllableMutation<{ success: boolean; message: string }>();
+const invalidatePreview = vi.fn();
 let onSaveSuccess: (
   result: { success: boolean; message: string },
   values: WorldWarRules,
@@ -51,7 +54,7 @@ beforeEach(() => {
   previewStatus = "idle";
   previewFailed = false;
   previewData = {
-    hasActiveWorldWar: false,
+    activeWorldWarId: null,
     activeWarCount: 2,
     eligibleVillages: [
       { id: "v-1", name: "Konoki", type: "VILLAGE", sector: 10 },
@@ -67,7 +70,8 @@ beforeEach(() => {
     useUtils: () => ({
       war: {
         getWorldWarRules: { invalidate: vi.fn() },
-        getWorldWarPreview: { invalidate: vi.fn() },
+        getWorldWarPreview: { invalidate: invalidatePreview },
+        getRaidOptions: { invalidate: vi.fn() },
         getActiveWars: { invalidate: vi.fn() },
         getEndedWars: { invalidate: vi.fn() },
         getAllyOffers: { invalidate: vi.fn() },
@@ -95,13 +99,14 @@ beforeEach(() => {
           refetch: refetchPreview,
         }),
       },
+      adminEndWar,
       triggerWorldWar: {
         useMutation: () => ({ mutate: triggerMutate, isPending: false }),
       },
     },
   });
   vi.spyOn(userContext, "useUserDataSelector").mockImplementation(
-    () => ({ data: { role: viewerRole } }) as never,
+    () => ({ data: { role: viewerRole, villageId: "horizon" } }) as never,
   );
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
@@ -180,7 +185,7 @@ describe("WorldWarAdminControls", () => {
     expect(refetchPreview).toHaveBeenCalledTimes(2);
     expect(confirm().disabled).toBe(true);
 
-    previewData = { ...previewData, hasActiveWorldWar: true };
+    previewData = { ...previewData, activeWorldWarId: "ww-1" };
     previewStatus = "idle";
     view.rerender(<WorldWarAdminControls />);
     expect(confirm().disabled).toBe(true);
@@ -209,25 +214,47 @@ describe("WorldWarAdminControls", () => {
     expect(triggerMutate).toHaveBeenCalledTimes(1);
   });
 
-  it("hides trigger controls from non-admin roles", () => {
+  it("hides both actions from non-admin roles", () => {
     viewerRole = "USER";
     const view = render(<WorldWarAdminControls />);
-    expect(view.queryByText("World War Trigger")).toBeNull();
+    expect(view.queryByRole("button")).toBeNull();
+    previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+    view.rerender(<WorldWarAdminControls />);
+    expect(view.queryByRole("button")).toBeNull();
   });
 
-  it("shows trigger controls to owner/admins and disables trigger when a World War is already active", () => {
-    viewerRole = "CODING-ADMIN";
-    const view = render(<WorldWarAdminControls />);
-    const button = view.getByRole("button", {
-      name: /Trigger World War/,
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
+  it.each(["CODING-ADMIN", "OWNER"])(
+    "allows a nonparticipating %s to confirm cancellation from the preview",
+    async (role) => {
+      viewerRole = role;
+      const view = render(<WorldWarAdminControls />);
+      expect(view.getByRole("button", { name: "Trigger World War" })).toBeDefined();
 
-    previewData = { ...previewData!, hasActiveWorldWar: true };
+      previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+      view.rerender(<WorldWarAdminControls />);
+      expect(view.queryByRole("button", { name: "Trigger World War" })).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "End World War" }));
+      expect(adminEndWar.mutate).not.toHaveBeenCalled();
+      const dialog = within(view.getByRole("dialog"));
+      fireEvent.click(dialog.getByRole("button", { name: "End World War" }));
+      expect(adminEndWar.mutate).toHaveBeenCalledWith({ warId: "ww-1" });
+      await act(() => adminEndWar.respond({ success: false, message: "Try again" }));
+      expect(invalidatePreview).not.toHaveBeenCalled();
+      fireEvent.click(dialog.getByRole("button", { name: "End World War" }));
+      expect(adminEndWar.mutate).toHaveBeenCalledTimes(2);
+      await act(() => adminEndWar.respond({ success: true, message: "Ended" }));
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(invalidatePreview).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("does not carry a confirmation over to a different World War", () => {
+    previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+    const view = render(<WorldWarAdminControls />);
+    fireEvent.click(view.getByRole("button", { name: "End World War" }));
+    previewData = { ...previewData, activeWorldWarId: "ww-2" };
     view.rerender(<WorldWarAdminControls />);
-    const activeButton = view.getByRole("button", {
-      name: /World War Active/,
-    }) as HTMLButtonElement;
-    expect(activeButton.disabled).toBe(true);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(adminEndWar.mutate).not.toHaveBeenCalled();
   });
 });
