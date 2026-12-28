@@ -9,7 +9,6 @@ import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/sche
 import { useItemDrag } from "@/hooks/useItemDrag";
 import ContentImage from "@/layout/ContentImage";
 import DurabilityBar from "@/layout/DurabilityBar";
-import { useIsShiftHeld } from "@/layout/items/ItemShortcuts";
 import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
 import { itemKindWord } from "@/libs/itemStats";
 import { isKessenGood, shortBlockReason } from "@/libs/kessen/cardSale";
@@ -314,12 +313,11 @@ export function ItemHoverSummary({
   children: React.ReactNode;
 }) {
   const id = useId();
-  const isActive = useSyncExternalStore(
+  const isOpen = useSyncExternalStore(
     subscribeSummary,
-    () => activeSummary === id,
+    () => !!summary && activeSummary === id && isShiftHeld,
     () => false,
   );
-  const isOpen = useIsShiftHeld(isActive && !!summary);
   // The pointer or focus decides which item is "under" the player; only that one may show
   // its summary, so leaving an item always lets its summary go.
   const enter = () => {
@@ -359,17 +357,42 @@ export function ItemHoverSummary({
   );
 }
 
-/** The one item whose summary may show: the last one the pointer or focus reached. */
+/** Track Shift even before the pointer or focus reaches an item. */
 let activeSummary: string | null = null;
+let isShiftHeld = false;
 const summaryListeners = new Set<() => void>();
+const notifySummaryListeners = () => {
+  for (const listener of summaryListeners) listener();
+};
 const setActiveSummary = (id: string | null) => {
   if (activeSummary === id) return;
   activeSummary = id;
-  for (const listener of summaryListeners) listener();
+  if (isShiftHeld) notifySummaryListeners();
 };
+const setShift = (held: boolean) => {
+  if (held === isShiftHeld) return;
+  isShiftHeld = held;
+  if (activeSummary) notifySummaryListeners();
+};
+const onShiftKey = (event: KeyboardEvent) => {
+  if (event.key === "Shift") setShift(event.type === "keydown");
+};
+const onShiftReset = () => setShift(false);
 const subscribeSummary = (listener: () => void) => {
+  if (summaryListeners.size === 0) {
+    window.addEventListener("keydown", onShiftKey);
+    window.addEventListener("keyup", onShiftKey);
+    window.addEventListener("blur", onShiftReset);
+  }
   summaryListeners.add(listener);
-  return () => summaryListeners.delete(listener);
+  return () => {
+    summaryListeners.delete(listener);
+    if (summaryListeners.size > 0) return;
+    window.removeEventListener("keydown", onShiftKey);
+    window.removeEventListener("keyup", onShiftKey);
+    window.removeEventListener("blur", onShiftReset);
+    isShiftHeld = false;
+  };
 };
 
 /**

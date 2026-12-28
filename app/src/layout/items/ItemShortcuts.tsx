@@ -2,13 +2,7 @@
 
 import { Keyboard, X } from "lucide-react";
 import type React from "react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -263,45 +257,6 @@ const openOverlays = () =>
       "[role=dialog][data-state=open],[role=alertdialog],[role=menu][data-state=open],[role=listbox][data-state=open]",
     ),
   ].filter((overlay) => !overlay.querySelector("[data-items-page]"));
-
-/**
- * Track Shift even before a tile is reached, but only update the active summary.
- * Leaving the window lets go of it, so a summary never sticks after Alt-Tab.
- */
-export const useIsShiftHeld = (isActive: boolean) =>
-  useSyncExternalStore(
-    subscribeShift,
-    () => isActive && isShiftHeld,
-    () => false,
-  );
-
-let isShiftHeld = false;
-const shiftListeners = new Set<() => void>();
-const setShift = (held: boolean) => {
-  if (held === isShiftHeld) return;
-  isShiftHeld = held;
-  for (const listener of shiftListeners) listener();
-};
-const onShiftKey = (event: KeyboardEvent) => {
-  if (event.key === "Shift") setShift(event.type === "keydown");
-};
-const onShiftReset = () => setShift(false);
-const subscribeShift = (listener: () => void) => {
-  if (shiftListeners.size === 0) {
-    window.addEventListener("keydown", onShiftKey);
-    window.addEventListener("keyup", onShiftKey);
-    window.addEventListener("blur", onShiftReset);
-  }
-  shiftListeners.add(listener);
-  return () => {
-    shiftListeners.delete(listener);
-    if (shiftListeners.size > 0) return;
-    window.removeEventListener("keydown", onShiftKey);
-    window.removeEventListener("keyup", onShiftKey);
-    window.removeEventListener("blur", onShiftReset);
-    isShiftHeld = false;
-  };
-};
 
 const MOUSE_TIPS: [string, string][] = [
   ["Shift + hover", "Quick summary: comparison with what you wear, sell value"],

@@ -23,6 +23,7 @@ import { finishedImbuementItems, userItemDisplay } from "@/libs/item";
 import { fittingSlots } from "@/libs/itemsPage";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { ROW_LABELS } from "@/libs/kessen/text";
+import { isWornGear } from "@/libs/mastery";
 import { getRewardArray } from "@/libs/objectives";
 import { isItemAvailableInStore } from "@/libs/shop";
 import {
@@ -60,14 +61,8 @@ export const effectLabel = (type: string) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-/** Item types that are worn as equipment and so compare with what they replace. */
-const EQUIPMENT_TYPES: ItemType[] = ["WEAPON", "ARMOR", "ACCESSORY", "KEYSTONE"];
-
 /** Item types that are of no use in battle. */
 const NON_COMBAT_TYPES: ItemType[] = ["FURNITURE", "MATERIAL", "COOKING", "MEAL"];
-
-/** Item types whose effects a battle applies by itself while they are worn. */
-const PASSIVE_ITEM_TYPES: ItemType[] = ["ARMOR", "ACCESSORY", "KEYSTONE"];
 
 /**
  * The passive effects of the worn gear, slot by slot, as `initiateBattle` grants them:
@@ -87,7 +82,7 @@ export const passiveGearEffects = <
 ) =>
   slots.flatMap(({ slot, label }) => {
     const userItem = userItems.find((ui) => ui.equipped === slot);
-    if (!userItem || !PASSIVE_ITEM_TYPES.includes(userItem.item.itemType)) return [];
+    if (!userItem || !isWornGear(userItem.item)) return [];
     if (userItem.item.bloodlineId && userItem.item.bloodlineId !== bloodlineId)
       return [];
     const display = userItemDisplay(userItem);
@@ -214,7 +209,9 @@ const withDefaults = (
 
 /** Whether an item can only be used outside battle; worn gear and crystals act regardless. */
 const isBarredFromBattle = (use: ItemUse | undefined) =>
-  !!use?.preventBattleUsage && !PASSIVE_TYPES.includes(use.itemType ?? "");
+  !!use?.preventBattleUsage &&
+  use.itemType !== "CRYSTAL" &&
+  !isWornGear({ itemType: use.itemType ?? "" });
 
 const isFlatHeal = (tag: Partial<TagFields> & { type: string }) =>
   tag.type === "heal" && tag.calculation !== "percentage";
@@ -615,7 +612,7 @@ export const wornComparisons = <T extends ComparableUserItem & { equipped: strin
 
 /** Whether an item is worn as gear, and so compares with what it replaces. */
 export const isEquipment = (item: { itemType: ItemType }) =>
-  EQUIPMENT_TYPES.includes(item.itemType);
+  item.itemType === "WEAPON" || isWornGear(item);
 
 /**
  * Compares two carried items as battles use them: with their effects at each item's level
@@ -762,7 +759,7 @@ const comparedCosts = (next: ComparedItem, worn: ComparedItem): ComparedStat[] =
   // Armour and accessories are never used, so beside one, on either side, only the battles
   // the two work in can tell them apart.
   const isPassive = [next, worn].some(({ itemType }) =>
-    PASSIVE_ITEM_TYPES.some((type) => type === itemType),
+    isWornGear({ itemType: itemType ?? "" }),
   );
   return COMPARED_COSTS.flatMap(({ key, label, format, isPoolCost, gain }) => {
     if (isPassive && key !== "battleUsageType") return [];
@@ -1122,9 +1119,6 @@ const UNJUDGED_TYPES = [
 /** Items that act on their target when used; worn gear acts on its wearer. */
 const USED_ITEM_TYPES: string[] = ["WEAPON", "CONSUMABLE", "OTHER"];
 
-/** Items whose effects act without being used: worn gear, and crystals through their host. */
-const PASSIVE_TYPES: string[] = ["ARMOR", "ACCESSORY", "KEYSTONE", "CRYSTAL"];
-
 const OPPONENT_TARGETS: string[] = ["OPPONENT", "OTHER_USER"];
 
 const COMPARED_COSTS: {
@@ -1340,7 +1334,7 @@ export const itemDetailRows = (
   const isBarred = isBarredFromBattle(item);
   const isBattleType = !NON_BATTLE_TYPES.includes(item.itemType);
   // Worn gear works by itself: it is never aimed, paid for or waited on.
-  if (isBattleType && !isBarred && !PASSIVE_ITEM_TYPES.includes(item.itemType)) {
+  if (isBattleType && !isBarred && !isWornGear(item)) {
     add("Target", formatAttackTarget(item.target));
     add("Method", formatAttackMethod(item.method));
     if (item.range > 0) add("Range", item.range);
