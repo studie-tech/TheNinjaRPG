@@ -175,8 +175,7 @@ export function QuickPvpMode() {
           {data.inQueue ? (
             <Button
               ref={actionRef}
-              variant="outline"
-              className="h-[44px] w-full max-w-sm"
+              className="h-[44px] w-full @min-[520px]:max-w-sm"
               disabled={isPending}
               onClick={act}
             >
@@ -189,7 +188,7 @@ export function QuickPvpMode() {
               size="xl"
               decoration="gold"
               animation="pulse"
-              className="min-h-[44px] w-full max-w-sm text-xl italic focus-visible:animate-none"
+              className="min-h-[44px] w-full text-xl italic focus-visible:animate-none @min-[520px]:max-w-sm"
               disabled={isPending || !isEligible || !data.enabled}
               onClick={act}
             >
