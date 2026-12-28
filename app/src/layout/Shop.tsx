@@ -29,6 +29,7 @@ import {
   type SetStateAction,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { api } from "@/app/_trpc/client";
@@ -141,6 +142,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   const [item, setItem] = useState<Item | undefined>(undefined);
   const [requestedStacksize, setStacksize] = useState<number>(1);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const catalogRef = useRef<HTMLDivElement>(null);
   const allowance = api.item.getPurchaseAllowance.useQuery(
     { id: item?.id ?? "" },
     { enabled: isOpen && !!item, staleTime: 0, refetchInterval: 30_000 },
@@ -262,8 +264,9 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       allowanceKey: stallAllowanceKey,
     }),
     onSuccess: (data, variables, snapshots) => {
-      if (data.success) saveFeedback.report(data);
-      else showMutationToast(data, { hideSuccess: true, hideError: true });
+      // Crossing the phone breakpoint unmounts both the dialog and the catalog feedback.
+      if (data.success && catalogRef.current) saveFeedback.report(data);
+      else showMutationToast(data, { hideError: !!catalogRef.current });
       const revision = snapshots?.revision;
       if (data.success) {
         setItemConfirmOpen(false);
@@ -714,6 +717,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       )}
 
       <Tabs
+        ref={catalogRef}
         value={selectedItemType}
         onValueChange={selectCategory}
         className={cardStall ? "contents" : "@container/shop"}

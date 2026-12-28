@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import * as client from "@/app/_trpc/client";
-import * as sheet from "@/components/ui/sheet";
 import { EXPRESS_TRIALS_SHURIKEN, TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
 import * as mediaQuery from "@/hooks/useMediaQuery";
@@ -21,12 +20,17 @@ import * as shop from "@/libs/shop";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Kept from before the tests replace them.
 const { ItemShopFiltering: RealShopFiltering, useShopFiltering: useRealShopFiltering } =
   { ...ItemShopFiltering };
+const actualModal = Modal.default;
 
 const noOptions = { useQuery: () => ({ data: undefined }) };
 
@@ -126,6 +130,22 @@ const names = (view: ReturnType<typeof render>) =>
     .map((button) => button.getAttribute("data-item-name"));
 const chip = (view: ReturnType<typeof render>, name: RegExp) =>
   view.getByRole("button", { name });
+
+/** Hold the original mutation callbacks while the catalog or layout changes. */
+const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
+  vi.spyOn(Modal, "default").mockImplementation(actualModal);
+  purchase.mockImplementationOnce(() => {});
+  fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+  const buy = () =>
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+  if (mobile) buy();
+  buy();
+  const options = purchaseOptions;
+  const [input] = purchase.mock.calls[0]!;
+  return (result: PurchaseResult) => {
+    act(() => options.onSuccess(result, input, undefined));
+  };
+};
 
 beforeEach(() => {
   installBrowserGlobals();
@@ -246,17 +266,18 @@ beforeEach(() => {
       ) : null,
   );
   vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(() => null);
-  vi.spyOn(ItemShopFiltering, "useShopFiltering").mockImplementation(() => {
+  vi.spyOn(ItemShopFiltering, "useShopFiltering").mockImplementation((defaultType) => {
     const [name, setName] = useState("");
-    return { name, setName } as never;
+    return { name, setName, itemType: defaultType } as never;
   });
   vi.spyOn(ItemShopFiltering, "getShopFilter").mockImplementation((state) => ({
     name: state.name,
     itemType: "WEAPON",
   }));
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -461,6 +482,35 @@ describe("shop catalog", () => {
     });
     expect(view.queryByRole("region", { name: "Bow" })).toBeNull();
   });
+
+  it("keeps a new selection when a purchase from the previous catalog succeeds", async () => {
+    const view = renderShop();
+    const finish = startBowPurchase(view);
+    pageItems = catalog.filter((row) => row.id !== "bow");
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    await act(flushRadixFocus);
+    fireEvent.click(view.getByRole("button", { name: /Axe/ }));
+    finish(purchaseResult);
+    expect(view.getByRole("region", { name: "Axe" })).toBeTruthy();
+  });
+
+  it.each(["mobile", "desktop"])(
+    "toasts a refusal after leaving the %s layout",
+    (layout) => {
+      const mobile = layout === "mobile";
+      vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+      const isMobile = vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(mobile);
+      const view = renderResponsiveShop();
+      const finish = startBowPurchase(view, mobile);
+      isMobile.mockReturnValue(!mobile);
+      view.rerender(<Shop userData={user} defaultType="WEAPON" />);
+      const refusal = { success: false, message: "Inventory is full" };
+      finish(refusal);
+      expect(toast.showMutationToast).toHaveBeenCalledWith(refusal, {
+        hideError: false,
+      });
+    },
+  );
 
   it("keeps the dialog open with the server's message when a purchase is refused", async () => {
     purchaseResult = { success: false, message: "Inventory is full" };
@@ -675,28 +725,26 @@ describe("shop catalog", () => {
     expect(description?.className).not.toContain("line-clamp");
   });
 
-  it("restores focus to the last selected card when the sheet finishes closing", () => {
-    let closeAutoFocus: Parameters<typeof sheet.SheetContent>[0]["onCloseAutoFocus"];
-    // Exercise the shop's opener and close handler independently of the sheet's focus scope.
-    vi.spyOn(sheet, "SheetContent").mockImplementation(
-      Object.assign(
-        (props: Parameters<typeof sheet.SheetContent>[0]) => {
-          closeAutoFocus = props.onCloseAutoFocus;
-          return <div>{props.children}</div>;
-        },
-        { displayName: sheet.SheetContent.displayName },
-      ),
-    );
+  it("restores focus to the last selected card when the sheet finishes closing", async () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
     fireEvent.click(view.getByRole("button", { name: "Close item" }));
+    await act(flushRadixFocus);
     const card = view.getByRole("button", { name: /Axe/ });
     fireEvent.click(card);
     fireEvent.click(view.getByRole("button", { name: "Close item" }));
-    const event = new Event("closeAutoFocus", { cancelable: true });
-    act(() => closeAutoFocus?.(event));
-    expect(event.defaultPrevented).toBe(true);
+    await act(flushRadixFocus);
     expect(document.activeElement).toBe(card);
+  });
+
+  it("returns focus to the catalog when a purchase removes the card from Affordable", async () => {
+    const view = renderShop({ userData: { ...user, money: 300 } });
+    fireEvent.click(chip(view, /^Affordable/));
+    const finish = startBowPurchase(view);
+    view.rerender(<MobileShop userData={{ ...user, money: 0 }} defaultType="WEAPON" />);
+    finish(purchaseResult);
+    await act(flushRadixFocus);
+    expect(document.activeElement).toBe(view.getByRole("list", { name: "Shop items" }));
   });
 
   it("keeps a cleared quantity editable without breaking the price or stepper", () => {

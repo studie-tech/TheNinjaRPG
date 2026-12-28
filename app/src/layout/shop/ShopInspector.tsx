@@ -51,6 +51,7 @@ export function ShopInspector({
     isStarterPurchase && item.canStack ? EXPRESS_TRIALS_SHURIKEN : 1,
   );
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
   // Set as the purchase is sent, so a second press before the next render cannot buy twice.
   const isPurchaseSent = useRef(false);
 
@@ -68,7 +69,8 @@ export function ShopInspector({
   const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: (data, variables, revision) => {
-      showMutationToast(data, { hideError: true });
+      // A catalog refresh or a rotation can unmount the inline error before the reply.
+      showMutationToast(data, { hideError: !!inspectorRef.current });
       if (data.success) {
         void updateUser(data.userPatch, { revision, delta: data.userDelta });
         void utils.item.getUserItems.invalidate();
@@ -165,6 +167,7 @@ export function ShopInspector({
     // A lesson pointing at Buy lights the whole item where the screen has room, else what
     // the purchase needs: the sheet sits outside the page's `ContentBox`.
     <section
+      ref={inspectorRef}
       aria-label={item.name}
       data-spotlight-panel=""
       className="flex flex-col gap-3"

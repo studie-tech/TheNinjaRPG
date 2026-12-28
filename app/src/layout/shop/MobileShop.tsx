@@ -45,6 +45,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
   const silverCopy = SILVER_COPY[catalog?.silverLabel ?? "seichi"];
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [chip, setChip] = useState<ItemType | "ALL" | "AFFORDABLE">(defaultType);
   const [sort, setSort] = useLocalStorage<ShopSort>(
     `shop:sort:${userData.userId}`,
@@ -205,7 +206,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       isStarterPurchase={isItemBuyStep && selected.id === TUTORIAL_ITEM_ID}
       onClose={() => setSelectedId(undefined)}
       onPurchased={(itemId) => {
-        setSelectedId(undefined);
+        setSelectedId((current) => (current === itemId ? undefined : current));
         if (isItemBuyStep && itemId === TUTORIAL_ITEM_ID) {
           void completeTutorialAction("buyItem");
         }
@@ -297,6 +298,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
         )}
         <div>
           <ul
+            ref={listRef}
+            tabIndex={-1}
             id={listId}
             aria-label="Shop items"
             className="grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] content-start gap-2 p-2"
@@ -353,10 +356,13 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             (event.currentTarget as HTMLElement | null)?.focus();
           }}
           onCloseAutoFocus={(event) => {
-            if (returnFocusRef.current?.isConnected) {
-              event.preventDefault();
-              returnFocusRef.current.focus();
-            }
+            // A purchase can remove its own card from the Affordable list.
+            const target = returnFocusRef.current?.isConnected
+              ? returnFocusRef.current
+              : listRef.current;
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
           }}
           // The sheet's strict containment would ignore the inspector's height; keep it
           // content-sized up to the maximum.
