@@ -12,7 +12,7 @@ import {
 import { getQueryKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
-import { NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
+import { AI_PROFILE_MAX_RULES, NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import * as ContentBox from "@/layout/ContentBox";
 import { effectLabel } from "@/libs/ai/ruleText";
@@ -26,6 +26,7 @@ import {
   ActionUseSpecificItem,
   ActionUseSpecificJutsu,
   ActionWithEffectHighestPower,
+  ActionWithHighestPowerJutsuEffect,
   AiRule,
   type AiRuleType,
   ConditionDistanceHigherThan,
@@ -638,7 +639,13 @@ describe("rules that cannot be saved yet", () => {
     ["Use an item", "an item"],
     ["Use a combo", "the combo steps"],
   ])("opens a rule set to %s without a choice instead of saving it", (action, what) => {
-    const view = mount();
+    const view = mount(
+      { maxCustomRules: AI_PROFILE_MAX_RULES },
+      {
+        items: [{ itemId: "pill", item: usable("Soldier Pill") }],
+        jutsus: [{ jutsuId: "fire", jutsu: usable("Fire Ball") }],
+      },
+    );
     fireEvent.click(rows(view)[0]!);
     choose(view, "Action", action);
     fireEvent.click(rows(view)[0]!);
@@ -653,6 +660,19 @@ describe("rules that cannot be saved yet", () => {
     save(view);
     expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(errors(view)).toEqual([]);
+  });
+
+  it.each([
+    ["Use a jutsu", "a jutsu"],
+    ["Use an item", "an item"],
+    ["Use a combo", "a jutsu or item to build a combo,"],
+  ])("explains how to equip a choice for %s on an empty loadout", (action, what) => {
+    const view = mount({ maxCustomRules: AI_PROFILE_MAX_RULES });
+    fireEvent.click(rows(view)[0]!);
+    choose(view, "Action", action);
+    fireEvent.click(saveButton(view));
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(errors(view)).toEqual([`Rule 1: equip ${what} or choose another action.`]);
   });
 
   it("clears the validation error when the unfinished rule is deleted", () => {
@@ -979,7 +999,10 @@ describe("a player's rules for a jutsu loadout", () => {
       rules: [...custom(2), ...getBackupRules()],
     });
     const onReset = vi.fn();
-    const view = player({ ...withCopy, onReset });
+    const view = player(
+      { ...withCopy, onReset },
+      { jutsus: [{ jutsuId: "fire", jutsu: usable("Fire Ball") }] },
+    );
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
     ruleMenu(view, 1, "Delete rule");
     choose(view, "Action", "Use a jutsu");
@@ -1845,19 +1868,29 @@ describe("AI rule conditions and order", () => {
   });
 });
 
-it("counts NPC fallback rules toward the total limit and stops adding at 50", () => {
-  mocks.profile.rules = [
-    ...custom(NPC_AI_PROFILE_MAX_RULES - getBackupRules().length - 1),
-    ...getBackupRules(),
-  ];
-  const view = mount({ maxTotalRules: NPC_AI_PROFILE_MAX_RULES }, { userId: "bot" });
-  expect(view.getByText("49 of 50 rules, fallback rules included")).toBeDefined();
-  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
-  expect(view.getByText("50 of 50 rules, fallback rules included")).toBeDefined();
-  expect(isDisabled(view.getByRole("button", { name: "Add rule" }))).toBe(true);
-  expect(isDisabled(view.getByRole("button", { name: "Add group" }))).toBe(true);
-  expect(save(view).rules).toHaveLength(50);
-});
+it.each([
+  ["custom", NPC_AI_PROFILE_MAX_RULES],
+  ["Default", AI_PROFILE_MAX_RULES],
+] as const)(
+  "counts fallback rules toward the %s limit on the NPC page",
+  (id, limit) => {
+    mocks.profile.rules = [
+      ...custom(limit - getBackupRules().length - 1),
+      ...getBackupRules(),
+    ];
+    const view = mount(
+      { maxTotalRules: NPC_AI_PROFILE_MAX_RULES },
+      { userId: "bot", aiProfileId: id },
+    );
+    const count = (n: number) => `${n} of ${limit} rules, fallback rules included`;
+    expect(view.getByText(count(limit - 1))).toBeDefined();
+    fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    expect(view.getByText(count(limit))).toBeDefined();
+    expect(isDisabled(view.getByRole("button", { name: "Add rule" }))).toBe(true);
+    expect(isDisabled(view.getByRole("button", { name: "Add group" }))).toBe(true);
+    expect(save(view).rules).toHaveLength(limit);
+  },
+);
 
 it("rejects an NPC draft exceeding the total limit beside Save", () => {
   mocks.profile.rules = [
@@ -2131,6 +2164,46 @@ it("says when a chosen target does not suit the jutsu", () => {
 });
 
 describe("aiming the strongest action with an effect", () => {
+  it.each(["jutsu", "item", "action"])(
+    "offers only effects a player's strongest %s can use",
+    (kind) => {
+      const view = mount({ maxCustomRules: AI_PROFILE_MAX_RULES });
+      fireEvent.click(rows(view)[0]!);
+      choose(view, "Action", `Use my strongest ${kind} with an effect`);
+      const effects = options(view, "Effect");
+      expect(effects).toContain("Damage");
+      expect(effects).not.toContain("Summon");
+      expect(effects.includes("Move")).toBe(kind === "action");
+    },
+  );
+
+  it("keeps a blocked saved effect visible until replaced, without limiting conditions", () => {
+    mocks.profile.rules[0]!.action = ActionWithHighestPowerJutsuEffect.parse({
+      effect: "move",
+    });
+    mocks.profile.rules[0]!.conditions = [ConditionHasEffect.parse({})];
+    const view = mount({ maxCustomRules: AI_PROFILE_MAX_RULES });
+    fireEvent.click(rows(view)[0]!);
+    const effect = view.getByRole("combobox", { name: "Effect" });
+    expect(effect.textContent).toBe("Move");
+    const warning = /Battles skip this rule. Choose another effect or action/;
+    expect(effect.getAttribute("aria-describedby")).toBe(view.getByText(warning).id);
+    expect(options(view, "Effect")).not.toContain("Move");
+    expect(options(view, "Condition 1 effect")).toContain("Summon");
+    choose(view, "Effect", "Heal");
+    expect(view.queryByText(warning)).toBeNull();
+    expect(save(view).rules[0]?.action).toMatchObject({ effect: "heal" });
+  });
+
+  it("lets staff search for a summoning or movement jutsu on an NPC", () => {
+    mocks.profile.rules[0]!.action = ActionWithHighestPowerJutsuEffect.parse({});
+    const view = mount({ maxTotalRules: NPC_AI_PROFILE_MAX_RULES });
+    fireEvent.click(rows(view)[0]!);
+    const effects = options(view, "Effect");
+    expect(effects).toContain("Move");
+    expect(effects).toContain("Summon");
+  });
+
   const pick = (effects: string[], isCompanion = false) => {
     mocks.profile.rules[0]!.action = ActionWithEffectHighestPower.parse({});
     const view = mount(isCompanion ? { availableActionEffects: effects } : {});

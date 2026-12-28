@@ -463,6 +463,7 @@ const AggroRank: React.FC<{
 const ActionFields: React.FC<RuleEditorProps> = ({
   rule,
   canEdit,
+  editsOwnRules,
   onChange,
   jutsus,
   items,
@@ -473,6 +474,13 @@ const ActionFields: React.FC<RuleEditorProps> = ({
   const { action } = rule;
   const misaimedId = useId();
   const targetNoteId = useId();
+  const effectNoteId = useId();
+  // Player searches exclude summons and movement except for the basic Move action.
+  const blockedEffect = (effect: string) =>
+    editsOwnRules &&
+    (effect === "summon" ||
+      (effect === "move" && action.type !== "use_highest_power_action"));
+  const hasBlockedEffect = "effect" in action && blockedEffect(action.effect);
   const basic = "actionId" in action ? getAiBasicAction(action.actionId) : undefined;
   const update = (patch: (current: ZodAllAiAction) => ZodAllAiAction) =>
     onChange((current) => ({ ...current, action: patch(current.action) }));
@@ -525,11 +533,12 @@ const ActionFields: React.FC<RuleEditorProps> = ({
         ?.scrollIntoView({ block: "nearest" });
     actionType.current = action.type;
   }, [action.type]);
-  const targetNote = effect
-    ? `${effectUsers(effect)} Battles may skip this rule if the target does not fit the action used.`
-    : target && !SELF_TARGETS.includes(target) && choices.some(isZeroRangePattern)
-      ? "If a pattern starts at the target, zero range only reaches your own tile. Choose Myself to aim there."
-      : undefined;
+  const targetNote =
+    effect && !hasBlockedEffect
+      ? `${effectUsers(effect)} Battles may skip this rule if the target does not fit the action used.`
+      : target && !SELF_TARGETS.includes(target) && choices.some(isZeroRangePattern)
+        ? "If a pattern starts at the target, zero range only reaches your own tile. Choose Myself to aim there."
+        : undefined;
   const noteIds = [
     ...(misaimed.length > 0 ? [misaimedId] : []),
     ...(targetNote ? [targetNoteId] : []),
@@ -633,14 +642,26 @@ const ActionFields: React.FC<RuleEditorProps> = ({
       )}
       {"effect" in action && action.effect && (
         <LabelledField label="Effect">
+          {hasBlockedEffect && (
+            <p id={effectNoteId} className="text-sm">
+              Battles skip this rule. Choose another effect or action.
+            </p>
+          )}
           <PlainSelect
             label="Effect"
             disabled={!canEdit}
             value={action.effect}
+            describedBy={hasBlockedEffect ? effectNoteId : undefined}
+            selectedLabel={
+              hasBlockedEffect
+                ? capitalizeFirstLetter(effectLabel(action.effect))
+                : undefined
+            }
             options={effectOptions(
               AvailableEffectTypes.filter(
                 (effect) =>
-                  !availableActionEffects || availableActionEffects.includes(effect),
+                  !blockedEffect(effect) &&
+                  (!availableActionEffects || availableActionEffects.includes(effect)),
               ),
             )}
             onChange={(effect) => updateUsed((current) => ({ ...current, effect }))}
@@ -789,18 +810,20 @@ const LabelledField: React.FC<{ label: string; children: React.ReactNode }> = (
 const PlainSelect: React.FC<{
   label: string;
   value: string;
+  /** Show a saved value even if it is no longer offered in the menu. */
+  selectedLabel?: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
   describedBy?: string;
-}> = ({ label, value, options, onChange, disabled, describedBy }) => (
+}> = ({ label, value, selectedLabel, options, onChange, disabled, describedBy }) => (
   <Select value={value} onValueChange={onChange} disabled={disabled}>
     <SelectTrigger
       aria-label={label}
       aria-describedby={describedBy}
       className="min-h-[44px] w-auto max-w-full min-w-0 gap-2 text-left text-sm"
     >
-      <SelectValue />
+      <SelectValue>{selectedLabel}</SelectValue>
     </SelectTrigger>
     <SelectContent>
       {options.map((option) => (
@@ -1065,6 +1088,8 @@ const NO_GROUP = "none";
 interface RuleEditorProps {
   rule: AiRuleType;
   canEdit: boolean;
+  /** Only a player's own loadout uses the player restrictions on effect searches. */
+  editsOwnRules: boolean;
   /** Apply an edit to this rule. */
   onChange: (update: (rule: AiRuleType) => AiRuleType) => void;
   /** The rule moved into another group, or out of its group. */

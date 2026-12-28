@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { validateNumberInputs } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useUpdateAiProfile } from "@/hooks/useUpdateAiProfile";
 import { RuleEditor, type Usable } from "@/layout/aiRules/RuleEditor";
@@ -251,12 +252,14 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const fallbackCount = includeDefault ? backupRules.length : 0;
   const customRules = rules.slice(0, rules.length - fallbackCount);
   const fallbackRules = rules.slice(rules.length - fallbackCount);
-  // Default rules are shared; caller limits describe the actor's custom profile.
+  // The shared Default counts every rule, even when opened from an NPC's editor.
   const ruleLimit = isDefault
-    ? undefined
+    ? canChangeDefault
+      ? AI_PROFILE_MAX_RULES
+      : undefined
     : (props.maxTotalRules ?? props.maxCustomRules);
-  const ruleCount =
-    props.maxTotalRules !== undefined ? rules.length : countCustomRules(rules);
+  const countsFallback = isDefault || props.maxTotalRules !== undefined;
+  const ruleCount = countsFallback ? rules.length : countCustomRules(rules);
   const isAtRuleLimit = ruleLimit !== undefined && ruleCount >= ruleLimit;
   // Copying and equipment notes apply to a player's own custom rules.
   const editsOwnRules = isOwnRules && !isDefault;
@@ -453,6 +456,21 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     }
   };
   const reject = (message: string) => saveFeedback.report({ success: false, message });
+  /** A player can only pick from equipped actions on the active loadout. */
+  const choicePrompt = (action: ZodAllAiAction) => {
+    const choice = unpickedChoice(action);
+    if (!choice) return;
+    if (editsOwnRules) {
+      if ("comboIds" in action && !equippedIds.length)
+        return "equip a jutsu or item to build a combo, or choose another action";
+      if (
+        ("jutsuId" in action && !jutsus.length) ||
+        ("itemId" in action && !items.length)
+      )
+        return `equip ${choice} or choose another action`;
+    }
+    return `choose ${choice}`;
+  };
   const save = (isFloating: boolean) => {
     saveFeedback.clear();
     copyFeedback.clear();
@@ -495,14 +513,10 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       return;
     }
     if (rule?.id) openRule(rule.id);
-    const choice = rule && unpickedChoice(rule.action);
+    const prompt = rule && choicePrompt(rule.action);
     reject(
       `Rule ${index + 1}: ${
-        choice
-          ? `choose ${choice}`
-          : issue?.code === "custom"
-            ? issue.message
-            : "fill in every field"
+        prompt ?? (issue?.code === "custom" ? issue.message : "fill in every field")
       }.`,
     );
   };
@@ -750,6 +764,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                   <RuleEditor
                     rule={rule}
                     canEdit={canEdit}
+                    editsOwnRules={editsOwnRules}
                     onChange={(update) => updateRule(rule.id ?? "", update)}
                     onGroupChange={(groupId) => {
                       // The rule moves under its new heading, which mounts it anew.
@@ -839,9 +854,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
               {ruleLimit !== undefined && (
                 <span className="text-muted-foreground text-sm">
                   {ruleCount} of {ruleLimit} rules
-                  {props.maxTotalRules !== undefined &&
-                    fallbackCount > 0 &&
-                    ", fallback rules included"}
+                  {countsFallback && fallbackCount > 0 && ", fallback rules included"}
                 </span>
               )}
             </div>
