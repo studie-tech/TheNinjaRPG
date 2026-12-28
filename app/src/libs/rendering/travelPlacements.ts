@@ -256,7 +256,7 @@ export type TravelActorsSnapshot = {
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
   showAmbient?: boolean;
   /** The live figure or unattended prop in focus. Only a speaking figure gestures. */
-  speaker?: { key: string; since: number; silent: boolean };
+  speaker?: { key: string; since: number; silent: boolean; onFramed?: () => void };
   /** Local story actors stand in for the illustrated objective marker. */
   liveQuestId?: string;
 };

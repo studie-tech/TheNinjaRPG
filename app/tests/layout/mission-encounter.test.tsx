@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
@@ -129,6 +129,11 @@ it.each(["mission", "errand"] as const)(
       fireEvent.click(briefing.getByRole("button", { name: /Talk to Keeper/ }));
       expect(walk).not.toHaveBeenCalled();
     }
+    expect(briefing.queryByText("Pick up the parcel")).toBeNull();
+    expect(
+      briefing.getByText("Loading world…").closest("[data-mission-scene]"),
+    ).toBeTruthy();
+    act(() => frame.dialogue?.speaker?.onFramed?.());
     expect(briefing.getByText("Pick up the parcel")).toBeTruthy();
     expect(briefing.getByRole("heading").textContent).toBe(speaker ? "Keeper" : "Saki");
     expect(updateFrame).toHaveBeenCalledWith({

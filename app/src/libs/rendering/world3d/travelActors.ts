@@ -937,7 +937,7 @@ export const createWorldTravelActors = (options: {
         record.root.position.set(x, battlePin ? y + 2 : y, z);
         const centre = { x, y: battlePin ? y + 2 : y + 1, z };
 
-        // An off-camera conversation partner must load before the camera can cut to them.
+        // Keep the speaker loading even when the previous camera cannot see the post.
         const near =
           snapshot.speaker?.key === placement.key ||
           (options.near(centre, 4) &&

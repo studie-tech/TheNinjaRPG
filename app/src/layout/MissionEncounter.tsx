@@ -5,11 +5,15 @@ import { api } from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useRandomMission } from "@/hooks/useRandomMission";
+import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer, officerPost, villageCast } from "@/libs/quest/villageCast";
-import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
+import type {
+  StoryLandmark,
+  TravelActorsSnapshot,
+} from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
@@ -166,6 +170,8 @@ function MissionDialogue({
         : undefined;
   const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
+  const [framed, setFramed] = useState<string>();
+  const pending = (briefing || offer) && resident && role !== framed ? role : undefined;
   function go() {
     if (!destination) {
       setError("Return to the assignment’s village to continue.");
@@ -241,6 +247,7 @@ function MissionDialogue({
               key: storyActorKey(role),
               since: performance.now(),
               silent: !resident || !!timer,
+              onFramed: pending ? () => setFramed(pending) : undefined,
             }
           : undefined,
       tap: (id) => {
@@ -259,6 +266,7 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    pending,
     returning,
     previous,
     resident,
@@ -271,6 +279,13 @@ function MissionDialogue({
     timer,
   ]);
   useEffect(() => {
+    // A failed model and portrait must never block the text or the assignment.
+    if (!pending) return;
+    const fallback = setTimeout(() => setFramed(pending), 2500);
+    return () => clearTimeout(fallback);
+  }, [pending]);
+  useEffect(() => {
+    if (!talking) setFramed(undefined);
     setReady(false);
     const id = setTimeout(() => setReady(true), 430);
     return () => clearTimeout(id);
@@ -300,6 +315,16 @@ function MissionDialogue({
       </button>
     );
   }
+  if (pending)
+    return (
+      <div
+        data-map-hud=""
+        data-mission-scene=""
+        className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85"
+      >
+        <WorldLoader />
+      </div>
+    );
   const other = offer && quest && !scene;
   const dialogue = offer
     ? {
@@ -461,7 +486,7 @@ export type MissionFrame = {
   };
   dialogue?: {
     visit?: string;
-    speaker?: { key: string; since: number; silent: boolean };
+    speaker?: TravelActorsSnapshot["speaker"];
     tap: (id: string) => boolean;
   };
 };

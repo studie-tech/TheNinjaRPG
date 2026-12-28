@@ -528,6 +528,7 @@ export const createChaseCamera = (
 ) => {
   // Compose dialogue on the live camera while leaving the player's orbit intact.
   let framingSpeaker = 0;
+  let distantShot = false;
   const face = new Vector3(),
     eye = new Vector3(),
     aim = new Vector3();
@@ -736,10 +737,16 @@ export const createChaseCamera = (
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
       const landmark = site?.root.position;
-      const goal = speaker || landmark ? 1 : 0;
-      framingSpeaker = reducedMotion
-        ? goal
-        : MathUtils.damp(framingSpeaker, goal, 9, dt);
+      const subject = speaker ?? landmark;
+      const goal = subject ? 1 : 0;
+      // A Mission Hall briefing can open from across the village. Cut both ways
+      // beyond street range so the camera never flies through the intervening buildings.
+      if (subject)
+        distantShot = subject.distanceToSquared(orbit.target) > streetRadius ** 2;
+      framingSpeaker =
+        reducedMotion || distantShot
+          ? goal
+          : MathUtils.damp(framingSpeaker, goal, 9, dt);
       if (Math.abs(framingSpeaker - goal) < 0.001) framingSpeaker = goal;
       const fov = MathUtils.lerp(
         MathUtils.lerp(streetFov, mapFov, overhead) + 6 * rush,

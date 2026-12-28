@@ -335,6 +335,30 @@ it("keeps a quest crate in sight when a roof blocks one side of the shot", () =>
   chase.dispose();
 });
 
+it("cuts across the village for a remote briefing but eases into a nearby conversation", () => {
+  const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
+  const listener = new Vector3();
+  const officer = new Vector3(21, 0, -19);
+  chase.follow(listener, 100, undefined);
+  const orbit = chase.camera.position.clone();
+  chase.follow(listener, 116, undefined, false, 0, 0, officer);
+  expect(chase.camera.position.distanceTo(officer)).toBeLessThan(3);
+  chase.follow(listener, 132, undefined);
+  expect(chase.camera.position.distanceTo(orbit)).toBeLessThan(0.01);
+
+  // A wide shot aims between the player and the prop, closer than the prop itself.
+  const site = { root: { position: new Vector3(0, 0, -8) }, closeUp: false };
+  chase.follow(listener, 148, undefined, false, 0, 0, undefined, site);
+  chase.follow(listener, 164, undefined);
+  expect(chase.camera.position.distanceTo(orbit)).toBeLessThan(0.01);
+
+  const neighbor = new Vector3(0, 0, -3.46);
+  chase.follow(listener, 180, undefined, false, 0, 0, neighbor);
+  expect(chase.camera.position.distanceTo(orbit)).toBeGreaterThan(0.01);
+  expect(chase.camera.position.distanceTo(neighbor)).toBeGreaterThan(3);
+  chase.dispose();
+});
+
 it("frames dialogue from the listener's side and clears the sightline only during the conversation", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const speaker = new Vector3(68, 0, -28);

@@ -931,11 +931,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               reduced,
               snapshot.enabled ? viewer?.speed : 0,
               leap.lift() ?? viewer?.lift,
-              speaker?.model ? speaker.root.position : undefined,
+              // Aim at the post while the model loads so detail selection uses
+              // the dialogue distance even for a remote Mission Hall briefing.
+              speaker?.root.position,
               !speaker && snapshot.speaker
                 ? actors.landmark(snapshot.speaker.key)
                 : undefined,
             ) || switchedView;
+        if (!initialBase && (speaker?.model || speaker?.fallback))
+          snapshot.speaker?.onFramed?.();
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
         const target = focus
