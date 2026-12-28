@@ -39,7 +39,7 @@ export function ShopPriceTag({
       })}
       {missing.length > 0 && (
         // Always its own line, so every card keeps the same layout.
-        <span className="text-destructive basis-full text-xs font-medium">
+        <span className="basis-full text-xs font-medium text-red-700 dark:text-red-300">
           Need{" "}
           {prices.length === 1 &&
           missing.length === 1 &&

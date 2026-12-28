@@ -178,7 +178,7 @@ export function ShopInspector({
   const allowanceError = allowance.isError ? (
     purchaseCheckError("Could not load purchase limits.", allowance.refetch)
   ) : allowance.data === null ? (
-    <p role="alert" className="text-destructive text-sm">
+    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
       This item is no longer available.
     </p>
   ) : null;
@@ -245,7 +245,7 @@ export function ShopInspector({
               silverLabel={silverCopy.catalog}
             />
           ) : maxQuantity > 0 ? (
-            <p role="alert" className="text-destructive text-sm">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
               {maxQuantity === 1
                 ? "Enter 1 to buy this item."
                 : `Enter a whole number from 1 to ${maxQuantity}.`}
@@ -308,7 +308,7 @@ export function ShopInspector({
             </p>
           )}
           {quantityLimitMessage && (
-            <p role="alert" className="text-destructive text-sm">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
               {quantityLimitMessage}
             </p>
           )}
@@ -320,7 +320,7 @@ export function ShopInspector({
             </p>
           )}
           {purchaseError && (
-            <p role="alert" className="text-destructive text-sm">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
               {purchaseError}
             </p>
           )}
@@ -365,7 +365,7 @@ export function ShopInspector({
               for <b>{costText}</b>?
             </p>
             {shortfall ? (
-              <p role="alert" className="text-destructive text-sm">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {shortfall}
               </p>
             ) : (
@@ -386,12 +386,12 @@ export function ShopInspector({
                 )
               ))}
             {confirmLimitMessage && (
-              <p role="alert" className="text-destructive text-sm">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {confirmLimitMessage}
               </p>
             )}
             {purchaseError && (
-              <p role="alert" className="text-destructive text-sm">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {purchaseError}
               </p>
             )}
