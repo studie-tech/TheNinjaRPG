@@ -41,6 +41,9 @@ export const cargoHalfWidth = {
   blacksteelShard: 0.35,
   resonantFork: 0.35,
   shardCut: 0.35,
+  clawMarks: 0.32,
+  ironPlate: 0.3,
+  brokenPost: 0.3,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -137,6 +140,8 @@ export const createStreetCargo = (
         kind === "shardCut"
       )
         shardCut(face, kind);
+      else if (kind === "clawMarks" || kind === "ironPlate" || kind === "brokenPost")
+        brokenPost(face, kind);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1519,8 +1524,15 @@ const surfaceVeins =
     }
   };
 
-const stoneChips = (face: Face, basalt: RGB, ash: RGB, offset = 0, scale = 1) => {
-  for (const [x, depth, radius] of [
+const stoneChips = (
+  face: Face,
+  basalt: RGB,
+  ash: RGB,
+  offset = 0,
+  scale = 1,
+  spread = 1,
+) => {
+  for (const [side, depth, radius] of [
     [-0.233, 0.161, 0.081],
     [-0.13, 0.203, 0.039],
     [0.007, 0.114, 0.073],
@@ -1528,7 +1540,8 @@ const stoneChips = (face: Face, basalt: RGB, ash: RGB, offset = 0, scale = 1) =>
     [0.23, 0.017, 0.087],
     [0.164, 0.073, 0.053],
   ] as const) {
-    const z = depth + offset,
+    const x = side * spread,
+      z = depth * spread + offset,
       size = radius * scale;
     const base = Array.from({ length: 5 }, (_, i): Point => {
       const angle = x * 19 + (2 * Math.PI * i) / 5;
@@ -1847,6 +1860,175 @@ const shardCut = (
   vein([
     [0.018, 0.418, 0.008],
     [0.047, 0.456, 0],
+  ]);
+};
+
+/** The splintered crown stays behind when the shoulder plate is lifted off. */
+const brokenPost = (face: Face, kind: "clawMarks" | "ironPlate" | "brokenPost") => {
+  const marker = kind === "clawMarks";
+  const w = marker ? 0.078 : 0.117;
+  const split = [
+    [-1, 0.547],
+    [-0.71, 0.604],
+    [-0.5, 0.467],
+    [-0.28, 0.514],
+    [0.08, 0.413],
+    [0.37, 0.621],
+    [0.47, 0.536],
+    [0.85, 0.584],
+    [1, 0.504],
+  ] as const;
+  // Follow the torn fibres from the dark heartwood to the exposed cut.
+  for (const [i, [b, v]] of split.entries()) {
+    const r = w * b,
+      previous = split[i - 1];
+    if (Math.abs(b) === 1)
+      face(
+        bark,
+        [r * 0.88, 0, 0.086],
+        [r, v, 0.086],
+        [r, v, -0.086],
+        [r * 0.88, 0, -0.086],
+      );
+    if (!previous) continue;
+    const [a, u] = previous,
+      x = w * a;
+    for (const z of [-0.086, 0.086]) {
+      face(
+        i % 3 ? timber : cut,
+        [x * 0.88, 0, z],
+        [r * 0.88, 0, z],
+        [r, v, z],
+        [x, u, z],
+      );
+    }
+    face(
+      i % 2 ? straw : cut,
+      [x, u, 0.086],
+      [r, v, 0.086],
+      [r, v, -0.086],
+      [x, u, -0.086],
+    );
+    if (i % 2) {
+      face(bark, [x, u, 0.087], [r, v, 0.087], [x + (r - x) * 0.73, u - 0.196, 0.087]);
+    }
+  }
+  plank(face, iron, 0, 0.062, 0, 2 * w + 0.022, 0.066, 0.19);
+  for (const s of [-1, 1])
+    plank(face, cut, s * w * 0.68, 0.085, 0.096, 0.021, 0.021, 0.009);
+  stoneChips(face, [42, 37, 34], [92, 82, 72], 0.018, 0.65, 0.69);
+  if (marker) clawMarks(face);
+  if (kind === "ironPlate") ironPlate(face);
+};
+
+const clawMarks = (face: Face) => {
+  const oak: RGB = [176, 88, 30];
+  const rim = [
+    [-0.29, 0.266, 0.16],
+    [0.209, 0.266, 0.16],
+    [0.309, 0.4, 0.16],
+    [0.209, 0.534, 0.16],
+    [-0.29, 0.534, 0.16],
+    [-0.239, 0.463, 0.16],
+  ] satisfies [Point, ...Point[]];
+  const back = rim.map(([x, y]): Point => [x, y, 0.082]);
+  capRing(face, bark, back, [0, 0.4, 0.082]);
+  joinRings(face, cut, rim, back, false);
+  face(oak, rim[1], rim[2], rim[3]);
+  face(oak, rim[0], [-0.2, 0.266, 0.16], [-0.082, 0.534, 0.16], rim[5]);
+  face(oak, rim[5], [-0.082, 0.534, 0.16], rim[4]);
+  face(oak, [0.082, 0.266, 0.16], rim[1], rim[3], [0.2, 0.534, 0.16]);
+  for (const x of [-0.215, 0.193])
+    plank(face, iron, x, 0.386, 0.161, 0.025, 0.025, 0.012);
+
+  // Each talon folds a pale lip of wood back from a violet-stained hollow.
+  const layers: RGB[] = [oak, straw, bark, [112, 6, 211], rope, cut, oak];
+  for (const s of [-1, 0, 1]) {
+    let last: Point[] = [];
+    for (const [t, f] of [
+      [0, 0.05],
+      [0.22 + 0.059 * s, 0.58],
+      [0.63 - 0.057 * s, 1],
+      [0.9 - 0.065 * s, 0.65],
+      [1, 0.04],
+    ] as const) {
+      const x = 0.094 * s + 0.118 * t - 0.059,
+        y = 0.266 + t * 0.268;
+      const width = f * (1 - 0.12 * s);
+      const p = (a: number, z: number): Point => [
+        x + a * width - 0.006 * f,
+        y,
+        0.16 + z * f,
+      ];
+      const row: Point[] = [
+        [x - 0.047, y, 0.16],
+        p(-0.035, 0),
+        p(-0.024, 0.007),
+        p(-0.009, -0.019),
+        p(0.009, -0.019),
+        p(0.024, 0.005),
+        p(0.034, 0),
+        [x + 0.047, y, 0.16],
+      ];
+      for (const [i, colour] of layers.entries()) {
+        const a = last[i],
+          b = last[i + 1],
+          c = row[i + 1];
+        if (a && b && c) face(colour, a, b, c, row[i]);
+      }
+      last = row;
+    }
+  }
+};
+
+const ironPlate = (face: Face) => {
+  // The curled gold rim wraps the splinter. Keep the branching seam on the flat crest.
+  const p = (x: number, y: number, lift = 0): Point => [
+    x,
+    y,
+    0.207 - 0.19 * (y - 0.43) + 0.06 * x + lift,
+  ];
+  const outline = [
+    [-0.228, -0.035],
+    [-0.138, -0.133],
+    [-0.061, -0.188],
+    [0.064, -0.117],
+    [0.184, -0.101],
+    [0.209, 0.063],
+    [0.094, 0.165],
+    [-0.071, 0.21],
+    [-0.182, 0.119],
+  ] as const;
+  const ring = (scale: number, lift: number) =>
+    outline.map(([x, y]) => p(x * scale, 0.43 + y * scale, lift));
+  const back = ring(1, -0.11),
+    outer = ring(1, -0.063),
+    lip = ring(0.955, -0.048),
+    trim = ring(0.864, -0.043),
+    crest = ring(0.677, 0);
+  capRing(face, iron, back, p(0, 0.43, -0.11));
+  joinRings(face, [32, 15, 4], back, outer, false);
+  joinRings(face, [145, 72, 8], outer, lip, false);
+  joinRings(face, [254, 163, 32], lip, trim, false);
+  joinRings(face, [23, 13, 38], trim, crest, false);
+  capRing(face, [6, 3, 14], crest, p(0, 0.43));
+  const seam = surfaceVeins(face, p, [
+    [1.85, 0.001, [44, 3, 91]],
+    [1, 0.002, [130, 11, 255]],
+    [0.32, 0.003, [221, 103, 255]],
+  ]);
+  seam([
+    [-0.041, 0.306, 0],
+    [-0.033, 0.372, 0.013],
+    [-0.005, 0.417, 0.015],
+    [-0.057, 0.461, 0.013],
+    [-0.083, 0.518, 0],
+  ]);
+  seam([
+    [-0.005, 0.417, 0.015],
+    [0.042, 0.464, 0.016],
+    [0.034, 0.492, 0.01],
+    [0.071, 0.532, 0],
   ]);
 };
 

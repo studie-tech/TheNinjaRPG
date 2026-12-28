@@ -279,6 +279,9 @@ it.each([
   ["blacksteelShard", 1, 0, undefined],
   ["resonantFork", 1, 0, undefined],
   ["shardCut", 0, 2, undefined],
+  ["clawMarks", 0, 2, undefined],
+  ["ironPlate", 1, 0, undefined],
+  ["brokenPost", 1, 0, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
@@ -428,22 +431,35 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
   expect(extracted.bell).toEqual(embedded.bell);
 });
 
-it("removes both tuning fork prongs without changing the split stone or bell", () => {
+const removePendingProp = (
+  pendingProp: "resonantFork" | "ironPlate",
+  prop: "shardCut" | "brokenPost",
+) => {
   const { actors, snapshot } = fixture();
   const map = sectorMap(6, 6);
-  const post = villagePost.parse({ side: 1, prop: "shardCut" });
+  const post = villagePost.parse({ side: 1, prop });
   map.anchors.push({ key: "cut", x: 2, y: 3, post });
   const mount = (scene: NormalizedSectorMap) => {
     const { landmarks } = villageCast(scene);
     actors.sync({ ...snapshot, landmarks });
     const mesh = actors.landmark(landmarks[0]!.key)!.root.children[0];
-    if (!(mesh instanceof Mesh)) throw new Error("Missing split stone");
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${prop}`);
     return mesh;
   };
-  const pending = stagePendingProps(map, [
-    { anchor: "cut", pendingProp: "resonantFork" },
-  ]);
-  const fork = mount(pending);
+  const pending = mount(stagePendingProps(map, [{ anchor: "cut", pendingProp }]));
+  const empty = mount(map);
+  expect(pending.parent).toBeNull();
+  for (const name of ["position", "color"]) {
+    const original = pending.geometry.getAttribute(name).array;
+    const remaining = empty.geometry.getAttribute(name).array;
+    expect(remaining.length).toBeLessThan(original.length);
+    expect(original.subarray(0, remaining.length)).toEqual(remaining);
+  }
+  return { pending, empty };
+};
+
+it("removes both tuning fork prongs without changing the split stone or bell", () => {
+  const { pending: fork, empty } = removePendingProp("resonantFork", "shardCut");
   const positions = fork.geometry.getAttribute("position");
   const left = new Box3(),
     right = new Box3();
@@ -455,15 +471,49 @@ it("removes both tuning fork prongs without changing the split stone or bell", (
   expect(left.isEmpty()).toBeFalse();
   expect(right.isEmpty()).toBeFalse();
   expect(right.min.x - left.max.x).toBeGreaterThan(0.06);
-  const empty = mount(map);
-  expect(fork.parent).toBeNull();
   expect(new Box3().setFromObject(empty).max.y).toBeLessThan(0.6);
-  for (const name of ["position", "color"]) {
-    const stone = empty.geometry.getAttribute(name).array;
-    expect(fork.geometry.getAttribute(name).array.subarray(0, stone.length)).toEqual(
-      stone,
-    );
+});
+
+it("lifts the wolf plate and its entire violet seam off the broken post", () => {
+  const { pending, empty } = removePendingProp("ironPlate", "brokenPost");
+  const violet = (mesh: Mesh) => {
+    const colour = mesh.geometry.getAttribute("color");
+    const positions = mesh.geometry.getAttribute("position");
+    const bounds = new Box3();
+    for (let i = 0; i < colour.count; i++) {
+      if (colour.getZ(i) > 0.9)
+        bounds.expandByPoint(new Vector3().fromBufferAttribute(positions, i));
+    }
+    return bounds;
+  };
+  const seam = violet(pending);
+  expect(seam.max.y - seam.min.y).toBeGreaterThan(0.2);
+  expect(seam.max.x - seam.min.x).toBeGreaterThan(0.14);
+  expect(violet(empty).isEmpty()).toBeTrue();
+});
+
+it("cuts three distinct violet grooves into the face of the waymarker", () => {
+  const { actors, snapshot } = fixture();
+  const site = { key: "trail", kind: "clawMarks", x: 2, y: 3, facing: 2 } as const;
+  actors.sync({ ...snapshot, landmarks: [site] });
+  const mesh = actors.landmark(site.key)!.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing waymarker");
+  // Sample across the sign's local front. Street meshes disable their own raycasting.
+  const board = new Mesh(mesh.geometry, mesh.material);
+  const colour = board.geometry.getAttribute("color");
+  const ray = new Raycaster(new Vector3(0, 0.4, 1), new Vector3(0, 0, -1));
+  let grooves = 0,
+    inside = false;
+  for (let i = -36; i <= 36; i++) {
+    ray.ray.origin.x = i * 0.005;
+    const hit = ray.intersectObject(board)[0];
+    if (!hit?.face) throw new Error("Gap in waymarker");
+    const stained = colour.getZ(hit.face.a) > 0.7;
+    if (stained && !inside) grooves++;
+    if (stained) expect(hit.point.z).toBeLessThan(0.15);
+    inside = stained;
   }
+  expect(grooves).toBe(3);
 });
 
 it("relights the four paper panes without moving the watch lamp or its flask", () => {
