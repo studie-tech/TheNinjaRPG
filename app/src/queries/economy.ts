@@ -36,11 +36,25 @@ export const recordFlow = async (
 ) => {
   const userIds = Array.isArray(recipients) ? recipients : [recipients];
   if (!userIds.length || (!reps && !silver)) return;
+  // Group rewards by each currency's direction so deductions cannot offset gains
+  // before reconciliation sums gross movement. A mixed reward remains one event.
+  let counter: string = source;
+  if (source === "Quests" || source === "Streaks" || source === "Other rewards") {
+    if (reps < 0) counter += " (−reps)";
+    if (silver < 0) counter += " (−silver)";
+  }
   const day = getUtcDayKey();
   try {
     await mergeFlows(
       db,
-      userIds.map((userId) => ({ day, userId, source, reps, silver, events: 1 })),
+      userIds.map((userId) => ({
+        day,
+        userId,
+        source: counter,
+        reps,
+        silver,
+        events: 1,
+      })),
     );
   } catch (error) {
     // A failed transactional statement may already have rolled back the guarded credit.

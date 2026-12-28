@@ -9,7 +9,7 @@ import {
   recordFlow,
   recordReceiptFlow,
 } from "@/queries/economy";
-import { getUtcDayKey } from "@/utils/time";
+import { addDays, getUtcDayKey } from "@/utils/time";
 import { insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
@@ -47,6 +47,29 @@ describeWithDatabase("Daily currency counters", () => {
       { userId: "new", source: "Sandbox", events: 1, reps: 20 },
       { userId: "new", source: "Store", events: 2, reps: 40 },
     ]);
+  });
+  it("preserves gross movement when one account earns and loses both currencies", async () => {
+    const db = await getTestDatabase();
+    await resetTables(economyDaily, userData, ryoTrade);
+    await insertUsers([{ userId: "one" }]);
+    const day = getUtcDayKey();
+    await captureStock(db, day);
+    for (const reps of [10, -10]) {
+      for (const silver of [100, -100]) {
+        await recordFlow(db, "one", "Quests", reps, silver);
+      }
+    }
+    await captureStock(db, getUtcDayKey(addDays(new Date(day), 1)));
+    const rows = await listFlows(db, day);
+    expect(reconcile(rows)).toMatchObject([
+      {
+        reps: { gross: 40, net: 0, unexplained: 0 },
+        silver: { gross: 400, net: 0, unexplained: 0 },
+      },
+    ]);
+    expect(
+      rows.filter((r) => r.source.startsWith("Quests")).map((r) => r.events),
+    ).toEqual([1, 1, 1, 1]);
   });
   it("coalesces repeated credits and preserves the first snapshot", async () => {
     const db = await getTestDatabase();

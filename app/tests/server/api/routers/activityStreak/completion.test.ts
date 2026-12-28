@@ -5,6 +5,7 @@ import {
   actionLog,
   activityStreakConfig,
   activityStreakReward,
+  economyDaily,
   userData,
   userQueue,
   userStreakProgress,
@@ -32,6 +33,7 @@ describeWithDatabase("completed event pass configuration changes", () => {
       userStreakProgress,
       activityStreakReward,
       activityStreakConfig,
+      economyDaily,
       userData,
     );
     await insertUsers([{ userId: "pass-user", money: 1000 }]);
@@ -59,6 +61,32 @@ describeWithDatabase("completed event pass configuration changes", () => {
       lastClaimDate: hoursAgo(24),
     });
   });
+
+  it.each([
+    [1.25, 1],
+    [1.75, 2],
+    [-1.5, -2],
+  ] as const)(
+    "counts the whole silver applied by a %p streak reward",
+    async (amount, expected) => {
+      const db = await getTestDatabase();
+      await db
+        .update(activityStreakReward)
+        .set({ rewards: ObjectiveReward.parse({ reward_seichi_silver: amount }) })
+        .where(eq(activityStreakReward.dayNumber, 2));
+      const caller = await callerFor(activityStreakRouter, "pass-user");
+      expect((await caller.claimStreakDay({ configId: "pass" })).success).toBe(true);
+      const user = await db.query.userData.findFirst();
+      expect(user?.seichiSilver).toBe(expected);
+      expect(await db.query.economyDaily.findMany()).toMatchObject([
+        {
+          userId: "pass-user",
+          source: amount < 0 ? "Streaks (−silver)" : "Streaks",
+          silver: user?.seichiSilver,
+        },
+      ]);
+    },
+  );
 
   it("applies scalar streak rewards while preserving queued training without a profile refetch", async () => {
     const db = await getTestDatabase();

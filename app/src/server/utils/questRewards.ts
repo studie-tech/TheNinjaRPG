@@ -293,7 +293,9 @@ export const updateRewards = async (info: {
   await runRewardTasks(inTransaction)([
     async () => {
       const saved = await updateUserDataForUpdateRewards(client, updatedUserData, user);
-      if (saved.rowsAffected === 1)
+      if (saved.rowsAffected === 1) {
+        // MySQL rounds ties away from zero on the resulting integer silver balance.
+        const silver = rewards.reward_seichi_silver ?? 0;
         await recordFlow(
           client,
           user.userId,
@@ -303,8 +305,9 @@ export const updateRewards = async (info: {
               ? "Quests"
               : "Other rewards",
           rewards.reward_reputation,
-          rewards.reward_seichi_silver,
+          user.seichiSilver + silver < 0 ? -Math.round(-silver) : Math.round(silver),
         );
+      }
       return saved;
     },
     // A character recorded as its own recruiter earns no recruiter share of itself.
