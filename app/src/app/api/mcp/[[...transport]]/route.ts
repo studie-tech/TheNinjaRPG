@@ -12,6 +12,7 @@ import { withMcpAuth } from "mcp-handler";
 import { NextResponse } from "next/server";
 import { env } from "@/env/server.mjs";
 import { trpcToModelContextProtocolHandler } from "@/libs/mcp";
+import { getClerkFrontendApiUrl } from "@/libs/mcp/clerkFapi";
 import { appRouter } from "@/server/api/root";
 import { drizzleDB } from "@/server/db";
 import { isFetchOriginError } from "@/utils/error";
@@ -61,70 +62,10 @@ const createMcpContext = async () => {
   };
 };
 
-/**
- * Derive the Clerk Frontend API URL from the publishable key.
- *
- * Clerk publishable key format: pk_{environment}_{base64EncodedHostname}
- * Example: pk_test_c2VjcmV0LmNsZXJrLmFjY291bnRzLmRldiQ=
- *
- * Algorithm:
- * 1. Split the key by underscores to separate prefix, environment, and base64 hostname
- * 2. Extract the base64-encoded hostname (all parts after the environment)
- * 3. Decode from base64 to get the FAPI hostname (e.g., "secret.clerk.accounts.dev$")
- * 4. Remove trailing "$" character (Clerk's format marker)
- * 5. Prepend "https://" to create the full FAPI URL
- */
-const getClerkFrontendApiUrl = (): string | null => {
-  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (!publishableKey) {
-    console.error("[MCP] No Clerk publishable key configured");
-    return null;
-  }
-
-  // Step 1: Split by underscores (expected format: pk_environment_base64hostname)
-  const publishableKeySegments = publishableKey.split("_");
-  // Basic format validation - checks for minimum 3 segments (pk, environment, base64data)
-  // Additional validation on the decoded domain is performed later to prevent malformed keys
-  if (publishableKeySegments.length < 3) {
-    console.error("[MCP] Invalid publishable key format");
-    return null;
-  }
-
-  // Step 2: Extract base64-encoded hostname (everything after pk_environment_)
-  const base64HostnameSegment = publishableKeySegments.slice(2).join("_");
-
-  // Step 3: Decode base64 to get FAPI hostname
-  const decodedHost = Buffer.from(base64HostnameSegment, "base64").toString("utf-8");
-
-  // Validate decoded string length to prevent DoS attacks (255 is the RFC 1035 DNS hostname maximum)
-  const MAX_HOSTNAME_LENGTH = 255;
-  if (decodedHost.length > MAX_HOSTNAME_LENGTH) {
-    console.error("[MCP] Decoded hostname exceeds maximum length");
-    return null;
-  }
-
-  // Step 4: Remove Clerk's trailing "$" format marker
-  const frontendApiHost = decodedHost.replace(/\$$/, "");
-
-  // Step 5: Validate the host matches expected Clerk domain pattern
-  // This prevents token leakage if the publishable key is manipulated
-  // SECURITY: Properly anchor patterns and prevent consecutive dots
-  const isValidClerkDomain =
-    /^[a-z0-9-]+\.clerk\.accounts\.dev$/.test(frontendApiHost) || // Development: *.clerk.accounts.dev
-    /^clerk\.[a-z0-9-]+\.lcl\.dev$/.test(frontendApiHost) || // Local development
-    /^[a-z0-9]+(-[a-z0-9]+)*\.clerk\.com$/.test(frontendApiHost); // Production: *.clerk.com
-
-  if (!isValidClerkDomain) {
-    console.error("[MCP] Invalid Clerk FAPI domain:", frontendApiHost);
-    return null;
-  }
-
-  // Step 6: Construct full FAPI URL
-  return `https://${frontendApiHost}`;
-};
-
 // Cache the FAPI URL since it doesn't change
-const clerkFrontendApiUrl = getClerkFrontendApiUrl();
+const clerkFrontendApiUrl = getClerkFrontendApiUrl(
+  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+);
 
 /**
  * Parse and normalize OAuth scopes from token claims.
