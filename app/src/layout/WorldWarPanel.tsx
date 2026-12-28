@@ -30,7 +30,7 @@ import {
   getWarSide,
   isObjectiveWarActive,
 } from "@/libs/objectiveWar";
-import { formatSecondsToTimeDisplay, secondsFromDate } from "@/utils/time";
+import { formatSecondsToTimeDisplay } from "@/utils/time";
 import { resolveWorldWarRules } from "@/validators/war";
 
 /** Present N-sided World War standings, temporary shrines, missions, FFA events, and contributions. */
@@ -76,9 +76,6 @@ export const WorldWarPanel = ({
       data?.attempt?.endsAt,
       ...(data?.camps.flatMap((c) => [c.startsAt, c.endsAt]) ?? []),
       ...(data?.cypherHunts.flatMap((h) => [h.startsAt, h.endsAt]) ?? []),
-      ...(data?.cypherTeams?.map((t) =>
-        secondsFromDate(rules.cypherHuntLobbySeconds, t.createdAt),
-      ) ?? []),
     ],
     () => {
       void refetch();
@@ -944,7 +941,6 @@ export const WorldWarPanel = ({
                               hunt={hunt}
                               rules={rules}
                               actions={actions}
-                              now={now}
                             />
                           </div>
                         )}

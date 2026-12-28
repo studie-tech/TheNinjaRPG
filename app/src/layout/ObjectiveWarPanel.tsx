@@ -22,7 +22,7 @@ import {
   getWarSide,
   isObjectiveWarOpen,
 } from "@/libs/objectiveWar";
-import { formatSecondsToTimeDisplay, secondsFromDate } from "@/utils/time";
+import { formatSecondsToTimeDisplay } from "@/utils/time";
 import { resolveWarRules, type WarRules } from "@/validators/war";
 
 /** Present masked objectives and war actions using the shared game surfaces and controls. */
@@ -65,11 +65,6 @@ export const ObjectiveWarPanel = ({
       data?.attempt?.endsAt,
       ...(data?.camps.map((camp) => camp.endsAt) ?? []),
       ...(data?.cypherHunts?.map((hunt) => hunt.endsAt) ?? []),
-      ...(resolvedRules && data?.cypherTeams
-        ? data.cypherTeams.map((team) =>
-            secondsFromDate(resolvedRules.cypherHuntLobbySeconds, team.createdAt),
-          )
-        : []),
     ],
     () => {
       void refetch();
@@ -592,7 +587,6 @@ export const ObjectiveWarPanel = ({
                         hunt={hunt}
                         rules={rules}
                         actions={actions}
-                        now={now}
                         isClosed={hasEnded || isNotice}
                         onNavigate={onNavigate}
                       />

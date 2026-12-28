@@ -9,7 +9,7 @@ import {
 } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import {
   VILLAGE_SYNDICATE_ID,
@@ -206,6 +206,7 @@ const invalidatePreview = vi.fn();
 const invalidateCamps = vi.fn();
 const invalidateCyphers = vi.fn();
 const setCyphers = vi.fn();
+const objectiveRefetch = vi.fn();
 const refreshUser = vi.fn();
 let profileWarId: string;
 let viewerVillageId: string;
@@ -271,7 +272,7 @@ beforeEach(() => {
           data: isRemoved ? null : info,
           error: null,
           isPending: false,
-          refetch: vi.fn(),
+          refetch: objectiveRefetch,
         })),
       },
       adminEndWar: { useMutation: noopMutation },
@@ -633,8 +634,10 @@ describe("WorldWarPanel", () => {
     view.rerender(<WorldWarPanel warId="ww-1" />);
     const start = view.getByRole("button", { name: "Start battle" });
     expect(start.hasAttribute("disabled")).toBe(true);
-    setSystemTime(NOW + info.war.rules.cypherHuntLobbySeconds * 1000);
-    view.rerender(<WorldWarPanel warId="ww-1" />);
+    act(() => {
+      vi.advanceTimersByTime(info.war.rules.cypherHuntLobbySeconds * 1000 + 1000);
+    });
+    expect(objectiveRefetch).not.toHaveBeenCalled();
     expect(start.hasAttribute("disabled")).toBe(false);
     info = makeWorldWarInfo({ ...info, userCypherTeamId: null, cypherTeams: [] });
     view.rerender(<WorldWarPanel warId="ww-1" />);

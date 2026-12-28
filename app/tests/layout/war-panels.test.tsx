@@ -969,8 +969,12 @@ describe("war field objectives", () => {
     view.rerender(<ObjectiveWarPanel warId="war-1" />);
     expect(startBattle.hasAttribute("disabled")).toBe(false);
     info!.cypherTeams[0]!.raidMaxPlayers = 3;
-    timeDiff = 0;
     view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    advance(4_999);
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
+    advance(1_001);
+    expect(objectiveRefetch).not.toHaveBeenCalled();
+    expect(startBattle.hasAttribute("disabled")).toBe(false);
     fireEvent.click(startBattle);
     expect(startCypher.mutate).toHaveBeenCalledWith({
       teamId: "team-1",

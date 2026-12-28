@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import type { useWarPanelActions } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
 import Link from "@/layout/Link";
@@ -26,7 +27,6 @@ export const CypherBossLobby = ({
     leaveCypher,
     startCypher,
   },
-  now,
   isClosed = false,
   onNavigate,
 }: {
@@ -34,13 +34,30 @@ export const CypherBossLobby = ({
   hunt: ObjectiveInfo["cypherHunts"][number];
   rules: Pick<WarRules, "cypherHuntLobbySeconds" | "cypherHuntMaxConcurrentTeams">;
   actions: ReturnType<typeof useWarPanelActions>;
-  now: number;
   isClosed?: boolean;
   onNavigate?: () => void;
 }) => {
-  if (!user || hunt.sector === null) return null;
   const isWorld = isWorldWar(data.war);
-  const teams = data.cypherTeams.filter((team) => team.attackerEntityId === hunt.id);
+  const teams = data.cypherTeams
+    .filter((team) => team.attackerEntityId === hunt.id)
+    .map((team) => {
+      const isMember = team.id === data.userCypherTeamId;
+      const isFull = team.queue.length >= team.raidMaxPlayers;
+      const readyAt =
+        !isFull && (!isWorld || isMember)
+          ? secondsFromDate(lobbySeconds, team.createdAt)
+          : null;
+      return { team, isMember, isFull, readyAt };
+    });
+  // Only visible countdowns need a local render when the lobby wait expires.
+  useRefreshAt(
+    teams.map(({ readyAt }) => readyAt),
+    () => undefined,
+    timeDiff,
+    !!user && hunt.sector !== null,
+  );
+  if (!user || hunt.sector === null) return null;
+  const now = Date.now() - timeDiff;
   const isEligible = !data.userCypherTeamId && user.sector === hunt.sector;
   const isDisabled = isClosed || busy;
   const joining = joinCypher.isPending ? joinCypher.variables : undefined;
@@ -74,11 +91,8 @@ export const CypherBossLobby = ({
           <h4 className="text-sm font-medium">
             Active boss groups ({hunt.activeTeamCount} / {maxTeams})
           </h4>
-          {teams.map((team) => {
-            const isMember = team.id === data.userCypherTeamId;
-            const isFull = team.queue.length >= team.raidMaxPlayers;
-            const readyAt = secondsFromDate(lobbySeconds, team.createdAt);
-            const canStart = isFull || readyAt.getTime() <= now;
+          {teams.map(({ team, isMember, isFull, readyAt }) => {
+            const isWaiting = readyAt !== null && readyAt.getTime() > now;
             const canJoin = isEligible && !isFull;
             return (
               <div
@@ -90,7 +104,7 @@ export const CypherBossLobby = ({
                     Group ({team.queue.length}/{team.raidMaxPlayers}):{" "}
                     {team.queue.map((m) => m.user?.username ?? "Ninja").join(", ")}
                   </p>
-                  {!canStart && (!isWorld || isMember) && (
+                  {isWaiting && (
                     <p className="text-muted-foreground text-xs">
                       Ready in{" "}
                       <Countdown
@@ -106,7 +120,7 @@ export const CypherBossLobby = ({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      disabled={isDisabled || !canStart}
+                      disabled={isDisabled || isWaiting}
                       onClick={() =>
                         startCypher.mutate({
                           teamId: team.id,
