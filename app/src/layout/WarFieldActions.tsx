@@ -33,15 +33,16 @@ export const WarFieldActions = ({
   const [selectedWar, setSelectedWar] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useHeaderActionsFocus() ?? triggerRef;
-  const { user, timeDiff, wars } = useWarField(isOpen);
+  const { user, timeDiff, wars, eliminated } = useWarField(isOpen);
   const objectiveWars = useMemo(() => wars?.filter((war) => war.rules) ?? [], [wars]);
+  const noticesEnabled = objectiveWars.length > 0 && !eliminated;
   const camps = api.war.getWarCampNotices.useQuery(undefined, {
-    enabled: objectiveWars.length > 0,
+    enabled: noticesEnabled,
     refetchInterval: 60000,
     notifyOnChangeProps: ["data"],
   });
   const cyphers = api.war.getWarCypherNotices.useQuery(undefined, {
-    enabled: objectiveWars.length > 0,
+    enabled: noticesEnabled,
     refetchInterval: 60000,
     notifyOnChangeProps: ["data"],
   });
@@ -60,13 +61,14 @@ export const WarFieldActions = ({
       void cyphers.refetch();
     },
     timeDiff,
-    objectiveWars.length > 0,
+    noticesEnabled,
   );
   const now = Date.now() - timeDiff;
-  const updates =
-    (camps.data?.filter((camp) => camp.endsAt.getTime() > now).length ?? 0) +
-    (cyphers.data?.filter((hunt) => hunt.endsAt.getTime() > now).length ?? 0) +
-    (attempt && new Date(attempt.endsAt).getTime() <= now ? 1 : 0);
+  const updates = noticesEnabled
+    ? (camps.data?.filter((camp) => camp.endsAt.getTime() > now).length ?? 0) +
+      (cyphers.data?.filter((hunt) => hunt.endsAt.getTime() > now).length ?? 0) +
+      (attempt && new Date(attempt.endsAt).getTime() <= now ? 1 : 0)
+    : 0;
   const activeWar =
     objectiveWars.find((war) => war.id === selectedWar) ?? objectiveWars[0];
   useEffect(() => {

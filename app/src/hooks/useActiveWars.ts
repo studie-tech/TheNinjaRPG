@@ -112,10 +112,12 @@ export const useWarField = (isOpen: boolean) => {
     observed.current = { villageId, warId: listedWarId, eliminated };
     if (!warChanged && !staleParticipation) return;
     void refreshUser();
-    void utils.war.getWarCampNotices.invalidate(undefined, undefined, {
+    // Mark spectator notices stale without refetching before the observers disable.
+    const filters = eliminated ? { refetchType: "none" as const } : undefined;
+    void utils.war.getWarCampNotices.invalidate(undefined, filters, {
       cancelRefetch: false,
     });
-    void utils.war.getWarCypherNotices.invalidate(undefined, undefined, {
+    void utils.war.getWarCypherNotices.invalidate(undefined, filters, {
       cancelRefetch: false,
     });
   }, [
@@ -129,5 +131,5 @@ export const useWarField = (isOpen: boolean) => {
     refreshUser,
     utils,
   ]);
-  return { user, timeDiff, wars };
+  return { user, timeDiff, wars, eliminated };
 };

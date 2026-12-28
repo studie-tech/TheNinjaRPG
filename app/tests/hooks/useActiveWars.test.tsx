@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { useActiveWars, useWarField } from "@/hooks/useActiveWars";
+import { WarFieldActions } from "@/layout/WarFieldActions";
 import { defaultWarRules } from "@/validators/war";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -56,7 +57,10 @@ const advance = async (ms: number) => {
 };
 
 /** Exercise the production hook through its real tRPC binding and a tab-local QueryClient. */
-const warClient = (initial: Wars = []) => {
+const warClient = (
+  initial: Wars = [],
+  readNotices: (path: string) => unknown = () => [],
+) => {
   let authoritative = initial;
   let shouldFail = false;
   const read = vi.fn((_input: unknown) => {
@@ -67,7 +71,9 @@ const warClient = (initial: Wars = []) => {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   clients.push(queryClient);
-  const trpcClient = fakeTrpcClient((_path, input) => read(input));
+  const trpcClient = fakeTrpcClient((path, input) =>
+    path === "war.getActiveWars" ? read(input) : readNotices(path),
+  );
   const wrapper = ({ children }: PropsWithChildren) => (
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
       {children}
@@ -149,6 +155,36 @@ const participant = (
   penaltyAppliedAt: eliminatedAt,
   placement: null,
   village: { name: villageId, sector: 1 },
+});
+
+it("keeps the war summary live but silences field notices while spectating", async () => {
+  fieldProfile("war");
+  const world = { ...war(), type: "WORLD_WAR" as const };
+  const notices = vi.fn((_path: string) => [{ endsAt: new Date(now + 5000) }]);
+  const tab = warClient(
+    [{ ...world, participants: [participant("own", 100)] }],
+    notices,
+  );
+  const view = render(<WarFieldActions />, { wrapper: tab.wrapper });
+  await settle();
+  await settle();
+  expect(view.getByRole("button", { name: "War, 2 updates" })).toBeDefined();
+
+  notices.mockClear();
+  tab.set([{ ...world, participants: [participant("own", 0)] }]);
+  await act(async () => {
+    await tab.invalidate();
+  });
+  await settle();
+  expect(view.getByRole("button", { name: "War" })).toBeDefined();
+  for (let minute = 0; minute < 60; minute++) await advance(60_000);
+  expect(notices).not.toHaveBeenCalled();
+  expect(tab.read).toHaveBeenCalledTimes(62);
+
+  tab.set([{ ...war(), id: "next", type: "VILLAGE_WAR" }]);
+  await advance(60_000);
+  expect(notices).toHaveBeenCalledWith("war.getWarCampNotices");
+  expect(notices).toHaveBeenCalledWith("war.getWarCypherNotices");
 });
 
 it("reconciles own elimination once on the closed field while keeping the global war lock", async () => {
