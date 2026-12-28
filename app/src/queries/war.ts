@@ -1107,8 +1107,8 @@ export const updateUserDataForFinishWarSettlement2 = (
       ),
     );
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement5 = (
+/** Wake queued players while the lobby seats still identify them. */
+export const wakeWarQueueUsers = (
   client: Pick<DrizzleClient, "execute">,
   queueMatch: undefined | SQL<unknown>,
 ) =>
@@ -1119,8 +1119,8 @@ export const executeRowsForFinishWarSettlement5 = (
           AND ${withoutActivityReservation()}
       `);
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement6 = (
+/** Remove only the ineligible seats from a claimed Cypher lobby. */
+export const deleteInvalidCypherSeats = (
   client: Pick<DrizzleClient, "execute">,
   queueMatch: undefined | SQL<unknown>,
 ) =>
@@ -1129,11 +1129,16 @@ export const executeRowsForFinishWarSettlement6 = (
       WHERE ${queueMatch}
     `);
 
-/** Build the `mpvpBattleQueue` deletion for `finishWarSettlement`, using the configured predicates. */
-export const deleteMpvpBattleQueueForFinishWarSettlement = (
-  client: Pick<DrizzleClient, "delete">,
-  queueMatch: undefined | SQL<unknown>,
-) => client.delete(mpvpBattleQueue).where(queueMatch);
+/** Delete matching lobbies and all their seats, including empty lobbies. */
+export const deleteWarQueuesAndSeats = (
+  client: Pick<DrizzleClient, "execute">,
+  queueMatch: SQL | undefined,
+) =>
+  client.execute(sql`
+    DELETE ${mpvpBattleQueue}, ${mpvpBattleUser} FROM ${mpvpBattleQueue}
+    LEFT JOIN ${mpvpBattleUser} ON ${eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id)}
+    WHERE ${queueMatch}
+  `);
 
 /** Build the `war` update for `finishWarSettlement`, setting `settlementPending`, using predicates on `id`. */
 export const updateWarForFinishWarSettlement = (
@@ -2547,22 +2552,16 @@ export const insertNotificationForDeclareSectorWar = (
     content: `${attackerVillage?.name} has declared a sector war in sector ${input.sectorId}`,
   });
 
-/** Build the `userData` update for `declareSectorWar`, setting `unreadNotifications`, using predicates on `villageId`. */
-export const updateUserDataForDeclareSectorWar = (
+/** Deliver an announcement to all members of the participating villages. */
+export const incrementUnreadNotificationsForVillages = (
   client: Pick<DrizzleClient, "update">,
   notificationId: number,
-  user: { villageId: string },
-  defenderVillageId: string,
+  villageIds: string[],
 ) =>
   client
     .update(userData)
     .set(announcementDeliverySet(notificationId))
-    .where(
-      inArray(
-        userData.villageId,
-        [user.villageId, defenderVillageId].filter((v) => v),
-      ),
-    );
+    .where(inArray(userData.villageId, villageIds.filter(Boolean)));
 
 /**
  * Build the `villageElderVote` lookup for `declareVillageWarOrRaid`, selecting only

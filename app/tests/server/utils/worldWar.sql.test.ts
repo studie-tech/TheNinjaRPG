@@ -503,6 +503,34 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
     const active = { id: started.warId };
+    const events = ["scored", "empty", "unrelated"].map((id) => ({
+      id,
+      warId: id === "unrelated" ? "other-war" : active.id,
+      startsAt: new Date(0),
+      endsAt: new Date(),
+    }));
+    await db
+      .insert(warCamp)
+      .values(
+        events.map((event) => ({ ...event, sector: 109, guardianId: "guardian" })),
+      );
+    await db.insert(warCypherHunt).values(events);
+    const villageId = "v-konoki";
+    await db
+      .insert(warCampScore)
+      .values(
+        ["scored", "unrelated"].map((campId) => ({ campId, villageId, score: 1 })),
+      );
+    await db.insert(warCypherHuntParticipant).values(
+      ["scored", "unrelated"].map((huntId) => ({
+        huntId,
+        villageId,
+        sector: 110,
+        bossId: "boss",
+        bossMaxHealth: 100,
+        bossCurrentHealth: 100,
+      })),
+    );
     const failing = inTransactions(db, (tx) => failStatements(tx, actionLog));
     await expect(adminEndWorldWar(failing, "owner-1", active)).rejects.toThrow(
       "Statement failed on purpose",
@@ -515,6 +543,20 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await adminEndWorldWar(db, "owner-1", active)).toBe(true);
     expect(await db.query.warObjective.findMany()).toHaveLength(0);
     expect(await db.query.warParticipant.findMany()).toHaveLength(0);
+    expect(await db.select({ id: warCamp.id }).from(warCamp)).toEqual([
+      { id: "unrelated" },
+    ]);
+    expect(await db.select({ id: warCampScore.campId }).from(warCampScore)).toEqual([
+      { id: "unrelated" },
+    ]);
+    expect(await db.select({ id: warCypherHunt.id }).from(warCypherHunt)).toEqual([
+      { id: "unrelated" },
+    ]);
+    expect(
+      await db
+        .select({ id: warCypherHuntParticipant.huntId })
+        .from(warCypherHuntParticipant),
+    ).toEqual([{ id: "unrelated" }]);
     expect(await adminEndWorldWar(db, "owner-1", active)).toBe(false);
   });
 
@@ -916,6 +958,20 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
     const warId = started.warId;
+    await db.insert(warCypherHunt).values({
+      id: "hunt",
+      warId,
+      startsAt: new Date(),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    await db.insert(mpvpBattleQueue).values(
+      ["v-konoki", "f-hideout"].map((id) => ({
+        id,
+        battleType: "CYPHER_HUNT" as const,
+        attackerEntityId: "hunt",
+        defenderEntityId: id,
+      })),
+    );
     await db.delete(village).where(eq(village.id, "f-hideout"));
     const wars = callerForDatabase(warRouter, "kage-konoki", db);
     const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
@@ -926,12 +982,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       eliminatedAt: expect.any(Date),
       placement: 4,
     });
+    expect(await db.select({ id: mpvpBattleQueue.id }).from(mpvpBattleQueue)).toEqual([
+      { id: "v-konoki" },
+    ]);
     await db.update(warParticipant).set({ warHealth: 0 });
     await db
       .update(warParticipant)
       .set({ warHealth: 100 })
       .where(eq(warParticipant.villageId, "v-konoki"));
     expect(await wars.getActiveWars({ villageId: "v-konoki" })).toEqual([]);
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
     const panel = await wars.getObjectiveWarInfo({ warId });
     expect(panel?.war.winnerVillageId).toBe("v-konoki");
     expect(

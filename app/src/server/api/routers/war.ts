@@ -126,6 +126,7 @@ import {
   findWarForInviteMercenary,
   findWarForStartWarMission,
   findWarForUserWarMission,
+  incrementUnreadNotificationsForVillages,
   insertActionLogForAdminEndWar,
   insertCypherQueueMember,
   insertGameSettingForSetRules,
@@ -162,7 +163,6 @@ import {
   selectWarKillForGetWarKillStats,
   updateUserDataForCancelWarMission,
   updateUserDataForClaim,
-  updateUserDataForDeclareSectorWar,
   updateUserDataForStartWarMission,
   updateUserDataToQueuedForCypher,
   updateVillageElderVoteForCancelWarDeclaration,
@@ -173,7 +173,7 @@ import {
   insertGameSettingForSetWorldWarRules,
   listActiveWarsForWorldWarCancellation,
   listAllSectorsForWorldWar,
-  selectDailyWarKillsByVillage,
+  selectWarKillsByVillage,
 } from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -518,7 +518,10 @@ export const warRouter = createTRPCRouter({
         input.isFieldView ? [] : listWarKillForGetObjectiveWarInfo(ctx.drizzle, input),
         listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
-        selectDailyWarKillsByVillage(ctx.drizzle, input.warId, dayStart, nextResetAt),
+        selectWarKillsByVillage(ctx.drizzle, input.warId, {
+          start: dayStart,
+          end: nextResetAt,
+        }),
       ]);
       if (!activeWar?.rules) return null;
       const worldWar = isWorldWar(activeWar);
@@ -1804,11 +1807,10 @@ export const warRouter = createTRPCRouter({
         input,
         warId,
       );
-      await updateUserDataForDeclareSectorWar(
+      await incrementUnreadNotificationsForVillages(
         ctx.drizzle,
         Number(announcement.insertId),
-        { villageId: user.villageId },
-        defenderVillageId,
+        [user.villageId, defenderVillageId],
       );
       notifyWarVillages(ctx.drizzle, [user.villageId, defenderVillageId], warId);
       return {

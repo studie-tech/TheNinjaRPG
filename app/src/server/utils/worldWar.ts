@@ -1,6 +1,7 @@
 import { and, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
+  TERR_BOT_ID,
   WAR_ESPIONAGE_TARGET,
   WAR_VICTORY_STRUCTURE_BOOST_DAYS,
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
@@ -25,15 +26,15 @@ import {
   selectWorldWarCypherHuntSectors,
   selectWorldWarObjectives,
 } from "@/libs/objectiveWar";
+import { insertNotificationForSubmitNotification } from "@/queries/misc";
 import {
   clearWarMissionsForWars,
-  deleteMpvpBattleQueueForFinishWarSettlement,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
-  executeRowsForFinishWarSettlement5,
-  executeRowsForFinishWarSettlement6,
+  deleteWarQueuesAndSeats,
   fetchSettlementWar,
+  incrementUnreadNotificationsForVillages,
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
   insertWarActionReceiptForApplyObjectiveWarAction,
@@ -44,6 +45,7 @@ import {
   updateWarForFinishWarSettlement,
   updateWarMercenaryForFinishWarSettlement,
   upsertWarContributionDeltas,
+  wakeWarQueueUsers,
 } from "@/queries/war";
 import {
   advanceWorldWarCypherProgress,
@@ -60,9 +62,7 @@ import {
   closeWarMercenariesForCancelledWars,
   damageWorldWarParticipantsExcept,
   deductWorldWarCypherBossHp,
-  deleteWarCampScoresByCampIds,
   deleteWarCampsByWarId,
-  deleteWarCypherHuntParticipantsByHuntIds,
   deleteWarCypherHuntsByWarId,
   deleteWarObjectivesByWarId,
   deleteWarParticipantsByWarId,
@@ -70,20 +70,15 @@ import {
   deliverWorldWarVictoryStructures,
   findOpenWarCampForUpdate,
   healWorldWarCypherEnemyBoss,
-  incrementUnreadNotificationsForVillages,
   insertActionLogForWorldWar,
   insertWarObjectives,
   insertWarParticipants,
   insertWorldWarCypherHunt,
   insertWorldWarCypherHuntParticipants,
-  insertWorldWarNotification,
   insertWorldWarRow,
   listAllSectorsForWorldWar,
-  listCampIdsByWarId,
-  listCypherHuntIdsByWarIds,
   listGameSettingForFetchWorldWarRules,
   listLivingWarCampScores,
-  listUnclaimedQueuesForEliminatedVillage,
   listUnclaimedQueuesForWarCleanup,
   lockActiveWarsForWorldWarCancellation,
   rejectPendingWarDeclarationVotes,
@@ -93,8 +88,7 @@ import {
   selectActiveWorldWarForUpdate,
   selectAllLivingWarParticipantsForUpdate,
   selectAllVillagesForUpdate,
-  selectDailyWarKillsByVillage,
-  selectTotalWarKillsByVillage,
+  selectWarKillsByVillage,
   selectWarObjectiveForUpdate,
   selectWarParticipantsForUpdate,
   selectWorldWarCypherBossForUpdate,
@@ -180,9 +174,8 @@ const teardownQueuesInTransaction = async (
     queues.map((q) => q.id),
     cutoff,
   );
-  await executeRowsForFinishWarSettlement5(tx, and(match, isNull(userData.battleId)));
-  await executeRowsForFinishWarSettlement6(tx, match);
-  await deleteMpvpBattleQueueForFinishWarSettlement(tx, match);
+  await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
+  await deleteWarQueuesAndSeats(tx, match);
 };
 
 const announceWorldWar = async (
@@ -190,12 +183,16 @@ const announceWorldWar = async (
   villageIds: string[],
   content: string,
 ) => {
-  const announcement = await insertWorldWarNotification(client, content);
+  const announcement = await insertNotificationForSubmitNotification(
+    client,
+    { userId: TERR_BOT_ID },
+    { content },
+  );
   await retryOnDeadlock(() =>
     incrementUnreadNotificationsForVillages(
       client,
-      villageIds,
       Number(announcement.insertId),
+      villageIds,
     ),
   );
 };
@@ -292,13 +289,8 @@ export const startWorldWar = async (
 
   // Post-commit cleanup and broadcasts (safe to fail without rolling back the committed World War).
   try {
-    const huntIds = outcome.cancelledWarIds.length
-      ? (await listCypherHuntIdsByWarIds(client, outcome.cancelledWarIds)).map(
-          (h) => h.id,
-        )
-      : [];
     const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-      huntIds,
+      warIds: outcome.cancelledWarIds,
       villageIds: outcome.participantIds,
     });
     await teardownUnclaimedQueues(client, staleQueues);
@@ -336,19 +328,11 @@ export const adminEndWorldWar = async (
     client.transaction(async (tx) => {
       const [locked] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
       if (!locked) return false;
-      const camps = await listCampIdsByWarId(tx, activeWar.id);
-      const hunts = await listCypherHuntIdsByWarIds(tx, [activeWar.id]);
-      const huntIds = hunts.map((hunt) => hunt.id);
       const queues = await listUnclaimedQueuesForWarCleanup(tx, {
-        huntIds,
+        warIds: [activeWar.id],
         villageIds: activeWar.participants?.map((p) => p.villageId) ?? [],
       });
       await teardownQueuesInTransaction(tx, queues);
-      await deleteWarCampScoresByCampIds(
-        tx,
-        camps.map((camp) => camp.id),
-      );
-      await deleteWarCypherHuntParticipantsByHuntIds(tx, huntIds);
       await deleteWarCampsByWarId(tx, activeWar.id);
       await deleteWarCypherHuntsByWarId(tx, activeWar.id);
       await deleteWarObjectivesByWarId(tx, activeWar.id);
@@ -866,12 +850,10 @@ export const applyWorldWarDailyReset = async (
 
   const killRows = isPartialFirstDay
     ? []
-    : await selectDailyWarKillsByVillage(
-        client,
-        activeWar.id,
-        previousMidnight,
-        resetAt,
-      );
+    : await selectWarKillsByVillage(client, activeWar.id, {
+        start: previousMidnight,
+        end: resetAt,
+      });
   const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
 
   // The receipt insert and the health and reset-time updates must commit together
@@ -923,7 +905,7 @@ export const applyWorldWarDailyReset = async (
         if (hpTied.length === 1) {
           winnerId = hpTied[0]!.villageId;
         } else {
-          const totalKills = await selectTotalWarKillsByVillage(tx, activeWar.id);
+          const totalKills = await selectWarKillsByVillage(tx, activeWar.id);
           const killMap = new Map(totalKills.map((k) => [k.villageId, k.kills]));
           const sortedByKills = hpTied
             .map((s) => ({ ...s, kills: killMap.get(s.villageId) ?? 0 }))
@@ -1044,12 +1026,11 @@ export const eliminateWorldWarParticipant = async (
   );
   if (!delivered) return false;
   try {
-    const hunts = await listCypherHuntIdsByWarIds(client, [warId]);
-    const queues = await listUnclaimedQueuesForEliminatedVillage(
-      client,
-      hunts.map((h) => h.id),
-      villageId,
-    );
+    const queues = await listUnclaimedQueuesForWarCleanup(client, {
+      warIds: [warId],
+      villageIds: [villageId],
+      cypherVillageId: villageId,
+    });
     await teardownUnclaimedQueues(client, queues);
     if (villageName) {
       await announceWorldWar(
@@ -1342,9 +1323,8 @@ export const finishWorldWarSettlement = async (
     }
 
     const cutoff = new Date(receipt.cleanupCutoff ?? endedAt.getTime());
-    const hunts = await listCypherHuntIdsByWarIds(client, [endedWar.id]);
     const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-      huntIds: hunts.map((h) => h.id),
+      warIds: [endedWar.id],
       villageIds: receipt.villageIds,
       cleanupCutoff: cutoff,
     });

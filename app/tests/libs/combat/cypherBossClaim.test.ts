@@ -4,6 +4,7 @@ import type { CombatResult } from "@/libs/combat/types";
 import type { DrizzleClient } from "@/server/db";
 import * as objectiveWar from "@/server/utils/objectiveWar";
 import { cypherRaid } from "../../setup/cypherBoss";
+import { sqlText } from "../../setup/statements";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -73,10 +74,9 @@ it("commits Cypher queue wake and deletions sequentially inside one transaction"
       inFlight--;
     }
   };
-  let executeIndex = 0;
   const tx = {
-    execute: () => runTxStep(executeIndex++ === 0 ? "wake" : "deleteMembers"),
-    delete: () => ({ where: () => runTxStep("deleteQueues") }),
+    execute: (query: Parameters<typeof sqlText>[0]) =>
+      runTxStep(sqlText(query).trim().split(" ")[0] ?? ""),
   } as unknown as DrizzleClient;
   const transaction = vi.fn(
     async (run: (database: DrizzleClient) => Promise<unknown>) => run(tx),
@@ -90,5 +90,5 @@ it("commits Cypher queue wake and deletions sequentially inside one transaction"
 
   await objectiveWar.cleanupCypherHuntQueues(client, "hunt-1");
   expect(transaction).toHaveBeenCalledTimes(1);
-  expect(steps).toEqual(["wake", "deleteMembers", "deleteQueues"]);
+  expect(steps).toEqual(["UPDATE", "DELETE"]);
 });

@@ -26,7 +26,6 @@ import { nanoid } from "nanoid";
 import {
   IMG_AVATAR_DEFAULT,
   OBJECTIVE_WAR_DEFAULTS,
-  TERR_BOT_ID,
   VILLAGE_SYNDICATE_ID,
   WAR_CAMP_SCORE_PER_WIN,
   WAR_ESPIONAGE_TARGET,
@@ -38,7 +37,6 @@ import {
   actionLog,
   gameSetting,
   mpvpBattleQueue,
-  notification,
   userData,
   userRequest,
   village,
@@ -58,7 +56,6 @@ import {
 } from "@/drizzle/schema";
 
 import { insertValuesWhere } from "@/queries/concurrency";
-import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import {
   defaultWorldWarRules,
@@ -343,56 +340,56 @@ export const insertWarObjectives = (
         })),
       );
 
-/** List unclaimed SHRINE_BATTLE and CYPHER_HUNT lobbies to tear down on war cancellation/end. */
+/** List unclaimed lobbies for cancellation, settlement or one eliminated side. */
 export const listUnclaimedQueuesForWarCleanup = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   params: {
-    huntIds?: string[];
-    villageIds?: string[];
+    warIds: string[];
+    villageIds: string[];
+    cypherVillageId?: string;
     cleanupCutoff?: Date;
   },
-) => {
-  const filters: SQL<unknown>[] = [];
-  if (params.huntIds?.length) {
-    filters.push(
+) =>
+  client
+    .select({ id: mpvpBattleQueue.id })
+    .from(mpvpBattleQueue)
+    .where(
       and(
-        eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
-        inArray(mpvpBattleQueue.attackerEntityId, params.huntIds),
-      )!,
-    );
-  }
-  if (params.villageIds?.length) {
-    filters.push(
-      and(
-        eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
-        params.cleanupCutoff
-          ? lte(mpvpBattleQueue.createdAt, params.cleanupCutoff)
-          : undefined,
+        isNull(mpvpBattleQueue.battleId),
         or(
-          inArray(mpvpBattleQueue.attackerEntityId, params.villageIds),
-          inArray(mpvpBattleQueue.defenderEntityId, params.villageIds),
+          and(
+            eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+            inArray(
+              mpvpBattleQueue.attackerEntityId,
+              listCypherHuntIdsByWarIds(client, params.warIds),
+            ),
+            params.cypherVillageId !== undefined
+              ? eq(mpvpBattleQueue.defenderEntityId, params.cypherVillageId)
+              : undefined,
+          ),
+          and(
+            eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
+            params.cleanupCutoff
+              ? lte(mpvpBattleQueue.createdAt, params.cleanupCutoff)
+              : undefined,
+            or(
+              inArray(mpvpBattleQueue.attackerEntityId, params.villageIds),
+              inArray(mpvpBattleQueue.defenderEntityId, params.villageIds),
+            ),
+          ),
         ),
-      )!,
+      ),
     );
-  }
-  if (!filters.length) return Promise.resolve([]);
-  return client.query.mpvpBattleQueue.findMany({
-    where: and(isNull(mpvpBattleQueue.battleId), or(...filters)),
-    columns: { id: true },
-  });
-};
 
-/** List all Cypher Hunt IDs belonging to the given war IDs. */
+/** Include resolved hunts so a retry can release any remaining lobbies. */
 export const listCypherHuntIdsByWarIds = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   warIds: string[],
 ) =>
-  warIds.length === 0
-    ? Promise.resolve([])
-    : client.query.warCypherHunt.findMany({
-        where: inArray(warCypherHunt.warId, warIds),
-        columns: { id: true },
-      });
+  client
+    .select({ id: warCypherHunt.id })
+    .from(warCypherHunt)
+    .where(inArray(warCypherHunt.warId, warIds));
 
 /** Restrict each cleanup write to the same unclaimed queues, even on delayed delivery. */
 export const worldWarQueueMatch = (queueIds: string[], cutoff?: Date) =>
@@ -425,27 +422,6 @@ export const insertActionLogForWorldWar = (
     relatedImage: IMG_AVATAR_DEFAULT,
   });
 
-/** Insert a global World War announcement notification authored by TERR_BOT_ID. */
-export const insertWorldWarNotification = (
-  client: Pick<DrizzleClient, "insert">,
-  content: string,
-) =>
-  client.insert(notification).values({
-    userId: TERR_BOT_ID,
-    content,
-  });
-
-/** Increment unread notifications for all players in the given settlements. */
-export const incrementUnreadNotificationsForVillages = (
-  client: Pick<DrizzleClient, "update">,
-  villageIds: string[],
-  notificationId: number,
-) =>
-  client
-    .update(userData)
-    .set(announcementDeliverySet(notificationId))
-    .where(inArray(userData.villageId, villageIds));
-
 // =============================================
 // World War Admin End Cleanup
 // =============================================
@@ -462,47 +438,27 @@ export const deleteWarObjectivesByWarId = (
   warId: string,
 ) => client.delete(warObjective).where(eq(warObjective.warId, warId));
 
-/** Remove village scores before deleting the corresponding War Camps. */
-export const deleteWarCampScoresByCampIds = (
-  client: Pick<DrizzleClient, "delete">,
-  campIds: string[],
-) =>
-  campIds.length === 0
-    ? Promise.resolve()
-    : client.delete(warCampScore).where(inArray(warCampScore.campId, campIds));
-
-/** Remove all scheduled and resolved camps for an administratively ended World War. */
+/** Remove all camps for this war, including camps without scores. */
 export const deleteWarCampsByWarId = (
-  client: Pick<DrizzleClient, "delete">,
+  client: Pick<DrizzleClient, "execute">,
   warId: string,
-) => client.delete(warCamp).where(eq(warCamp.warId, warId));
-
-/** Discard each village's boss state before deleting its Cypher Hunt. */
-export const deleteWarCypherHuntParticipantsByHuntIds = (
-  client: Pick<DrizzleClient, "delete">,
-  huntIds: string[],
 ) =>
-  huntIds.length === 0
-    ? Promise.resolve()
-    : client
-        .delete(warCypherHuntParticipant)
-        .where(inArray(warCypherHuntParticipant.huntId, huntIds));
+  client.execute(sql`
+    DELETE ${warCamp}, ${warCampScore} FROM ${warCamp}
+    LEFT JOIN ${warCampScore} ON ${eq(warCampScore.campId, warCamp.id)}
+    WHERE ${eq(warCamp.warId, warId)}
+  `);
 
-/** Remove all Cypher Hunts for an administratively ended World War. */
+/** Remove all hunts for this war, including hunts without participants. */
 export const deleteWarCypherHuntsByWarId = (
-  client: Pick<DrizzleClient, "delete">,
-  warId: string,
-) => client.delete(warCypherHunt).where(eq(warCypherHunt.warId, warId));
-
-/** Identify camps whose village scores must be removed during World War cleanup. */
-export const listCampIdsByWarId = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "execute">,
   warId: string,
 ) =>
-  client.query.warCamp.findMany({
-    where: eq(warCamp.warId, warId),
-    columns: { id: true },
-  });
+  client.execute(sql`
+    DELETE ${warCypherHunt}, ${warCypherHuntParticipant} FROM ${warCypherHunt}
+    LEFT JOIN ${warCypherHuntParticipant} ON ${eq(warCypherHuntParticipant.huntId, warCypherHunt.id)}
+    WHERE ${eq(warCypherHunt.warId, warId)}
+  `);
 
 // =============================================
 // World War Combat, Shrine, Camp & Cypher Actions
@@ -965,12 +921,11 @@ export const resolveWorldWarCypherHuntWinner = (
 // Daily Reset Drain & Kill Quota
 // =============================================
 
-/** Aggregate PvP kills per settlement within `[windowStart, windowEnd)` for reset quota checks. */
-export const selectDailyWarKillsByVillage = (
+/** Count kills per village for a daily quota window or the entire war for tie-breaking. */
+export const selectWarKillsByVillage = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
-  windowStart: Date,
-  windowEnd: Date,
+  window?: { start: Date; end: Date },
 ) =>
   client
     .select({
@@ -981,24 +936,10 @@ export const selectDailyWarKillsByVillage = (
     .where(
       and(
         eq(warKill.warId, warId),
-        gte(warKill.killedAt, windowStart),
-        lt(warKill.killedAt, windowEnd),
+        window ? gte(warKill.killedAt, window.start) : undefined,
+        window ? lt(warKill.killedAt, window.end) : undefined,
       ),
     )
-    .groupBy(warKill.killerVillageId);
-
-/** Aggregate total WarKill counts across the entire World War for simultaneous-wipe tie-breaking. */
-export const selectTotalWarKillsByVillage = (
-  client: Pick<DrizzleClient, "select">,
-  warId: string,
-) =>
-  client
-    .select({
-      villageId: warKill.killerVillageId,
-      kills: count(),
-    })
-    .from(warKill)
-    .where(eq(warKill.warId, warId))
     .groupBy(warKill.killerVillageId);
 
 /** Lock all living participants of a World War in sorted villageId order for daily reset or settlement. */
@@ -1136,37 +1077,6 @@ export const clearEliminatedParticipantUserState = (
       warParticipantUntil: new Date(0),
     })
     .where(eq(userData.villageId, villageId));
-
-/** List unclaimed SHRINE_BATTLE and CYPHER_HUNT lobbies involving an eliminated settlement. */
-export const listUnclaimedQueuesForEliminatedVillage = (
-  client: Pick<DrizzleClient, "query">,
-  huntIds: string[],
-  villageId: string,
-) =>
-  client.query.mpvpBattleQueue.findMany({
-    where: and(
-      isNull(mpvpBattleQueue.battleId),
-      or(
-        and(
-          eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
-          or(
-            eq(mpvpBattleQueue.attackerEntityId, villageId),
-            eq(mpvpBattleQueue.defenderEntityId, villageId),
-          ),
-        ),
-        ...(huntIds.length
-          ? [
-              and(
-                eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
-                inArray(mpvpBattleQueue.attackerEntityId, huntIds),
-                eq(mpvpBattleQueue.defenderEntityId, villageId),
-              ),
-            ]
-          : []),
-      ),
-    ),
-    columns: { id: true },
-  });
 
 /**
  * Atomically close the World War, mark winner placement, pay scaled victory tokens,

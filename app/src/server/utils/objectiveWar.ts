@@ -22,15 +22,14 @@ import {
 import { deleteEmptyQueueById, releaseBattleQueueClaim } from "@/queries/raids";
 import {
   cypherHuntQueueMatch,
-  deleteMpvpBattleQueueForFinishWarSettlement,
+  deleteInvalidCypherSeats,
   deleteUnappliedCypherReceipt,
+  deleteWarQueuesAndSeats,
   executeApplyCypherBossBattleResult,
   executeClaimCypherBossBattleResult,
   executeClaimedForApplyObjectiveWarAction,
   executeRowsForApplyObjectiveWarAction,
   executeRowsForApplyObjectiveWarAction2,
-  executeRowsForFinishWarSettlement5,
-  executeRowsForFinishWarSettlement6,
   executeRowsForResolveDueCypherHunts,
   executeRowsForResolveDueWarCamps,
   executeRowsForSyncWarCamps,
@@ -52,6 +51,7 @@ import {
   listWarCypherHuntForSync,
   updateWarForApplyObjectiveWarDecay,
   upsertWarContributionDeltas,
+  wakeWarQueueUsers,
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -276,12 +276,8 @@ export const cleanupCypherHuntQueues = async (
   // matched queues through both operations so a failed wake leaves a retry path.
   await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
-      await executeRowsForFinishWarSettlement5(
-        tx,
-        and(match, isNull(userData.battleId)),
-      );
-      await executeRowsForFinishWarSettlement6(tx, match);
-      await deleteMpvpBattleQueueForFinishWarSettlement(tx, match);
+      await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
+      await deleteWarQueuesAndSeats(tx, match);
     }),
   );
 };
@@ -302,11 +298,8 @@ export const releaseInvalidCypherSeats = async (
   // group claimed until both writes commit so valid teammates can retry together.
   await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
-      await executeRowsForFinishWarSettlement5(
-        tx,
-        and(match, isNull(userData.battleId)),
-      );
-      await executeRowsForFinishWarSettlement6(tx, match);
+      await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
+      await deleteInvalidCypherSeats(tx, match);
       const released = await releaseBattleQueueClaim(tx, teamId, claimId);
       if (released.rowsAffected) await deleteEmptyQueueById(tx, teamId);
     }),

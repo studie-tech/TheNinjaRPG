@@ -44,6 +44,8 @@ import {
   beforeStatements,
   failStatements,
   inTransactions,
+  interceptExecute,
+  sqlText,
 } from "../../setup/statements";
 import {
   callerForDatabase,
@@ -1090,9 +1092,17 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       },
     ]);
 
-    const failing = inTransactions(db, (tx) => failStatements(tx, mpvpBattleQueue));
+    const failing = inTransactions(db, (tx) =>
+      interceptExecute(tx, async (query, run) => {
+        if (!/^\s*DELETE\b/i.test(sqlText(query))) return run();
+        expect(
+          await tx.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
+        ).toMatchObject({ status: "AWAKE" });
+        throw new Error("Queue deletion failed");
+      }),
+    );
     await expect(cleanupCypherHuntQueues(failing, "hunt-1")).rejects.toThrow(
-      "Statement failed on purpose",
+      "Queue deletion failed",
     );
     expect(
       await db.query.userData.findFirst({ where: eq(userData.userId, "hero") }),

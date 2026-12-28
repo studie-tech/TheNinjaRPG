@@ -33,14 +33,12 @@ import {
 import { findSectorByNumber } from "@/queries/shrine";
 import {
   clearWarMissionsForWars,
-  deleteMpvpBattleQueueForFinishWarSettlement,
   deleteUserRequestForFinishWarSettlement,
+  deleteWarQueuesAndSeats,
   executeClaimedForHandleWarEnd,
   executeRowsForFinishWarSettlement,
   executeRowsForFinishWarSettlement2,
   executeRowsForFinishWarSettlement3,
-  executeRowsForFinishWarSettlement5,
-  executeRowsForFinishWarSettlement6,
   fetchSettlementWar,
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
@@ -63,6 +61,7 @@ import {
   updateWarForApplyRaidHealthDecay,
   updateWarForFinishWarSettlement,
   updateWarMercenaryForFinishWarSettlement,
+  wakeWarQueueUsers,
 } from "@/queries/war";
 import { destroyRaidedWarehouseStock } from "@/queries/warehouse";
 import {
@@ -415,13 +414,9 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
       );
     await Promise.all([
       retryOnDeadlock(() => updateUserDataForFinishWarSettlement2(client, receipt)),
-      retryOnDeadlock(() => executeRowsForFinishWarSettlement5(client, queueMatch)),
+      retryOnDeadlock(() => wakeWarQueueUsers(client, queueMatch)),
     ]);
-    // Wake users while their membership rows exist, then remove memberships before the queue.
-    await retryOnDeadlock(() => executeRowsForFinishWarSettlement6(client, queueMatch));
-    await retryOnDeadlock(() =>
-      deleteMpvpBattleQueueForFinishWarSettlement(client, queueMatch),
-    );
+    await retryOnDeadlock(() => deleteWarQueuesAndSeats(client, queueMatch));
     await retryOnDeadlock(() => updateWarForFinishWarSettlement(client, endedWar));
     endedWar.settlementPending = false;
   } catch (error) {
