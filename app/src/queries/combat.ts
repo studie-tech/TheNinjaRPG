@@ -3072,7 +3072,11 @@ export const fetchAiProfilesForUpdateCombatLoadout = (
     where: eq(aiProfile.userId, userId),
   });
 
-/** Read a bounded recording and resolve public artwork for actions without saved images. */
+/**
+ * Read a bounded recording and resolve public artwork for actions without saved images.
+ * The forced unique key already orders rows by version and round, so MySQL never filesorts
+ * them: one step's replay can exceed the sort buffer and fail the read with "Out of sort memory".
+ */
 export const listBattleReplay = (
   client: Pick<DrizzleClient, "select">,
   battleId: string,
@@ -3083,7 +3087,7 @@ export const listBattleReplay = (
       ...getTableColumns(battleAction),
       actionImage: sql<string | null>`coalesce(${jutsu.image}, ${item.image})`,
     })
-    .from(battleAction)
+    .from(battleAction, { forceIndex: "BattleAction_round_key" })
     .leftJoin(jutsu, and(eq(jutsu.id, battleAction.actionId), eq(jutsu.hidden, false)))
     .leftJoin(item, and(eq(item.id, battleAction.actionId), eq(item.hidden, false)))
     .where(

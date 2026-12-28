@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { getTableConfig } from "drizzle-orm/mysql-core";
 import { drizzle } from "drizzle-orm/mysql-proxy";
 import { type BattleAction, battleAction } from "@/drizzle/schema";
 import {
@@ -7,6 +8,7 @@ import {
   selectMpvpBattleQueueForCreateAction,
   updateBattleForUpdateBattleState,
 } from "@/queries/combat";
+import { archiveSteps } from "@/queries/pvpArchive";
 import type { DrizzleClient } from "@/server/db";
 import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 import { dungeonBattleState } from "../setup/dungeon";
@@ -26,6 +28,32 @@ it("bounds replay tail reads by battle and exclusive version in chronological in
   expect(query.sql).toContain("left join `Item`");
   expect(query.sql).toContain("`Jutsu`.`hidden` = ?");
   expect(query.sql).toContain("`Item`.`hidden` = ?");
+});
+
+it("reads replays in unique-key order so large replay rows are never filesorted", () => {
+  // MySQL fails a filesort with "Out of sort memory" once one row's replay outgrows the
+  // sort buffer, so both replay reads must walk the key whose order matches their ORDER BY.
+  const key = getTableConfig(battleAction).indexes.find(
+    (index) => index.config.name === "BattleAction_round_key",
+  );
+  expect(key?.config.unique).toBe(true);
+  expect(key?.config.columns.map((column) => "name" in column && column.name)).toEqual([
+    "battleId",
+    "battleVersion",
+    "battleRound",
+  ]);
+  const client = drizzle(async () => ({ rows: [] }), {
+    schema: { battleAction },
+  }) as unknown as DrizzleClient;
+  const hint = "from `BattleAction` FORCE INDEX (BattleAction_round_key)";
+  const replay = listBattleReplay(client, "recording", 203).toSQL().sql;
+  const archive = archiveSteps(client, "recording", 203).toSQL().sql;
+  for (const query of [replay, archive]) {
+    expect(query).toContain(hint);
+    expect(query).toContain(
+      "order by `BattleAction`.`battleVersion` asc, `BattleAction`.`battleRound` asc limit ?",
+    );
+  }
 });
 
 it("persists the replay capture clock with the version-guarded turn update", () => {
