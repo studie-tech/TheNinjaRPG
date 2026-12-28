@@ -48,6 +48,7 @@ import {
   canChangeContent,
   canChangeDefaultAiProfile,
   canViewContentDefinition,
+  getContentRole,
 } from "@/utils/permissions";
 import {
   countCustomRules,
@@ -62,11 +63,20 @@ export const aiRouter = createTRPCRouter({
   getRuleChoices: protectedProcedure.query(async ({ ctx }) => {
     const choices = await fetchAiRuleChoices(ctx.drizzle, ctx.userId);
     if (!choices) return null;
+    const role = getContentRole(choices);
     // An owned copy may outlive its definition.
     return {
-      ...choices,
-      jutsus: choices.jutsus.filter((entry) => entry.jutsu),
-      items: choices.items.filter((entry) => entry.item),
+      userId: choices.userId,
+      jutsus: choices.jutsus.flatMap(({ jutsu, ...entry }) => {
+        if (!jutsu || !canViewContentDefinition(jutsu, role)) return [];
+        const { hidden, ...choice } = jutsu;
+        return [{ ...entry, jutsu: choice }];
+      }),
+      items: choices.items.flatMap(({ item, ...entry }) => {
+        if (!item || !canViewContentDefinition(item, role)) return [];
+        const { hidden, ...choice } = item;
+        return [{ ...entry, item: choice }];
+      }),
     };
   }),
   getAiProfile: protectedProcedure
@@ -141,9 +151,13 @@ export const aiRouter = createTRPCRouter({
           entry.effects.some((e) => e.type === "move" || e.type === "summon"),
         );
         if (blocked.length > 0) {
-          return errorResponse(
-            `AI rules cannot use jutsu or items that move or summon: ${blocked.map((entry) => entry.name).join(", ")}`,
-          );
+          const role = getContentRole(user);
+          const names = blocked
+            .filter((entry) => canViewContentDefinition(entry, role))
+            .map((entry) => entry.name)
+            .join(", ");
+          const message = "AI rules cannot use jutsu or items that move or summon";
+          return errorResponse(names ? `${message}: ${names}` : message);
         }
       }
       // Update

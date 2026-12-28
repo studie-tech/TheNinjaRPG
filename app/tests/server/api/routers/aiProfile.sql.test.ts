@@ -107,16 +107,58 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
     });
   });
 
-  it("names the jutsu and items a player's rules may not use", async () => {
-    await resetTables(jutsu, item);
+  it("shows owned hidden actions only to editors outside player mode", async () => {
+    await resetTables(jutsu, item, userJutsu, userItem);
+    await insertJutsus([{ id: "secret", hidden: true }]);
+    await insertItems([{ id: "sealed", hidden: true }]);
+    const db = await getTestDatabase();
+    await db.insert(userJutsu).values([
+      { id: "mine", userId: "player", jutsuId: "secret" },
+      { id: "theirs", userId: "staff", jutsuId: "secret" },
+    ]);
+    await insertUserItems([
+      { userId: "player", itemId: "sealed" },
+      { userId: "staff", itemId: "sealed" },
+    ]);
+    const api = await callerFor(aiRouter, "player");
+    const staff = await callerFor(aiRouter, "staff");
+    expect(await api.getRuleChoices()).toEqual({
+      userId: "player",
+      jutsus: [],
+      items: [],
+    });
+    expect(await staff.getRuleChoices()).toMatchObject({
+      jutsus: [{ jutsuId: "secret" }],
+      items: [{ itemId: "sealed" }],
+    });
+    await db
+      .update(userData)
+      .set({ playsAsPlayer: true })
+      .where(eq(userData.userId, "staff"));
+    expect(await staff.getRuleChoices()).toEqual({
+      userId: "staff",
+      jutsus: [],
+      items: [],
+    });
+  });
+
+  it("names only visible jutsu and items a player's rules may not use", async () => {
+    await resetTables(jutsu, item, userJutsu, userItem);
     await insertJutsus([
       { id: "jump", name: "Flash Step", effects: [makeTag("move")] },
+      { id: "secret", name: "Secret Step", hidden: true, effects: [makeTag("move")] },
       { id: "fire", name: "Fireball", effects: [makeTag("damage")] },
     ]);
     await insertItems([
       {
         id: "scroll",
         name: "Toad Scroll",
+        effects: [makeTag("summon", { aiId: "bot" })],
+      },
+      {
+        id: "sealed",
+        name: "Sealed Scroll",
+        hidden: true,
         effects: [makeTag("summon", { aiId: "bot" })],
       },
     ]);
@@ -130,10 +172,18 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
         includeDefaultRules: true,
       });
     const fire = ActionUseSpecificJutsu.parse({ jutsuId: "fire" });
+    const secret = ActionUseSpecificJutsu.parse({ jutsuId: "secret" });
+    const sealed = ActionUseSpecificItem.parse({ itemId: "sealed" });
+    expect(await saveRules(secret, sealed)).toEqual({
+      success: false,
+      message: "AI rules cannot use jutsu or items that move or summon",
+    });
     expect(
       await saveRules(
         ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
+        secret,
         fire,
+        sealed,
         ActionUseSpecificItem.parse({ itemId: "scroll" }),
       ),
     ).toEqual({

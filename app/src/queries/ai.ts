@@ -72,7 +72,7 @@ export const fetchAiProfileById = async (client: DrizzleClient, id: string) => {
 export const fetchAiRuleChoices = (client: DrizzleClient, userId: string) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, userId),
-    columns: { userId: true },
+    columns: { userId: true, role: true, playsAsPlayer: true },
     with: {
       jutsus: {
         columns: { jutsuId: true },
@@ -88,6 +88,7 @@ export const fetchAiRuleChoices = (client: DrizzleClient, userId: string) =>
   });
 
 const ruleChoiceColumns = {
+  hidden: true,
   name: true,
   target: true,
   range: true,
@@ -172,7 +173,7 @@ export const listJutsuForUpdateAiProfile = (
   ids: string[],
 ) =>
   client.query.jutsu.findMany({
-    columns: { name: true, effects: true },
+    columns: { name: true, hidden: true, effects: true },
     where: inArray(jutsu.id, ids),
   });
 
@@ -182,7 +183,7 @@ export const listItemForUpdateAiProfile = (
   ids: string[],
 ) =>
   client.query.item.findMany({
-    columns: { name: true, effects: true },
+    columns: { name: true, hidden: true, effects: true },
     where: inArray(item.id, ids),
   });
 
