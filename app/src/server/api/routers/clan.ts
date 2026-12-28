@@ -686,7 +686,8 @@ export const clanRouter = createTRPCRouter({
       if (!user.clanId) return errorResponse(`Not in a ${groupLabel}`);
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
       if (!requester) return errorResponse("Requester not found");
-      if (activeWorldWar && isOutlawFaction(fetchedClan, user, requester)) {
+      const protectFaction = isOutlawFaction(fetchedClan, user, requester);
+      if (activeWorldWar && protectFaction) {
         return errorResponse("Players cannot join a faction during a World War");
       }
       if (Number(fetchedClan.memberCount) >= CLAN_MAX_MEMBERS)
@@ -717,26 +718,19 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Rank must be at least ${CLAN_RANK_REQUIREMENT}`);
       }
       // Mutate: the request, the requester and the clan's capacity change together or not at all
-      const accepted = await withWorldWarFreeze(
-        ctx.drizzle,
-        isOutlawFaction(fetchedClan, user, requester) && fetchedClan.villageId,
-        async (db) => {
-          return executeAcceptClanRequest(db, {
-            requestId: request.id,
-            leaderId: fetchedClan.leaderId,
-            requesterId: requester.userId,
-            clanId: fetchedClan.id,
-            hideoutVillageId: fetchedClan.hasHideout ? fetchedClan.villageId : null,
-          });
-        },
-      );
-      if (accepted === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
-        );
+      const accepted = await executeAcceptClanRequest(ctx.drizzle, {
+        requestId: request.id,
+        leaderId: fetchedClan.leaderId,
+        requesterId: requester.userId,
+        clanId: fetchedClan.id,
+        protectedVillageId: protectFaction ? fetchedClan.villageId : null,
+        hideoutVillageId: fetchedClan.hasHideout ? fetchedClan.villageId : null,
+      });
       if (accepted.rowsAffected !== 2) {
         return errorResponse(
-          `The request changed or the ${groupLabel} is full. Refresh and try again`,
+          protectFaction
+            ? "The request changed, the faction is full, or a World War has started. Refresh and try again"
+            : "The request changed or the clan is full. Refresh and try again",
         );
       }
       if (fetchedClan.hasHideout)

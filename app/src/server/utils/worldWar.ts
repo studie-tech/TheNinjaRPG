@@ -94,7 +94,6 @@ import {
   selectWarParticipantsForUpdate,
   selectWorldWarCypherBossForUpdate,
   updateActingWorldWarParticipant,
-  updateWorldWarActionReceipt,
   updateWorldWarObjectiveHp,
   updateWorldWarParticipantsHealthBatch,
   upsertWarCampScore,
@@ -650,17 +649,20 @@ export const applyWorldWarCypherBossBattleResult = async (
     ? Math.min(row.ownWarHealthMax - row.ownWarHealth, rules.cypherHuntHealing)
     : 0;
 
-  const claimed = await updateWorldWarActionReceipt(tx, receiptId, {
-    damage: creditDamage,
-    recovery: clampedRecovery,
-    shrineDamage: 0,
-    captured: willKill,
-    actingVillageId: cypherBoss.sideVillageId,
-    targetVillageId: null,
-  });
+  const claimed = await insertWarActionReceiptForApplyObjectiveWarAction(
+    tx,
+    { id: receiptId },
+    { id: cypherBoss.warId },
+    {
+      applied: true,
+      damage: creditDamage,
+      recovery: clampedRecovery,
+      captured: willKill,
+      actingVillageId: cypherBoss.sideVillageId,
+    },
+  );
+  if (!claimed.rowsAffected) return null;
 
-  if (!claimed.rowsAffected)
-    throw new Error("World War Cypher receipt was not claimed");
   const deducted = await deductWorldWarCypherBossHp(
     tx,
     cypherBoss.huntId,

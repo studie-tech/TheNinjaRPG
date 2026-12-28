@@ -327,22 +327,10 @@ export const applyCypherBossBattleResult = async (
   result: NonNullable<ReturnType<typeof getCypherBossBattleResult>>,
 ) => {
   const { cypherBoss, attackers, totalDamage, receiptId } = result;
-  const inserted = await insertWarActionReceiptForApplyObjectiveWarAction(
-    tx,
-    { id: receiptId },
-    { id: cypherBoss.warId },
-  );
-  if (!inserted.rowsAffected) return;
-
   const receipt = cypherBoss.isWorldWar
     ? await applyWorldWarCypherBossBattleResult(tx, cypherBoss, receiptId, totalDamage)
     : await applyTwoSidedCypherBossResult(tx, cypherBoss, receiptId, totalDamage);
-  if (!receipt) {
-    // An expired or already resolved hunt still lets this raid end without a payout.
-    await deleteUnappliedCypherReceipt(tx, receiptId);
-    return;
-  }
-  if (!receipt.captured) return;
+  if (!receipt?.captured) return;
 
   const count = attackers.length;
   const baseDamage = Math.floor(receipt.damage / count);
@@ -378,6 +366,14 @@ const applyTwoSidedCypherBossResult = async (
   receiptId: string,
   totalDamage: number,
 ) => {
+  // The two-sided claim computes rewards in SQL and joins the pending receipt.
+  const inserted = await insertWarActionReceiptForApplyObjectiveWarAction(
+    tx,
+    { id: receiptId },
+    { id: cypherBoss.warId },
+  );
+  if (!inserted.rowsAffected) return null;
+
   const claimed = await executeClaimCypherBossBattleResult(
     tx,
     receiptId,
@@ -386,7 +382,11 @@ const applyTwoSidedCypherBossResult = async (
     cypherBoss.isAttacker,
     totalDamage,
   );
-  if (!claimed.rowsAffected) return null;
+  if (!claimed.rowsAffected) {
+    // An expired or already resolved hunt still lets this raid end without a payout.
+    await deleteUnappliedCypherReceipt(tx, receiptId);
+    return null;
+  }
   const applied = await executeApplyCypherBossBattleResult(
     tx,
     receiptId,

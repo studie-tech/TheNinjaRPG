@@ -40,7 +40,6 @@ import {
   villageElderVote,
   villageStructure,
   war,
-  warActionReceipt,
   warAlly,
   warCamp,
   warCampScore,
@@ -566,34 +565,6 @@ export const findOpenWarCampForUpdate = (
       ),
     )
     .for("update");
-
-/** Record clamped deltas on a World War action receipt. */
-export const updateWorldWarActionReceipt = (
-  client: Pick<DrizzleClient, "update">,
-  receiptId: string,
-  values: {
-    damage: number;
-    recovery: number;
-    shrineDamage: number;
-    captured: boolean;
-    actingVillageId: string;
-    targetVillageId: string | null;
-  },
-) =>
-  client
-    .update(warActionReceipt)
-    .set({
-      applied: true,
-      damage: values.damage,
-      recovery: values.recovery,
-      shrineDamage: values.shrineDamage,
-      captured: values.captured,
-      actingVillageId: values.actingVillageId,
-      targetVillageId: values.targetVillageId,
-    })
-    .where(
-      and(eq(warActionReceipt.id, receiptId), eq(warActionReceipt.applied, false)),
-    );
 
 const scorePath = (day: string) => `$."${day}"`;
 

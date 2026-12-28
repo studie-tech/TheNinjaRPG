@@ -1018,6 +1018,14 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(afterKill.defenderBossCurrentHealth).toBe(0);
     expect(afterKill.winnerVillageId).toBe("b");
     expect(afterKill.resolvedAt).not.toBeNull();
+    const late = makeBossBattle("late", 320, 320);
+    await db.insert(battle).values(late);
+    expect((await updateBattle(db, win, "foe", late, 0))?.battleOver).toBe(true);
+    expect(
+      await db.query.warActionReceipt.findFirst({
+        where: eq(warActionReceipt.id, `cypher-boss:${late.id}`),
+      }),
+    ).toBeUndefined();
     const afterWar = await readWar();
     expect(afterWar.attackerWarHealth).toBe(8700);
     expect(afterWar.defenderWarHealth).toBe(9150);

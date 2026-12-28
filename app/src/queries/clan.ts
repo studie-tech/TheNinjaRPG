@@ -533,16 +533,17 @@ export const findCallerClanForAcceptRequest = (
  * Execute a clan request acceptance as one statement: the request leaves PENDING and the
  * requester joins, moving into the hideout's village for a faction, only while clanless and
  * while the clan is below `CLAN_MAX_MEMBERS`. Either both rows change (2 rows affected) or
- * neither does. The member count is a locking read, so a concurrent acceptance into the
- * same clan waits for this one and counts its member.
+ * neither does. Lock the clan before scanning its members so competing acceptances
+ * wait on one row before counting the last slot. The freeze includes factions without a hideout.
  */
 export const executeAcceptClanRequest = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "execute" | "select">,
   accept: {
     requestId: string;
     leaderId: string;
     requesterId: string;
     clanId: string;
+    protectedVillageId: string | null;
     hideoutVillageId: string | null;
   },
 ) =>
@@ -558,9 +559,13 @@ export const executeAcceptClanRequest = (
         AND ${userRequest.receiverId} = ${accept.leaderId}
         AND ${userData.userId} = ${accept.requesterId}
         AND ${userData.clanId} IS NULL
+        ${accept.protectedVillageId !== null ? sql`AND ${villageNotFrozenByWorldWar(client, accept.protectedVillageId)}` : sql``}
         AND (
           SELECT clan_size.members FROM (
-            SELECT COUNT(*) AS members FROM ${userData} WHERE ${userData.clanId} = ${accept.clanId}
+            SELECT COUNT(*) AS members FROM ${clan}
+            STRAIGHT_JOIN ${userData} ON ${userData.clanId} = ${clan.id}
+            WHERE ${clan.id} = ${accept.clanId}
+            GROUP BY ${clan.id} FOR UPDATE
           ) AS clan_size
         ) < ${CLAN_MAX_MEMBERS}
     `);

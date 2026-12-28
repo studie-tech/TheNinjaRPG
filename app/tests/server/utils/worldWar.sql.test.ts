@@ -1597,6 +1597,66 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
   });
 
+  it("applies partial Cypher boss damage once and skips receipts for expired raids", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const boss = {
+      huntId: "hunt",
+      warId: started.warId,
+      sideVillageId: VILLAGE_SYNDICATE_ID,
+      isAttacker: false,
+      isWorldWar: true,
+      initialBossHp: 1000,
+    };
+    const startsAt = new Date(Date.now() - 60_000);
+    await db.insert(warCypherHunt).values({
+      id: boss.huntId,
+      warId: boss.warId,
+      startsAt,
+      endsAt: new Date(Date.now() + 60_000),
+    });
+    await db.insert(warCypherHuntParticipant).values({
+      huntId: boss.huntId,
+      villageId: boss.sideVillageId,
+      sector: 110,
+      bossId: "cypher-boss",
+      bossCurrentHealth: boss.initialBossHp,
+      bossMaxHealth: boss.initialBossHp,
+      decryptedAt: startsAt,
+    });
+    const settle = async (id: string) => {
+      const raid = cypherRaid(id, "outlaw-1", boss, 500);
+      const loss = { didWin: 0, friendsLeft: 0, targetsLeft: 1 } as CombatResult;
+      await db.insert(battle).values(raid);
+      const { result, statements } = await recordQueries(() =>
+        updateBattle(db, loss, "outlaw-1", raid, 0),
+      );
+      expect(result?.battleOver).toBe(true);
+      return statements.filter((statement) => statement.includes("`WarActionReceipt`"));
+    };
+    expect(await settle("partial")).toHaveLength(1);
+    // Recreate the battle to exercise the receipt guard independently of the version claim.
+    expect(await settle("partial")).toHaveLength(1);
+    await db.update(warCypherHunt).set({ endsAt: new Date(Date.now() - 1000) });
+    expect(await settle("expired")).toHaveLength(0);
+    expect(await db.query.warCypherHuntParticipant.findFirst()).toMatchObject({
+      bossCurrentHealth: 500,
+    });
+    expect(await db.query.warActionReceipt.findMany()).toEqual([
+      expect.objectContaining({
+        id: "cypher-boss:partial",
+        applied: true,
+        captured: false,
+        damage: 0,
+        recovery: 0,
+        actingVillageId: VILLAGE_SYNDICATE_ID,
+      }),
+    ]);
+    expect(await db.query.warContribution.findMany()).toEqual([]);
+    expect(await db.query.battle.findMany()).toEqual([]);
+  });
+
   it("handles temporary shrine destruction without affecting normal shrines, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
@@ -1805,6 +1865,17 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
     expect((await updateBattle(db, win, "outlaw-1", raid, 0))?.battleOver).toBe(true);
     expect(await updateBattle(db, win, "outlaw-1", raid, 0)).toBeNull();
+    expect(
+      await db.query.warActionReceipt.findFirst({
+        where: eq(warActionReceipt.id, `cypher-boss:${raid.id}`),
+      }),
+    ).toMatchObject({
+      applied: true,
+      captured: true,
+      damage: defaultWorldWarRules.cypherHuntDamage,
+      recovery: defaultWorldWarRules.cypherHuntHealing,
+      actingVillageId: VILLAGE_SYNDICATE_ID,
+    });
     const konokiAfterCypher = await db.query.warParticipant.findFirst({
       where: and(
         eq(warParticipant.warId, warId),
