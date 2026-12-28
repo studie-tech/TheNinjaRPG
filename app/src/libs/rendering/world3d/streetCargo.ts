@@ -19,11 +19,14 @@ export type StreetCargo = {
     | "oilFlask"
     | "cat"
     | "gingerCat"
+    | "chewedRail"
+    | "packGoat"
     | "penguin"
     | "crestedPenguin"
     | "iceCarving"
     | "koiPond"
     | "blossomBasket"
+    | "taggedBasket"
     | "fieldComputer"
     | "noticeBoard"
     | "guardBoard"
@@ -46,6 +49,8 @@ export const cargoHalfWidth = {
   oilFlask: 0.34,
   cat: 0.32,
   gingerCat: 0.32,
+  chewedRail: 0.47,
+  packGoat: 0.46,
   fieldComputer: 0.32,
   noticeBoard: 0.34,
   guardBoard: 0.34,
@@ -54,6 +59,7 @@ export const cargoHalfWidth = {
   iceCarving: 0.36,
   koiPond: 0.35,
   blossomBasket: 0.43,
+  taggedBasket: 0.43,
   cornerChair: 0.35,
 };
 export const cargoHalfDepth = 0.38;
@@ -119,6 +125,8 @@ export const createStreetCargo = (
         spareWicks(face);
       } else if (kind === "cat" || kind === "gingerCat")
         sittingCat(face, kind === "gingerCat");
+      else if (kind === "chewedRail") chewedRail(face);
+      else if (kind === "packGoat") packGoat(face);
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
       else if (kind === "fieldComputer") fieldComputer(face);
@@ -126,7 +134,8 @@ export const createStreetCargo = (
         noticeBoard(face, kind === "guardBoard");
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
-      else if (kind === "blossomBasket") blossomBasket(face);
+      else if (kind === "blossomBasket" || kind === "taggedBasket")
+        blossomBasket(face, kind === "taggedBasket");
       else if (kind === "cornerChair") cornerChair(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
@@ -401,6 +410,298 @@ const sittingCat = (face: Face, ginger: boolean) => {
   }
   head(rose, [-0.019, 0.393, 0.229], [0, 0.386, 0.209], [0.019, 0.393, 0.229]);
   head(rose, [-0.019, 0.393, 0.229], [0, 0.373, 0.233], [0.019, 0.393, 0.229]);
+};
+
+/** The exposed splinters and two strokes on the torn price tag are readable from the path. */
+const chewedRail = (face: Face) => {
+  for (const x of [-0.315, 0.315]) {
+    plank(face, bark, x, 0, 0, 0.09, 0.6, 0.1);
+    plank(face, cut, x, 0.6, 0, 0.094, 0.018, 0.104);
+    plank(face, iron, x, 0, 0, 0.102, 0.09, 0.11);
+    for (const y of [0.19, 0.47]) {
+      plank(face, rope, x, y - 0.045, 0.053, 0.058, 0.1, 0.15);
+      plank(face, straw, x, y, 0.054, 0.06, 0.015, 0.153);
+    }
+  }
+  plank(face, timber, 0, 0.15, 0.075, 0.8, 0.087, 0.05);
+  plank(face, timber, 0, 0.42, 0.075, 0.8, 0.051, 0.05);
+  const splinters: [number, number][] = [
+    [-0.16, 0.54],
+    [-0.105, 0.502],
+    [-0.08, 0.519],
+    [-0.035, 0.478],
+    [0, 0.501],
+    [0.04, 0.481],
+    [0.055, 0.522],
+    [0.117, 0.54],
+    [0.4, 0.54],
+  ];
+  let l = -0.4;
+  let a = 0.54;
+  for (const [r, b] of splinters) {
+    for (const z of [0.05, 0.1])
+      face(timber, [l, 0.471, z], [r, 0.471, z], [r, b, z], [l, a, z]);
+    face(a === b ? cut : straw, [l, a, 0.05], [r, b, 0.05], [r, b, 0.1], [l, a, 0.1]);
+    l = r;
+    a = b;
+  }
+  for (const x of [-0.4, 0.4]) {
+    face(cut, [x, 0.471, 0.05], [x, 0.54, 0.05], [x, 0.54, 0.1], [x, 0.471, 0.1]);
+  }
+  const yellow: RGB = [255, 193, 5],
+    red: RGB = [159, 10, 4];
+  face(
+    yellow,
+    [0.045, 0.483, 0.103],
+    [0.156, 0.54, 0.104],
+    [0.14, 0.336, 0.149],
+    [-0.037, 0.377, 0.149],
+  );
+  face(yellow, [-0.037, 0.377, 0.149], [0.14, 0.336, 0.149], [0.023, 0.282, 0.158]);
+  for (const y of [0.387, 0.427]) {
+    const z = 0.15 - (y - 0.39) * 0.23;
+    face(
+      red,
+      [0.02, y, z + 0.006],
+      [0.124, y - 0.022, z + 0.012],
+      [0.128, y - 0.003, z + 0.008],
+      [0.026, y + 0.018, z + 0.002],
+    );
+  }
+};
+
+/** Keep the saddle in profile while the doe looks back at her pursuer. */
+const packGoat = (face: Face) => {
+  const coat: RGB = [151, 62, 18],
+    honey: RGB = [199, 98, 36],
+    ivory: RGB = [255, 247, 215],
+    chestnut: RGB = [62, 17, 7],
+    hoof: RGB = [16, 8, 7],
+    ink: RGB = [2, 1, 2],
+    red: RGB = [192, 5, 6],
+    teal: RGB = [1, 103, 91],
+    gold: RGB = [255, 149, 11];
+  const shape = (
+    surface: Face,
+    n: number,
+    levels: [x: number, y: number, z: number, w: number, d: number, colour: RGB][],
+  ) => {
+    let last: Point[] = [];
+    for (const [x, y, z, w, d, colour] of levels) {
+      const next = Array.from({ length: n }, (_, i): Point => {
+        const a = (2 * Math.PI * i) / n;
+        return [x + w * Math.sin(a), y, z + d * Math.cos(a)];
+      });
+      joinRings(surface, colour, last, next, !w);
+      last = next;
+    }
+  };
+  // Stagger the four dark hooves and bend the hocks back above the white socks.
+  for (const side of [-1, 1]) {
+    for (const hind of [false, true]) {
+      const z = side * 0.079 - 0.02,
+        x = hind ? -0.215 : 0.126,
+        foot = x - 0.027 * side,
+        knee = hind ? x - 0.046 : x - 0.015 * side;
+      shape(face, 7, [
+        [foot + 0.012, 0, z, 0.046, 0.036, hoof],
+        [foot, 0.047, z, 0.032, 0.029, hoof],
+        [foot - 0.012, 0.091, z, 0.027, 0.026, ivory],
+        [knee, 0.166, z, 0.032, 0.029, ivory],
+        [x, 0.265, z, hind ? 0.072 : 0.043, 0.044, coat],
+        [x, 0.374, z, hind ? 0.086 : 0.065, 0.06, honey],
+        [x, 0.454, z, 0, 0, honey],
+      ]);
+    }
+  }
+  shape(face, 14, [
+    [-0.05, 0.215, -0.02, 0.1, 0.05, ivory],
+    [-0.054, 0.256, -0.02, 0.229, 0.107, ivory],
+    [-0.05, 0.351, -0.02, 0.283, 0.147, honey],
+    [-0.054, 0.435, -0.02, 0.263, 0.129, coat],
+    [-0.068, 0.48, -0.02, 0.206, 0.091, coat],
+    [-0.08, 0.497, -0.02, 0, 0, coat],
+  ]);
+  shape(face, 7, [
+    [-0.288, 0.374, -0.02, 0.021, 0.021, coat],
+    [-0.345, 0.429, -0.02, 0.034, 0.049, chestnut],
+    [-0.365, 0.479, -0.02, 0.031, 0.038, ivory],
+    [-0.371, 0.532, -0.02, 0, 0, ivory],
+  ]);
+  // The blanket folds over the spine and flares over both flanks.
+  for (const side of [-1, 1]) {
+    let y = 0.515,
+      z = -0.02;
+    for (const [height, depth] of [
+      [0.494, 0.101],
+      [0.436, 0.146],
+      [0.351, 0.158],
+      [0.273, 0.156],
+    ] as const) {
+      const edge = side * depth - 0.02;
+      face(
+        red,
+        [-0.23, y, z],
+        [0.074, y, z],
+        [0.074, height, edge],
+        [-0.23, height, edge],
+        height === 0.273 ? "hem" : undefined,
+      );
+      y = height;
+      z = edge;
+    }
+  }
+  // Gather the purse under a gold cord, with a square-holed coin on the front.
+  shape(face, 10, [
+    [-0.084, 0.251, 0.167, 0.037, 0.032, teal],
+    [-0.084, 0.28, 0.17, 0.085, 0.054, [1, 48, 47]],
+    [-0.084, 0.343, 0.17, 0.097, 0.067, teal],
+    [-0.084, 0.403, 0.164, 0.051, 0.037, teal],
+    [-0.084, 0.423, 0.164, 0.055, 0.041, gold],
+    [-0.084, 0.464, 0.146, 0.077, 0.045, teal],
+    [-0.084, 0.469, 0.146, 0, 0, [1, 48, 47]],
+  ]);
+  const coin = (i: number, hole: boolean, z = 0.24): Point => {
+    const a = (i * Math.PI) / 4,
+      r = hole ? (i % 2 ? 0.014 : 0.01) : 0.039;
+    return [-0.084 + r * Math.cos(a), 0.335 + r * Math.sin(a), z];
+  };
+  for (let i = 0; i < 8; i++) {
+    face(gold, coin(i, false), coin(i + 1, false), coin(i + 1, true), coin(i, true));
+    face(
+      straw,
+      coin(i, false),
+      coin(i + 1, false),
+      coin(i + 1, false, 0.21),
+      coin(i, false, 0.21),
+    );
+  }
+  shape(face, 12, [
+    [0.118, 0.31, 0, 0.092, 0.086, honey],
+    [0.154, 0.429, 0.009, 0.107, 0.107, honey],
+    [0.171, 0.47, 0.023, 0.094, 0.098, honey],
+    [0.183, 0.511, 0.035, 0.096, 0.099, red],
+    [0.191, 0.591, 0.044, 0.084, 0.084, ivory],
+  ]);
+  shape(face, 8, [
+    [0.163, 0.366, 0.146, 0.014, 0.014, bark],
+    [0.163, 0.392, 0.146, 0.02, 0.02, bark],
+    [0.163, 0.393, 0.146, 0.053, 0.045, chestnut],
+    [0.163, 0.411, 0.146, 0.053, 0.045, gold],
+    [0.163, 0.449, 0.146, 0.034, 0.03, [202, 80, 5]],
+    [0.163, 0.464, 0.146, 0.018, 0.018, gold],
+    [0.163, 0.489, 0.117, 0.012, 0.012, bark],
+  ]);
+
+  const tilt = new Matrix4()
+    .makeRotationY(0.46)
+    .multiply(new Matrix4().makeRotationZ(-0.09))
+    .multiply(new Matrix4().makeRotationX(-0.19))
+    .setPosition(0.18, 0.597, 0.045);
+  const point = new Vector3();
+  const look = ([x, y, z]: Point): Point => {
+    point.set(x, y, z).applyMatrix4(tilt);
+    return [point.x, point.y, point.z];
+  };
+  const head: Face = (colour, a, b, c, d) =>
+    face(colour, look(a), look(b), look(c), d && look(d));
+  // The central two facets form a continuous white blaze down to the muzzle.
+  const blaze: Face = (colour, a, b, c, d) =>
+    head(a[2] > 0 && b[2] > 0 && a[0] * b[0] <= 0 ? ivory : colour, a, b, c, d);
+  shape(blaze, 16, [
+    [0, -0.16, 0.121, 0.028, 0.024, ivory],
+    [0, -0.133, 0.114, 0.066, 0.067, ivory],
+    [0, -0.084, 0.072, 0.079, 0.108, ivory],
+    [0, -0.032, 0.022, 0.131, 0.119, honey],
+    [0, 0.028, 0, 0.142, 0.128, coat],
+    [0, 0.094, -0.005, 0.116, 0.106, coat],
+    [0, 0.129, -0.014, 0.068, 0.066, honey],
+    [0, 0.143, -0.016, 0, 0, honey],
+  ]);
+  for (const s of [-1, 1]) {
+    shape(head, 8, [
+      [s * 0.058, 0.096, -0.017, 0.036, 0.04, hoof],
+      [s * 0.064, 0.144, -0.022, 0.031, 0.032, hoof],
+      [s * 0.08, 0.189, -0.056, 0.025, 0.024, bark],
+      [s * 0.109, 0.213, -0.102, 0.017, 0.016, bark],
+      [s * 0.145, 0.227, -0.139, 0, 0, hoof],
+    ]);
+    const tip: Point = [s * 0.258, 0.08 + s * 0.034, -0.022],
+      base: Point = [s * 0.087, 0.046, 0.02],
+      top: Point = [s * 0.186, 0.112, 0.016],
+      rim: Point = [s * 0.198, 0.003, 0.038],
+      back: Point = [s * 0.159, 0.054, -0.045];
+    const ear = [base, top, tip, rim],
+      inset = ear.map(
+        ([x, y, z]): Point => [x * 0.68 + s * 0.059, y * 0.68 + 0.02, z * 0.68 + 0.01],
+      );
+    joinRings(head, honey, ear, inset, false);
+    joinRings(
+      head,
+      chestnut,
+      ear,
+      ear.map(() => back),
+      true,
+    );
+    joinRings(
+      head,
+      [216, 53, 38],
+      inset,
+      ear.map((): Point => [s * 0.181, 0.065, 0]),
+      true,
+    );
+    // Warm eyes, horizontal pupils and an off-centre glint.
+    const eye = (colour: RGB, w: number, h: number, depth: number, lift = 0) => {
+      const p = (u: number, v: number): Point => [
+        s * (0.079 + u),
+        0.012 + v + lift,
+        depth - 0.64 * u - 0.22 * v,
+      ];
+      const edge = (i: number) =>
+        p(w * Math.cos((i * Math.PI) / 4), h * Math.sin((i * Math.PI) / 4));
+      for (let i = 0; i < 8; i++) {
+        head(colour, edge(i), edge(i + 1), p(0, 0));
+        if (colour === hoof)
+          head(hoof, edge(i), edge(i + 1), [s * 0.079, 0.012, 0.063]);
+      }
+    };
+    eye(hoof, 0.033, 0.036, 0.116);
+    eye([245, 139, 29], 0.026, 0.027, 0.118, -0.002);
+    eye(ink, 0.024, 0.009, 0.12);
+    eye(ivory, 0.007, 0.007, 0.122, 0.011);
+    const nose: Point = [0, -0.106, 0.19];
+    head(
+      hoof,
+      nose,
+      [0, -0.079, 0.184],
+      [s * 0.042, -0.077, 0.169],
+      [s * 0.028, -0.098, 0.188],
+    );
+    head(
+      ink,
+      [0, -0.123, 0.188],
+      [0, -0.132, 0.188],
+      [s * 0.035, -0.13, 0.178],
+      [s * 0.054, -0.112, 0.158],
+    );
+  }
+  // A creased strip of the yellow price tag hangs from the corner of her mouth.
+  const paper: RGB = [255, 193, 5],
+    stamp: RGB = [159, 10, 4];
+  const lip: Point = [0.013, -0.127, 0.181],
+    fold: Point = [0.079, -0.128, 0.219],
+    lower: Point = [0.051, -0.169, 0.23];
+  head(paper, lip, [0.049, -0.112, 0.154], fold, lower);
+  head(paper, fold, [0.187, -0.16, 0.226], [0.172, -0.236, 0.239], lower);
+  for (const x of [0.118, 0.143]) {
+    head(
+      stamp,
+      [x, -0.155, 0.231],
+      [x + 0.009, -0.159, 0.231],
+      [x - 0.002, -0.194, 0.239],
+      [x - 0.011, -0.19, 0.239],
+    );
+  }
 };
 
 /** Both penguins share the same body and snow. The crest identifies a second bird at a distance. */
@@ -863,7 +1164,29 @@ const noticeBoard = (face: Face, guard: boolean) => {
   }
 };
 
-const blossomBasket = (face: Face) => {
+const blossomBasket = (face: Face, tagged: boolean) => {
+  // Torn corner caught under the sprigs on the right of the ribbon.
+  if (tagged) {
+    const paper: RGB = [255, 193, 5];
+    face(
+      paper,
+      [0.09, 0.33, 0.234],
+      [0.22, 0.291, 0.21],
+      [0.201, 0.162, 0.272],
+      [0.064, 0.2, 0.298],
+    );
+    face(paper, [0.064, 0.2, 0.298], [0.201, 0.162, 0.272], [0.104, 0.119, 0.317]);
+    for (const y of [0.193, 0.221]) {
+      const z = 0.308 - (y - 0.19) * 0.46;
+      face(
+        [159, 10, 4],
+        [0.091, y, z],
+        [0.173, y - 0.022, z - 0.005],
+        [0.176, y - 0.008, z - 0.012],
+        [0.094, y + 0.014, z - 0.007],
+      );
+    }
+  }
   const reed: RGB = [176, 79, 19],
     honey: RGB = [246, 147, 42],
     indigo: RGB = [12, 14, 73],

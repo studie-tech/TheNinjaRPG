@@ -19,6 +19,7 @@ const conversation = z.object({
 /** Small pieces face the approach for a close-up. Larger scenery keeps its street orientation. */
 export const villageScenery = {
   blossomBasket: { label: "Blossom basket", closeUp: true },
+  taggedBasket: { label: "Tagged flower basket", closeUp: true },
   cat: { label: "Cat", closeUp: true },
   cornerChair: { label: "Corner chair", closeUp: true },
   fieldComputer: { label: "Field computer", closeUp: true },
@@ -30,6 +31,8 @@ export const villageScenery = {
   iceCarving: { label: "Ice carving", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },
   overturnedCart: { label: "Overturned cart", closeUp: false },
+  chewedRail: { label: "Chewed fence rail", closeUp: true },
+  packGoat: { label: "Pack goat", closeUp: true },
   crestedPenguin: { label: "Crested penguin", closeUp: true },
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
