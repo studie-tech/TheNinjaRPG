@@ -1,7 +1,14 @@
-import type { MeshStandardMaterial, Object3D } from "three";
+import {
+  Color,
+  type MeshStandardMaterial,
+  type Object3D,
+  SRGBColorSpace,
+  Vector3,
+} from "three";
 import type { CharacterBody } from "@/validators/characterSprites";
 
-// The face atlas shares the same eye coordinates at every detail level.
+// The fitted atlas animates lids, brow tension and mouth opening together.
+const expressions = new WeakMap<Object3D, Vector3>();
 const eyelids = new WeakMap<Object3D, { value: number }>();
 
 /** Share one blink uniform across the eye materials belonging to an actor. */
@@ -26,10 +33,30 @@ export const characterBlink = (clip: string, seconds: number) => {
   return progress * progress * (3 - 2 * progress);
 };
 
-/** Update the actor's eyelids at the clip time used for the current pose. */
+/** Sample facial expressions at the same absolute time as the actor pose. */
 export const sampleCharacterEyes = (root: Object3D, clip: string, seconds: number) => {
-  const amount = eyelids.get(root);
-  if (amount) amount.value = characterBlink(clip, seconds);
+  const pose = expressions.get(root);
+  if (!pose) {
+    const amount = eyelids.get(root);
+    if (amount) amount.value = characterBlink(clip, seconds);
+    return;
+  }
+  const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const blink = characterBlink(clip, time);
+  if (clip === "idle" || clip === "stand") {
+    const smile = Math.max(0, 1 - Math.abs((time % 8.6) - 3.5) / 1.8);
+    pose.set(blink, -0.58 * smile * smile * (3 - 2 * smile), 0);
+  } else if (clip === "hurt") {
+    const recoil = Math.min(1, time / 0.06, Math.max(0, (0.46 - time) / 0.22));
+    pose.set(recoil, 0.28, recoil * 0.7);
+  } else if (clip === "die") pose.set(blink, 0, 0);
+  else if (clip === "walk") pose.set(0, 0.15, 0);
+  else {
+    const strike =
+      clip === "slash" || clip === "punch" || clip === "thrust" || clip === "throw";
+    const effort = strike ? Math.max(0, 1 - Math.abs(time - 0.22) / 0.22) : 0;
+    pose.set(0, clip === "combat" ? 0.7 : 1, effort);
+  }
 };
 
 /** Keep the painted palette in linear space until the renderer converts it for display.
@@ -247,7 +274,17 @@ const armInk = `
 export const configurePaintedClothing = (
   material: MeshStandardMaterial,
   body: CharacterBody = "male",
+  actor?: Object3D,
+  skin: readonly [number, number, number] = [246, 194, 167],
 ) => {
+  const expression = new Vector3();
+  if (actor) expressions.set(actor, expression);
+  const complexion = new Color().setRGB(
+    skin[0] / 255,
+    skin[1] / 255,
+    skin[2] / 255,
+    SRGBColorSpace,
+  );
   const sunlight = { value: false };
   const daylight = { value: false };
   material.onBeforeRender = (_, scene) => {
@@ -255,8 +292,14 @@ export const configurePaintedClothing = (
     daylight.value = scene.userData.characterDaylight === true;
   };
   material.onBeforeCompile = (shader) => {
+    // Rest-space centre and radii of the painted irises on each rig.
+    shader.uniforms.expression = { value: expression };
+    shader.uniforms.complexion = { value: complexion };
     shader.uniforms.portraitEyes = {
-      value: body === "male" ? [0.0156, 0.9318] : [0.019, 0.9173],
+      value:
+        body === "male"
+          ? [0.0156, 0.9318, 0.0052, 0.00495]
+          : [0.019, 0.9173, 0.0062, 0.00695],
     };
     shader.uniforms.characterSunlight = sunlight;
     shader.uniforms.characterDaylight = daylight;
@@ -280,27 +323,57 @@ export const shadePaintedClothing = (shader: {
       "#include <begin_vertex>\npaintedPoint = position;",
     );
   shader.fragmentShader =
-    "uniform bool characterSunlight; uniform bool characterDaylight; uniform vec2 portraitEyes;\n" +
+    "uniform bool characterSunlight; uniform bool characterDaylight; uniform vec4 portraitEyes; uniform vec3 expression; uniform vec3 complexion;\n" +
     point +
     shader.fragmentShader.replace(
       "#include <map_fragment>",
       `#include <map_fragment>
       #ifdef USE_MAP
         vec2 atlasDx = dFdx(vMapUv), atlasDy = dFdy(vMapUv);
-        float footprint = length(vec2(dFdx(paintedPoint.y), dFdy(paintedPoint.y)));
-        if (footprint > .00046 && paintedPoint.z > .034 && abs(paintedPoint.x) < .032 &&
-            abs(paintedPoint.y - .913) < .045) {
-          float lid = (1. - smoothstep(.013, .023, abs(paintedPoint.y - .924)))
-              * (1. - smoothstep(.023, .032, abs(paintedPoint.x)));
-          float mouth = (1. - smoothstep(.011, .018, abs(paintedPoint.y - .891)))
-              * (1. - smoothstep(.007, .014, abs(paintedPoint.x)));
-          float weight = smoothstep(.00046, .00195, footprint)
-              * smoothstep(.034, .044, paintedPoint.z) * max(lid, mouth);
-          vec3 localTone = textureGrad(map, vMapUv, atlasDx * 2.55, atlasDy * 2.55).rgb;
-          float ink = 1. - luminance(sampledDiffuseColor.rgb) / max(.01, luminance(localTone));
-          // A warm penumbra keeps fine lip and nose shadows from turning black.
-          vec3 stroke = mix(vec3(.58,.75,.77), vec3(.83), lid);
-          diffuseColor.rgb *= 1. - stroke * weight * smoothstep(.016, mix(.34,.44,lid), ink);
+        vec2 headDx=dFdx(paintedPoint.xy), headDy=dFdy(paintedPoint.xy);
+        float footprint = length(vec2(headDx.y,headDy.y));
+        if (paintedPoint.z>.034 && abs(paintedPoint.x)<.035 && abs(paintedPoint.y-.913)<.045) {
+          // Follow each UV island's vertical axis when raising brows and lip corners.
+          vec2 features=vec2(abs(paintedPoint.x),portraitEyes.y-paintedPoint.y);
+          float tension=expression.y;
+          if (footprint < .002 && tension!=0.) {
+            float bend=tension*.00205*smoothstep(.001,.009,features.x);
+            float browShift=tension*(1.-smoothstep(.006,.026,features.x)*1.36)*.00265
+                *smoothstep(.001,.007,-features.y)*(1.-smoothstep(.020,.025,-features.y));
+            float lipShift=bend*(1.-smoothstep(.003,.008,abs(features.y-.027)))*(1.-smoothstep(.009,.014,features.x));
+            float det=headDx.x*headDy.y-headDy.x*headDx.y;
+            if (abs(det)>1.e-12 && (browShift!=0. || lipShift!=0.)) {
+              vec2 shift=(atlasDy*headDx.x-atlasDx*headDy.x)/det;
+              diffuseColor.rgb=textureGrad(map,vMapUv+shift*(browShift+lipShift)*(1.-smoothstep(.001,.002,footprint)),atlasDx,atlasDy).rgb;
+            }
+          }
+          float close=expression.x;
+          if(close>0. && abs(features.y)<.012) {
+            float side=(features.x-portraitEyes.x)/.011;
+            float crease=.003-.003*side*side-.001*side;
+            float edge=mix(-.010,crease,close);
+            float width=.0005+min(footprint,.001);
+            float lid=smoothstep(.034,.042,paintedPoint.z)*smoothstep(-.011,-.008,features.y)*(1.-smoothstep(.0075,.011,features.y))*
+              (1.-smoothstep(1.09,1.43,abs(side)));
+            float cover=1.-smoothstep(edge-width,edge+width,features.y);
+            vec3 skin=complexion*vec3(.96,.85,.82);
+            float lash=(1.-smoothstep(.00035,.0011,abs(features.y-edge)))*(1.-smoothstep(.85,1.1,abs(side)));
+            diffuseColor.rgb=mix(diffuseColor.rgb,skin,lid*max(cover,smoothstep(.75,1.,close)));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.008,.031),lash*smoothstep(.25,.55,close));
+          }
+          if (footprint > .00046) {
+            float lid = (1. - smoothstep(.013, .023, abs(paintedPoint.y - .924)))
+                * (1. - smoothstep(.023, .032, abs(paintedPoint.x)));
+            float mouth = (1. - smoothstep(.011, .018, abs(paintedPoint.y - .891)))
+                * (1. - smoothstep(.007, .014, abs(paintedPoint.x)));
+            float weight = smoothstep(.00046, .00195, footprint)
+                * smoothstep(.034, .044, paintedPoint.z) * max(lid, mouth);
+            vec3 localTone = textureGrad(map, vMapUv, atlasDx * 2.55, atlasDy * 2.55).rgb;
+            float ink = 1. - luminance(diffuseColor.rgb) / max(.01, luminance(localTone));
+            // A warm penumbra keeps fine lip and nose shadows from turning black.
+            vec3 stroke = mix(vec3(.58,.75,.77), vec3(.83), lid);
+            diffuseColor.rgb *= 1. - stroke * weight * smoothstep(.016, mix(.34,.44,lid), ink);
+          }
         }
       #endif`,
     );
@@ -359,16 +432,46 @@ const portraitPlanes = `
       paint *= mix(vec3(1.),vec3(1.02,.96,.96),blush);
       float brow = smoothstep(.001,.022,-face.y);
       tone *= mix(vec3(1.),vec3(.82,.69,.74),brow);
-      // Keep ink dark while lifting the coloured arc under each pupil.
-      float iris = 1.-smoothstep(.003,.005,abs(face.x-portraitEyes.x));
       float detail = 1.-smoothstep(.00065,.002,pixel);
-      float gleam = detail * iris * (1.-smoothstep(.0008,.003,abs(face.y-.003)));
-      paint += gleam * (paint * .32 + vec3(.024,.022,.035));
+      if (expression.x<.75 && detail > 0. && abs(face.y)<.009 && abs(face.x-portraitEyes.x)<.007) {
+        // Work inside the illustrated iris so the original lash line and dye
+        // still define the eye. Both catchlights face the same light source.
+        vec2 eye = vec2(paintedPoint.x-sign(paintedPoint.x)*portraitEyes.x,face.y)/portraitEyes.zw;
+        float radius = length(eye);
+        float aa = max(.035,pixel/portraitEyes.z);
+        float disc = 1.-smoothstep(.88-aa,.95+aa,radius);
+        float pupil = 1.-smoothstep(.36-aa,.40+aa,length(eye*vec2(1.13,.91)));
+        float ring = 1.-smoothstep(.028,.072+aa,abs(radius-.70));
+        float bottom = smoothstep(-.16,.65,eye.y);
+        float rays = eye.x / max(radius,.01);
+        // Repeated double angles break the reflected crescent into fine facets.
+        rays = 2.*rays*rays-1.;
+        rays = 2.*rays*rays-1.;
+        rays = 2.*rays*rays-1.;
+        vec3 iris = mix(paint*.59, paint*(.98+.24*rays) + vec3(.02,.035,.066), bottom);
+        iris = mix(iris,vec3(.014,.007,.033),.86*pupil);
+        iris += ring*bottom*(.25*paint+vec3(.09,.15,.22));
+        iris += (.5+.5*rays)*smoothstep(.38,.57,radius)*bottom*vec3(.074,.05,.024);
+        float shine = 1.-smoothstep(.112-aa,.15+aa,length((eye-vec2(-.42,-.19))*vec2(.83,1.15)));
+        float spark = 1.-smoothstep(.046-aa,.09+aa,length(eye-vec2(.46,.29)));
+        iris = mix(iris,vec3(1.28,1.31,1.42),max(shine,spark*.87));
+        float lashes = smoothstep(-.47,-.25,eye.y)*(1.-smoothstep(.63,.78,eye.y));
+        paint = mix(paint,iris,disc*detail*lashes*(1.-smoothstep(.08,.39,expression.x)));
+      }
       // Taper the mouth line into the cheeks. Use a softer, wider stroke
       // at a distance so the lip doesn't sparkle on subpixel movement.
-      float mouth = face.y - .02795 + face.x*face.x*8.;
-      float line = (1.-smoothstep(.00015,.00085+min(.0006,pixel),abs(mouth))) * (1.-smoothstep(.003,.008,face.x));
-      paint = mix(paint,vec3(.052,.012,.027),.56*line*detail);
+      if (abs(face.y-.028)<.009 && face.x<.011) {
+        float mouth = face.y - .02795 + face.x*face.x*8. - expression.y*.00205*smoothstep(.001,.009,face.x);
+        float line = (1.-smoothstep(.00015,.00085+min(.0006,pixel),abs(mouth))) * (1.-smoothstep(.003,.008,face.x));
+        paint = mix(paint,vec3(.052,.012,.027),.56*line*detail);
+        if (expression.z>0. && abs(mouth)<.006 && face.x<.010) {
+          float inside = length(vec2(face.x*.45,mouth-.0008));
+          float opening=.003*expression.z;
+          vec3 voice=mix(vec3(.067,.009,.021),vec3(.38,.06,.089),smoothstep(.001,.0035,mouth));
+          voice=mix(voice,vec3(.91,.762,.69),smoothstep(.75,1.,expression.z)*(1.-smoothstep(-.001,-.00037,mouth)));
+          paint=mix(paint,voice,1.-smoothstep(opening-.0003,opening+.00038,inside));
+        }
+      }
       float chin = smoothstep(.044,.055,face.y);
       tone *= mix(vec3(1.),vec3(.82,.66,.72),chin);
       vec3 portrait = paint*tone*bounce;

@@ -2,6 +2,7 @@ import { expect, it } from "bun:test";
 import { MeshStandardMaterial, Scene, ShaderChunk, ShaderLib } from "three";
 import {
   configurePaintedClothing,
+  sampleCharacterEyes,
   shadeGlowingEyes,
   shadePaintedClothing,
   shadeShadowFace,
@@ -120,6 +121,40 @@ it("switches the painted cloth highlight per scene without recompiling", () => {
     expect(draw(scene)).toBe(false);
     expect(cloth.version).toBe(version);
     expect(cloth.customProgramCacheKey()).toBe(key);
+  } finally {
+    cloth.dispose();
+  }
+});
+
+it("replays fitted expressions from clip time and keeps each actor independent", () => {
+  const actor = new Scene(),
+    other = new Scene();
+  const cloth = new MeshStandardMaterial();
+  configurePaintedClothing(cloth, "female", actor);
+  const shader = {
+    ...ShaderLib.standard,
+    uniforms: {} as Record<string, { value: unknown }>,
+  };
+  cloth.onBeforeCompile(
+    shader as Parameters<typeof cloth.onBeforeCompile>[0],
+    {} as never,
+  );
+  const pose = shader.uniforms.expression?.value as { x: number; y: number; z: number };
+  try {
+    sampleCharacterEyes(actor, "idle", 3.5);
+    expect(pose.y).toBeLessThan(0);
+    sampleCharacterEyes(actor, "punch", 0.22);
+    expect(pose.z).toBeGreaterThan(0);
+    expect(pose.y).toBeGreaterThan(0);
+    sampleCharacterEyes(actor, "hurt", 0.1);
+    expect(pose.x).toBe(1);
+    sampleCharacterEyes(actor, "idle", 1.73);
+    expect(pose.x).toBe(1);
+    expect(pose.z).toBe(0);
+    sampleCharacterEyes(other, "stand", 0);
+    expect(pose.x).toBe(1);
+    sampleCharacterEyes(actor, "idle", 0.2);
+    expect([pose.x, pose.y, pose.z]).toEqual([0, -0, 0]);
   } finally {
     cloth.dispose();
   }

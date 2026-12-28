@@ -9,6 +9,7 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
+import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import { bindTravelShadow } from "@/libs/rendering/world3d/characterSilhouette";
 import { fittedHeight } from "@/libs/rendering/world3d/fittedAppearance";
 import {
@@ -149,6 +150,11 @@ export const createTravelRig = async (
           idle.setEffectiveWeight(1);
         }
         mixer.update(0);
+        sampleCharacterEyes(
+          scene,
+          stride?.gait === "sprint" ? "sprint" : name,
+          seconds,
+        );
         if (stride?.sweep) {
           sprint ??= bindSprintSweep(skin.skeleton, wearsFittedCloak(look.parts));
           sprint.apply(stride.sweep);

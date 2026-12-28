@@ -174,11 +174,13 @@ export const acquireFittedHair = (
 // Soften the straight fringe with a side sweep, keeping the roots and
 // the long sections at the shoulders in the authored fit.
 const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
+  const fringe = style === hairStyleProfiles["Long Fringe"];
   const bob = style === "hair-bob";
   const flame = style === hairStyleProfiles["Flame Spikes"];
   const fan = style === hairStyleProfiles["Fan Spikes"];
   const spikes = flame || style === hairStyleProfiles["Tall Spikes"];
   if (
+    !fringe &&
     !bob &&
     !fan &&
     !spikes &&
@@ -246,8 +248,95 @@ const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
     }
     p.setXYZ(i, x, y, z);
   }
+  const index = geometry.index;
+  if (index) {
+    const tips = lockTips(index, p);
+    const pony = style === "hair-ponytail";
+    const short = style === "hair-short";
+    // Bend each lock as a unit. Move the guiding points last so every
+    // vertex sees the same end even when the mesh is reindexed.
+    const sweep = (i: number, end: number) => {
+      const ex = p.getX(end),
+        ey = p.getY(end),
+        ez = p.getZ(end);
+      let x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i);
+      // Sweep bangs forward in the middle and part the longest tips over the nose.
+      if (ez > 0.04 && ey < 0.965) {
+        const t = step(0.992 - y, 0, 0.992 - ey);
+        const arch = 4 * t * (1 - t);
+        const edge = step(Math.abs(ex), 0.022, 0.045);
+        const strand = Math.sin(370 * ex + 54 * ez);
+        const flow = fringe ? 0.58 : pony || bob ? 1 : -0.72;
+        x += flow * (0.008 * arch - 0.003 * t) + 0.002 * t * strand;
+        y -= t * (edge * (bob ? 0.014 : 0.006) + (0.002 + 0.005 * strand) * (1 - edge));
+        z += (pony ? -0.001 : 0.002) * arch - t * 0.003;
+        if (!bob && !fringe && Math.abs(ex) < 0.013 && ey < 0.945) {
+          x -= t * ex * 0.55;
+          y += 0.003 * t;
+        }
+      } else if (bob && ey < 0.96 && Math.abs(ex) > 0.026) {
+        const flare = step(0.98 - y, 0, 0.98 - ey);
+        x += Math.sign(ex) * flare * (0.006 + 0.004 * Math.sin(ez * 270));
+        y -= flare * step(ey, 0.889, 0.951) * 0.036;
+        z += flare * 0.004;
+      } else if (ey < 0.931 && Math.abs(ex) > 0.026 && ez > -0.08 && ez < 0.04) {
+        const t = step(0.97 - y, 0, 0.97 - ey);
+        const wave = Math.sin(ex * 130 + ez * 225);
+        const flick = short || spikes || fan;
+        x += Math.sign(ex) * t * (flick ? 0.004 : 0.003) * (1 + wave * 0.85);
+        z -= t * t * (flick ? 0.009 : 0.004);
+        y += t * t * (0.006 * wave + (flick ? 0.004 : 0));
+      } else if (pony && ez < -0.085) {
+        const t = step(0.99 - y, 0, 0.18);
+        x += 0.024 * t * t + 0.008 * t * Math.sin(ex * 225);
+        y += 0.022 * t * t;
+        z -= 0.028 * t;
+      }
+      if (short || spikes) {
+        const ridge = step(y, 0.964, 1.005);
+        y += ridge * (0.004 + 0.005 * Math.cos(x * 90 + z * 57));
+        x -= ridge * 0.007;
+      }
+      p.setXYZ(i, x, y, z);
+    };
+    for (let i = 0; i < tips.length; i++) {
+      const end = tips[i] ?? i;
+      if (end !== i) sweep(i, end);
+    }
+    for (let i = 0; i < tips.length; i++) if (tips[i] === i) sweep(i, i);
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
+};
+
+// Each connected strip is one lock. Use its lowest point as the guide
+// across both rigs and all detail levels, independent of vertex ordering.
+const lockTips = (
+  triangles: BufferAttribute,
+  p: ReturnType<BufferGeometry["getAttribute"]>,
+) => {
+  const tip = new Uint32Array(p.count);
+  for (let i = 0; i < tip.length; i++) tip[i] = i;
+  const find = (i: number) => {
+    let parent = tip[i] ?? i;
+    while (parent !== i) {
+      tip[i] = tip[parent] ?? parent;
+      i = parent;
+      parent = tip[i] ?? i;
+    }
+    return i;
+  };
+  for (let i = 0; i < triangles.count; i += 3) {
+    const a = find(triangles.getX(i)),
+      b = find(triangles.getX(i + 1)),
+      c = find(triangles.getX(i + 2));
+    const low = p.getY(a) < p.getY(b) ? a : b;
+    tip[a] = tip[b] = tip[c] = p.getY(low) < p.getY(c) ? low : c;
+  }
+  for (let i = 0; i < tip.length; i++) tip[i] = find(i);
+  return tip;
 };
 
 // Both rigs store bind positions in body heights. Fold the side locks behind

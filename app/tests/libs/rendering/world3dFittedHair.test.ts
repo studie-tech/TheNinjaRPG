@@ -299,3 +299,35 @@ it("folds the cheek locks clear of the punch and sleeve", () => {
   source.dispose();
   material.dispose();
 });
+
+it("shapes separate locks from their tips without splitting the mesh or changing skin weights", () => {
+  const source = new BufferGeometry();
+  const vertices = [
+    0, 0.978, 0.05, 0.02, 0.966, 0.06, 0.016, 0.946, 0.065, 0.027, 0.952, 0.064, 0,
+    0.978, 0.05, -0.02, 0.966, 0.06, -0.014, 0.935, 0.065,
+  ];
+  source.setAttribute("position", new BufferAttribute(new Float32Array(vertices), 3));
+  source.setIndex([0, 1, 3, 3, 2, 1, 4, 5, 6]);
+  const weights = new Float32Array(28).fill(0.25);
+  source.setAttribute("skinWeight", new BufferAttribute(weights, 4));
+  const material = new MeshBasicMaterial();
+  const look = acquireFittedHair(
+    source,
+    material,
+    "original",
+    undefined,
+    "hair-ponytail",
+  );
+  try {
+    const p = look.geometry.getAttribute("position");
+    expect(p.count).toBe(vertices.length / 3);
+    expect(p.getX(0)).not.toBe(p.getX(4));
+    expect(look.geometry.index?.array).toEqual(source.index?.array);
+    expect(look.geometry.getAttribute("skinWeight").array).toEqual(weights);
+    expect(source.getAttribute("position").getX(0)).toBe(0);
+  } finally {
+    look.dispose();
+    source.dispose();
+    material.dispose();
+  }
+});

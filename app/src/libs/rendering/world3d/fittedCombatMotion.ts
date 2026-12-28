@@ -15,6 +15,7 @@ import {
 } from "three";
 import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
 import type { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { DrawGrip } from "@/libs/rendering/world3d/characterWalk";
 import type { CombinationPose } from "@/libs/rendering/world3d/combatCombinations";
 import { bindCombination } from "@/libs/rendering/world3d/combatCombinations";
@@ -556,6 +557,7 @@ export const createFittedCombatMotion = async ({
         const duration =
           name === "shoot" && shotDuration ? shotDuration : pose.getClip().duration;
         const elapsed = Math.max(0, seconds - (name === "die" ? fallEntry : 0));
+        sampleCharacterEyes(scene, name, elapsed);
         const time =
           loop && name !== "die" ? elapsed % duration : Math.min(elapsed, duration);
         if (name === "shoot" && bow && followThrough && time > bow.release) {

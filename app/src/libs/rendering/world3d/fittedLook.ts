@@ -2296,7 +2296,7 @@ export const createFittedLook = async (
     };
     cloth.onBeforeCompile = shadeShadowFace;
   } else if (glow) cloth.onBeforeCompile = shadeGlowingEyes;
-  else configurePaintedClothing(cloth, look.body);
+  else configurePaintedClothing(cloth, look.body, scene, look.dyes.skin);
   skin.material = cloth;
   const hair = visible.hair.map((part, index) => {
     const mesh = new SkinnedMesh(
