@@ -32,7 +32,7 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
-import { hasShrineScene, SHRINE_GATE } from "@/libs/quest/shrineSteps";
+import { hasShrineScene, SHRINE_GATE, SHRINE_WELL } from "@/libs/quest/shrineSteps";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -1037,8 +1037,11 @@ export const getNewTrackers = (
                 )
               )
                 return;
+              // Quiet arrivals need a write signal so water survives the trip back to the gate.
               if (!hasShrineScene(quest) || isTutorialActive(user))
                 notifications.push(`You arrived at destination for ${quest.name}.`);
+              else if (objective.id === SHRINE_WELL)
+                consequences.push({ type: "update_user", ids: [quest.id] });
               status.done = true;
             } else if (
               status.partyEffectsApplied &&

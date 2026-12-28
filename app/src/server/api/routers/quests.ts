@@ -87,6 +87,7 @@ import {
   postProcessRewards,
 } from "@/libs/quest/rewards";
 import {
+  atShrineGate,
   canFinishSweep,
   hasShrineScene,
   SHRINE_GATE,
@@ -121,6 +122,7 @@ import {
 } from "@/libs/rewardChoice";
 import { collapseRewards, type RewardItemRoll } from "@/libs/rewards";
 import { callDiscordContent } from "@/libs/socials";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { listAiUserIds } from "@/queries/ai";
 import {
   fetchContentViewerRole,
@@ -1653,10 +1655,23 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
+      const definition = user.userQuests.find(
+        (entry) => entry.questId === input.questId,
+      )?.quest;
+      // The well supplies the water. Only Miyo at the original gate accepts the handoff.
+      if (
+        definition &&
+        hasShrineScene(definition) &&
+        !isTutorialActive(user) &&
+        !atShrineGate(
+          user,
+          user.questData?.find((t) => t.id === SHRINE_STEPS),
+        )
+      )
+        return errorResponse("Bring the water back to Miyo at the shrine gate.");
       const villageBlock = await getVillageChoiceBlock(
         ctx.drizzle,
-        user.userQuests.find((entry) => entry.questId === input.questId)?.quest
-          ?.content,
+        definition?.content,
         input.nextObjectiveId,
       );
       if (villageBlock) return errorResponse(villageBlock);

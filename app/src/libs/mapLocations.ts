@@ -5,7 +5,9 @@ import {
   getObjectiveImage,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
+import { hasShrineScene, shrineJourney } from "@/libs/quest/shrineSteps";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { stripHtmlPreview } from "@/utils/string";
@@ -267,9 +269,10 @@ export const getQuestMapLocations = (
  */
 export const getGlobeQuestGoals = (
   user:
-    | (Pick<UserData, "questData"> & {
-        userQuests: Pick<UserQuest, "questId" | "completed" | "endAt" | "quest">[];
-      })
+    | (Pick<UserData, "questData"> &
+        Partial<Pick<UserData, "tutorialOn" | "tutorialStep">> & {
+          userQuests: Pick<UserQuest, "questId" | "completed" | "endAt" | "quest">[];
+        })
     | null
     | undefined,
   destination?: GlobeQuestDestination | null,
@@ -279,6 +282,26 @@ export const getGlobeQuestGoals = (
     if (entry.completed || entry.endAt || !entry.quest) return [];
     const quest = entry.quest;
     const tracker = user.questData?.find((q) => q.id === entry.questId);
+    if (hasShrineScene(quest) && !isTutorialActive(user)) {
+      const { gate, returning } = shrineJourney(tracker);
+      if (
+        returning &&
+        gate?.sector !== undefined &&
+        gate.longitude !== undefined &&
+        gate.latitude !== undefined
+      ) {
+        return [
+          {
+            id: questLocationId(entry.questId, gate.id),
+            sector: gate.sector,
+            tile: { col: gate.longitude, row: gate.latitude },
+            quest: quest.name,
+            goal: "Return to Miyo",
+            details: "Bring the water back to the shrine gate.",
+          },
+        ];
+      }
+    }
     return quest.content.objectives.flatMap((objective, index) => {
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal?.done || (tracker && !isQuestObjectiveAvailable(quest, tracker, index)))

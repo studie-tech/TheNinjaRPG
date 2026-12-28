@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getArrivalQuestTriggers, getNewTrackers } from "@/libs/quest";
 import {
+  atShrineGate,
   canFinishSweep,
   SHRINE_GATE,
   SHRINE_STEPS,
   SHRINE_WELL,
   SWEEP_MS,
+  shrineJourney,
 } from "@/libs/quest/shrineSteps";
 import { getObjectiveSchema } from "@/validators/objectives";
 import { trackerGoal, trackerQuest, trackerUser } from "../../setup/quest";
@@ -59,6 +62,32 @@ describe("Shrine Steps", () => {
         SHRINE_WELL,
       )?.done,
     ).toBe(true);
+  });
+  it("sends the player back to the same attendant after collecting water, including on reload", () => {
+    const swept = getNewTrackers(trackerUser([errand], [], gate), [finish]);
+    const outbound = shrineJourney(swept.trackers[0]);
+    expect(outbound.destination?.id).toBe(SHRINE_WELL);
+    const water = getNewTrackers(trackerUser([errand], swept.trackers, well), [
+      { task: "move_to_location" },
+    ]);
+    expect(water.consequences).toContainEqual({
+      type: "update_user",
+      ids: [SHRINE_STEPS],
+    });
+    const resumed = trackerUser([errand], structuredClone(water.trackers), well);
+    const tracker = resumed.questData?.find((t) => t.id === SHRINE_STEPS);
+    const trip = shrineJourney(tracker);
+    expect(trip.returning).toBe(true);
+    expect(trip.destination?.id).toBe(SHRINE_GATE);
+    expect(atShrineGate(well, tracker)).toBe(false);
+    expect(atShrineGate({ ...gate, sector: 2 }, tracker)).toBe(false);
+    expect(atShrineGate(gate, tracker)).toBe(true);
+    expect(getGlobeQuestGoals(resumed).map((g) => g.tile)).toEqual([
+      { col: gate.longitude, row: gate.latitude },
+    ]);
+    expect(
+      getGlobeQuestGoals({ ...resumed, tutorialOn: true, tutorialStep: 0 }),
+    ).toEqual([]);
   });
   it("checks the location and scoped event and leaves cloned travel objectives alone", () => {
     const clone = { ...errand, id: "clone" };

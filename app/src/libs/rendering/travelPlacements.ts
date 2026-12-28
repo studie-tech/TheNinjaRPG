@@ -228,7 +228,10 @@ export const travelAvatar = (
 ) =>
   (user.isNpc ? user.avatar || user.avatarLight : user.avatarLight || user.avatar) ||
   IMG_AVATAR_DEFAULT;
+/** Physical scenery stands on its own tile independently of character models and dialogue. */
+export type StoryLandmark = { kind: "gate" | "well"; x: number; y: number };
 export type TravelActorsSnapshot = {
+  landmarks?: readonly StoryLandmark[];
   grid: Grid<TerrainHex>;
   sector: number;
   viewer: UserWithRelations;

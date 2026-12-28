@@ -23,6 +23,7 @@ import Accordion from "@/layout/Accordion";
 import { BattleHistoryTable } from "@/layout/BattleHistoryTable";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
@@ -58,6 +59,7 @@ import {
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
+import { hasShrineScene, shrineJourney } from "@/libs/quest/shrineSteps";
 import {
   getIsolatedPyramid,
   hasQuestContentChanged,
@@ -84,6 +86,7 @@ import { useRequiredUserDataSelector, useUserInfo } from "@/utils/UserContext";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
+import { getTravelHref } from "@/validators/travel";
 
 const tabs = ["Active", "History", "Battles", "Achievements"] as const;
 type tabType = (typeof tabs)[number];
@@ -814,20 +817,30 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // The finished quest's reward, named like the objective claims.
   const questClaim = allDone && !userQuest.completed && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      <Button
-        id="return"
-        data-quest-claim=""
-        onClick={() => checkRewards({ questId: quest.id })}
-        // A claim names every reward, so a long one wraps in a narrow column.
-        className="h-auto min-h-9 w-full text-left text-balance whitespace-normal"
-      >
-        <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
-        {isRewardChoiceQuest(quest.content)
-          ? "Choose your reward"
-          : rewardMultiplier === 1
-            ? getRewardClaimLabel(collapseRewards(rewardPayloads(quest.content.reward)))
-            : "Claim reward"}
-      </Button>
+      {hasShrineScene(quest) && !userData?.tutorialActive ? (
+        <Button asChild className="w-full">
+          <Link href={getTravelHref(shrineJourney(tracker).gate ?? {})}>
+            Return to Miyo at the shrine gate
+          </Link>
+        </Button>
+      ) : (
+        <Button
+          id="return"
+          data-quest-claim=""
+          onClick={() => checkRewards({ questId: quest.id })}
+          // A claim names every reward, so a long one wraps in a narrow column.
+          className="h-auto min-h-9 w-full text-left text-balance whitespace-normal"
+        >
+          <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
+          {isRewardChoiceQuest(quest.content)
+            ? "Choose your reward"
+            : rewardMultiplier === 1
+              ? getRewardClaimLabel(
+                  collapseRewards(rewardPayloads(quest.content.reward)),
+                )
+              : "Claim reward"}
+        </Button>
+      )}
     </div>
   );
 

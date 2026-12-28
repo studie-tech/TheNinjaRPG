@@ -29,6 +29,7 @@ import {
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import {
+  type StoryLandmark,
   type TravelActorHit,
   type TravelActorPlacement,
   type TravelActorsSnapshot,
@@ -167,8 +168,6 @@ export const createWorldTravelActors = (options: {
     record.pending = undefined;
   };
   const clearVisual = (record: Actor) => {
-    record.releaseProp?.();
-    record.releaseProp = undefined;
     record.occlusion?.dispose();
     record.occlusion = undefined;
     if (record.model) {
@@ -195,11 +194,60 @@ export const createWorldTravelActors = (options: {
     unload(record);
     record.root.removeFromParent();
   };
+  // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
+  const landmarks = new Map<
+    StoryLandmark["kind"],
+    { root: Group; release: () => void }
+  >();
+  const syncLandmarks = (next: TravelActorsSnapshot) => {
+    for (const [kind, prop] of landmarks) {
+      if (next.landmarks?.some((site) => site.kind === kind)) continue;
+      prop.root.removeFromParent();
+      prop.release();
+      landmarks.delete(kind);
+    }
+    if (!next.landmarks) return;
+    for (const site of next.landmarks) {
+      const point = options.point(next.sector, site.x, site.y);
+      if (!point) continue;
+      const gate = site.kind === "gate";
+      let root = landmarks.get(site.kind)?.root;
+      if (!root) {
+        const source =
+          scenery.models[gate ? "woodland.torii-cf278a6d6e" : "oasis.well-7d1fa9ae55"];
+        const lease = acquireModelMedia(source.media);
+        const anchor = new Group();
+        anchor.scale.setScalar(gate ? 0.86 : 0.78);
+        anchor.rotation.y = gate ? 0.1 : 0.48;
+        landmarks.set(site.kind, { root: anchor, release: () => lease.release() });
+        container.add(anchor);
+        root = anchor;
+        void lease.resource
+          .then(({ scene }) => {
+            if (!anchor.parent) return;
+            anchor.add(scene.clone());
+            options.invalidate();
+          })
+          .catch((error) => {
+            if (anchor.parent)
+              reportRendererFailure(error, { surface: "travel", phase: "init" });
+          });
+      }
+      const x = point.x - (gate ? 0.58 : 1.24);
+      const z = point.z - (gate ? 1.52 : 1.22);
+      root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
+    }
+  };
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     for (const record of records.values()) release(record);
     records.clear();
+    for (const prop of landmarks.values()) {
+      prop.root.removeFromParent();
+      prop.release();
+    }
+    landmarks.clear();
     contacts.dispose();
     tracks?.dispose();
     markerGeometry?.dispose();
@@ -263,34 +311,6 @@ export const createWorldTravelActors = (options: {
         record.model = model;
         record.modelSignature = record.signature;
         record.root.add(model.root);
-        // Share the village models and their media leases. A slow prop must never hold up its speaker.
-        if (user?.storyProp) {
-          const gate = user.storyProp === "gate";
-          const source =
-            scenery.models[
-              gate ? "woodland.torii-cf278a6d6e" : "oasis.well-7d1fa9ae55"
-            ];
-          const lease = acquireModelMedia(source.media);
-          let prop: typeof record.root | undefined;
-          record.releaseProp = () => {
-            prop?.removeFromParent();
-            lease.release();
-          };
-          void lease.resource
-            .then(({ scene }) => {
-              if (record.model !== model) return;
-              prop = scene.clone();
-              prop.position.set(gate ? -0.58 : -1.24, 0, gate ? -1.52 : -1.22);
-              prop.scale.setScalar(gate ? 0.86 : 0.78);
-              prop.rotation.y = gate ? 0.1 : 0.48;
-              record.root.add(prop);
-              options.invalidate();
-            })
-            .catch((error) => {
-              if (record.model === model)
-                reportRendererFailure(error, { surface: "travel", phase: "init" });
-            });
-        }
         if (!model.readyFor("walk")) void model.prepare("walk");
         options.invalidate();
         return;
@@ -356,6 +376,7 @@ export const createWorldTravelActors = (options: {
     sync: (next: TravelActorsSnapshot & { thirdPerson?: boolean }) => {
       if (disposed) return;
       snapshot = next;
+      if (landmarks.size || next.landmarks?.length) syncLandmarks(next);
       const placements = travelActorPlacements(
         next,
         new Map([...records].map(([key, record]) => [key, record.placement])),
@@ -386,7 +407,6 @@ export const createWorldTravelActors = (options: {
         const signature = canonicalJson([
           appearance,
           placement.user?.userId,
-          placement.user?.storyProp,
           !!placement.user?.isMasked,
           // A profile and its presence packet can supply different portrait URLs
           // for the same rig. Only a billboard uses the portrait as its visual.
@@ -1239,7 +1259,6 @@ const spaceBesideViewer = (
 };
 
 type Actor = {
-  releaseProp?: () => void;
   root: Group;
   proxy: Mesh;
   placement: TravelActorPlacement;

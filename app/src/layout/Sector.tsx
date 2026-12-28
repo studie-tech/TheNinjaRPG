@@ -254,7 +254,7 @@ const Sector = (props: SectorProps) => {
   );
   const liveZoomRef = useRef<number | null>(null);
   const encounter = useAtomValue(missionEncounterAtom);
-  const missionFrame = useRef<MissionFrame | null>(null);
+  const missionFrame = useRef<MissionFrame>({});
   const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
   // target, so that step opens zoomed right in: the puppy and its marker fill
@@ -699,12 +699,19 @@ const Sector = (props: SectorProps) => {
     () =>
       hasMinimap && userQuests
         ? getGlobeQuestGoals(
-            { userQuests, questData: questData ?? null },
+            { userQuests, questData: questData ?? null, tutorialOn: !thirdPerson },
             tutorialTravelDestination(currentStep),
             data?.questPlacements,
           )
         : [],
-    [hasMinimap, userQuests, questData, currentStep, data?.questPlacements],
+    [
+      hasMinimap,
+      userQuests,
+      questData,
+      currentStep,
+      data?.questPlacements,
+      thirdPerson,
+    ],
   );
   const questLocations = useMemo<MapLocation[]>(
     () => [
@@ -2751,7 +2758,7 @@ const Sector = (props: SectorProps) => {
   };
 
   const isMapClickSuppressed = () =>
-    !!missionFrame.current?.speaker ||
+    !!missionFrame.current.dialogue?.speaker ||
     showSorroundingRef.current ||
     performance.now() < ignoreMapClicksUntilRef.current;
   const characterActionSnapshot = () => ({
@@ -2793,7 +2800,7 @@ const Sector = (props: SectorProps) => {
 
     // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
     if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
-      if (missionFrame.current?.tap(actor.npcPlacementId)) return;
+      if (missionFrame.current.dialogue?.tap(actor.npcPlacementId)) return;
       const tap = onStoryTapRef.current(actor.npcPlacementId);
       if (tap?.attacked) setTargetUser(tap.attacked);
       if (tap) return;
@@ -2962,8 +2969,10 @@ const Sector = (props: SectorProps) => {
             sector: sectorRef.current,
             viewer: userRef.current,
             users:
-              missionFrame.current?.withCast(users, actorRevisionRef.current) ?? users,
-            speaker: missionFrame.current?.speaker,
+              missionFrame.current.cast?.withCast(users, actorRevisionRef.current) ??
+              users,
+            speaker: missionFrame.current.dialogue?.speaker,
+            landmarks: missionFrame.current.cast?.landmarks,
             cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
@@ -3259,6 +3268,7 @@ const Sector = (props: SectorProps) => {
       onPreviewWeatherChange={setWeatherPreview}
     />
   );
+  const missionHall = villageStructures?.find((s) => s.route === "/missionhall");
   const actionActorKey = characterSelection.key;
   const isMissionTileCovered = useMemo(
     () => (point: SectorPoint) =>
@@ -3296,11 +3306,16 @@ const Sector = (props: SectorProps) => {
         {props.isActive &&
           travel.isReady &&
           profile?.status === "AWAKE" &&
-          (encounter || liveShrine) && (
+          (encounter || liveShrine || (thirdPerson && ownSector && missionHall)) && (
             <MissionEncounter
               sector={sector}
               map={sectorMap}
-              hall={villageStructures?.find((s) => s.route === "/missionhall")}
+              hall={missionHall}
+              active={!!encounter || !!liveShrine}
+              home={ownSector}
+              progress={
+                liveShrine ? questData?.find((t) => t.id === SHRINE_STEPS) : undefined
+              }
               frame={missionFrame}
               covered={isMissionTileCovered}
               moving={() => movePendingRef.current || walkAnimatingRef.current}
