@@ -114,6 +114,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||
       travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true }),
   });
+  // The Three patch keeps recently released shader programs across sector changes.
+  // Materials, geometry and textures still retire with their sector.
+  Object.assign(game.renderer, { idleProgramLimit: 32 });
   // Keep the scene root still so updating actors does not dirty every static sector transform.
   game.scene.matrixAutoUpdate = false;
   const visibility = createSectorVisibility();
@@ -333,7 +336,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return to;
   };
   const walker = createSectorWalker(
-    options,
+    { ...options, hasSector: (sector) => sectors.has(sector) },
     wake,
     (from, to) => blocked(from, to, leap.feet()),
     standingOffset,
@@ -836,9 +839,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const driving =
         entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0, routing);
       const local = chase && !routing ? walker.point() : undefined;
+      const pendingSector = local && walker.previewSector(snapshot.sector);
       const preview =
-        local && local.sector !== snapshot.sector && sectors.has(local.sector)
-          ? local.sector
+        pendingSector !== undefined && sectors.has(pendingSector)
+          ? pendingSector
           : undefined;
       if (preview !== previewSector) {
         previewSector = preview;
@@ -1456,7 +1460,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (!model.container.parent) game.scene.add(model.container);
         game.scene.add(markers);
         minimap.invalidate();
-        if (game.quality === "high")
+        if (
+          game.quality === "high" ||
+          game.renderer.extensions.has("KHR_parallel_shader_compile")
+        )
           game.prepareSector(
             model.container,
             controller.signal,

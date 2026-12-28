@@ -484,10 +484,15 @@ describe("travel session ownership", () => {
       act(() => preview(undefined));
       await waitFor(() => expect(center()).toBe(10));
       act(() => preview({ from: 10, sector: 11 }));
+      await waitFor(() => expect(center()).toBe(11));
+      // The scene receives the first admission before the profile observer.
+      act(() => preview({ from: 11, sector: 12 }));
+      expect(center()).toBe(11);
       for (const sector of [11, 12]) {
         user = { ...user!, sector };
         test.rerender();
         await ready(test);
+        await waitFor(() => expect(center()).toBe(12));
         await waitFor(() =>
           expect(test.read).toHaveBeenCalledWith(
             "worldMap.getPackedSectorEntries",

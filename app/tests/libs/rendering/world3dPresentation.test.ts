@@ -10,6 +10,7 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import { createWorldPresentation } from "@/libs/rendering/world3d/presentation";
 
 import { swapProperty } from "../../setup/browserGlobals";
@@ -21,12 +22,13 @@ const fixture = () => {
   let current = previous;
   const targets: WebGLRenderTarget[] = [];
   const render = vi.fn((_object: Scene | Mesh) => targets.push(current));
-  const extensions = { has: vi.fn(() => true) };
+  const extensions = { has: vi.fn((_name: string) => true) };
+  const programs: { getUniforms: () => void }[] = [];
   const compile = vi.fn();
   const presentation = createWorldPresentation({
     compile,
     properties: new WeakMap(),
-    info: { programs: [] },
+    info: { programs },
     getContext: () => ({ getInternalformatParameter: () => new Int32Array([4, 2]) }),
     getDrawingBufferSize: (target: Vector2) => target.set(1501, 801),
     getRenderTarget: () => current,
@@ -43,6 +45,7 @@ const fixture = () => {
     extensions,
     previous,
     current: () => current,
+    programs,
     ...presentation,
     compile,
     draw: (enabled: boolean, sunIntensity?: number) =>
@@ -142,7 +145,7 @@ it("uses the scene depth for contact shading without adding a pass and releases 
   f.dispose();
 });
 
-it("prepares unseen sector materials only while idle and skips retired surfaces", () => {
+it("keeps synchronous preparation idle and skips retired surfaces", () => {
   const f = fixture(),
     root = new Group(),
     controller = new AbortController();
@@ -159,6 +162,9 @@ it("prepares unseen sector materials only while idle and skips retired surfaces"
   const detached = new Mesh(undefined, new MeshStandardMaterial());
   root.add(first, detached, second);
   f.scene.add(root);
+  f.extensions.has.mockImplementation(
+    (name: string) => name !== "KHR_parallel_shader_compile",
+  );
   let moving = true;
   try {
     f.draw(true);
@@ -177,6 +183,33 @@ it("prepares unseen sector materials only while idle and skips retired surfaces"
     step();
     expect(f.compile).toHaveBeenCalledTimes(2);
     expect(callbacks).toHaveLength(0);
+  } finally {
+    restore();
+    f.dispose();
+  }
+});
+
+it("starts off-camera building shaders during travel without waiting for the GPU", () => {
+  const f = fixture();
+  const root = new Group();
+  const wall = new Mesh(undefined, new MeshStandardMaterial());
+  wall.layers.set(WORLD_MODEL_SHADOW_LAYER);
+  root.add(wall);
+  f.scene.add(root);
+  const callbacks: IdleRequestCallback[] = [];
+  const restore = swapProperty(
+    globalThis,
+    "requestIdleCallback",
+    (callback: IdleRequestCallback) => callbacks.push(callback),
+  );
+  const getUniforms = vi.fn();
+  f.compile.mockImplementation(() => f.programs.push({ getUniforms }));
+  try {
+    f.prepare(f.scene, f.view, root, new AbortController().signal, () => true);
+    callbacks.shift()?.({ timeRemaining: () => 10, didTimeout: false });
+    expect(f.compile).toHaveBeenCalledWith(wall, f.view, f.scene);
+    expect(getUniforms).not.toHaveBeenCalled();
+    callbacks.shift()?.({ timeRemaining: () => 10, didTimeout: false });
   } finally {
     restore();
     f.dispose();

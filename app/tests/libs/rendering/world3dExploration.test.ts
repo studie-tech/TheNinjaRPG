@@ -692,6 +692,74 @@ it.each(["accept", "refuse exit", "refuse entry"])(
   },
 );
 
+it.each(["accept", "reject", "unloaded"])(
+  "keeps the rollback sector while sprinting over a second border (%s)",
+  (result) => {
+    const onStep = vi.fn();
+    const walker = createSectorWalker(
+      {
+        onStep,
+        canBatchStep: (cell) => cell.row !== 7,
+        hasSector: (id) => id === 3 && result !== "unloaded",
+      },
+      vi.fn(),
+    );
+    const edge = {
+      ...snapshot,
+      row: 7,
+      nav: buildWindowNav(
+        [
+          { sector: 1, dx: 0, dy: -1, map },
+          { sector: 2, dx: 0, dy: 0, map },
+          { sector: 3, dx: 0, dy: 1, map },
+        ],
+        40,
+      )!,
+    };
+    walker.key("w");
+    walker.key("shift");
+    walker.update(edge, 100, 0.1, 0);
+    const routeTarget = { sector: 2, x: 4, y: 0 };
+    for (let frame = 2; frame <= 11; frame++)
+      walker.update({ ...edge, travelling: true, routeTarget }, frame * 100, 0.1, 0);
+    expect(walker.previewSector(1)).toBe(2);
+    expect(onStep).toHaveBeenCalledTimes(1);
+    if (result === "unloaded") {
+      expect(walker.point()).toMatchObject({ sector: 2, row: 7 });
+      return;
+    }
+    expect(walker.point()).toMatchObject({ sector: 3, row: 2 });
+    walker.stop();
+    if (result === "reject") {
+      walker.update(edge, 1200, 0, 0);
+      expect(walker.point()).toMatchObject({ sector: 1, row: 7 });
+      expect(walker.previewSector(1)).toBeUndefined();
+      expect(onStep).toHaveBeenCalledTimes(1);
+      return;
+    }
+    walker.update({ ...edge, sector: 2, row: 0, routeTarget }, 1200, 0, 0);
+    expect(walker.previewSector(2)).toBe(3);
+    walker.update(
+      { ...edge, sector: 2, routeTarget: { sector: 2, x: 4, y: 7 } },
+      1300,
+      0,
+      0,
+    );
+    walker.update(
+      { ...edge, sector: 3, row: 0, routeTarget: { sector: 3, x: 4, y: 0 } },
+      1400,
+      0,
+      0,
+    );
+    expect(onStep.mock.calls.map(([p]) => [p.sector, p.row])).toEqual([
+      [2, 0],
+      [2, 7],
+      [3, 0],
+      [3, 2],
+    ]);
+  },
+);
+
 it("holds an off-centre stride on its line when a hex cannot be entered", () => {
   const start = { x: 0.6, z: -0.5 };
   const end = { x: 2, z: -0.5 };

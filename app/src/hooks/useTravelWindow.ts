@@ -62,7 +62,7 @@ function createTravelWindow(
   const listeners = new Set<() => void>();
   let visible: Boot["sectors"] = [];
   let confirmed: number | undefined;
-  let preview: number | undefined;
+  let prediction: { from: number; sector: number } | undefined;
   let center: number | undefined;
   let warming: Set<number> | undefined;
   let previewTask: ReturnType<typeof setTimeout> | undefined;
@@ -129,6 +129,10 @@ function createTravelWindow(
   const assemble = () => {
     if (confirmed === undefined) return;
     // Keep the confirmed sector in view for targeting and rejected-move rollback.
+    // The walker can acknowledge a border one frame before React confirms it.
+    // Hold that window until its next prediction has the matching origin.
+    const preview =
+      prediction?.from === confirmed ? prediction.sector : prediction?.from;
     const ahead = preview === undefined ? undefined : ready(preview);
     const target =
       preview !== undefined && ahead?.some((e) => e.sector === confirmed)
@@ -153,8 +157,8 @@ function createTravelWindow(
   const onWindowPreview: NonNullable<TravelSceneOptions["onWindowPreview"]> = (
     next,
   ) => {
-    if (next && next.from !== confirmed) return;
-    preview = next?.sector;
+    if (next && next.from !== confirmed && next.from !== center) return;
+    prediction = next;
     // The animation frame only records intent. Publish the latest prediction and
     // start prefetching after the frame, even when the player reverses quickly.
     previewTask ??= setTimeout(() => {
@@ -172,7 +176,7 @@ function createTravelWindow(
     },
     onWindowPreview,
     confirm: (sector: number | undefined, boot?: Boot) => {
-      if (confirmed !== sector) preview = undefined;
+      if (confirmed !== sector && prediction?.from !== sector) prediction = undefined;
       confirmed = sector;
       if (boot) {
         for (const layout of boot.windowLayouts)
@@ -189,7 +193,8 @@ function createTravelWindow(
       clearTimeout(previewTask);
       previewTask = undefined;
       warming = undefined;
-      confirmed = center = preview = undefined;
+      prediction = undefined;
+      confirmed = center = undefined;
     },
   };
 }

@@ -62,7 +62,9 @@ const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_
 
 /** Keep input, tile handoff and precise stopping points independent of camera projection. */
 export const createSectorWalker = (
-  options: Pick<TravelSceneOptions, "onStep" | "onFooting" | "canBatchStep">,
+  options: Pick<TravelSceneOptions, "onStep" | "onFooting" | "canBatchStep"> & {
+    hasSector?: (sector: number) => boolean;
+  },
   wake: () => void,
   blocked?: (from: SectorFooting, to: Footing) => boolean,
   standingOffset?: (cell: TravelCell) => Footing | undefined,
@@ -85,6 +87,13 @@ export const createSectorWalker = (
         requestedAt?: number;
       }
     | undefined;
+  // Keep the first pending border at the centre of the streamed window.
+  // Its neighbours include both the rollback position and the next landing.
+  const previewSector = (sector: number) => {
+    if (!crossing) return;
+    if (crossing.landing.sector !== sector) return crossing.landing.sector;
+    return crossing.queued.find((step) => step.sector !== sector)?.sector;
+  };
   let dirtySince: number | undefined;
   let nextShare = 0;
   let nextWalkingSample = 0;
@@ -163,6 +172,7 @@ export const createSectorWalker = (
       wake();
     },
     point: () => current,
+    previewSector,
     isLanding: (cell: TravelCell) =>
       !!crossing && sameTravelCell(crossing.landing, cell),
     isMoving: () => !!(crossing || velocity.x || velocity.z),
@@ -355,8 +365,6 @@ export const createSectorWalker = (
           else point = current;
         }
         const outside = !insideTravelCell(point);
-        // A slow connection can leave several required arrivals behind the
-        // runner. Bound the backlog to one sector and one pending admission.
         const sprint = keys.has("shift") && !!options.canBatchStep;
         const landing =
           outside &&
@@ -368,9 +376,17 @@ export const createSectorWalker = (
           (!travelling || followingLanding || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
+        // Only run through a second border when the preview has real ground
+        // and collision data on the far side. Never skip either admission.
+        const border = landing && landing.sector !== cell.sector;
+        const preview = border ? previewSector(sector) : undefined;
         if (
           landing &&
-          (cell.sector === sector || landing.sector === cell.sector) &&
+          (preview === undefined ||
+            (sprint &&
+              preview === cell.sector &&
+              nav?.sectorAt(0, 0) === preview &&
+              options.hasSector?.(landing.sector))) &&
           (!crossing || crossing.queued.length < SECTOR_WIDTH)
         ) {
           if (!crossing) {

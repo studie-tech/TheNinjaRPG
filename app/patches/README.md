@@ -7,3 +7,9 @@ to prevent `INVALID_ENUM` errors. Verify WebGL 1 compatibility when updating Pix
 (render targets, unbind, text uploads), and `updateStyle` skips a source whose style is
 gone. Destroyed sources have a null style, which crashed `applyStyleParams`
 (Sentry THENINJARPG-359, "reading 'addressModeU'").
+
+Three.js releases a WebGL program with its last material. The travel renderer
+sets `idleProgramLimit` to retain a bounded set across sector unloads. The
+browser ESM patch reuses Three's cache keys and frees idle programs on eviction
+or renderer disposal. Other renderers keep the default lifetime. When upgrading
+Three, check shader links on a return trip through several villages.

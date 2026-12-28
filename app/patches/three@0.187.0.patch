@@ -1,0 +1,50 @@
+diff --git a/build/three.module.js b/build/three.module.js
+--- a/build/three.module.js
++++ b/build/three.module.js
+@@ -7100 +7100 @@
+-	const programsMap = new Map();
++	const programsMap = new Map(), idlePrograms = new Set();
+@@ -7726 +7726 @@
+-			++ program.usedTimes;
++			if ( ++ program.usedTimes === 1 ) idlePrograms.delete( program );
+@@ -7743,14 +7743,23 @@
+-		if ( -- program.usedTimes === 0 ) {
+-
+-			// Remove from unordered set
+-			const i = programs.indexOf( program );
+-			programs[ i ] = programs[ programs.length - 1 ];
+-			programs.pop();
+-
+-			// Remove from map
+-			programsMap.delete( program.cacheKey );
+-
+-			// Free WebGL resources
+-			program.destroy();
+-
+-		}
++		if ( -- program.usedTimes !== 0 ) return;
++
++		if ( renderer.idleProgramLimit > 0 ) {
++
++			idlePrograms.add( program );
++			if ( idlePrograms.size <= renderer.idleProgramLimit ) return;
++
++			program = idlePrograms.values().next().value;
++			idlePrograms.delete( program );
++
++		}
++
++		destroyProgram( program );
++
++	}
++
++	function destroyProgram( program ) {
++
++		const i = programs.indexOf( program );
++		programs[ i ] = programs[ programs.length - 1 ];
++		programs.pop();
++		programsMap.delete( program.cacheKey );
++		program.destroy();
+@@ -7767,0 +7777,2 @@
++		for ( const program of idlePrograms ) destroyProgram( program );
++		idlePrograms.clear();

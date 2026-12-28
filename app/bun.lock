@@ -142,6 +142,7 @@
     },
   },
   "patchedDependencies": {
+    "three@0.187.0": "patches/three@0.187.0.patch",
     "pixi.js@8.23.0": "patches/pixi.js@8.23.0.patch",
   },
   "overrides": {

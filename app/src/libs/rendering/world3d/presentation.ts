@@ -48,13 +48,14 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
     busy: () => boolean,
   ) => {
     if (typeof requestIdleCallback !== "function" || signal.aborted) return;
+    const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
     pending.set(root, []);
     signal.addEventListener("abort", () => pending.delete(root), { once: true });
     const step = (deadline: IdleDeadline) => {
       idle = undefined;
       if (!pending.size) return;
       idle = requestIdleCallback(step);
-      if (busy() || deadline.timeRemaining() < 3) return;
+      if ((!parallel && busy()) || deadline.timeRemaining() < 3) return;
       for (const [sector, queue] of pending) {
         if (!queue.length) {
           sector.traverse((object) => {
@@ -62,10 +63,12 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
               object instanceof Mesh &&
               object.material instanceof MeshStandardMaterial &&
               !object.children.length &&
-              !object.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER) &&
+              // Off-camera buildings and their distance batches temporarily
+              // occupy the shadow layer. Only skip dedicated instance casters.
               (!(object instanceof InstancedMesh) ||
-                object.instanceMatrix.usage === DynamicDrawUsage ||
-                object.visible) &&
+                (!object.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER) &&
+                  (object.instanceMatrix.usage === DynamicDrawUsage ||
+                    object.visible))) &&
               !renderer.properties.has(object.material)
             )
               queue.push(object);
@@ -98,8 +101,9 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
             const programs = renderer.info.programs,
               count = programs?.length ?? 0;
             renderer.compile(mesh, camera, scene);
-            // Uniform reflection is otherwise deferred until the first visible draw.
-            programs?.[count]?.getUniforms();
+            // Reading uniforms immediately forces the GPU to finish a parallel
+            // link on the main thread. Let the first visible draw read them.
+            if (!parallel) programs?.[count]?.getUniforms();
           } finally {
             renderer.setRenderTarget(target);
           }

@@ -321,22 +321,11 @@ type LayerSettings = Partial<Record<MinimapLayer, boolean>>;
 /** The key stays open while players adjust multiple layers and watch the dial. */
 function MinimapFilters({
   dial,
-  beside,
-  layers,
-  setLayers,
-  guide,
-  tutorial,
-  details,
+  ...options
 }: {
-  layers: LayerSettings;
   dial: RefObject<HTMLElement | null>;
-  beside: boolean;
-  setLayers: (layers: LayerSettings) => void;
-  guide?: string;
-  tutorial?: boolean;
-  details: Partial<Record<MinimapLayer, string>>;
-}) {
-  const prefix = useId();
+} & MarkerOptionsProps) {
+  const { beside } = options;
   return (
     <Popover>
       <PopoverAnchor virtualRef={dial} />
@@ -371,55 +360,77 @@ function MinimapFilters({
             <X className="size-5" />
           </PopoverClose>
         </div>
-        {guide && (
-          <p className="text-muted-foreground text-sm">
-            Following {guide}. Your filters resume after this step.
-          </p>
-        )}
-        <div
-          className={
-            beside ? "grid grid-cols-2 gap-x-4" : "divide-y divide-amber-100/10"
-          }
-        >
-          {(Object.keys(minimapSymbols) as MinimapLayer[]).map((kind) => {
-            const { label, color, path } = minimapSymbols[kind];
-            const required = kind === "quests" && tutorial;
-            return (
-              <label
-                key={kind}
-                htmlFor={`${prefix}-${kind}`}
-                className="flex min-h-[44px] cursor-pointer items-center gap-3 px-1 hover:bg-amber-100/5"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="-10 -10 20 20"
-                  className="size-7 shrink-0"
-                >
-                  <circle r="9" fill="#121c2c" stroke={color} />
-                  <path d={path} fill={color} />
-                </svg>
-                <span className="flex-1 font-semibold">
-                  {label}
-                  {details[kind] && (
-                    <span className="text-muted-foreground block text-xs font-normal">
-                      {details[kind]}
-                    </span>
-                  )}
-                </span>
-                <Switch
-                  id={`${prefix}-${kind}`}
-                  aria-label={label}
-                  disabled={required}
-                  checked={required || layers?.[kind] !== false}
-                  onCheckedChange={(checked) =>
-                    setLayers({ ...layers, [kind]: checked })
-                  }
-                />
-              </label>
-            );
-          })}
-        </div>
+        <MarkerOptions {...options} />
       </PopoverContent>
     </Popover>
   );
 }
+
+/** The marker list is only needed while the popover is mounted. */
+function MarkerOptions({
+  beside,
+  layers,
+  setLayers,
+  guide,
+  tutorial,
+  details,
+}: MarkerOptionsProps) {
+  const prefix = useId();
+  return (
+    <>
+      {guide && (
+        <p className="text-muted-foreground text-sm">
+          Following {guide}. Your filters resume after this step.
+        </p>
+      )}
+      <div
+        className={beside ? "grid grid-cols-2 gap-x-4" : "divide-y divide-amber-100/10"}
+      >
+        {(Object.keys(minimapSymbols) as MinimapLayer[]).map((kind) => {
+          const { label, color, path } = minimapSymbols[kind];
+          const required = kind === "quests" && tutorial;
+          return (
+            <label
+              key={kind}
+              htmlFor={`${prefix}-${kind}`}
+              className="flex min-h-[44px] cursor-pointer items-center gap-3 px-1 hover:bg-amber-100/5"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="-10 -10 20 20"
+                className="size-7 shrink-0"
+              >
+                <circle r="9" fill="#121c2c" stroke={color} />
+                <path d={path} fill={color} />
+              </svg>
+              <span className="flex-1 font-semibold">
+                {label}
+                {details[kind] && (
+                  <span className="text-muted-foreground block text-xs font-normal">
+                    {details[kind]}
+                  </span>
+                )}
+              </span>
+              <Switch
+                id={`${prefix}-${kind}`}
+                aria-label={label}
+                disabled={required}
+                checked={required || layers?.[kind] !== false}
+                onCheckedChange={(checked) => setLayers({ ...layers, [kind]: checked })}
+              />
+            </label>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+type MarkerOptionsProps = {
+  layers: LayerSettings;
+  beside: boolean;
+  setLayers: (layers: LayerSettings) => void;
+  guide?: string;
+  tutorial?: boolean;
+  details: Partial<Record<MinimapLayer, string>>;
+};

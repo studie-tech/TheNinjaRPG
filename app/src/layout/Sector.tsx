@@ -2682,7 +2682,6 @@ const Sector = (props: SectorProps) => {
           ) || [];
       // Keep the live client-side position for the own marker: a stale
       // in-flight snapshot must not move it
-      setSorrounding(enrichedData);
       actorRevisionRef.current++;
       usersRef.current = enrichedData.map((user) =>
         user.userId === userData.userId && animatedPositionRef.current
@@ -2694,6 +2693,7 @@ const Sector = (props: SectorProps) => {
             }
           : user,
       );
+      publishSurroundings();
       for (const user of usersRef.current) {
         wanted.delete(user.userId);
         queued.delete(user.userId);

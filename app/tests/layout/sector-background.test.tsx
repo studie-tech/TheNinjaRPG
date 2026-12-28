@@ -295,7 +295,7 @@ const setup = (
         animatedPositionRef,
         arrivalRevision,
         getAllyStatus: () => "NEUTRAL",
-        setSorrounding: () => {},
+        publishSurroundings: () => {},
         arrivalsRef,
         cancelArrival,
         keepEarlyFooting,

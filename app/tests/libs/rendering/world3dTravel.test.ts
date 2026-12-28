@@ -141,7 +141,7 @@ const fixture = () => {
     camera,
     controls,
     scene: new Scene(),
-    renderer: { shadowMap: { enabled: true } },
+    renderer: { shadowMap: { enabled: true }, extensions: { has: () => false } },
     renderNow: vi.fn(),
     setShadows: vi.fn(),
     setOnChange: vi.fn(),
