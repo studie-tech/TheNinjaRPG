@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { createGlobeControls } from "@/libs/rendering/scenes/globeControls";
-import type { GlobeCamera } from "@/libs/rendering/scenes/globeProjection";
+import {
+  type GlobeCamera,
+  globeProject,
+} from "@/libs/rendering/scenes/globeProjection";
 
 const setup = () => {
   const canvas = document.createElement("canvas");
@@ -62,6 +65,10 @@ describe("globe gesture ownership", () => {
       scene.event("pointermove", 2, 140, 120);
       scene.event("pointerup", 2, 140, 120);
       expect(scene.controls.rotationRevision()).toBeGreaterThan(0);
+      // The point under the initial camera center follows the drag right and down.
+      const point = globeProject({ x: 10, y: 0, z: 0 }, scene.camera);
+      expect(point.x).toBeGreaterThan(scene.camera.width / 2);
+      expect(point.y).toBeGreaterThan(scene.camera.height / 2);
     } finally {
       scene.dispose();
     }

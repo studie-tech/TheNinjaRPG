@@ -23,7 +23,8 @@ export const globeCameraBasis = (camera: GlobeCamera) => {
     z = Math.sin(camera.longitude);
   return {
     forward: { x: c * x, y: s, z: c * z },
-    right: { x: z, y: 0, z: -x },
+    // The grid's eastward tangent follows increasing longitude, including at the seam.
+    right: { x: -z, y: 0, z: x },
     up: { x: -s * x, y: c, z: -s * z },
   };
 };

@@ -15,6 +15,7 @@ import {
   globeJourneyProgress,
   greatCircleBasis,
 } from "@/libs/rendering/scenes/globeRoute";
+import { sectorGridNeighbors } from "@/libs/sector-map/world-grid";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 
 const map = globe as unknown as GlobalMapData;
@@ -22,7 +23,7 @@ const radius = map.radius / 3;
 const limits = globeDistanceLimits(radius);
 
 describe("globe projection and picking", () => {
-  it("picks the same real sector at every world center and both zoom limits", () => {
+  it("picks every center and its eastern neighbor to the right, including across the seam", () => {
     for (let sector = 0; sector < map.tiles.length; sector++) {
       const point = map.tiles[sector]?.c;
       if (!point) continue;
@@ -35,6 +36,11 @@ describe("globe projection and picking", () => {
           height: 390,
         };
         expect(globeSectorAt(195, 195, camera, radius)).toBe(sector);
+        const east = sectorGridNeighbors(sector)[1];
+        const { x, y, z } = map.tiles[east]!.c;
+        const pixel = globeProject({ x: x / 3, y: y / 3, z: z / 3 }, camera);
+        expect(pixel.x).toBeGreaterThan(camera.width / 2);
+        expect(globeSectorAt(pixel.x, pixel.y, camera, radius)).toBe(east);
       }
     }
   });

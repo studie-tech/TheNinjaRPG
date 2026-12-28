@@ -604,7 +604,7 @@ export const createGlobeScene = async (options: {
         !state.isTravelStep &&
         !frame.reducedMotion &&
         !controls.isInteracting();
-      if (isRotating) camera.longitude += (frame.delta * Math.PI) / 50;
+      if (isRotating) camera.longitude -= (frame.delta * Math.PI) / 50;
       const basis = globeCameraBasis(camera);
       right[0] = basis.right.x;
       right[1] = basis.right.y;
