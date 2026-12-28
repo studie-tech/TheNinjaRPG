@@ -9,7 +9,7 @@ import type { TutorialCombatOption } from "@/libs/tutorial";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ animationFrame: true });
   document.body.innerHTML = `
     <div id="tutorial-combat-action-timer">
       <span id="ap-bar">30% AP</span>
