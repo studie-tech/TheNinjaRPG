@@ -99,6 +99,8 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
   // Mutations
   const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
     {
+      // Never queue a destructive reset for reconnect and lock the dialog while offline.
+      networkMode: "always",
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
         actionFeedback.report(data);

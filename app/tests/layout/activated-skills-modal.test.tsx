@@ -425,6 +425,26 @@ for (const isResponseLost of [false, true])
     expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
   });
 
+it("lets the player close after an offline reset and never retries it on reconnect", async () => {
+  const onReset = vi.fn(() => {
+    throw new Error("offline");
+  });
+  const view = mount([owned("Vampire", 1, 1, utility)], { onReset });
+  const { dialog } = await openOverview(view, 1);
+  await view.findByRole("button", { name: /^Reset Skills \(1 free/ });
+  onlineManager.setOnline(false);
+  await confirmReset(view);
+  await waitFor(() => expect(onReset).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(dialog.getAttribute("aria-busy")).toBe("false"));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+
+  onlineManager.setOnline(true);
+  await openOverview(view, 1);
+  await view.findByRole("button", { name: /^Reset Skills \(1 free/ });
+  expect(onReset).toHaveBeenCalledTimes(1);
+});
+
 it("offers no reset at a cached price while offline", async () => {
   const view = mount([owned("Vampire", 1, 1, utility)]);
   const { dialog } = await openOverview(view, 1);
