@@ -54,6 +54,7 @@ import {
   shouldPilotSummon,
   summonCastBlockedReason,
   summonsAllowedInBattle,
+  usesPlayerAiRules,
 } from "@/libs/combat/summon";
 import type { CombatAction } from "@/libs/combat/types";
 import {
@@ -1273,6 +1274,7 @@ export const clone = (
     effect.creatorId = newAi.userId;
     newAi.username = `${user.username} clone`;
     newAi.isOriginal = false;
+    if (usesPlayerAiRules(user)) newAi.isPlayerRuleClone = true;
     newAi.isPiloted = undefined; // a clone is AI-driven, never piloted
     newAi.sageModeId = null;
     newAi.sageModeActivated = false;

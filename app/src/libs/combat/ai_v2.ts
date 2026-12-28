@@ -27,14 +27,12 @@ import {
 } from "@/libs/combat/replay";
 import {
   hasLiveSummon,
-  isClone,
   isSummonActionCastable,
   summonActionBlockedReason,
-  summonController,
+  usesPlayerAiRules,
 } from "@/libs/combat/summon";
 import type {
   ActionEffect,
-  BattleUserState,
   CombatAction,
   CompleteBattle,
   GroundEffect,
@@ -48,6 +46,7 @@ import {
   getEffectiveCurPool,
   getEffectiveMaxPool,
   isUserImmobilized,
+  isUserSummonPrevented,
 } from "@/libs/combat/util";
 import type { Point2D, TerrainHex, UserLocation } from "@/libs/hexgrid";
 import { findHex, PathCalculator } from "@/libs/hexgrid";
@@ -193,13 +192,7 @@ export const performAIaction = (
       if (puppetActionBlockedReason(action, user, nextBattle)) return false;
       return true;
     });
-    // A patrol copy and a clone have ids of their own but fight by the player's rules.
-    let ruleOwner: BattleUserState | null = user;
-    while (ruleOwner && isClone(ruleOwner)) {
-      ruleOwner = summonController(ruleOwner, nextBattle.usersState);
-    }
-    const hasPlayerRules =
-      !!ruleOwner?.userId.includes("user_") || !!ruleOwner?.isVillageDutyCopy;
+    const hasPlayerRules = usesPlayerAiRules(user);
     // In a player's rules, effect searches and random picks never move or summon: those
     // need a chosen tile, so they are left to rules that name the action.
     const allActions = affordableActions.filter((action) => {
@@ -216,22 +209,21 @@ export const performAIaction = (
     const canActWith = (action: CombatAction) =>
       actionPointsAfterAction(user, nextBattle, action).canAct;
     const availActions = allActions.filter(canActWith);
-    // Rules that name a jutsu, item or combo step may move and summon. A player's rules
-    // pass over a summon that is already out and a movement item while immobilised, so
-    // neither is paid for without effect.
-    const isImmobilized = isUserImmobilized(user.userId, nextBattle.usersEffects);
-    // A creature is a second fighter, so a player's rules never summon in a title fight.
-    const isTitleFight = nextBattle.battleType === "KAGE_PVP";
-    const namedActions = affordableActions.filter(
-      (action) =>
-        canActWith(action) &&
-        !(
-          hasPlayerRules &&
-          (summonActionBlockedReason(action, user, nextBattle.usersState) ||
-            (isTitleFight && action.effects.some((e) => e.type === "summon")) ||
-            (isImmobilized && action.effects.some((e) => e.type === "move")))
-        ),
-    );
+    // availableUserActions filters blocked jumps and summons on jutsu. Named items
+    // need the same checks before the AI spends the player's resources.
+    const isImmobilized =
+      hasPlayerRules && isUserImmobilized(user.userId, nextBattle.usersEffects);
+    const skipSummons =
+      hasPlayerRules &&
+      (nextBattle.battleType === "KAGE_PVP" ||
+        isUserSummonPrevented(user.userId, nextBattle.usersEffects));
+    const namedActions = affordableActions.filter((action) => {
+      if (!canActWith(action)) return false;
+      if (!hasPlayerRules) return true;
+      if (skipSummons && action.effects.some((e) => e.type === "summon")) return false;
+      if (isImmobilized && action.effects.some((e) => e.type === "move")) return false;
+      return !summonActionBlockedReason(action, user, nextBattle.usersState);
+    });
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.
     const availBasicActions = affordableActions.filter(

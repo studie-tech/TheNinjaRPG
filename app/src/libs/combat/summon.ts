@@ -51,6 +51,12 @@ export const isLiveSummon = (
 export const isClone = (u: Pick<BattleUserState, "isSummon" | "isOriginal">): boolean =>
   !!u.isSummon && u.isOriginal === false;
 
+/** Patrol copies and clones inherit player rules. Summoned creatures use their own. */
+export const usesPlayerAiRules = (actor: BattleUserState): boolean =>
+  actor.userId.includes("user_") ||
+  !!actor.isVillageDutyCopy ||
+  !!actor.isPlayerRuleClone;
+
 /** The controller's live summons. Clones are excluded (see isClone) so they
  *  neither block summoning nor are blocked by a summon. */
 export const liveSummonsOf = (

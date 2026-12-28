@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Grid, rectangle } from "honeycomb-grid";
 import { performAIaction } from "@/libs/combat/ai_v2";
+import { clone } from "@/libs/combat/tags";
 import { getTurnControl } from "@/libs/combat/turn";
 import type { BattleUserState, CompleteBattle, ExtraState } from "@/libs/combat/types";
 import { TerrainHex } from "@/libs/hexgrid";
@@ -143,7 +144,13 @@ const PATROL_COPY = {
   isAutoCombat: false,
   isVillageDutyCopy: true as const,
 };
-const CLONE = { userId: "clone", isAi: true, isSummon: true, isOriginal: false };
+const CLONE = {
+  userId: "clone",
+  isAi: true,
+  isSummon: true,
+  isOriginal: false,
+  isPlayerRuleClone: true as const,
+};
 /** Let another kind of fighter act with the player's rules; a clone fights beside them. */
 const actingAs = (battle: CompleteBattle, fighter: Partial<BattleUserState>) => {
   const player = self(battle);
@@ -165,6 +172,21 @@ const scroll = () => ({
 const carriedScroll = () => [
   makeBattleUserItem({ itemId: SCROLL, equipped: "ITEM_1", lastUsedRound: -99 }),
 ];
+const equipSummonScrollWithMoveFallback = (battle: CompleteBattle) => {
+  battle.extraState.items = {
+    [SCROLL]: {
+      ...scroll()[SCROLL],
+      effects: summonJutsu().effects,
+      chakraCost: 10,
+      destroyOnUse: true,
+    },
+  };
+  self(battle).items = carriedScroll();
+  battle.extraState.aiProfiles[PROFILE]!.rules.push({
+    conditions: [],
+    action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
+  });
+};
 
 describe("a player's AI rules naming movement and summoning jutsu", () => {
   it("jumps towards the opponent when a rule names the jutsu", () => {
@@ -231,20 +253,67 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     },
   );
 
-  it("keeps a clone's own clone to the player's rules", () => {
+  it("skips a prevented summon scroll and restarts the combo after moving", () => {
+    const trap = makeJutsu({
+      id: "j-trap",
+      target: "EMPTY_GROUND",
+      range: 4,
+      actionCostPerc: 20,
+      effects: [makeTag("damage", { power: 10 })],
+    });
     const battle = mkBattle(
-      ActionUseSpecificJutsu.parse({ jutsuId: SUMMON, target: FREE_TILE }),
-      [SUMMON],
+      ActionSpecificCombo.parse({ comboIds: [trap.id, SCROLL], target: FREE_TILE }),
+      [trap.id],
+    );
+    battle.extraState.jutsus[trap.id] = trap;
+    equipSummonScrollWithMoveFallback(battle);
+    const first = act(battle);
+    expect(first.nextActionId).toBe(trap.id);
+    first.nextBattle.usersEffects.push(
+      makeEffect("summonprevent", { rounds: 3 }, { targetId: "user_h1" }),
+    );
+    const blocked = act(first.nextBattle);
+    expect(blocked.nextActionId).toBe("move");
+    expect(self(blocked.nextBattle).curChakra).toBe(self(first.nextBattle).curChakra);
+    expect(self(blocked.nextBattle).items[0]?.quantity).toBe(1);
+    blocked.nextBattle.usersEffects = [];
+    const restart = act(blocked.nextBattle);
+    expect(restart.nextActionId).toBe(trap.id);
+    const cast = act(restart.nextBattle);
+    expect(cast.nextActionId).toBe(SCROLL);
+    expect(self(cast.nextBattle).items[0]?.quantity).toBe(0);
+    expect(cast.nextBattle.usersState).toContainEqual(
+      expect.objectContaining({ summonSourceId: CREATURE }),
+    );
+  });
+
+  it.each([
+    ["player", {}, "move"],
+    ["patrol copy", PATROL_COPY, "move"],
+    ["NPC", { userId: "npc", isAi: true }, SCROLL],
+  ])("keeps a %s's rules when a clone outlives its caster", (_, fighter, expected) => {
+    const battle = mkBattle(
+      ActionUseSpecificItem.parse({ itemId: SCROLL, target: FREE_TILE }),
+      [],
     );
     battle.battleType = "KAGE_PVP";
-    actingAs(battle, CLONE);
-    const second = actingAs(battle, {
-      ...CLONE,
-      userId: "clone-2",
-      controllerId: CLONE.userId,
-      latitude: 5,
-    });
-    expect(act(battle, second.userId).nextActionId).not.toBe(SUMMON);
+    equipSummonScrollWithMoveFallback(battle);
+    const caster = actingAs(battle, fighter);
+    const spawn = (creatorId: string, rounds: number, latitude: number) => {
+      const effect = makeEffect(
+        "clone",
+        { power: 100, rounds },
+        { creatorId, isNew: true, longitude: 1, latitude },
+      );
+      clone(battle.usersState, effect, battle.extraState);
+      return effect;
+    };
+    const first = spawn(caster.userId, 2, 3);
+    const second = spawn(first.creatorId, 4, 5);
+    battle.activeUserId = second.creatorId;
+    expect(act(battle, second.creatorId).nextActionId).toBe(expected);
+    clone(battle.usersState, { ...first, isNew: false, rounds: 0 });
+    expect(act(battle, second.creatorId).nextActionId).toBe(expected);
   });
 
   it("still jumps in a Kage title fight", () => {
