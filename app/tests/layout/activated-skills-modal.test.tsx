@@ -372,6 +372,32 @@ it("requires a fresh confirmation if a free reset becomes paid on focus", async 
   expect(within(confirmation).getByText(/for 30 reputation points/)).toBeTruthy();
 });
 
+for (const read of ["skills", "price"])
+  it(`dismisses the reset confirmation if the ${read} refetch fails on focus`, async () => {
+    let isOffline = false;
+    const view = mount([owned("Vampire", 1, 1, utility)], {
+      canReadSkills: () => !isOffline || read !== "skills",
+      getResetInfo: async () => {
+        if (isOffline && read === "price") throw new Error("offline");
+        return freeReset;
+      },
+    });
+    await openOverview(view, 1);
+    const reset = { name: /^Reset Skills \(1 free/ };
+    fireEvent.click(await view.findByRole("button", reset));
+    const confirmation = await view.findByRole("dialog", {
+      name: "Confirm Skill Reset",
+    });
+
+    isOffline = true;
+    queryClient.getQueryCache().onFocus();
+    await waitFor(() => expect(confirmation.isConnected).toBe(false));
+    const retry = await view.findByRole("button", { name: "Try again" });
+    isOffline = false;
+    fireEvent.click(retry);
+    expect(await view.findByRole("button", reset)).toHaveProperty("disabled", false);
+  });
+
 it("blocks a paid reset the player cannot afford", async () => {
   reputationPoints = 11;
   const view = mount([owned("Vampire", 1, 1, utility)], {
