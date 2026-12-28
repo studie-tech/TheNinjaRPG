@@ -2,7 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import type { RefObject } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,6 +38,7 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
   const {
     data: user,
     prepareUserUpdate,
+    refreshUser,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
     jutsuLoadout: u.jutsuLoadout,
@@ -77,6 +78,11 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       artError={props.mode === "export" ? undefined : userJutsus.error?.message}
       isLoading={loadouts.isPending}
       loadError={loadouts.error?.message}
+      onRefresh={async () => {
+        // With only empty alternatives, no preview can detect a stale active slot.
+        const [refreshed] = await Promise.all([refreshUser(), loadouts.refetch()]);
+        return refreshed;
+      }}
       onPreview={async (input) => {
         const result = await preview.mutateAsync(input);
         const seemsActive = input.loadoutId === user?.jutsuLoadout;
@@ -113,7 +119,10 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const importFlight = useSingleFlight();
+  const refreshFlight = useSingleFlight();
   const isPending = importFlight.isPending;
+  const sourceRef = useRef<HTMLButtonElement>(null);
+  const refreshRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isCopy = mode === "copy";
   // Copying replaces the active loadout only, which a lapsed allowance can leave unlisted.
@@ -124,6 +133,17 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
     fallbackId ||
     "";
   const selected = props.loadouts.find((entry) => entry.id === selectedId);
+  const sources = props.loadouts.filter((entry) => entry.id !== selectedId);
+  const hasSource = sources.some((entry) => entry.jutsuIds.length > 0);
+  const canCopy = !!selected && hasSource;
+  const copyPending = isPending || refreshFlight.isPending;
+  // Radix cannot return focus to a disabled trigger when the options close.
+  useEffect(() => {
+    if (isCopy && !copyPending) {
+      (canCopy ? sourceRef : refreshRef).current?.focus({ preventScroll: true });
+    }
+  }, [isCopy, copyPending, canCopy]);
+
   const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
   const isArtLoading = !props.userJutsus && !props.artError;
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
@@ -253,30 +273,51 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Label htmlFor="copy-loadout">Copy from</Label>
               <Select
                 value={sourceId}
-                disabled={!selected}
+                disabled={copyPending || !canCopy}
                 onValueChange={(id) => {
                   if (importFlight.current()) return;
                   setSourceId(id);
                   void runImportAction(false, id);
                 }}
               >
-                <SelectTrigger id="copy-loadout">
+                <SelectTrigger id="copy-loadout" ref={sourceRef}>
                   <SelectValue placeholder="Select loadout" />
                 </SelectTrigger>
                 <SelectContent>
-                  {props.loadouts
-                    .filter((entry) => entry.id !== selectedId)
-                    .map((entry) => (
-                      <SelectItem
-                        key={entry.id}
-                        value={entry.id}
-                        disabled={!entry.jutsuIds.length}
-                      >
-                        {getLabel(entry)} ({entry.jutsuIds.length || "empty"})
-                      </SelectItem>
-                    ))}
+                  {sources.map((entry) => (
+                    <SelectItem
+                      key={entry.id}
+                      value={entry.id}
+                      disabled={!entry.jutsuIds.length}
+                    >
+                      {getLabel(entry)} ({entry.jutsuIds.length || "empty"})
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              {!props.isLoading && !canCopy && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {selected && <p>No other loadout contains jutsu.</p>}
+                  <Button
+                    ref={refreshRef}
+                    variant="outline"
+                    size="sm"
+                    disabled={copyPending}
+                    onClick={() =>
+                      void refreshFlight.run(true, async () => {
+                        setError("");
+                        if (!(await props.onRefresh())) {
+                          setError(
+                            "Could not refresh the active loadout. Please try again.",
+                          );
+                        }
+                      })
+                    }
+                  >
+                    {refreshFlight.isPending ? "Refreshing…" : "Refresh loadouts"}
+                  </Button>
+                </div>
+              )}
               {props.loadouts.length > 0 && !selected && (
                 <p role="alert">
                   Your active loadout is no longer available. Close this and select
@@ -354,7 +395,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           {error && (
             <p role="alert" className="text-destructive">
               {error}
-              {isCopy && selected && (
+              {isCopy && canCopy && (
                 <span className="block">Choose the loadout again.</span>
               )}
             </p>
@@ -531,6 +572,7 @@ type SharingProps = SharingControls & {
   /** Why the owned jutsu could not be read; replacing stays possible without their art. */
   artError?: string;
   isLoading?: boolean;
+  onRefresh: () => Promise<boolean>;
   onPreview: (
     input: ImportInput,
   ) => Promise<

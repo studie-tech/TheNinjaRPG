@@ -49,6 +49,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
     onPreview: vi.fn(async () => ({ success: true as const, preview })),
     onReplace: vi.fn(async () => ({ success: true, message: "Replaced" })),
     onImported: vi.fn(async () => {}),
+    onRefresh: vi.fn(async () => true),
     ...overrides,
   };
   function Harness(current: Partial<Props>) {
@@ -394,6 +395,56 @@ describe("copying another loadout", () => {
     ]);
   });
 
+  it("refreshes a stale active slot when the only alternative is empty", async () => {
+    const { view, props, refresh, choose, copyButton } = openCopy({
+      loadouts: [loadouts[0]!, loadouts[2]!],
+    });
+    const picker = view.getByRole("combobox") as HTMLButtonElement;
+    expect(picker.disabled).toBe(true);
+    expect(view.getByText("No other loadout contains jutsu.")).toBeDefined();
+    expect(props.onRefresh).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "Refresh loadouts" }));
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(1));
+    refresh({ activeId: "three" });
+    await waitFor(() => expect(picker.disabled).toBe(false));
+    expect(view.queryByText("Refresh loadouts")).toBeNull();
+    expect(props.onPreview).not.toHaveBeenCalled();
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(props.onPreview).toHaveBeenCalledWith({
+      loadoutId: "three",
+      text: exportJutsuLoadout(["old"]),
+    });
+  });
+
+  it("locks the picker during preview and replacement and restores keyboard focus", async () => {
+    let finishPreview = () => {};
+    let finishReplace = () => {};
+    const { view, choose, copyButton } = openCopy({
+      onPreview: () =>
+        new Promise((resolve) => {
+          finishPreview = () => resolve({ success: true, preview });
+        }),
+      onReplace: () =>
+        new Promise((resolve) => {
+          finishReplace = () =>
+            resolve({ success: false, message: "Loadout changed." });
+        }),
+    });
+    const picker = view.getByRole("combobox") as HTMLButtonElement;
+    await choose();
+    expect(picker.disabled).toBe(true);
+    finishPreview();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(picker.disabled).toBe(false);
+    expect(document.activeElement).toBe(picker);
+    fireEvent.click(copyButton());
+    expect(picker.disabled).toBe(true);
+    finishReplace();
+    await waitFor(() => expect(picker.disabled).toBe(false));
+    expect(document.activeElement).toBe(picker);
+  });
+
   it("previews the chosen loadout and replaces the active one after confirmation", async () => {
     const palm = { ...preview.entries[0]!, jutsuId: "palm", name: "Steady palm" };
     const locked = {
@@ -452,7 +503,12 @@ describe("copying another loadout", () => {
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
-  it.each([
+  const previewChanges: {
+    change: string;
+    update: Partial<Props>;
+    destination: string;
+    ids: string[];
+  }[] = [
     {
       change: "source changed",
       update: { loadouts: [loadouts[0]!, { ...loadouts[1]!, jutsuIds: ["strike"] }] },
@@ -471,7 +527,8 @@ describe("copying another loadout", () => {
       destination: "three",
       ids: ["old"],
     },
-  ])(
+  ];
+  it.each(previewChanges)(
     "requires a fresh copy preview after a refresh ($change)",
     async ({ update, destination, ids }) => {
       const { view, props, choose, copyButton, refresh } = openCopy();
