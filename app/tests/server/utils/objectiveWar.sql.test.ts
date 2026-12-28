@@ -17,6 +17,7 @@ import {
   warCypherHunt,
   warKill,
   warMercenary,
+  warParticipant,
 } from "@/drizzle/schema";
 import { updateBattle } from "@/libs/combat/database";
 import type { CombatResult } from "@/libs/combat/types";
@@ -134,6 +135,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       warContribution,
       warAlly,
       warMercenary,
+      warParticipant,
       war,
       sector,
       userData,
@@ -1015,6 +1017,40 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     );
     expect(attempts.map((result) => result.rowsAffected).sort()).toEqual([0, 1]);
     expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(1);
+  });
+
+  it("rejects late Cypher seats and lobbies for an eliminated side while two others survive", async () => {
+    const db = await getTestDatabase();
+    await db.update(war).set({ type: "WORLD_WAR" });
+    await db.insert(warParticipant).values(
+      ["a", "b", "c"].map((villageId) => ({
+        id: villageId,
+        warId: "w",
+        villageId,
+        warHealth: 100,
+        warHealthMax: 100,
+      })),
+    );
+    await db.insert(warCypherHunt).values({
+      id: "hunt-1",
+      warId: "w",
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    const create = (id: string, side: string) =>
+      executeCreateCypherQueue(db, id, "hunt-1", side, 201, 3, 2);
+    const join = (id: string, side: string, userId: string) =>
+      insertCypherQueueMember(db, id, "hunt-1", side, userId, 3);
+
+    expect((await create("waiting", "a")).rowsAffected).toBe(1);
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0, eliminatedAt: new Date() })
+      .where(eq(warParticipant.villageId, "a"));
+    expect((await join("waiting", "a", "hero")).rowsAffected).toBe(0);
+    expect((await create("late", "a")).rowsAffected).toBe(0);
+    expect((await create("rival", "b")).rowsAffected).toBe(1);
+    expect((await join("rival", "b", "foe")).rowsAffected).toBe(1);
   });
 
   it("counts fighting teams and rejects late lobby and seat writes for closed hunts", async () => {

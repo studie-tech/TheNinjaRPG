@@ -1976,8 +1976,8 @@ export const updateUserDataToQueuedForCypher = (
       ),
     );
 
-/** Lock the live hunt during admission so resolution and lobby writes serialize. */
-export const openCypherHunt = (huntId: string) => sql`EXISTS (
+/** Lock the hunt and the joining side so resolution and elimination serialize with admission. */
+export const openCypherHunt = (huntId: string, sideVillageId?: string) => sql`EXISTS (
   SELECT 1 FROM ${warCypherHunt}
   INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
   WHERE ${warCypherHunt.id} = ${huntId}
@@ -1986,6 +1986,17 @@ export const openCypherHunt = (huntId: string) => sql`EXISTS (
     AND ${warCypherHunt.endsAt} > SYSDATE(3)
     AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
     AND ${objectiveWarCombatGuard()}
+    ${
+      sideVillageId === undefined
+        ? sql``
+        : sql`AND (${war.type} != 'WORLD_WAR' OR EXISTS (
+            SELECT 1 FROM ${warParticipant}
+            WHERE ${warParticipant.warId} = ${war.id}
+              AND ${warParticipant.villageId} = ${sideVillageId}
+              AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0
+            FOR SHARE
+          ))`
+    }
   FOR UPDATE
 )`;
 
@@ -2013,7 +2024,7 @@ export const executeCreateCypherQueue = (
     INSERT INTO ${mpvpBattleQueue} (id, battleType, attackerEntityId, defenderEntityId, sector, raidMaxPlayers)
     SELECT ${teamId}, 'CYPHER_HUNT', ${huntId}, ${sideVillageId}, ${sectorNum}, ${maxPlayers}
     FROM (SELECT 1) AS dummy
-    WHERE ${openCypherHunt(huntId)} AND (
+    WHERE ${openCypherHunt(huntId, sideVillageId)} AND (
       SELECT COUNT(*)
       FROM ${mpvpBattleQueue} AS mq
       WHERE mq.battleType = 'CYPHER_HUNT'
@@ -2049,7 +2060,7 @@ export const insertCypherQueueMember = (
       AND q.attackerEntityId = ${huntId}
       AND q.defenderEntityId = ${sideVillageId}
       AND q.battleId IS NULL
-      AND ${openCypherHunt(huntId)}
+      AND ${openCypherHunt(huntId, sideVillageId)}
       AND slots.slot < q.raidMaxPlayers
       AND NOT EXISTS (
         SELECT 1 FROM ${mpvpBattleUser} m
