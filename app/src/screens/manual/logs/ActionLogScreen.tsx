@@ -244,8 +244,11 @@ function EconomyPanel() {
   const sources = data.rows.filter(
     (row) => !["Opening", "Escrow"].includes(row.source),
   );
-  const dates = [...new Set(sources.map((row) => row.day))].sort().reverse();
-  const day = dates.includes(selectedDay) ? selectedDay : dates[0];
+  const availableDays = new Set(sources.map((row) => row.day));
+  for (const interval of data.days) availableDays.add(interval.day);
+  const dates = [...availableDays].sort().reverse();
+  const day = availableDays.has(selectedDay) ? selectedDay : dates[0];
+  const dailySources = sources.filter((row) => row.day === day);
   return (
     <div className="@container space-y-3 p-3">
       <p>Balances across {stock.accounts.toLocaleString()} player characters</p>
@@ -354,7 +357,7 @@ function EconomyPanel() {
               </Select>
             )}
           </div>
-          {day ? (
+          {dailySources.length > 0 ? (
             <>
               <p>
                 Distinct characters per row, grouped by current level and age on the
@@ -374,31 +377,31 @@ function EconomyPanel() {
                     </tr>
                   </thead>
                   <tbody>
-                    {sources
-                      .filter((row) => row.day === day)
-                      .map((row) => (
-                        <tr
-                          key={[row.source, row.level, row.age].join("-")}
-                          className="border-t"
+                    {dailySources.map((row) => (
+                      <tr
+                        key={[row.source, row.level, row.age].join("-")}
+                        className="border-t"
+                      >
+                        <th
+                          scope="row"
+                          className="bg-popover sticky left-0 p-1 text-left font-normal"
                         >
-                          <th
-                            scope="row"
-                            className="bg-popover sticky left-0 p-1 text-left font-normal"
-                          >
-                            {row.source}
-                          </th>
-                          <td className="p-1 text-left">{row.level}</td>
-                          <td className="p-1 text-left">{row.age}</td>
-                          <td className="p-1">{row.accounts.toLocaleString()}</td>
-                          <td className="p-1">{row.events.toLocaleString()}</td>
-                          <td className="p-1">{row.reps.toLocaleString()}</td>
-                          <td className="p-1">{row.silver.toLocaleString()}</td>
-                        </tr>
-                      ))}
+                          {row.source}
+                        </th>
+                        <td className="p-1 text-left">{row.level}</td>
+                        <td className="p-1 text-left">{row.age}</td>
+                        <td className="p-1">{row.accounts.toLocaleString()}</td>
+                        <td className="p-1">{row.events.toLocaleString()}</td>
+                        <td className="p-1">{row.reps.toLocaleString()}</td>
+                        <td className="p-1">{row.silver.toLocaleString()}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
             </>
+          ) : day ? (
+            <p>No sources or fees recorded on {day} UTC.</p>
           ) : (
             <p>No sources or fees recorded in this period.</p>
           )}

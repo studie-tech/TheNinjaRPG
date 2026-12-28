@@ -279,8 +279,13 @@ it("shows unrecorded balance changes and only mounts sources for the selected UT
   ];
   const days = [
     {
-      day: "2026-03-01",
+      day: "2026-02-28",
       reps: { gross: 0, net: 0, delta: -74, unexplained: -74 },
+      silver: { gross: 0, net: 0, delta: 0, unexplained: 0 },
+    },
+    {
+      day: "2026-03-01",
+      reps: { gross: 0, net: 0, delta: 0, unexplained: 0 },
       silver: { gross: 1200, net: 1200, delta: 1200, unexplained: 0 },
     },
   ];
@@ -291,6 +296,10 @@ it("shows unrecorded balance changes and only mounts sources for the selected UT
   expect(view.getByText(/74 unexplained/)).toBeTruthy();
   expect(view.getByText("Quests")).toBeTruthy();
   expect(view.queryByText("Votes")).toBeNull();
+  fireEvent.click(view.getByRole("combobox", { name: "Source day (UTC)" }));
+  fireEvent.click(view.getByRole("option", { name: "2026-02-28 UTC" }));
+  expect(view.getByText("No sources or fees recorded on 2026-02-28 UTC.")).toBeTruthy();
+  expect(view.queryByRole("columnheader", { name: "Source" })).toBeNull();
   fireEvent.click(view.getByRole("combobox", { name: "Source day (UTC)" }));
   fireEvent.click(view.getByRole("option", { name: "2026-03-01 UTC" }));
   expect(view.getByText("Votes")).toBeTruthy();
