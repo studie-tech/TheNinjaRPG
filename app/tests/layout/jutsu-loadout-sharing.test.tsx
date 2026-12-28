@@ -40,7 +40,7 @@ const preview = {
     jutsuIds: ["old"],
     hotkeys: {},
     customAi: false,
-    aiProfile: null,
+    aiProfile: { id: "ai" },
     createdAt: new Date(0),
   },
   owned: [ownedJutsu("strike", "Swift strike")],
