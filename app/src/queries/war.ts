@@ -1030,17 +1030,35 @@ export const deleteUserRequestForFinishWarSettlement = (
       ),
     );
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement3 = (
-  client: Pick<DrizzleClient, "execute">,
-  cleanupCutoff: Date,
-  receipt: { villageIds: string[] },
-) =>
-  client.execute(sql`
-        DELETE qh FROM QuestHistory qh INNER JOIN ${userData} ON qh.userId = ${userData.userId}
-        WHERE qh.questType = 'war' AND qh.completed = 0 AND qh.startedAt <= ${cleanupCutoff}
-          AND ${inArray(userData.villageId, receipt.villageIds)}
-      `);
+/**
+ * Mission Hall attempts have no war ID. Immediate cleanup uses the database
+ * time after waiting on locks. Retried settlement keeps its original cutoff
+ * so a quest accepted in a subsequent war survives.
+ */
+export const deleteUnfinishedWarQuests = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  scope: { villageIds: string[]; includeActiveAlliesOf?: string[] },
+  cleanupCutoff?: Date,
+) => {
+  const members = inArray(userData.villageId, scope.villageIds);
+  const allies = scope.includeActiveAlliesOf
+    ? client
+        .select({ villageId: warAlly.villageId })
+        .from(warAlly)
+        .where(
+          and(
+            inArray(warAlly.warId, scope.includeActiveAlliesOf),
+            activeWarAllyWhere(),
+          ),
+        )
+    : undefined;
+  return client.execute(sql`
+    DELETE qh FROM QuestHistory qh INNER JOIN ${userData} ON qh.userId = ${userData.userId}
+    WHERE qh.questType = 'war' AND qh.completed = 0
+      AND qh.startedAt <= ${cleanupCutoff ?? sql`CURRENT_TIMESTAMP(3)`}
+      AND ${allies ? or(members, inArray(userData.villageId, allies)) : members}
+  `);
+};
 
 /** Increment unread counts for the selected villages and mark the settlement notified atomically. */
 export const markWarSettlementNotified = (

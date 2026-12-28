@@ -173,7 +173,12 @@ export const listActiveWarsForWorldWarCancellation = (
   client: Pick<DrizzleClient, "select">,
 ) =>
   client
-    .select({ id: war.id, type: war.type })
+    .select({
+      id: war.id,
+      type: war.type,
+      attackerVillageId: war.attackerVillageId,
+      defenderVillageId: war.defenderVillageId,
+    })
     .from(war)
     .where(eq(war.status, "ACTIVE"));
 

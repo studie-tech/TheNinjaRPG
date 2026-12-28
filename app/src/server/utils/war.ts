@@ -33,12 +33,12 @@ import {
 import { findSectorByNumber } from "@/queries/shrine";
 import {
   clearWarMissionsForWars,
+  deleteUnfinishedWarQuests,
   deleteUserRequestForFinishWarSettlement,
   deleteWarQueuesAndSeats,
   executeClaimedForHandleWarEnd,
   executeRowsForFinishWarSettlement,
   executeRowsForFinishWarSettlement2,
-  executeRowsForFinishWarSettlement3,
   fetchSettlementWar,
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
@@ -397,9 +397,7 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
       retryOnDeadlock(() =>
         deleteUserRequestForFinishWarSettlement(client, cleanupCutoff, receipt),
       ),
-      retryOnDeadlock(() =>
-        executeRowsForFinishWarSettlement3(client, cleanupCutoff, receipt),
-      ),
+      retryOnDeadlock(() => deleteUnfinishedWarQuests(client, receipt, cleanupCutoff)),
     ]);
     const failed = writes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;

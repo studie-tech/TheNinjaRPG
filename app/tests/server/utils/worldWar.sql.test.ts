@@ -21,6 +21,8 @@ import {
   mpvpBattleQueue,
   mpvpBattleUser,
   notification,
+  quest,
+  questHistory,
   sector,
   userData,
   userRequest,
@@ -51,6 +53,7 @@ import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
+import { questsRouter } from "@/server/api/routers/quests";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
@@ -67,12 +70,16 @@ import {
   startWorldWar,
 } from "@/server/utils/worldWar";
 import { getUtcDayKey, periodStart } from "@/utils/time";
+import { SimpleObjective } from "@/validators/objectives";
+import { ObjectiveReward } from "@/validators/rewards";
 import { defaultWarRules, defaultWorldWarRules } from "@/validators/war";
 import { makeCompleteBattle, makeUser } from "../../setup/combat";
 import { cypherRaid } from "../../setup/cypherBoss";
 import {
   insertClans,
   insertDefaultAiProfile,
+  insertQuestHistory,
+  insertQuests,
   insertUsers,
 } from "../../setup/factories";
 import {
@@ -284,6 +291,8 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       userVote,
       villageAlliance,
       notification,
+      questHistory,
+      quest,
       actionLog,
       gameSetting,
       sector,
@@ -450,6 +459,20 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         rules: defaultWarRules,
       })),
     );
+    await db.insert(warAlly).values({
+      id: "ally",
+      warId: "first",
+      villageId: "f-hideout",
+      supportVillageId: "v-konoki",
+      tokensPaid: 0,
+    });
+    await insertQuestHistory([
+      { userId: "kage-shroud", questType: "war" },
+      { userId: "leader-hideout", questType: "war" },
+      { userId: "mod-1", questType: "war", completed: 1 },
+      { userId: "owner-1", questType: "mission" },
+      { userId: "outlaw-1", questType: "war" },
+    ]);
     const mission = (warId: string) => ({
       id: `attempt-${warId}`,
       warId,
@@ -483,6 +506,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       expect(admitted.rowsAffected).toBe(1);
       const start = recordQueries(() => startWorldWar(db, "owner-1"));
       const waited = await lockWaitObserved({ table: "War", requestedMode: "X" });
+      await tx.insert(questHistory).values({
+        id: "admitted",
+        userId: "kage-konoki",
+        questId: "skirmish",
+        questType: "war",
+      });
       return { start, waited };
     });
     const { result, statements } = await start;
@@ -492,6 +521,8 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       /update .UserData. set .warMission. = null/i.test(sql),
     );
     expect(cleanup).toMatch(/userId. in .*JSON_EXTRACT/i);
+    const kept = await db.select({ userId: questHistory.userId }).from(questHistory);
+    expect(kept.map((q) => q.userId).sort()).toEqual(["mod-1", "outlaw-1", "owner-1"]);
     const rows = await db.query.userData.findMany({
       columns: { userId: true, warMission: true },
     });
@@ -504,7 +535,8 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
-    const active = { id: started.warId };
+    const active = (await fetchSettlementWar(db, started.warId))!;
+    await insertQuestHistory([{ userId: "kage-konoki", questType: "war" }]);
     const events = ["scored", "empty", "unrelated"].map((id) => ({
       id,
       warId: id === "unrelated" ? "other-war" : active.id,
@@ -542,7 +574,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     ).toBeDefined();
     expect((await db.query.warObjective.findMany()).length).toBeGreaterThan(0);
     expect((await db.query.warParticipant.findMany()).length).toBeGreaterThan(0);
+    expect(await db.query.questHistory.findMany()).toHaveLength(1);
     expect(await adminEndWorldWar(db, "owner-1", active)).toBe(true);
+    expect(await db.query.questHistory.findMany()).toHaveLength(0);
     expect(await db.query.warObjective.findMany()).toHaveLength(0);
     expect(await db.query.warParticipant.findMany()).toHaveLength(0);
     expect(await db.select({ id: warCamp.id }).from(warCamp)).toEqual([
@@ -953,6 +987,73 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       clanId: "clan-hideout",
     });
     expect(staffTakeoverRes.success).toBe(true);
+  });
+
+  it("retires Mission Hall war quests at elimination and victory, preserving later starts", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    await db
+      .update(userData)
+      .set({
+        status: "AWAKE",
+        rank: "JONIN",
+        level: 50,
+        isOutlaw: true,
+      })
+      .where(eq(userData.userId, "outlaw-1"));
+    await insertQuests([
+      {
+        id: "skirmish",
+        questType: "war",
+        questRank: "D",
+        hidden: false,
+        content: {
+          objectives: [
+            SimpleObjective.parse({ id: "kills", task: "pvp_kills", value: 3 }),
+          ],
+          reward: ObjectiveReward.parse({ reward_war_healing: 100 }),
+        },
+      },
+    ]);
+    const quests = callerForDatabase(questsRouter, "outlaw-1", db);
+    const hall = await quests.missionHall({
+      villageId: VILLAGE_SYNDICATE_ID,
+      level: 50,
+    });
+    expect(hall.map((q) => q.id)).toEqual(["skirmish"]);
+    expect(
+      await quests.startQuest({ questId: "skirmish", userSector: 484 }),
+    ).toMatchObject({ success: true });
+    const attempts = async () =>
+      (await db.select({ id: questHistory.questId }).from(questHistory))
+        .map((q) => q.id)
+        .sort();
+    expect(await attempts()).toEqual(["skirmish"]);
+
+    await insertQuestHistory([
+      { userId: "kage-konoki", questId: "winner", questType: "war" },
+      {
+        userId: "owner-1",
+        questId: "later",
+        questType: "war",
+        startedAt: new Date(Date.now() + 3600000),
+      },
+    ]);
+    const wars = callerForDatabase(warRouter, "kage-konoki", db);
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(eq(warParticipant.villageId, VILLAGE_SYNDICATE_ID));
+    expect(await wars.getActiveWars({ villageId: "v-konoki" })).toHaveLength(1);
+    expect(await attempts()).toEqual(["later", "winner"]);
+    await db.update(warParticipant).set({ warHealth: 0 });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 100 })
+      .where(eq(warParticipant.villageId, "v-konoki"));
+    expect(await wars.getActiveWars({ villageId: "v-konoki" })).toEqual([]);
+    expect(await attempts()).toEqual(["later"]);
   });
 
   it("eliminates disbanded factions and retains their placement in completed standings", async () => {

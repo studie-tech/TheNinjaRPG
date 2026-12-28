@@ -30,6 +30,7 @@ import {
 import { insertNotificationForSubmitNotification } from "@/queries/misc";
 import {
   clearWarMissionsForWars,
+  deleteUnfinishedWarQuests,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
@@ -249,6 +250,14 @@ export const startWorldWar = async (
 
       if (cancelledWarIds.length > 0) {
         await cancelWarsForWorldWar(tx, cancelledWarIds, now);
+        // Include accepted allies before their memberships close.
+        await deleteUnfinishedWarQuests(tx, {
+          villageIds: activeWars.flatMap((w) => [
+            w.attackerVillageId,
+            w.defenderVillageId,
+          ]),
+          includeActiveAlliesOf: cancelledWarIds,
+        });
         await closeWarAlliesForCancelledWars(tx, cancelledWarIds, now);
         await closeWarMercenariesForCancelledWars(tx, cancelledWarIds, now);
         await resolveWarCampsForCancelledWars(tx, cancelledWarIds, now);
@@ -321,7 +330,7 @@ export const startWorldWar = async (
 export const adminEndWorldWar = async (
   client: DrizzleClient,
   adminUserId: string,
-  activeWar: { id: string; participants?: { villageId: string }[] },
+  activeWar: { id: string; participants: { villageId: string }[] },
 ) => {
   // Queue wakes, dependent deletes and the audit insert cannot share one statement.
   // Elimination penalties already delivered to settlements retain their original expiry.
@@ -329,9 +338,10 @@ export const adminEndWorldWar = async (
     client.transaction(async (tx) => {
       const [locked] = await lockActiveWorldWar(tx, activeWar.id, "update");
       if (!locked) return false;
+      const villageIds = activeWar.participants.map((p) => p.villageId);
       const queues = await listUnclaimedQueuesForWarCleanup(tx, {
         warIds: [activeWar.id],
-        villageIds: activeWar.participants?.map((p) => p.villageId) ?? [],
+        villageIds,
       });
       await teardownQueuesInTransaction(tx, queues);
       await deleteWarCampsByWarId(tx, activeWar.id);
@@ -341,6 +351,7 @@ export const adminEndWorldWar = async (
       await deleteWarKillForAdminEndWar(tx, { warId: activeWar.id });
       await deleteWarAllyForAdminEndWar(tx, { warId: activeWar.id });
       await updateWarMercenaryForFinishWarSettlement(tx, new Date(), activeWar);
+      await deleteUnfinishedWarQuests(tx, { villageIds });
       await clearWarMissionsForWars(tx, [activeWar.id]);
       await deleteWarForAdminEndWar(tx, { warId: activeWar.id });
       await insertActionLogForWorldWar(
@@ -1029,6 +1040,7 @@ export const eliminateWorldWarParticipant = async (
       );
       await applyWorldWarDefeatCooldown(tx, villageId, at, cooldownEnd);
       await clearEliminatedParticipantUserState(tx, warId, villageId);
+      await deleteUnfinishedWarQuests(tx, { villageIds: [villageId] });
       return true;
     }),
   );
@@ -1266,6 +1278,7 @@ export const finishWorldWarSettlement = async (
   const receipt = endedWar.settlement;
   if (!receipt || !endedWar.endedAt || !endedWar.settlementPending) return;
   const endedAt = endedWar.endedAt;
+  const cutoff = new Date(receipt.cleanupCutoff ?? endedAt.getTime());
   const winnerId = receipt.winnerVillageId ?? endedWar.winnerVillageId ?? null;
   const rewardMultiplier =
     receipt.rewardMultiplier ?? resolveWorldWarRules(endedWar.rules).rewardMultiplier;
@@ -1293,6 +1306,7 @@ export const finishWorldWarSettlement = async (
       resolveWarCampsForCancelledWars(client, [endedWar.id], endedAt),
       resolveWarCypherHuntsForCancelledWars(client, [endedWar.id], endedAt),
       clearWarMissionsForWars(client, [endedWar.id]),
+      retryOnDeadlock(() => deleteUnfinishedWarQuests(client, receipt, cutoff)),
       !receipt.boostsDelivered && winnerId
         ? retryOnDeadlock(() =>
             deliverWorldWarVictoryBoosts(
@@ -1330,7 +1344,6 @@ export const finishWorldWarSettlement = async (
       );
     }
 
-    const cutoff = new Date(receipt.cleanupCutoff ?? endedAt.getTime());
     const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
       warIds: [endedWar.id],
       villageIds: receipt.villageIds,
