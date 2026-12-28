@@ -434,6 +434,31 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
     expect(rows.some((row) => row.itemId === "ore")).toBe(accept.success);
   });
 
+  it("rejects a partial reservation when the owner unstars the stack after the offer read", async () => {
+    const db = await getTestDatabase();
+    const setFavorite = (isFavorite: boolean) =>
+      db.update(userItem).set({ isFavorite }).where(eq(userItem.id, "owner-gems"));
+    await setFavorite(true);
+    const reservationDb = beforeTransaction(db, () => setFavorite(false));
+    const owner = callerForDatabase(auctionRouter, "owner", reservationDb);
+    const result = await owner.createAuctionOffer({
+      offerType: "TRADE",
+      requestedItemId: "ore",
+      requestedQuantity: 10,
+      offeredUserItemId: "owner-gems",
+      offeredQuantity: 20,
+    });
+    expect(result.success).toBe(false);
+    expect(await db.select().from(auctionOffer)).toHaveLength(0);
+    const rows = await db.select().from(userItem).where(eq(userItem.userId, "owner"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      quantity: 50,
+      isFavorite: false,
+      isInAuction: false,
+    });
+  });
+
   it("reserves a partial trade stack and transfers both sides while clearing cosmetics", async () => {
     const db = await getTestDatabase();
     await db.update(item).set({ trackHistory: true });
@@ -451,6 +476,7 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
     expect(initial.find((row) => row.id === offer.offeredUserItemId)).toMatchObject({
       quantity: 20,
       isInAuction: true,
+      isFavorite: true,
       activeVariantId: "cosmetic",
     });
     // Reserving part of a stack for one's own offer is not a receipt.

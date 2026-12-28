@@ -274,16 +274,7 @@ export const updateUserItemForMoveOfferItem = (
   quantity: number,
   recipientId: string,
   reserve: false | true,
-  row: {
-    userId: string;
-    activeVariantId: null | string;
-    id: string;
-    itemId: string;
-    quantity: number;
-    level: number;
-    experience: number;
-    durability: number;
-  },
+  row: UserItem,
   wasReserved: false | true,
 ) =>
   client
@@ -314,6 +305,10 @@ export const updateUserItemForMoveOfferItem = (
         eq(userItem.userId, row.userId),
         eq(userItem.itemId, row.itemId),
         eq(userItem.quantity, row.quantity),
+        // Only a same-owner split copies the star from this snapshot into a new row.
+        isPartial && recipientId === row.userId
+          ? eq(userItem.isFavorite, row.isFavorite)
+          : undefined,
         gt(userItem.quantity, 0),
         eq(userItem.isInAuction, wasReserved),
         eq(userItem.equipped, "NONE"),
@@ -357,7 +352,7 @@ export const updateUserItemForMoveOfferItem = (
 /** Build the `userItem` insert for `moveOfferItem`. */
 export const insertUserItemForMoveOfferItem = (
   client: Pick<DrizzleClient, "insert">,
-  snapshot: import("@/drizzle/schema").UserItem,
+  snapshot: UserItem,
   destinationId: string,
   recipientId: string,
   quantity: number,
