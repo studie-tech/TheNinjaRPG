@@ -10,6 +10,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type React from "react";
+import { useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { AllianceHall } from "@/layout/AllianceHall";
 import BanInfo from "@/layout/BanInfo";
@@ -22,12 +23,26 @@ import { VillageDuty } from "@/layout/VillageDuty";
 import { VillageMission } from "@/layout/VillageMission";
 import { VillageStructureMaintenance } from "@/layout/VillageStructureMaintenance";
 import { WarRoom } from "@/layout/WarSystem";
+import type { UserWithRelations } from "@/routers/profile";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Route village governance and diplomacy to the panels available to the current character. */
 export function TownHallScreen() {
   const { data: userData } = useRequiredUserData();
-  const availableTabs = userData?.isOutlaw
+  // Next commits the destination URL after render. Mount the tabs once the
+  // anchor can take precedence over both stored selections and NavTabs' fallback.
+  const [isMounted, setIsMounted] = useState(false);
+  useLayoutEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  if (!userData || !isMounted) return <Loader explanation="Loading town hall" />;
+  if (userData.isBanned) return <BanInfo />;
+  return <TownHallTabs userData={userData} />;
+}
+
+function TownHallTabs({ userData }: { userData: NonNullable<UserWithRelations> }) {
+  const availableTabs = userData.isOutlaw
     ? ["Alliance", "Wars", "Shrines"]
     : [
         "Alliance",
@@ -46,9 +61,6 @@ export function TownHallScreen() {
   const tab = storedTab
     ? (resolveRememberedTab(storedTab, availableTabs, townhallTabAliases) ?? null)
     : null;
-
-  if (!userData) return <Loader explanation="Loading userdata" />;
-  if (userData.isBanned) return <BanInfo />;
 
   const NavBarBlock = (
     <NavTabs

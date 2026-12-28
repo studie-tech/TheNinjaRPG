@@ -211,17 +211,21 @@ export const WorldWarAdminControls = () => {
           <Loader explanation="Loading World War preview..." />
         ) : (
           <div className="space-y-3 text-sm">
-            {preview.activeWarCount > 0 && (
-              <Alert variant="destructive">
-                <AlertDescription>
+            <Alert variant="destructive">
+              <AlertDescription>
+                {preview.activeWarCount > 0 && (
                   <p>
                     <strong>{preview.activeWarCount}</strong> active{" "}
                     {preview.activeWarCount === 1 ? "war" : "wars"} will be immediately
                     cancelled with no settlement rewards or penalties.
                   </p>
-                </AlertDescription>
-              </Alert>
-            )}
+                )}
+                <p>
+                  This will cancel all pending alliance and war ally requests and reject
+                  all pending war declaration votes.
+                </p>
+              </AlertDescription>
+            </Alert>
             <div className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 text-xs">
               <div>
                 <span className="text-muted-foreground">Participants:</span>{" "}

@@ -193,6 +193,18 @@ describe("WorldWarAdminControls", () => {
     expect(triggerMutate).not.toHaveBeenCalled();
   });
 
+  it("warns about pending requests and votes even without active wars", () => {
+    previewData = { ...previewData!, activeWarCount: 0 };
+    const view = render(<WorldWarAdminControls />);
+    fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    const warning = within(view.getByRole("dialog")).getByRole("alert").textContent;
+    expect(warning).toContain("cancel all pending alliance and war ally requests");
+    expect(warning).toContain("reject all pending war declaration votes");
+    expect(warning).not.toContain("active wars");
+  });
+
   it("prevents confirmation when refreshing cached data fails and allows retry", () => {
     const view = render(<WorldWarAdminControls />);
     fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
