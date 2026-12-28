@@ -2,7 +2,7 @@
 
 import { Swords, TriangleAlert, Users } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -39,6 +39,7 @@ export function QuickPvpMode() {
   const leave = useQuickQueueAction("leave");
   const toggle = useQuickPvpSwitch();
   const isPending = join.isPending || leave.isPending;
+  const warningId = useId();
   const actionRef = useRef<HTMLButtonElement>(null);
   const hasActed = useRef(false);
   // Joining and leaving swap the button, so hand keyboard focus to the one that replaced it.
@@ -142,6 +143,17 @@ export function QuickPvpMode() {
           </p>
         </div>
 
+        <p
+          id={warningId}
+          className="flex items-start gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+        >
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <b>This is real PvP.</b> Items can be used up, gear wears down and losing
+            can send you to the hospital.
+          </span>
+        </p>
+
         <div className="flex flex-col items-center gap-2">
           {data.inQueue ? (
             <Button
@@ -156,6 +168,7 @@ export function QuickPvpMode() {
           ) : (
             <Button
               ref={actionRef}
+              aria-describedby={warningId}
               size="xl"
               decoration="gold"
               animation="pulse"
@@ -196,14 +209,6 @@ export function QuickPvpMode() {
             </dd>
           </div>
         </dl>
-
-        <p className="flex items-start gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            <b>This is real PvP.</b> Items can be used up, gear wears down and losing
-            can send you to the hospital.
-          </span>
-        </p>
 
         <div className="text-sm">
           <h3 className="mb-1 font-semibold">Who you can face and what counts</h3>

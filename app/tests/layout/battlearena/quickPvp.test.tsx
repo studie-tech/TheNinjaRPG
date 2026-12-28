@@ -80,6 +80,19 @@ it("bounds cached status freshness while polling the open mode", () => {
   });
 });
 
+it("warns about PvP consequences before entry and describes the join button", () => {
+  render(<QuickPvpMode />);
+  const warning = screen.getByText("This is real PvP.");
+  const enter = screen.getByRole("button", {
+    name: "Find quick match",
+    description:
+      /Items can be used up, gear wears down and losing can send you to the hospital/,
+  });
+  expect(
+    warning.compareDocumentPosition(enter) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
 it("shows the shared daily balance and switches from joining to leaving", () => {
   const view = render(<QuickPvpMode />);
   expect(screen.getByText(/19 \/ 20/)).toBeDefined();
