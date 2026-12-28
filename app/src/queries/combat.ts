@@ -152,6 +152,7 @@ import {
   warRaidCombatGuard,
   warSideRelations,
 } from "@/queries/war";
+import { activeCypherHuntSql } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import {
   activityCompletionExtras,
@@ -269,10 +270,7 @@ export const fetchBattleEssentials = async (
         ...(warContext?.battleType === "COMBAT" && {
           warCypherHunts: {
             columns: { id: true },
-            where: and(
-              isNull(warCypherHunt.resolvedAt),
-              sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
-            ),
+            where: activeCypherHuntSql(),
           },
         }),
         attackerVillage: { columns: { name: true, sector: true } },

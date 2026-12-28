@@ -633,6 +633,14 @@ export const upsertWarCampScore = (
       set: { score: sql`${warCampScore.score} + ${WAR_CAMP_SCORE_PER_WIN}` },
     });
 
+/** Check the unresolved hunt window against the database clock, including after lock waits. */
+export const activeCypherHuntSql = () =>
+  sql`${warCypherHunt.resolvedAt} IS NULL AND ${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`;
+
+/** Cap progress and gate decryption at the same target from the war's rules. */
+export const cypherHuntTargetSql = () =>
+  sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntTarget') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget})`;
+
 /**
  * Advance a World War settlement's Cypher Hunt encryption progress on PvP kill.
  * Auto-decrypts Syndicate immediately when encryption reaches the target.
@@ -658,9 +666,7 @@ export const advanceWorldWarCypherProgress = (
     WHERE ${warCypherHuntParticipant.huntId} = ${huntId}
       AND ${warCypherHuntParticipant.villageId} = ${villageId}
       AND ${warCypherHunt.warId} = ${warId}
-      AND ${warCypherHunt.resolvedAt} IS NULL
-      AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-      AND ${warCypherHunt.endsAt} > SYSDATE(3)
+      AND ${activeCypherHuntSql()}
       AND ${warCypherHuntParticipant.decryptedAt} IS NULL
   `);
 };
@@ -683,9 +689,7 @@ export const healWorldWarCypherEnemyBoss = (
     WHERE ${warCypherHuntParticipant.huntId} = ${huntId}
       AND ${warCypherHuntParticipant.villageId} = ${victimVillageId}
       AND ${warCypherHunt.warId} = ${warId}
-      AND ${warCypherHunt.resolvedAt} IS NULL
-      AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-      AND ${warCypherHunt.endsAt} > SYSDATE(3)
+      AND ${activeCypherHuntSql()}
       AND ${warCypherHuntParticipant.decryptedAt} IS NOT NULL
       AND ${warCypherHuntParticipant.bossCurrentHealth} > 0
   `);
@@ -770,10 +774,8 @@ export const executeDecryptWorldWarCypherHunt = (
       AND ${war.id} = ${warId}
       AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
       AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0
-      AND ${warCypherHunt.resolvedAt} IS NULL
-      AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-      AND ${warCypherHunt.endsAt} > SYSDATE(3)
-      AND ${warCypherHuntParticipant.progress} >= COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntTarget') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget})
+      AND ${activeCypherHuntSql()}
+      AND ${warCypherHuntParticipant.progress} >= ${cypherHuntTargetSql()}
       AND ${warCypherHuntParticipant.decryptedAt} IS NULL
   `);
 

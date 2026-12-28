@@ -93,6 +93,8 @@ import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
 import {
+  activeCypherHuntSql,
+  cypherHuntTargetSql,
   pendingWarStep,
   stepReceipt,
   villageNotFrozenByWorldWar,
@@ -320,8 +322,6 @@ export const executeRowsForApplyObjectiveWarAction = (
   const enemyCypherBossMaxHp = isAttacker
     ? warCypherHunt.defenderBossMaxHealth
     : warCypherHunt.attackerBossMaxHealth;
-  const cypherOpen = sql`${warCypherHunt.resolvedAt} IS NULL AND ${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`;
-  const cypherTarget = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntTarget') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget})`;
   return client.execute(sql`
       UPDATE ${war} INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${action.id}
       INNER JOIN ${warContribution} ON ${warContribution.warId} = ${war.id} AND ${warContribution.userId} = ${action.userId}
@@ -341,8 +341,8 @@ export const executeRowsForApplyObjectiveWarAction = (
           }
           ${action.espionage ? sql`, ${war.objectiveState} = JSON_SET(${war.objectiveState}, ${spyPath}, LEAST(${WAR_ESPIONAGE_TARGET}, CAST(JSON_EXTRACT(${war.objectiveState}, ${spyPath}) AS UNSIGNED) + ${action.espionage}))` : sql``}
           ${action.camp ? sql`, ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} = ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} + ${WAR_CAMP_SCORE_PER_WIN}` : sql``}
-          ${action.cypherHuntId && action.cypherProgress ? sql`, ${ownCypherProgress} = CASE WHEN ${cypherOpen} AND ${ownCypherDecryptedAt} IS NULL THEN LEAST(${cypherTarget}, ${ownCypherProgress} + ${action.cypherProgress}) ELSE ${ownCypherProgress} END` : sql``}
-          ${action.cypherHuntId && action.cypherEnemyBossHealPercent ? sql`, ${enemyCypherBossHp} = CASE WHEN ${cypherOpen} AND ${enemyCypherDecryptedAt} IS NOT NULL AND ${enemyCypherBossHp} > 0 THEN LEAST(${enemyCypherBossMaxHp}, ${enemyCypherBossHp} + CEIL(${enemyCypherBossMaxHp} * ${action.cypherEnemyBossHealPercent} / 100)) ELSE ${enemyCypherBossHp} END` : sql``}
+          ${action.cypherHuntId && action.cypherProgress ? sql`, ${ownCypherProgress} = CASE WHEN ${activeCypherHuntSql()} AND ${ownCypherDecryptedAt} IS NULL THEN LEAST(${cypherHuntTargetSql()}, ${ownCypherProgress} + ${action.cypherProgress}) ELSE ${ownCypherProgress} END` : sql``}
+          ${action.cypherHuntId && action.cypherEnemyBossHealPercent ? sql`, ${enemyCypherBossHp} = CASE WHEN ${activeCypherHuntSql()} AND ${enemyCypherDecryptedAt} IS NOT NULL AND ${enemyCypherBossHp} > 0 THEN LEAST(${enemyCypherBossMaxHp}, ${enemyCypherBossHp} + CEIL(${enemyCypherBossMaxHp} * ${action.cypherEnemyBossHealPercent} / 100)) ELSE ${enemyCypherBossHp} END` : sql``}
       WHERE ${war.id} = ${activeWar.id} AND ${warActionReceipt.applied} = TRUE
     `);
 };
@@ -611,10 +611,8 @@ export const executeRowsForDecryptCypherHunt = (
       AND ${war.id} = ${warId}
       AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
       AND ${objectiveWarCombatGuard()}
-      AND ${warCypherHunt.resolvedAt} IS NULL
-      AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-      AND ${warCypherHunt.endsAt} > SYSDATE(3)
-      AND ${progress} >= COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntTarget') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget})
+      AND ${activeCypherHuntSql()}
+      AND ${progress} >= ${cypherHuntTargetSql()}
       AND ${decryptedAt} IS NULL
   `);
 };
@@ -658,9 +656,7 @@ export const executeClaimCypherBossBattleResult = (
       AND ${war.endedAt} IS NULL AND ${war.status} = 'ACTIVE'
       AND ${objectiveWarCombatGuard()}
       AND ${warActionReceipt.applied} = FALSE
-      AND ${warCypherHunt.resolvedAt} IS NULL
-      AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-      AND ${warCypherHunt.endsAt} > SYSDATE(3)
+      AND ${activeCypherHuntSql()}
       AND ${decryptedAt} IS NOT NULL
       AND ${bossHp} > 0
   `);
@@ -1638,8 +1634,7 @@ export const listWarForFetchWarCampEntry = (
           .from(warCypherHunt)
           .where(
             and(
-              isNull(warCypherHunt.resolvedAt),
-              sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+              activeCypherHuntSql(),
               or(
                 and(
                   eq(warCypherHunt.attackerSector, destination),
@@ -2048,9 +2043,7 @@ export const openCypherHunt = (huntId: string, sideVillageId?: string) => sql`EX
   SELECT 1 FROM ${warCypherHunt}
   INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
   WHERE ${warCypherHunt.id} = ${huntId}
-    AND ${warCypherHunt.resolvedAt} IS NULL
-    AND ${warCypherHunt.startsAt} <= SYSDATE(3)
-    AND ${warCypherHunt.endsAt} > SYSDATE(3)
+    AND ${activeCypherHuntSql()}
     AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
     AND ${objectiveWarCombatGuard()}
     ${
@@ -2182,8 +2175,7 @@ export const listWarCypherHuntForNotices = (
         isNull(war.endedAt),
         notExclusiveMercenaryElsewhere(ctx.userId, war.id),
         objectiveWarActiveSql(),
-        isNull(warCypherHunt.resolvedAt),
-        sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+        activeCypherHuntSql(),
         or(
           eq(war.attackerVillageId, userData.villageId),
           eq(war.defenderVillageId, userData.villageId),
