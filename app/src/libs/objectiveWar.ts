@@ -128,12 +128,16 @@ export const isWorldWarEligibleVillage = (
     (v.type === "VILLAGE" && v.allianceSystem) ||
     FACTION_VILLAGE_TYPES.includes(v.type as (typeof FACTION_VILLAGE_TYPES)[number]));
 
-/** Living (uneliminated, >0 HP) World War participants. */
+/** Zero health ends participation even before elimination is recorded. */
+export const isLivingWorldWarParticipant = (
+  participant: Pick<WarParticipant, "warHealth" | "eliminatedAt">,
+) => !participant.eliminatedAt && participant.warHealth > 0;
+
 export const getLivingWorldWarParticipants = <
   T extends Pick<WarParticipant, "villageId" | "warHealth" | "eliminatedAt">,
 >(activeWar: {
   participants?: T[];
-}) => (activeWar.participants ?? []).filter((p) => !p.eliminatedAt && p.warHealth > 0);
+}) => (activeWar.participants ?? []).filter(isLivingWorldWarParticipant);
 
 /** Unified objective list for both 2-sided objective wars and N-sided World Wars. */
 export const getWarObjectives = (
@@ -183,7 +187,7 @@ export const getWarSide = (
   if (activeWar.type === "WORLD_WAR") {
     if (!villageId) return null;
     return activeWar.participants?.some(
-      (p) => p.villageId === villageId && !p.eliminatedAt && p.warHealth > 0,
+      (p) => p.villageId === villageId && isLivingWorldWarParticipant(p),
     )
       ? villageId
       : null;

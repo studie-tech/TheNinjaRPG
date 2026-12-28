@@ -907,10 +907,7 @@ const hasSectorWar = (data: SectorShrine | undefined, sector: number | undefined
       (!!ownerId &&
         (war.attackerVillageId === ownerId ||
           war.defenderVillageId === ownerId ||
-          (war.type === "WORLD_WAR" &&
-            war.participants?.some(
-              (p) => p.villageId === ownerId && !p.eliminatedAt && p.warHealth > 0,
-            )))),
+          (war.type === "WORLD_WAR" && !!getWarSide(war, ownerId)))),
   );
 };
 

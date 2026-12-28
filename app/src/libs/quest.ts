@@ -21,7 +21,7 @@ import {
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
 } from "@/libs/objectives";
-import { getWarSide } from "@/libs/objectiveWar";
+import { getWarSide, isLivingWorldWarParticipant } from "@/libs/objectiveWar";
 import {
   earlierBoundObjectivesComplete,
   isSupportedOverworldBindingTask,
@@ -1331,7 +1331,7 @@ const instantiateGoalLocation = (
         if (side) {
           if (w.type === "WORLD_WAR") {
             const enemySectors = (w.participants ?? [])
-              .filter((p) => !p.eliminatedAt && p.warHealth > 0 && p.villageId !== side)
+              .filter((p) => p.villageId !== side && isLivingWorldWarParticipant(p))
               .map((p) => p.village?.sector)
               .filter((s): s is number => typeof s === "number");
             const picked = getRandomElement(enemySectors);

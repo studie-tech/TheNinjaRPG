@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
-import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
+import {
+  isLivingWorldWarParticipant,
+  isWorldWarEligibleVillage,
+} from "@/libs/objectiveWar";
 import { DAY_S } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -90,7 +93,7 @@ export const useWarField = (isOpen: boolean) => {
   const warChanged = user?.activeWorldWarId !== listedWarId;
   const eliminated =
     listedWar?.participants?.some(
-      (p) => p.villageId === villageId && (!!p.eliminatedAt || p.warHealth <= 0),
+      (p) => p.villageId === villageId && !isLivingWorldWarParticipant(p),
     ) ?? false;
   const staleParticipation = eliminated && user?.participantWarId === listedWarId;
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;

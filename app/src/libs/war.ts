@@ -21,7 +21,7 @@ import type {
   VillageStructure,
   War,
 } from "@/drizzle/schema";
-import { isObjectiveWarOpen } from "@/libs/objectiveWar";
+import { isLivingWorldWarParticipant, isObjectiveWarOpen } from "@/libs/objectiveWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
 import { findRelationship } from "@/utils/alliance";
 import { DAY_S, secondsFromDate } from "@/utils/time";
@@ -161,7 +161,7 @@ export const isVillageInvolvedInAnyWar = (
     if (war.type === "WORLD_WAR") {
       return Boolean(
         war.participants?.some(
-          (p) => p.villageId === villageId && !p.eliminatedAt && p.warHealth > 0,
+          (p) => p.villageId === villageId && isLivingWorldWarParticipant(p),
         ),
       );
     }
