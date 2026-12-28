@@ -102,6 +102,7 @@ const catalogQuery = vi.fn((_input: Record<string, unknown>, _options?: unknown)
   fetchNextPage,
 }));
 const completeTutorialAction = vi.fn(async () => {});
+const itemDetails = vi.fn((_props: ItemWithEffects.ItemWithEffectsProps) => null);
 const purchase = vi.fn((input: Purchase) => {
   purchaseOptions.onSuccess(purchaseResult, input, undefined);
   purchaseOptions.onSettled?.();
@@ -239,7 +240,7 @@ beforeEach(() => {
   ));
   vi.spyOn(ContentImage, "default").mockImplementation(() => null);
   vi.spyOn(Image, "default").mockImplementation(() => null);
-  vi.spyOn(ItemWithEffects, "default").mockImplementation(() => null);
+  vi.spyOn(ItemWithEffects, "default").mockImplementation(itemDetails);
   vi.spyOn(Modal, "default").mockImplementation(
     ({
       children,
@@ -391,6 +392,10 @@ describe("shop catalog", () => {
     );
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Roll/ }));
+    expect(
+      view.getByRole("heading", { name: "Bloodline odds", level: 3 }),
+    ).toBeTruthy();
+    expect(view.getByText("Storm")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
     const dialog = within(view.getByRole("dialog", { name: "" }));
     const buy = dialog.getByRole<HTMLButtonElement>("button", {
@@ -449,9 +454,14 @@ describe("shop catalog", () => {
       ),
     );
     const view = renderShop({
-      catalog: { headerExtra: <span>Currency tabs</span>, filterTriggerId: "rep" },
+      catalog: {
+        headerExtra: <span>Currency tabs</span>,
+        filterTriggerId: "rep",
+        searchId: "rep-search",
+      },
     });
     expect(view.baseElement.querySelector("header")?.textContent).toBe("Currency tabs");
+    expect(view.getByRole("searchbox").id).toBe("rep-search");
     const filter = view.getByRole("button", { name: "Filters" });
     expect(filter.id).toBe("rep");
     expect(filter.getAttribute("data-icon-only")).toBe("true");
@@ -509,13 +519,10 @@ describe("shop catalog", () => {
   it("links an item's details to its statistics and editor", () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    const details = (
-      ItemWithEffects.default as unknown as {
-        mock: { calls: [{ showStatistic?: string; showEdit?: string }][] };
-      }
-    ).mock.calls.at(-1)?.[0];
-    expect(details?.showStatistic).toBe("item");
-    expect(details?.showEdit).toBe("item");
+    expect(itemDetails.mock.calls.at(-1)?.[0]).toMatchObject({
+      showStatistic: "item",
+      showEdit: "item",
+    });
   });
 
   it("counts every item and each type in stock, and opens on the shop's own type", () => {
@@ -595,6 +602,7 @@ describe("shop catalog", () => {
 
   it("keeps the sheet closed when a filtered-out item returns to the catalog", () => {
     const view = renderShop();
+    expect(view.queryByRole("complementary", { name: "Item" })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
     expect(view.getByRole("dialog", { name: "Bow" })).toBeTruthy();
     pageItems = catalog.filter((row) => row.id !== "bow");
@@ -828,12 +836,7 @@ describe("shop catalog", () => {
     expect(within(inspector).getByText("Restores a little chakra.")).toBeDefined();
     expect(inspector.textContent).toContain("fits Pouch");
     // The header already shows the description, so the details start with the stats.
-    const details = (
-      ItemWithEffects.default as unknown as {
-        mock: { calls: [{ item: { description: string } }][] };
-      }
-    ).mock.calls.at(-1)?.[0];
-    expect(details?.item.description).toBe("");
+    expect(itemDetails.mock.calls.at(-1)?.[0]?.item).toMatchObject({ description: "" });
   });
 
   it("keeps every paragraph of a long description readable in the inspector", () => {
@@ -924,8 +927,12 @@ describe("shop catalog", () => {
 
   it("leads with the tutorial's item and completes the step once it is bought", async () => {
     tutorialStep = { id: "tools-buy-shuriken", page: "/itemshop" };
+    pageItems = [
+      ...catalog,
+      item({ id: TUTORIAL_ITEM_ID, name: "Shop Shuriken", cost: 45 }),
+    ];
     const view = renderShop();
-    expect(names(view)[0]).toBe("Shuriken");
+    expect(names(view)).toEqual(["Shop Shuriken", "Axe", "Bow"]);
     expect(
       view.baseElement.querySelector("#tutorial-itemshop-item")?.textContent,
     ).toContain("Shuriken");
@@ -1137,12 +1144,5 @@ describe("shop catalog", () => {
     expect(view.getByRole("region", { name: "Bow" }).textContent).toContain(
       "this month · resets on the 1st (UTC)",
     );
-  });
-
-  it("opens the item in a bottom sheet", () => {
-    const view = renderShop();
-    expect(view.queryByRole("complementary", { name: "Item" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    expect(view.getByRole("dialog", { name: "Bow" })).toBeTruthy();
   });
 });

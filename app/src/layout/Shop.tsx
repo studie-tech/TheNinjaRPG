@@ -75,7 +75,9 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
+import { BloodlineOdds } from "@/layout/shop/BloodlineOdds";
 import { MobileShop } from "@/layout/shop/MobileShop";
+import { ITEM_TYPE_LABELS } from "@/libs/itemsPage";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { KESSEN_FACTION_NAMES, kessenVillagePackFaction } from "@/libs/kessen/packs";
 import { useInfinitePagination } from "@/libs/pagination";
@@ -88,6 +90,7 @@ import {
   isItemAvailableInStore,
   shopItemDiscountFactor,
 } from "@/libs/shop";
+import { SILVER_COPY } from "@/libs/shopCatalog";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
@@ -362,7 +365,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
     : 0;
 
   const selectedItemType = filteringState.itemType as ItemType;
-  const tabLabels = cardStall ? CARD_STALL_TAB_LABEL : SHOP_ITEM_TYPE_TAB_LABEL;
+  const tabLabels = cardStall ? CARD_STALL_TAB_LABEL : ITEM_TYPE_LABELS;
   // The Card Master's singles can be narrowed to one faction.
   const isStallCards = cardStall && selectedItemType === "CARD";
   const stallFactions = isStallCards
@@ -557,70 +560,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       )}
       {!isPurchasing && !cardStall && (
         <>
-          {hasBloodlineRoll && (
-            <div
-              className="rounded-lg border bg-background p-3 text-sm"
-              aria-live="polite"
-            >
-              <h4 className="font-semibold">Bloodline odds</h4>
-              {rollOdds.isFetching ? (
-                <Loader explanation="Loading your possible bloodlines" />
-              ) : rollOdds.isError || !rollOdds.data?.length ? (
-                <div className="space-y-2">
-                  <p>Could not load the odds. Please retry before buying.</p>
-                  <Button variant="outline" onClick={() => void rollOdds.refetch()}>
-                    Retry
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-muted-foreground">
-                    Odds per use with your current village and roll history. Each use
-                    rolls again; changing villages or rolling bloodlines can change the
-                    pool. A successful roll replaces your equipped bloodline.
-                  </p>
-                  {rollOdds.data.length > 1 && (
-                    <p>
-                      Rolls run in order; the last successful roll determines your
-                      bloodline.
-                    </p>
-                  )}
-                  {rollOdds.data.map((roll, index) => (
-                    <div key={`${roll.rank}-${index}`}>
-                      <p className="font-medium">
-                        {roll.rank}-rank roll
-                        {roll.outcomes.length > 0 && `: ${roll.successChance}% success`}
-                      </p>
-                      {roll.outcomes.length === 0 ? (
-                        <p role="alert">
-                          No bloodlines are currently available for this roll.
-                        </p>
-                      ) : (
-                        <ul>
-                          {roll.outcomes.map((outcome) => (
-                            <li key={outcome.id} className="flex justify-between gap-3">
-                              <span className="min-w-0 break-words">
-                                {outcome.name}
-                              </span>
-                              <span className="shrink-0 tabular-nums">
-                                {outcome.chance.toLocaleString(undefined, {
-                                  maximumFractionDigits: 4,
-                                })}
-                                %
-                              </span>
-                            </li>
-                          ))}
-                          {roll.successChance < 100 && (
-                            <li>No new bloodline: {100 - roll.successChance}%</li>
-                          )}
-                        </ul>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {hasBloodlineRoll && <BloodlineOdds rollOdds={rollOdds} />}
           {isStarterPurchase ? (
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
@@ -1485,19 +1425,6 @@ const stallAllowanceLabel = (allowance: StallAllowance, itemId: string) => {
 /** First-page catalog size; further rows load through the existing infinite-query cursor. */
 const SHOP_CATALOG_PAGE_SIZE = 30;
 
-const SILVER_COPY = {
-  seichi: {
-    catalog: "seichi",
-    purchase: "seichi silver",
-    wallet: "Seichi Silver:",
-  },
-  silver: {
-    catalog: "silver",
-    purchase: "silver",
-    wallet: "Silver:",
-  },
-} as const;
-
 /** Tabs of shops that do not restrict their types; cards sell only at the Card Master stall. */
 const GENERAL_SHOP_ITEM_TYPES = ItemTypes.filter((type) => type !== "CARD");
 
@@ -1533,25 +1460,9 @@ const SHOP_ITEM_TYPE_TAB_HINT: Record<ItemType, string> = {
   OTHER: "Other — miscellaneous goods in stock.",
 };
 
-const SHOP_ITEM_TYPE_TAB_LABEL: Record<ItemType, string> = {
-  WEAPON: "Weapons",
-  CONSUMABLE: "Consumables",
-  ARMOR: "Armor",
-  ACCESSORY: "Accessories",
-  MATERIAL: "Materials",
-  COOKING: "Cooking",
-  MEAL: "Meals",
-  FURNITURE: "Furniture",
-  COSMETIC: "Cosmetics",
-  CARD: "Cards",
-  KEYSTONE: "Keystones",
-  CRYSTAL: "Crystals",
-  OTHER: "Other",
-};
-
 /** Card Master stall tab names: its consumables are card packs. */
 const CARD_STALL_TAB_LABEL: Record<ItemType, string> = {
-  ...SHOP_ITEM_TYPE_TAB_LABEL,
+  ...ITEM_TYPE_LABELS,
   CONSUMABLE: "Packs",
   CARD: "Cards",
 };

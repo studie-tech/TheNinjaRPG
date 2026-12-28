@@ -1,7 +1,6 @@
 import { Coins, Gem, Lock, Star } from "lucide-react";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency, ShopPrice } from "@/libs/shop";
-import { missingForPrices } from "@/libs/shop";
 
 /**
  * Each price as a pill with its currency icon. A price the player cannot pay turns grey with
@@ -9,14 +8,13 @@ import { missingForPrices } from "@/libs/shop";
  */
 export function ShopPriceTag({
   prices,
-  wallet,
+  missing,
   silverLabel,
 }: {
   prices: ShopPrice[];
-  wallet: Record<ShopCurrency, number>;
+  missing: ShopPrice[];
   silverLabel: string;
 }) {
-  const missing = missingForPrices(prices, wallet);
   const label = (currency: ShopCurrency) =>
     currency === "silver" ? silverLabel : currency;
   return (

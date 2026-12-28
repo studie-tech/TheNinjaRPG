@@ -3,20 +3,21 @@ import ContentImage from "@/layout/ContentImage";
 import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
 import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
 import { cn } from "@/libs/shadui";
-import type { ShopCurrency, ShopPrice } from "@/libs/shop";
+import type { ShopPrice } from "@/libs/shop";
+import { capitalizeFirstLetter } from "@/utils/string";
 
 /** One item for sale, laid out like a backpack card: art, name, rarity and type, then its price. */
 export function ShopItemCard({
   item,
   prices,
-  wallet,
+  missing,
   silverLabel,
   isSelected,
   onSelect,
 }: {
   item: Item;
   prices: ShopPrice[];
-  wallet: Record<ShopCurrency, number>;
+  missing: ShopPrice[];
   silverLabel: string;
   isSelected: boolean;
   onSelect: React.MouseEventHandler<HTMLButtonElement>;
@@ -49,17 +50,13 @@ export function ShopItemCard({
             rarityTextClass[item.rarity],
           )}
         >
-          {rarityLabel[item.rarity]} · {typeLabel(item)}
+          {rarityLabel[item.rarity]} · {capitalizeFirstLetter(item.itemType)}
         </span>
         {/* Room for the price and its "Need … more" line, so every card is one size. */}
         <span className="mt-1 flex min-h-10 items-start">
-          <ShopPriceTag prices={prices} wallet={wallet} silverLabel={silverLabel} />
+          <ShopPriceTag prices={prices} missing={missing} silverLabel={silverLabel} />
         </span>
       </span>
     </button>
   );
 }
-
-/** The item's type as one word, matching the backpack card's line. */
-const typeLabel = (item: Pick<Item, "itemType">) =>
-  item.itemType.charAt(0) + item.itemType.slice(1).toLowerCase();

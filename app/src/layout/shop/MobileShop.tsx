@@ -23,15 +23,19 @@ import { ShopItemCard } from "@/layout/shop/ShopItemCard";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
-  canAffordShopPrice,
   getShopDiscounts,
-  getShopStackPrice,
   isItemAvailableInStore,
+  missingForPrices,
   shopItemDiscountFactor,
   shopItemPrices,
 } from "@/libs/shop";
 import type { ShopSort } from "@/libs/shopCatalog";
-import { SHOP_SORTS, shopTypeChips, sortShopItems } from "@/libs/shopCatalog";
+import {
+  SHOP_SORTS,
+  SILVER_COPY,
+  shopTypeChips,
+  sortShopItems,
+} from "@/libs/shopCatalog";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 
@@ -121,14 +125,18 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       isItemAvailableInStore(row.expireFromStoreAt) &&
       (!props.restrictTypes?.length || props.restrictTypes.includes(row.itemType)),
   );
-  const rows = loaded.map((row) => {
-    const factor = shopItemDiscountFactor(discountsFor(row));
+  const rowFor = (item: Item) => {
+    const prices = shopItemPrices(item, shopItemDiscountFactor(discountsFor(item)));
     return {
-      item: row,
-      prices: shopItemPrices(row, factor),
-      canAfford: canAffordShopPrice(userData, getShopStackPrice(row, 1, factor)),
+      item,
+      name: item.name,
+      rarity: item.rarity,
+      itemType: item.itemType,
+      prices,
+      missing: missingForPrices(prices, wallet),
     };
-  });
+  };
+  const rows = loaded.map(rowFor);
   // Price sorting uses the currency this shop sells for; an item may also cost ryo.
   const sortCurrency: ShopCurrency = minSeichiSilverCost
     ? "silver"
@@ -136,50 +144,25 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       ? "rep"
       : "ryo";
   const chips = shopTypeChips(loaded);
-  const affordableCount = rows.filter((row) => row.canAfford).length;
+  const affordableCount = rows.filter((row) => row.missing.length === 0).length;
   const activeChip =
     chip === "AFFORDABLE" || chips.some((entry) => entry.value === chip) ? chip : "ALL";
+  const search = filteringState.name.trim().toLowerCase();
   const shown = sortShopItems(
     rows
+      .filter((row) => row.name.toLowerCase().includes(search))
       .filter((row) =>
-        row.item.name.toLowerCase().includes(filteringState.name.trim().toLowerCase()),
-      )
-      .filter((row) =>
-        activeChip === "ALL"
-          ? true
-          : activeChip === "AFFORDABLE"
-            ? row.canAfford
-            : row.item.itemType === activeChip,
-      )
-      .map((row) => ({
-        ...row,
-        name: row.item.name,
-        rarity: row.item.rarity,
-        itemType: row.item.itemType,
-      })),
+        activeChip === "AFFORDABLE"
+          ? row.missing.length === 0
+          : activeChip === "ALL" || row.itemType === activeChip,
+      ),
     SHOP_SORTS.some((option) => option.value === sort) ? sort : "rarity",
     (row) => row.prices.find((price) => price.currency === sortCurrency)?.amount ?? 0,
   );
   // The tutorial's item leads the list while its step is open.
   if (isItemBuyStep && tutorialItem) {
     const index = shown.findIndex((row) => row.item.id === TUTORIAL_ITEM_ID);
-    const pinned =
-      index >= 0
-        ? shown.splice(index, 1)[0]
-        : (() => {
-            const factor = shopItemDiscountFactor(discountsFor(tutorialItem));
-            return {
-              item: tutorialItem,
-              prices: shopItemPrices(tutorialItem, factor),
-              canAfford: canAffordShopPrice(
-                userData,
-                getShopStackPrice(tutorialItem, 1, factor),
-              ),
-              name: tutorialItem.name,
-              rarity: tutorialItem.rarity,
-              itemType: tutorialItem.itemType,
-            };
-          })();
+    const pinned = index >= 0 ? shown.splice(index, 1)[0] : rowFor(tutorialItem);
     if (pinned) shown.unshift(pinned);
   }
 
@@ -243,6 +226,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sr-only">Search items</span>
               <input
+                id={catalog?.searchId}
                 type="search"
                 value={filteringState.name}
                 onChange={(event) => filteringState.setName(event.target.value)}
@@ -317,7 +301,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
                 <ShopItemCard
                   item={row.item}
                   prices={row.prices}
-                  wallet={wallet}
+                  missing={row.missing}
                   silverLabel={silverCopy.catalog}
                   isSelected={row.item.id === selectedId}
                   onSelect={(event) => {
@@ -410,8 +394,3 @@ function ShopChip({
     </button>
   );
 }
-
-const SILVER_COPY = {
-  seichi: { catalog: "seichi", purchase: "seichi silver" },
-  silver: { catalog: "silver", purchase: "silver" },
-} as const;

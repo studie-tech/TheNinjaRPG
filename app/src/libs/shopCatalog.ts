@@ -5,6 +5,20 @@ import { ITEM_TYPE_LABELS } from "@/libs/itemsPage";
 
 export type ShopSort = "rarity" | "price" | "name" | "type";
 
+/** Silver labels for the catalog, purchase confirmation and wallet in each shop. */
+export const SILVER_COPY = {
+  seichi: {
+    catalog: "seichi",
+    purchase: "seichi silver",
+    wallet: "Seichi Silver:",
+  },
+  silver: {
+    catalog: "silver",
+    purchase: "silver",
+    wallet: "Silver:",
+  },
+} as const;
+
 /** Sort choices of the phone catalog and their player-facing labels. */
 export const SHOP_SORTS: { value: ShopSort; label: string }[] = [
   { value: "rarity", label: "Rarity" },
