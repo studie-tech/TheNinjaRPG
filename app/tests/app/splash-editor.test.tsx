@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import SplashEditorPage from "@/app/[shell]/manual/splash/page";
+import { IMG_WALLPAPER_AKIKAZE } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as splash from "@/hooks/useSplash";
 import * as ContentImageSelector from "@/layout/ContentImageSelector";
@@ -55,7 +56,10 @@ beforeEach(() => {
     selector = props;
     return <button type="button">Edit {props.label}</button>;
   });
-  vi.spyOn(Image, "default").mockReturnValue(null);
+  vi.spyOn(Image, "default").mockImplementation(({ src, alt, onError }) => (
+    // biome-ignore lint/performance/noImgElement: simulate poster load failures in the editor fixture
+    <img src={String(src)} alt={alt} onError={onError} />
+  ));
   vi.spyOn(SuggestChange, "SuggestChange").mockReturnValue(null);
   activityPanel.mockImplementation(() => <p>Live daily reward panel</p>);
 });
@@ -199,6 +203,27 @@ it("requires confirmation before deleting and retains the dialog on failure", as
   );
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(view.getByText("Announcement deleted")).toBeTruthy();
+});
+
+it("uses the current YouTube thumbnail when staff clear the custom poster", async () => {
+  entries = [splashEntry({ videoUrl: "https://youtu.be/FozRfi7-OWc" })];
+  const view = render(<SplashEditorPage />);
+  fireEvent.click(view.getByRole("button", { name: /^Edit$/ }));
+  const poster = () =>
+    view.getByRole("button", { name: /Play video/ }).querySelector("img")!;
+  expect(poster().getAttribute("src")).toBe(entries[0]!.image);
+  fireEvent.click(view.getByRole("button", { name: "Use YouTube thumbnail" }));
+  expect(poster().getAttribute("src")).toBe("/api/splash/thumbnail?id=FozRfi7-OWc");
+  fireEvent.error(poster());
+  expect(poster().getAttribute("src")).toBe(IMG_WALLPAPER_AKIKAZE);
+  fireEvent.change(view.getByLabelText("YouTube video (optional)"), {
+    target: { value: "https://youtu.be/abcdefghijk?t=42" },
+  });
+  expect(poster().getAttribute("src")).toBe("/api/splash/thumbnail?id=abcdefghijk");
+  expect(document.querySelector("iframe")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Save announcement" }));
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0]?.[0]).toMatchObject({ data: { image: "" } });
 });
 
 it("previews a video on demand and keeps the editor open after playback", async () => {

@@ -1,3 +1,5 @@
+export const youtubeVideoId = /^[\w-]{11}$/;
+
 /** Keep only the video ID so shared timestamps and tracking parameters cannot affect playback. */
 export function parseSplashVideo(value: string) {
   if (!value) return null;
@@ -23,9 +25,10 @@ export function parseSplashVideo(value: string) {
   } else if (host === "youtube-nocookie.com") {
     id = /^\/embed\/(.+)$/.exec(path)?.[1];
   }
-  if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  if (!id || !youtubeVideoId.test(id)) return null;
 
   return {
+    thumbnailUrl: `/api/splash/thumbnail?id=${id}`,
     watchUrl: `https://www.youtube.com/watch?v=${id}`,
     embedUrl: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&start=0`,
   };
