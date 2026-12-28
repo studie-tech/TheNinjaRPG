@@ -91,7 +91,7 @@ export const WarDashboardNotices = () => {
               {cyphers.data?.map((hunt) => (
                 <div
                   key={hunt.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
+                  className="bg-popover flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
                 >
                   <div>
                     <h3 className="font-semibold">

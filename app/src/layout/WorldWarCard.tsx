@@ -34,7 +34,7 @@ export const WorldWarCard: React.FC<{
   const isStale =
     listedWar.status === "ACTIVE" &&
     data !== undefined &&
-    (!data || data.war.status !== "ACTIVE" || !!data.war.endedAt);
+    (data?.war.status !== "ACTIVE" || !!data.war.endedAt);
   useEffect(() => {
     if (isStale) void adminEnd.onWarEnded();
   }, [isStale, adminEnd.onWarEnded]);
@@ -46,12 +46,12 @@ export const WorldWarCard: React.FC<{
   const rules = resolveWorldWarRules(war.rules);
 
   return (
-    <div className="space-y-4 rounded-lg border-2 border-destructive/40 bg-card p-4">
+    <div className="border-destructive/40 bg-card space-y-4 rounded-lg border-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Globe className="h-5 w-5 text-destructive" aria-hidden />
-            <h3 className="font-bold text-lg">World War</h3>
+            <Globe className="text-destructive h-5 w-5" aria-hidden />
+            <h3 className="text-lg font-bold">World War</h3>
             <Badge variant="destructive">Free-For-All</Badge>
             <Badge variant="secondary">{rules.rewardMultiplier}× Win Rewards</Badge>
             <Badge variant="outline">{war.status}</Badge>

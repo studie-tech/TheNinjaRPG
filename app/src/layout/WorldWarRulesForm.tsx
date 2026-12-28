@@ -57,8 +57,8 @@ export const WorldWarRulesForm = () => {
   });
   return (
     <section className="space-y-3">
-      <h3 className="font-semibold text-lg">World War settings</h3>
-      <p className="mb-3 text-muted-foreground text-sm">
+      <h3 className="text-lg font-semibold">World War settings</h3>
+      <p className="text-muted-foreground mb-3 text-sm">
         Rules are frozen when a World War is triggered. Active World Wars retain their
         saved rules.
       </p>
@@ -80,7 +80,7 @@ export const WorldWarRulesForm = () => {
             <fieldset disabled={mutation.isPending} className="space-y-4">
               {WORLD_WAR_RULE_GROUPS.map((group) => (
                 <div key={group.label} className="space-y-2">
-                  <h4 className="font-semibold text-sm">{group.label}</h4>
+                  <h4 className="text-sm font-semibold">{group.label}</h4>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {group.fields.map(({ name, label }) => (
                       <FormField
@@ -165,11 +165,11 @@ export const WorldWarAdminControls = () => {
   const isLoadingPreview = fetchStatus !== "idle" || !preview;
 
   return (
-    <section className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+    <section className="border-destructive/40 bg-destructive/5 space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <h4 className="flex items-center gap-1.5 font-semibold text-sm">
-            <Globe className="h-4 w-4 text-destructive" aria-hidden />
+          <h4 className="flex items-center gap-1.5 text-sm font-semibold">
+            <Globe className="text-destructive h-4 w-4" aria-hidden />
             {activeWorldWarId ? "World War Active" : "World War Trigger"}
           </h4>
           <p className="text-muted-foreground text-xs">
@@ -227,7 +227,7 @@ export const WorldWarAdminControls = () => {
                 </p>
               </AlertDescription>
             </Alert>
-            <div className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 text-xs">
+            <div className="bg-muted/40 grid grid-cols-2 gap-2 rounded-md border p-2.5 text-xs">
               <div>
                 <span className="text-muted-foreground">Participants:</span>{" "}
                 <strong>{preview.eligibleVillages.length}</strong>
@@ -258,7 +258,7 @@ export const WorldWarAdminControls = () => {
               </div>
             </div>
             <div className="space-y-1">
-              <p className="font-medium text-xs">Enrolled settlements:</p>
+              <p className="text-xs font-medium">Enrolled settlements:</p>
               <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
                 {preview.eligibleVillages.map((v) => (
                   <Badge key={v.id} variant="secondary" className="text-xs">

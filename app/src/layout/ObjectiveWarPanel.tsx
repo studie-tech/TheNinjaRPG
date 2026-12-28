@@ -494,7 +494,7 @@ export const ObjectiveWarPanel = ({
                   ? "Ready to decrypt"
                   : "Encrypting";
             return (
-              <div key={hunt.id} className="space-y-3 rounded-lg border bg-popover p-3">
+              <div key={hunt.id} className="bg-popover space-y-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">
@@ -618,7 +618,7 @@ export const ObjectiveWarPanel = ({
                       </SectorTravelControl>
                       {hunt.activeTeamCount > 0 && (
                         <div className="space-y-2">
-                          <h4 className="font-medium text-sm">
+                          <h4 className="text-sm font-medium">
                             Active boss groups ({hunt.activeTeamCount} /{" "}
                             {rules.cypherHuntMaxConcurrentTeams})
                           </h4>

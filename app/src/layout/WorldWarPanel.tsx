@@ -264,11 +264,11 @@ export const WorldWarPanel = ({
           )}
           {isActive && side && (
             <>
-              <p className="font-semibold text-sm">
+              <p className="text-sm font-semibold">
                 Kills today: {ownKillsToday} / {rules.dailyKillQuota}
               </p>
               <div className="mt-1 space-y-0.5">
-                <div className="flex justify-between text-[11px] text-muted-foreground">
+                <div className="text-muted-foreground flex justify-between text-[11px]">
                   <span>Espionage</span>
                   <span>
                     {Math.min(espionage, WAR_ESPIONAGE_TARGET)} / {WAR_ESPIONAGE_TARGET}
@@ -283,7 +283,7 @@ export const WorldWarPanel = ({
             </>
           )}
           {isViewerEliminated && (
-            <p className="font-semibold text-destructive text-sm">Eliminated</p>
+            <p className="text-destructive text-sm font-semibold">Eliminated</p>
           )}
         </div>
       </div>
@@ -342,7 +342,7 @@ export const WorldWarPanel = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-muted-foreground text-xs">
+                      <span className="text-muted-foreground font-mono text-xs">
                         #{p.placement ?? idx + 1}
                       </span>
                       <span className="text-sm font-semibold">{p.name}</span>
@@ -394,7 +394,7 @@ export const WorldWarPanel = ({
                     </div>
                   </div>
                   <div className="mt-2 space-y-1">
-                    <div className="flex justify-between text-muted-foreground text-xs">
+                    <div className="text-muted-foreground flex justify-between text-xs">
                       <span>
                         Townhall HP: {p.warHealth.toLocaleString()} /{" "}
                         {p.warHealthMax.toLocaleString()}
@@ -416,13 +416,13 @@ export const WorldWarPanel = ({
         {/* SHRINES TAB */}
         <TabsContent value="shrines" className="space-y-3">
           {!hasVisibleObjectives ? (
-            <div className="rounded-lg border bg-popover p-4 text-center text-sm">
+            <div className="bg-popover rounded-lg border p-4 text-center text-sm">
               <Globe
-                className="mx-auto mb-2 h-6 w-6 text-muted-foreground"
+                className="text-muted-foreground mx-auto mb-2 h-6 w-6"
                 aria-hidden
               />
               <p className="font-medium">Objective shrines are hidden</p>
-              <p className="mt-1 text-muted-foreground text-xs">
+              <p className="text-muted-foreground mt-1 text-xs">
                 Reach {WAR_ESPIONAGE_TARGET} espionage ({espionage}/
                 {WAR_ESPIONAGE_TARGET}) via PvP kills or espionage missions in any
                 living enemy home sector to reveal all World War shrines.
@@ -439,7 +439,7 @@ export const WorldWarPanel = ({
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[180px] flex-1">
                   <Search
-                    className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground"
+                    className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 h-4 w-4"
                     aria-hidden
                   />
                   <Input
@@ -471,7 +471,7 @@ export const WorldWarPanel = ({
               </div>
 
               {filteredObjectives.length === 0 ? (
-                <p className="py-4 text-center text-muted-foreground text-sm">
+                <p className="text-muted-foreground py-4 text-center text-sm">
                   No shrines match the current filter.
                 </p>
               ) : (
@@ -484,12 +484,12 @@ export const WorldWarPanel = ({
                     return (
                       <div
                         key={`${obj.villageId}-${obj.sector}`}
-                        className={`rounded-lg border bg-popover p-3 text-xs ${
+                        className={`bg-popover rounded-lg border p-3 text-xs ${
                           obj.destroyed ? "opacity-60" : ""
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-semibold text-sm">
+                          <span className="text-sm font-semibold">
                             Sector {obj.sector}
                           </span>
                           <div className="flex gap-1">
@@ -503,7 +503,7 @@ export const WorldWarPanel = ({
                             ) : null}
                           </div>
                         </div>
-                        <p className="mt-0.5 text-muted-foreground">{ownerName}</p>
+                        <p className="text-muted-foreground mt-0.5">{ownerName}</p>
                         <div className="mt-2 space-y-1">
                           <div className="flex justify-between text-[11px]">
                             <span>
@@ -568,7 +568,7 @@ export const WorldWarPanel = ({
         {/* MISSIONS TAB */}
         <TabsContent value="missions" className="space-y-3">
           {activeAttempt && (
-            <div className="rounded-lg border border-primary bg-primary/5 p-3 text-sm">
+            <div className="border-primary bg-primary/5 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold capitalize">
@@ -622,8 +622,8 @@ export const WorldWarPanel = ({
                 </p>
               )}
               {!revealed && livingEnemyParticipants.length > 0 && (
-                <div className="space-y-1.5 rounded-lg border bg-popover p-3">
-                  <p className="font-medium text-xs">
+                <div className="bg-popover space-y-1.5 rounded-lg border p-3">
+                  <p className="text-xs font-medium">
                     Start espionage in a living enemy’s home sector.
                   </p>
                   <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
@@ -658,7 +658,7 @@ export const WorldWarPanel = ({
                   {data.missions.map(({ questId, name, objective }) => (
                     <div
                       key={`${questId}-${objective.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-popover p-3 text-sm"
+                      className="bg-popover flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
                     >
                       <div>
                         <p className="font-semibold">{name}</p>
@@ -699,7 +699,7 @@ export const WorldWarPanel = ({
         <TabsContent value="events" className="space-y-4">
           {/* War Camps */}
           <div className="space-y-2">
-            <h4 className="font-semibold text-sm">Active War Camps</h4>
+            <h4 className="text-sm font-semibold">Active War Camps</h4>
             {openCamps.length === 0 ? (
               <p className="text-muted-foreground text-xs">
                 No War Camp is currently active. Camps alternate with Cypher Hunts, with
@@ -718,11 +718,11 @@ export const WorldWarPanel = ({
                 return (
                   <div
                     key={c.id}
-                    className="space-y-2 rounded-lg border bg-popover p-3 text-xs"
+                    className="bg-popover space-y-2 rounded-lg border p-3 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-sm">
+                        <p className="text-sm font-semibold">
                           War Camp · Sector {c.sector}
                         </p>
                         <p className="text-muted-foreground">
@@ -766,7 +766,7 @@ export const WorldWarPanel = ({
                       )}
                     </div>
                     {sortedScores.length > 0 ? (
-                      <div className="space-y-1 rounded border bg-muted/30 p-2">
+                      <div className="bg-muted/30 space-y-1 rounded border p-2">
                         <div className="flex items-center justify-between text-[11px] font-medium">
                           <span>Camp Leaderboard</span>
                           {isTied && (
@@ -835,11 +835,11 @@ export const WorldWarPanel = ({
                 return (
                   <div
                     key={hunt.id}
-                    className="space-y-3 rounded-lg border bg-popover p-3 text-xs"
+                    className="bg-popover space-y-3 rounded-lg border p-3 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-sm">
+                        <p className="text-sm font-semibold">
                           Cypher Hunt{" "}
                           {hunt.resolvedAt
                             ? hunt.winnerVillageId
@@ -877,7 +877,7 @@ export const WorldWarPanel = ({
                     </div>
 
                     {side && !hunt.resolvedAt && (
-                      <div className="space-y-1.5 rounded border bg-muted/30 p-2.5">
+                      <div className="bg-muted/30 space-y-1.5 rounded border p-2.5">
                         <div className="flex items-center justify-between">
                           <span className="font-medium">
                             Your Encryption: {hunt.ownProgress} / {hunt.target} (
@@ -960,7 +960,7 @@ export const WorldWarPanel = ({
                                     Leave Group
                                   </Button>
                                   {waiting && readyAt && (
-                                    <span className="self-center text-muted-foreground">
+                                    <span className="text-muted-foreground self-center">
                                       Ready in{" "}
                                       <Countdown
                                         targetDate={readyAt}
@@ -996,7 +996,7 @@ export const WorldWarPanel = ({
                                 {teams.map((team) => (
                                   <div
                                     key={team.id}
-                                    className="flex items-center justify-between rounded border bg-popover px-2 py-1"
+                                    className="bg-popover flex items-center justify-between rounded border px-2 py-1"
                                   >
                                     <span>
                                       Group ({team.queue.length}/{team.raidMaxPlayers}):{" "}
@@ -1033,15 +1033,15 @@ export const WorldWarPanel = ({
 
                     {/* Sanitized rival progress table (never exposes rival sectors) */}
                     {hunt.rivals && hunt.rivals.length > 0 && (
-                      <div className="space-y-1 rounded border bg-muted/20 p-2">
-                        <p className="font-medium text-[11px]">
+                      <div className="bg-muted/20 space-y-1 rounded border p-2">
+                        <p className="text-[11px] font-medium">
                           Rival Progress (sectors hidden)
                         </p>
                         <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
                           {hunt.rivals.map((r) => (
                             <div
                               key={r.villageId}
-                              className="flex items-center justify-between rounded bg-popover px-2 py-1"
+                              className="bg-popover flex items-center justify-between rounded px-2 py-1"
                             >
                               <span className="truncate">{r.villageName}</span>
                               {r.decrypted ? (
@@ -1075,7 +1075,7 @@ export const WorldWarPanel = ({
         {!isFieldView && (
           <TabsContent value="contributions" className="space-y-4">
             <div className="space-y-2">
-              <h4 className="font-semibold text-sm">Strategic Contributions</h4>
+              <h4 className="text-sm font-semibold">Strategic Contributions</h4>
               {data.contributions.length === 0 ? (
                 <p className="text-muted-foreground text-xs">
                   No strategic contributions recorded yet.
@@ -1095,7 +1095,7 @@ export const WorldWarPanel = ({
               )}
             </div>
             <div className="space-y-2">
-              <h4 className="font-semibold text-sm">Combat Record</h4>
+              <h4 className="text-sm font-semibold">Combat Record</h4>
               {data.combatContributions.length === 0 ? (
                 <p className="text-muted-foreground text-xs">
                   No PvP kills recorded yet.

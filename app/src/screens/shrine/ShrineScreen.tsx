@@ -569,9 +569,9 @@ const WarCard = ({
           className={isDestroyed ? "opacity-50 grayscale" : ""}
         />
         <div className="w-full max-w-md space-y-2 text-center">
-          <p className="font-semibold text-base">
+          <p className="text-base font-semibold">
             World War Shrine · Sector {sector}{" "}
-            <span className="ml-1 rounded bg-muted px-2 py-0.5 text-xs">
+            <span className="bg-muted ml-1 rounded px-2 py-0.5 text-xs">
               {objective.isTemporary ? "Temporary" : "Owned"}
             </span>
           </p>
@@ -613,7 +613,7 @@ const WarCard = ({
             <Loader explanation="Attacking the Shrine" />
           ))}
         {isDestroyed && (
-          <p className="font-semibold text-destructive text-sm">
+          <p className="text-destructive text-sm font-semibold">
             This World War shrine has been destroyed.
           </p>
         )}
