@@ -85,6 +85,7 @@ import {
   warMercenary,
   warParticipant,
 } from "@/drizzle/schema";
+import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { BATTLE_CLAIM_LIKE_PATTERN } from "@/libs/raids";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
@@ -1933,6 +1934,16 @@ export const listCypherQueuesForSide = (
         orderBy: [asc(mpvpBattleQueue.createdAt)],
       });
 
+/** Check the launcher before claiming a group. Combat loads the roster at initiation. */
+export const findCypherBattleActor = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: { isBanned: true },
+    where: eq(userData.userId, userId),
+  });
+
 /** Lookup a Cypher Hunt lobby queue and its members for battle start. */
 export const findCypherQueueForStartBattle = (
   client: Pick<DrizzleClient, "query">,
@@ -2216,34 +2227,41 @@ export const selectWarContributionForGetObjectiveWarInfo = (
     .leftJoin(userData, eq(userData.userId, warContribution.userId))
     .where(eq(warContribution.warId, input.warId));
 
-/** Build the `questHistory` listing for `getObjectiveWarInfo`, using predicates on `userId` and `completed`. */
-export const listQuestHistoryForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "query">,
-  ctx: { userId: string },
-) =>
-  client.query.questHistory.findMany({
-    columns: { id: true, questId: true, completed: true },
-    where: and(eq(questHistory.userId, ctx.userId), eq(questHistory.completed, 1)),
+const warViewer = {
+  columns: { userId: true, villageId: true, isElder: true },
+  with: {
+    village: { columns: { id: true, kageId: true, type: true } },
+    clan: { columns: { coLeader1: true, coLeader2: true, coLeader3: true } },
+  },
+} as const;
+
+/** Read the viewer and their leadership permissions from the same membership snapshot. */
+export const findWarViewer = (client: Pick<DrizzleClient, "query">, userId: string) =>
+  client.query.userData.findFirst({
+    ...warViewer,
+    where: eq(userData.userId, userId),
   });
 
-/** Build the `village` selection for `getObjectiveWarInfo`, using predicates on `userId`. */
-export const selectVillageForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "select">,
-  ctx: { userId: string },
+/** The objective panel also needs the viewer's mission and completed prerequisites. */
+export const findObjectiveWarViewer = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
 ) =>
-  client
-    .select({
-      id: village.id,
-      kageId: village.kageId,
-      type: village.type,
-      coLeader1: clan.coLeader1,
-      coLeader2: clan.coLeader2,
-      coLeader3: clan.coLeader3,
-    })
-    .from(village)
-    .innerJoin(userData, eq(userData.villageId, village.id))
-    .leftJoin(clan, eq(clan.id, userData.clanId))
-    .where(eq(userData.userId, ctx.userId));
+  client.query.userData.findFirst({
+    columns: {
+      ...warViewer.columns,
+      ...questAvailabilityUserColumns,
+      warMission: true,
+    },
+    with: {
+      ...warViewer.with,
+      completedQuests: {
+        columns: { id: true, questId: true, completed: true },
+        where: eq(questHistory.completed, 1),
+      },
+    },
+    where: eq(userData.userId, userId),
+  });
 
 /** Group each side of the combat record before joining names, including deleted players. */
 export const selectWarCombatContributions = (

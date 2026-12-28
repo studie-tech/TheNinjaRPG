@@ -99,6 +99,7 @@ import {
   listClanForSearchClans,
   listRoutesForStrongholdRelocation,
   listStructuresForStrongholdRelocation,
+  promoteFactionLeader,
   relocateStronghold,
   setClanVillageKage,
   updateClanForClearLeadership,
@@ -1004,10 +1005,9 @@ export const clanRouter = createTRPCRouter({
         return !!holder && memberIds.has(holder);
       };
       const currentAssassins = CLAN_ASSASSIN_SLOTS.filter(isSlotTaken).length;
-      // Userdata to update
       let updateData = null;
-      // If member is a co-leader and the user is either a leader or has canEdit, promote them to leader
-      if (isMemberColeader && (isLeader || canEdit)) {
+      let changed = null;
+      if (isMemberColeader) {
         // The old leader takes over the promoted co-leader's slot
         const swap = (slot: string | null) =>
           slot === input.memberId ? fetchedClan.leaderId : slot;
@@ -1017,9 +1017,15 @@ export const clanRouter = createTRPCRouter({
           coLeader2: swap(fetchedClan.coLeader2),
           coLeader3: swap(fetchedClan.coLeader3),
         };
-      }
-      // If member is NOT a co-leader, allow promotion to co-leader instead
-      else if (!isMemberColeader) {
+        changed = hadHideout
+          ? await promoteFactionLeader(ctx.drizzle, fetchedClan, updateData)
+          : await updateClanLeadership(
+              ctx.drizzle,
+              fetchedClan,
+              updateData,
+              protectFaction,
+            );
+      } else {
         if (member.isOutlaw && !isMemberAssassin) {
           if (currentAssassins >= ASSASSIN_MAX_PER_FACTION) {
             return errorResponse(
@@ -1038,35 +1044,14 @@ export const clanRouter = createTRPCRouter({
           else
             return errorResponse(`No more co-leader slots available in ${groupLabel}`);
         }
-      }
-      // If the member is already a co-leader but the user isn't a leader or can't edit, deny the promotion attempt
-      else {
-        return errorResponse(
-          `Only ${groupLabel} leader or canEdit users can promote to leader`,
+        changed = await updateClanLeadership(
+          ctx.drizzle,
+          fetchedClan,
+          updateData,
+          protectFaction,
         );
       }
-      // Mutate
-      const changed =
-        isMemberColeader && hadHideout
-          ? await withWorldWarFreeze(ctx.drizzle, fetchedClan.villageId, async (db) => {
-              const result = await updateClanLeadership(
-                db,
-                fetchedClan,
-                updateData,
-                false,
-              );
-              if (result.rowsAffected) {
-                await setClanVillageKage(db, input.memberId, fetchedClan.villageId);
-              }
-              return result;
-            })
-          : await updateClanLeadership(
-              ctx.drizzle,
-              fetchedClan,
-              updateData,
-              protectFaction,
-            );
-      if (!changed?.rowsAffected)
+      if (!changed.rowsAffected)
         return errorResponse(
           "Leadership changed or a World War started. Refresh and try again.",
         );

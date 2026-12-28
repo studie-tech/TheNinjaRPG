@@ -31,7 +31,11 @@ import {
   insertUserVotes,
 } from "../../../../setup/factories";
 import { comparableTrackers } from "../../../../setup/quest";
-import { beforeTransaction, withoutTransactions } from "../../../../setup/statements";
+import {
+  beforeStatements,
+  beforeTransaction,
+  withoutTransactions,
+} from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -315,7 +319,73 @@ describeWithDatabase("clan village membership progression", () => {
     expect(result.achievementProgress).toBeUndefined();
   });
 
-  it.each(["promoteMember", "demoteMember", "clearLeadership"] as const)(
+  it("swaps a stronghold co-leader with the leader and Kage together", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(clan)
+      .set({ coLeader1: "other", coLeader2: userId })
+      .where(eq(clan.id, clanId));
+    const result = await callerForDatabase(
+      clanRouter,
+      "leader",
+      withoutTransactions(db),
+    ).promoteMember({ clanId, memberId: userId });
+    const seats = {
+      leaderId: userId,
+      coLeader1: "other",
+      coLeader2: "leader",
+      coLeader3: null,
+    };
+    expect(result.userPatch).toEqual({
+      clan: { id: clanId, ...seats },
+      village: { id: strongholdId, kageId: userId },
+    });
+    expect(await db.query.clan.findFirst({ where: eq(clan.id, clanId) })).toMatchObject(
+      seats,
+    );
+    expect(
+      await db.query.village.findFirst({ where: eq(village.id, strongholdId) }),
+    ).toMatchObject({ kageId: userId });
+  });
+
+  it.each(["leaderId", "coLeader1", "coLeader2", "coLeader3"] as const)(
+    "keeps both leadership records intact if %s changes during a promotion",
+    async (seat) => {
+      const db = await getTestDatabase();
+      const seats = {
+        leaderId: "leader",
+        coLeader1: null,
+        coLeader2: userId,
+        coLeader3: null,
+      };
+      await db.update(clan).set(seats).where(eq(clan.id, clanId));
+      const raced = beforeStatements(withoutTransactions(db), clan, [
+        () =>
+          db
+            .update(clan)
+            .set({ [seat]: "replacement" })
+            .where(eq(clan.id, clanId)),
+      ]);
+      const result = await callerForDatabase(clanRouter, "leader", raced).promoteMember(
+        { clanId, memberId: userId },
+      );
+      expect(result.success).toBe(false);
+      expect(result.userPatch).toBeUndefined();
+      expect(
+        await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
+      ).toMatchObject({ ...seats, [seat]: "replacement" });
+      expect(
+        await db.query.village.findFirst({ where: eq(village.id, strongholdId) }),
+      ).toMatchObject({ kageId: "leader" });
+    },
+  );
+
+  it.each([
+    "promoteMember",
+    "promoteLeader",
+    "demoteMember",
+    "clearLeadership",
+  ] as const)(
     "guards %s in one statement when a World War starts during the write",
     async (operation) => {
       const db = await getTestDatabase();
@@ -330,7 +400,10 @@ describeWithDatabase("clan village membership progression", () => {
         const write =
           operation === "clearLeadership"
             ? caller.clearLeadership({ clanId })
-            : caller[operation]({ clanId, memberId: userId });
+            : caller[operation === "promoteLeader" ? "promoteMember" : operation]({
+                clanId,
+                memberId: userId,
+              });
         const waited = await lockWaitObserved({ table: "Village" });
         await tx
           .insert(war)
@@ -344,6 +417,9 @@ describeWithDatabase("clan village membership progression", () => {
       expect(
         await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
       ).toMatchObject(seats);
+      expect(
+        await db.query.village.findFirst({ where: eq(village.id, strongholdId) }),
+      ).toMatchObject({ kageId: "leader" });
     },
   );
 

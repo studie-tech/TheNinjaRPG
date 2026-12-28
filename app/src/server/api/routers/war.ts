@@ -110,9 +110,11 @@ import {
   executeSavedForLeaveMercenary,
   fetchActiveWar,
   fetchEndedWars,
+  findCypherBattleActor,
   findCypherQueueForStartBattle,
   findCypherQueueMemberForUser,
   findLedVillageId,
+  findObjectiveWarViewer,
   findVillageElderVoteForDeclareVillageWarOrRaid,
   findVillageElderVoteForDeclareVillageWarOrRaid2,
   findVillageForInviteMercenary,
@@ -126,6 +128,7 @@ import {
   findWarForInviteMercenary,
   findWarForStartWarMission,
   findWarForUserWarMission,
+  findWarViewer,
   incrementUnreadNotificationsForVillages,
   insertActionLogForAdminEndWar,
   insertCypherQueueMember,
@@ -139,7 +142,6 @@ import {
   listCypherQueueMembers,
   listCypherQueuesForSide,
   listQuestForGetObjectiveWarInfo,
-  listQuestHistoryForGetObjectiveWarInfo,
   listUserDataForDeclareVillageWarOrRaid,
   listWarCampForGetObjectiveWarInfo,
   listWarCypherHuntForGetObjectiveWarInfo,
@@ -154,7 +156,6 @@ import {
   selectUserDataForCancelWarDeclaration,
   selectUserDataForGetVillageMemberCount2,
   selectUserDataForVoteOnWarDeclaration,
-  selectVillageForGetObjectiveWarInfo,
   selectVillageForGetVillageMemberCount,
   selectWarCampForGetWarCampNotices,
   selectWarCombatContributions,
@@ -183,6 +184,7 @@ import {
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -200,6 +202,7 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { raidBattleStarted } from "@/server/utils/push/messages";
 import { notifyWarVillages } from "@/server/utils/push/war";
+import { missingUserMessage } from "@/server/utils/sentry";
 import {
   closeWarCypherHunts,
   handleWarEnd,
@@ -498,23 +501,19 @@ export const warRouter = createTRPCRouter({
         camps,
         rawCypherHunts,
         contributions,
-        completedQuests,
-        ownVillage,
         combatContributions,
         mercenaryHistory,
         mercenaryWarId,
         dailyKillsRows,
       ] = await Promise.all([
         findWarForGetObjectiveWarInfo(ctx.drizzle, input),
-        fetchUser(ctx.drizzle, ctx.userId),
+        findObjectiveWarViewer(ctx.drizzle, ctx.userId),
         listQuestForGetObjectiveWarInfo(ctx.drizzle),
         listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
         listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
         input.isFieldView
           ? []
           : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
-        listQuestHistoryForGetObjectiveWarInfo(ctx.drizzle, ctx),
-        selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
         input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
         listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
@@ -523,6 +522,7 @@ export const warRouter = createTRPCRouter({
           end: nextResetAt,
         }),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!activeWar?.rules) return null;
       const worldWar = isWorldWar(activeWar);
       const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
@@ -561,7 +561,7 @@ export const warRouter = createTRPCRouter({
         cypherTeams.find((team) =>
           team.queue.some((seat) => seat.userId === ctx.userId),
         )?.id ?? null;
-      const isLeader = isWarObjectiveLeader(user, ownVillage[0], ownVillage[0]);
+      const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
       const canDecrypt =
         !!side &&
         user.villageId === side &&
@@ -594,8 +594,7 @@ export const warRouter = createTRPCRouter({
               .filter(
                 (q) =>
                   isObjectiveWarActive(activeWar) &&
-                  isAvailableUserQuests(q, { ...user, completedQuests }, true, true)
-                    .check,
+                  isAvailableUserQuests(q, user, true, true).check,
               )
               .flatMap((q) =>
                 q.content.objectives
@@ -980,12 +979,12 @@ export const warRouter = createTRPCRouter({
     .input(cypherHuntSchema)
     .output(baseServerResponse.extend({ sector: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const [hunt, user, ownVillage, mercenaryWarId] = await Promise.all([
+      const [hunt, user, mercenaryWarId] = await Promise.all([
         findWarCypherHuntById(ctx.drizzle, input.huntId),
-        fetchUser(ctx.drizzle, ctx.userId),
-        selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
+        findWarViewer(ctx.drizzle, ctx.userId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!hunt || !isActiveCypherHunt(hunt))
         return errorResponse("This Cypher Hunt is no longer active");
       const activeWar = hunt.war;
@@ -1000,7 +999,7 @@ export const warRouter = createTRPCRouter({
             "Syndicate Cypher Hunts decrypt automatically upon reaching 100% encryption",
           );
         }
-        if (!isWarObjectiveLeader(user, ownVillage[0], ownVillage[0])) {
+        if (!isWarObjectiveLeader(user, user.village, user.clan)) {
           return errorResponse(
             "Only your village's Kage/Elders or faction Leader/Co-Leaders can decrypt",
           );
@@ -1008,7 +1007,7 @@ export const warRouter = createTRPCRouter({
       } else if (
         !side ||
         user.villageId !== side ||
-        !isWarObjectiveLeader(user, ownVillage[0], ownVillage[0])
+        !isWarObjectiveLeader(user, user.village, user.clan)
       )
         return errorResponse("Only your village's Kage or an Elder can decrypt");
 
@@ -1093,6 +1092,11 @@ export const warRouter = createTRPCRouter({
       const isCreating = !input.teamId;
       const teamId = input.teamId ?? nanoid();
       let createdLobby = false;
+      const undoAdmission = () =>
+        Promise.all([
+          wakeQueuedUser(ctx.drizzle, ctx.userId),
+          createdLobby ? deleteEmptyQueueById(ctx.drizzle, teamId) : undefined,
+        ]);
       try {
         if (isCreating) {
           const created = await retryOnDeadlock(() =>
@@ -1131,8 +1135,7 @@ export const warRouter = createTRPCRouter({
           ),
         );
         if (seated.rowsAffected === 0) {
-          const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-          if (createdLobby) await deleteEmptyQueueById(ctx.drizzle, teamId);
+          const [wake] = await undoAdmission();
           return actionReadinessResponse(
             errorResponse("This group is full or no longer available"),
             readiness,
@@ -1141,8 +1144,7 @@ export const warRouter = createTRPCRouter({
           );
         }
       } catch (error) {
-        const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-        if (createdLobby) await deleteEmptyQueueById(ctx.drizzle, teamId);
+        const [wake] = await undoAdmission();
         if (isMysqlDuplicateKeyError(error))
           return actionReadinessResponse(
             errorResponse("You are already in a group queue"),
@@ -1197,8 +1199,10 @@ export const warRouter = createTRPCRouter({
       if (removed.rowsAffected !== 1)
         return errorResponse("Your group changed. Refresh and try again.");
 
-      const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-      await deleteEmptyQueueById(ctx.drizzle, queueEntry.clanBattleId);
+      const [wake] = await Promise.all([
+        wakeQueuedUser(ctx.drizzle, ctx.userId),
+        deleteEmptyQueueById(ctx.drizzle, queueEntry.clanBattleId),
+      ]);
 
       return {
         success: true,
@@ -1212,7 +1216,7 @@ export const warRouter = createTRPCRouter({
     .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const [user, team] = await Promise.all([
-        fetchActionUser(ctx.drizzle, ctx.userId),
+        findCypherBattleActor(ctx.drizzle, ctx.userId),
         findCypherQueueForStartBattle(ctx.drizzle, input.teamId),
       ]);
       if (!user || user.isBanned) return errorResponse("Unable to start battle");
@@ -1444,12 +1448,12 @@ export const warRouter = createTRPCRouter({
     })
     .input(z.object({ villageId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const [wars, viewer, ownVillage] = await Promise.all([
+      const [wars, viewer] = await Promise.all([
         fetchActiveWars(ctx.drizzle),
-        fetchUser(ctx.drizzle, ctx.userId),
-        selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
+        findWarViewer(ctx.drizzle, ctx.userId),
       ]);
-      const isLeader = isWarObjectiveLeader(viewer, ownVillage[0], ownVillage[0]);
+      if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      const isLeader = isWarObjectiveLeader(viewer, viewer.village, viewer.clan);
       return wars
         .filter((w) => {
           if (w.type === "WORLD_WAR") {

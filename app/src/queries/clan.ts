@@ -699,6 +699,33 @@ export const updateClanLeadership = (
       ),
     );
 
+/** Take the village lock before checking the World War freeze and swapping faction seats. */
+export const promoteFactionLeader = (
+  client: Pick<DrizzleClient, "execute">,
+  current: Pick<
+    Clan,
+    "id" | "villageId" | "leaderId" | "coLeader1" | "coLeader2" | "coLeader3"
+  >,
+  next: Pick<Clan, "leaderId" | "coLeader1" | "coLeader2" | "coLeader3">,
+) =>
+  client.execute(sql`
+    UPDATE ${village}
+    STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
+    LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
+      AND ${war.endedAt} IS NULL
+    SET ${clan.leaderId} = ${next.leaderId},
+        ${clan.coLeader1} = ${next.coLeader1},
+        ${clan.coLeader2} = ${next.coLeader2},
+        ${clan.coLeader3} = ${next.coLeader3},
+        ${village.kageId} = ${next.leaderId}
+    WHERE ${village.id} = ${current.villageId} AND ${village.type} IN ('HIDEOUT', 'STRONGHOLD')
+      AND ${war.id} IS NULL AND ${clan.id} = ${current.id}
+      AND ${clan.leaderId} = ${current.leaderId}
+      AND ${clan.coLeader1} <=> ${current.coLeader1}
+      AND ${clan.coLeader2} <=> ${current.coLeader2}
+      AND ${clan.coLeader3} <=> ${current.coLeader3}
+  `);
+
 /** Build the village leader assignment used by clan leadership changes. */
 export const setClanVillageKage = (
   client: Pick<DrizzleClient, "update">,

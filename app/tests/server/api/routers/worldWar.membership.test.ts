@@ -709,7 +709,9 @@ describe("World War village and faction membership lock", () => {
     };
     stubProfile("fetchUser", async () => hideoutLeader);
     stubProfile("findUserById", async () => coLeader);
-    const promoteMock = makeSequentialFreezeDb({
+    const promoteMock = makeWorldWarDb({
+      activeWorldWar: null,
+      rowsAffected: 1,
       clanRow: hideoutClan,
       userRow: hideoutLeader,
     });
@@ -721,7 +723,7 @@ describe("World War village and faction membership lock", () => {
         })
       ).success,
     ).toBe(true);
-    expect(promoteMock.txWrites()).toBe(2);
+    expect(promoteMock.writes()).toBe(1);
 
     const kickMock = makeSequentialFreezeDb({
       clanRow: hideoutClan,

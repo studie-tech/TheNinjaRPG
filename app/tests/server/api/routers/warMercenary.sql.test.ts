@@ -10,10 +10,12 @@ import {
   aiProfile,
   battle,
   battleHistory,
+  clan,
   jutsuLoadout,
   mpvpBattleQueue,
   mpvpBattleUser,
   quest,
+  questHistory,
   sector,
   userData,
   village,
@@ -53,7 +55,11 @@ import { ObjectiveReward, PostProcessedRewardSchema } from "@/validators/rewards
 import { defaultWarRules } from "@/validators/war";
 import { insertLobbyBattle, preloadLobby } from "../../../libs/combat/helpers/preload";
 import { storedBattle } from "../../../setup/battles";
-import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
+import {
+  insertClans,
+  insertDefaultAiProfile,
+  insertUsers,
+} from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import { beforeStatements } from "../../../setup/statements";
 import {
@@ -73,11 +79,13 @@ const seed = async () => {
     warActionReceipt,
     warContribution,
     warKill,
+    questHistory,
     quest,
     warMercenary,
     warCamp,
     warAlly,
     war,
+    clan,
     village,
     userData,
   );
@@ -292,6 +300,47 @@ describeWithDatabase("war mercenary contracts", () => {
     expect((await db.query.warMercenary.findFirst())?.activeUserId).toBeNull();
     expect(await merc.getObjectiveWarInfo({ warId: "w" })).toBeNull();
   });
+
+  it("reads faction leadership and completed mission prerequisites with the viewer", async () => {
+    const db = await getTestDatabase();
+    await db.update(village).set({ type: "HIDEOUT" }).where(eq(village.id, "a"));
+    await insertClans([
+      { id: "f", villageId: "a", leaderId: "kage", coLeader3: "merc" },
+    ]);
+    await db
+      .update(userData)
+      .set({ rank: "JONIN", villageId: "a", clanId: "f" })
+      .where(eq(userData.userId, "merc"));
+    await insertEspionageQuest(db);
+    await db
+      .update(quest)
+      .set({ prerequisiteQuestId: "training" })
+      .where(eq(quest.id, "espionage"));
+    await db.insert(questHistory).values({
+      id: "history",
+      userId: "merc",
+      questId: "training",
+      questType: "war",
+      completed: 0,
+    });
+    const caller = callerForDatabase(warRouter, "merc", db);
+    const panel = () => caller.getObjectiveWarInfo({ warId: "w", isFieldView: true });
+    expect(await panel()).toMatchObject({ canDecrypt: true, missions: [] });
+    await db
+      .update(questHistory)
+      .set({ completed: 1 })
+      .where(eq(questHistory.id, "history"));
+    await db.update(clan).set({ coLeader3: null }).where(eq(clan.id, "f"));
+    const measured = await recordQueries(panel);
+    expect(measured.result).toMatchObject({
+      canDecrypt: false,
+      missions: [{ questId: "espionage" }],
+    });
+    expect(
+      measured.statements.filter((query) => /`(UserData|QuestHistory)`/.test(query)),
+    ).toHaveLength(1);
+  });
+
   it("masks hired players in Cypher groups while keeping their own name and seat visible", async () => {
     const db = await getTestDatabase();
     await hireMerc(db, 1);
@@ -376,9 +425,32 @@ describeWithDatabase("war mercenary contracts", () => {
         await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
       ).toMatchObject({ status: "AWAKE" });
       expect(await kage.getCypherQueue()).not.toBeNull();
-      expect((await kage.leaveCypherQueue()).success).toBe(true);
+      const leave = await recordQueries(() => kage.leaveCypherQueue());
+      expect(leave.result.success).toBe(true);
+      expect(leave.roundTrips).toBe(3);
+      expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
     },
   );
+
+  it("rejects a banned Cypher launcher without loading the combat profile", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "kage"));
+    const kage = callerForDatabase(warRouter, "kage", db);
+    const launch = await recordQueries(() =>
+      kage.startCypherBattle({ teamId: "missing" }),
+    );
+    expect(launch.result).toMatchObject({
+      success: false,
+      message: "Unable to start battle",
+    });
+    const userReads = launch.statements.filter((query) => query.includes("`UserData`"));
+    expect(userReads).toHaveLength(1);
+    expect(userReads[0]).toContain("`isBanned`");
+    expect(userReads[0]).not.toContain("`questData`");
+  });
 
   it.each(["merc", "kage"])(
     "removes a dismissed mercenary when %s tries to launch a Cypher group",
@@ -1186,6 +1258,10 @@ describeWithDatabase("mercenary strategic participation", () => {
     const attempt = (await db.query.userData.findFirst({
       where: eq(userData.userId, "merc"),
     }))!.warMission!;
+    expect(await merc.getObjectiveWarInfo({ warId: "w" })).toMatchObject({
+      attempt,
+      canDecrypt: false,
+    });
     await db
       .update(userData)
       .set({
