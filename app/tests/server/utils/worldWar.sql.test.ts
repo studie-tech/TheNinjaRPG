@@ -57,6 +57,7 @@ import { questsRouter } from "@/server/api/routers/quests";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
+import * as gameSettings from "@/server/utils/caches/gameSettings";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import {
   adminEndWorldWar,
@@ -69,7 +70,7 @@ import {
   spawnWorldWarCypherHunt,
   startWorldWar,
 } from "@/server/utils/worldWar";
-import { getUtcDayKey, periodStart } from "@/utils/time";
+import { getUtcDayKey, nextUtcDayAt, periodStart } from "@/utils/time";
 import { SimpleObjective } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
 import { defaultWarRules, defaultWorldWarRules } from "@/validators/war";
@@ -1176,6 +1177,72 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(recipient?.unreadNotifications).toBe(
       recipient!.unreadNotificationIds.length,
     );
+  });
+
+  it.each([
+    { killers: [], winner: null },
+    { killers: ["v-shroud", "f-hideout", "f-hideout"], winner: "v-shroud" },
+    { killers: ["v-shroud", "v-konoki"], winner: null },
+    { killers: ["v-shroud", "v-konoki", "v-konoki"], winner: "v-konoki" },
+  ])(
+    "breaks a wipe by kills among the pre-drain HP leaders only (%o)",
+    async ({ killers, winner }) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      const active = (await fetchSettlementWar(db, started.warId))!;
+      await db.update(warParticipant).set({ warHealth: 100 });
+      await db
+        .update(warParticipant)
+        .set({ warHealth: 50 })
+        .where(eq(warParticipant.villageId, "f-hideout"));
+      if (killers.length) {
+        await db.insert(warKill).values(
+          killers.map((killerVillageId, i) => ({
+            id: `kill-${i}`,
+            warId: active.id,
+            killerId: `killer-${i}`,
+            killerVillageId,
+            victimId: "outlaw-1",
+            victimVillageId: VILLAGE_SYNDICATE_ID,
+          })),
+        );
+      }
+
+      const resetAt = nextUtcDayAt(active.lastTokenReductionAt);
+      await applyWorldWarDailyReset(db, active, active.lastTokenReductionAt, resetAt);
+      expect(await fetchSettlementWar(db, active.id)).toMatchObject({
+        status: winner ? "COMPLETED" : "DRAW",
+        winnerVillageId: winner,
+        settlementPending: false,
+      });
+    },
+  );
+
+  it("finishes a committed victory when boost cache invalidation fails", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    await db.update(warParticipant).set({ warHealth: 0 });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 100 })
+      .where(eq(warParticipant.villageId, "v-konoki"));
+    const active = (await fetchSettlementWar(db, started.warId))!;
+    const invalidate = spyOn(
+      gameSettings,
+      "invalidateGameSettings",
+    ).mockRejectedValueOnce(new Error("Cache unavailable"));
+    try {
+      await handleWorldWarEnd(active, db);
+      expect(invalidate).toHaveBeenCalledTimes(1);
+      expect(await fetchSettlementWar(db, active.id)).toMatchObject({
+        settlementPending: false,
+        settlement: { boostsDelivered: true, notified: true },
+      });
+    } finally {
+      invalidate.mockRestore();
+    }
   });
 
   it("counts a pre-midnight quota kill that commits while the reset waits for the war", async () => {

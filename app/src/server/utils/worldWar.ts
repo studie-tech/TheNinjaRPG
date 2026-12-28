@@ -416,19 +416,14 @@ export const applyWorldWarAction = async (
         activeWar.id,
         action.cypherHuntId ? "update" : "share",
       );
-      if (!warRow || !warRow.combatStartedAt || warRow.combatStartedAt > new Date()) {
+      if (!warRow?.combatStartedAt || warRow.combatStartedAt > new Date()) {
         throw rejected;
       }
 
-      let lockedObjective: WarObjective | undefined;
-      if (action.objectiveSector !== undefined) {
-        const [obj] = await selectWarObjectiveForUpdate(
-          tx,
-          activeWar.id,
-          action.objectiveSector,
-        );
-        lockedObjective = obj;
-      }
+      const [lockedObjective] =
+        action.objectiveSector === undefined
+          ? []
+          : await selectWarObjectiveForUpdate(tx, activeWar.id, action.objectiveSector);
 
       const lockIds = [action.sideVillageId];
       if (action.targetVillageId) lockIds.push(action.targetVillageId);
@@ -441,26 +436,16 @@ export const applyWorldWarAction = async (
         lockIds,
         action,
       );
-      const actingParticipant = lockedParticipants.find(
+      const living = getLivingWorldWarParticipants({
+        participants: lockedParticipants,
+      });
+      const actingParticipant = living.find(
         (p) => p.villageId === action.sideVillageId,
       );
-      if (
-        !actingParticipant ||
-        actingParticipant.eliminatedAt ||
-        actingParticipant.warHealth <= 0
-      ) {
-        throw rejected;
-      }
-
-      const targetParticipant = action.targetVillageId
-        ? lockedParticipants.find((p) => p.villageId === action.targetVillageId)
-        : undefined;
-      if (
-        action.targetVillageId &&
-        (!targetParticipant ||
-          targetParticipant.eliminatedAt ||
-          targetParticipant.warHealth <= 0)
-      ) {
+      const targetParticipant = living.find(
+        (p) => p.villageId === action.targetVillageId,
+      );
+      if (!actingParticipant || (action.targetVillageId && !targetParticipant)) {
         throw rejected;
       }
 
@@ -473,52 +458,34 @@ export const applyWorldWarAction = async (
         if (!openCamp) throw rejected;
       }
 
-      // Check shrine damage eligibility
-      let canDamageShrine = false;
-      let objectiveOwnerParticipant: WarParticipant | undefined;
-      if (lockedObjective && action.shrineDamage) {
-        objectiveOwnerParticipant = lockedParticipants.find(
-          (p) => p.villageId === lockedObjective!.villageId,
-        );
-        const ownerAlive = Boolean(
-          objectiveOwnerParticipant &&
-            !objectiveOwnerParticipant.eliminatedAt &&
-            objectiveOwnerParticipant.warHealth > 0,
-        );
-        const revealed = actingParticipant.espionage >= WAR_ESPIONAGE_TARGET;
-        canDamageShrine =
-          lockedObjective.isTemporary &&
-          revealed &&
-          ownerAlive &&
-          lockedObjective.villageId !== action.sideVillageId &&
-          !lockedObjective.destroyed &&
-          lockedObjective.hp > 0;
-      }
+      const objectiveOwnerParticipant = living.find(
+        (p) => p.villageId === lockedObjective?.villageId,
+      );
+      const appliedShrineDamage =
+        action.shrineDamage &&
+        lockedObjective?.isTemporary &&
+        !lockedObjective.destroyed &&
+        lockedObjective.hp > 0 &&
+        objectiveOwnerParticipant &&
+        objectiveOwnerParticipant !== actingParticipant &&
+        actingParticipant.espionage >= WAR_ESPIONAGE_TARGET
+          ? Math.min(lockedObjective.hp, action.shrineDamage)
+          : 0;
       if (
         action.objectiveSector !== undefined &&
         action.damage === undefined &&
-        !canDamageShrine
+        appliedShrineDamage === 0
       ) {
         throw rejected;
       }
-
-      const appliedShrineDamage =
-        canDamageShrine && lockedObjective && action.shrineDamage
-          ? Math.min(lockedObjective.hp, action.shrineDamage)
-          : 0;
       const willDestroy =
-        canDamageShrine &&
-        Boolean(
-          lockedObjective &&
-            action.shrineDamage &&
-            lockedObjective.hp <= action.shrineDamage,
-        );
+        appliedShrineDamage > 0 && appliedShrineDamage === lockedObjective?.hp;
 
       // A defeated player and the destroyed shrine may belong to the same village.
       const healthUpdates = [];
       const newlyZeroVillageIds: string[] = [];
       let totalDamageApplied = 0;
-      for (const participant of lockedParticipants) {
+      for (const participant of living) {
         const { villageId, warHealth } = participant;
         const pvpDamage =
           participant === targetParticipant ? Math.max(0, action.damage ?? 0) : 0;
@@ -899,14 +866,12 @@ export const applyWorldWarDailyReset = async (
       const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
       const updates = living.map((p) => {
         const kills = killsByVillage.get(p.villageId) ?? 0;
-        const drain = isPartialFirstDay
-          ? rules.dailyDecay
-          : kills >= rules.dailyKillQuota
+        const drain =
+          isPartialFirstDay || kills >= rules.dailyKillQuota
             ? rules.dailyDecay
             : rules.dailyInactivityDecay;
         return {
           villageId: p.villageId,
-          preDrainHealth: p.warHealth,
           newHealth: Math.max(0, p.warHealth - drain),
         };
       });
@@ -916,25 +881,18 @@ export const applyWorldWarDailyReset = async (
       // can finish settlement using only the committed war and participant rows.
       let winnerId: string | null = null;
       if (updates.every((u) => u.newHealth === 0)) {
-        const sortedByHp = [...updates].sort(
-          (a, b) => b.preDrainHealth - a.preDrainHealth,
-        );
-        const maxHp = sortedByHp[0]!.preDrainHealth;
-        const hpTied = sortedByHp.filter((s) => s.preDrainHealth === maxHp);
-        if (hpTied.length === 1) {
-          winnerId = hpTied[0]!.villageId;
-        } else {
+        const maxHp = Math.max(...living.map((p) => p.warHealth));
+        const leaders = living.filter((p) => p.warHealth === maxHp);
+        if (leaders.length > 1) {
+          const tiedIds = new Set(leaders.map((p) => p.villageId));
           const totalKills = await selectWarKillsByVillage(tx, activeWar.id);
-          const killMap = new Map(totalKills.map((k) => [k.villageId, k.kills]));
-          const sortedByKills = hpTied
-            .map((s) => ({ ...s, kills: killMap.get(s.villageId) ?? 0 }))
+          // Only villages with kills have rows, so a lone scorer wins the tie.
+          const [first, second] = totalKills
+            .filter((row) => tiedIds.has(row.villageId))
             .sort((a, b) => b.kills - a.kills);
-          if (
-            sortedByKills.length >= 2 &&
-            sortedByKills[0]!.kills > sortedByKills[1]!.kills
-          ) {
-            winnerId = sortedByKills[0]!.villageId;
-          }
+          if (first && first.kills !== second?.kills) winnerId = first.villageId;
+        } else {
+          winnerId = leaders[0]?.villageId ?? null;
         }
       }
       const advanced = await advanceWorldWarResetTimestamp(
@@ -1076,10 +1034,10 @@ export const processWorldWarEliminationsAndCheckEnd = async (
   at: Date,
 ) => {
   const saved = await fetchSettlementWar(client, warId);
-  if (!saved || saved.type !== "WORLD_WAR" || saved.status !== "ACTIVE") return;
+  if (saved?.type !== "WORLD_WAR" || saved.status !== "ACTIVE") return;
   const rules = resolveWorldWarRules(saved.rules);
-  const participants = saved.participants ?? [];
-  const living = participants.filter((p) => !p.eliminatedAt && p.warHealth > 0);
+  const participants = saved.participants;
+  const living = getLivingWorldWarParticipants(saved);
   if (!living.length || participants.some((p) => !p.village && !p.penaltyAppliedAt)) {
     await handleWorldWarEnd(saved, client, { endedAt: at });
     return;
@@ -1150,9 +1108,7 @@ export const handleWorldWarEnd = async (
   const participants = current.participants ?? [];
   // Account deletion can disband the last member's faction during a war.
   // Keep its placement, but a missing village cannot receive a victory payout.
-  const living = participants.filter(
-    (p) => p.village && !p.eliminatedAt && p.warHealth > 0,
-  );
+  const living = getLivingWorldWarParticipants(current).filter((p) => p.village);
   const endedAt = options.endedAt ?? new Date();
 
   if (living.length >= 2) {
@@ -1305,7 +1261,7 @@ export const finishWorldWarSettlement = async (
     const writes = await Promise.allSettled([
       resolveWarCampsForCancelledWars(client, [endedWar.id], endedAt),
       resolveWarCypherHuntsForCancelledWars(client, [endedWar.id], endedAt),
-      clearWarMissionsForWars(client, [endedWar.id]),
+      retryOnDeadlock(() => clearWarMissionsForWars(client, [endedWar.id])),
       retryOnDeadlock(() => deleteUnfinishedWarQuests(client, receipt, cutoff)),
       !receipt.boostsDelivered && winnerId
         ? retryOnDeadlock(() =>
@@ -1317,7 +1273,10 @@ export const finishWorldWarSettlement = async (
               boostEnd,
               stepGuard,
             ),
-          ).then(invalidateGameSettings)
+          ).then(() =>
+            // Victory boosts have committed. The 30-second TTL bounds stale settings.
+            invalidateGameSettings().catch(() => undefined),
+          )
         : Promise.resolve(),
       !receipt.structuresDelivered && winnerId
         ? retryOnDeadlock(() =>

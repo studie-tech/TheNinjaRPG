@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
-import { WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
+import { WAR_ESPIONAGE_TARGET, WAR_PVP_ESPIONAGE_POINTS } from "@/drizzle/constants";
 import {
   getObjectiveWarRole,
   settleObjectiveWarCombat,
@@ -181,9 +181,8 @@ it("ignores an expired mercenary role while settling a different home war", asyn
   });
 });
 
-it("credits a World War shrine win by sector for a third settlement", async () => {
-  const { hero, battle, client } = fixture();
-  battle.battleType = "SHRINE_WAR";
+const worldWarFixture = () => {
+  const { hero, foe, battle, client } = fixture();
   hero.villageId = "c";
   battle.extraState.wars.w = {
     ...battle.extraState.wars.w!,
@@ -208,6 +207,12 @@ it("credits a World War shrine win by sector for a third settlement", async () =
       },
     ],
   };
+  return { hero, foe, battle, client };
+};
+
+it("credits a World War shrine win by sector for a third settlement", async () => {
+  const { hero, battle, client } = worldWarFixture();
+  battle.battleType = "SHRINE_WAR";
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
   expect(settlement).toHaveBeenCalledTimes(1);
   expect(settlement.mock.calls[0]?.[2]).toMatchObject({
@@ -215,6 +220,51 @@ it("credits a World War shrine win by sector for a third settlement", async () =
     objectiveSector: hero.sector,
     shrineDamage: defaultWarRules.guardianDamage,
   });
+});
+
+it("settles World War PvP per rival and hits the sector shrine only once", async () => {
+  const { hero, foe, battle, client } = worldWarFixture();
+  battle.usersState.push(
+    { ...foe, userId: "rival", villageId: "a" },
+    { ...foe, userId: "foe2" },
+  );
+  battle.extraState.cypherHunts = {
+    w: {
+      id: "hunt",
+      warId: "w",
+      startsAt: new Date(Date.now() - 1000),
+      endsAt: new Date(Date.now() + 60_000),
+    },
+  };
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement).toHaveBeenCalledTimes(2);
+  const [first, second] = settlement.mock.calls.map((call) => call[2]);
+  expect(first).toMatchObject({
+    id: "battle:hero:w:b",
+    targetVillageId: "b",
+    damage: defaultWarRules.regularDamage * 2,
+    recovery: defaultWarRules.regularRecovery * 2,
+    espionage: WAR_PVP_ESPIONAGE_POINTS * 2,
+    cypherHuntId: "hunt",
+    cypherProgress: defaultWarRules.cypherHuntPointsRegular * 2,
+    cypherEnemyBossHealPercent: defaultWarRules.cypherHuntHealPercRegular * 2,
+    objectiveSector: hero.sector,
+    shrineDamage: defaultWarRules.guardianDamage,
+    kills: [
+      { victimId: "foe", victimVillageId: "b" },
+      { victimId: "foe2", victimVillageId: "b" },
+    ],
+  });
+  expect(second).toMatchObject({
+    id: "battle:hero:w:a",
+    targetVillageId: "a",
+    damage: defaultWarRules.regularDamage,
+    cypherProgress: defaultWarRules.cypherHuntPointsRegular,
+    cypherEnemyBossHealPercent: defaultWarRules.cypherHuntHealPercRegular,
+    kills: [{ victimId: "rival", victimVillageId: "a" }],
+  });
+  expect(second).not.toHaveProperty("shrineDamage");
+  expect(second).not.toHaveProperty("objectiveSector");
 });
 
 it("skips wars without objective rules or before combat opens", async () => {
