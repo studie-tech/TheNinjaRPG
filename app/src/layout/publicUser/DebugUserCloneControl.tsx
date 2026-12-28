@@ -42,7 +42,7 @@ export const DebugUserCloneControl: React.FC<{
         router.push("/profile");
       }}
       renderTrigger={(open, isTriggerPending) => (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
               <button

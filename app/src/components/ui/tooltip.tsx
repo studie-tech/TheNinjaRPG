@@ -3,7 +3,13 @@ import type * as React from "react";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { cn } from "@/libs/shadui";
 
-const TooltipProvider = TooltipPrimitive.Provider;
+/** Ignore passing pointers while keeping keyboard focus immediate. */
+const TooltipProvider = ({
+  delayDuration = 300,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) => (
+  <TooltipPrimitive.Provider delayDuration={delayDuration} {...props} />
+);
 
 const Tooltip = TooltipPrimitive.Root;
 

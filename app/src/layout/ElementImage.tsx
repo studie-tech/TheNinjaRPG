@@ -194,7 +194,7 @@ const ElementImage: React.FC<ElementImageProps> = (props) => {
 
   // The label renders in a portal: icons sit at the edges of scrolling panels that would clip it.
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           <div key={element} className="relative">

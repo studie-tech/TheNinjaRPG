@@ -73,7 +73,7 @@ export const ResetPetImageGeneration = ({
 
   return (
     <>
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

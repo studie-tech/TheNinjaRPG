@@ -142,7 +142,7 @@ const StatusBar: React.FC<StatusBarProps> = (props) => {
         </div>
       )}
 
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
             className={compact ? "player-status-meter" : "w-full"}

@@ -144,7 +144,7 @@ const Button = ({
   );
   if (hoverText) {
     element = (
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>{element}</TooltipTrigger>
           <TooltipContent>{hoverText}</TooltipContent>

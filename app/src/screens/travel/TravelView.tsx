@@ -389,7 +389,7 @@ export function TravelView({
                   return <Fragment key={destination.id}>{button}</Fragment>;
                 }
                 return (
-                  <TooltipProvider key={destination.id} delayDuration={50}>
+                  <TooltipProvider key={destination.id}>
                     <Tooltip>
                       <TooltipTrigger asChild>{button}</TooltipTrigger>
                       <TooltipContent>{description}</TooltipContent>
@@ -516,7 +516,7 @@ export function TravelView({
       priority: 6,
       attention: isSectorTools && !tutorialRunning && !showOtherUsers,
       node: isSectorTools && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger
               aria-label="Show other players on the map"
@@ -628,7 +628,7 @@ export function TravelView({
       key: "ownership",
       priority: 4,
       node: isGlobal && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger
               aria-label="Show sector ownerships and factions"
