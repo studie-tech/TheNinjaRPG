@@ -21,6 +21,7 @@ import { useAdminEndWar, useTriggerWorldWar } from "@/hooks/useWarActions";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
+import { getSharedWarRuleGroups } from "@/libs/objectiveWar";
 import { showMutationToast } from "@/libs/toast";
 import { canTriggerWorldWar } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -301,47 +302,5 @@ const WORLD_WAR_RULE_GROUPS = [
       { name: "winnerCooldownDays", label: "Winner exhaustion cooldown (days)" },
     ],
   },
-  {
-    label: "War Camp",
-    fields: [
-      { name: "campDamage", label: "Camp victory damage (to all rivals)" },
-      { name: "campIntervalHours", label: "Event rotation interval (hours)" },
-      { name: "campDurationHours", label: "Camp duration (hours)" },
-    ],
-  },
-  {
-    label: "Cypher Hunt",
-    fields: [
-      { name: "cypherHuntDurationHours", label: "Hunt duration (hours)" },
-      { name: "cypherHuntTarget", label: "Encryption target (points)" },
-      { name: "cypherHuntPointsRegular", label: "Regular encryption points" },
-      { name: "cypherHuntPointsAnbu", label: "ANBU / Assassin encryption points" },
-      { name: "cypherHuntPointsLeader", label: "Elder / Co-leader / Kage points" },
-      { name: "cypherHuntHealPercRegular", label: "Regular enemy boss heal (%)" },
-      { name: "cypherHuntHealPercAnbu", label: "ANBU / Assassin boss heal (%)" },
-      { name: "cypherHuntHealPercLeader", label: "Elder / Co-leader / Kage heal (%)" },
-      { name: "cypherHuntDamage", label: "Boss kill town hall damage (to all rivals)" },
-      { name: "cypherHuntHealing", label: "Boss kill town hall healing" },
-      { name: "cypherHuntLobbySeconds", label: "Boss lobby timer (seconds)" },
-      { name: "cypherHuntMaxPlayers", label: "Max players per boss group" },
-      { name: "cypherHuntMaxConcurrentTeams", label: "Max concurrent boss groups" },
-    ],
-  },
-  {
-    label: "Role Damage & Recovery",
-    fields: [
-      { name: "regularDamage", label: "Regular damage" },
-      { name: "regularRecovery", label: "Regular recovery" },
-      { name: "anbuDamage", label: "ANBU damage" },
-      { name: "anbuRecovery", label: "ANBU recovery" },
-      { name: "assassinDamage", label: "Assassin damage" },
-      { name: "assassinRecovery", label: "Assassin recovery" },
-      { name: "elderDamage", label: "Elder damage" },
-      { name: "elderRecovery", label: "Elder recovery" },
-      { name: "coleaderDamage", label: "Co-leader damage" },
-      { name: "coleaderRecovery", label: "Co-leader recovery" },
-      { name: "leaderDamage", label: "Leader damage" },
-      { name: "leaderRecovery", label: "Leader recovery" },
-    ],
-  },
+  ...getSharedWarRuleGroups("WORLD_WAR"),
 ] as const;

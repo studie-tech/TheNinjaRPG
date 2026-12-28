@@ -5354,17 +5354,9 @@ export const FEDERAL_MONTHLY_USD_CENTS = {
 export const SKILL_TREE_MAX_TIER = 10;
 export const MAX_BLOODRIGHT_OPTIONS = 5;
 
-/** Defaults are snapshotted when an objective village war is approved. */
-export const OBJECTIVE_WAR_DEFAULTS = {
-  enabled: false,
-  townhallHp: 10000,
+const SHARED_WAR_DEFAULTS = {
   shrineHp: 5000,
-  declarationCost: 500000,
-  noticeHours: 24,
-  durationDays: 7,
-  dailyDecay: 300,
   guardianDamage: 350,
-  objectiveDamage: 1500,
   campDamage: 300,
   /** Hours between one war event closing and the next one opening. */
   campIntervalHours: 4,
@@ -5395,6 +5387,18 @@ export const OBJECTIVE_WAR_DEFAULTS = {
   leaderDamage: 40,
   leaderRecovery: 30,
 } as const;
+
+/** Defaults are snapshotted when an objective village war is approved. */
+export const OBJECTIVE_WAR_DEFAULTS = {
+  enabled: false,
+  townhallHp: 10000,
+  declarationCost: 500000,
+  noticeHours: 24,
+  durationDays: 7,
+  dailyDecay: 300,
+  objectiveDamage: 1500,
+  ...SHARED_WAR_DEFAULTS,
+} as const;
 export const WAR_ESPIONAGE_TARGET = 100;
 export const WAR_PVP_ESPIONAGE_POINTS = 3;
 export const WAR_OBJECTIVES_PER_SIDE = 2;
@@ -5420,7 +5424,6 @@ export const WORLD_WAR_REWARD_MULTIPLIER = 2;
 export const WORLD_WAR_DEFEAT_LEVEL_CAP = 1;
 export const WORLD_WAR_DEFAULTS = {
   townhallHp: WORLD_WAR_TOWNHALL_HP,
-  shrineHp: OBJECTIVE_WAR_DEFAULTS.shrineHp,
   dailyDecay: WORLD_WAR_DAILY_DECAY,
   dailyInactivityDecay: WORLD_WAR_DAILY_INACTIVITY_DECAY,
   dailyKillQuota: WORLD_WAR_DAILY_KILL_QUOTA,
@@ -5429,36 +5432,8 @@ export const WORLD_WAR_DEFAULTS = {
   defeatPenaltyDays: OBJECTIVE_WAR_DEFEAT_PENALTY_DAYS,
   defeatCooldownDays: OBJECTIVE_WAR_DEFENDER_COOLDOWN_DAYS,
   winnerCooldownDays: WAR_WINNING_COOLDOWN_DAYS,
-  guardianDamage: OBJECTIVE_WAR_DEFAULTS.guardianDamage,
   objectiveDamage: Math.floor(OBJECTIVE_WAR_DEFAULTS.objectiveDamage / 2),
-  campDamage: OBJECTIVE_WAR_DEFAULTS.campDamage,
-  campIntervalHours: OBJECTIVE_WAR_DEFAULTS.campIntervalHours,
-  campDurationHours: OBJECTIVE_WAR_DEFAULTS.campDurationHours,
-  cypherHuntDurationHours: OBJECTIVE_WAR_DEFAULTS.cypherHuntDurationHours,
-  cypherHuntTarget: OBJECTIVE_WAR_DEFAULTS.cypherHuntTarget,
-  cypherHuntPointsRegular: OBJECTIVE_WAR_DEFAULTS.cypherHuntPointsRegular,
-  cypherHuntPointsAnbu: OBJECTIVE_WAR_DEFAULTS.cypherHuntPointsAnbu,
-  cypherHuntPointsLeader: OBJECTIVE_WAR_DEFAULTS.cypherHuntPointsLeader,
-  cypherHuntHealPercRegular: OBJECTIVE_WAR_DEFAULTS.cypherHuntHealPercRegular,
-  cypherHuntHealPercAnbu: OBJECTIVE_WAR_DEFAULTS.cypherHuntHealPercAnbu,
-  cypherHuntHealPercLeader: OBJECTIVE_WAR_DEFAULTS.cypherHuntHealPercLeader,
-  cypherHuntDamage: OBJECTIVE_WAR_DEFAULTS.cypherHuntDamage,
-  cypherHuntHealing: OBJECTIVE_WAR_DEFAULTS.cypherHuntHealing,
-  cypherHuntLobbySeconds: OBJECTIVE_WAR_DEFAULTS.cypherHuntLobbySeconds,
-  cypherHuntMaxPlayers: OBJECTIVE_WAR_DEFAULTS.cypherHuntMaxPlayers,
-  cypherHuntMaxConcurrentTeams: OBJECTIVE_WAR_DEFAULTS.cypherHuntMaxConcurrentTeams,
-  regularDamage: OBJECTIVE_WAR_DEFAULTS.regularDamage,
-  regularRecovery: OBJECTIVE_WAR_DEFAULTS.regularRecovery,
-  anbuDamage: OBJECTIVE_WAR_DEFAULTS.anbuDamage,
-  anbuRecovery: OBJECTIVE_WAR_DEFAULTS.anbuRecovery,
-  assassinDamage: OBJECTIVE_WAR_DEFAULTS.assassinDamage,
-  assassinRecovery: OBJECTIVE_WAR_DEFAULTS.assassinRecovery,
-  elderDamage: OBJECTIVE_WAR_DEFAULTS.elderDamage,
-  elderRecovery: OBJECTIVE_WAR_DEFAULTS.elderRecovery,
-  coleaderDamage: OBJECTIVE_WAR_DEFAULTS.coleaderDamage,
-  coleaderRecovery: OBJECTIVE_WAR_DEFAULTS.coleaderRecovery,
-  leaderDamage: OBJECTIVE_WAR_DEFAULTS.leaderDamage,
-  leaderRecovery: OBJECTIVE_WAR_DEFAULTS.leaderRecovery,
+  ...SHARED_WAR_DEFAULTS,
 } as const;
 
 // Staff tournament limits, ready checks, inter-game preparation and history retention.

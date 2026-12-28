@@ -1,7 +1,6 @@
 "use client";
 import { Globe, Search, ShieldAlert, Skull, Swords, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
-import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +49,8 @@ export const WorldWarPanel = ({
     timeDiff,
     pusher,
     feedback,
+    info: { data, error, isPending, refetch },
+    anyPending,
     startMission,
     finishMission,
     cancelMission,
@@ -59,16 +60,7 @@ export const WorldWarPanel = ({
     joinCypher,
     leaveCypher,
     startCypher,
-  } = useWarPanelActions(warId);
-  const { data, error, isPending, refetch } = api.war.getObjectiveWarInfo.useQuery(
-    isFieldView ? { warId, isFieldView } : { warId },
-    {
-      refetchInterval: (query) =>
-        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
-          ? 10000
-          : false,
-    },
-  );
+  } = useWarPanelActions(warId, isFieldView);
 
   const rules = useMemo(() => resolveWorldWarRules(data?.war.rules), [data?.war.rules]);
 
@@ -200,16 +192,6 @@ export const WorldWarPanel = ({
   const attemptReady = activeAttempt
     ? new Date(activeAttempt.endsAt).getTime() <= now
     : false;
-  const anyPending =
-    startMission.isPending ||
-    finishMission.isPending ||
-    cancelMission.isPending ||
-    attackShrine.isPending ||
-    attackCamp.isPending ||
-    decryptCypher.isPending ||
-    joinCypher.isPending ||
-    leaveCypher.isPending ||
-    startCypher.isPending;
 
   return (
     <div className="space-y-4">

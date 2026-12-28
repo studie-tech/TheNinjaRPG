@@ -746,26 +746,6 @@ export const applyWorldWarCypherBossBattleResult = async (
   };
 };
 
-/** Queue teardown and settlement of eliminated villages require a committed hunt winner. */
-export const finishWorldWarCypherHunt = async (
-  client: DrizzleClient,
-  cypherBoss: NonNullable<CompleteBattle["extraState"]["cypherBoss"]>,
-  newlyZeroVillageIds: string[],
-) => {
-  const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-    huntIds: [cypherBoss.huntId],
-  });
-  await teardownUnclaimedQueues(client, staleQueues);
-  if (newlyZeroVillageIds.length > 0) {
-    await processWorldWarEliminationsAndCheckEnd(
-      client,
-      cypherBoss.warId,
-      newlyZeroVillageIds,
-      new Date(),
-    );
-  }
-};
-
 /** Resolve an expired World War camp: unique highest living scorer damages all other living sides. */
 export const resolveWorldWarCamp = async (client: DrizzleClient, camp: WarCamp) => {
   // Keep the claim, winner selection and damage together. Elimination needs the

@@ -28,6 +28,60 @@ import {
 /** Shared enabled-state label for staff settings and player-facing rules. */
 export const WAR_RULE_ENABLED_LABEL = "Enable objective village wars";
 
+/** World War event damage applies to every rival. */
+export const getSharedWarRuleGroups = (type: "VILLAGE_WAR" | "WORLD_WAR") => {
+  const isWorld = type === "WORLD_WAR";
+  const target = isWorld ? " (to all rivals)" : "";
+  return [
+    {
+      label: isWorld ? "War Camp" : "War camp",
+      fields: [
+        { name: "campDamage", label: `Camp victory damage${target}` },
+        { name: "campIntervalHours", label: "Event rotation interval (hours)" },
+        { name: "campDurationHours", label: "Camp duration (hours)" },
+      ],
+    },
+    {
+      label: "Cypher Hunt",
+      fields: [
+        { name: "cypherHuntDurationHours", label: "Hunt duration (hours)" },
+        { name: "cypherHuntTarget", label: "Encryption target (points)" },
+        { name: "cypherHuntPointsRegular", label: "Regular encryption points" },
+        { name: "cypherHuntPointsAnbu", label: "ANBU / Assassin encryption points" },
+        { name: "cypherHuntPointsLeader", label: "Elder / Co-leader / Kage points" },
+        { name: "cypherHuntHealPercRegular", label: "Regular enemy boss heal (%)" },
+        { name: "cypherHuntHealPercAnbu", label: "ANBU / Assassin boss heal (%)" },
+        {
+          name: "cypherHuntHealPercLeader",
+          label: "Elder / Co-leader / Kage heal (%)",
+        },
+        { name: "cypherHuntDamage", label: `Boss kill town hall damage${target}` },
+        { name: "cypherHuntHealing", label: "Boss kill town hall healing" },
+        { name: "cypherHuntLobbySeconds", label: "Boss lobby timer (seconds)" },
+        { name: "cypherHuntMaxPlayers", label: "Max players per boss group" },
+        { name: "cypherHuntMaxConcurrentTeams", label: "Max concurrent boss groups" },
+      ],
+    },
+    {
+      label: isWorld ? "Role Damage & Recovery" : "Role damage and recovery",
+      fields: [
+        { name: "regularDamage", label: "Regular damage" },
+        { name: "regularRecovery", label: "Regular recovery" },
+        { name: "anbuDamage", label: "ANBU damage" },
+        { name: "anbuRecovery", label: "ANBU recovery" },
+        { name: "assassinDamage", label: "Assassin damage" },
+        { name: "assassinRecovery", label: "Assassin recovery" },
+        { name: "elderDamage", label: "Elder damage" },
+        { name: "elderRecovery", label: "Elder recovery" },
+        { name: "coleaderDamage", label: "Co-leader damage" },
+        { name: "coleaderRecovery", label: "Co-leader recovery" },
+        { name: "leaderDamage", label: "Leader damage" },
+        { name: "leaderRecovery", label: "Leader recovery" },
+      ],
+    },
+  ] as const;
+};
+
 /** Field labels and units shared by the war settings form and live guide references. */
 export const WAR_RULE_GROUPS = [
   {
@@ -43,49 +97,7 @@ export const WAR_RULE_GROUPS = [
       { name: "objectiveDamage", label: "Objective capture damage" },
     ],
   },
-  {
-    label: "War camp",
-    fields: [
-      { name: "campDamage", label: "Camp victory damage" },
-      { name: "campIntervalHours", label: "Event rotation interval (hours)" },
-      { name: "campDurationHours", label: "Camp duration (hours)" },
-    ],
-  },
-  {
-    label: "Cypher Hunt",
-    fields: [
-      { name: "cypherHuntDurationHours", label: "Hunt duration (hours)" },
-      { name: "cypherHuntTarget", label: "Encryption target (points)" },
-      { name: "cypherHuntPointsRegular", label: "Regular encryption points" },
-      { name: "cypherHuntPointsAnbu", label: "ANBU / Assassin encryption points" },
-      { name: "cypherHuntPointsLeader", label: "Elder / Co-leader / Kage points" },
-      { name: "cypherHuntHealPercRegular", label: "Regular enemy boss heal (%)" },
-      { name: "cypherHuntHealPercAnbu", label: "ANBU / Assassin boss heal (%)" },
-      { name: "cypherHuntHealPercLeader", label: "Elder / Co-leader / Kage heal (%)" },
-      { name: "cypherHuntDamage", label: "Boss kill town hall damage" },
-      { name: "cypherHuntHealing", label: "Boss kill town hall healing" },
-      { name: "cypherHuntLobbySeconds", label: "Boss lobby timer (seconds)" },
-      { name: "cypherHuntMaxPlayers", label: "Max players per boss group" },
-      { name: "cypherHuntMaxConcurrentTeams", label: "Max concurrent boss groups" },
-    ],
-  },
-  {
-    label: "Role damage and recovery",
-    fields: [
-      { name: "regularDamage", label: "Regular damage" },
-      { name: "regularRecovery", label: "Regular recovery" },
-      { name: "anbuDamage", label: "ANBU damage" },
-      { name: "anbuRecovery", label: "ANBU recovery" },
-      { name: "assassinDamage", label: "Assassin damage" },
-      { name: "assassinRecovery", label: "Assassin recovery" },
-      { name: "elderDamage", label: "Elder damage" },
-      { name: "elderRecovery", label: "Elder recovery" },
-      { name: "coleaderDamage", label: "Co-leader damage" },
-      { name: "coleaderRecovery", label: "Co-leader recovery" },
-      { name: "leaderDamage", label: "Leader damage" },
-      { name: "leaderRecovery", label: "Leader recovery" },
-    ],
-  },
+  ...getSharedWarRuleGroups("VILLAGE_WAR"),
 ] as const;
 
 type WarParticipantLike = Pick<

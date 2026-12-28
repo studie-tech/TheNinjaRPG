@@ -1,6 +1,5 @@
 "use client";
 import type { ReactNode } from "react";
-import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +41,8 @@ export const ObjectiveWarPanel = ({
     timeDiff,
     pusher,
     feedback,
+    info: { data, error, isPending, refetch },
+    anyPending: busy,
     startMission: start,
     finishMission: finish,
     cancelMission: cancel,
@@ -51,16 +52,7 @@ export const ObjectiveWarPanel = ({
     joinCypher,
     leaveCypher,
     startCypher,
-  } = useWarPanelActions(warId);
-  const { data, error, isPending, refetch } = api.war.getObjectiveWarInfo.useQuery(
-    isFieldView ? { warId, isFieldView } : { warId },
-    {
-      refetchInterval: (query) =>
-        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
-          ? 10000
-          : false,
-    },
-  );
+  } = useWarPanelActions(warId, isFieldView);
   const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
     data?.war.combatStartedAt && resolvedRules
@@ -108,16 +100,6 @@ export const ObjectiveWarPanel = ({
   const enemyVillage =
     side === w.attackerVillageId ? w.defenderVillage : w.attackerVillage;
   const hasEnded = !isObjectiveWarOpen(w, new Date(now));
-  const busy =
-    start.isPending ||
-    finish.isPending ||
-    cancel.isPending ||
-    attack.isPending ||
-    camp.isPending ||
-    decryptCypher.isPending ||
-    joinCypher.isPending ||
-    leaveCypher.isPending ||
-    startCypher.isPending;
   const attempt = data.attempt?.warId === warId ? data.attempt : null;
   const isReady = !!attempt && new Date(attempt.endsAt).getTime() <= now;
   const openCamps = data.camps.filter(

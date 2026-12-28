@@ -9,7 +9,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Bind objective and World War actions to the war and profile revision that started them. */
-export const useWarPanelActions = (warId: string) => {
+export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
   const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   const {
     data: user,
@@ -25,6 +25,15 @@ export const useWarPanelActions = (warId: string) => {
   const router = useNavigationRouter();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const utils = api.useUtils();
+  const info = api.war.getObjectiveWarInfo.useQuery(
+    isFieldView ? { warId, isFieldView } : { warId },
+    {
+      refetchInterval: (query) =>
+        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
+          ? 10000
+          : false,
+    },
+  );
   const onError = (error: { message: string }) =>
     setFeedback({ success: false, message: error.message });
   const onMutate = () => {
@@ -72,39 +81,35 @@ export const useWarPanelActions = (warId: string) => {
 
   const mission = panelOptions("mission");
   const lobby = panelOptions("lobby");
-  const startMission = api.war.startWarMission.useMutation(mission);
-  const finishMission = api.war.completeWarMission.useMutation(mission);
-  const cancelMission = api.war.cancelWarMission.useMutation(mission);
-  const attackShrine = api.combat.startShrineBattle.useMutation(battleOptions);
-  const attackCamp = api.war.attackWarCamp.useMutation(battleOptions);
-  const decryptCypher = api.war.decryptCypherHunt.useMutation({
-    onMutate: () => {
-      setFeedback(null);
-      return warId;
-    },
-    onSuccess: (result, _input, id) => {
-      setFeedback(result);
-      void utils.war.getObjectiveWarInfo.invalidate({ warId: id });
-      void utils.war.getWarCypherNotices.invalidate();
-    },
-    onError,
-  });
-  const joinCypher = api.war.joinCypherQueue.useMutation(lobby);
-  const leaveCypher = api.war.leaveCypherQueue.useMutation(lobby);
-  const startCypher = api.war.startCypherBattle.useMutation(battleOptions);
+  const actions = {
+    startMission: api.war.startWarMission.useMutation(mission),
+    finishMission: api.war.completeWarMission.useMutation(mission),
+    cancelMission: api.war.cancelWarMission.useMutation(mission),
+    attackShrine: api.combat.startShrineBattle.useMutation(battleOptions),
+    attackCamp: api.war.attackWarCamp.useMutation(battleOptions),
+    decryptCypher: api.war.decryptCypherHunt.useMutation({
+      onMutate: () => {
+        setFeedback(null);
+        return warId;
+      },
+      onSuccess: (result, _input, id) => {
+        setFeedback(result);
+        void utils.war.getObjectiveWarInfo.invalidate({ warId: id });
+        void utils.war.getWarCypherNotices.invalidate();
+      },
+      onError,
+    }),
+    joinCypher: api.war.joinCypherQueue.useMutation(lobby),
+    leaveCypher: api.war.leaveCypherQueue.useMutation(lobby),
+    startCypher: api.war.startCypherBattle.useMutation(battleOptions),
+  };
   return {
     user,
     timeDiff,
     pusher,
     feedback,
-    startMission,
-    finishMission,
-    cancelMission,
-    attackShrine,
-    attackCamp,
-    decryptCypher,
-    joinCypher,
-    leaveCypher,
-    startCypher,
+    info,
+    anyPending: Object.values(actions).some((action) => action.isPending),
+    ...actions,
   };
 };

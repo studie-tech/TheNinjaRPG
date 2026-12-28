@@ -59,7 +59,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   applyWorldWarAction,
   applyWorldWarCypherBossBattleResult,
-  finishWorldWarCypherHunt,
+  processWorldWarEliminationsAndCheckEnd,
   settleWorldWarSchedule,
   spawnWorldWarCypherHunt,
 } from "@/server/utils/worldWar";
@@ -384,10 +384,17 @@ export const applyCypherBossBattleResult = async (
     .filter(({ damage, recovery }) => damage > 0 || recovery > 0);
   if (shares.length) await upsertWarContributionDeltas(tx, shares);
 
-  return (client: DrizzleClient) =>
-    cypherBoss.isWorldWar
-      ? finishWorldWarCypherHunt(client, cypherBoss, receipt.newlyZeroVillageIds)
-      : cleanupCypherHuntQueues(client, cypherBoss.huntId);
+  return async (client: DrizzleClient) => {
+    await cleanupCypherHuntQueues(client, cypherBoss.huntId);
+    if (receipt.newlyZeroVillageIds.length) {
+      await processWorldWarEliminationsAndCheckEnd(
+        client,
+        cypherBoss.warId,
+        receipt.newlyZeroVillageIds,
+        new Date(),
+      );
+    }
+  };
 };
 
 const applyTwoSidedCypherBossResult = async (
