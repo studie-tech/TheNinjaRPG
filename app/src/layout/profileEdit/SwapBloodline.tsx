@@ -3,7 +3,7 @@
 import { min } from "date-fns";
 import { Clock, Coins, Gem, History } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,12 +14,14 @@ import {
   type LetterRank,
 } from "@/drizzle/constants";
 import type { Bloodline } from "@/drizzle/schema";
+import { useBloodlineSwapInfo } from "@/hooks/useBloodlineReward";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { ActionSelector } from "@/layout/CombatActions";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { QueryError } from "@/layout/QueryError";
 import { RepPurchaseConfirmModal } from "@/layout/RepPurchaseConfirmModal";
 import {
   type DiamondSwapExclusion,
@@ -91,19 +93,23 @@ export const SwapBloodline: React.FC = () => {
   const utils = api.useUtils();
   const isDiamond = !!userData && hasDiamondBloodlineSwaps(userData);
 
-  // Quest rewards can add history and bloodline changes elsewhere restart the cooldown.
-  const { data: bloodlines, isFetching } =
-    api.bloodline.getUserHistoricBloodlines.useQuery(undefined, {
-      refetchOnMount: "always",
-    });
-  const { data: swapInfo } = api.bloodline.getSwapInfo.useQuery(undefined, {
-    enabled: !!userData,
+  // Quest rewards can add history while the player is away.
+  const history = api.bloodline.getUserHistoricBloodlines.useQuery(undefined, {
     refetchOnMount: "always",
   });
+  const { data: bloodlines } = history;
+  const { swapInfo: quote, query: pricing } = useBloodlineSwapInfo();
+  // Wait for any refresh to settle before offering a purchase.
+  const swapInfo = pricing.fetchStatus === "idle" ? quote : undefined;
   const { data: diamondLines, isPending: isLoadingDiamondLines } =
     api.bloodline.getDiamondSwapBloodlines.useQuery(undefined, {
       enabled: isDiamond,
     });
+
+  useEffect(() => {
+    // A new quote must not reopen an earlier confirmation.
+    if (!swapInfo) setIsOpen(false);
+  }, [swapInfo]);
 
   // Mutations
   const { mutate: swap, isPending: isSwapping } =
@@ -193,6 +199,10 @@ export const SwapBloodline: React.FC = () => {
     ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
     : swappableHistory;
   const historyInDiamond = swappableHistory.length - historyLines.length;
+  const isHistoryReady =
+    history.isSuccess &&
+    history.fetchStatus === "idle" &&
+    (historyLines.length === 0 || !!swapInfo);
   const availableNow = <span data-available>Available now</span>;
   const exclusionNote = (rank: LetterRank) => {
     if (!isDiamond) return undefined;
@@ -282,10 +292,10 @@ export const SwapBloodline: React.FC = () => {
         <p className="text-muted-foreground text-sm">
           {isDiamond &&
             `Diamond swaps only reach released ${DIAMOND_RANK_RANGE} rank bloodlines open to your village, so H and S rank bloodlines are never in the list above. `}
-          You can equip a bloodline from your history {BLOODLINE_SWAP_COOLDOWN_HOURS}{" "}
-          hours after any bloodline change.
+          After you change your bloodline, you must wait {BLOODLINE_SWAP_COOLDOWN_HOURS}{" "}
+          hours to equip one from your history.
         </p>
-        {historyLines.length > 0 && swapInfo && (
+        {isHistoryReady && historyLines.length > 0 && swapInfo && (
           <dl
             aria-label="Your next history swap"
             className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2 text-sm"
@@ -339,8 +349,23 @@ export const SwapBloodline: React.FC = () => {
             </p>
           </div>
         )}
-        {isFetching && <Loader explanation="Loading bloodlines" />}
-        {!isFetching && historyLines.length > 0 && (
+        {!isHistoryReady &&
+          (history.isPaused || pricing.isPaused ? (
+            <p role="status">Reconnect to check your bloodline swaps.</p>
+          ) : history.isError || pricing.isError ? (
+            <QueryError
+              message="Unable to load your bloodline swaps."
+              retryVariant="outline"
+              isRetrying={history.isFetching || pricing.isFetching}
+              onRetry={() => {
+                if (history.isError) void history.refetch();
+                if (pricing.isError) void pricing.refetch();
+              }}
+            />
+          ) : (
+            <Loader explanation="Loading bloodlines" />
+          ))}
+        {isHistoryReady && historyLines.length > 0 && (
           <RankGroups
             groups={groupBloodlinesByRank(historyLines)}
             selectedId={isOpen ? bloodline?.id : undefined}
@@ -352,7 +377,7 @@ export const SwapBloodline: React.FC = () => {
             }}
           />
         )}
-        {!isFetching && isDiamond && historyInDiamond > 0 && (
+        {isHistoryReady && isDiamond && historyInDiamond > 0 && (
           <p className="text-sm">
             {historyLines.length > 0 ? "The other " : "All "}
             {historyInDiamond === 1
@@ -361,12 +386,12 @@ export const SwapBloodline: React.FC = () => {
             in the Diamond list above, where swapping to them is free.
           </p>
         )}
-        {!isFetching && !isDisabled && swappableHistory.length === 0 && (
+        {isHistoryReady && !isDisabled && swappableHistory.length === 0 && (
           <p className="text-sm">
             Your current bloodline is the only one in your history.
           </p>
         )}
-        {isDisabled && !isFetching && (
+        {isHistoryReady && isDisabled && (
           <p className="text-sm">
             {isDiamond
               ? "No bloodlines in your history yet."
@@ -380,18 +405,20 @@ export const SwapBloodline: React.FC = () => {
           </p>
         )}
       </section>
-      <RepPurchaseConfirmModal
-        feedback={actionFeedback.feedback}
-        item={bloodline}
-        cost={COST_SWAP_BLOODLINE}
-        reputationPoints={userData.reputationPoints}
-        verb="Swap"
-        isFree={swapInfo?.isFree ?? false}
-        isPending={isSwapping}
-        isOpen={isOpen}
-        setIsOpen={setIsOpen}
-        onBuy={(item) => swap({ bloodlineId: item.id })}
-      />
+      {swapInfo && (
+        <RepPurchaseConfirmModal
+          feedback={actionFeedback.feedback}
+          item={bloodline}
+          cost={COST_SWAP_BLOODLINE}
+          reputationPoints={userData.reputationPoints}
+          verb="Swap"
+          isFree={swapInfo.isFree}
+          isPending={isSwapping}
+          isOpen={isOpen}
+          setIsOpen={setIsOpen}
+          onBuy={(item) => swap({ bloodlineId: item.id })}
+        />
+      )}
       <RepPurchaseConfirmModal
         feedback={actionFeedback.feedback}
         item={diamondLine}

@@ -322,7 +322,7 @@ export const getPetFeedAvailableAt = (lastFedAt: Date | null) =>
 export const getOccupationSwitchAvailableAt = (signupAt: Date | null) =>
   signupAt ? secondsFromDate(OCCUPATION_SWITCH_DELAY_HOURS * HOUR_S, signupAt) : null;
 
-/** Any bloodline change starts the history swap cooldown. A null deadline means the swap is ready. */
+/** The history swap deadline from the latest "Bloodline Changed" entry, or null when ready. */
 export const getBloodlineSwapAvailableAt = (
   lastChange: Date | null | undefined,
   now = new Date(),
