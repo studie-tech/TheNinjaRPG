@@ -578,15 +578,15 @@ export const insertWorldWarCypherHunt = (
       AND ${warEventAvailable(startsAt, endsAt, [])}
   `);
 
-/** Mark an expired unresolved Cypher Hunt closed without awarding a winner. */
+/** Close expired Cypher Hunts without awarding a winner. */
 export const executeRowsForResolveDueCypherHunts = (
   client: Pick<DrizzleClient, "execute">,
-  hunt: { id: string },
+  huntIds: string[],
 ) =>
   client.execute(sql`
     UPDATE ${warCypherHunt}
     SET ${warCypherHunt.resolvedAt} = SYSDATE(3)
-    WHERE ${warCypherHunt.id} = ${hunt.id}
+    WHERE ${inArray(warCypherHunt.id, huntIds)}
       AND ${warCypherHunt.resolvedAt} IS NULL
       AND ${warCypherHunt.endsAt} <= SYSDATE(3)
   `);

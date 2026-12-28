@@ -572,17 +572,18 @@ const resolveDueCypherHunts = async (
   hunts: WarCypherHunt[],
   now: Date,
 ) => {
-  await Promise.all(
-    hunts
-      .filter((hunt) => hunt.resolvedAt || hunt.endsAt <= now)
-      .map(async (hunt) => {
-        if (!hunt.resolvedAt)
-          await retryOnDeadlock(() =>
-            executeRowsForResolveDueCypherHunts(client, hunt),
-          );
-        await cleanupCypherHuntQueues(client, hunt.id);
-      }),
-  );
+  const expiredIds: string[] = [];
+  const resolvedIds: string[] = [];
+  for (const { id, resolvedAt, endsAt } of hunts) {
+    if (resolvedAt) resolvedIds.push(id);
+    else if (endsAt <= now) expiredIds.push(id);
+  }
+  if (expiredIds.length) {
+    await retryOnDeadlock(() =>
+      executeRowsForResolveDueCypherHunts(client, expiredIds),
+    );
+  }
+  await cleanupCypherHuntQueues(client, [...expiredIds, ...resolvedIds]);
 };
 
 /** Atomically mark each camp resolved and damage its losing side; ties deal no damage. */

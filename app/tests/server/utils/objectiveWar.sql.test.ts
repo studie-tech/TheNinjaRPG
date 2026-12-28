@@ -1175,6 +1175,44 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect((await create("expired")).rowsAffected).toBe(0);
   });
 
+  it("expires hunts together and clears stranded lobbies without closing live hunts", async () => {
+    const db = await getTestDatabase();
+    const startsAt = new Date(Date.now() - 120_000);
+    const endsAt = new Date(Date.now() - 60_000);
+    const hunts = [
+      { id: "first", warId: "w", startsAt, endsAt },
+      { id: "second", warId: "other", startsAt, endsAt },
+      { id: "closed", warId: "ended", startsAt, endsAt, resolvedAt: endsAt },
+      { id: "live", warId: "active", startsAt, endsAt: new Date(Date.now() + 60_000) },
+    ];
+    await db.insert(warCypherHunt).values(hunts);
+    await db.insert(mpvpBattleQueue).values(
+      hunts.map(({ id }) => ({
+        id,
+        battleType: "CYPHER_HUNT" as const,
+        attackerEntityId: id,
+        defenderEntityId: "a",
+      })),
+    );
+
+    const { statements } = await recordQueries(() => syncWarCamps(db, []));
+    expect(
+      statements.filter((s) => /^\s*UPDATE `WarCypherHunt`/i.test(s)),
+    ).toHaveLength(1);
+    expect(
+      statements.filter((s) => /^\s*DELETE `MpvpBattleQueue`/i.test(s)),
+    ).toHaveLength(1);
+    const saved = await db.query.warCypherHunt.findMany();
+    const resolution = (id: string) => saved.find((hunt) => hunt.id === id)?.resolvedAt;
+    expect(resolution("first")).toBeInstanceOf(Date);
+    expect(resolution("second")).toBeInstanceOf(Date);
+    expect(resolution("closed")).toEqual(endsAt);
+    expect(resolution("live")).toBeNull();
+    expect((await db.query.mpvpBattleQueue.findMany()).map((q) => q.id)).toEqual([
+      "live",
+    ]);
+  });
+
   it("commits Cypher queue wake and deletions together while preserving claimed battles", async () => {
     const db = await getTestDatabase();
     await db
