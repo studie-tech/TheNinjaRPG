@@ -883,9 +883,13 @@ describe("shop catalog", () => {
       name: "How many to buy",
     }) as HTMLInputElement;
     const inspector = view.getByRole("region", { name: "Pill" });
+    const less = view.getByRole("button", { name: "One less" }) as HTMLButtonElement;
+    const more = view.getByRole("button", { name: "One more" }) as HTMLButtonElement;
     for (const value of ["51", "1.5", ""]) {
       fireEvent.input(quantity, { target: { value } });
       expect(quantity.value).toBe(value);
+      expect(less.disabled).toBe(true);
+      expect(more.disabled).toBe(true);
       expect(view.getByRole("alert").textContent).toBe(
         "Enter a whole number from 1 to 50.",
       );
@@ -895,9 +899,12 @@ describe("shop catalog", () => {
         (view.getByRole("button", { name: "Buy" }) as HTMLButtonElement).disabled,
       ).toBe(true);
     }
-    fireEvent.click(view.getByRole("button", { name: "One more" }));
-    expect(quantity.value).toBe("2");
-    expect(inspector.textContent).toContain("Buy for 40 ryo");
+    fireEvent.input(quantity, { target: { value: "3" } });
+    expect(less.disabled).toBe(false);
+    expect(more.disabled).toBe(false);
+    fireEvent.click(more);
+    expect(quantity.value).toBe("4");
+    expect(inspector.textContent).toContain("Buy for 80 ryo");
   });
 
   it("keeps the Shuriken lesson off other items' purchase controls", () => {

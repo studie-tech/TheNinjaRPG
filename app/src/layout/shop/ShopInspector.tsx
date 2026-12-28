@@ -48,7 +48,7 @@ export function ShopInspector({
 }: ShopInspectorProps) {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const utils = api.useUtils();
-  const [requestedQuantity, setQuantity] = useState(
+  const [quantity, setQuantity] = useState(
     isStarterPurchase && item.canStack ? EXPRESS_TRIALS_SHURIKEN : 1,
   );
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
@@ -97,10 +97,8 @@ export function ShopInspector({
     stackCapacity,
     allowance.data?.remaining ?? Number.POSITIVE_INFINITY,
   );
-  // NumberInput keeps an invalid draft and reports NaN. Start the stepper at 1
-  // without quoting that as the player's total.
-  const isQuantityEntered = Number.isFinite(requestedQuantity);
-  const quantity = isQuantityEntered ? requestedQuantity : 1;
+  // NumberInput keeps an invalid draft and reports NaN until the player corrects it.
+  const isQuantityEntered = Number.isFinite(quantity);
   const quantityLimitMessage =
     isQuantityEntered && maxQuantity > 0 && quantity > maxQuantity
       ? `Quantity exceeds the current limit of ${maxQuantity}.`
@@ -262,7 +260,7 @@ export function ShopInspector({
                   size="icon"
                   className="h-9 w-9 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
                   aria-label="One less"
-                  disabled={quantity <= 1}
+                  disabled={!isQuantityEntered || quantity <= 1}
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
                 >
                   −
@@ -274,7 +272,7 @@ export function ShopInspector({
                   // The allowance can reset while typing. Keep the draft numeric so
                   // isQuantityValid can recheck it whenever the allowance changes.
                   max={stackCapacity}
-                  value={requestedQuantity}
+                  value={quantity}
                   onValueChange={setQuantity}
                 />
                 <Button
@@ -282,7 +280,7 @@ export function ShopInspector({
                   size="icon"
                   className="h-9 w-9 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
                   aria-label="One more"
-                  disabled={quantity >= maxQuantity}
+                  disabled={!isQuantityEntered || quantity >= maxQuantity}
                   onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
                 >
                   +
