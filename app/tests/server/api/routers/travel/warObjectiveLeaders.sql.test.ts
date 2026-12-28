@@ -81,6 +81,7 @@ describeWithDatabase("objective visibility across war endpoints", () => {
     const sector = await travel.getSectorData({ sector: 9 });
     const sectorShrine = await shrine.getSectorShrine({ sector: 9 });
     const active = await wars.getActiveWars({ villageId: "" });
+    const summary = await wars.getActiveWars({ villageId: "", isSummary: true });
     const info = await wars.getObjectiveWarInfo({ warId: "w" });
 
     expect(sector.warData?.[0]?.objectiveState?.objectives).toHaveLength(expected);
@@ -88,6 +89,7 @@ describeWithDatabase("objective visibility across war endpoints", () => {
       expected,
     );
     expect(active[0]?.objectiveState?.objectives).toHaveLength(expected);
+    expect(summary).toEqual(active);
     expect(info?.war.objectiveState?.objectives).toHaveLength(expected);
   });
 });

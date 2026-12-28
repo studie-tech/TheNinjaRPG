@@ -449,7 +449,7 @@ describe("war field objectives", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(query).not.toHaveBeenCalled();
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 60_000 }),
     );
     expect(activeWarsRefetch).not.toHaveBeenCalled();
@@ -457,7 +457,7 @@ describe("war field objectives", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 10_000 }),
     );
     expect(activeWarsRefetch).toHaveBeenCalledTimes(1);
@@ -481,7 +481,7 @@ describe("war field objectives", () => {
     expect(view.queryByRole("region", { name: "War objectives" })).toBeNull();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 60_000 }),
     );
   });

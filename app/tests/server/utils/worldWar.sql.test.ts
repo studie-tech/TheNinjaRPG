@@ -324,12 +324,17 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(saved.participants[0]?.village).toHaveProperty("shrineSettings");
     expect(saved.participants[0]?.village).not.toHaveProperty("structures");
     const wars = callerForDatabase(warRouter, "kage-konoki", db);
-    const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
-    expect(active?.participants?.[0]).not.toHaveProperty("killsByDay");
+    const active = (await wars.getActiveWars({ villageId: "v-konoki" }))[0]!;
+    expect(active.participants?.[0]).not.toHaveProperty("killsByDay");
     expect(
-      active?.participants?.find((p) => p.villageId === "v-konoki")?.village,
+      active.participants?.find((p) => p.villageId === "v-konoki")?.village,
     ).toEqual({ name: "Konoki", sector: 10 });
-    expect(active?.warObjectives).toHaveLength(saved.warObjectives.length);
+    expect(active.warObjectives).toHaveLength(saved.warObjectives.length);
+    const summary = await recordQueries(() =>
+      wars.getActiveWars({ villageId: "v-konoki", isSummary: true }),
+    );
+    expect(summary.result).toEqual([{ ...active, warObjectives: [] }]);
+    expect(summary.statements.join("\n")).not.toContain("`WarObjective`");
 
     const local = saved.warObjectives[0]!;
     const elsewhere = saved.warObjectives[1]!;
@@ -1127,7 +1132,11 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     await db.delete(village).where(eq(village.id, "f-hideout"));
     const wars = callerForDatabase(warRouter, "kage-konoki", db);
-    const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
+    const [active] = await wars.getActiveWars({
+      villageId: "v-konoki",
+      isSummary: true,
+    });
+    expect(active?.warObjectives).toEqual([]);
     expect(
       active?.participants?.find((p) => p.villageId === "f-hideout"),
     ).toMatchObject({
@@ -1736,7 +1745,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await insert()).rowsAffected).toBe(1);
   });
 
-  it("applies partial Cypher boss damage once and skips receipts for expired raids", async () => {
+  const seedCypherRaid = async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -1764,6 +1773,38 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       bossMaxHealth: boss.initialBossHp,
       decryptedAt: startsAt,
     });
+    return { db, boss };
+  };
+
+  it("rejects a lethal Cypher hit after the last rival falls but before settlement", async () => {
+    const { db, boss } = await seedCypherRaid();
+    const raid = cypherRaid("late", "outlaw-1", boss, boss.initialBossHp);
+    await db.insert(battle).values(raid);
+    await db.update(warParticipant).set({ warHealth: 0 });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 100 })
+      .where(eq(warParticipant.villageId, boss.sideVillageId));
+
+    const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+    expect((await updateBattle(db, win, "outlaw-1", raid, 0))?.battleOver).toBe(true);
+    expect(await db.query.warActionReceipt.findMany()).toEqual([]);
+    expect(await db.query.warContribution.findMany()).toEqual([]);
+    expect(
+      await db.query.warParticipant.findFirst({
+        where: eq(warParticipant.villageId, boss.sideVillageId),
+      }),
+    ).toMatchObject({ warHealth: 100 });
+    expect(await db.query.warCypherHunt.findFirst()).toMatchObject({
+      resolvedAt: null,
+    });
+    expect(await db.query.warCypherHuntParticipant.findFirst()).toMatchObject({
+      bossCurrentHealth: boss.initialBossHp,
+    });
+  });
+
+  it("applies partial Cypher boss damage once and skips receipts for expired raids", async () => {
+    const { db, boss } = await seedCypherRaid();
     const settle = async (id: string) => {
       const raid = cypherRaid(id, "outlaw-1", boss, 500);
       const loss = { didWin: 0, friendsLeft: 0, targetsLeft: 1 } as CombatResult;

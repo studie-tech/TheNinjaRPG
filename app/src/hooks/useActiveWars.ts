@@ -19,7 +19,7 @@ export const useActiveWars = (
   } = {},
 ) => {
   const query = api.war.getActiveWars.useQuery(
-    { villageId },
+    { villageId, isSummary: true },
     {
       enabled,
       staleTime: 10_000,

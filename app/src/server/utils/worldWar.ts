@@ -635,6 +635,12 @@ export const applyWorldWarCypherBossBattleResult = async (
 
   const rules = resolveWorldWarRules(row.rules);
   const willKill = row.bossCurrentHealth <= totalDamage;
+  // The last rival's HP can reach zero before settlement closes the war.
+  const living = willKill
+    ? await selectAllLivingWarParticipantsForUpdate(tx, cypherBoss.warId)
+    : [];
+  if (willKill && living.length < 2) return null;
+
   // Personal war points stay capped at 1x cypherHuntDamage rather than multiplying by rival count.
   const creditDamage = willKill ? rules.cypherHuntDamage : 0;
   const clampedRecovery = willKill
@@ -666,7 +672,6 @@ export const applyWorldWarCypherBossBattleResult = async (
     throw new Error("World War Cypher boss damage was not applied");
   let newlyZeroVillageIds: string[] = [];
   if (willKill) {
-    const living = await selectAllLivingWarParticipantsForUpdate(tx, cypherBoss.warId);
     const resolved = await resolveWorldWarCypherHuntWinner(
       tx,
       cypherBoss.huntId,

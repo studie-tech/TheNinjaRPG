@@ -172,7 +172,11 @@ it("waits for a successful field read even when the empty cache and result match
   const { refreshUser } = fieldProfile("war");
   const tab = warClient();
   tab.queryClient.setQueryData(
-    getQueryKey(testApi.war.getActiveWars, { villageId: "own" }, "query"),
+    getQueryKey(
+      testApi.war.getActiveWars,
+      { villageId: "own", isSummary: true },
+      "query",
+    ),
     [],
   );
   renderHook(() => useWarField(false), { wrapper: tab.wrapper });
@@ -219,7 +223,7 @@ it("bounds closed discovery to 181 reads per tab over three quiet hours", async 
 it("discovers remote participation changes without a notification, including the first war", async () => {
   const tab = setup([], { villageId: "" });
   await settle();
-  expect(tab.read).toHaveBeenCalledWith({ villageId: "" });
+  expect(tab.read).toHaveBeenCalledWith({ villageId: "", isSummary: true });
   tab.set([war()]);
   await advance(59_000);
   expect(tab.result.current.data).toEqual([]);
@@ -357,7 +361,7 @@ it("changes the exact village key, preserves server masks and stops disabled or 
   tab.set([]);
   tab.rerender({ ...tab.initialProps, villageId: "other" });
   await settle();
-  expect(tab.read).toHaveBeenLastCalledWith({ villageId: "other" });
+  expect(tab.read).toHaveBeenLastCalledWith({ villageId: "other", isSummary: true });
   expect(tab.result.current.data).toEqual([]);
   tab.rerender({
     ...tab.initialProps,

@@ -1714,13 +1714,7 @@ export type WarParticipantSummary = Pick<
 export const fetchEndedWars = async (client: DrizzleClient, villageId?: string) => {
   const endedWars = await client.query.war.findMany({
     where: and(ne(war.status, "ACTIVE"), ne(war.status, "CANCELLED")),
-    with: {
-      ...warVillageRelations(),
-      participants: {
-        columns: warParticipantColumns,
-        with: { village: { columns: { name: true, sector: true } } },
-      },
-    },
+    with: warSummaryRelations(),
     orderBy: [desc(war.endedAt)],
   });
   return endedWars.filter((warRow) => {
@@ -2820,10 +2814,13 @@ export const findVillageForVoteOnWarDeclaration2 = (
   });
 
 /** Build the `war` listing for `fetchActiveWars`, using predicates on `status` and `settlementPending`. */
-export const listWarForFetchActiveWars = (client: Pick<DrizzleClient, "query">) =>
+export const listWarForFetchActiveWars = (
+  client: Pick<DrizzleClient, "query">,
+  isSummary = false,
+) =>
   client.query.war.findMany({
     where: or(eq(war.status, "ACTIVE"), eq(war.settlementPending, true)),
-    with: activeWarRelations(),
+    with: activeWarRelations(isSummary),
   });
 
 /** Build the count of non-AI clan members belonging to a village. */
@@ -3017,6 +3014,16 @@ const warVillageRelations = () =>
     warAllies: { where: activeWarAllyWhere(), with: { village: true } },
   }) as const;
 
+/** War lists need standings. The World War panel loads objective locations separately. */
+const warSummaryRelations = () =>
+  ({
+    ...warVillageRelations(),
+    participants: {
+      columns: warParticipantColumns,
+      with: { village: { columns: { name: true, sector: true } } },
+    },
+  }) as const;
+
 /** A schedule refresh can return a still-active war used to choose shrine defenders. */
 const settlementWarRelations = () =>
   ({
@@ -3031,7 +3038,7 @@ const settlementWarRelations = () =>
   }) as const;
 
 /** Active reads also resolve each player's mercenary allegiance. */
-const activeWarRelations = () => ({
-  ...settlementWarRelations(),
+const activeWarRelations = (isSummary = false) => ({
+  ...(isSummary ? warSummaryRelations() : settlementWarRelations()),
   warMercenaries: { where: activeWarMercenaryWhere() },
 });

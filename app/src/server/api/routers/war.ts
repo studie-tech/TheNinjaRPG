@@ -1447,13 +1447,13 @@ export const warRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "Get active wars for your effective participation when villageId is your own or empty; otherwise, get wars involving the requested village. Objectives follow your viewing permissions.",
+          "Get active wars for your effective participation when villageId is your own or empty. Other IDs select wars involving that village. Objectives follow your viewing permissions. Set isSummary to omit World War objectives.",
       },
     })
-    .input(z.object({ villageId: z.string() }))
+    .input(z.object({ villageId: z.string(), isSummary: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const [wars, viewer] = await Promise.all([
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, input.isSummary),
         findWarViewer(ctx.drizzle, ctx.userId),
       ]);
       if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
@@ -1478,6 +1478,8 @@ export const warRouter = createTRPCRouter({
           const visible = maskWarObjectives(w, viewer.villageId, isLeader, ctx.userId);
           return {
             ...visible,
+            // A settlement refresh can return a fully loaded war.
+            warObjectives: input.isSummary ? [] : visible.warObjectives,
             participants: visible.participants?.map(({ village, ...participant }) => ({
               ...participant,
               village: village && { name: village.name, sector: village.sector },
@@ -2756,15 +2758,20 @@ export const warRouter = createTRPCRouter({
  * @param client - The database client
  * @param villageId - Optional village participation filter
  * @param userId - With villageId, filter by the player's effective allegiance instead
+ * @param isSummary - Skip World War objectives and participant shrine settings on the list read
  * @returns The active wars
  */
 export const fetchActiveWars = async (
   client: DrizzleClient,
   villageId?: string,
   userId?: string,
+  isSummary = false,
 ) => {
   // Include pending settlements so ended wars can finish their strategic writes.
-  let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(client);
+  let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(
+    client,
+    isSummary,
+  );
   // Settle before filtering so expired appointments no longer exclude other wars.
   activeWars = await Promise.all(
     activeWars

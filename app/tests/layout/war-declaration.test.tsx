@@ -227,7 +227,7 @@ describe("war room participation", () => {
       </AppRouterContext.Provider>,
     );
     expect(activeWars).toHaveBeenCalledWith(
-      { villageId: "" },
+      { villageId: "", isSummary: true },
       expect.objectContaining({ enabled: true }),
     );
     expect(endedWars).toHaveBeenCalledWith(
