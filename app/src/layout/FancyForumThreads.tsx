@@ -28,9 +28,10 @@ interface FancyForumThreadsProps {
 }
 
 export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
-  const { data: canPost = props.canPost } = useUserDataSelector((u) =>
+  const { data: viewerCanPost } = useUserDataSelector((u) =>
     canCreateNews(getContentRole(u)),
   );
+  const canPost = viewerCanPost ?? props.canPost;
   // Back can restore a board rendered before the player-view switch.
   const viewChanged = props.canPost != null && props.canPost !== canPost;
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
