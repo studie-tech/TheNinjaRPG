@@ -46,7 +46,6 @@ import {
   listUnclaimedCypherQueuesForHunts,
   listVillageSectorsForSyncWarEvents,
   listWarCampAiUserIds,
-  listWarCampForSettleObjectiveWarSchedule,
   listWarCampForSyncWarCamps,
   listWarCypherHuntForSync,
   updateWarForApplyObjectiveWarDecay,
@@ -59,6 +58,7 @@ import { logError } from "@/server/utils/sentry";
 import {
   applyWorldWarAction,
   applyWorldWarCypherBossBattleResult,
+  fetchDueWarEvents,
   processWorldWarEliminationsAndCheckEnd,
   settleWorldWarSchedule,
   spawnWorldWarCypherHunt,
@@ -233,29 +233,16 @@ export const settleObjectiveWarSchedule = async (
   if (!activeWar.rules || !activeWar.combatStartedAt || activeWar.endedAt) return;
   const deadline = getObjectiveWarDeadline(activeWar.combatStartedAt, activeWar.rules);
   const cutoff = Math.min(now.getTime(), deadline);
-  const camps =
-    preloadedCamps ??
-    (await listWarCampForSettleObjectiveWarSchedule(client, activeWar, cutoff));
-  const events: { at: Date; camp?: WarCamp }[] = camps
-    .filter((c) => c.endsAt.getTime() <= cutoff)
-    .map((camp) => ({ at: camp.endsAt, camp }));
-  for (
-    let at = activeWar.lastTokenReductionAt.getTime() + 86400000;
-    at <= cutoff;
-    at += 86400000
-  )
-    events.push({ at: new Date(at) });
-  events.sort((a, b) => a.at.getTime() - b.at.getTime());
-  let previous = activeWar.lastTokenReductionAt;
+  const events = await fetchDueWarEvents(client, activeWar, cutoff, preloadedCamps);
   for (const event of events) {
-    if (event.camp) await resolveDueWarCamps(client, [event.camp], now);
-    else {
+    if ("camp" in event) {
+      await resolveDueWarCamps(client, [event.camp], now);
+    } else {
       await applyObjectiveWarDecay(
         client,
-        { ...activeWar, lastTokenReductionAt: previous },
+        { ...activeWar, lastTokenReductionAt: event.previousResetAt },
         event.at,
       );
-      previous = event.at;
     }
   }
 };

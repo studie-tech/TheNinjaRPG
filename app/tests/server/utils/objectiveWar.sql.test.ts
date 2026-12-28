@@ -730,7 +730,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(after.objectiveState!.objectives[0]!.hp).toBe(350);
   });
 
-  it("preserves an earlier camp victory when delayed daily decay is also due", async () => {
+  it.each([22, 24])("settles the hour %i camp before daily decay", async (hour) => {
     const db = await getTestDatabase();
     const start = new Date(Date.now() - 24.5 * 3600000);
     await db
@@ -748,7 +748,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       sector: 201,
       guardianId: "ai",
       startsAt: new Date(start.getTime() + 21 * 3600000),
-      endsAt: new Date(start.getTime() + 22 * 3600000),
+      endsAt: new Date(start.getTime() + hour * 3600000),
       attackerScore: 10,
     });
     await insertUsers([

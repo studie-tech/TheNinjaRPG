@@ -940,6 +940,34 @@ export const applyWorldWarDailyReset = async (
   }
 };
 
+/** Stable sorting keeps camp outcomes ahead of a reset at the same instant. */
+export const fetchDueWarEvents = async (
+  client: DrizzleClient,
+  activeWar: War,
+  cutoff: number,
+  preloadedCamps?: WarCamp[],
+) => {
+  const camps =
+    preloadedCamps ??
+    (await listWarCampForSettleObjectiveWarSchedule(client, activeWar, cutoff));
+  const events: ({ at: Date; camp: WarCamp } | { at: Date; previousResetAt: Date })[] =
+    [];
+  for (const camp of camps) {
+    if (camp.endsAt.getTime() <= cutoff) events.push({ at: camp.endsAt, camp });
+  }
+  let previousResetAt = activeWar.lastTokenReductionAt;
+  let at =
+    activeWar.type === "WORLD_WAR"
+      ? nextUtcDayAt(previousResetAt)
+      : secondsFromDate(DAY_S, previousResetAt);
+  while (at.getTime() <= cutoff) {
+    events.push({ at, previousResetAt });
+    previousResetAt = at;
+    at = secondsFromDate(DAY_S, at);
+  }
+  return events.sort((a, b) => a.at.getTime() - b.at.getTime());
+};
+
 /** Replay due World War camps and UTC 00:00 daily resets in exact chronological order. */
 export const settleWorldWarSchedule = async (
   client: DrizzleClient,
@@ -957,29 +985,12 @@ export const settleWorldWarSchedule = async (
     return;
   }
   const cutoff = now.getTime();
-  const camps =
-    preloadedCamps ??
-    (await listWarCampForSettleObjectiveWarSchedule(client, activeWar, cutoff));
-  const events: { at: Date; camp?: WarCamp }[] = camps
-    .filter((c) => c.endsAt.getTime() <= cutoff)
-    .map((camp) => ({ at: camp.endsAt, camp }));
-
-  for (
-    let at = nextUtcDayAt(activeWar.lastTokenReductionAt);
-    at <= now;
-    at = nextUtcDayAt(at)
-  ) {
-    events.push({ at });
-  }
-  events.sort((a, b) => a.at.getTime() - b.at.getTime());
-
-  let previousResetAt = activeWar.lastTokenReductionAt;
+  const events = await fetchDueWarEvents(client, activeWar, cutoff, preloadedCamps);
   for (const event of events) {
-    if (event.camp) {
+    if ("camp" in event) {
       await resolveWorldWarCamp(client, event.camp);
     } else {
-      await applyWorldWarDailyReset(client, activeWar, previousResetAt, event.at);
-      previousResetAt = event.at;
+      await applyWorldWarDailyReset(client, activeWar, event.previousResetAt, event.at);
     }
   }
 };
