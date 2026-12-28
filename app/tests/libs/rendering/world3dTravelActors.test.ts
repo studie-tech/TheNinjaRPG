@@ -252,45 +252,77 @@ it("places a visiting cat on the ground facing the player and removes it on depa
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
-it("frames the visiting ice carving and stand together above the dialogue choices", () => {
-  const { actors, snapshot } = fixture(false, () => 1.5);
-  const map = sectorMap(6, 6);
-  const post = villagePost.parse({ side: 0, prop: "iceCarving", propOnVisit: true });
-  map.anchors.push({ key: "bench", x: 2, y: 3, post });
-  const { landmarks } = villageCast(map);
-  expect(landmarks[0]).toMatchObject({ onVisit: "bench", facing: 2 });
-  actors.sync({ ...snapshot, landmarks });
-  const site = actors.landmark(landmarks[0]!.key)!;
-  expect(site.closeUp).toBeTrue();
-  expect(site.root.children).toHaveLength(1);
-  const mesh = site.root.children[0];
-  if (!(mesh instanceof Mesh)) throw new Error("Missing ice carving");
-  mesh.updateWorldMatrix(true, false);
-  expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(1.5);
-  const player = site.root.position.clone().add(new Vector3(0, 0, 3.46));
-  const canvas = document.createElement("canvas");
-  let width = 350;
-  Object.defineProperties(canvas, {
-    clientWidth: { get: () => width },
-    clientHeight: { value: 840 },
-  });
-  const chase = createChaseCamera(canvas, 0, vi.fn());
-  cleanups.push(chase.dispose);
-  const positions = mesh.geometry.getAttribute("position");
-  for (width of [350, 610, 1440]) {
-    chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
-    const frame = new Box3();
-    const point = new Vector3();
-    for (let i = 0; i < positions.count; i++) {
-      point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
-      frame.expandByPoint(point.project(chase.camera));
+it.each([
+  ["iceCarving", 0, 2, true],
+  ["koiPond", 1, 0, undefined],
+] as const)(
+  "frames the full %s above the dialogue choices",
+  (prop, side, facing, propOnVisit) => {
+    const { actors, snapshot } = fixture(false, () => 1.5);
+    const map = sectorMap(6, 6);
+    const post = villagePost.parse({ side, prop, propOnVisit });
+    map.anchors.push({ key: "garden", x: 2, y: 3, post });
+    const { landmarks } = villageCast(map);
+    expect(landmarks[0]).toMatchObject({
+      onVisit: propOnVisit ? "garden" : undefined,
+      facing,
+    });
+    actors.sync({ ...snapshot, landmarks });
+    const site = actors.landmark(landmarks[0]!.key)!;
+    expect(site.root.position).toEqual(new Vector3(6, 1.5, side ? -6 : -12));
+    expect(site.closeUp).toBeTrue();
+    expect(site.root.children).toHaveLength(1);
+    const mesh = site.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${prop}`);
+    mesh.updateWorldMatrix(true, false);
+    expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(1.5);
+    const player = site.root.position
+      .clone()
+      .add(new Vector3(0, 0, side ? -3.46 : 3.46));
+    const canvas = document.createElement("canvas");
+    let width = 350;
+    Object.defineProperties(canvas, {
+      clientWidth: { get: () => width },
+      clientHeight: { value: 840 },
+    });
+    const chase = createChaseCamera(canvas, 0, vi.fn());
+    cleanups.push(chase.dispose);
+    const positions = mesh.geometry.getAttribute("position");
+    for (width of [350, 610, 1440]) {
+      chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
+      expect(
+        player.clone().applyMatrix4(chase.camera.matrixWorldInverse).z,
+      ).toBeGreaterThan(0);
+      const frame = new Box3();
+      const point = new Vector3();
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+        frame.expandByPoint(point.project(chase.camera));
+      }
+      expect(frame.min.x).toBeGreaterThan(-0.96);
+      expect(frame.max.x).toBeLessThan(0.96);
+      expect(frame.min.y).toBeGreaterThan(-0.55);
+      expect(frame.max.y).toBeLessThan(0.96);
+      expect(frame.max.y - frame.min.y).toBeGreaterThan(0.65);
     }
-    expect(frame.min.x).toBeGreaterThan(-0.96);
-    expect(frame.max.x).toBeLessThan(0.96);
-    expect(frame.min.y).toBeGreaterThan(-0.55);
-    expect(frame.max.y).toBeLessThan(0.96);
-    expect(frame.max.y - frame.min.y).toBeGreaterThan(0.65);
-  }
+  },
+);
+
+it("keeps a pond beside its resident when the post is shared", () => {
+  const f = fixture();
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({ side: 1, prop: "koiPond", resident: dutyOfficer });
+  map.anchors.push({ key: "garden", x: 2, y: 3, post });
+  const { actors, landmarks } = villageCast(map);
+  f.actors.sync({ ...f.snapshot, users: actors, landmarks });
+  f.update(100);
+  const key = landmarks[0]!.key;
+  const site = f.actors.landmark(key)!;
+  const resident = f.actors.records.get(key)!;
+  site.root.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(site.root);
+  expect(bounds.distanceToPoint(resident.root.position)).toBeGreaterThan(0.45);
+  expect(site.root.position.distanceTo(resident.root.position)).toBeLessThan(1.2);
 });
 
 it("faces each idle resident toward the approach on either column stagger", () => {

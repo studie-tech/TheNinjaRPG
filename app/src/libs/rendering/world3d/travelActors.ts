@@ -216,6 +216,7 @@ export const createWorldTravelActors = (options: {
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
     cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
     iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
+    koiPond: { cargo: "koiPond", scale: 1, yaw: 0, x: 0, z: 0 },
     firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
     // Keep the wheel beside the resident's shoulder when approached from the south.
     overturnedCart: {
@@ -273,15 +274,16 @@ export const createWorldTravelActors = (options: {
         root = new Group();
         landmarks.set(site.key, {
           kind: site.kind,
-          closeUp: site.kind === "cat" || site.kind === "iceCarving",
+          closeUp: site.facing !== undefined,
           root,
           release: mountLandmark(root, site.kind),
         });
         container.add(root);
       }
       if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
-      const x = point.x + prop.x;
-      const z = point.z + prop.z;
+      const offset = site.besideResident ? 0.9 : 0;
+      const x = point.x + prop.x + offset * Math.cos(root.rotation.y);
+      const z = point.z + prop.z - offset * Math.sin(root.rotation.y);
       root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
     }
   };

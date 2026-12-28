@@ -15,7 +15,8 @@ export type StreetCargo = {
     | "supplies"
     | "lantern"
     | "cat"
-    | "iceCarving";
+    | "iceCarving"
+    | "koiPond";
   x: number;
   y: number;
   z: number;
@@ -31,6 +32,7 @@ export const cargoHalfWidth = {
   lantern: 0.18,
   cat: 0.32,
   iceCarving: 0.36,
+  koiPond: 0.35,
 };
 export const cargoHalfDepth = 0.38;
 
@@ -87,6 +89,7 @@ export const createStreetCargo = (
       if (kind === "lantern") snowLantern(face);
       else if (kind === "cat") sittingCat(face);
       else if (kind === "iceCarving") iceCarving(face);
+      else if (kind === "koiPond") koiPond(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
         handcart(face, fabric, kind === "overturnedCart");
@@ -474,6 +477,193 @@ const iceCarving = (face: Face) => {
       b = p(0.046 * Math.cos(Math.PI / 6), 0.023, 0.122);
     face(i % 2 ? blue : deep, p(0, 0, 0), a, b);
     face(i % 2 ? frost : ice, a, b, p(0, 0, 0.168));
+  }
+};
+
+const koiPond = (face: Face) => {
+  const stone: RGB = [67, 74, 81],
+    slate: RGB = [32, 38, 48],
+    rim: RGB = [141, 146, 141],
+    water: RGB = [3, 65, 77],
+    deep: RGB = [3, 43, 53],
+    foam: RGB = [146, 238, 242],
+    bamboo: RGB = [126, 117, 24],
+    node: RGB = [58, 60, 10];
+  const level = 0.226;
+  // A shadow under the coping stones and a dark waterline give the basin depth.
+  const edge = (i: number, r: number, y: number): Point => [
+    r * Math.cos((i * Math.PI) / 6),
+    y,
+    r * Math.sin((i * Math.PI) / 6),
+  ];
+  for (let i = 0; i < 12; i++) {
+    const band = (colour: RGB, r: number, y: number, s: number, h: number) =>
+      face(colour, edge(i, r, y), edge(i + 1, r, y), edge(i + 1, s, h), edge(i, s, h));
+    band(slate, 0.288, 0, 0.288, 0.028);
+    band(stone, 0.288, 0.028, 0.317, 0.045);
+    face(
+      stone,
+      edge(i, 0.317, 0.045),
+      edge(i + 1, 0.317, 0.045),
+      edge(i + 1, 0.317, 0.181),
+      edge(i, 0.317, 0.181),
+      "stone",
+    );
+    band(slate, 0.317, 0.181, 0.35, 0.194);
+    band(i % 3 ? stone : slate, 0.35, 0.194, 0.35, 0.232);
+    band(rim, 0.35, 0.232, 0.34, 0.244);
+    band(i % 2 ? rim : [112, 121, 124], 0.34, 0.244, 0.27, 0.244);
+    band(stone, 0.27, 0.244, 0.263, level);
+    band(deep, 0.263, level, 0.24, level);
+    face(water, edge(i, 0.24, level), edge(i + 1, 0.24, level), [0, level, 0]);
+  }
+
+  // Hollow bamboo fed by an upright at the far edge. The stream curves
+  // away from the mouth into two broken rings on the water.
+  const along = (d: number, y: number, w: number): Point => [
+    -0.248 + 0.8 * d - 0.6 * w,
+    y,
+    -0.183 + 0.6 * d + 0.8 * w,
+  ];
+  for (let i = 0; i < 8; i++) {
+    const stalk = (j: number, y: number): Point => [
+      -0.248 + 0.03 * Math.cos((j * Math.PI) / 4),
+      y,
+      -0.183 + 0.03 * Math.sin((j * Math.PI) / 4),
+    ];
+    const tube = (j: number, d: number, r: number) =>
+      along(
+        d,
+        0.465 - d * 0.2 + r * Math.cos((j * Math.PI) / 4),
+        r * Math.sin((j * Math.PI) / 4),
+      );
+    const next = i + 1;
+    for (const [low, high, colour] of [
+      [0.238, 0.332, bamboo],
+      [0.332, 0.348, node],
+      [0.348, 0.42, bamboo],
+      [0.42, 0.487, rope],
+      [0.487, 0.54, bamboo],
+    ] as const)
+      face(colour, stalk(i, low), stalk(next, low), stalk(next, high), stalk(i, high));
+    face(straw, stalk(i, 0.54), stalk(next, 0.54), along(0, 0.54, 0));
+    for (const [start, end, colour] of [
+      [-0.025, 0.092, bamboo],
+      [0.092, 0.104, node],
+      [0.104, 0.17, bamboo],
+    ] as const)
+      face(
+        colour,
+        tube(i, start, 0.026),
+        tube(next, start, 0.026),
+        tube(next, end, 0.026),
+        tube(i, end, 0.026),
+      );
+    face(
+      straw,
+      tube(i, 0.17, 0.026),
+      tube(next, 0.17, 0.026),
+      tube(next, 0.17, 0.018),
+      tube(i, 0.17, 0.018),
+    );
+    face(rope, tube(i, 0.17, 0.018), tube(next, 0.17, 0.018), along(0.17, 0.431, 0));
+    const ripple = (j: number, r: number) =>
+      along(
+        0.205 + r * Math.cos((j * Math.PI) / 4),
+        level + 0.002,
+        r * Math.sin((j * Math.PI) / 4),
+      );
+    const r = i % 4 === 0 ? 0.028 : 0.046;
+    face(
+      foam,
+      ripple(i, r),
+      ripple(next, r),
+      ripple(next, r + 0.007),
+      ripple(i, r + 0.007),
+    );
+  }
+  for (const side of [-1, 1]) {
+    const w = 0.011 * side;
+    const colour: RGB = side > 0 ? foam : [40, 172, 202];
+    face(
+      colour,
+      along(0.17, 0.43, w),
+      along(0.17, 0.437, 0),
+      along(0.194, 0.406, 0),
+      along(0.19, 0.403, w),
+    );
+    face(
+      colour,
+      along(0.19, 0.403, w),
+      along(0.194, 0.406, 0),
+      along(0.21, level, 0),
+      along(0.2, level, w),
+    );
+  }
+
+  // Notched lily pads, with a small bloom on the nearest one.
+  for (const [x, z, r, angle] of [
+    [-0.06, 0.194, 0.032, 2.4],
+    [0.015, 0.19, 0.045, 0.25],
+    [0.184, -0.048, 0.039, 1.2],
+  ] as const) {
+    const leaf = (i: number): Point => [
+      x + r * Math.cos(angle + (i * Math.PI) / 4),
+      level + 0.004,
+      z + r * Math.sin(angle + (i * Math.PI) / 4),
+    ];
+    for (let i = 0; i < 7; i++)
+      face(i < 4 ? [66, 131, 18] : [34, 92, 12], leaf(i), leaf(i + 1), [
+        x,
+        level + 0.009,
+        z,
+      ]);
+  }
+  for (let i = 0; i < 6; i++) {
+    const petal = (t: number, r: number, h: number): Point => [
+      0.015 + r * Math.cos((t * Math.PI) / 3),
+      level + h,
+      0.19 + r * Math.sin((t * Math.PI) / 3),
+    ];
+    const centre: Point = [0.015, level + 0.012, 0.19];
+    const tip = petal(i, 0.028, 0.03);
+    face([239, 51, 106], centre, petal(i - 0.5, 0.015, 0.011), tip);
+    face([255, 158, 193], centre, petal(i + 0.5, 0.015, 0.011), tip);
+  }
+
+  // Broad white and vermilion patches follow the fish's curved backs.
+  // Keep the forked tails and side fins distinct at the low viewing angle.
+  const white: RGB = [255, 249, 215],
+    orange: RGB = [255, 34, 2];
+  for (const [x, z, angle, nose] of [
+    [0.056, -0.133, 0.05, orange],
+    [-0.115, 0.073, -2.99, white],
+    [0.095, 0.068, -0.62, orange],
+  ] as const) {
+    const p = (d: number, w: number, y = 0.004): Point => [
+      x + d * Math.cos(angle) - w * Math.sin(angle),
+      level + y,
+      z + d * Math.sin(angle) + w * Math.cos(angle),
+    ];
+    for (const s of [-1, 1]) {
+      face(white, p(-0.054, 0.014), p(-0.095, 0.014 + s * 0.033), p(-0.076, 0.014));
+      face(white, p(0.027, s * 0.02), p(-0.008, s * 0.05), p(-0.011, s * 0.023));
+      const tail = p(-0.063, 0.012 + s * 0.007),
+        tip = p(0.085, s * 0.012);
+      const flank = p(-0.021, s * 0.023),
+        gill = p(0.021 + 0.012 * s, s * 0.03);
+      const cheek = p(0.058, s * 0.026);
+      face(orange, tail, flank, p(-0.032, 0, 0.011), p(-0.063, 0.012, 0.006));
+      face(white, flank, gill, p(0.009, -0.002, 0.014), p(-0.032, 0, 0.011));
+      face(orange, gill, cheek, p(0.043, 0, 0.015), p(0.009, -0.002, 0.014));
+      face(nose, cheek, tip, p(0.085, 0, 0.008), p(0.043, 0, 0.015));
+      face(
+        iron,
+        p(0.056, s * 0.019, 0.009),
+        p(0.069, s * 0.017, 0.01),
+        p(0.064, s * 0.012, 0.012),
+      );
+    }
   }
 };
 

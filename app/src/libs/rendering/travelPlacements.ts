@@ -234,7 +234,9 @@ export const travelAvatar = (
 export type StoryLandmark = {
   key: string;
   kind: NonNullable<VillagePost["prop"]>;
+  /** Small props face the approach for a close-up and only shift aside for a resident. */
   facing?: CharacterDirection;
+  besideResident?: boolean;
   onVisit?: string;
   x: number;
   y: number;
