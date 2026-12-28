@@ -244,6 +244,51 @@ describe("Village encounters", () => {
       getQuestCounterFieldName(userQuest?.quest.questType, userQuest?.quest.questRank),
     ).toBe("missionsD");
   });
+  it("omits stop directions only at a live hand-in and keeps other notices and rewards", () => {
+    const quest = structuredClone(mission);
+    const directions = ["Fill the flask.", "Return to the gate."];
+    quest.content.objectives = quest.content.objectives.map((objective, i) => ({
+      ...objective,
+      successDescription: directions[i],
+      reward_money: 5,
+    }));
+    const pickup = getNewTrackers(trackerUser([quest], [], gate), [finish]);
+    const partial = trackerUser([quest], structuredClone(pickup.trackers), gate);
+    expect(getReward(partial, QUEST)).toMatchObject({
+      resolved: false,
+      notifications: [directions[0]],
+      rewards: { reward_money: 5 },
+    });
+
+    const delivery = getNewTrackers(trackerUser([quest], pickup.trackers, well), [
+      { ...finish, contentId: SECOND },
+    ]);
+    const tiles = trackerQuest(QUEST, quest.content.objectives, "mission", {
+      consecutiveObjectives: true,
+    });
+    const tileUser = trackerUser([tiles], structuredClone(delivery.trackers), gate);
+    expect(getReward(tileUser, QUEST).notifications).toEqual(directions);
+    const tutorial = trackerUser([quest], structuredClone(delivery.trackers), {
+      ...gate,
+      tutorialOn: true,
+      tutorialStep: 0,
+    });
+    expect(getReward(tutorial, QUEST).notifications).toEqual(directions);
+
+    const visit = trackerQuest("visit", [
+      { ...gate, id: "arrive", task: "move_to_location" },
+    ]);
+    const returned = trackerUser([quest, visit], delivery.trackers, gate);
+    const claim = getReward(returned, QUEST);
+    expect(claim).toMatchObject({
+      resolved: true,
+      notifications: [`You arrived at destination for ${visit.name}.`],
+      rewards: { reward_money: 110 },
+      userQuest: { quest: { successDescription: "Job complete." } },
+    });
+    expect(trackerGoal(claim, QUEST, FIRST)?.collected).toBe(true);
+    expect(trackerGoal(claim, QUEST, SECOND)?.collected).toBe(true);
+  });
   it("validates the full path and resident at publication", () => {
     expect(encounterProblem(definition)).toBeUndefined();
     expect(

@@ -15,6 +15,7 @@ import {
   isMockQuestHistoryRow,
   type QuestConsequence,
 } from "@/libs/quest";
+import { getVillageEncounter } from "@/libs/quest/encounter";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -146,11 +147,13 @@ export const getReward = (
         rawRewards = collapseRewards(rewardPayloads(questReward));
       }
     }
+    // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
+    const isLiveHandIn = resolved && !!getVillageEncounter(userQuest.quest, user);
     (completionOnly ? [] : userQuest.quest.content.objectives).forEach((objective) => {
       const status = goals.find((g) => g.id === objective.id);
       if (status?.done && !status.collected) {
         status.collected = true;
-        if (objective.successDescription) {
+        if (objective.successDescription && !isLiveHandIn) {
           notifications.push(objective.successDescription);
         }
         // Compose packages with their objective's direct rewards before merging the payout.
