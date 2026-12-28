@@ -627,9 +627,9 @@ export const warRouter = createTRPCRouter({
         isPartialFirstDay,
         nextResetAt,
         viewerParticipant,
-        contributions: contributions.map(maskContribution),
+        contributions: contributions.map((row) => maskContribution(row)),
         combatContributions: combatContributions
-          .map(maskContribution)
+          .map((row) => maskContribution(row))
           .sort(
             (a, b) =>
               b.kills - a.kills ||
