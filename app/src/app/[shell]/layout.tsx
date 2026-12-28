@@ -27,11 +27,7 @@ import StructuredData from "@/layout/StructuredData";
 import { TavernActivity } from "@/layout/TavernActivity";
 import { WebAnalytics } from "@/layout/WebAnalytics";
 import { CONSENT_BOOTSTRAP } from "@/libs/consentConfig";
-import {
-  getGameLayout,
-  getGameLayoutScript,
-  getInitialGameLayout,
-} from "@/libs/gameLayouts";
+import { getFrameLayout, getGameLayout, getGameLayoutScript } from "@/libs/gameLayouts";
 import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_COOKIE,
@@ -119,7 +115,7 @@ export default async function RootLayout({
   if (!variant) notFound();
   const initialIsSignedIn = variant.signedIn;
   const initialLayout = variant.layout;
-  const initialPresentation = getInitialGameLayout(initialLayout);
+  const initialPresentation = getFrameLayout(initialLayout, initialIsSignedIn);
   const isNativeShell = variant.client !== "web";
 
   return (

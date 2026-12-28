@@ -55,7 +55,7 @@ import { DayNightIndicator } from "@/layout/DayNightIndicator";
 import HealingPopover from "@/layout/HealingPopover";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
-import Loader from "@/layout/Loader";
+import { WorldLoader } from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
 import {
   MapLocationActions,
@@ -3300,13 +3300,7 @@ const Sector = (props: SectorProps) => {
         />
         {showWorldLoader && !travel.isReady && !travel.error && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-            <div
-              role="status"
-              className="bg-background/95 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-md motion-reduce:[&_img]:animate-none"
-            >
-              <Loader noPadding size={20} />
-              <span>Loading world…</span>
-            </div>
+            <WorldLoader />
           </div>
         )}
         {!props.onOpenWorldMap && (

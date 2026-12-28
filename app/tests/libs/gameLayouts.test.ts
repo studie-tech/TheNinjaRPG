@@ -3,8 +3,8 @@ import { runInNewContext } from "node:vm";
 import {
   GAME_LAYOUTS,
   type GameLayoutId,
+  getFrameLayout,
   getGameLayoutScript,
-  getInitialGameLayout,
   getWelcomeLayout,
   toGameLayoutId,
 } from "@/libs/gameLayouts";
@@ -98,8 +98,9 @@ describe("layout before first paint", () => {
 });
 
 it.each([...GAME_LAYOUTS])(
-  "prerenders $name without assuming a created character",
+  "preserves $name on signed-in refresh and keeps the world private",
   ({ id }) => {
-    expect(getInitialGameLayout(id)).toBe(id === "sector" ? "default" : id);
+    expect(getFrameLayout(id, true)).toBe(id);
+    expect(getFrameLayout(id, false)).toBe(id === "sector" ? "default" : id);
   },
 );

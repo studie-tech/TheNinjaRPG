@@ -124,6 +124,6 @@ export const getGameLayoutScript = (id: GameLayoutId) => {
   return `(function(){var dark=${layout.tone === "dark"};${layout.supportsColorMode ? 'try{var theme=localStorage.getItem("theme");if(theme==="light"||theme==="dark")dark=theme==="dark"}catch(e){}' : ""}document.documentElement.setAttribute("${GAME_LAYOUT_ATTRIBUTE}","${layout.id}");document.documentElement.setAttribute("${GAME_LAYOUT_FRAME_ATTRIBUTE}","${layout.frame}");document.documentElement.classList.toggle("dark",dark)})()`;
 };
 
-/** Prerender a character-only preference with the management frame until its account is confirmed. */
-export const getInitialGameLayout = (id: GameLayoutId): GameLayoutId =>
-  id === "sector" ? DEFAULT_GAME_LAYOUT : id;
+/** A signed-in shell can show the world loading screen while the character is verified. */
+export const getFrameLayout = (id: GameLayoutId, allowWorld: boolean): GameLayoutId =>
+  id === "sector" && !allowWorld ? DEFAULT_GAME_LAYOUT : id;

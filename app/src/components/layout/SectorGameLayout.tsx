@@ -13,7 +13,7 @@ import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useGameLocation } from "@/hooks/useGameMenu";
 import Link from "@/layout/Link";
-import Loader from "@/layout/Loader";
+import Loader, { WorldLoader } from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
@@ -255,7 +255,15 @@ function SectorLocation(props: GameLayoutRenderProps) {
   return <WorldFrame {...props} location={location} />;
 }
 
-/** Load the world frame once the signed-in character is available. */
-export const SectorGame = (props: GameFrameProps) => (
-  <GameLayout renderer={SectorLocation} {...props} />
-);
+/** Only mount the travel host and route after the signed-in character is available. */
+export const SectorGame = ({
+  isLoadingWorld,
+  ...props
+}: GameFrameProps & { isLoadingWorld?: boolean }) =>
+  isLoadingWorld ? (
+    <main className="sector-game grid place-items-center">
+      <WorldLoader />
+    </main>
+  ) : (
+    <GameLayout renderer={SectorLocation} {...props} />
+  );
