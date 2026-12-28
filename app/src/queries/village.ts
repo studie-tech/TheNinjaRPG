@@ -341,6 +341,7 @@ const boostStructureColumns = Object.fromEntries(
       key.endsWith("PerLvl") ||
       key === "level" ||
       key === "temporaryLevelBonus" ||
+      key === "temporaryLevelCap" ||
       key === "temporaryLevelBonusExpiresAt" ||
       key === "raidBoostExpiresAt",
   ),

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import {
+  FRIENDLY_PRESTIGE_COST,
   MAP_RESERVED_SECTORS,
   OBJECTIVE_WAR_DEFAULTS,
+  PVP_KILL_PRESTIGE_REWARD,
+  PVP_KILL_TOKEN_REWARD,
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
   WORLD_WAR_DEFAULTS,
   WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import type { Village, VillageAlliance, War } from "@/drizzle/schema";
+import { calcBattleResult } from "@/libs/combat/settlement";
 import {
   areWarObjectivesRevealed,
   getLivingWorldWarParticipants,
@@ -32,6 +36,7 @@ import {
   defaultWorldWarRules,
   resolveWorldWarRules,
 } from "@/validators/war";
+import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 
 const makeVillage = (overrides: Partial<Village> = {}): Village =>
   ({
@@ -370,6 +375,40 @@ describe("World War participation, diplomacy overrides, and structure level caps
     );
     expect(joinCheck.check).toBe(false);
   });
+
+  it.each(["active", "notice", "eliminated"])(
+    "settles kills of permanent allies according to World War participation (%s)",
+    (phase) => {
+      const war = makeWorldWar();
+      if (phase === "notice") war.combatStartedAt = new Date(Date.now() + 60_000);
+      const villageId = phase === "eliminated" ? VILLAGE_SYNDICATE_ID : "v-2";
+      const battle = makeCompleteBattle({
+        rewardScaling: 1,
+        usersState: [
+          makeBattleUser("attacker", { villageId: "v-1", pvpStreak: 0 }),
+          makeBattleUser("target", { villageId, curHealth: 0, relationIds: ["ally"] }),
+        ],
+        extraState: {
+          wars: { [war.id]: { ...war, attackerVillage: null, defenderVillage: null } },
+          relations: {
+            ally: {
+              id: "ally",
+              villageIdA: "v-1",
+              villageIdB: villageId,
+              status: "ALLY",
+              createdAt: null,
+              updatedAt: null,
+            },
+          },
+        },
+      });
+      expect(calcBattleResult(battle, "attacker")).toMatchObject({
+        villagePrestige:
+          phase === "active" ? PVP_KILL_PRESTIGE_REWARD : -FRIENDLY_PRESTIGE_COST,
+        villageTokens: phase === "active" ? PVP_KILL_TOKEN_REWARD + 5 : 0,
+      });
+    },
+  );
 
   it("hides shrines at zero health and after elimination from leaders and revealed views", () => {
     const ww = makeWorldWar();

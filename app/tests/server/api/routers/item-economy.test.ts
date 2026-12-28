@@ -99,6 +99,27 @@ describeWithDatabase("item purchase quotas", () => {
     return { users, inventory, counters, history };
   };
 
+  it("limits the shop discount to the structure level allowed after defeat", async () => {
+    const db = await getTestDatabase();
+    await db.insert(villageStructure).values({
+      id: "shop",
+      name: "Item Shop",
+      route: "/itemshop",
+      image: "",
+      villageId: "home",
+      level: 4,
+      itemDiscountPerLvl: 10,
+      temporaryLevelCap: 1,
+      temporaryLevelBonusExpiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const api = await callerFor(itemRouter, "buyer");
+    expect(
+      await api.buy({ itemId: "limited", villageId: "home", stack: 5 }),
+    ).toMatchObject({ success: true });
+    // Five 10-ryo items receive one level of discount (10%).
+    expect((await snapshot()).users[0]?.money).toBe(9955);
+  });
+
   it.each(["DAILY", "WEEKLY", "MONTHLY"] as const)(
     "counts units and rejects excess %s purchases without side effects",
     async (purchaseLimitPeriod) => {

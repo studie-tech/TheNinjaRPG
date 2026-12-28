@@ -54,7 +54,7 @@ import {
 import type { CombatQuestTrackerTask } from "@/libs/combat/quests";
 import { dungeonCombatResult } from "@/libs/dungeon";
 import { applyGameSettingMultiplier } from "@/libs/gameSettingBoost";
-import { getWarSide } from "@/libs/objectiveWar";
+import { getWarRelationship, getWarSide, isWorldWar } from "@/libs/objectiveWar";
 import { boostPvpGain, pvpExperienceReward } from "@/libs/pvpExperience";
 import { calculateLpEloChange } from "@/libs/ranked_pvp";
 import { getVillageLoyaltyBonuses, percentageMultiplier } from "@/libs/villageLoyalty";
@@ -313,14 +313,22 @@ export const calcBattleResult = (
       }
 
       // Check for prestige, tokens, etc.
-      const vilId = friends[0]?.villageId ?? user.villageId;
       const isInitiatingTeam = friends.some((member) => member.isAggressor);
       if (didWin && battleType === "COMBAT" && isInitiatingTeam) {
+        const sponsor = friends[0]?.villageId ? friends[0] : user;
+        const worldWars = Object.values(battle.extraState.wars ?? {}).filter(
+          isWorldWar,
+        );
         targetUsers.forEach((target) => {
           const targetRelations = getRelationsArray(battle, target);
-          const relation = findRelationship(targetRelations, vilId, target.villageId);
-          const isAlly = relation?.status === "ALLY";
-          const sameVillage = target.villageId === vilId;
+          // Living World War opponents earn enemy rewards even under a permanent alliance.
+          const relationship =
+            getWarRelationship(worldWars, sponsor, target) === "ENEMY"
+              ? "ENEMY"
+              : findRelationship(targetRelations, sponsor.villageId, target.villageId)
+                  ?.status;
+          const isAlly = relationship === "ALLY";
+          const sameVillage = target.villageId === sponsor.villageId;
           if (user.isOutlaw) {
             deltaPrestige += KILLING_NOTORIETY_GAIN;
           } else {
@@ -358,7 +366,7 @@ export const calcBattleResult = (
           }
 
           // Additional village tokens for killing enemies
-          deltaTokens += relation?.status === "ENEMY" ? 5 : 0;
+          deltaTokens += relationship === "ENEMY" ? 5 : 0;
         });
       }
 

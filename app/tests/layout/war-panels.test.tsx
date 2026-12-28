@@ -1,12 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setSystemTime,
-  vi,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as navigation from "next/navigation";
@@ -203,8 +195,7 @@ beforeEach(() => {
   vi.spyOn(navigation, "useRouter").mockReturnValue(router);
   installBrowserGlobals({ resizeObserver: true });
   vi.clearAllMocks();
-  vi.useFakeTimers();
-  setSystemTime(NOW);
+  vi.useFakeTimers({ now: NOW });
   timeDiff = 0;
   user = {
     userId: "ninja",
@@ -904,23 +895,7 @@ describe("war field objectives", () => {
         winnerId: null,
         territoryWarId: null,
         raidClaimedAt: null,
-        queue: [
-          {
-            id: "seat-1",
-            clanBattleId: "team-1",
-            userId: "ninja",
-            side: "ATTACKER",
-            slot: 0,
-            createdAt: new Date(NOW - 65_000),
-            user: {
-              userId: "ninja",
-              username: "Ninja",
-              avatar: null,
-              level: 50,
-              rank: "JONIN",
-            },
-          },
-        ],
+        queue: [{ user: { username: "Ninja" } }],
       },
     ];
     info!.userCypherTeamId = "team-1";
