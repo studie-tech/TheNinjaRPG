@@ -2648,6 +2648,8 @@ export const BATTLE_ARENA_HEAL_COST = 500;
 export const ARENA_RECOVERY_IMMUNITY_SECONDS = 3;
 /** Time without any immunity before another arena recovery window can be granted. */
 export const ARENA_RECOVERY_COOLDOWN_SECONDS = 60;
+/** Battles heal this many points for each point of a flat heal's power. */
+export const BATTLE_HEAL_SCALE = 10;
 export const BATTLE_TAG_STACKING = true;
 export const RANKS_RESTRICTED_FROM_PVP: readonly UserRank[] = ["STUDENT", "GENIN"];
 
@@ -3731,8 +3733,6 @@ export const IMG_REPSHOP_SILVER =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSk2raeh3jWrEB7TyZlmpoAxMK5Qi16kNPVJu.webp";
 export const IMG_REPSHOP_GOLD =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJebK38NyV3OvUJQExAi0bGoIZDF74LqSnHRdp.webp";
-export const IMG_EQUIP_SILHOUETTE =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6e2pEi7DfT5pyNCaUruzhPtAJqb8Kj9mc1nl.webp";
 export const IMG_MANUAL_ACTIVITY_STREAK =
   "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJTPVewE5IU29dZYJPoOKSh5vmlqatMub3EigH.webp";
 export const IMG_MANUAL_TOWER_UPGRADES =

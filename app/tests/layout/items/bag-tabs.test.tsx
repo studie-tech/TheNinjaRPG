@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { BagCapacity, BagTabs } from "@/layout/items/BagTabs";
+import { BagTabs } from "@/layout/items/BagTabs";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -25,12 +25,20 @@ it("names each bag with its item count and marks the open one", () => {
   expect(screen.getByRole("group", { name: "Bags" })).toBeDefined();
   expect(screen.queryByRole("tablist")).toBeNull();
   const buttons = screen.getAllByRole("button");
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    "All bags, 58",
+    "Gear bag, 16",
+    "Event bag, 2",
+    "Materials bag, 31",
+    "Cooking bag, 9",
+  ]);
+  // Words over their fill, so no icon has to be learned.
   expect(buttons.map((button) => button.textContent)).toEqual([
-    "All · 58",
-    "Gear · 16",
-    "Event · 2",
-    "Materials · 31",
-    "Cooking · 9",
+    "All bags58 items",
+    "Gear16 items",
+    "Event2 items",
+    "Materials31 items",
+    "Cooking9 items",
   ]);
   expect(buttons[1]?.getAttribute("aria-pressed")).toBe("true");
   expect(buttons[0]?.getAttribute("aria-pressed")).toBe("false");
@@ -39,7 +47,7 @@ it("names each bag with its item count and marks the open one", () => {
 it("switches bags and remembers the choice", () => {
   const onChange = vi.fn();
   render(<BagTabs bags={bags} active="normal" onChange={onChange} />);
-  fireEvent.click(screen.getByRole("button", { name: "Materials · 31" }));
+  fireEvent.click(screen.getByRole("button", { name: "Materials bag, 31" }));
   expect(onChange).toHaveBeenCalledWith("materials");
   expect(window.localStorage.getItem("backpackSelection")).toBe("materials");
 });
@@ -105,23 +113,6 @@ it("restores the home bag when the reused switcher changes inventories", () => {
   expect(onHomeChange).toHaveBeenCalledWith("materials");
 });
 
-it("shows the bag's used and total slots", () => {
-  render(<BagCapacity used={4} max={20} />);
-  const capacity = screen.getByText("4 of 20 bag slots used").parentElement!;
-  expect(screen.getByText("4 / 20").getAttribute("aria-hidden")).toBe("true");
-  expect(capacity.getAttribute("data-over")).toBeNull();
-});
-
-it("explains a bag over its limit", () => {
-  render(<BagCapacity used={37} max={20} />);
-  const capacity = screen.getByText("37 of 20 bag slots used, 17 over the limit")
-    .parentElement!;
-  expect(capacity.getAttribute("data-over")).toBe("true");
-  expect(capacity.getAttribute("title")).toBe(
-    "Rewards and drops can go past the limit. Until you are back under it, you cannot buy items or take them out of your home.",
-  );
-});
-
 it("marks a bag over its limit in its button", () => {
   render(
     <BagTabs
@@ -133,10 +124,61 @@ it("marks a bag over its limit in its button", () => {
       onChange={vi.fn()}
     />,
   );
-  const gear = screen.getByRole("button", { name: /^Gear · 37/ });
+  const gear = screen.getByRole("button", { name: "Gear bag, 37, over the limit" });
   expect(gear.getAttribute("data-over")).toBe("true");
-  expect(gear.textContent).toBe("Gear · 37 (over limit)");
   expect(
-    screen.getByRole("button", { name: "All · 40" }).getAttribute("data-over"),
+    screen.getByRole("button", { name: "All bags, 40" }).getAttribute("data-over"),
   ).toBeNull();
+});
+
+it("names home storage buckets apart from carried bags", () => {
+  render(
+    <BagTabs
+      bags={bags}
+      active="all"
+      onChange={vi.fn()}
+      storageKey="homeStorageSelection"
+      noun="storage"
+    />,
+  );
+  expect(screen.getByRole("group", { name: "Storage" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "All storage, 58" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Main storage, 16" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Materials storage, 31" })).toBeDefined();
+});
+
+it("shows a bag's used and total slots under its name", () => {
+  render(
+    <BagTabs
+      bags={[
+        { value: "all", count: 40 },
+        { value: "normal", count: 13, max: 20 },
+      ]}
+      active="normal"
+      onChange={vi.fn()}
+    />,
+  );
+  const gear = screen.getByRole("button", { name: "Gear bag, 13 of 20" });
+  expect(gear.textContent).toBe("Gear13/20");
+});
+
+it("shows the Gear bag's own name and limit while it is the only one holding anything", () => {
+  const onChange = vi.fn();
+  render(
+    <BagTabs
+      bags={[
+        { value: "all", count: 21, max: 20, over: true, only: "normal" },
+        { value: "materials", count: 0, max: 40 },
+      ]}
+      active="all"
+      onChange={onChange}
+    />,
+  );
+  const [gear, ...rest] = screen.getAllByRole("button");
+  expect(rest).toHaveLength(0);
+  expect(gear?.textContent).toBe("Gear21/20");
+  expect(gear?.getAttribute("aria-label")).toBe("Gear bag, 21 of 20, over the limit");
+  // It still opens everything, so items for another bag show up there as well.
+  fireEvent.click(gear!);
+  expect(onChange).toHaveBeenCalledWith("all");
 });

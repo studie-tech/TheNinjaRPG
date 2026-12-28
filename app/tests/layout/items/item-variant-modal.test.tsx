@@ -13,6 +13,7 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { mockCosmetics } from "../../setup/cosmetics";
+import { stopClocks, waitOutSecondPress } from "../../setup/secondPress";
 import { mockUserContextValue } from "../../setup/userContext";
 
 type Options = {
@@ -20,6 +21,7 @@ type Options = {
   onSuccess: (result: unknown, variables: unknown, revision: number) => Promise<void>;
 };
 const captured: Record<string, Options> = {};
+const mutate = vi.fn();
 const onClose = vi.fn();
 const updateInventory = vi.fn(async () => undefined);
 const updateUser = vi.fn(async () => undefined);
@@ -69,7 +71,7 @@ beforeEach(() => {
   const capture = (name: string) => ({
     useMutation: (options: Options) => {
       captured[name] = options;
-      return { mutate: vi.fn(), isPending: false };
+      return { mutate, isPending: false };
     },
   });
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -196,4 +198,27 @@ it("keeps the modal open after a purchase", async () => {
   );
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog")).toBeDefined();
+});
+
+it("buys nothing with the second half of the double tap that opened it", () => {
+  stopClocks();
+  const variants = [
+    {
+      id: "gold",
+      name: "Gold",
+      image: "/gold.webp",
+      cost: 5,
+      costType: "REPUTATION_POINTS",
+    },
+  ];
+  mount({
+    ...userItem,
+    item: { ...userItem.item, variants },
+  } as unknown as UserItemWithVariants);
+  const buy = screen.getByRole("button", { name: /^Buy: 5/ });
+  fireEvent.click(buy);
+  expect(mutate).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(buy);
+  expect(mutate.mock.calls).toEqual([[{ variantId: "gold" }]]);
 });

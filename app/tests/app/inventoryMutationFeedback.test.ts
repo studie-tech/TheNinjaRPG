@@ -7,6 +7,7 @@ import {
   QueryClient,
   QueryObserver,
 } from "@tanstack/react-query";
+import { isKessenPackId, KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { deferred } from "../setup/deferred";
 
 // Exercise the actual callbacks alongside cache recovery and user feedback.
@@ -71,6 +72,7 @@ for (const procedure of [
       updateInventory: vi.fn(),
       invalidateInventory: () => Promise.all(caches.map((cache) => cache.invalidate())),
       cachedItemTypes: vi.fn(() => []),
+      isKessenPackId,
       reconcileCardMoves: vi.fn(async () => undefined),
       useritem: undefined,
       prepareJutsuUpdate: vi.fn(),
@@ -98,7 +100,10 @@ for (const procedure of [
         throw error;
       },
     });
-    const result = mutation.mutate({});
+    const isPackMerge = procedure === "item.mergeStacks";
+    const result = mutation.mutate(
+      isPackMerge ? { itemId: KESSEN_PACK_IDS.paper } : {},
+    );
     const finished = result.catch(() => {});
     try {
       await Promise.all(caches.map((cache) => cache.started));
@@ -127,6 +132,9 @@ for (const procedure of [
       expect(mutation.getCurrentResult().isPending).toBe(false);
       expect(onSettled).toHaveBeenCalledTimes(isMergeAll ? 0 : 1);
       expect(onMerged).not.toHaveBeenCalled();
+      if (isPackMerge) {
+        expect(bindings.reconcileCardMoves).toHaveBeenCalledWith(["CONSUMABLE"]);
+      }
       if (!isItem) expect(loadoutRequestInFlightRef.current).toBe(false);
     } finally {
       finishRecovery("authoritative");

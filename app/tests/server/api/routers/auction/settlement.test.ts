@@ -79,6 +79,7 @@ describeWithDatabase("auction settlement", () => {
         userId: "seller",
         isInAuction: true,
         activeVariantId: "seller-skin",
+        isFavorite: true,
         fortification: { power: { type: "damage", level: 3, failures: 2 } },
         storedAtHome: true,
         homeX: 2,
@@ -158,6 +159,7 @@ describeWithDatabase("auction settlement", () => {
       expect((await db.select().from(userItem))[0]).toMatchObject({
         userId: "winner",
         isInAuction: false,
+        isFavorite: false,
         activeVariantId: null,
         fortification: { power: { type: "damage", level: 3, failures: 2 } },
         storedAtHome: false,
@@ -207,6 +209,7 @@ describeWithDatabase("auction settlement", () => {
       expect((await db.select().from(userItem))[0]).toMatchObject({
         userId: "winner",
         isInAuction: false,
+        isFavorite: false,
         activeVariantId: null,
         storedAtHome: false,
       });

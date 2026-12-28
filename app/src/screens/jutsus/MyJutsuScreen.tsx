@@ -1436,7 +1436,6 @@ export function MyJutsuScreen() {
             initialBreak={true}
           >
             <LoadoutHotkeysPanel
-              kind="jutsu"
               actions={userJutsus
                 .filter((uj) => uj.equipped)
                 .map((uj) => ({

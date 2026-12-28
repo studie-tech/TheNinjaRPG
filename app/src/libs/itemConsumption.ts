@@ -59,6 +59,6 @@ export const getItemConsumeErrorMessage = (
       (effect.rewardMode === "weightedCache" || (effect.reward_pets?.length ?? 0) > 0),
   );
   return isCache
-    ? "Could not confirm item use. Try Consume again to check the opening."
+    ? "Could not confirm item use. Use it again to check the opening."
     : "Could not confirm item use. Refresh your inventory to check the result.";
 };

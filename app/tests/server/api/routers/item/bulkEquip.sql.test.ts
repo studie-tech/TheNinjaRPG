@@ -234,6 +234,131 @@ describeWithDatabase("bulk item equipment", () => {
     });
   });
 
+  it("replaces a hidden slot occupant in the same write as the visible equip", async () => {
+    await insertItems([{ id: "vest", name: "Vest", itemType: "ARMOR", slot: "CHEST" }]);
+    await insertUserItems([{ id: "spare-vest", userId, itemId: "vest" }]);
+    const api = await callerFor(itemRouter, userId);
+    const measured = await recordQueries(() =>
+      api.toggleEquip({ userItemId: "spare-vest" }),
+    );
+    expect(measured.result.success).toBe(true);
+    expect(measured.result.equipmentChanges).toEqual([
+      { id: "spare-vest", equipped: "CHEST", beforeEquipped: "NONE" },
+    ]);
+    expect(itemUpdates(measured.statements)).toHaveLength(1);
+    expect(await slots()).toMatchObject({ "spare-vest": "CHEST", "worn-cape": "NONE" });
+  });
+
+  it("clears a hidden weapon instead of swapping it into the vacated hand", async () => {
+    await insertItems([
+      { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND" },
+      { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", hidden: true },
+    ]);
+    await insertUserItems([
+      { id: "worn-left", userId, itemId: "left", equipped: "HAND_1" },
+      { id: "worn-right", userId, itemId: "right", equipped: "HAND_2" },
+    ]);
+    const api = await callerFor(itemRouter, userId);
+    const result = await api.toggleEquip({ userItemId: "worn-left", slot: "HAND_2" });
+    expect(result.success).toBe(true);
+    expect(await slots()).toMatchObject({
+      "worn-left": "HAND_2",
+      "worn-right": "NONE",
+      "worn-cape": "CHEST",
+    });
+    const loadout = await (await getTestDatabase()).query.itemLoadout.findFirst({
+      where: eq(itemLoadout.id, loadoutId),
+    });
+    expect(loadout?.itemData).toEqual([
+      { userItemId: "worn-left", itemId: "left", slot: "HAND_2" },
+      { userItemId: "worn-helmet", itemId: "helmet", slot: "HEAD" },
+    ]);
+  });
+
+  it("swaps worn weapons without letting a stale unequip or repeat undo the swap", async () => {
+    await insertItems([
+      { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+      { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+    ]);
+    await insertUserItems([
+      { id: "worn-left", userId, itemId: "left", equipped: "HAND_1" },
+      { id: "worn-right", userId, itemId: "right", equipped: "HAND_2" },
+    ]);
+    const api = await callerFor(itemRouter, userId);
+    const observed = { userItemId: "worn-left", expectedEquipped: "HAND_1" } as const;
+    const moved = await api.toggleEquip({ ...observed, slot: "HAND_2" });
+    expect(byId(moved.equipmentChanges)).toEqual([
+      { id: "worn-left", equipped: "HAND_2", beforeEquipped: "HAND_1" },
+      { id: "worn-right", equipped: "HAND_1", beforeEquipped: "HAND_2" },
+    ]);
+    for (const slot of ["HAND_1", "HAND_2"] as const) {
+      const stale = await recordQueries(() => api.toggleEquip({ ...observed, slot }));
+      expect(stale.result).toMatchObject({ success: false, isInventoryStale: true });
+      expect(stale.statements.some((sql) => /^\s*update\b/i.test(sql))).toBe(false);
+    }
+    expect(await slots()).toMatchObject({
+      "worn-left": "HAND_2",
+      "worn-right": "HAND_1",
+    });
+  });
+
+  const swap = { userItemId: "worn-left", slot: "HAND_2" } as const;
+  const replace = { userItemId: "spare", slot: "HAND_1" } as const;
+
+  it.each([
+    {
+      action: "swapping after a replacement",
+      first: replace,
+      stale: swap,
+      right: "HAND_2",
+      expected: { "worn-left": "NONE", "worn-right": "HAND_2", spare: "HAND_1" },
+    },
+    {
+      action: "replacing after a swap",
+      first: swap,
+      stale: replace,
+      right: "HAND_2",
+      expected: { "worn-left": "HAND_2", "worn-right": "HAND_1", spare: "NONE" },
+    },
+    {
+      action: "moving into a hand just filled",
+      first: { userItemId: "spare", slot: "HAND_2" },
+      stale: swap,
+      right: "NONE",
+      expected: { "worn-left": "HAND_1", "worn-right": "NONE", spare: "HAND_2" },
+    },
+  ] as const)(
+    "rejects the entire stale write when $action",
+    async ({ first, stale, right, expected }) => {
+      await insertItems([
+        { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+        { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+        { id: "spare", name: "Spare", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+      ]);
+      await insertUserItems([
+        { id: "worn-left", userId, itemId: "left", equipped: "HAND_1" },
+        { id: "worn-right", userId, itemId: "right", equipped: right },
+        { id: "spare", userId, itemId: "spare" },
+      ]);
+      const other = await callerFor(itemRouter, userId);
+      const changed = beforeStatements(await getTestDatabase(), userItem, [
+        async () => expect((await other.toggleEquip(first)).success).toBe(true),
+      ]);
+      const api = callerForDatabase(itemRouter, userId, changed);
+      const result = await api.toggleEquip(stale);
+      expect(await slots()).toMatchObject(expected);
+      expect(result.success).toBe(false);
+      expect(result).not.toHaveProperty("equipmentChanges");
+    },
+  );
+
+  it("rejects NONE as a destination for an unequipped item", async () => {
+    const api = await callerFor(itemRouter, userId);
+    expect(
+      (await api.toggleEquip({ userItemId: "spare-boots", slot: "NONE" })).success,
+    ).toBe(false);
+  });
+
   it("does not equip a hidden item", async () => {
     await insertUserItems([{ id: "spare-cape", userId, itemId: "cape" }]);
     const api = await callerFor(itemRouter, userId);

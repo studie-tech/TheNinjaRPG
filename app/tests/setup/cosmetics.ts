@@ -11,7 +11,7 @@ export const mockCosmetics = () => {
       refetch: vi.fn(),
     },
     make: { mutate: vi.fn(), isPending: false },
-    select: { mutate: vi.fn(), isPending: false },
+    select: { mutateAsync: vi.fn(async () => ({ success: true })), isPending: false },
     error: null,
     refreshWardrobe: vi.fn(async () => undefined),
   };

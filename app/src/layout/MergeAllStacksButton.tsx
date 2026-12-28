@@ -10,9 +10,14 @@ import Confirm from "@/layout/Confirm";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserInfo } from "@/utils/UserContext";
 
+/** A button as a full-width row in a menu of actions, a full touch target on phones. */
+export const MENU_ROW =
+  "w-full justify-start gap-2 pointer-coarse:h-[44px] pointer-coarse:text-scaled-14";
+
 interface MergeAllStacksButtonProps {
   storedAtHome: boolean;
-  compact?: boolean;
+  /** A full-width row in a menu of actions. */
+  variant?: "button" | "menu";
   /** Item types the merge would change, shown on the label when known. */
   count?: number;
   onMerged?: () => void;
@@ -21,7 +26,7 @@ interface MergeAllStacksButtonProps {
 /** Confirm stack consolidation and reconcile both inventory views, including partial failures. */
 export const MergeAllStacksButton: React.FC<MergeAllStacksButtonProps> = ({
   storedAtHome,
-  compact = false,
+  variant = "button",
   count,
   onMerged,
 }) => {
@@ -71,28 +76,28 @@ export const MergeAllStacksButton: React.FC<MergeAllStacksButtonProps> = ({
     },
   });
 
+  const countLabel = count ? ` (${count})` : "";
   return (
     <Confirm
       title="Merge all stacks"
       proceed_label="Merge all stacks"
+      guardsSecondPress
       disabled={isPending}
       button={
         <Button
           type="button"
-          variant="outline"
+          variant={variant === "menu" ? "ghost" : "outline"}
           size="sm"
-          className={compact ? "h-8 w-8 px-0 sm:w-auto sm:gap-1.5 sm:px-2" : "gap-1.5"}
-          aria-label={isPending ? "Merging all stacks" : "Merge all stacks"}
+          className={variant === "menu" ? MENU_ROW : "gap-1.5"}
+          aria-label={
+            isPending ? "Merging all stacks" : `Merge all stacks${countLabel}`
+          }
           hoverText="Merge all stacks"
           disabled={isPending}
           aria-busy={isPending}
         >
           <Merge className="h-4 w-4" />
-          <span className={compact ? "hidden sm:inline" : undefined}>
-            {isPending
-              ? "Merging..."
-              : `${compact ? "Merge" : "Merge stacks"}${count ? ` (${count})` : ""}`}
-          </span>
+          {isPending ? "Merging..." : `Merge stacks${countLabel}`}
         </Button>
       }
       onAccept={(e) => {

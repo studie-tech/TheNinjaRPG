@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { getInventoryQuantities } from "@/deltas/item";
 import { HOSPITAL_BASE_HEAL_SECONDS } from "@/drizzle/constants";
@@ -7,12 +7,14 @@ import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness
 import { itemRouter } from "@/server/api/routers/item";
 import { deferred } from "../../../setup/deferred";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { stubRateLimitTransport } from "../../../setup/rateLimit";
+import { aroundStatements, beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -25,7 +27,10 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       { id: "weapon", itemType: "WEAPON", canStack: true, stackSize: 10 },
     ]);
   });
-  afterEach(() => setSystemTime());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setSystemTime();
+  });
 
   it.each([false, true])(
     "retains the highest-level keeper and stack cap (home: %s)",
@@ -95,6 +100,126 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       expect(rows.map((row) => row.receivedAt)).toEqual([
         new Date("2026-03-01T00:00:00Z"),
         new Date("2026-03-01T00:00:00Z"),
+      ]);
+    },
+  );
+
+  it.each([3, 9])(
+    "keeps the strongest progression and the star when merging %s starred units",
+    async (quantity) => {
+      const shared = { userId: "merge-user", itemId: "consumable" };
+      await insertUserItems([
+        { ...shared, id: "a-starred", quantity, level: 1, isFavorite: true },
+        { ...shared, id: "z-high", quantity: 3, level: 15, experience: 91 },
+      ]);
+      const database = await getTestDatabase();
+      const read = () =>
+        database.select().from(userItem).where(eq(userItem.userId, "merge-user"));
+      const before = await read();
+      const api = await callerFor(itemRouter, "merge-user");
+      const result = await api.mergeStacks({ itemId: "consumable" });
+      expect(result.success).toBe(true);
+      const rows = await read();
+      // With both stacks left, both hold units of the starred one.
+      expect(
+        rows.map(({ id, level, experience, isFavorite }) => [
+          id,
+          level,
+          experience,
+          isFavorite,
+        ]),
+      ).toEqual(
+        quantity === 3
+          ? [["z-high", 15, 91, true]]
+          : [
+              ["a-starred", 1, 0, true],
+              ["z-high", 15, 91, true],
+            ],
+      );
+      expect(getInventoryQuantities(before, result.inventoryChanges)).toEqual(rows);
+    },
+  );
+
+  it("stars only the player's own stacks, and both halves of a split", async () => {
+    stubRateLimitTransport();
+    await insertUserItems([
+      { id: "own", userId: "merge-user", itemId: "consumable", quantity: 4 },
+      { id: "other", userId: "someone", itemId: "consumable", quantity: 4 },
+    ]);
+    const api = await callerFor(itemRouter, "merge-user");
+    const starred = async (id: string) =>
+      (await api.setFavorite({ userItemId: id, isFavorite: true })).success;
+    const saved = await recordQueries(() => starred("own"));
+    expect(saved.result).toBe(true);
+    expect(
+      saved.statements.filter((statement) => statement.includes("`UserItem`")),
+    ).toHaveLength(1);
+    expect(await starred("other")).toBe(false);
+    await api.splitStack({ userItemId: "own", quantityToKeep: 1 });
+    const rows = await (await getTestDatabase()).select().from(userItem);
+    expect(
+      rows.map((row) => [row.userId, row.quantity, row.isFavorite]).sort(),
+    ).toEqual([
+      ["merge-user", 1, true],
+      ["merge-user", 3, true],
+      ["someone", 4, false],
+    ]);
+  });
+
+  it("accepts a zero-row favorite update only for a matching owned stack", async () => {
+    stubRateLimitTransport();
+    const own = { userId: "merge-user", itemId: "consumable", isFavorite: true };
+    await insertUserItems([
+      { ...own, id: "own" },
+      { ...own, id: "empty", quantity: 0 },
+      { ...own, id: "other", userId: "someone" },
+    ]);
+    // Drivers that count only changed rows report zero when the value is unchanged.
+    const db = aroundStatements(await getTestDatabase(), userItem, async () => ({
+      rowsAffected: 0,
+    }));
+    const api = callerForDatabase(itemRouter, "merge-user", db);
+    const save = async (userItemId: string, isFavorite = true) =>
+      (await api.setFavorite({ userItemId, isFavorite })).success;
+    expect(await save("own")).toBe(true);
+    expect(await save("own", false)).toBe(false);
+    expect(await save("empty")).toBe(false);
+    expect(await save("other")).toBe(false);
+  });
+
+  it.each(["split", "merge"] as const)(
+    "preserves a star saved just before a %s claim",
+    async (action) => {
+      stubRateLimitTransport();
+      const shared = { userId: "merge-user", itemId: "consumable", quantity: 3 };
+      await insertUserItems([
+        { ...shared, id: "a" },
+        { ...shared, id: "b" },
+      ]);
+      const db = await getTestDatabase();
+      const other = await callerFor(itemRouter, "merge-user");
+      const star = async () => {
+        const result = await other.setFavorite({ userItemId: "b", isFavorite: true });
+        expect(result.success).toBe(true);
+      };
+      // A merge runs stale-claim recovery before claiming the loaded stacks.
+      const raced = beforeStatements(
+        db,
+        userItem,
+        action === "merge" ? [() => {}, star] : [star],
+        {
+          when: (values) => "quantity" in values,
+        },
+      );
+      const api = callerForDatabase(itemRouter, "merge-user", raced);
+      const result =
+        action === "merge"
+          ? await api.mergeStacks({ itemId: "consumable" })
+          : await api.splitStack({ userItemId: "b", quantityToKeep: 1 });
+      expect(result.success).toBe(false);
+      expect(await db.select().from(userItem).orderBy(userItem.id)).toMatchObject([
+        { id: "a", quantity: 3, isFavorite: false },
+        { id: "b", quantity: 3, isFavorite: true },
       ]);
     },
   );
@@ -496,7 +621,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
     ]);
   });
 
-  it("restores receipt times with quantities when a publish falls short", async () => {
+  it("restores receipt times and stars with quantities when a publish falls short", async () => {
     const oldest = new Date("2026-01-01T00:00:00Z");
     const newest = new Date("2026-02-01T00:00:00Z");
     await insertUserItems([
@@ -513,6 +638,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         itemId: "consumable",
         quantity: 3,
         receivedAt: newest,
+        isFavorite: true,
       },
     ]);
     const database = await getTestDatabase();
@@ -534,7 +660,11 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       ).success,
     ).toBe(false);
     const [kept] = await database.select().from(userItem).where(eq(userItem.id, "a"));
-    expect([kept?.quantity, kept?.receivedAt]).toEqual([3, oldest]);
+    expect([kept?.quantity, kept?.receivedAt, kept?.isFavorite]).toEqual([
+      3,
+      oldest,
+      false,
+    ]);
   });
 
   it("merges a stack above the stack size when the total exactly fills the rows", async () => {

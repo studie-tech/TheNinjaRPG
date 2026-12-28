@@ -1646,6 +1646,13 @@
       "when": 1797945069438,
       "tag": "0235_aberrant_boomer",
       "breakpoints": false
+    },
+    {
+      "idx": 236,
+      "version": "5",
+      "when": 1798459888604,
+      "tag": "0236_pale_ironclad",
+      "breakpoints": false
     }
   ]
 }

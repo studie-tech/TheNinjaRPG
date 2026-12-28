@@ -56,7 +56,10 @@ export const useCosmetics = () => {
       return {
         wardrobe: cache.prepareUpdate(),
         user: prepareUserUpdate(),
-        data: wardrobe.data,
+        // Read the cache, not this render's query result: selections sent one after
+        // another (Remove all) run before React renders the previous one's update, and a
+        // render's copy would bring back a slot the previous step had just cleared.
+        data: utils.cosmetic.get.getData(),
       };
     },
     onSuccess: async (data, input, snapshot) => {

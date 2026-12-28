@@ -340,7 +340,7 @@ describe("the quick heal hint after an open-world PvP win", () => {
       currentStep: undefined,
     });
     expect(view.getByText(hint)).toBeTruthy();
-    const slot = view.getByRole("link", { name: "item slot" });
+    const slot = view.getByRole("link", { name: "battle pouch" });
     expect(slot.getAttribute("href")).toBe("/items");
   });
 

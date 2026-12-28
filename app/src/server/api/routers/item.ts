@@ -37,6 +37,7 @@ import {
   getUnequippedEquipmentChanges,
   getUnequippedUserUpdate,
   withMergeReceipts,
+  withMergeStar,
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
@@ -120,6 +121,7 @@ import {
   getInventoryBucketFullMessage,
   getItemStackMergeBucketKey,
   isCompatibleEquipSlot,
+  isHandSwap,
   isImbuing,
   isUnsellableCard,
   nonCombatConsume,
@@ -141,6 +143,7 @@ import {
   bulkSellBlockReason,
   bulkSellMessage,
   countHeldInventorySlots,
+  equipCategoryReason,
 } from "@/libs/itemsPage";
 import { getJutsuSlotIncreaseError } from "@/libs/jutsuSlots";
 import { itemBalanceChanges } from "@/libs/kessen/balance";
@@ -249,6 +252,7 @@ import {
   findItemVariantForPurchaseVariant,
   findUserItemForAdjustUserItem,
   findUserItemForEvolveItem,
+  findUserItemForSetFavorite,
   findUserItemForSplitItemStack,
   findUserItemForSplitItemStack2,
   findUserItemVariantForPurchaseVariant,
@@ -342,6 +346,7 @@ import {
   updateUserItemForRestoreOriginalQuantities,
   updateUserItemForSelectItemLoadout,
   updateUserItemForSelectVariant,
+  updateUserItemForSetFavorite,
   updateUserItemForSplitItemStack,
   updateUserItemForSplitItemStack2,
   updateUserItemForToggleEquipItem,
@@ -1903,6 +1908,23 @@ export const itemRouter = createTRPCRouter({
         }),
       };
     }),
+  setFavorite: protectedProcedure
+    .meta({
+      mcp: { description: "Mark or unmark one of your item stacks as a favorite" },
+    })
+    .input(z.object({ userItemId: z.string(), isFavorite: z.boolean() }))
+    .output(baseServerResponse)
+    .mutation(async ({ ctx, input }) => {
+      const saved = await updateUserItemForSetFavorite(ctx.drizzle, input, ctx);
+      if (!saved.rowsAffected) {
+        const unchanged = await findUserItemForSetFavorite(ctx.drizzle, input, ctx);
+        if (!unchanged) return errorResponse("Item not found");
+      }
+      return {
+        success: true,
+        message: input.isFavorite ? "Added to favorites" : "Removed from favorites",
+      };
+    }),
   // Set the active variant on a user item (null to clear)
   selectVariant: protectedProcedure
     .input(
@@ -2496,8 +2518,19 @@ export const itemRouter = createTRPCRouter({
   // Equip or unequip a user item
   toggleEquip: protectedProcedure
     .meta({ mcp: { description: "Toggle item equip status" } })
-    .input(z.object({ userItemId: z.string(), slot: z.enum(ItemSlots).optional() }))
-    .output(baseServerResponse.extend({ equipmentChanges: equipmentChangesSchema }))
+    .input(
+      z.object({
+        userItemId: z.string(),
+        slot: z.enum(ItemSlots).optional(),
+        expectedEquipped: z.enum(ItemSlots).optional(),
+      }),
+    )
+    .output(
+      baseServerResponse.extend({
+        equipmentChanges: equipmentChangesSchema,
+        isInventoryStale: z.boolean().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch
       const [target, user, loadouts] = await Promise.all([
@@ -2508,12 +2541,20 @@ export const itemRouter = createTRPCRouter({
         fetchItemLoadouts(ctx.drizzle, ctx.userId),
       ]);
       if (!user) return errorResponse("User not found");
-      // Equip rules read only the target and the worn gear; hidden items stay out of
-      // both, as they do in the full inventory.
+      // A stale slot can turn an unequip into a hand swap, or a repeated swap into an unequip.
+      if (
+        input.expectedEquipped !== undefined &&
+        target[0]?.equipped !== input.expectedEquipped
+      ) {
+        return {
+          ...errorResponse("Your equipment changed. Check your gear and try again."),
+          isInventoryStale: true,
+        };
+      }
       const useritems = [
         ...target,
         ...user.items.filter((ui) => ui.id !== input.userItemId),
-      ].filter((ui) => ui.item && !ui.item.hidden);
+      ];
       // Mutate
       const result = await toggleEquipItem(
         ctx.drizzle,
@@ -2542,10 +2583,7 @@ export const itemRouter = createTRPCRouter({
         return {
           success: true,
           message: result.message,
-          equipmentChanges: getInventoryEquipmentChanges(
-            useritems,
-            result.newUserItems,
-          ),
+          equipmentChanges: result.equipmentChanges,
         };
       }
       // Else return the result from toggling
@@ -4162,6 +4200,7 @@ export const itemRouter = createTRPCRouter({
         activeVariantId: null,
         fortification: null,
         dropChancePerc: 0,
+        isFavorite: false,
       };
       // The stacks a stackable purchase joins come from the inventory read above; their
       // guarded top-ups refuse any stack that changed since. The inventory read leaves out
@@ -4884,7 +4923,7 @@ const readWithItemDefinitions = async <
 /**
  * @param client - The database client
  * @param userItemId - The ID of the user item to toggle
- * @param useritems - The user items to toggle
+ * @param inventory - The target and all worn rows, including hidden slot occupants
  * @param user - The user data with the sources of their mastery tags
  * @param slot - The slot to toggle (optional)
  * @returns A promise that resolves to the result of the toggle
@@ -4892,32 +4931,40 @@ const readWithItemDefinitions = async <
 export const toggleEquipItem = async (
   client: DrizzleClient,
   userItemId: string,
-  useritems: UserItemWithRelations[],
+  inventory: UserItemWithRelations[],
   user: UserData & Required<MasterySources>,
   slot?: ItemSlot,
 ) => {
-  // Create a clone to be returned
+  // Only visible gear can be selected, swapped between hands or saved to a loadout.
+  const useritems = inventory.filter((ui) => ui.item && !ui.item.hidden);
   const newUserItems = structuredClone(useritems);
   // Get the user item
   const useritem = newUserItems.find((i) => i.id === userItemId);
   // Definitions & Guard
   if (!useritem) return errorResponse("User item not found");
   if (useritem.storedAtHome) return errorResponse("Fetch at home first");
+  if (slot === "NONE") return errorResponse("This item does not fit that slot");
   const doEquip = slot ? useritem.equipped !== slot : useritem.equipped === "NONE";
 
+  // A weapon that changes hands trades places with the one there: what is worn stays the
+  // same, so no limit or requirement can newly fail.
+  const previousSlot = useritem.equipped;
+  const isHandMove = doEquip && !!slot && isHandSwap(previousSlot, slot);
+  const info = useritem.item;
+
   // Only check requirements when equipping (not when unequipping)
-  if (doEquip) {
-    if (useritem.item.itemType === "MEAL")
+  if (doEquip && !isHandMove) {
+    if (info.itemType === "MEAL")
       return errorResponse("Meals can be eaten from inventory and cannot be equipped");
-    if (!hasRequiredSkill(useritem.item, user)) {
+    if (!hasRequiredSkill(info, user)) {
       return errorResponse("Activate the required skill to equip this item");
     }
-    if (useritem.item.requiredLevel > user.level) {
+    if (info.requiredLevel > user.level) {
       return errorResponse(
-        `You need to be level ${useritem.item.requiredLevel} to equip this item`,
+        `You need to be level ${info.requiredLevel} to equip this item`,
       );
     }
-    if (useritem.item.bloodlineId && useritem.item.bloodlineId !== user.bloodlineId) {
+    if (info.bloodlineId && info.bloodlineId !== user.bloodlineId) {
       return errorResponse(`This item requires a specific bloodline to equip`);
     }
     if (useritem.craftingFinishedAt && useritem.craftingFinishedAt > new Date()) {
@@ -4929,35 +4976,20 @@ export const toggleEquipItem = async (
     if (isImbuing(useritem)) {
       return errorResponse("Cannot equip item because it is being imbued");
     }
-    if (slot && !isCompatibleEquipSlot(slot, useritem.item.slot)) {
+    if (slot && !isCompatibleEquipSlot(slot, info.slot)) {
       return errorResponse("This item does not fit that slot");
     }
-  }
-  const info = useritem.item;
-  const instances = newUserItems.filter(
-    (ui) => ui.itemId === info.id && ui.equipped !== "NONE",
-  );
-  const instancesEquipped = instances.length;
-  if (doEquip && instancesEquipped >= info.maxEquips) {
-    return errorResponse(
-      `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
-    );
-  }
-  // Category limits (bloodline / hand armor / accessory) shared with loadout + buyItem
-  if (doEquip) {
-    const categoryError = canEquipAdditional(
-      info,
-      newUserItems
-        .filter((ui) => ui.equipped !== "NONE" && ui.id !== useritem.id)
-        .map((ui) => ({
-          slot: ui.equipped,
-          itemType: ui.item.itemType,
-          bloodlineId: ui.item.bloodlineId,
-        })),
-    );
-    if (categoryError) {
-      return errorResponse(categoryError);
+    // A worn item moving slots counts toward maxEquips but not its own category limit.
+    const instancesEquipped = newUserItems.filter(
+      (ui) => ui.itemId === info.id && ui.equipped !== "NONE",
+    ).length;
+    if (instancesEquipped >= info.maxEquips) {
+      return errorResponse(
+        `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
+      );
     }
+    const categoryError = equipCategoryReason(useritem, newUserItems);
+    if (categoryError) return errorResponse(categoryError);
   }
   // Determine equipment slot (first empty slots, then any slot)
   const newEquipSlot =
@@ -4967,7 +4999,7 @@ export const toggleEquipItem = async (
   // We need to have a slot
   if (doEquip && !newEquipSlot) return errorResponse("No slot found");
   // Gated on the gear worn after the swap, so the item it displaces unlocks nothing
-  if (doEquip && newEquipSlot) {
+  if (doEquip && !isHandMove && newEquipSlot) {
     const missingMastery = gearMissingMastery(useritem, {
       ...user,
       items: user.items.filter((ui) => ui.equipped !== newEquipSlot),
@@ -4980,7 +5012,6 @@ export const toggleEquipItem = async (
   }
   // Response info
   let message = "";
-  const changedIds = [useritem.id];
   // Mutate
   if (doEquip && newEquipSlot) {
     const userItemInSlot = newUserItems.find(
@@ -4989,21 +5020,31 @@ export const toggleEquipItem = async (
     // Optimistic update
     useritem.equipped = newEquipSlot;
     if (userItemInSlot) {
-      userItemInSlot.equipped = "NONE";
-      changedIds.push(userItemInSlot.id);
+      userItemInSlot.equipped = isHandMove ? previousSlot : "NONE";
     }
     message = `Equipped ${info.name}`;
   } else {
     useritem.equipped = "NONE";
     message = `Unequipped ${info.name}`;
   }
-  // Return information
+  const equipmentChanges = getInventoryEquipmentChanges(useritems, newUserItems);
+  // Clear hidden occupants atomically without sending absent rows to the inventory cache.
+  const hiddenOccupants = inventory.filter(
+    (ui) =>
+      ui.item?.hidden &&
+      ui.equipped !== "NONE" &&
+      equipmentChanges.some((change) => change.equipped === ui.equipped),
+  );
+  const writeChanges = [
+    ...equipmentChanges,
+    ...getUnequippedEquipmentChanges(hiddenOccupants),
+  ];
   return {
     success: true,
     message,
-    // Swap both rows together so hunting cannot preload two items in the same slot.
-    write: updateUserItemForToggleEquipItem(client, useritem, changedIds, user),
-    expectedRowsAffected: changedIds.length,
+    equipmentChanges,
+    write: updateUserItemForToggleEquipItem(client, writeChanges, user),
+    expectedRowsAffected: writeChanges.length,
     newUserItems,
   };
 };
@@ -5214,6 +5255,7 @@ export const splitItemStack = async (
       quantity: currentUserItem.quantity,
       equipped: currentUserItem.equipped,
       storedAtHome: currentUserItem.storedAtHome,
+      isFavorite: currentUserItem.isFavorite,
     },
   );
   if (updateResult.rowsAffected !== 1) {
@@ -5340,8 +5382,8 @@ async function executeMergeStacksForItemBucket(
     return { success: true, didMerge: false, message: "", inventoryChanges: [] };
   }
 
-  // Keep the strongest ownership progression when consolidating consumables. Gear
-  // buckets already share a level, so their deterministic ID ordering stays intact.
+  // Keep the strongest ownership progression when consolidating consumables. Gear buckets
+  // already share a level, so their deterministic ID ordering stays intact.
   const sortedItems = [...bucketItems].sort(
     (a, b) => b.level - a.level || a.id.localeCompare(b.id),
   );
@@ -5363,12 +5405,15 @@ async function executeMergeStacksForItemBucket(
   const conflictMessage = `Failed to merge stacks of ${itemName} — inventory changed, please try again`;
 
   const claimedAt = new Date();
-  const publishTargets = withMergeReceipts(
+  const publishTargets = withMergeStar(
     sortedItems,
-    sortedItems.map((item, index) => ({
-      id: item.id,
-      quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
-    })),
+    withMergeReceipts(
+      sortedItems,
+      sortedItems.map((item, index) => ({
+        id: item.id,
+        quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
+      })),
+    ),
   );
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.

@@ -11,53 +11,46 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import type { ItemSlot } from "@/drizzle/constants";
-import { NonActionItemTypes } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import Link from "@/layout/Link";
 import { hasFinePointer } from "@/libs/combat/hotkeys";
 import {
   applyActiveVariant,
-  isDropOnlyItem,
+  calcItemSellingPrice,
   isUnsellableCard,
   nonCombatConsume,
 } from "@/libs/item";
-import { fittingSlots, slotName } from "@/libs/itemsPage";
+import { canSetItemHotkey, fittingSlots, slotName } from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
+  canMergeStacks,
   cardSale,
-  hasOtherStack,
   isEarnedKessenPack,
-  isKessenGood,
   surplusCopiesLabel,
 } from "@/libs/kessen/cardSale";
 import { isKessenPackId } from "@/libs/kessen/packs";
 import { needsInventoryRepair } from "@/libs/repair";
 import type { UserWithRelations } from "@/routers/profile";
 
+/** A card action a menu entry opens: its confirmation or dialog, or focus on it. */
+export type CardAction = "sell" | "meal" | "consume" | "split" | "variants" | "repair";
+
 /**
- * Right-click (and long-press on touch screens) actions for an item. Quick actions run
- * directly; actions with their own dialog or confirmation open the inspector.
+ * A right-click (and long-press) menu around a tile. `entries` gets `later`, which runs an
+ * action once the menu has closed and released focus, for actions that open a panel or a
+ * dialog; the tile's button is passed along as the focus return target.
  */
-export function ItemContextMenu({
-  userItem,
-  allUserItems,
-  userData,
-  getBlockedReason,
-  onInspect,
-  onEquip,
-  onUnequip,
-  onMerge,
-  onSetHotkey,
+export function TileMenu({
+  entries,
   children,
-}: ItemContextMenuProps) {
+}: {
+  entries: (later: Later) => React.ReactNode;
+  children: React.ReactNode;
+}) {
   const openedAt = useRef(0);
   const triggerRef = useRef<HTMLSpanElement>(null);
-  const pendingAction = useRef<
-    | { kind: "inspect"; userItemId: string }
-    | { kind: "hotkey"; userItem: UserItemWithRelations }
-    | null
-  >(null);
+  const pending = useRef<((trigger: HTMLButtonElement | null) => void) | null>(null);
   return (
     <ContextMenu
       onOpenChange={(open) => {
@@ -77,50 +70,40 @@ export function ItemContextMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent
-        // Touch screens get finger-sized entries.
-        className="pointer-coarse:[&_[role=menuitem]]:min-h-[40px] pointer-coarse:[&_[role=menuitem]]:text-base"
+        className={MENU}
+        collisionPadding={8}
         onCloseAutoFocus={(event) => {
-          const action = pendingAction.current;
+          const action = pending.current;
           if (!action) return;
-          // Open after the menu releases its focus trap so the destination can take focus.
           event.preventDefault();
-          pendingAction.current = null;
-          const trigger = triggerRef.current?.querySelector("button") ?? null;
-          if (action.kind === "inspect") {
-            onInspect(action.userItemId, trigger);
-          } else {
-            // The capture dialog remembers the mounted equipment button as its opener.
-            trigger?.focus();
-            onSetHotkey?.(action.userItem);
-          }
+          pending.current = null;
+          action(triggerRef.current?.querySelector("button") ?? null);
         }}
       >
-        <ItemMenuEntries
-          userItem={userItem}
-          allUserItems={allUserItems}
-          userData={userData}
-          getBlockedReason={getBlockedReason}
-          onInspect={(userItemId) => {
-            pendingAction.current = { kind: "inspect", userItemId };
-          }}
-          onEquip={onEquip}
-          onUnequip={onUnequip}
-          onMerge={onMerge}
-          onSetHotkey={
-            onSetHotkey
-              ? (userItem) => {
-                  pendingAction.current = { kind: "hotkey", userItem };
-                }
-              : undefined
-          }
-        />
+        {entries((action) => () => {
+          pending.current = action;
+        })}
       </ContextMenuContent>
     </ContextMenu>
   );
 }
 
+/**
+ * Right-click (and long-press on touch screens) actions for an item. Quick actions run
+ * directly; actions with their own dialog or confirmation open the card with that
+ * dialog open (Sell…, Drop…, Split stack…), or with focus on the action.
+ */
+export function ItemContextMenu({ children, ...props }: ItemContextMenuProps) {
+  return (
+    <TileMenu entries={(later) => <ItemMenuEntries {...props} later={later} />}>
+      {children}
+    </TileMenu>
+  );
+}
+
 /** Offers equipped or backpack actions, sending operations with dialogs to the inspector. */
 function ItemMenuEntries({
+  later,
   userItem,
   allUserItems,
   userData,
@@ -130,25 +113,23 @@ function ItemMenuEntries({
   onUnequip,
   onMerge,
   onSetHotkey,
-}: Omit<ItemContextMenuProps, "children">) {
+  storage,
+  onFavorite,
+}: Omit<ItemContextMenuProps, "children"> & { later: Later }) {
   const { item } = userItem;
   const look = applyActiveVariant(userItem);
-  const inspect = () => onInspect(userItem.id);
+  const inspect = later((trigger) => onInspect(userItem.id, trigger));
+  const open = (action: CardAction) =>
+    later((trigger) => onInspect(userItem.id, trigger, action));
   const equippedIn = userItem.equipped === "NONE" ? null : userItem.equipped;
-  // Battle keys fire only for equipped items.
-  const canSetHotkey =
-    !!onSetHotkey &&
-    !!equippedIn &&
-    hasFinePointer() &&
-    userItem.quantity > 0 &&
-    !NonActionItemTypes.includes(item.itemType);
-  const hotkeyEntry = canSetHotkey && (
-    <ContextMenuItem onSelect={() => onSetHotkey?.(userItem)}>
-      Set hotkey…
-    </ContextMenuItem>
-  );
   const repairEntry = needsInventoryRepair(userItem) && (
-    <ContextMenuItem onSelect={inspect}>Repair…</ContextMenuItem>
+    <ContextMenuItem onSelect={open("repair")}>Repair…</ContextMenuItem>
+  );
+
+  const favoriteEntry = onFavorite && (
+    <ContextMenuItem onSelect={() => onFavorite(userItem)}>
+      {userItem.isFavorite ? "Remove favorite" : "Favorite"}
+    </ContextMenuItem>
   );
 
   if (equippedIn) {
@@ -159,7 +140,18 @@ function ItemMenuEntries({
           Unequip
         </ContextMenuItem>
         <ContextMenuItem onSelect={inspect}>Inspect</ContextMenuItem>
-        {hotkeyEntry}
+        {favoriteEntry}
+        {onSetHotkey && canSetItemHotkey(userItem) && hasFinePointer() && (
+          <ContextMenuItem
+            onSelect={later((trigger) => {
+              // The capture dialog remembers the mounted equipment button as its opener.
+              trigger?.focus();
+              onSetHotkey(userItem);
+            })}
+          >
+            Set hotkey…
+          </ContextMenuItem>
+        )}
         {repairEntry}
       </>
     );
@@ -170,15 +162,10 @@ function ItemMenuEntries({
   const canConsume = !isMeal && nonCombatConsume(item, userData);
   const hasVariants =
     ((userItem as UserItemWithVariants).item.variants?.length ?? 0) > 0;
-  const drops = isDropOnlyItem(item);
-  // Cards sell only surplus copies and keep their separated surplus stacks apart; packs
-  // merge only with another stack.
+  const drops =
+    calcItemSellingPrice(userData, userItem, userData.village?.structures) <= 0;
   const sale = cardSale(userItem, allUserItems);
-  const isKessen = isKessenGood(item);
-  const canMerge =
-    item.canStack &&
-    item.itemType !== "CARD" &&
-    (!isKessen || hasOtherStack(userItem, allUserItems));
+  const canMerge = canMergeStacks(userItem, allUserItems);
   const canSplit = item.canStack && userItem.quantity > 1 && item.itemType !== "CARD";
   const sellEntry =
     sale?.kind === "unsellable" ? (
@@ -189,20 +176,20 @@ function ItemMenuEntries({
           <Link href={auctionListingHref(userItem.id)}>List at auction…</Link>
         </ContextMenuItem>
       ) : (
-        <ContextMenuItem disabled>Not sold to the shop · auction only</ContextMenuItem>
+        <ContextMenuItem disabled>Sold only at the auction</ContextMenuItem>
       )
     ) : isUnsellableCard(item) ? (
       <ContextMenuItem disabled>Cannot be sold</ContextMenuItem>
     ) : isEarnedKessenPack(item) ? (
-      <ContextMenuItem disabled>Earned pack · open it instead</ContextMenuItem>
+      <ContextMenuItem disabled>Earned packs are opened, not sold</ContextMenuItem>
     ) : sale?.kind === "listed" ? (
       <ContextMenuItem disabled>Listed at auction</ContextMenuItem>
     ) : sale?.kind === "kept" ? (
       <ContextMenuItem disabled>
-        {sale.surplusElsewhere ? "Deck copies · not for sale" : "No surplus to sell"}
+        {sale.surplusElsewhere ? "Deck copies are not for sale" : "No surplus to sell"}
       </ContextMenuItem>
     ) : (
-      <ContextMenuItem variant="destructive" onSelect={inspect}>
+      <ContextMenuItem variant="destructive" onSelect={open("sell")}>
         {sale
           ? `Sell ${surplusCopiesLabel(sale.kind === "mixed" ? sale.surplus : sale.copies)}…`
           : drops
@@ -210,13 +197,55 @@ function ItemMenuEntries({
             : "Sell…"}
       </ContextMenuItem>
     );
+  const nameLabel = (
+    <ContextMenuLabel>
+      {look.name}
+      {userItem.quantity > 1 ? ` ×${userItem.quantity}` : ""}
+    </ContextMenuLabel>
+  );
+  // At home the menu offers the move, like the card: no equipping, repairs or upgrades.
+  if (storage) {
+    const blockedReason = storage.blockReason();
+    return (
+      <>
+        {nameLabel}
+        <ContextMenuItem onSelect={inspect}>Inspect</ContextMenuItem>
+        <ContextMenuItem
+          disabled={!!blockedReason}
+          onSelect={storage.onMove}
+          // Only the move itself is faded, not the reason below it.
+          className="group flex-wrap justify-between gap-y-0 data-[disabled]:opacity-100"
+        >
+          <span className="group-data-[disabled]:opacity-50">
+            {userItem.storedAtHome ? "Take out" : "Store at home"}
+          </span>
+          {storage.destination && (
+            <span className="text-muted-foreground text-xs group-data-[disabled]:opacity-50">
+              {storage.destination}
+            </span>
+          )}
+          {blockedReason && (
+            // A line of its own that wraps within the menu instead of widening it.
+            <span className="text-destructive w-0 min-w-full text-xs dark:text-red-400">
+              {blockedReason}
+            </span>
+          )}
+        </ContextMenuItem>
+        {favoriteEntry}
+        {!(userItem.storedAtHome && storage.isUnreachable) && (
+          <>
+            <ContextMenuSeparator />
+            {sellEntry}
+          </>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      <ContextMenuLabel>
-        {look.name}
-        {userItem.quantity > 1 ? ` ×${userItem.quantity}` : ""}
-      </ContextMenuLabel>
+      {nameLabel}
       <ContextMenuItem onSelect={inspect}>Inspect</ContextMenuItem>
+      {favoriteEntry}
       {slots.length > 0 && (
         <>
           <ContextMenuSeparator />
@@ -231,16 +260,18 @@ function ItemMenuEntries({
                 title={reason ?? undefined}
                 onSelect={() => onEquip(userItem.id, slot)}
               >
-                {slotName(slot)} · {occupied ? "swap" : "empty"}
+                {slotName(slot)}{" "}
+                <span className="text-muted-foreground ml-auto pl-3 text-xs">
+                  {occupied ? "Replaces" : "Empty"}
+                </span>
               </ContextMenuItem>
             );
           })}
         </>
       )}
-      {hotkeyEntry}
       {(isMeal || canConsume) && (
-        <ContextMenuItem onSelect={inspect}>
-          {isMeal ? "Eat meal…" : isKessenPackId(item.id) ? "Open pack…" : "Consume…"}
+        <ContextMenuItem onSelect={open(isMeal ? "meal" : "consume")}>
+          {isMeal ? "Eat meal…" : isKessenPackId(item.id) ? "Open pack…" : "Use one…"}
         </ContextMenuItem>
       )}
       {(canMerge || canSplit || hasVariants || repairEntry) && <ContextMenuSeparator />}
@@ -249,8 +280,12 @@ function ItemMenuEntries({
           Merge stacks
         </ContextMenuItem>
       )}
-      {canSplit && <ContextMenuItem onSelect={inspect}>Split stack…</ContextMenuItem>}
-      {hasVariants && <ContextMenuItem onSelect={inspect}>Variants…</ContextMenuItem>}
+      {canSplit && (
+        <ContextMenuItem onSelect={open("split")}>Split stack…</ContextMenuItem>
+      )}
+      {hasVariants && (
+        <ContextMenuItem onSelect={open("variants")}>Variants…</ContextMenuItem>
+      )}
       {repairEntry}
       <ContextMenuSeparator />
       {sellEntry}
@@ -263,8 +298,17 @@ function ItemMenuEntries({
   );
 }
 
+/**
+ * As wide as the screen beside the finger allows; touch screens get finger-sized entries.
+ * On the dark menu selling and dropping take the lighter red, also under the pointer.
+ */
+const MENU =
+  "max-w-(--radix-context-menu-content-available-width) pointer-coarse:[&_[role=menuitem]]:min-h-[44px] pointer-coarse:[&_[role=menuitem]]:text-base dark:[&_[data-variant=destructive]]:text-red-400!";
+
 /** A click right after the menu opened is the end of a long press, not a selection. */
 const LONG_PRESS_CLICK_MS = 700;
+
+type Later = (action: (trigger: HTMLButtonElement | null) => void) => () => void;
 
 interface ItemContextMenuProps {
   userItem: UserItemWithRelations;
@@ -272,11 +316,31 @@ interface ItemContextMenuProps {
   allUserItems: UserItemWithRelations[];
   userData: NonNullable<UserWithRelations>;
   getBlockedReason: (userItem: UserItemWithRelations, slot: ItemSlot) => string | null;
-  /** The mounted card or equipment button remains the inspector's focus return target. */
-  onInspect: (userItemId: string, trigger?: HTMLButtonElement | null) => void;
+  /**
+   * Opens the card; the mounted card or equipment button remains its focus return target.
+   * With an action, the card opens that action's dialog or puts focus on it.
+   */
+  onInspect: (
+    userItemId: string,
+    trigger?: HTMLButtonElement | null,
+    action?: CardAction,
+  ) => void;
   onEquip: (userItemId: string, slot: ItemSlot) => void;
   onUnequip: (userItemId: string, slot: ItemSlot) => void;
   onMerge: (userItem: UserItemWithRelations) => void;
   onSetHotkey?: (userItem: UserItemWithRelations) => void;
+  /**
+   * With home storage open: the move to or from home in place of equip, repair and
+   * upgrade entries, where it goes (with how full that is), and why it cannot move, which
+   * is worked out only for an open menu.
+   */
+  storage?: {
+    destination?: string;
+    blockReason: () => string | null;
+    /** Away from home, stored stacks can only be looked at. */
+    isUnreachable: boolean;
+    onMove: () => void;
+  };
+  onFavorite?: (userItem: UserItemWithRelations) => void;
   children: React.ReactNode;
 }

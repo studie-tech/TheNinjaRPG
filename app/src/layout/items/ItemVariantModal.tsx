@@ -135,6 +135,7 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
         if (!open) onClose();
       }}
       isValid={false}
+      guardsSecondPress
     >
       <p className="mb-4 text-muted-foreground text-sm">
         Purchase and select a variant to change how this item appears.

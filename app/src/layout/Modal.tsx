@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { validateNumberInputs } from "@/components/ui/number-input";
 import { useHeaderActionsFocus } from "@/hooks/useHeaderActionsFocus";
+import { useIsSecondPress, useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { cn } from "@/libs/shadui";
 
 /** How long an accepted action may take to report loading before the dialog closes. */
@@ -59,6 +60,8 @@ interface ModalProps {
    */
   closeWhenSettled?: boolean;
   proceedDisabled?: boolean;
+  /** Ignore the second half of a double tap, or a held Enter, on what opened the dialog. */
+  guardsSecondPress?: boolean;
   isOpen: boolean;
   setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onAccept?: (
@@ -99,6 +102,8 @@ export const Modal: React.FC<ModalProps> = (props) => {
     null,
   );
   const { isLoading, isOpen, setIsOpen } = props;
+  const secondPressGuard = useSecondPressGuard(isOpen, !!props.guardsSecondPress);
+  const isSecondPress = useIsSecondPress(isOpen);
 
   // Follow the accepted action: close once it has loaded and settled, or straight away
   // when the accept did not start loading.
@@ -153,6 +158,7 @@ export const Modal: React.FC<ModalProps> = (props) => {
       // Buttons and links handle Enter themselves, multi-line and rich text fields use
       // it for a new line, and a handler that already consumed it wins.
       if (event.defaultPrevented || isEnterOwnedBy(document.activeElement)) return;
+      if (props.guardsSecondPress && (event.repeat || isSecondPress(event))) return;
 
       // Enter only mirrors a Proceed button that is visible, enabled, and backed
       // by an accept handler, so it never dismisses a plain info/edit dialog.
@@ -172,6 +178,8 @@ export const Modal: React.FC<ModalProps> = (props) => {
     };
   }, [
     props.isOpen,
+    props.guardsSecondPress,
+    isSecondPress,
     props.proceed_label,
     props.onAccept,
     isProceedDisabled,
@@ -197,6 +205,7 @@ export const Modal: React.FC<ModalProps> = (props) => {
         id={props.id ? `${props.id}-content` : undefined}
         data-modal=""
         closeDisabled={props.isLoading}
+        {...secondPressGuard}
         className={cn(
           props.className || "",
           modalViewportClassName,

@@ -15,6 +15,8 @@ import {
 import { FORTIFY_FAILURE_BONUS, FORTIFY_MAX_LEVEL } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useFortify } from "@/hooks/useFortify";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
+import { CardActionButton, type CardActionLook } from "@/layout/items/CardAction";
 import { SearchSelect } from "@/layout/SearchSelect";
 import { fortifyTags, getFortifyQuote } from "@/libs/fortify";
 
@@ -24,7 +26,8 @@ export function ItemFortify({
   crafter,
   money,
   blocked,
-}: {
+  isRow,
+}: CardActionLook & {
   owned: UserItemWithRelations;
   crafter: boolean;
   money: number;
@@ -32,6 +35,8 @@ export function ItemFortify({
 }) {
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+  const secondPressGuard = useSecondPressGuard(isOpen);
   const mutation = useFortify(setMessage);
   const eligibility = api.item.getFortifyEligibility.useQuery(undefined, {
     enabled: owned.item.canBeEnhanced,
@@ -58,13 +63,18 @@ export function ItemFortify({
                 ? "You do not have enough ryo."
                 : undefined;
   if (!tags.length) return null;
+  const highest = Math.max(
+    ...tags.map((entry) => getFortifyQuote(owned.fortification, entry, crafter).level),
+  );
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <Hammer className="mr-2 h-5 w-5" />
-          Fortify
-        </Button>
+        <CardActionButton
+          icon={Hammer}
+          label="Fortify"
+          hint={`+${highest} of ${FORTIFY_MAX_LEVEL}, costs ryo`}
+          isRow={isRow}
+        />
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -139,6 +149,7 @@ export function ItemFortify({
             mutation.isPending
           }
           loading={mutation.isPending}
+          {...secondPressGuard}
           onClick={() => {
             if (tag && quote)
               mutation.mutate({
