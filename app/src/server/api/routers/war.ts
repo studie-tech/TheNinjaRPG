@@ -122,9 +122,7 @@ import {
   findVillageForVoteOnWarDeclaration2,
   findWarCampForAttackWarCamp,
   findWarCypherHuntById,
-  findWarForAttackWarCamp,
   findWarForCompleteWarMission,
-  findWarForCypherHunt,
   findWarForGetMercenaries,
   findWarForGetObjectiveWarInfo,
   findWarForInviteMercenary,
@@ -840,15 +838,11 @@ export const warRouter = createTRPCRouter({
         );
       if (new Date(attempt.endsAt) > new Date())
         return errorResponse("The mission timer has not finished");
-      const livingOwnerIds = isWorldWar(activeWar)
-        ? new Set(getLivingWorldWarParticipants(activeWar).map((p) => p.villageId))
-        : null;
       const objectiveIndex = getWarObjectives(activeWar).findIndex(
         (o) =>
           o.sector === attempt.sector &&
           o.villageId !== attempt.sideVillageId &&
-          !o.destroyed &&
-          (!livingOwnerIds || livingOwnerIds.has(o.villageId)),
+          !o.destroyed,
       );
       if (
         attempt.task === "sabotage" &&
@@ -915,20 +909,20 @@ export const warRouter = createTRPCRouter({
   attackWarCamp: protectedProcedure
     .input(warCampSchema.extend({ originSocketId: z.string().max(128).optional() }))
     .mutation(async ({ ctx, input }) => {
-      let [camp, user, mercenaryWarId, activeWar, settings] = await Promise.all([
+      let [campWithWar, user, mercenaryWarId, settings] = await Promise.all([
         findWarCampForAttackWarCamp(ctx.drizzle, input),
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
-        findWarForAttackWarCamp(ctx.drizzle, input),
         fetchAllGameSettings(ctx.drizzle),
       ]);
       if (
-        !camp ||
-        camp.resolvedAt ||
-        camp.startsAt > new Date() ||
-        camp.endsAt <= new Date()
+        !campWithWar ||
+        campWithWar.resolvedAt ||
+        campWithWar.startsAt > new Date() ||
+        campWithWar.endsAt <= new Date()
       )
         return errorResponse("War camp is closed");
+      const { war: activeWar, ...camp } = campWithWar;
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
@@ -1017,13 +1011,13 @@ export const warRouter = createTRPCRouter({
     .input(cypherHuntSchema)
     .output(baseServerResponse.extend({ sector: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const [hunt, activeWar, user, ownVillage, mercenaryWarId] = await Promise.all([
+      const [hunt, user, ownVillage, mercenaryWarId] = await Promise.all([
         findWarCypherHuntById(ctx.drizzle, input.huntId),
-        findWarForCypherHunt(ctx.drizzle, input.huntId),
         fetchUser(ctx.drizzle, ctx.userId),
         selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
+      const activeWar = hunt?.war;
       const now = new Date();
       if (
         !hunt ||
@@ -1110,13 +1104,13 @@ export const warRouter = createTRPCRouter({
     .input(joinCypherQueueSchema)
     .output(userDeltaResponseSchema.extend({ teamId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      let [hunt, activeWar, user, mercenaryWarId, settings] = await Promise.all([
+      let [hunt, user, mercenaryWarId, settings] = await Promise.all([
         findWarCypherHuntById(ctx.drizzle, input.huntId),
-        findWarForCypherHunt(ctx.drizzle, input.huntId),
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
       ]);
+      const activeWar = hunt?.war;
       const now = new Date();
       if (
         !hunt ||
@@ -1330,10 +1324,8 @@ export const warRouter = createTRPCRouter({
         await cleanupCypherHuntQueues(ctx.drizzle, team.attackerEntityId);
         return rejectWithRecovery("This Cypher Hunt has ended");
       };
-      const [hunt, activeWar] = await Promise.all([
-        findWarCypherHuntById(ctx.drizzle, team.attackerEntityId),
-        findWarForCypherHunt(ctx.drizzle, team.attackerEntityId),
-      ]);
+      const hunt = await findWarCypherHuntById(ctx.drizzle, team.attackerEntityId);
+      const activeWar = hunt?.war;
       const now = new Date();
       if (
         !hunt ||

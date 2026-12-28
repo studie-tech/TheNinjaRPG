@@ -9,7 +9,6 @@ import {
   type WarCamp,
   type WarCypherHunt,
   war,
-  type warKill,
 } from "@/drizzle/schema";
 import type { CompleteBattle } from "@/libs/combat/types";
 import {
@@ -62,6 +61,7 @@ import {
   processWorldWarEliminationsAndCheckEnd,
   settleWorldWarSchedule,
   spawnWorldWarCypherHunt,
+  type WorldWarAction,
 } from "@/server/utils/worldWar";
 import { getRandomElement } from "@/utils/array";
 import {
@@ -100,28 +100,10 @@ export const resumeBracketImmunitySql = () => sql`CASE
 export const applyObjectiveWarAction = async (
   client: DrizzleClient,
   activeWar: War,
-  action: {
-    id: string;
-    userId: string;
-    sideVillageId: string;
-    targetVillageId?: string;
-    damage?: number;
-    recovery?: number;
-    espionage?: number;
+  action: WorldWarAction & {
     objectiveIndex?: number;
-    objectiveSector?: number;
-    shrineDamage?: number;
-    camp?: WarCamp;
-    /** Active Cypher Hunt ID preloaded at combat start for PvP progress & enemy boss healing. */
-    cypherHuntId?: string;
-    cypherProgress?: number;
-    cypherEnemyBossHealPercent?: number;
-    /** Persist PvP outcomes with the same receipt as their strategic contribution. */
-    kills?: (typeof warKill.$inferInsert)[];
     /** Mercenary allegiance frozen at combat initiation survives mid-battle dismissal. */
     hasMercenarySnapshot?: boolean;
-    /** Consume a mission with its own CAS on the same transaction as strategic delivery. */
-    claim?: (tx: DrizzleClient) => Promise<boolean>;
   },
 ) => {
   if (isWorldWar(activeWar)) {

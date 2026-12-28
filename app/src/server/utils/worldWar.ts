@@ -367,6 +367,27 @@ export const adminEndWorldWar = async (
   );
 };
 
+export type WorldWarAction = {
+  id: string;
+  userId: string;
+  sideVillageId: string;
+  targetVillageId?: string;
+  damage?: number;
+  recovery?: number;
+  espionage?: number;
+  objectiveSector?: number;
+  shrineDamage?: number;
+  camp?: WarCamp;
+  /** Active Cypher Hunt ID preloaded at combat start for PvP progress & enemy boss healing. */
+  cypherHuntId?: string;
+  cypherProgress?: number;
+  cypherEnemyBossHealPercent?: number;
+  /** Persist PvP outcomes with the same receipt as their strategic contribution. */
+  kills?: (typeof warKill.$inferInsert)[];
+  /** Consume a mission with its own CAS on the same transaction as strategic delivery. */
+  claim?: (tx: DrizzleClient) => Promise<boolean>;
+};
+
 /**
  * Commit an atomic, receipt-guarded World War strategic action (PvP kill, shrine hit,
  * espionage mission, sabotage mission, or War Camp win).
@@ -377,23 +398,7 @@ export const adminEndWorldWar = async (
 export const applyWorldWarAction = async (
   client: DrizzleClient,
   activeWar: War,
-  action: {
-    id: string;
-    userId: string;
-    sideVillageId: string;
-    targetVillageId?: string;
-    damage?: number;
-    recovery?: number;
-    espionage?: number;
-    objectiveSector?: number;
-    shrineDamage?: number;
-    camp?: WarCamp;
-    cypherHuntId?: string;
-    cypherProgress?: number;
-    cypherEnemyBossHealPercent?: number;
-    kills?: (typeof warKill.$inferInsert)[];
-    claim?: (tx: DrizzleClient) => Promise<boolean>;
-  },
+  action: WorldWarAction,
 ) => {
   if (!activeWar.rules) return false;
   const rules = resolveWorldWarRules(activeWar.rules);

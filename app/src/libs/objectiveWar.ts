@@ -14,7 +14,6 @@ import type {
   War,
   WarCypherHunt,
   WarCypherHuntParticipant,
-  WarObjective,
   WarParticipant,
 } from "@/drizzle/schema";
 import { shuffle } from "@/utils/array";
@@ -100,15 +99,10 @@ export const WAR_RULE_GROUPS = [
   ...getSharedWarRuleGroups("VILLAGE_WAR"),
 ] as const;
 
-type WarParticipantLike = Pick<
+export type WarParticipantLike = Pick<
   WarParticipant,
   "villageId" | "warHealth" | "warHealthMax" | "espionage" | "eliminatedAt"
 >;
-
-type WarObjectiveLike = Pick<
-  WarObjective,
-  "sector" | "villageId" | "hp" | "maxHp" | "isReserve" | "destroyed"
-> & { isTemporary?: boolean };
 
 /** Whether a war is an N-sided Free-For-All World War. */
 export const isWorldWar = (w: Pick<War, "type">) => w.type === "WORLD_WAR";
@@ -138,9 +132,9 @@ export const getWarObjectives = (
   activeWar: Pick<War, "objectiveState"> & {
     type?: War["type"];
     participants?: Pick<WarParticipant, "villageId" | "warHealth" | "eliminatedAt">[];
-    warObjectives?: WarObjectiveLike[];
+    warObjectives?: WarObjectiveState[];
   },
-): WarObjectiveLike[] => {
+): WarObjectiveState[] => {
   if (activeWar.type === "WORLD_WAR") {
     const livingIds = new Set(
       getLivingWorldWarParticipants(activeWar).map((p) => p.villageId),
@@ -322,7 +316,7 @@ export const areWarObjectivesRevealed = (
 /** The war, in any state, that holds an objective on the sector. */
 export const findObjectiveWarForSector = <
   T extends Pick<War, "rules" | "objectiveState"> & {
-    warObjectives?: WarObjectiveLike[];
+    warObjectives?: WarObjectiveState[];
   },
 >(
   wars: T[],
@@ -519,7 +513,7 @@ export const isWarObjectiveLeader = (
 export const maskWarObjectives = <
   T extends War & {
     participants?: WarParticipantLike[];
-    warObjectives?: WarObjectiveLike[];
+    warObjectives?: WarObjectiveState[];
     warAllies: { villageId: string; supportVillageId: string }[];
     warMercenaries?: { userId: string; sideVillageId: string }[];
     mercenaryWarIds?: Record<string, string>;
@@ -614,7 +608,7 @@ type ShrineWar = Parameters<typeof isObjectiveWarActive>[0] &
   VillageWarShrine &
   Pick<War, "objectiveState" | "sector"> & {
     participants?: WarParticipantLike[];
-    warObjectives?: WarObjectiveLike[];
+    warObjectives?: WarObjectiveState[];
   };
 
 export type ObjectiveWarRole =

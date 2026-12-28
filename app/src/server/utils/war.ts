@@ -48,11 +48,10 @@ import {
   insertSectorForStartSectorWar,
   insertWarForStartDeclaredWar,
   insertWarForStartSectorWar,
+  listActiveWarsForDeclaration,
   listSectorForStartDeclaredWar,
   listWarForHandleWarEnd,
   listWarForResumePendingWarSettlements,
-  listWarForStartDeclaredWar,
-  listWarForStartSectorWar,
   markWarSettlementNotified,
   selectClanMemberCountForVillage,
   selectVillageForStartSectorWar,
@@ -464,7 +463,7 @@ export const startSectorWar = async (
       )
         return false;
       // A transaction holds a single connection; its queries must run sequentially.
-      const activeWars = await listWarForStartSectorWar(tx);
+      const activeWars = await listActiveWarsForDeclaration(tx, true);
       if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const targetSector = await findSectorByNumber(tx, declaration.sectorId);
       if (
@@ -528,7 +527,7 @@ export const startDeclaredWar = async (
       if (lockedVillages.length !== 2) return false;
 
       // A transaction holds a single connection; its queries must run sequentially.
-      const activeWars = await listWarForStartDeclaredWar(tx, rules);
+      const activeWars = await listActiveWarsForDeclaration(tx, !!rules);
       if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const sectors = rules ? await listSectorForStartDeclaredWar(tx, villageIds) : [];
       if (

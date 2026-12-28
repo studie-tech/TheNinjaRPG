@@ -1154,13 +1154,24 @@ export const selectVillageForStartSectorWar = (
     .orderBy(asc(village.id))
     .for("update");
 
-/** Build the `war` listing for `startSectorWar`, using predicates on `status`. */
-export const listWarForStartSectorWar = (client: Pick<DrizzleClient, "query">) =>
+/** Declarations check active sides and contested sectors. Any World War blocks them outright. */
+export const listActiveWarsForDeclaration = (
+  client: Pick<DrizzleClient, "query">,
+  includeSectorWars: boolean,
+) =>
   client.query.war.findMany({
-    where: eq(war.status, "ACTIVE"),
+    columns: {
+      type: true,
+      attackerVillageId: true,
+      defenderVillageId: true,
+      sector: true,
+    },
+    where: and(
+      eq(war.status, "ACTIVE"),
+      includeSectorWars ? undefined : ne(war.type, "SECTOR_WAR"),
+    ),
     with: {
-      warAllies: { where: activeWarAllyWhere() },
-      participants: true,
+      warAllies: { where: activeWarAllyWhere(), columns: { villageId: true } },
     },
   });
 
@@ -1204,27 +1215,6 @@ export const insertSectorForStartSectorWar = (
   client.insert(sector).values({
     sector: declaration.sectorId,
     villageId: declaration.defenderVillageId,
-  });
-
-/** Build the `war` listing for `startDeclaredWar`, using predicates on `status` and `type`. */
-export const listWarForStartDeclaredWar = (
-  client: Pick<DrizzleClient, "query">,
-  rules: null | import("@/validators/war").WarRules,
-) =>
-  client.query.war.findMany({
-    where: and(
-      eq(war.status, "ACTIVE"),
-      inArray(
-        war.type,
-        rules
-          ? ["VILLAGE_WAR", "WAR_RAID", "SECTOR_WAR", "WORLD_WAR"]
-          : ["VILLAGE_WAR", "WAR_RAID", "WORLD_WAR"],
-      ),
-    ),
-    with: {
-      warAllies: { where: activeWarAllyWhere() },
-      participants: true,
-    },
   });
 
 /** Build the `sector` listing for `startDeclaredWar`, using predicates on `villageId`. */
@@ -1841,34 +1831,14 @@ export const listWarCypherHuntForGetObjectiveWarInfo = (
     limit: 2,
   });
 
-/** Lookup a Cypher Hunt by ID. */
+/** Load the Cypher Hunt and the sides eligible to act on it. */
 export const findWarCypherHuntById = (
   client: Pick<DrizzleClient, "query">,
   huntId: string,
 ) =>
   client.query.warCypherHunt.findFirst({
     where: eq(warCypherHunt.id, huntId),
-    with: { participants: true },
-  });
-
-/** Lookup the war owning a Cypher Hunt, with active allies, mercenaries and World War participants. */
-export const findWarForCypherHunt = (
-  client: Pick<DrizzleClient, "query" | "select">,
-  huntId: string,
-) =>
-  client.query.war.findFirst({
-    where: eq(
-      war.id,
-      client
-        .select({ warId: warCypherHunt.warId })
-        .from(warCypherHunt)
-        .where(eq(warCypherHunt.id, huntId)),
-    ),
-    with: {
-      participants: true,
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
-    },
+    with: { participants: true, war: { with: warSideRelations() } },
   });
 
 /** Load one side’s groups for the concurrent limit, including claims and battles. */
@@ -2316,12 +2286,7 @@ export const findWarForUserWarMission = (client: DrizzleClient, userId: string) 
 
 /** The active mercenaries, allies, participants and objectives that decide a war mission's side. */
 const warMissionWarRelations = () =>
-  ({
-    participants: true,
-    warObjectives: true,
-    warMercenaries: { where: activeWarMercenaryWhere() },
-    warAllies: { where: activeWarAllyWhere() },
-  }) as const;
+  ({ ...warSideRelations(), warObjectives: true }) as const;
 
 /**
  * Build the `userData` update for `claim`, setting `warMission`, including predicates
@@ -2380,30 +2345,14 @@ export const updateUserDataForCancelWarMission = (
       ),
     );
 
-/** Build the `warCamp` lookup for `attackWarCamp`, using predicates on `id`. */
+/** Load the camp and the sides eligible to attack it. */
 export const findWarCampForAttackWarCamp = (
   client: Pick<DrizzleClient, "query">,
   input: { campId: string },
-) => client.query.warCamp.findFirst({ where: eq(warCamp.id, input.campId) });
-
-/** Build the `war` lookup for `attackWarCamp`, using predicates on `id` and `warId`. */
-export const findWarForAttackWarCamp = (
-  client: Pick<DrizzleClient, "query" | "select">,
-  input: { campId: string },
 ) =>
-  client.query.war.findFirst({
-    where: eq(
-      war.id,
-      client
-        .select({ warId: warCamp.warId })
-        .from(warCamp)
-        .where(eq(warCamp.id, input.campId)),
-    ),
-    with: {
-      participants: true,
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
-    },
+  client.query.warCamp.findFirst({
+    where: eq(warCamp.id, input.campId),
+    with: { war: { with: warSideRelations() } },
   });
 
 /** Build the `warCamp` selection for `getWarCampNotices`, including predicates on `endedAt`, `id`, `status`. */
@@ -2874,7 +2823,7 @@ export const activeWarAllyWhere = () =>
 export const activeWarMercenaryWhere = () =>
   and(isNotNull(warMercenary.acceptedAt), isNull(warMercenary.endedAt));
 
-/** Side membership and espionage used by both sector scouting and combat. */
+/** Side membership and espionage for scouting, war actions and combat. */
 export const warSideRelations = () =>
   ({
     participants: {
