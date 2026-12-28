@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useActiveWars } from "@/hooks/useActiveWars";
+import { useWarField } from "@/hooks/useActiveWars";
 import { useHeaderActionsFocus } from "@/hooks/useHeaderActionsFocus";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { CaravanControls } from "@/layout/CaravanControls";
@@ -19,7 +19,6 @@ import Modal from "@/layout/Modal";
 import { ObjectiveWarPanel } from "@/layout/ObjectiveWarPanel";
 import { mapToolClassName } from "@/layout/travel/styles";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
-import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep Travel focused on the map, fetching detailed war actions only on demand. */
 export const WarFieldActions = ({
@@ -34,15 +33,7 @@ export const WarFieldActions = ({
   const [selectedWar, setSelectedWar] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useHeaderActionsFocus() ?? triggerRef;
-  const { data: user, timeDiff } = useUserDataSelector((user) => ({
-    villageId: user.villageId,
-    warMission: user.warMission,
-  }));
-  const { data: wars } = useActiveWars(user?.villageId ?? "", {
-    enabled: !!user,
-    polling: isOpen ? "live" : "discovery",
-    timeDiff,
-  });
+  const { user, timeDiff, wars } = useWarField(isOpen);
   const objectiveWars = useMemo(() => wars?.filter((war) => war.rules) ?? [], [wars]);
   const camps = api.war.getWarCampNotices.useQuery(undefined, {
     enabled: objectiveWars.length > 0,

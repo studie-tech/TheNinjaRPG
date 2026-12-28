@@ -18,6 +18,7 @@ import { fetchUser, findUserById } from "@/queries/profile";
 import { deleteRequests, fetchRequests } from "@/queries/sparring";
 import {
   countVillageSectors,
+  executeAcceptAllianceRequest,
   executeReleasedForReleaseSector,
   fetchAlliances,
   fetchSector,
@@ -686,29 +687,48 @@ export const villageRouter = createTRPCRouter({
         if (!check.success) return check;
       }
 
-      // Claim the still-pending request first, so a request cancelled or rejected after
-      // the read above never changes diplomacy.
-      const accepted = await withWorldWarFreeze(ctx.drizzle, receiverId, async (db) => {
-        const claim = await updateRequestState(
-          db,
-          input.id,
-          "ACCEPTED",
-          request.type,
-          undefined,
-          "PENDING",
+      const state = request.type === "ALLIANCE" ? "ALLY" : "NEUTRAL";
+      const alliance = findRelationship(relationships, senderId, receiverId);
+      if (alliance) {
+        const accepted = await executeAcceptAllianceRequest(
+          ctx.drizzle,
+          request,
+          alliance,
+          receiverId,
+          state,
         );
-        if (!claim.success) return claim;
-
-        // Update
-        const state = request.type === "ALLIANCE" ? "ALLY" : "NEUTRAL";
-        await upsertAllianceStatus(db, relationships, senderId, receiverId, state);
-        return claim;
-      });
-      if (accepted === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
+        if (accepted.rowsAffected !== 2)
+          return errorResponse("Request changed. Refresh and try again");
+      } else {
+        // A joined UPDATE cannot create a missing relationship alongside the request claim.
+        const accepted = await withWorldWarFreeze(
+          ctx.drizzle,
+          receiverId,
+          async (db) => {
+            const claim = await updateRequestState(
+              db,
+              input.id,
+              "ACCEPTED",
+              request.type,
+              undefined,
+              "PENDING",
+            );
+            if (!claim.success) return claim;
+            await insertVillageAllianceForUpsertAllianceStatus(
+              db,
+              senderId,
+              receiverId,
+              state,
+            );
+            return claim;
+          },
         );
-      if (!accepted.success) return accepted;
+        if (accepted === null)
+          return errorResponse(
+            "This change is unavailable during a World War. Refresh and try again.",
+          );
+        if (!accepted.success) return accepted;
+      }
 
       // Return
       return { success: true, message: "Request accepted" };

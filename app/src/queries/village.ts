@@ -33,13 +33,14 @@ import {
   VILLAGE_SYNDICATE_ID,
   WAR_FUNDS_COST,
 } from "@/drizzle/constants";
-import type { UserRank } from "@/drizzle/schema";
+import type { UserRank, UserRequest, VillageAlliance } from "@/drizzle/schema";
 import {
   actionLog,
   kageDefendedChallenges,
   notification,
   sector,
   userData,
+  userRequest,
   village,
   villageAlliance,
   villageStructure,
@@ -726,6 +727,29 @@ export const updateUserDataForDeclareEnemy2 = (
       villagePrestige: sql`${userData.villagePrestige} - ${KAGE_WAR_DECLARE_COST}`,
     })
     .where(eq(userData.userId, user.userId));
+
+/** Claim a pending diplomacy request only while the same relationship can change with it. */
+export const executeAcceptAllianceRequest = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  request: Pick<UserRequest, "id" | "type" | "senderId" | "receiverId">,
+  alliance: VillageAlliance,
+  receiverVillageId: string,
+  status: "ALLY" | "NEUTRAL",
+) =>
+  client.execute(sql`
+    UPDATE ${userRequest}
+    INNER JOIN ${villageAlliance} ON ${villageAlliance.id} = ${alliance.id}
+    SET ${userRequest.status} = 'ACCEPTED', ${villageAlliance.status} = ${status}
+    WHERE ${userRequest.id} = ${request.id}
+      AND ${userRequest.type} = ${request.type}
+      AND ${userRequest.status} = 'PENDING'
+      AND ${userRequest.senderId} = ${request.senderId}
+      AND ${userRequest.receiverId} = ${request.receiverId}
+      AND ${villageAlliance.villageIdA} = ${alliance.villageIdA}
+      AND ${villageAlliance.villageIdB} = ${alliance.villageIdB}
+      AND ${villageAlliance.status} = ${alliance.status}
+      AND ${villageNotFrozenByWorldWar(client, receiverVillageId)}
+  `);
 
 /** Build the `villageAlliance` update for `upsertAllianceStatus`, setting `status`, using predicates on `id`. */
 export const updateVillageAllianceForUpsertAllianceStatus = (

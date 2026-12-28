@@ -5,9 +5,10 @@ import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
-import { useActiveWars } from "@/hooks/useActiveWars";
+import { useActiveWars, useWarField } from "@/hooks/useActiveWars";
 import { defaultWarRules } from "@/validators/war";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
+import { mockUserContextValue } from "../setup/userContext";
 
 type Wars = RouterOutputs["war"]["getActiveWars"];
 type Props = {
@@ -23,7 +24,10 @@ beforeEach(() => {
   now = Date.UTC(2026, 10, 1, 12);
   vi.useFakeTimers();
   vi.spyOn(Date, "now").mockImplementation(() => now);
-  Object.assign(vi.spyOn(client, "api" as never), { war: testApi.war });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    war: testApi.war,
+    useUtils: testApi.useUtils,
+  });
   focusManager.setFocused(true);
 });
 
@@ -52,7 +56,7 @@ const advance = async (ms: number) => {
 };
 
 /** Exercise the production hook through its real tRPC binding and a tab-local QueryClient. */
-const setup = (initial: Wars = [], props: Partial<Props> = {}) => {
+const warClient = (initial: Wars = []) => {
   let authoritative = initial;
   let shouldFail = false;
   const read = vi.fn((_input: unknown) => {
@@ -69,24 +73,10 @@ const setup = (initial: Wars = [], props: Partial<Props> = {}) => {
       {children}
     </TrpcTestProviders>
   );
-  const initialProps: Props = {
-    villageId: "own",
-    enabled: true,
-    polling: "discovery",
-    timeDiff: 0,
-    ...props,
-  };
-  const view = renderHook(
-    ({ villageId, ...options }: Props) => useActiveWars(villageId, options),
-    {
-      wrapper,
-      initialProps,
-    },
-  );
   return {
-    ...view,
+    queryClient,
+    wrapper,
     read,
-    initialProps,
     set: (wars: Wars) => {
       authoritative = wars;
     },
@@ -98,6 +88,22 @@ const setup = (initial: Wars = [], props: Partial<Props> = {}) => {
         queryKey: getQueryKey(testApi.war.getActiveWars),
       }),
   };
+};
+
+const setup = (initial: Wars = [], props: Partial<Props> = {}) => {
+  const tab = warClient(initial);
+  const initialProps: Props = {
+    villageId: "own",
+    enabled: true,
+    polling: "discovery",
+    timeDiff: 0,
+    ...props,
+  };
+  const view = renderHook(
+    ({ villageId, ...options }: Props) => useActiveWars(villageId, options),
+    { wrapper: tab.wrapper, initialProps },
+  );
+  return { ...view, ...tab, initialProps };
 };
 
 /** The query transports the server's masked rows without rebuilding participation on the client. */
@@ -115,6 +121,93 @@ const war = (combatStartedAt = now - 3_600_000): Wars[number] =>
     mercenaryWarIds: {},
     objectiveState: null,
   }) as unknown as Wars[number];
+
+const fieldProfile = (activeWorldWarId?: string) => {
+  const user = {
+    villageId: "own",
+    village: { id: "own", type: "VILLAGE", allianceSystem: true, pvpDisabled: false },
+    activeWorldWarId,
+  };
+  const refreshUser = vi.fn(async () => true);
+  mockUserContextValue(() => ({ data: user, refreshUser, timeDiff: 0 }));
+  return { user, refreshUser };
+};
+
+it("reconciles one profile and both notices per World War change on the field", async () => {
+  const { user, refreshUser } = fieldProfile();
+  const tab = warClient();
+  const notices = [
+    getQueryKey(testApi.war.getWarCampNotices, undefined, "query"),
+    getQueryKey(testApi.war.getWarCypherNotices, undefined, "query"),
+  ];
+  for (const key of notices) tab.queryClient.setQueryData(key, []);
+  const view = renderHook((open: boolean) => useWarField(open), {
+    wrapper: tab.wrapper,
+    initialProps: false,
+  });
+  await settle();
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.set([{ ...war(), type: "WORLD_WAR" }]);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  for (const key of notices) {
+    expect(tab.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    tab.queryClient.setQueryData(key, []);
+  }
+  view.rerender(true);
+  await settle();
+  await advance(10_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  user.activeWorldWarId = "war";
+  view.rerender(true);
+  tab.set([]);
+  await advance(10_000);
+  await advance(10_000);
+  expect(refreshUser).toHaveBeenCalledTimes(2);
+  for (const key of notices)
+    expect(tab.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+});
+
+it("waits for a successful field read even when the empty cache and result match", async () => {
+  const { refreshUser } = fieldProfile("war");
+  const tab = warClient();
+  tab.queryClient.setQueryData(
+    getQueryKey(testApi.war.getActiveWars, { villageId: "own" }, "query"),
+    [],
+  );
+  renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  await settle();
+  tab.fail(true);
+  await advance(60_000);
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.fail(false);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a current profile and detects a replacement World War between field reads", async () => {
+  const { refreshUser } = fieldProfile("war");
+  const tab = warClient([{ ...war(), type: "WORLD_WAR" }]);
+  renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  expect(refreshUser).not.toHaveBeenCalled();
+  await settle();
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.set([{ ...war(), type: "WORLD_WAR", id: "replacement" }]);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
+
+it("ignores ineligible settlements and other villages' war lists", async () => {
+  const { user, refreshUser } = fieldProfile("war");
+  user.village.pvpDisabled = true;
+  const tab = warClient();
+  renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  await settle();
+  user.village.pvpDisabled = false;
+  setup([], { villageId: "other" });
+  await settle();
+  expect(refreshUser).not.toHaveBeenCalled();
+});
 
 it("bounds closed discovery to 181 reads per tab over three quiet hours", async () => {
   const tabs = [setup(), setup()];
