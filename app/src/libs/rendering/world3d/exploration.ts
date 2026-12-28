@@ -888,7 +888,31 @@ export const createChaseCamera = (
             2.4) /
             (0.62 * aspect),
         );
-        eye.setFromCylindricalCoords(distance, yaw + angle, distance * 0.52).add(face);
+        const height = distance * 0.52;
+        eye.setFromCylindricalCoords(distance, yaw + angle, height).add(face);
+        // A roof can hide just the crate while leaving the player in view. Check
+        // both ends of the shot, then try the opposite shoulder or a higher angle.
+        probe.copy(foot);
+        if (
+          cameraLimit &&
+          (cameraLimit(landmark, eye) < 1 || cameraLimit(probe, eye) < 1)
+        ) {
+          eye.setFromCylindricalCoords(distance, yaw - angle, height).add(face);
+          const clearance = Math.min(
+            cameraLimit(landmark, eye),
+            cameraLimit(probe, eye),
+          );
+          if (clearance < 1) {
+            const reach = distance * clearance;
+            eye
+              .setFromCylindricalCoords(
+                reach,
+                yaw - angle,
+                Math.sqrt(distance ** 2 + height ** 2 - reach ** 2),
+              )
+              .add(face);
+          }
+        }
       }
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
       camera.lookAt(

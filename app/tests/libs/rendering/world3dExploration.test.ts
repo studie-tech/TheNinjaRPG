@@ -289,6 +289,25 @@ it("keeps an unattended quest prop and the player above the choices on narrow an
   chase.dispose();
 });
 
+it("keeps a quest crate in sight when a roof blocks one side of the shot", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 1280 },
+    clientHeight: { value: 800 },
+  });
+  const crates = new Vector3();
+  const player = new Vector3(0, 0, 3.46);
+  const chase = createChaseCamera(canvas, 0, vi.fn(), (subject, eye) =>
+    subject.z === 0 && eye.x > 0 ? 0.4 : 1,
+  );
+  chase.follow(player, 100, undefined, true, 0, 0, undefined, crates);
+  expect(chase.camera.position.x).toBeLessThan(0);
+  for (const point of [player, crates]) {
+    expect(Math.abs(point.clone().project(chase.camera).x)).toBeLessThan(0.9);
+  }
+  chase.dispose();
+});
+
 it("frames dialogue from the listener's side and clears the sightline only during the conversation", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const speaker = new Vector3(68, 0, -28);
