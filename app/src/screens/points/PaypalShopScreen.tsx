@@ -33,6 +33,8 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  BLOODLINE_SWAP_FREE,
+  BLOODLINE_SWAP_FREE_DAYS,
   DIAMOND_BLOODLINE_RANKS,
   FARM_GOLD_FED_TIME_REDUCTION_PERCENT,
   FED_BANK_INTEREST,
@@ -798,6 +800,7 @@ const PayPalSubscriptionButton = (props: {
 const FederalTierBenefits = ({ status }: { status: FederalTier }) => {
   const benefits = FEDERAL_TIER_BENEFITS[status];
   const collectionSlots = PET_FED_COLLECTION_SLOTS[status];
+  const freeSwaps = BLOODLINE_SWAP_FREE[status];
   return (
     <>
       <h2 className="font-bold">{benefits.title} Support</h2>
@@ -820,6 +823,12 @@ const FederalTierBenefits = ({ status }: { status: FederalTier }) => {
         <li>{FED_JUTSU_LOADOUTS_BASE + benefits.jutsuLoadouts} jutsu loadouts</li>
         <li>{FED_ITEM_LOADOUTS_BASE + benefits.itemLoadouts} item loadouts</li>
         <li>+{benefits.skillTreeResets} skill tree resets per month</li>
+        {freeSwaps > 0 && (
+          <li>
+            {freeSwaps} free bloodline {freeSwaps === 1 ? "swap" : "swaps"} every{" "}
+            {BLOODLINE_SWAP_FREE_DAYS} days to a bloodline in your history
+          </li>
+        )}
         <li>
           {QUEUE_WAITING_SLOTS[status]} waiting slots in each training and crafting
           queue

@@ -2,6 +2,8 @@ import {
   ANBU_HOSPITAL_DISCOUNT_PERC,
   BANK_INTEREST_CLAIM_DAYS,
   BANK_INTEREST_DAILY_CAP,
+  BLOODLINE_SWAP_FREE,
+  BLOODLINE_SWAP_FREE_DAYS,
   COST_CHANGE_GENDER,
   COST_CHANGE_USERNAME,
   COST_EXTRA_JUTSU_SLOT,
@@ -69,6 +71,21 @@ const trainingIntervals = TrainingSpeeds.map((speed) => {
 }).join("\n");
 /** Keep training experience amounts compact in the support chat's rule summary. */
 const thousands = (exp: number) => `${exp / 1000}k`;
+
+/** Name the federal tiers with free bloodline-history swaps, grouped by allowance. */
+const freeSwapTiers = new Map<number, string[]>();
+for (const [status, swaps] of Object.entries(BLOODLINE_SWAP_FREE)) {
+  if (swaps <= 0) continue;
+  const name = `${status.charAt(0)}${status.slice(1).toLowerCase()}`;
+  freeSwapTiers.set(swaps, [...(freeSwapTiers.get(swaps) ?? []), name]);
+}
+const FREE_SWAP_TIERS_TEXT = [...freeSwapTiers]
+  .map(([swaps, names]) => {
+    const who =
+      names.length > 1 ? `${names.join(" and ")} each include` : `${names[0]} includes`;
+    return `${who} ${swaps} free swap${swaps === 1 ? "" : "s"} to a bloodline in the player's history every ${BLOODLINE_SWAP_FREE_DAYS} days`;
+  })
+  .join("; ");
 
 /** System instructions for the Seichi AI support chat: a player-facing guide to the game. */
 export const SUPPORT_CHAT_INSTRUCTIONS = `
@@ -409,6 +426,7 @@ ${trainingIntervals}
   - **Federal Support Purchase:**  
     - Tiers: Normal, Silver, Gold and Diamond. All tiers are available with real money (PayPal, Stripe card checkout, or the in-app store in the mobile app); Normal, Silver and Gold can also be bought with rep, Diamond cannot.  
     - Provides appearance upgrades, increased bank interest, and extra jutsu slots.  
+    - Free bloodline swaps: ${FREE_SWAP_TIERS_TEXT}, from the bloodline swap screen (wrench icon on the profile). Each free swap returns ${BLOODLINE_SWAP_FREE_DAYS} days after it was used; other swaps cost reputation points.  
     - Diamond includes every Gold perk and lets the player switch to any released ${DIAMOND_BLOODLINE_RANKS.join("/")}-rank bloodline available to their village for free, as often as they like and without the usual swap cooldown, from the bloodline swap screen (wrench icon on the profile). These bloodlines are not owned: they are not added to the bloodline history, and the player returns to their previous bloodline when Diamond support ends.
 
 ---

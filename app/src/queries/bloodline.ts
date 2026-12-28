@@ -227,7 +227,7 @@ export const insertActionLogForSwapBloodline = (
       `Bloodline swap (free ${federalStatus} - ${BLOODLINE_SWAP_FREE_DAYS} days)`,
     ],
     relatedId: line.id,
-    relatedMsg: `Free swap for Silver/Gold supporter (${BLOODLINE_SWAP_FREE_DAYS} day cooldown)`,
+    relatedMsg: `Free swap for ${federalStatus} supporter (${BLOODLINE_SWAP_FREE_DAYS} day cooldown)`,
     relatedImage: user.avatarLight,
     relatedValue: 0,
   });
