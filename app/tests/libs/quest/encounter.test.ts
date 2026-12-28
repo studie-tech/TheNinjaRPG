@@ -159,6 +159,29 @@ describe("Village encounters", () => {
     expect(delivery?.locationChecked).toBeFalsy();
     expect(getQuestTargetSectorsToCheck(user, result.trackers)).toContain(1);
   });
+  it("routes an earned reward to a new hand-in without replaying an extended assignment", () => {
+    const quest = structuredClone(mission);
+    const extended = { ...scene, handIn: { ...scene.handIn, objectiveId: SECOND } };
+    Object.assign(quest.content, { encounter: extended });
+    // The accepted route ended at the gate and never selected a next objective.
+    const user = trackerUser(
+      [quest],
+      [{ id: QUEST, goals: [{ id: FIRST, ...gate, done: true, collected: true }] }],
+      gate,
+    );
+    const { trackers } = getNewTrackers(user, [{ task: "any" }]);
+    const tracker = trackers[0];
+    const returned = trackerUser([quest], structuredClone(trackers), well);
+    const trip = encounterJourney(returned.userQuests[0]!.quest, tracker);
+    expect(trip?.returning).toBe(true);
+    expect(trip?.destination?.id).toBe(SECOND);
+    expect(getGlobeQuestGoals(returned).map((g) => g.tile)).toEqual([
+      { col: well.longitude, row: well.latitude },
+    ]);
+    expect(atHandIn(gate, extended, tracker)).toBe(false);
+    expect(atHandIn(well, extended, tracker)).toBe(true);
+    expect(getReward(returned, QUEST).resolved).toBe(true);
+  });
   it("keeps the D-rank mission reward and counter on return to the resident", () => {
     const quest = structuredClone(mission);
     const pickup = getNewTrackers(trackerUser([quest], [], gate), [finish]);

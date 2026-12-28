@@ -1,6 +1,6 @@
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
-import { isQuestObjectiveAvailable } from "@/libs/objectives";
+import { isQuestComplete, isQuestObjectiveAvailable } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { VillageEncounter } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -32,7 +32,8 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
   const scene = quest.content.encounter;
   if (!scene || !tracker) return;
   const goal = (id: string) => tracker.goals.find((g) => g.id === id);
-  const returning = scene.steps.every((s) => goal(s.objectiveId)?.done);
+  // A saved path can already have earned its reward when staff extend the route.
+  const returning = isQuestComplete(quest, tracker);
   const step = returning
     ? scene.steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
     : scene.steps.find(
