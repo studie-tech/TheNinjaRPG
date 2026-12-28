@@ -69,6 +69,7 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
+import { isVillageAssignment } from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import type {
   CombatHover,
@@ -576,9 +577,11 @@ const Combat: React.FC<CombatProps> = (props) => {
       // Check for quest updates
       // The tutorial claims its own quest rewards from the assistant panel
       if (data.updatedQuestIds?.length && !isTutorialActive(userData)) {
-        // Show popup for consecutive quests
+        // Village assignments resume at the next post on the map.
         const questId = findConsecutiveQuestId(
-          userData?.userQuests,
+          userData?.userQuests.filter(
+            ({ quest }) => !isVillageAssignment(quest, userData),
+          ),
           data.updatedQuestIds,
         );
         if (questId) setQuestUpdate({ battleId: data.battleUpdate.id, questId });
@@ -1330,6 +1333,8 @@ const selectCombatViewer = (user: NonNullable<UserWithRelations>) => ({
   avatar: user.avatar,
   avatarLight: user.avatarLight,
   sector: user.sector,
+  villageId: user.villageId,
+  isOutlaw: user.isOutlaw,
   sfxOn: user.sfxOn,
   tutorialOn: user.tutorialOn,
   tutorialStep: user.tutorialStep,

@@ -270,6 +270,7 @@ it.each([
   ["iceCarving", 0, 2, true],
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
+  ["sealedCargo", 1, 0, true],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
@@ -361,7 +362,7 @@ it("relights the four paper panes without moving the watch lamp or its flask", (
   );
 });
 
-it.each(["koiPond", "mapStand"] as const)(
+it.each(["koiPond", "mapStand", "sealedCargo"] as const)(
   "keeps %s beside its resident when the post is shared",
   (prop) => {
     const f = fixture();

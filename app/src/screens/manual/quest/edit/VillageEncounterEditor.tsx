@@ -56,12 +56,17 @@ export function VillageEncounterEditor({
 }) {
   const { objectives, encounter: scene } = quest.content;
   const [preview, showPreview] = useState(false);
-  const [tab, select] = useState("briefing");
+  const [tab, setTab] = useState("briefing");
+  const [question, setQuestion] = useState<number>();
   const [villageId, chooseVillage] = useState("");
   const { data, error } = api.worldMap.encounterPosts.useQuery(undefined, {
     enabled: !!scene,
     refetchOnWindowFocus: "always",
   });
+  const select = (next: string) => {
+    setTab(next);
+    setQuestion(undefined);
+  };
   const villages =
     data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
     [];
@@ -69,9 +74,9 @@ export function VillageEncounterEditor({
   const anchors = village?.anchors ?? [];
   const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
   const sharedErrand = !quest.requiredVillage && quest.questType === "errand";
-  const steps = objectives.map(
-    (o) => scene?.steps.find((s) => s.objectiveId === o.id) ?? blankStep(o.id),
-  );
+  const steps = objectives
+    .filter(isVillageStop)
+    .map((o) => scene?.steps.find((s) => s.objectiveId === o.id) ?? blankStep(o.id));
   const start = () => {
     const first =
       objectives[0] ??
@@ -95,15 +100,16 @@ export function VillageEncounterEditor({
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
             Stage this solo {quest.questType} at named posts in one village. Use
-            consecutive travel or collection objectives. A timed collection sets the
-            duration for both the live stop and the tutorial tile.
+            consecutive travel, collection or battle objectives. A defeat can lead to a
+            reset without a separate stop.
           </p>
           <Button
             disabled={
               disabled ||
               !quest.consecutiveObjectives ||
               quest.teamEnabled ||
-              objectives.some((o) => !isVillageStop(o))
+              objectives[0]?.task === "reset_quest" ||
+              objectives.some((o) => !isVillageStop(o) && o.task !== "reset_quest")
             }
             onClick={start}
           >
@@ -113,7 +119,9 @@ export function VillageEncounterEditor({
       </ContentBox>
     );
   const step = steps.find((s) => s.objectiveId === tab);
-  const pickup = postPickupSeconds(objectives.find((o) => o.id === tab));
+  const objective = objectives.find((o) => o.id === tab);
+  const battle = objective?.task === "defeat_opponents";
+  const pickup = postPickupSeconds(objective);
   const seconds = pickup || step?.seconds;
   const returning = tab === "return";
   const dialogue = step ?? (returning ? scene.handIn : scene.briefing);
@@ -126,6 +134,15 @@ export function VillageEncounterEditor({
     else if (returning) change({ ...scene, handIn: { ...scene.handIn, ...patch } });
     else change({ ...scene, briefing: { ...scene.briefing, ...patch } });
   };
+  const updateQuestion = (
+    index: number,
+    patch: Partial<(typeof dialogue.questions)[number]>,
+  ) =>
+    update({
+      questions: dialogue.questions.map((q, i) =>
+        i === index ? { ...q, ...patch } : q,
+      ),
+    });
   const target =
     step ??
     (returning
@@ -137,6 +154,10 @@ export function VillageEncounterEditor({
     target?.anchor ??
     (!returning ? (briefingAnchor(scene, village?.id) ?? officer?.key) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
+  const prop =
+    step && anchor?.post?.resident && anchor.post.prop
+      ? villageScenery[step.pendingProp ?? anchor.post.prop]
+      : undefined;
   const problem = encounterProblem(quest);
   const validation = villageEncounter.safeParse(scene);
   const issue = validation.error?.issues[0];
@@ -340,7 +361,14 @@ export function VillageEncounterEditor({
                       onChange={(e) => update({ action: e.target.value })}
                     />
                   </label>
-                  {pickup > 0 && !step.seconds ? (
+                  {battle && !step.seconds ? (
+                    <span
+                      className="self-end whitespace-nowrap"
+                      title="Edit opponents and outcomes on the battle objective"
+                    >
+                      Starts combat
+                    </span>
+                  ) : pickup > 0 && !step.seconds ? (
                     <span
                       className="self-end whitespace-nowrap"
                       title="Edit the collection timer on this objective"
@@ -408,7 +436,7 @@ export function VillageEncounterEditor({
                 onChange={(e) => update({ line: e.target.value })}
               />
             </label>
-            {step && (
+            {step && (!battle || step.followUp) && (
               <label>
                 After the action (optional)
                 <textarea
@@ -425,13 +453,7 @@ export function VillageEncounterEditor({
                   <input
                     className={field}
                     value={q.prompt}
-                    onChange={(e) =>
-                      update({
-                        questions: dialogue.questions.map((a) =>
-                          a === q ? { ...q, prompt: e.target.value } : a,
-                        ),
-                      })
-                    }
+                    onChange={(e) => updateQuestion(i, { prompt: e.target.value })}
                   />
                 </label>
                 <label>
@@ -439,21 +461,30 @@ export function VillageEncounterEditor({
                   <textarea
                     className={field}
                     value={q.answer}
-                    onChange={(e) =>
-                      update({
-                        questions: dialogue.questions.map((a) =>
-                          a === q ? { ...q, answer: e.target.value } : a,
-                        ),
-                      })
-                    }
+                    onChange={(e) => updateQuestion(i, { answer: e.target.value })}
                   />
                 </label>
+                {step && (prop?.closeUp || q.showDetail) && (
+                  <label className="mb-2 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!q.showDetail}
+                      onChange={(e) =>
+                        updateQuestion(i, { showDetail: e.target.checked || undefined })
+                      }
+                    />
+                    {prop?.closeUp
+                      ? `Show a close-up during the reply · ${prop.label}`
+                      : "Show a close-up during the reply (unavailable at this post)"}
+                  </label>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
-                    update({ questions: dialogue.questions.filter((a) => a !== q) })
-                  }
+                  onClick={() => {
+                    setQuestion(undefined);
+                    update({ questions: dialogue.questions.filter((_, n) => n !== i) });
+                  }}
                 >
                   Remove question
                 </Button>
@@ -488,6 +519,9 @@ export function VillageEncounterEditor({
                 sector={village.sector}
                 focus={focus ?? "officer"}
                 step={step}
+                showDetail={
+                  question !== undefined && !!step?.questions[question]?.showDetail
+                }
               />
             )}
             <div className="space-y-2 rounded-xl border border-amber-300/50 bg-slate-950 p-4 text-amber-50">
@@ -503,8 +537,15 @@ export function VillageEncounterEditor({
                   dutyOfficer.name}
               </strong>
               <p>{dialogue.line}</p>
-              {dialogue.questions.map((q) => (
-                <details key={q.prompt}>
+              {dialogue.questions.map((q, i) => (
+                <details
+                  key={i}
+                  open={question === i}
+                  onToggle={(e) => {
+                    if (e.currentTarget.open) setQuestion(i);
+                    else if (question === i) setQuestion(undefined);
+                  }}
+                >
                   <summary className="cursor-pointer text-amber-200">
                     {q.prompt}
                   </summary>
@@ -576,10 +617,12 @@ function PostPreview({
   sector,
   focus,
   step,
+  showDetail,
 }: {
   sector: number;
   focus: string;
   step?: VillageEncounter["steps"][number];
+  showDetail: boolean;
 }) {
   const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({ sector });
   const { data: assets } = api.mapAsset.getAll.useQuery();
@@ -589,8 +632,8 @@ function PostPreview({
   const pendingProp = step?.pendingProp;
   const visit = !!step;
   const focusPost = useMemo(
-    () => ({ anchor: focus, pendingProp, visit }),
-    [focus, pendingProp, visit],
+    () => ({ anchor: focus, pendingProp, visit, showDetail }),
+    [focus, pendingProp, visit, showDetail],
   );
   const decorationAssets = useMemo(() => mergeDecorationAssets(assets ?? []), [assets]);
   const terrainRegistry = useMemo(() => mergeTerrainSpecs(terrains ?? []), [terrains]);

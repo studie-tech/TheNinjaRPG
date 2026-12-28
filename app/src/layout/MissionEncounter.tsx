@@ -3,6 +3,7 @@ import { ChevronRight, MapPin, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
+import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
@@ -28,6 +29,7 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
+import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { briefingAnchor, type VillageEncounter } from "@/validators/encounter";
 import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
@@ -132,26 +134,41 @@ function MissionDialogue({
     user?.longitude === destination.x &&
     user.latitude === destination.y &&
     user.sector === sector;
-  const [answer, ask] = useState("");
+  const [questionIndex, ask] = useState<number>();
   const [error, setError] = useState("");
   const [timer, setTimer] = useState<string>();
   const [previous, setPrevious] = useState<VillageEncounter["steps"][number]>();
   const draw = useRandomMission();
   const { checkRewards, isCheckingRewards } = useCheckRewards();
+  const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const { invalidateInventory } = useInventoryCacheUpdate();
-  // Another tab or a lost response may have already claimed the pickup.
-  const reconcilePickup = async (id: string, revision?: number) => {
-    if (quest?.content.objectives.some((o) => o.id === id && o.task === "collect_item"))
+  const taskAt = (id: string) =>
+    quest?.content.objectives.find((o) => o.id === id)?.task;
+  // Another tab or a lost response may have claimed a pickup or started a battle.
+  const reconcileInteraction = async (id: string, revision?: number) => {
+    const task = taskAt(id);
+    if (task === "collect_item")
       await Promise.all([updateUser(undefined, { revision }), invalidateInventory()]);
+    else if (task === "defeat_opponents") await updateUser(undefined, { revision });
   };
   const interaction = api.quests.interactAtPost.useMutation({
-    onMutate: () => prepareUserUpdate(),
+    onMutate: (input) => {
+      if (taskAt(input.objectiveId) === "defeat_opponents") prepareCombatEntry();
+      return prepareUserUpdate();
+    },
     onSuccess: async (result, input, revision) => {
       if (!result.success) {
         setError(result.message);
         setTimer(undefined);
         if (input.action === "finish")
-          await reconcilePickup(input.objectiveId, revision);
+          await reconcileInteraction(input.objectiveId, revision);
+        return;
+      }
+      if ("battleId" in result) {
+        loadBattle(result.battleId);
+        setStage(null);
+        await updateUser(result, { revision });
+        pushToCombat(router, result.battleId);
         return;
       }
       // Pickups may open a new stack whose row is unknown to the client.
@@ -173,7 +190,8 @@ function MissionDialogue({
       setError(
         "Could not confirm the action. Check the current objective before retrying.",
       );
-      if (input.action === "finish") await reconcilePickup(input.objectiveId, revision);
+      if (input.action === "finish")
+        await reconcileInteraction(input.objectiveId, revision);
     },
   });
   const { mutate } = interaction;
@@ -182,6 +200,10 @@ function MissionDialogue({
   const reward = stage === "reward";
   const briefing = stage === "briefing";
   const working = stage === "interact";
+  const inspecting =
+    working &&
+    questionIndex !== undefined &&
+    !!step?.questions[questionIndex]?.showDetail;
   const idle = stage === "greeting";
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
@@ -268,7 +290,7 @@ function MissionDialogue({
     setStage,
   ]);
   useEffect(() => {
-    ask("");
+    ask(undefined);
     setError("");
     if (!working) setTimer(undefined);
   }, [stage, working]);
@@ -289,10 +311,11 @@ function MissionDialogue({
               key: storyActorKey(role),
               since: performance.now(),
               silent: !resident || !!timer,
-              // At a shared post, cut to the work only if this assignment changes it.
+              // Keep the resident in frame except when inspecting evidence or revealing finished work.
               showDetail:
-                stage === "followUp" &&
-                scene?.steps.some((s) => s.anchor === stop && !!s.pendingProp),
+                inspecting ||
+                (stage === "followUp" &&
+                  scene?.steps.some((s) => s.anchor === stop && !!s.pendingProp)),
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
           : undefined,
@@ -320,6 +343,7 @@ function MissionDialogue({
     contact,
     arrived,
     step?.anchor,
+    inspecting,
     speaker,
     route?.underway,
     briefing,
@@ -352,7 +376,8 @@ function MissionDialogue({
       <button
         type="button"
         data-map-hud=""
-        className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
+        ref={world || stage ? undefined : revealConversation}
+        className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
         onClick={contact && resident ? () => setStage("briefing") : go}
       >
         <MapPin size={15} className="shrink-0" />
@@ -392,9 +417,13 @@ function MissionDialogue({
         : working
           ? step
           : undefined;
+  const reply =
+    questionIndex === undefined ? undefined : dialogue?.questions[questionIndex];
   const line = other
     ? quest.name
-    : answer || dialogue?.line || (idle ? resident?.greeting : previous?.followUp);
+    : reply?.answer ||
+      dialogue?.line ||
+      (idle ? resident?.greeting : previous?.followUp);
   const action = offer
     ? "Draw a random errand"
     : reward
@@ -438,6 +467,7 @@ function MissionDialogue({
     <section
       data-map-hud=""
       data-mission-scene=""
+      ref={world ? undefined : revealConversation}
       aria-label="Village conversation"
       className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
     >
@@ -489,16 +519,16 @@ function MissionDialogue({
           </button>
           {!timer &&
             !other &&
-            dialogue?.questions.map((q) => (
+            dialogue?.questions.map((q, index) => (
               <button
                 key={q.prompt}
                 type="button"
                 className="mission-choice"
                 disabled={busy}
-                onClick={() => ask(answer === q.answer ? "" : q.answer)}
+                onClick={() => ask(questionIndex === index ? undefined : index)}
               >
                 <ChevronRight size={16} />
-                {answer === q.answer ? "Back" : q.prompt}
+                {questionIndex === index ? "Back" : q.prompt}
               </button>
             ))}
           {!timer && !other && !idle && (
@@ -516,6 +546,11 @@ function MissionDialogue({
       </div>
     </section>
   );
+}
+
+/** The Travel page can leave the map’s mission prompt and replies below the fold. */
+function revealConversation(control: HTMLElement | null) {
+  control?.scrollIntoView({ block: "nearest" });
 }
 
 /** Resolve an authored objective against its active sector, including coordinates at zero. */

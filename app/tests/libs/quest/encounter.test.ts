@@ -305,6 +305,73 @@ describe("Village encounters", () => {
       "resident",
     );
   });
+  it("stages the fight once and routes defeat through a reset without its own stop", () => {
+    const [desk, destination] = definition.content.objectives;
+    if (!desk || !destination) throw new Error("Missing route");
+    const battle = {
+      ...destination,
+      task: "defeat_opponents",
+      opponentAIs: [{ ids: ["escort"], number: 1 }],
+      failObjectiveId: "retry",
+      nextObjectiveId: "return",
+    };
+    const reset = { id: "retry", task: "reset_quest", resetObjectiveId: FIRST };
+    const report = { ...desk, id: "return", nextObjectiveId: undefined };
+    const encounter = {
+      ...scene,
+      steps: [...scene.steps, { ...scene.steps[0]!, objectiveId: "return" }],
+      handIn: { ...scene.handIn, objectiveId: "return" },
+    };
+    const objectives = [desk, battle, reset, report];
+    const draft = QuestFormSchema.parse({
+      ...mission,
+      content: { ...mission.content, objectives, encounter },
+    });
+    expect(QuestValidator.parse(draft).content.encounter).toEqual(encounter);
+    const problem = (changes: Partial<typeof battle>, restart = FIRST) =>
+      encounterProblem({
+        ...definition,
+        content: {
+          encounter,
+          objectives: [
+            desk,
+            { ...battle, ...changes },
+            { ...reset, resetObjectiveId: restart },
+            report,
+          ],
+        },
+      });
+    expect(problem({ opponentAIs: [] })).toContain("opponents");
+    expect(problem({ failObjectiveId: undefined })).toContain("failure path");
+    expect(problem({ failObjectiveId: "return" })).toContain("On defeat");
+    expect(problem({}, "return")).toContain("On defeat");
+    expect(problem({}, SECOND)).toBeUndefined();
+    expect(
+      encounterProblem({
+        ...definition,
+        content: {
+          encounter,
+          objectives: [
+            { ...desk, task: "collect_item", collectItemIds: ["parcel"] },
+            battle,
+            reset,
+            report,
+          ],
+        },
+      }),
+    ).toContain("last item pickup");
+    for (const patch of [{ seconds: 1 }, { followUp: "Won" }]) {
+      const steps = encounter.steps.map((s) =>
+        s.objectiveId === SECOND ? { ...s, ...patch } : s,
+      );
+      expect(
+        encounterProblem({
+          ...definition,
+          content: { encounter: { ...encounter, steps }, objectives },
+        }),
+      ).toContain("immediately");
+    }
+  });
   it("requires a finished map prop and one owner for each unfinished appearance", () => {
     const steps = scene.steps.map((s) => ({
       ...s,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  QUEST_MAX_ATTACKERS,
   type QuestType,
   VILLAGE_ENCOUNTER_QUEST_TYPES,
   VILLAGE_SYNDICATE_ID,
@@ -13,7 +14,11 @@ const line = z.string().trim().min(1).max(1200);
 const anchor = z.string().trim().min(1).max(191);
 const conversation = z.object({
   line,
-  questions: z.array(z.object({ prompt: label, answer: line })).max(9),
+  questions: z
+    .array(
+      z.object({ prompt: label, answer: line, showDetail: z.literal(true).optional() }),
+    )
+    .max(9),
 });
 
 /** Small pieces face the approach for a close-up. Larger scenery keeps its street orientation. */
@@ -42,6 +47,7 @@ export const villageScenery = {
   crestedPenguin: { label: "Crested penguin", closeUp: true },
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
+  sealedCargo: { label: "Sealed transit crate", closeUp: true },
   oilFlask: { label: "Oil flask", closeUp: true },
   coldLamp: { label: "Unlit watch lamp", closeUp: true },
   watchLamp: { label: "Lit watch lamp", closeUp: true },
@@ -119,11 +125,15 @@ export function usesEncounterPosts(
         (village.id === VILLAGE_SYNDICATE_ID && !!scene?.briefing.boardAnchor);
 }
 
-/** These stops complete through a post interaction, including a pickup with real inventory. */
+/** Only playable stops have map posts. A failed battle can route through a reset node. */
 export function isVillageStop(objective: {
   task: string;
-}): objective is { task: "move_to_location" | "collect_item" } {
-  return objective.task === "move_to_location" || objective.task === "collect_item";
+}): objective is { task: "move_to_location" | "collect_item" | "defeat_opponents" } {
+  return (
+    objective.task === "move_to_location" ||
+    objective.task === "collect_item" ||
+    objective.task === "defeat_opponents"
+  );
 }
 
 /** Timed pickups keep the objective's duration even when a tutorial uses the ordinary tile. */
@@ -157,6 +167,10 @@ export function encounterProblem(quest: {
       structureAssetId?: string;
       attackers?: unknown[];
       nextObjectiveId?: unknown;
+      failObjectiveId?: string;
+      resetObjectiveId?: string;
+      opponentAIs?: readonly { ids: readonly string[]; number: number }[];
+      collectItemIds?: readonly string[];
     }[];
   };
 }) {
@@ -171,6 +185,7 @@ export function encounterProblem(quest: {
   // A public entrance pins the tracker to its own tile and would reset the post timer.
   if (quest.publicLocations && objectives.some((o) => o.structureAssetId))
     return "Use a village post instead of a public structure for encounter stops.";
+  const stops = objectives.filter((o) => o.task !== "reset_quest");
   const first = objectives[0];
   if (
     encounter.briefing.boardAnchor &&
@@ -188,13 +203,13 @@ export function encounterProblem(quest: {
     if (
       first.sector === undefined ||
       !isValidSectorId(first.sector) ||
-      objectives.some((o) => o.sector !== first.sector)
+      stops.some((o) => o.sector !== first.sector)
     )
       return "Use the same village sector for every stop.";
   } else if (first?.sectorType !== "user_village")
     return "Choose the player's village or a specific village sector.";
   if (
-    objectives.some(
+    stops.some(
       (o) =>
         !isVillageStop(o) ||
         o.sectorType !== first.sectorType ||
@@ -204,8 +219,27 @@ export function encounterProblem(quest: {
         o.attackers?.length,
     )
   )
-    return "Use visible travel or pickup objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
-  for (const o of objectives) {
+    return "Use visible travel, pickup or battle objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
+  for (const o of stops) {
+    if (o.task === "defeat_opponents") {
+      const roster = o.opponentAIs;
+      if (
+        !roster?.length ||
+        roster.some(
+          ({ ids, number }) =>
+            !ids.length ||
+            ids.some((id) => !id) ||
+            !Number.isInteger(number) ||
+            number < 1,
+        ) ||
+        roster.reduce((n, entry) => n + entry.ids.length * entry.number, 0) >
+          QUEST_MAX_ATTACKERS
+      )
+        return `Choose 1–${QUEST_MAX_ATTACKERS} opponents for each battle.`;
+      const step = encounter.steps.find((s) => s.objectiveId === o.id);
+      if (step?.seconds || step?.followUp)
+        return "Battle actions start combat immediately. Put the outcome on the battle objective.";
+    }
     const seconds = postPickupSeconds(o);
     if (seconds > 300) return "A live pickup can take at most five minutes.";
     if (
@@ -219,14 +253,31 @@ export function encounterProblem(quest: {
     return "Only one objective can change the prop at a given post.";
   const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
-    ids.size !== objectives.length ||
+    ids.size !== stops.length ||
     encounter.steps.length !== ids.size ||
-    objectives.some((o) => !ids.has(o.id))
+    stops.some((o) => !ids.has(o.id))
   )
     return "Assign exactly one interaction to each objective.";
   const byId = new Map(objectives.map((o) => [o.id, o]));
+  const resets = new Set(objectives.filter((o) => o.task === "reset_quest"));
+  const retryable = new Set<string>();
   let current = objectives[0];
   while (current && ids.delete(current.id)) {
+    // A replayed pickup could issue another item. A loss can only rewind the
+    // continuous stretch of stops after the last inventory grant.
+    if (current.collectItemIds?.length) retryable.clear();
+    else retryable.add(current.id);
+    if (current.task === "defeat_opponents" && current.failObjectiveId) {
+      const reset = byId.get(current.failObjectiveId);
+      if (
+        reset?.task !== "reset_quest" ||
+        reset.nextObjectiveId ||
+        !reset.resetObjectiveId ||
+        !retryable.has(reset.resetObjectiveId)
+      )
+        return "On defeat, reset to this fight or an earlier stop after the last item pickup.";
+      resets.delete(reset);
+    }
     const next = current.nextObjectiveId;
     if (next && (typeof next !== "string" || !byId.has(next)))
       return "Connect each stop to a valid next objective.";
@@ -234,7 +285,8 @@ export function encounterProblem(quest: {
   }
   if (ids.size || current)
     return "Connect all interactions in one path from the first objective.";
-  if (!objectives.some((o) => o.id === encounter.handIn.objectiveId))
+  if (resets.size) return "Connect each reset to a battle’s failure path.";
+  if (!stops.some((o) => o.id === encounter.handIn.objectiveId))
     return "Choose a return location on the route.";
 }
 

@@ -40,6 +40,7 @@ export type PostFocus = {
   anchor: string;
   visit?: boolean;
   pendingProp?: VillagePost["prop"];
+  showDetail?: boolean;
 };
 
 export type SectorTool = "inspect" | "paint" | "place" | "erase" | "move";
@@ -253,9 +254,11 @@ export const createWorldSectorPreview = async (options: {
     if (!approach) return;
     const at = point(data.sector, approach.x, approach.y);
     const cell = anchor && postCells(anchor)[1];
-    const site = anchor?.post?.resident
-      ? undefined
-      : cast?.landmark(storyActorKey(`post:${key}`));
+    const landmark = cast?.landmark(storyActorKey(`post:${key}`));
+    const site =
+      anchor?.post?.resident && !(focusedPost?.showDetail && landmark?.closeUp)
+        ? undefined
+        : landmark;
     const subject = site?.root.position ?? (cell && point(data.sector, cell.x, cell.y));
     if (!at) return;
     const center = subject ?? at;

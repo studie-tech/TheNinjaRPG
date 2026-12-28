@@ -335,7 +335,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                     event.preventDefault();
                     return;
                   }
-                  if (showPvpMap) void handleBattleReturn(event, "/travel");
+                  void handleBattleReturn(event, "/travel");
                 }}
               >
                 {showPvpMap ? "Return to Map" : "To Map"}

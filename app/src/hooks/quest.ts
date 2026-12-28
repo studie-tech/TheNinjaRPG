@@ -276,12 +276,14 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       objectives: values,
       encounter: encounter && {
         ...encounter,
-        steps: values.flatMap(
-          ({ id }) =>
-            encounter.steps.find((s) => s.objectiveId === id) ??
-            content.encounter?.steps.find((s) => s.objectiveId === id) ??
-            [],
-        ),
+        steps: values
+          .filter((o) => o.task !== "reset_quest")
+          .flatMap(
+            ({ id }) =>
+              encounter.steps.find((s) => s.objectiveId === id) ??
+              content.encounter?.steps.find((s) => s.objectiveId === id) ??
+              [],
+          ),
       },
       nodePositions:
         latest.nodePositions || content.nodePositions

@@ -34,6 +34,7 @@ export const cargoHalfWidth = {
   fieldComputer: 0.32,
   inkCase: 0.3,
   ledgerPacket: 0.35,
+  sealedCargo: 0.3,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -120,6 +121,7 @@ export const createStreetCargo = (
       else if (kind === "fieldComputer") fieldComputer(face);
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
+      else if (kind === "sealedCargo") sealedCargo(face);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1261,6 +1263,101 @@ const inkCase = (face: Face) => {
       );
     }
   }
+};
+
+const sealedCargo = (face: Face) => {
+  const cedar: RGB = [190, 101, 38],
+    cord: RGB = [8, 5, 6],
+    twist: RGB = [34, 20, 15];
+  // The runners leave room for the return of the rope under the crate.
+  plank(face, crate, 0, 0.036, 0, 0.546, 0.475, 0.332);
+  for (let i = 0; i < 4; i++) {
+    const wood = i % 2 ? cedar : cut;
+    plank(face, wood, 0, 0.092 + i * 0.09, 0, 0.448, 0.085, 0.342);
+    plank(face, wood, 0, 0.514, 0.135 - i * 0.09, 0.564, 0.032, 0.087);
+  }
+  for (const s of [-1, 1]) {
+    const x = s * 0.247;
+    plank(face, bark, x, 0, 0, 0.068, 0.036, 0.35);
+    plank(face, timber, x, 0.092, 0, 0.07, 0.36, 0.36);
+    face(
+      cut,
+      [s * 0.283, 0.092, -0.18],
+      [s * 0.283, 0.092, 0.18],
+      [s * 0.283, 0.452, 0.18],
+      [s * 0.283, 0.452, -0.18],
+      "crate",
+    );
+    for (const y of [0.031, 0.45]) {
+      plank(face, iron, x, y, 0, 0.082, 0.068, 0.368);
+      for (const z of [-0.185, 0.185]) {
+        face(
+          brass,
+          [x, y + 0.016, z],
+          [x + 0.018, y + 0.034, z],
+          [x, y + 0.052, z],
+          [x - 0.018, y + 0.034, z],
+        );
+      }
+    }
+  }
+  for (const y of [0.032, 0.452]) plank(face, timber, 0, y, 0, 0.562, 0.062, 0.36);
+
+  // Two taut loops meet beneath the wax. Carry the twist over the lid.
+  plank(face, cord, 0, 0.362, 0, 0.6, 0.032, 0.384);
+  plank(face, cord, 0.105, 0.016, 0, 0.032, 0.546, 0.406);
+  for (let i = 0; i < 14; i++) {
+    const x = -0.29 + i * 0.042,
+      y = 0.023 + i * 0.039,
+      z = -0.199 + i * 0.028;
+    face(
+      twist,
+      [x, 0.363, 0.193],
+      [x + 0.02, 0.393, 0.193],
+      [x + 0.032, 0.393, 0.193],
+      [x + 0.012, 0.363, 0.193],
+    );
+    face(
+      twist,
+      [0.09, y, 0.204],
+      [0.12, y + 0.018, 0.204],
+      [0.12, y + 0.03, 0.204],
+      [0.09, y + 0.012, 0.204],
+    );
+    face(
+      twist,
+      [0.09, 0.563, z],
+      [0.12, 0.563, z + 0.015],
+      [0.12, 0.563, z + 0.024],
+      [0.09, 0.563, z + 0.009],
+    );
+  }
+  // The same lightning mark is branded into the boards and pressed into the wax.
+  const bolt = (colour: RGB, x: number, y: number, z: number, r: number) => {
+    const p = (a: number, b: number): Point => [x + a * r, y + b * r, z];
+    const left = p(-0.74, -0.13),
+      right = p(0.74, 0.13),
+      upper = p(0.09, 0.13),
+      lower = p(-0.09, -0.13);
+    face(colour, p(0.58, 1), left, upper);
+    face(colour, left, lower, right, upper);
+    face(colour, lower, p(-0.58, -1), right);
+  };
+  bolt([6, 3, 3], -0.101, 0.225, 0.173, 0.112);
+  const ring = (radius: number, z: number) =>
+    Array.from({ length: 20 }, (_, i): Point => {
+      const a = (i * Math.PI) / 10;
+      const r = radius * (1 + 0.04 * Math.sin(7 * a));
+      return [0.105 + r * Math.cos(a), 0.378 + r * Math.sin(a), z];
+    });
+  const outer = ring(0.104, 0.212),
+    lip = ring(0.094, 0.236),
+    stamp = ring(0.074, 0.227);
+  joinRings(face, [104, 2, 1], ring(0.098, 0.17), outer, false);
+  joinRings(face, [246, 8, 2], outer, lip, false);
+  joinRings(face, [255, 31, 5], lip, stamp, false);
+  joinRings(face, [226, 4, 2], stamp, ring(0, 0.227), true);
+  bolt([82, 1, 1], 0.105, 0.378, 0.229, 0.059);
 };
 
 /** A loose stone pins the wallet against a broken flagstone, exposing the stained page. */

@@ -1271,6 +1271,7 @@ export const updateUserDataForCreateBattle = (
     tournamentGame?: undefined | { id: string; battleId: string; aiOnly: false | true };
     hunting?: undefined | import("@/validators/hunting").HuntingBattleState;
     questAttempt?: undefined | import("@/drizzle/schema").UserQuest;
+    questPostUpdatedAt?: Date;
     kageMatch?:
       | undefined
       | {
@@ -1787,9 +1788,17 @@ export const updateUserDataForCreateBattle = (
             ? [withoutDungeonReservation(), withoutQueuedEscort()]
             : []),
         battleType !== "QUICK_PVP" ? sql`NOT ${holdsQuickEntry()}` : undefined,
-        // Team members must still occupy the original launch tile after combat preload.
+        // A post action must still belong to the same active goal after combat preload.
+        info.questPostUpdatedAt
+          ? and(
+              eq(userData.updatedAt, info.questPostUpdatedAt),
+              eq(userData.status, "AWAKE"),
+            )
+          : undefined,
+        // Team members and solo post visitors must still occupy the launch tile.
         ...(battleType === "COMBAT" ||
         battleType === "VILLAGE_PROTECTOR" ||
+        info.questPostUpdatedAt ||
         questEncounter
           ? [
               and(

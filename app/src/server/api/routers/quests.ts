@@ -234,6 +234,7 @@ import {
   commitQuestObjectiveRewards,
   handleQuestConsequences,
   petTaskContentCondition,
+  startSoloQuestBattle,
 } from "@/server/utils/questConsequences";
 import { questAttemptIsActive } from "@/server/utils/questEntry";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
@@ -2026,26 +2027,43 @@ export const questsRouter = createTRPCRouter({
         eq(userData.latitude, user.latitude),
       ];
       if (input.action === "finish") {
-        const { consequences } = getNewTrackers(
-          {
-            ...user,
-            userQuests: user.userQuests.filter((q) => q.questId === input.questId),
-          },
-          [
-            {
-              task: objective.task,
-              contentId: input.objectiveId,
-              text: input.questId,
-            },
-          ],
+        const attempt = user.userQuests.find(
+          (q) => q.questId === input.questId && !q.endAt,
         );
+        if (!attempt) return errorResponse("The assignment has ended.");
+        const { consequences } = getNewTrackers({ ...user, userQuests: [attempt] }, [
+          {
+            task: objective.task,
+            contentId: input.objectiveId,
+            text: input.questId,
+          },
+        ]);
+        if (objective.task === "defeat_opponents") {
+          const opponent = consequences.find(
+            (c) =>
+              c.type === "combat" &&
+              c.questId === input.questId &&
+              c.objectiveId === input.objectiveId,
+          );
+          if (!opponent)
+            return errorResponse("The encounter changed. Reopen the quest.");
+          const result = await startSoloQuestBattle(
+            ctx.drizzle,
+            user,
+            opponent,
+            attempt,
+          );
+          if (!result.success || !result.battleId) return errorResponse(result.message);
+          return {
+            ...result,
+            success: true as const,
+            battleId: result.battleId,
+            start: undefined,
+          };
+        }
         if (!goal.done)
           return errorResponse("The objective changed. Reopen the quest.");
         if (objective.task === "collect_item") {
-          const attempt = user.userQuests.find(
-            (q) => q.questId === input.questId && !q.endAt,
-          );
-          if (!attempt) return errorResponse("The assignment has ended.");
           // The location-quest handler claims progress before granting inventory.
           // Bind that claim to this attempt and the definition that supplied the items.
           const { claimed } = await handleQuestConsequences(

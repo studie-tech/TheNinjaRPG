@@ -163,6 +163,23 @@ describe("the result screen of a tutorial fight", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
   });
 
+  it("settles a quest battle before returning to the map", async () => {
+    mockTutorialUser({ tutorialOn: false, status: "BATTLE", battleId: "intercept" });
+    fetchUser.mockResolvedValue({ userData: { status: "AWAKE" } });
+    const view = renderResultScreen({
+      battle: {
+        ...guidedBattle,
+        extraState: { ...guidedBattle.extraState, tutorialGuided: false },
+      },
+      currentStep: undefined,
+    });
+    const map = view.getByRole("link", { name: "To Map" });
+    fireEvent.click(map);
+    expect(map.getAttribute("aria-busy")).toBe("true");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/travel"));
+    expect(fetchUser).toHaveBeenCalledTimes(1);
+  });
+
   it("disables the ordinary quest map link while returning to the profile", async () => {
     fetchUser.mockResolvedValue({ userData: { status: "AWAKE" } });
     const view = renderResultScreen({

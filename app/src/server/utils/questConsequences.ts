@@ -15,7 +15,7 @@ import {
   SENSEI_STUDENT_RYO_PER_MISSION,
   type UserRole,
 } from "@/drizzle/constants";
-import { quest, questHistory, userData } from "@/drizzle/schema";
+import { quest, questHistory, type UserQuest, userData } from "@/drizzle/schema";
 import {
   eliteJoninMilestoneBlockMessage,
   eliteJoninMilestoneUpdate,
@@ -1164,40 +1164,7 @@ const executeClaimedQuestConsequences = async ({
               battleActivity = { status: "BATTLE", battleId: result.battleId };
             return;
           }
-          const result = await initiateBattle(
-            {
-              longitude: user.longitude,
-              latitude: user.latitude,
-              sector: user.sector,
-              userIds: [user.userId],
-              cacheUserId: user.userId,
-              targetIds: opponent.ids,
-              allyAiIds: opponent.allyAiIds,
-              protection: opponent.protection,
-              client: client,
-              combatLesson: opponent.combatLesson,
-              scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,
-              biome: "default",
-              forceKeepPools:
-                !!opponent.combatLesson || (opponent.forceKeepPools ?? false),
-              questBattleSource:
-                opponent.questId && opponent.objectiveId
-                  ? { questId: opponent.questId, objectiveId: opponent.objectiveId }
-                  : undefined,
-              givePools: opponent.givePools,
-              startingEffects: opponent.startingEffects,
-              questAttempt: opponent.questId
-                ? findManagedQuestAttempt(user.userQuests, opponent.questId)
-                : undefined,
-              // Academy lessons require the player to choose each action, including on retry.
-              autoCombatUserIds:
-                !opponent.combatLesson && user.defaultAutoCombat
-                  ? [user.userId]
-                  : undefined,
-            },
-            opponent.type === "random_encounter" ? "RANDOM_ENCOUNTER" : "QUEST",
-            opponent.scaleGains ?? 1,
-          );
+          const result = await startSoloQuestBattle(client, user, opponent);
           if (!result.success) notifications.push(result.message);
           else {
             battleActivity = { status: "BATTLE", battleId: result.battleId };
@@ -1218,6 +1185,48 @@ const executeClaimedQuestConsequences = async ({
     failRewardItemsGranted: failRewardResult?.failRewardItemsGranted ?? false,
   };
 };
+
+/** A post launches directly under the battle claim, without completing its goal on entry. */
+export const startSoloQuestBattle = (
+  client: DrizzleClient,
+  user: NonNullable<UserWithRelations>,
+  opponent: QuestConsequence,
+  postAttempt?: UserQuest,
+) =>
+  initiateBattle(
+    {
+      longitude: user.longitude,
+      latitude: user.latitude,
+      sector: user.sector,
+      userIds: [user.userId],
+      cacheUserId: user.userId,
+      targetIds: opponent.ids,
+      allyAiIds: opponent.allyAiIds,
+      protection: opponent.protection,
+      client,
+      combatLesson: opponent.combatLesson,
+      scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,
+      biome: "default",
+      forceKeepPools: !!opponent.combatLesson || (opponent.forceKeepPools ?? false),
+      questBattleSource:
+        opponent.questId && opponent.objectiveId
+          ? { questId: opponent.questId, objectiveId: opponent.objectiveId }
+          : undefined,
+      givePools: opponent.givePools,
+      startingEffects: opponent.startingEffects,
+      questPostUpdatedAt: postAttempt ? user.updatedAt : undefined,
+      questAttempt: postAttempt
+        ? { ...postAttempt, questVersion: postAttempt.quest.updatedAt }
+        : opponent.questId
+          ? findManagedQuestAttempt(user.userQuests, opponent.questId)
+          : undefined,
+      // Academy lessons require the player to choose each action, including on retry.
+      autoCombatUserIds:
+        !opponent.combatLesson && user.defaultAutoCombat ? [user.userId] : undefined,
+    },
+    opponent.type === "random_encounter" ? "RANDOM_ENCOUNTER" : "QUEST",
+    opponent.scaleGains ?? 1,
+  );
 
 /**
  * Debit the requested item only while the same stack is still available. If just the

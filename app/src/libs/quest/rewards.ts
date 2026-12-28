@@ -148,10 +148,20 @@ export const getReward = (
       }
     }
     // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
-    const isLiveHandIn = resolved && !!getVillageEncounter(userQuest.quest, user);
+    const encounter = getVillageEncounter(userQuest.quest, user);
+    const isLiveHandIn = resolved && !!encounter;
     (completionOnly ? [] : userQuest.quest.content.objectives).forEach((objective) => {
       const status = goals.find((g) => g.id === objective.id);
       if (status?.done && !status.collected) {
+        // A failed fight is marked done to reach the reset node. Keep its
+        // reward available for the first successful attempt.
+        if (
+          encounter &&
+          objective.task === "defeat_opponents" &&
+          objective.failObjectiveId &&
+          status.selectedNextObjectiveId === objective.failObjectiveId
+        )
+          return;
         status.collected = true;
         if (objective.successDescription && !isLiveHandIn) {
           notifications.push(objective.successDescription);

@@ -2586,6 +2586,8 @@ export const initiateBattle = async (
     startingEffects?: ZodAllTags[];
     /** Open run whose version, receipt and inventory are guarded at battle creation. */
     questAttempt?: UserQuest;
+    /** Account snapshot on which the village post and active goal were verified. */
+    questPostUpdatedAt?: Date;
     /** Every boss link, once read: each lone enemy then fights with its later forms. */
     aiTransformations?: AiTransformation[];
     /** The attacked creator, whom a win credits and whose name the first form takes. */

@@ -455,6 +455,14 @@ describe("world combat", () => {
     async (tabs) => {
       state.profile.userQuests = [
         { questId: "chain", quest: { consecutiveObjectives: true } },
+        {
+          questId: "courier",
+          quest: {
+            questType: "mission",
+            consecutiveObjectives: true,
+            content: { encounter: {} },
+          },
+        },
       ];
       const battle = makeBattle();
       const view = mountWorld(battle, tabs);
@@ -467,7 +475,7 @@ describe("world combat", () => {
             updateClient: true,
             battleUpdate: { ...battle, version: 4 },
             result: result(),
-            updatedQuestIds: ["chain"],
+            updatedQuestIds: ["chain", "courier"],
           },
           { battleId: battle.id },
           { revision: 42 },
@@ -478,6 +486,7 @@ describe("world combat", () => {
       expect(state.updateUser).not.toHaveBeenCalled();
       await act(async () => getDefaultStore().set(combatHeldResultAtom, undefined));
       expect(view.getByText("Quest update chain")).toBeTruthy();
+      expect(view.queryByText("Quest update courier")).toBeNull();
       expect(state.updateUser).toHaveBeenCalledWith(
         undefined,
         expect.objectContaining({ revision: 42 }),

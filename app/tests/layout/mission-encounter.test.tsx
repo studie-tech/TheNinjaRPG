@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
+import * as combat from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
@@ -10,38 +11,59 @@ import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer } from "@/libs/quest/villageCast";
 import { storyActorKey } from "@/libs/storyActors";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { trackerQuest, trackerUser } from "../setup/quest";
 import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
 
 afterEach(() => {
   cleanup();
+  restoreBrowserGlobals();
   getDefaultStore().set(missionEncounterAtom, null);
   vi.restoreAllMocks();
 });
 
+const scroll = vi.fn();
+function mockEncounter() {
+  scroll.mockClear();
+  installBrowserGlobals({ events: [], scrollIntoView: scroll });
+  const interact = vi.fn();
+  const checkRewards = vi.fn();
+  const push = vi.fn();
+  const prepareCombatEntry = vi.fn();
+  const loadBattle = vi.fn();
+  vi.spyOn(combat, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry,
+    loadBattle,
+  });
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+  vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
+    invalidateInventory: vi.fn(),
+  } as never);
+  vi.spyOn(random, "useRandomMission").mockReturnValue({ isPending: false } as never);
+  vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
+    checkRewards,
+    isCheckingRewards: false,
+  } as never);
+  const useMutation = vi.fn(
+    (_options: {
+      onMutate: (input: object) => number;
+      onSuccess: (result: object, input: object, revision: number) => Promise<void>;
+      onError: (error: Error, input: object, revision: number) => Promise<void>;
+    }) => ({ mutate: interact, isPending: false }),
+  );
+  Object.assign(vi.spyOn(client, "api" as never), {
+    quests: { interactAtPost: { useMutation } },
+  });
+  return { interact, checkRewards, push, prepareCombatEntry, loadBattle, useMutation };
+}
+
 it.each(["mission", "errand"] as const)(
   "focuses the %s briefing speaker, resumes a saved stop and returns for hand-in",
   async (type) => {
-    const interact = vi.fn();
-    const checkRewards = vi.fn();
+    const { interact, checkRewards } = mockEncounter();
     const walk = vi.fn();
-    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
-      push: vi.fn(),
-    } as never);
-    vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
-      invalidateInventory: vi.fn(),
-    } as never);
-    vi.spyOn(random, "useRandomMission").mockReturnValue({ isPending: false } as never);
-    vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
-      checkRewards,
-      isCheckingRewards: false,
-    } as never);
-    Object.assign(vi.spyOn(client, "api" as never), {
-      quests: {
-        interactAtPost: { useMutation: () => ({ mutate: interact, isPending: false }) },
-      },
-    });
     const line = { line: "Welcome", questions: [] };
     const speaker = type === "mission" ? "watch" : undefined;
     const encounter = {
@@ -218,5 +240,138 @@ it.each(["mission", "errand"] as const)(
     );
     fireEvent.click(resumed.getByRole("button", { name: "Collect reward" }));
     expect(checkRewards).toHaveBeenCalledWith({ questId: "parcel" });
+  },
+);
+
+it.each(["default", "sector"] as const)(
+  "waits for the fight choice, recovers a failed launch and resumes the route in %s",
+  async (layout) => {
+    const { interact, push, loadBattle, prepareCombatEntry, useMutation } =
+      mockEncounter();
+    const updateUser = vi.fn(async () => true);
+    const line = { line: "A false seal", questions: [] };
+    const encounter = {
+      briefing: line,
+      steps: ["desk", "escort", "report"].map((id) => ({
+        ...line,
+        objectiveId: id,
+        anchor: id,
+        label: id,
+        questions: [
+          { prompt: "Inspect stamp", answer: "A bolt", showDetail: true as const },
+          { prompt: "Who paid you?", answer: "The guard" },
+        ],
+        action: "Intercept",
+        seconds: 0,
+        followUp: "",
+      })),
+      handIn: { ...line, objectiveId: "report", label: "Claim" },
+    };
+    const quest = trackerQuest(
+      "courier",
+      [
+        { id: "desk", task: "move_to_location", nextObjectiveId: "escort" },
+        { id: "escort", task: "defeat_opponents", nextObjectiveId: "report" },
+        { id: "report", task: "move_to_location" },
+      ],
+      "mission",
+      { consecutiveObjectives: true, content: { encounter } },
+    );
+    const post = { sector: 1, longitude: 2, latitude: 3 };
+    const escort = {
+      ...post,
+      id: "escort",
+      done: false,
+      selectedNextObjectiveId: "report",
+    };
+    const goals = [
+      { ...post, id: "desk", done: true, selectedNextObjectiveId: "escort" },
+      escort,
+      { ...post, id: "report", longitude: 4, done: false },
+    ];
+    const user = trackerUser([quest], [{ id: quest.id, goals }], {
+      ...post,
+      tutorialOn: false,
+    });
+    mockUserContextValue({ data: user, updateUser, prepareUserUpdate: () => 7 });
+    const walk = vi.fn();
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "escort",
+      x: 2,
+      y: 3,
+      post: { side: 1, resident: dutyOfficer, prop: "sealedCargo" },
+    });
+    const frame: MissionFrame = {};
+    const updateFrame = (changes: MissionFrame) => Object.assign(frame, changes);
+    const viewport = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          quest={user.userQuests[0]?.quest}
+          progress={user.questData?.[0]}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={updateFrame}
+          walk={walk}
+        />
+      </LayoutContextProvider>
+    );
+    getDefaultStore().set(missionEncounterAtom, "resume");
+    const view = render(viewport());
+    const fight = () => view.getByRole("button", { name: "Intercept" });
+    await waitFor(() => expect(fight().hasAttribute("disabled")).toBe(false));
+    expect(interact).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "Inspect stamp" }));
+    expect(frame.dialogue?.speaker?.showDetail).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Who paid you?" }));
+    expect(frame.dialogue?.speaker?.showDetail).toBeFalsy();
+    fireEvent.click(view.getByRole("button", { name: "Back" }));
+    expect(view.getByText("A false seal")).toBeTruthy();
+    expect(scroll).toHaveBeenCalledTimes(layout === "sector" ? 0 : 1);
+    expect(interact).not.toHaveBeenCalled();
+    fireEvent.click(fight());
+    const input = { questId: "courier", objectiveId: "escort", action: "finish" };
+    expect(interact).toHaveBeenCalledWith(expect.objectContaining(input));
+    const handlers = useMutation.mock.calls.at(-1)![0];
+    const revision = handlers.onMutate(input);
+    expect(prepareCombatEntry).toHaveBeenCalledTimes(1);
+    if (layout === "sector") {
+      await act(() => handlers.onError(new Error("offline"), input, revision));
+      expect(view.getByRole("alert").textContent).toContain("Could not confirm");
+    } else {
+      await act(() =>
+        handlers.onSuccess(
+          { success: false, message: "Recover first" },
+          input,
+          revision,
+        ),
+      );
+      expect(view.getByRole("alert").textContent).toBe("Recover first");
+    }
+    expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(fight());
+    expect(interact).toHaveBeenCalledTimes(2);
+    const battleId = `escort-${layout}`;
+    const result = {
+      success: true,
+      battleId,
+      userPatch: { status: "BATTLE", battleId },
+    };
+    await act(() => handlers.onSuccess(result, input, revision));
+    expect(loadBattle).toHaveBeenCalledWith(battleId);
+    expect(updateUser).toHaveBeenLastCalledWith(result, { revision: 7 });
+    expect(push).toHaveBeenCalledWith("/combat");
+    expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
+    view.unmount();
+
+    escort.done = true;
+    const returned = render(viewport());
+    fireEvent.click(returned.getByRole("button", { name: /report/ }));
+    expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });
+    expect(interact).toHaveBeenCalledTimes(2);
   },
 );

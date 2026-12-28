@@ -17,6 +17,7 @@ import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
 import {
   findCompletedPredecessor,
   findPredecessor,
+  getActiveObjective,
   isQuestObjectiveAvailable,
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
@@ -480,7 +481,21 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
       objectiveIdsToRemove.push(goal.selectedNextObjectiveId);
       goal = quest.goals.find((g) => g.id === goal?.selectedNextObjectiveId);
     }
-    quest.goals = quest.goals.filter((g) => !objectiveIdsToRemove.includes(g.id));
+    quest.goals = quest.goals.flatMap((g) => {
+      if (!objectiveIdsToRemove.includes(g.id)) return g;
+      // Retrying keeps the resolved post and any reward already claimed during
+      // this attempt. Only the visit, route choice and timer start over.
+      if (!resetQuest.postObjectiveIds?.includes(g.id)) return [];
+      const { id, sector, longitude, latitude, locationChecked, collected } = g;
+      return ObjectiveTracker.parse({
+        id,
+        sector,
+        longitude,
+        latitude,
+        locationChecked,
+        collected,
+      });
+    });
     if (target?.recentlyDied && awaitsRetry(quest.id)) {
       quest.goals.push(ObjectiveTracker.parse({ id: target.id, recentlyDied: true }));
     }
@@ -837,6 +852,9 @@ export const getNewTrackers = (
           type: "reset_quest",
           ids: [quest.id],
           info: objective.resetObjectiveId,
+          postObjectiveIds: getVillageEncounter(quest, user)?.steps.map(
+            (s) => s.objectiveId,
+          ),
         });
       } else if (task === "fail_quest") {
         if (questTracker.party) questTracker.failed = true;
@@ -1016,21 +1034,26 @@ export const getNewTrackers = (
             status.done = true;
           }
 
-          // If objective has a location (sector & longitude/latitude), set to completed.
-          // A placement-bound objective is also satisfied when the player is interacting
-          // with that placement (atPlacementIds), since the placement is authoritative
-          // over the objective's stored coordinates.
-          if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
-            // Only a confirmed interaction at this exact stop can grant its pickup.
-            // Passive and arrival checks may share both the tile and the objective ID.
-            const live = isVillageStop(objective) && getVillageEncounter(quest, user);
-            if (
-              live &&
-              (taskUpdate.task !== task ||
-                taskUpdate.contentId !== objective.id ||
-                taskUpdate.text !== quest.id)
-            )
+          // A passive check or another assignment can share both the tile and the objective ID.
+          const live = isVillageStop(objective) && getVillageEncounter(quest, user);
+          const isPostAction =
+            taskUpdate.task === task &&
+            taskUpdate.contentId === objective.id &&
+            taskUpdate.text === quest.id;
+          if (live && task === "defeat_opponents") {
+            // Only a confirmed interaction launches combat. Its result uses the
+            // battle source, since combat coordinates belong to the arena.
+            if (!matchesBattleSource) {
+              if (
+                !combatContext &&
+                isPostAction &&
+                isLocationObjective(user, objective)
+              )
+                putInCombat();
               return;
+            }
+          } else if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
+            if (live && !isPostAction) return;
             if (task === "move_to_location") {
               if (live) {
                 consequences.push({ type: "update_user", ids: [quest.id] });
@@ -1149,11 +1172,7 @@ export const getNewTrackers = (
                 putInCombat();
               }
             }
-          } else if (
-            status.timestamp &&
-            isVillageStop(objective) &&
-            getVillageEncounter(quest, user)
-          ) {
+          } else if (status.timestamp && live) {
             status.timestamp = undefined;
             status.collectDeadline = undefined;
             // A silent departure still has to invalidate the start on the saved attempt.
@@ -1775,10 +1794,14 @@ const getLocatedGoalsToCheck = (
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker) continue;
     const scene = getVillageEncounter(quest, user);
+    // Resets run after the map check. A completed dialogue may still need its
+    // post coordinates for the trip back to the retry destination.
+    const active = scene && getActiveObjective(quest, tracker);
+    const retryId =
+      active?.task === "reset_quest" ? active.resetObjectiveId : undefined;
     for (const goal of tracker.goals) {
-      // A completed stop can still be the hand-in destination when its post moves.
       if (
-        (goal.done && scene?.handIn.objectiveId !== goal.id) ||
+        (goal.done && scene?.handIn.objectiveId !== goal.id && retryId !== goal.id) ||
         (goal.locationChecked && !(recheckCurrentSector && goal.sector === user.sector))
       ) {
         continue;
@@ -1950,6 +1973,8 @@ export type QuestConsequence = {
     | "update_user";
   ids: string[];
   info?: string;
+  /** Village stops whose resolved positions survive a reset within this attempt. */
+  postObjectiveIds?: string[];
   scaleStats?: boolean;
   scaleGains?: number;
   combatLesson?: CombatLesson;
