@@ -634,28 +634,22 @@ export type ObjectiveWarRole =
   | "assassin"
   | "regular";
 
-/** Cypher Hunt encryption points earned per defeated/fled enemy war participant by killer role. */
-export const getCypherHuntPointsForRole = (
+/** Encryption points and enemy boss healing per defeated or fleeing war participant. */
+export const getCypherHuntEffectsForRole = (
   role: ObjectiveWarRole,
   rules?: Partial<WarRules> | null,
-): number => {
+) => {
   const resolved = resolveWarRules(rules);
-  if (role === "leader" || role === "elder" || role === "coleader")
-    return resolved.cypherHuntPointsLeader;
-  if (role === "anbu" || role === "assassin") return resolved.cypherHuntPointsAnbu;
-  return resolved.cypherHuntPointsRegular;
-};
-
-/** Percentage of max HP healed on the enemy's live unveiled Cypher Boss by killer role. */
-export const getCypherHuntBossHealPercentForRole = (
-  role: ObjectiveWarRole,
-  rules?: Partial<WarRules> | null,
-): number => {
-  const resolved = resolveWarRules(rules);
-  if (role === "leader" || role === "elder" || role === "coleader")
-    return resolved.cypherHuntHealPercLeader;
-  if (role === "anbu" || role === "assassin") return resolved.cypherHuntHealPercAnbu;
-  return resolved.cypherHuntHealPercRegular;
+  const tier =
+    role === "leader" || role === "elder" || role === "coleader"
+      ? "Leader"
+      : role === "anbu" || role === "assassin"
+        ? "Anbu"
+        : "Regular";
+  return {
+    points: resolved[`cypherHuntPoints${tier}`],
+    bossHealPercent: resolved[`cypherHuntHealPerc${tier}`],
+  };
 };
 
 /**

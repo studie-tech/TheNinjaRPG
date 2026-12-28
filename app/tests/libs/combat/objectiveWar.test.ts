@@ -224,11 +224,17 @@ it("credits a World War shrine win by sector for a third settlement", async () =
 
 it("settles World War PvP per rival and hits the sector shrine only once", async () => {
   const { hero, foe, battle, client } = worldWarFixture();
+  battle.usersState.unshift(
+    { ...foe, userId: "unaffiliated", villageId: null },
+    { ...foe, userId: "villager", villageId: hero.villageId },
+  );
   battle.usersState.push(
     { ...foe, userId: "rival", villageId: "a" },
     { ...foe, userId: "foe2" },
   );
   battle.extraState.wars.w!.warCypherHunts = [{ id: "hunt" }];
+  const rules = { ...defaultWarRules, cypherHuntHealPercRegular: 4 };
+  battle.extraState.wars.w!.rules = rules;
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
   expect(settlement).toHaveBeenCalledTimes(2);
   const [first, second] = settlement.mock.calls.map((call) => call[2]);
@@ -239,8 +245,8 @@ it("settles World War PvP per rival and hits the sector shrine only once", async
     recovery: defaultWarRules.regularRecovery * 2,
     espionage: WAR_PVP_ESPIONAGE_POINTS * 2,
     cypherHuntId: "hunt",
-    cypherProgress: defaultWarRules.cypherHuntPointsRegular * 2,
-    cypherEnemyBossHealPercent: defaultWarRules.cypherHuntHealPercRegular * 2,
+    cypherProgress: rules.cypherHuntPointsRegular * 2,
+    cypherEnemyBossHealPercent: rules.cypherHuntHealPercRegular * 2,
     objectiveSector: hero.sector,
     shrineDamage: defaultWarRules.guardianDamage,
     kills: [
@@ -252,8 +258,8 @@ it("settles World War PvP per rival and hits the sector shrine only once", async
     id: "battle:hero:w:a",
     targetVillageId: "a",
     damage: defaultWarRules.regularDamage,
-    cypherProgress: defaultWarRules.cypherHuntPointsRegular,
-    cypherEnemyBossHealPercent: defaultWarRules.cypherHuntHealPercRegular,
+    cypherProgress: rules.cypherHuntPointsRegular,
+    cypherEnemyBossHealPercent: rules.cypherHuntHealPercRegular,
     kills: [{ victimId: "rival", victimVillageId: "a" }],
   });
   expect(second).not.toHaveProperty("shrineDamage");

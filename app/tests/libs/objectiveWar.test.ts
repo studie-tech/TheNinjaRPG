@@ -5,8 +5,7 @@ import {
   findMercenaryWarId,
   findObjectiveWarForSector,
   findShrineAttackWar,
-  getCypherHuntBossHealPercentForRole,
-  getCypherHuntPointsForRole,
+  getCypherHuntEffectsForRole,
   getVillageWarShrineAction,
   getWarObjectives,
   getWarSide,
@@ -311,37 +310,34 @@ describe("shrine war lookup", () => {
 });
 
 describe("cypher hunt helpers", () => {
-  it("maps killer roles to 1/2/3 encryption points and enemy boss heal percentages", () => {
-    expect(getCypherHuntPointsForRole("regular")).toBe(1);
-    expect(getCypherHuntPointsForRole("anbu")).toBe(2);
-    expect(getCypherHuntPointsForRole("assassin")).toBe(2);
-    expect(getCypherHuntPointsForRole("elder")).toBe(3);
-    expect(getCypherHuntPointsForRole("coleader")).toBe(3);
-    expect(getCypherHuntPointsForRole("leader")).toBe(3);
-
-    expect(getCypherHuntBossHealPercentForRole("regular")).toBe(1);
-    expect(getCypherHuntBossHealPercentForRole("anbu")).toBe(2);
-    expect(getCypherHuntBossHealPercentForRole("assassin")).toBe(2);
-    expect(getCypherHuntBossHealPercentForRole("elder")).toBe(3);
-    expect(getCypherHuntBossHealPercentForRole("coleader")).toBe(3);
-    expect(getCypherHuntBossHealPercentForRole("leader")).toBe(3);
-
-    const customRules = {
-      ...defaultWarRules,
-      cypherHuntPointsRegular: 2,
-      cypherHuntPointsAnbu: 5,
-      cypherHuntPointsLeader: 8,
-      cypherHuntHealPercRegular: 4,
-      cypherHuntHealPercAnbu: 6,
-      cypherHuntHealPercLeader: 9,
-    };
-    expect(getCypherHuntPointsForRole("regular", customRules)).toBe(2);
-    expect(getCypherHuntPointsForRole("assassin", customRules)).toBe(5);
-    expect(getCypherHuntPointsForRole("coleader", customRules)).toBe(8);
-    expect(getCypherHuntBossHealPercentForRole("regular", customRules)).toBe(4);
-    expect(getCypherHuntBossHealPercentForRole("anbu", customRules)).toBe(6);
-    expect(getCypherHuntBossHealPercentForRole("leader", customRules)).toBe(9);
-  });
+  it.each([
+    ["regular", 1, 2, 4],
+    ["anbu", 2, 5, 6],
+    ["assassin", 2, 5, 6],
+    ["elder", 3, 8, 9],
+    ["coleader", 3, 8, 9],
+    ["leader", 3, 8, 9],
+  ] as const)(
+    "awards encryption points and enemy boss healing for the %s role",
+    (role, baseline, points, bossHealPercent) => {
+      expect(getCypherHuntEffectsForRole(role)).toEqual({
+        points: baseline,
+        bossHealPercent: baseline,
+      });
+      const customRules = {
+        cypherHuntPointsRegular: 2,
+        cypherHuntPointsAnbu: 5,
+        cypherHuntPointsLeader: 8,
+        cypherHuntHealPercRegular: 4,
+        cypherHuntHealPercAnbu: 6,
+        cypherHuntHealPercLeader: 9,
+      };
+      expect(getCypherHuntEffectsForRole(role, customRules)).toEqual({
+        points,
+        bossHealPercent,
+      });
+    },
+  );
 
   it("selects a non-village, non-reserved sector for war camps", () => {
     const sectors = [

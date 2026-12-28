@@ -9,8 +9,7 @@ import type {
   CompleteBattle,
 } from "@/libs/combat/types";
 import {
-  getCypherHuntBossHealPercentForRole,
-  getCypherHuntPointsForRole,
+  getCypherHuntEffectsForRole,
   getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
@@ -20,6 +19,7 @@ import {
 } from "@/libs/objectiveWar";
 import type { DrizzleClient } from "@/server/db";
 import { applyObjectiveWarAction } from "@/server/utils/objectiveWar";
+import { groupBy } from "@/utils/grouping";
 import { checkAssassin, checkCoLeader } from "@/validators/clan";
 import type { WarRules } from "@/validators/war";
 
@@ -129,7 +129,11 @@ export const settleObjectiveWarCombat = async (
           ),
       );
       if (!defeated.length) return;
-      const activeCypherHunt = w.warCypherHunts?.at(-1);
+      const hunt = w.warCypherHunts?.at(-1);
+      const cypher = hunt && {
+        id: hunt.id,
+        ...getCypherHuntEffectsForRole(role, rules),
+      };
       const settleGroup = (
         group: BattleUserState[],
         targetVillageId?: string,
@@ -144,12 +148,11 @@ export const settleObjectiveWarCombat = async (
           damage: rules[`${role}Damage`] * group.length,
           recovery: rules[`${role}Recovery`] * group.length,
           espionage: WAR_PVP_ESPIONAGE_POINTS * group.length,
-          ...(activeCypherHunt
+          ...(cypher
             ? {
-                cypherHuntId: activeCypherHunt.id,
-                cypherProgress: getCypherHuntPointsForRole(role, rules) * group.length,
-                cypherEnemyBossHealPercent:
-                  getCypherHuntBossHealPercentForRole(role, rules) * group.length,
+                cypherHuntId: cypher.id,
+                cypherProgress: cypher.points * group.length,
+                cypherEnemyBossHealPercent: cypher.bossHealPercent * group.length,
               }
             : {}),
           kills: group.map((target) => ({
@@ -175,19 +178,11 @@ export const settleObjectiveWarCombat = async (
       }
 
       // Each rival has its own receipt, town hall damage and Cypher Boss heal.
-      const defeatedByVictimSide = new Map<string, BattleUserState[]>();
-      for (const target of defeated) {
-        const victimSide =
-          getWarSide(w, target.villageId, target.userId) ?? target.villageId;
-        if (!victimSide || victimSide === sideVillageId) continue;
-        const group = defeatedByVictimSide.get(victimSide) ?? [];
-        group.push(target);
-        defeatedByVictimSide.set(victimSide, group);
-      }
       // A winner can damage the sector shrine only once across all rival groups.
       let firstGroup = true;
-      for (const [victimSideVillageId, group] of defeatedByVictimSide) {
-        await settleGroup(group, victimSideVillageId, firstGroup);
+      for (const [villageId, group] of groupBy(defeated, "villageId")) {
+        if (!villageId || villageId === sideVillageId) continue;
+        await settleGroup(group, villageId, firstGroup);
         firstGroup = false;
       }
     }),
