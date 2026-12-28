@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
 import { getInventoryQuantities } from "@/deltas/item";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   item,
   quest,
@@ -14,7 +15,7 @@ import {
 import { itemRouter } from "@/routers/item";
 import { questsRouter } from "@/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
-import { DeliverItem } from "@/validators/objectives";
+import { CollectItem, DeliverItem } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
 import {
   insertItems,
@@ -59,6 +60,67 @@ describeWithDatabase("location quest inventory recovery", () => {
   afterEach(() => {
     setSystemTime();
     invalidatePublishedMapCache();
+  });
+
+  it("grants one pickup when two sessions interact at the same post", async () => {
+    const db = await getTestDatabase();
+    const questId = "village-pickup";
+    const objectiveId = "package";
+    const location = { sector: 1062, longitude: 8, latitude: 6 };
+    await db
+      .update(userData)
+      .set({ ...location, tutorialOn: false })
+      .where(eq(userData.userId, userId));
+    const greeting = { line: "A parcel for you.", questions: [], anchor: "counter" };
+    await insertQuests([
+      {
+        id: questId,
+        questType: "mission",
+        requiredVillage: VILLAGE_SYNDICATE_ID,
+        consecutiveObjectives: true,
+        content: {
+          objectives: [
+            CollectItem.parse({
+              ...location,
+              sectorType: "specific",
+              locationType: "specific",
+              id: objectiveId,
+              task: "collect_item",
+              collectItemIds: ["merge-herb"],
+            }),
+          ],
+          encounter: {
+            briefing: greeting,
+            steps: [
+              {
+                ...greeting,
+                objectiveId,
+                label: "Visit",
+                seconds: 0,
+                action: "Collect",
+                followUp: "",
+              },
+            ],
+            handIn: { line: "Thanks.", questions: [], objectiveId, label: "Return" },
+          },
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      { userId, questId, questType: "mission", startedAt: new Date() },
+    ]);
+    const quests = await callerFor(questsRouter, userId);
+    expect((await quests.checkLocationQuest()).itemsChanged).toBe(false);
+    const pickup = () =>
+      quests.interactAtPost({ questId, objectiveId, action: "finish" });
+    const results = await Promise.all([pickup(), pickup()]);
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    expect((await pickup()).success).toBe(false);
+    const items = await db
+      .select({ id: userItem.itemId, quantity: userItem.quantity })
+      .from(userItem)
+      .where(eq(userItem.userId, userId));
+    expect(items).toEqual([{ id: "merge-herb", quantity: 1 }]);
   });
 
   it("projects a confirmed delivery against the canonical inventory", async () => {

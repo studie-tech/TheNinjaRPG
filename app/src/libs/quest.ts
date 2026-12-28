@@ -53,6 +53,7 @@ import {
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
 import type { EncounterWave } from "@/validators/coop";
+import { isVillageStop } from "@/validators/encounter";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -1020,16 +1021,18 @@ export const getNewTrackers = (
           // with that placement (atPlacementIds), since the placement is authoritative
           // over the objective's stored coordinates.
           if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
+            // Only a confirmed interaction at this exact stop can grant its pickup.
+            // Passive and arrival checks may share both the tile and the objective ID.
+            const live = isVillageStop(objective) && getVillageEncounter(quest, user);
+            if (
+              live &&
+              (taskUpdate.task !== task ||
+                taskUpdate.contentId !== objective.id ||
+                taskUpdate.text !== quest.id)
+            )
+              return;
             if (task === "move_to_location") {
-              // A live action is local to one quest and objective. Arrival and passive
-              // updates alone must never complete it, even when a clone shares the ID.
-              if (getVillageEncounter(quest, user)) {
-                if (
-                  taskUpdate.task !== task ||
-                  taskUpdate.contentId !== objective.id ||
-                  taskUpdate.text !== quest.id
-                )
-                  return;
+              if (live) {
                 consequences.push({ type: "update_user", ids: [quest.id] });
               } else
                 notifications.push(`You arrived at destination for ${quest.name}.`);
@@ -1146,7 +1149,7 @@ export const getNewTrackers = (
             }
           } else if (
             status.timestamp &&
-            task === "move_to_location" &&
+            isVillageStop(objective) &&
             quest.content.encounter
           ) {
             status.timestamp = undefined;
@@ -1330,7 +1333,7 @@ const instantiateGoalLocation = (
 
   // A new route can relocate accepted stops. Faction members can live outside the
   // commissioning village, so a fixed post follows the published sector even for them.
-  if (objective.task === "move_to_location" && getVillageEncounter(quest, user)) {
+  if (isVillageStop(objective) && getVillageEncounter(quest, user)) {
     const sector =
       objective.sectorType === "specific" ? objective.sector : user.village?.sector;
     if (

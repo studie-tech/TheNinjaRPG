@@ -387,6 +387,72 @@ describe("Village encounters", () => {
     expect(snapQuestTargetsToReachable(user, trackers, maps)).toBe(true);
     expect(goal.longitude).toBe(5);
   });
+  it("picks up a parcel only on the exact live stop, once, including after relocation", () => {
+    const quest = structuredClone(mission);
+    const pickup = getObjectiveSchema("collect_item").parse({
+      ...quest.content.objectives[0],
+      task: "collect_item",
+      collectItemIds: ["parcel"],
+    });
+    quest.content.objectives[0] = pickup;
+    expect(QuestValidator.safeParse(quest).success).toBe(true);
+    expect(
+      encounterProblem({
+        ...quest,
+        teamEnabled: false,
+        content: {
+          encounter: scene,
+          objectives: [{ ...pickup, collect_time_minutes: 1 }],
+        },
+      }),
+    ).toContain("timer");
+    const location = { ...gate, village: { id: "v1", sector: 1 } };
+    const user = trackerUser([quest], [], location);
+    const collect = { ...finish, task: "collect_item" } as const;
+    const pending = getNewTrackers(user, [
+      { task: "any" },
+      { task: "collect_item" },
+      { ...collect, text: "other" },
+    ]);
+    expect(pending.consequences.some((c) => c.type === "add_item")).toBe(false);
+    const goal = trackerGoal(pending, QUEST, FIRST);
+    if (!goal) throw new Error("Missing pickup");
+    expect(goal.done).toBe(false);
+    Object.assign(goal, {
+      sector: 305,
+      longitude: 8,
+      latitude: 4,
+      timestamp: new Date().toISOString(),
+    });
+    const moved = trackerUser([quest], pending.trackers, location);
+    const relocated = getNewTrackers(moved, [{ task: "any" }]);
+    expect(trackerGoal(relocated, QUEST, FIRST)).toMatchObject({
+      sector: gate.sector,
+      longitude: gate.longitude,
+      latitude: gate.latitude,
+      done: false,
+    });
+    expect(goal.timestamp).toBeUndefined();
+    const claimed = getNewTrackers(moved, [collect, collect]);
+    expect(trackerGoal(claimed, QUEST, FIRST)?.done).toBe(true);
+    expect(claimed.consequences.filter((c) => c.type === "add_item")).toEqual([
+      { type: "add_item", ids: ["parcel"] },
+    ]);
+    expect(
+      getNewTrackers(trackerUser([quest], claimed.trackers, location), [
+        collect,
+      ]).consequences.some((c) => c.type === "add_item"),
+    ).toBe(false);
+    const tutorial = trackerUser([quest], [], {
+      ...location,
+      tutorialOn: true,
+      tutorialStep: 0,
+    });
+    expect(
+      trackerGoal(getNewTrackers(tutorial, [{ task: "collect_item" }]), QUEST, FIRST)
+        ?.done,
+    ).toBe(true);
+  });
   it("keeps the gate pending across arrival and passive checks, including at an instant action", () => {
     const user = trackerUser([errand], [], gate);
     expect(getArrivalQuestTriggers(user, gate).shouldCheckQuest).toBe(false);

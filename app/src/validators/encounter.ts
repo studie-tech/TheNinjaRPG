@@ -98,6 +98,13 @@ export function usesEncounterPosts(
         (village.id === VILLAGE_SYNDICATE_ID && !!scene?.briefing.boardAnchor);
 }
 
+/** These stops complete through a post interaction, including a pickup with real inventory. */
+export function isVillageStop(objective: {
+  task: string;
+}): objective is { task: "move_to_location" | "collect_item" } {
+  return objective.task === "move_to_location" || objective.task === "collect_item";
+}
+
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
   questType: QuestType;
@@ -110,6 +117,7 @@ export function encounterProblem(quest: {
     objectives: readonly {
       id: string;
       task: string;
+      collect_time_minutes?: number;
       sectorType?: string;
       sector?: number;
       locationType?: string;
@@ -157,7 +165,7 @@ export function encounterProblem(quest: {
   if (
     objectives.some(
       (o) =>
-        o.task !== "move_to_location" ||
+        !isVillageStop(o) ||
         o.sectorType !== first.sectorType ||
         o.locationType !== "specific" ||
         o.hideLocation ||
@@ -165,7 +173,9 @@ export function encounterProblem(quest: {
         o.attackers?.length,
     )
   )
-    return "Use visible travel objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
+    return "Use visible travel or pickup objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
+  if (objectives.some((o) => o.task === "collect_item" && o.collect_time_minutes))
+    return "Set the pickup duration on the quest stop and leave the collection timer at zero.";
   const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
     ids.size !== objectives.length ||

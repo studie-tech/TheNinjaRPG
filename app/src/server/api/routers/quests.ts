@@ -235,6 +235,7 @@ import {
   handleQuestConsequences,
   petTaskContentCondition,
 } from "@/server/utils/questConsequences";
+import { questAttemptIsActive } from "@/server/utils/questEntry";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
@@ -255,6 +256,7 @@ import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/
 import { canAccessStructure } from "@/utils/village";
 import {
   encounterSectorProblem,
+  isVillageStop,
   missingPost,
   usesEncounterPosts,
 } from "@/validators/encounter";
@@ -1990,7 +1992,7 @@ export const questsRouter = createTRPCRouter({
         !step ||
         !goal ||
         !objective ||
-        objective.task !== "move_to_location" ||
+        !isVillageStop(objective) ||
         !isLocationObjective(user, objective)
       )
         return errorResponse("Return to the active quest location and try again.");
@@ -2012,15 +2014,21 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("This action expired. Please start again.");
       goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
+      const where = [
+        eq(userData.status, "AWAKE"),
+        eq(userData.sector, user.sector),
+        eq(userData.longitude, user.longitude),
+        eq(userData.latitude, user.latitude),
+      ];
       if (input.action === "finish") {
-        getNewTrackers(
+        const { consequences } = getNewTrackers(
           {
             ...user,
             userQuests: user.userQuests.filter((q) => q.questId === input.questId),
           },
           [
             {
-              task: "move_to_location",
+              task: objective.task,
               contentId: input.objectiveId,
               text: input.questId,
             },
@@ -2028,17 +2036,48 @@ export const questsRouter = createTRPCRouter({
         );
         if (!goal.done)
           return errorResponse("The objective changed. Reopen the quest.");
+        if (objective.task === "collect_item") {
+          const attempt = user.userQuests.find(
+            (q) => q.questId === input.questId && !q.endAt,
+          );
+          if (!attempt) return errorResponse("The assignment has ended.");
+          // The location-quest handler claims progress before granting inventory.
+          // Bind that claim to this attempt and the definition that supplied the items.
+          const { claimed } = await handleQuestConsequences(
+            ctx.drizzle,
+            user,
+            consequences,
+            [],
+            {
+              alwaysClaimUserState: true,
+              claimConditions: [
+                ...where,
+                questAttemptIsActive(
+                  ctx.drizzle,
+                  { ...attempt, questVersion: attempt.quest.updatedAt },
+                  getContentRole(user),
+                ),
+              ],
+            },
+          );
+          if (!claimed)
+            return errorResponse("Your position or quest changed. Please try again.");
+          return {
+            success: true as const,
+            start: undefined,
+            questData: getPublicQuestUser(user).questData,
+            updatedAt: user.updatedAt,
+            itemsChanged: consequences.some(
+              (c) => c.type === "add_item" && c.ids.length > 0,
+            ),
+          };
+        }
       }
       const claim = await claimUserSnapshot({
         client: ctx.drizzle,
         userId: ctx.userId,
         updatedAt: user.updatedAt,
-        where: [
-          eq(userData.status, "AWAKE"),
-          eq(userData.sector, user.sector),
-          eq(userData.longitude, user.longitude),
-          eq(userData.latitude, user.latitude),
-        ],
+        where,
         set: { questData: filterQuestTrackersForDbPersist(user.questData ?? [], user) },
       });
       if (!claim.success)

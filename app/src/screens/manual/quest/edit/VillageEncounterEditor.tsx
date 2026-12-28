@@ -14,6 +14,7 @@ import {
   briefingAnchor,
   encounterProblem,
   encounterSectorProblem,
+  isVillageStop,
   missingPost,
   usesEncounterPosts,
   type VillageEncounter,
@@ -91,14 +92,15 @@ export function VillageEncounterEditor({
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
             Stage this solo {quest.questType} at named posts in one village. Use
-            consecutive travel objectives. The tutorial uses their travel tiles.
+            consecutive travel or collection objectives. Set timers on the stops. The
+            tutorial uses their tiles.
           </p>
           <Button
             disabled={
               disabled ||
               !quest.consecutiveObjectives ||
               quest.teamEnabled ||
-              objectives.some((o) => o.task !== "move_to_location")
+              objectives.some((o) => !isVillageStop(o))
             }
             onClick={start}
           >
@@ -140,7 +142,7 @@ export function VillageEncounterEditor({
       : `${String(section)} · ${String(index)}`;
   const addStep = () => {
     const first = objectives[0];
-    const fixed = first?.task === "move_to_location" && first.sectorType === "specific";
+    const fixed = first && isVillageStop(first) && first.sectorType === "specific";
     const next = MoveToObjective.parse({
       task: "move_to_location",
       id: nanoid(5),
@@ -150,9 +152,7 @@ export function VillageEncounterEditor({
     });
     setObjectives([
       ...objectives.map((o) =>
-        o.task !== "move_to_location" || o.nextObjectiveId
-          ? o
-          : { ...o, nextObjectiveId: next.id },
+        !isVillageStop(o) || o.nextObjectiveId ? o : { ...o, nextObjectiveId: next.id },
       ),
       next,
     ]);
@@ -193,7 +193,7 @@ export function VillageEncounterEditor({
             onClick={() => {
               if (
                 window.confirm(
-                  "Remove live dialogue from this draft? Travel objectives will remain.",
+                  "Remove live dialogue from this draft? Objectives will remain.",
                 )
               )
                 change(undefined);

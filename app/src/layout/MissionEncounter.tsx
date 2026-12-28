@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
@@ -120,14 +121,24 @@ function MissionDialogue({
   const [previous, setPrevious] = useState<VillageEncounter["steps"][number]>();
   const draw = useRandomMission();
   const { checkRewards, isCheckingRewards } = useCheckRewards();
+  const { invalidateInventory } = useInventoryCacheUpdate();
+  // Another tab or a lost response may have already claimed the pickup.
+  const reconcilePickup = async (id: string, revision?: number) => {
+    if (quest?.content.objectives.some((o) => o.id === id && o.task === "collect_item"))
+      await Promise.all([updateUser(undefined, { revision }), invalidateInventory()]);
+  };
   const interaction = api.quests.interactAtPost.useMutation({
     onMutate: () => prepareUserUpdate(),
     onSuccess: async (result, input, revision) => {
       if (!result.success) {
         setError(result.message);
         setTimer(undefined);
+        if (input.action === "finish")
+          await reconcilePickup(input.objectiveId, revision);
         return;
       }
+      // Pickups may open a new stack whose row is unknown to the client.
+      if ("itemsChanged" in result && result.itemsChanged) void invalidateInventory();
       if (input.action === "finish") setPrevious(step);
       const applied = await updateUser(
         { questData: result.questData, updatedAt: result.updatedAt },
@@ -140,9 +151,12 @@ function MissionDialogue({
       }
       if (input.action === "finish") setStage(step?.followUp ? "followUp" : "walking");
     },
-    onError: () => {
+    onError: async (_error, input, revision) => {
       setTimer(undefined);
-      setError("Could not confirm the action. Please try again.");
+      setError(
+        "Could not confirm the action. Check the current objective before retrying.",
+      );
+      if (input.action === "finish") await reconcilePickup(input.objectiveId, revision);
     },
   });
   const { mutate } = interaction;

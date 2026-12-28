@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
+import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
 import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
@@ -27,6 +28,9 @@ it.each(["mission", "errand"] as const)(
     const walk = vi.fn();
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
       push: vi.fn(),
+    } as never);
+    vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
+      invalidateInventory: vi.fn(),
     } as never);
     vi.spyOn(random, "useRandomMission").mockReturnValue({ isPending: false } as never);
     vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
