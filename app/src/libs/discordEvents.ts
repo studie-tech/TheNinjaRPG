@@ -109,8 +109,8 @@ export const buildDiscordEvents = ({
           const result =
             war.status === "DRAW"
               ? "It ended in a draw."
-              : war.status === "COMPLETED" && war.winnerVillage
-                ? `Winner: **${plain(war.winnerVillage.name)}**.`
+              : war.status === "COMPLETED"
+                ? `Winner: **${plain(war.winnerVillage?.name ?? "Disbanded faction")}**.`
                 : "It was cancelled.";
           events.push({
             id: `${id}:end`,

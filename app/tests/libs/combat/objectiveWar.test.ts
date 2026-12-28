@@ -228,14 +228,7 @@ it("settles World War PvP per rival and hits the sector shrine only once", async
     { ...foe, userId: "rival", villageId: "a" },
     { ...foe, userId: "foe2" },
   );
-  battle.extraState.cypherHunts = {
-    w: {
-      id: "hunt",
-      warId: "w",
-      startsAt: new Date(Date.now() - 1000),
-      endsAt: new Date(Date.now() + 60_000),
-    },
-  };
+  battle.extraState.wars.w!.warCypherHunts = [{ id: "hunt" }];
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
   expect(settlement).toHaveBeenCalledTimes(2);
   const [first, second] = settlement.mock.calls.map((call) => call[2]);
@@ -313,13 +306,7 @@ it.each([true, false])(
 
 it("awards Cypher Hunt encryption points and enemy boss healing by killer role on PvP wins and flees", async () => {
   const { hero, foe, battle, client } = fixture();
-  const hunt = {
-    id: "w:1000",
-    warId: "w",
-    startsAt: new Date(Date.now() - 10_000),
-    endsAt: new Date(Date.now() + 3_590_000),
-  };
-  battle.extraState.cypherHunts = { w: hunt };
+  battle.extraState.wars.w!.warCypherHunts = [{ id: "w:1000" }];
 
   // Regular killer (1 pt / 1% heal)
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);

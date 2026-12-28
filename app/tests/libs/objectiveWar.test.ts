@@ -381,7 +381,13 @@ describe("cypher hunt helpers", () => {
     expect([211, 212]).toContain(picked.attackerSector);
     expect([211, 212]).toContain(picked.defenderSector);
     expect(
+      selectCypherHuntSectors(sectors, [100, 200, 212].values(), ["a", "b"], () => 0),
+    ).toEqual({ attackerSector: 211, defenderSector: 213 });
+    expect(
       selectCypherHuntSectors([{ sector: 100, villageId: "a" }], [100], ["a", "b"]),
+    ).toBeNull();
+    expect(
+      selectCypherHuntSectors([{ sector: 211, villageId: "a" }], [], ["a", "b"]),
     ).toBeNull();
   });
 

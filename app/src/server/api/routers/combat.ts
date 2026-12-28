@@ -2626,7 +2626,6 @@ export const initiateBattle = async (
     {
       defaultProfile,
       activeWars,
-      openCypherHunts,
       settings,
       villages,
       relations,
@@ -3967,10 +3966,6 @@ export const initiateBattle = async (
       };
     }
   }
-  const cypherHuntsByWar =
-    openCypherHunts.length > 0
-      ? Object.fromEntries(openCypherHunts.map((h) => [h.warId, h]))
-      : undefined;
 
   // Starting ground effects
   if (info.combatLesson) {
@@ -4238,7 +4233,6 @@ export const initiateBattle = async (
           privateWarCampUserId,
           aiEncounter: info.warCamp ? true : undefined,
           cypherBoss: cypherBossState,
-          cypherHunts: cypherHuntsByWar,
           territoryWar: territoryWarEvent
             ? { id: territoryWarEvent.id, competitors: territoryCompetitors }
             : undefined,

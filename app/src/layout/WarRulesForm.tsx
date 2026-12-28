@@ -43,6 +43,9 @@ export const WarRulesForm = () => {
       if (result.success) {
         form.reset(values, { keepDirtyValues: false, keepDirty: false });
         void utils.war.getRules.invalidate();
+        if (values.objectiveDamage !== data?.objectiveDamage) {
+          void utils.war.getWorldWarRules.invalidate();
+        }
       }
     },
     onError: (error) => setMessage(error.message),

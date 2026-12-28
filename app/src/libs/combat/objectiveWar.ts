@@ -129,7 +129,7 @@ export const settleObjectiveWarCombat = async (
           ),
       );
       if (!defeated.length) return;
-      const activeCypherHunt = battle.extraState.cypherHunts?.[w.id];
+      const activeCypherHunt = w.warCypherHunts?.at(-1);
       const settleGroup = (
         group: BattleUserState[],
         targetVillageId?: string,

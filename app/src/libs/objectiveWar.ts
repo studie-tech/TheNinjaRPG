@@ -700,28 +700,13 @@ export const selectCypherHuntSectors = (
   warringVillageIds: readonly string[],
   random = Math.random,
 ): { attackerSector: number; defenderSector: number } | null => {
-  const excluded = new Set<number>([...MAP_RESERVED_SECTORS, ...villageSectors]);
-  const eligible = [...new Set(sectors.map((s) => s.sector))].filter(
-    (s) => !excluded.has(s),
-  );
-  if (eligible.length < 2) return null;
-  const preferred = [
-    ...new Set(
-      sectors
-        .filter(
-          (s) => warringVillageIds.includes(s.villageId) && !excluded.has(s.sector),
-        )
-        .map((s) => s.sector),
-    ),
-  ];
-  const primary = shuffle(preferred, (n) => Math.floor(random() * n));
-  const fallback = shuffle(
-    eligible.filter((s) => !preferred.includes(s)),
-    (n) => Math.floor(random() * n),
-  );
-  const [attackerSector, defenderSector] = [...primary, ...fallback];
-  if (attackerSector === undefined || defenderSector === undefined) return null;
-  return { attackerSector, defenderSector };
+  const excluded = [...villageSectors];
+  const pick = () => selectWarCampSector(sectors, excluded, warringVillageIds, random);
+  const attackerSector = pick();
+  if (attackerSector === null) return null;
+  excluded.push(attackerSector);
+  const defenderSector = pick();
+  return defenderSector === null ? null : { attackerSector, defenderSector };
 };
 
 /**

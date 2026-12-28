@@ -266,7 +266,7 @@ export const fetchBattleEssentials = async (
         }),
         ...(warContext?.battleType === "COMBAT" && {
           warCypherHunts: {
-            columns: { id: true, warId: true, startsAt: true, endsAt: true },
+            columns: { id: true },
             where: and(
               isNull(warCypherHunt.resolvedAt),
               sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
@@ -296,10 +296,7 @@ export const fetchBattleEssentials = async (
   const settings = gameSettings.filter(({ name }) => isBattleSetting(name));
   return {
     defaultProfile,
-    activeWars: withMercenaryParticipation(
-      activeWars.map(({ warCypherHunts: _, ...w }) => w),
-    ),
-    openCypherHunts: activeWars.flatMap((w) => w.warCypherHunts ?? []),
+    activeWars: withMercenaryParticipation(activeWars),
     settings: [...settings, pvpAverage],
     villages,
     relations,

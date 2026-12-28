@@ -88,6 +88,8 @@ export type BattleWar = War & {
   warAllies: { villageId: string; supportVillageId: string }[];
   participants?: WarParticipantLike[];
   warObjectives?: WarObjectiveState[];
+  /** Open hunt at PvP initiation. Settlement rechecks the window in its guarded write. */
+  warCypherHunts?: { id: string }[];
   attackerVillage: { name: string; sector?: number } | null;
   defenderVillage: { name: string; sector?: number } | null;
 };
@@ -579,11 +581,6 @@ export type ExtraState = {
     isWorldWar?: boolean;
     initialBossHp: number;
   };
-  /** Open Cypher Hunts keyed by warId, preloaded at COMBAT initiation for PvP progress & enemy boss healing. */
-  cypherHunts?: Record<
-    string,
-    { id: string; warId: string; startsAt: Date; endsAt: Date }
-  >;
   /** Private event/competitor snapshot frozen at initiation for write-only strategic settlement. */
   territoryWar?: TerritoryBattleState;
   /** Caravan or trade route marker fight, settled once from this snapshot. */

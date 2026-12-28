@@ -419,15 +419,14 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const pvp = await recordQueries(() =>
       fetchBattleEssentials(db, undefined, { battleType: "COMBAT", sector: 110 }),
     );
-    expect(pvp.result.openCypherHunts).toEqual([{ ...window, id: "hunt" }]);
-    expect(pvp.result.activeWars[0]).not.toHaveProperty("warCypherHunts");
+    expect(pvp.result.activeWars[0]?.warCypherHunts).toEqual([{ id: "hunt" }]);
     expect(pvp.statements.filter((query) => query.includes("`WarCypherHunt`"))).toEqual(
       [expect.stringContaining("`War`")],
     );
     const shrine = await recordQueries(() =>
       fetchBattleEssentials(db, undefined, { battleType: "SHRINE_WAR", sector: 110 }),
     );
-    expect(shrine.result.openCypherHunts).toEqual([]);
+    expect(shrine.result.activeWars[0]).not.toHaveProperty("warCypherHunts");
     expect(shrine.statements.join("\n")).not.toContain("`WarCypherHunt`");
     const enter = (villageId: string, destination: number) =>
       canEnterWarCampSector(
