@@ -16,6 +16,7 @@ import {
   warContribution,
   warCypherHunt,
   warKill,
+  warMercenary,
 } from "@/drizzle/schema";
 import { updateBattle } from "@/libs/combat/database";
 import type { CombatResult } from "@/libs/combat/types";
@@ -34,11 +35,16 @@ import {
   resumeBracketImmunitySql,
   syncWarCamps,
 } from "@/server/utils/objectiveWar";
+import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import { defaultWarRules } from "@/validators/war";
 import { makeBattleUser } from "../../setup/combat";
 import { cypherRaid } from "../../setup/cypherBoss";
 import { insertUsers } from "../../setup/factories";
-import { failStatements, inTransactions } from "../../setup/statements";
+import {
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -99,6 +105,19 @@ const seed = async () => {
 const readWar = async () =>
   (await (await getTestDatabase()).query.war.findFirst({ where: eq(war.id, "w") }))!;
 
+const seedUnrelatedWar = async () => {
+  const db = await getTestDatabase();
+  const first = await readWar();
+  const other = {
+    ...first,
+    id: "other",
+    attackerVillageId: "c",
+    defenderVillageId: "d",
+  };
+  await db.insert(war).values(other);
+  return [first, other];
+};
+
 describeWithDatabase("objective war atomic strategic actions", () => {
   beforeEach(async () => {
     await resetTables(
@@ -112,6 +131,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       warCamp,
       warContribution,
       warAlly,
+      warMercenary,
       war,
       sector,
       userData,
@@ -717,6 +737,53 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     const after = await readWar();
     expect(after.attackerWarHealth).toBe(0);
     expect(after.defenderWarHealth).toBe(100);
+  });
+  it("keeps a fallback camp out of another war's sector across scheduler ticks", async () => {
+    const db = await getTestDatabase();
+    const wars = await seedUnrelatedWar();
+    await insertUsers([
+      { userId: "camp-ai", username: "camp-ai", isAi: true, isWarCamp: true },
+    ]);
+
+    // Only 202 is eligible. A second camp here would deny entry to both wars.
+    await syncWarCamps(db, wars);
+    await syncWarCamps(db, wars);
+    const hero = { userId: "hero", villageId: "a", sector: 100 };
+    expect(await canEnterWarCampSector(db, hero, 202)).toBe(true);
+    expect(await db.query.warCamp.findMany()).toHaveLength(1);
+
+    await db.insert(sector).values({ sector: 203, villageId: "b" });
+    await syncWarCamps(db, wars);
+    expect((await db.query.warCamp.findMany()).map((c) => c.sector).sort()).toEqual([
+      202, 203,
+    ]);
+    expect(await canEnterWarCampSector(db, hero, 203)).toBe(false);
+  });
+  it("reserves both hidden Cypher sectors until the hunt closes", async () => {
+    const db = await getTestDatabase();
+    const wars = await seedUnrelatedWar();
+    await db.insert(sector).values({ sector: 203, villageId: "b" });
+    await insertUsers([
+      { userId: "boss", username: "boss", isAi: true, isCypherBoss: true },
+    ]);
+
+    // A concurrent scheduler assigns these same two sectors to the other war first.
+    const racing = beforeStatements(db, warCypherHunt, [
+      () => syncWarCamps(db, [...wars].reverse()),
+    ]);
+    await syncWarCamps(racing, wars);
+    expect((await db.query.warCypherHunt.findMany()).map((hunt) => hunt.warId)).toEqual(
+      ["other"],
+    );
+    await insertUsers([
+      { userId: "camp-ai", username: "camp-ai", isAi: true, isWarCamp: true },
+    ]);
+    await syncWarCamps(db, wars);
+    expect(await db.query.warCamp.findMany()).toHaveLength(0);
+
+    await db.update(warCypherHunt).set({ resolvedAt: new Date() });
+    await syncWarCamps(db, wars);
+    expect(await db.query.warCamp.findMany()).toHaveLength(1);
   });
   it("alternates War Camp and Cypher Hunt 4 hours after close, applies PvP progress/enemy boss healing, and resolves first-to-claim boss kills", async () => {
     const db = await getTestDatabase();

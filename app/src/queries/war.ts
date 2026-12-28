@@ -441,7 +441,25 @@ export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>
     where: and(eq(userData.isAi, true), eq(userData.isWarCamp, true)),
   });
 
-/** Execute the database statement for `syncWarCamps`. */
+/** The hourly and minute schedulers can race for a war window or a destination. */
+const warEventAvailable = (startsAt: Date, endsAt: Date, sectors: number[]) => {
+  const camp = alias(warCamp, "existingCamp");
+  const hunt = alias(warCypherHunt, "existingCypher");
+  return sql`NOT EXISTS (
+    SELECT 1 FROM ${warCamp} existingCamp
+    WHERE ${camp.startsAt} < ${endsAt} AND ${camp.endsAt} > ${startsAt}
+      AND (${camp.warId} = ${war.id}
+        OR (${camp.resolvedAt} IS NULL AND ${inArray(camp.sector, sectors)}))
+  ) AND NOT EXISTS (
+    SELECT 1 FROM ${warCypherHunt} existingCypher
+    WHERE ${hunt.startsAt} < ${endsAt} AND ${hunt.endsAt} > ${startsAt}
+      AND (${hunt.warId} = ${war.id}
+        OR (${hunt.resolvedAt} IS NULL
+          AND (${inArray(hunt.attackerSector, sectors)} OR ${inArray(hunt.defenderSector, sectors)})))
+  )`;
+};
+
+/** Insert a camp only while combat is active and its sector is available. */
 export const executeRowsForSyncWarCamps = (
   client: Pick<DrizzleClient, "execute">,
   w: { id: string },
@@ -451,25 +469,12 @@ export const executeRowsForSyncWarCamps = (
   startsAt: Date,
   endsAt: Date,
 ) => {
-  const existingCamp = alias(warCamp, "existingCamp");
-  const existingCypher = alias(warCypherHunt, "existingCypher");
   return client.execute(sql`
           INSERT IGNORE INTO ${warCamp} (id, warId, sector, guardianId, startsAt, endsAt)
           SELECT ${`${w.id}:${dueAt.getTime()}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
           FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
             AND ${objectiveWarCombatGuard()}
-            AND NOT EXISTS (
-              SELECT 1 FROM ${warCamp} existingCamp
-              WHERE ${existingCamp.warId} = ${war.id}
-                AND ${existingCamp.startsAt} < ${endsAt}
-                AND ${existingCamp.endsAt} > ${startsAt}
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM ${warCypherHunt} existingCypher
-              WHERE ${existingCypher.warId} = ${war.id}
-                AND ${existingCypher.startsAt} < ${endsAt}
-                AND ${existingCypher.endsAt} > ${startsAt}
-            )
+            AND ${warEventAvailable(startsAt, endsAt, [selectedSector])}
         `);
 };
 
@@ -519,8 +524,6 @@ export const executeRowsForSyncWarCypherHunts = (
   startsAt: Date,
   endsAt: Date,
 ) => {
-  const existingCamp = alias(warCamp, "existingCamp");
-  const existingCypher = alias(warCypherHunt, "existingCypher");
   const attackerHp = Math.max(1, Math.round(attackerBoss.maxHealth));
   const defenderHp = Math.max(1, Math.round(defenderBoss.maxHealth));
   return client.execute(sql`
@@ -538,18 +541,7 @@ export const executeRowsForSyncWarCypherHunts = (
             ${defenderHp}, ${defenderHp}
           FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
             AND ${objectiveWarCombatGuard()}
-            AND NOT EXISTS (
-              SELECT 1 FROM ${warCamp} existingCamp
-              WHERE ${existingCamp.warId} = ${war.id}
-                AND ${existingCamp.startsAt} < ${endsAt}
-                AND ${existingCamp.endsAt} > ${startsAt}
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM ${warCypherHunt} existingCypher
-              WHERE ${existingCypher.warId} = ${war.id}
-                AND ${existingCypher.startsAt} < ${endsAt}
-                AND ${existingCypher.endsAt} > ${startsAt}
-            )
+            AND ${warEventAvailable(startsAt, endsAt, [attackerSector, defenderSector])}
         `);
 };
 

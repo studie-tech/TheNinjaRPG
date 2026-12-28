@@ -481,7 +481,17 @@ export const syncWarCamps = async (
     listWarCampAiUserIds(client),
     listCypherBossAis(client),
   ]);
-  const homeSectors = villageSectors.map((v) => v.sector);
+  // Travel requires membership in every war at a destination. Reserve both boss
+  // sectors before decryption and each new pick before yielding to the insert.
+  const excludedSectors = villageSectors.map((v) => v.sector);
+  for (const camp of camps) {
+    if (camp.endsAt > now) excludedSectors.push(camp.sector);
+  }
+  for (const hunt of cypherHunts) {
+    if (!hunt.resolvedAt && hunt.endsAt > now) {
+      excludedSectors.push(hunt.attackerSector, hunt.defenderSector);
+    }
+  }
   await Promise.all(
     dueEvents.map(async ({ w, rules, dueAt, wasCamp }) => {
       const openWindow = (durationHours: number) => {
@@ -496,9 +506,14 @@ export const syncWarCamps = async (
         const warringIds = isWorldWar(w)
           ? getLivingWorldWarParticipants(w).map((p) => p.villageId)
           : [w.attackerVillageId, w.defenderVillageId];
-        const selectedSector = selectWarCampSector(sectors, homeSectors, warringIds);
+        const selectedSector = selectWarCampSector(
+          sectors,
+          excludedSectors,
+          warringIds,
+        );
         const guardianId = getRandomElement(guardians)?.userId;
         if (selectedSector === null || !guardianId) return false;
+        excludedSectors.push(selectedSector);
         const { startsAt, endsAt } = openWindow(rules.campDurationHours);
         // Replay can have ended combat since preload; guard insertion against current health.
         await retryOnDeadlock(() =>
@@ -523,14 +538,14 @@ export const syncWarCamps = async (
             client,
             w,
             sectors,
-            homeSectors,
+            excludedSectors,
             cypherBosses,
             startsAt,
             endsAt,
             dueAt,
           );
         }
-        const pickedSectors = selectCypherHuntSectors(sectors, homeSectors, [
+        const pickedSectors = selectCypherHuntSectors(sectors, excludedSectors, [
           w.attackerVillageId,
           w.defenderVillageId,
         ]);
@@ -538,6 +553,10 @@ export const syncWarCamps = async (
         const attackerBoss = getRandomElement(cypherBosses);
         const defenderBoss = getRandomElement(cypherBosses);
         if (!attackerBoss || !defenderBoss) return false;
+        excludedSectors.push(
+          pickedSectors.attackerSector,
+          pickedSectors.defenderSector,
+        );
         const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
         await retryOnDeadlock(() =>
           executeRowsForSyncWarCypherHunts(
