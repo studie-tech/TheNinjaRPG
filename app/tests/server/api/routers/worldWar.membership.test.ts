@@ -242,9 +242,7 @@ describe("World War village and faction membership lock", () => {
     }));
     stubProfile("fetchAllGameSettings", async () => []);
 
-    const mock = makeWorldWarDb({
-      userRow: { ...outlawActor, clan: makeWorldWarDb().db },
-    });
+    const mock = makeWorldWarDb({ userRow: outlawActor });
     const caller = callerForDatabase(clanRouter, "leader-1", mock.db);
 
     const leaveRes = await caller.leaveClan({ clanId: "f-clan" });
@@ -311,7 +309,7 @@ describe("World War village and faction membership lock", () => {
         village: { id: "f-hideout", type: "HIDEOUT", kageId: "leader-1" },
         members: [],
       },
-      userRow: { ...outlawActor, clan: makeWorldWarDb().db },
+      userRow: outlawActor,
     });
     const leadershipCaller = callerForDatabase(
       clanRouter,

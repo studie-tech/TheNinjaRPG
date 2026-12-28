@@ -198,6 +198,7 @@ const insertEspionageQuest = async (db: DrizzleClient) => {
     },
   });
 };
+afterEach(() => vi.restoreAllMocks());
 afterAll(async () => {
   await resetTables(warMercenary);
 });
@@ -1217,7 +1218,6 @@ describeWithDatabase("mercenary exclusivity", () => {
 
 describeWithDatabase("mercenary strategic participation", () => {
   beforeEach(seed);
-  afterEach(() => vi.restoreAllMocks());
   it.each([false, true])(
     "requires village-less shrine parties to belong to the hired war (objective: %s)",
     async (isObjective) => {
