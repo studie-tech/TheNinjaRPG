@@ -331,3 +331,38 @@ it("shapes separate locks from their tips without splitting the mesh or changing
     material.dispose();
   }
 });
+
+it("wraps a temple lock toward the cheek without clipping white dye or tinting the tie", () => {
+  const source = new BufferGeometry();
+  source.setIndex([0, 1, 2]);
+  source.setAttribute(
+    "position",
+    new BufferAttribute(
+      new Float32Array([0.04, 0.912, 0.055, 0.035, 0.965, 0.054, 0.036, 0.967, 0.056]),
+      3,
+    ),
+  );
+  source.setAttribute(
+    "uv",
+    new BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2),
+  );
+  source.setAttribute(
+    "uv1",
+    new BufferAttribute(new Float32Array([0, 0, 0.3, 0, 0, 1]), 2),
+  );
+  source.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array([0, 0, 0, 0, 0, 0, 0.8, 0.4, 0.1]), 3),
+  );
+  const material = new MeshBasicMaterial();
+  const fit = acquireFittedHair(source, material, "white", undefined, "hair-ponytail");
+  const paint = fit.geometry.getAttribute("color");
+  expect(fit.geometry.getAttribute("position").getZ(0)).toBeLessThan(0.05);
+  expect(paint.getZ(1)).toBeGreaterThan(0.9);
+  expect(paint.getX(2)).toBeCloseTo(0.8, 4);
+  expect(paint.getY(2)).toBeCloseTo(0.4, 4);
+  expect(paint.getZ(2)).toBeCloseTo(0.1, 4);
+  fit.dispose();
+  material.dispose();
+  source.dispose();
+});

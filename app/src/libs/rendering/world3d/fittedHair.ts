@@ -149,7 +149,7 @@ export const acquireFittedHair = (
     const dyed = fittedHairGeometry(source, material, dye);
     if (dyed.geometry === source && !tuck && !style) return dyed;
     const geometry = dyed.geometry === source ? source.clone() : dyed.geometry;
-    if (style && !tuck) combLocks(geometry, style);
+    if (style && !tuck) combLocks(geometry, style, source);
     if (tuck) tuckLocks(geometry, tuck);
     entry = { geometry, users: 0 };
     styles.set(key, entry);
@@ -173,7 +173,11 @@ export const acquireFittedHair = (
 
 // Soften the straight fringe with a side sweep, keeping the roots and
 // the long sections at the shoulders in the authored fit.
-const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
+const combLocks = (
+  geometry: BufferGeometry,
+  style: HairProfile,
+  source: BufferGeometry,
+) => {
   const fringe = style === hairStyleProfiles["Long Fringe"];
   const bob = style === "hair-bob";
   const flame = style === hairStyleProfiles["Flame Spikes"];
@@ -251,6 +255,9 @@ const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
   const index = geometry.index;
   if (index) {
     const tips = lockTips(index, p);
+    const paint = geometry.getAttribute("color");
+    const weights = source.getAttribute("uv");
+    const accents = source.getAttribute("uv1");
     const pony = style === "hair-ponytail";
     const short = style === "hair-short";
     // Bend each lock as a unit. Move the guiding points last so every
@@ -262,15 +269,17 @@ const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
       let x = p.getX(i),
         y = p.getY(i),
         z = p.getZ(i);
+      const strand = Math.sin(ex * 370 + ez * 54);
       // Sweep bangs forward in the middle and part the longest tips over the nose.
       if (ez > 0.04 && ey < 0.965) {
         const t = step(0.992 - y, 0, 0.992 - ey);
         const arch = 4 * t * (1 - t);
         const edge = step(Math.abs(ex), 0.022, 0.045);
-        const strand = Math.sin(370 * ex + 54 * ez);
         const flow = fringe ? 0.58 : pony || bob ? 1 : -0.72;
-        x += flow * (0.008 * arch - 0.003 * t) + 0.002 * t * strand;
-        y -= t * (edge * (bob ? 0.014 : 0.006) + (0.002 + 0.005 * strand) * (1 - edge));
+        const part = Math.sign(ex) * edge * (0.001 + 0.004 * strand);
+        const length = (bob ? -0.002 : 0.002) + 0.005 * strand;
+        x += flow * (0.009 * arch - 0.001 * t) + t * (0.003 * strand + part);
+        y -= t * MathUtils.lerp(length, bob ? 0.014 : 0.006, edge);
         z += (pony ? -0.001 : 0.002) * arch - t * 0.003;
         if (!bob && !fringe && Math.abs(ex) < 0.013 && ey < 0.945) {
           x -= t * ex * 0.55;
@@ -285,9 +294,13 @@ const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
         const t = step(0.97 - y, 0, 0.97 - ey);
         const wave = Math.sin(ex * 130 + ez * 225);
         const flick = short || spikes || fan;
-        x += Math.sign(ex) * t * (flick ? 0.004 : 0.003) * (1 + wave * 0.85);
-        z -= t * t * (flick ? 0.009 : 0.004);
-        y += t * t * (0.006 * wave + (flick ? 0.004 : 0));
+        // Keep the loose locks in front of the tie above the jaw.
+        if (pony) y += 0.014 * t * (1 - step(ey, 0.86, 0.891));
+        const temple = step(ez, 0.005, 0.03);
+        const curl = t * (1 - t);
+        x += Math.sign(ex) * (t * (0.003 + wave * 0.005) + 0.012 * curl);
+        z -= t * t * (flick ? 0.009 : 0.004) - temple * t * (0.004 + 0.003 * wave);
+        y += t * t * (0.009 * wave + (flick ? 0.004 - 0.009 * temple : 0));
       } else if (pony && ez < -0.085) {
         const t = step(0.99 - y, 0, 0.18);
         x += 0.024 * t * t + 0.008 * t * Math.sin(ex * 225);
@@ -298,6 +311,54 @@ const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
         const ridge = step(y, 0.964, 1.005);
         y += ridge * (0.004 + 0.005 * Math.cos(x * 90 + z * 57));
         x -= ridge * 0.007;
+      }
+      if (bob && ez < 0 && Math.abs(ex) < 0.025) {
+        const hem = 1 - step(y, 0.875, 0.937);
+        x *= 1 - 0.075 * hem;
+        y += 0.014 * hem;
+      }
+      // Wrap the tips around the temples. The bob has a solid underlayer
+      // beneath the bangs, which needs to sit inside the swept locks.
+      if (z > 0.025 && y < 1) {
+        const brow = 0.062 - 8.5 * x * x + 0.0015 * strand;
+        const arc = 1 - step(y, 0.963, 1);
+        z -= Math.max(0, z - brow) * arc * 0.78;
+        const cheek =
+          step(Math.abs(x), 0.022, 0.043) *
+          step(z, 0.025, 0.04) *
+          (1 - step(y, 0.92, 0.953));
+        z -= 0.013 * cheek;
+        x *= 1 - 0.115 * cheek;
+        if (bob && ez < 0) {
+          const lining = step(z, 0.03, 0.057) * arc;
+          z -= 0.007 * lining;
+          y += 0.013 * lining;
+        }
+      }
+      // Fill the crown under the separated locks without disturbing the
+      // lower hairline or a tied tail.
+      if (!pony && !fan && !spikes && ez > -0.09 && z < -0.02) {
+        const back =
+          step(-z, 0.02, 0.05) * (1 - step(Math.abs(y - 0.969), 0.008, 0.037));
+        z -= (0.008 - 0.012 * step(-z, 0.05, 0.075)) * back;
+      }
+      // Pick out the ridge of each lock in its cached dye. The second
+      // channel of the accent mask reserves the fastener's original paint.
+      if (paint && weights && accents && accents.getY(i) < 0.5) {
+        const gloss = 1 - step(Math.abs(y - 0.966 + 0.007 * strand), 0, 0.018);
+        const ridge = step(weights.getY(i), 0.2, 0.8);
+        const value =
+          0.56 + 0.12 * strand + ridge * (0.56 + gloss * (0.46 + 0.23 * strand));
+        // Roll off bright dyes before packing back to normalized channels.
+        const r = paint.getX(i),
+          g = paint.getY(i),
+          b = paint.getZ(i);
+        const gain = MathUtils.lerp(
+          value,
+          Math.min(value, 1),
+          step(Math.max(r, g, b), 0.24, 0.84),
+        );
+        paint.setXYZ(i, r * gain, g * gain, b * gain);
       }
       p.setXYZ(i, x, y, z);
     };

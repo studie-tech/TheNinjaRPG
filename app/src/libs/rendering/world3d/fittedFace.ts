@@ -73,7 +73,12 @@ export const applyFittedFace = (
     v.y -= front * sockets * y * (body === "male" ? 0.19 : 0.115);
     // Ease the nose tip into the bridge and round the transition into the chin.
     const nose = (1 - step(side, 0, 1.3)) * step(z, 9.7, 11.3) * step(y, 0, 2.1);
-    v.z -= front * 0.26 * nose;
+    v.z -= front * 0.15 * nose;
+    // Give the cheekbone some depth below the outer eye and let the lips
+    // break the straight line between the base of the nose and the chin.
+    const cheekbone = step(side, 0.8, 3.4) * (1 - step(Math.abs(y - 2), 0, 3.1));
+    const lips = (1 - step(side, 0, 2.8)) * (1 - step(Math.abs(y - 5), 0, 1.9));
+    v.z += front * (0.32 * cheekbone + 0.17 * lips);
     const weight = front * step(y, 1.45, 3.8);
     const lower = step(y, 3.25, 7.3);
     const tip = step(y, 5.6, 10.15) * step(z, 3.1, 6.8);
@@ -81,9 +86,12 @@ export const applyFittedFace = (
       weight *
       Math.sign(x) *
       step(side, 0, 3.75) *
-      MathUtils.lerp(cheek + 0.1, jaw - 0.08, lower);
-    v.y -= weight * tip * (drop - 0.45);
-    v.z += weight * tip * (shelf + 0.04);
+      MathUtils.lerp(cheek + 0.1, jaw - 0.18, lower);
+    // Taper the jaw behind the chin, lifting the underside towards the neck.
+    const jawline = step(y, 4.6, 8.7) * (1 - step(z, 4.2, 8.5));
+    v.y += weight * (tip * (0.82 - drop) + 0.33 * jawline);
+    v.z +=
+      weight * tip * (shelf + 0.14) - weight * 0.52 * step(y, 8, 9.65) * step(z, 5, 8);
     if (fromBody) v.applyMatrix4(fromBody);
     return true;
   };

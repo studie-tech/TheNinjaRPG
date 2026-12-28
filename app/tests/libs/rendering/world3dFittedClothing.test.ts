@@ -3043,3 +3043,25 @@ it("gathers the front pleat only while the hands cross the lap", () => {
   skirt.dispose();
   geometry.dispose();
 });
+
+it("shapes both cheeks symmetrically and rounds the chin on both rigs", () => {
+  for (const body of ["male", "female"] as const) {
+    const original = layer();
+    const p = original.geometry.getAttribute("position");
+    const eye = body === "male" ? 168.65 / 181 : 156.9 / 171;
+    p.setXYZ(0, -0.02, eye - 0.012, 0.045);
+    p.setXYZ(1, 0.02, eye - 0.012, 0.045);
+    p.setXYZ(2, 0, eye - 0.055, 0.044);
+    const fit = acquireFittedClothing(original, [], {}, [], {
+      body,
+      contour: [0, 0, 0, 0],
+    });
+    const result = fit.geometry.getAttribute("position");
+    expect(result.getZ(0)).toBeGreaterThan(p.getZ(0));
+    expect(result.getZ(1)).toBe(result.getZ(0));
+    expect(result.getX(1)).toBe(-result.getX(0));
+    expect(result.getZ(2)).toBeLessThan(p.getZ(2));
+    expect(result.getY(2)).toBeGreaterThan(p.getY(2));
+    fit.dispose();
+  }
+});
