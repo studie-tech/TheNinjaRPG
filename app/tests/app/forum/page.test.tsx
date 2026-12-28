@@ -17,7 +17,6 @@ import * as ContentBox from "@/layout/ContentBox";
 import { FancyForumThreads } from "@/layout/FancyForumThreads";
 import * as Link from "@/layout/Link";
 import * as pagination from "@/libs/pagination";
-import * as UserContext from "@/utils/UserContext";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -256,26 +255,86 @@ it("honors denied board access over cached threads and refreshes invalidated boa
     threads: [{ id: "topic", title: "Staff topic", posts: [], createdAt: new Date() }],
     nextCursor: null,
   };
-  const respond = vi.fn(() => denied);
+  const respond = vi.fn((): typeof allowed | typeof denied => denied);
   const trpcClient = fakeTrpcClient(respond);
-  const visit = (initialData: typeof denied | typeof allowed) =>
+  const visit = (initialData: typeof denied | typeof allowed, canPost = false) =>
     render(
       <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
-        <FancyForumThreads board_name="News" initialData={initialData as never} />
+        <FancyForumThreads
+          board_name="News"
+          canPost={canPost}
+          initialData={initialData as never}
+        />
       </TrpcTestProviders>,
     );
 
-  const staff = visit(allowed);
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: false } });
+  const staff = visit(allowed, true);
   expect(staff.getByText("Staff topic")).toBeTruthy();
   staff.unmount();
   await queryClient.invalidateQueries();
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: true } });
   const player = visit(denied);
   expect(player.queryByText("Staff topic")).toBeNull();
   expect(player.getByText(/This forum board does not exist/)).toBeTruthy();
   expect(respond).not.toHaveBeenCalled();
   player.unmount();
 
-  const revisit = visit(allowed);
+  const revisit = visit(allowed, true);
+  expect(revisit.queryByText("Staff topic")).toBeNull();
   expect(await revisit.findByText(/This forum board does not exist/)).toBeTruthy();
   expect(respond).toHaveBeenCalledTimes(1);
+  revisit.unmount();
+
+  await queryClient.invalidateQueries();
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: false } });
+  respond.mockReturnValue(allowed);
+  const restored = visit(denied);
+  expect(await restored.findByText("Staff topic")).toBeTruthy();
+  expect(respond).toHaveBeenCalledTimes(2);
 });
+
+it.each([
+  { canPost: true, playsAsPlayer: true },
+  { canPost: false, playsAsPlayer: false },
+])(
+  "updates restored News controls when the profile loads with %p",
+  ({ canPost, playsAsPlayer }) => {
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ children, topRightContent }) => (
+        <div>
+          {topRightContent}
+          {children}
+        </div>
+      ),
+    );
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    const initialData = {
+      board: { id: "board", name: "News" },
+      threads: [],
+      nextCursor: null,
+    };
+    const trpcClient = fakeTrpcClient(() => initialData);
+    const page = () => (
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <FancyForumThreads
+          board_name="News"
+          canPost={canPost}
+          initialData={initialData as never}
+        />
+      </TrpcTestProviders>
+    );
+    mockUserContextValue({});
+    const view = render(page());
+    const newLink = () => view.queryByRole("link", { name: "New" });
+    expect(!!newLink()).toBe(canPost);
+
+    mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer } });
+    view.rerender(page());
+    expect(!!newLink()).toBe(!playsAsPlayer);
+    expect(
+      view.getByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
+    ).toBeTruthy();
+  },
+);
