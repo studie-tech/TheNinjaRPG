@@ -30,14 +30,13 @@ import {
   stubCronAuth,
   stubDatabase,
 } from "../../setup/serverModules";
-import { aroundStatements } from "../../setup/statements";
+import { aroundStatements, failStatements } from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
   queryRawSql,
   recordQueries,
   resetTables,
-  runRawSql,
 } from "../../setup/testDatabase";
 
 const dayStart = periodStart("daily", new Date());
@@ -213,23 +212,19 @@ describeWithDatabase("batched UserData cron updates", () => {
   it("retries a failed opening snapshot without granting daily prestige twice", async () => {
     await insertUsers(counterUsers);
     const db = await getTestDatabase();
-    stubDatabase(db);
+    stubDatabase(failStatements(db, economyDaily, 1, { operations: ["insert"] }));
     stubCronAuth(() => null);
     const request = () => new Request("https://example.com/api/daily-counters");
-    await runRawSql(
-      "CREATE TRIGGER fail_opening BEFORE INSERT ON EconomyDaily FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test snapshot failure'",
-    );
-    try {
-      expect((await dailyCounters(request())).ok).toBe(false);
-    } finally {
-      await runRawSql("DROP TRIGGER fail_opening");
-    }
+
+    const prestige = counterUsers.map((user) => user.villagePrestige + 1);
+    expect((await dailyCounters(request())).ok).toBe(false);
+    expect((await readUsers(db)).map((row) => row.villagePrestige)).toEqual(prestige);
+
     expect(await (await dailyCounters(request())).json()).toBe("OK");
     expect(await db.select().from(economyDaily)).toHaveLength(2);
-    expect((await readUsers(db)).map((row) => row.villagePrestige)).toEqual(
-      counterUsers.map((user) => user.villagePrestige + 1),
-    );
+    expect((await readUsers(db)).map((row) => row.villagePrestige)).toEqual(prestige);
   });
+
   it("runs the daily-counters cron once per day for every player", async () => {
     await insertUsers(counterUsers);
     const db = await getTestDatabase();

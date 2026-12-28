@@ -16,19 +16,23 @@ import {
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
 import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSeeSecretData,
+  canViewEconomy,
+} from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { getUtcDayKey, getUtcDayWindowStart } from "@/utils/time";
 import { actionLogSchema } from "@/validators/logs";
 
 export const logsRouter = createTRPCRouter({
   economy: protectedProcedure.query(async ({ ctx }) => {
-    if ((await fetchViewerRole(ctx.drizzle, ctx.userId)) !== "OWNER") return null;
+    if (!canViewEconomy(await fetchViewerRole(ctx.drizzle, ctx.userId))) return null;
     const [stock] = await currentStock(ctx.drizzle);
     return stock && { ...stock.players, escrow: stock.market.escrow };
   }),
   economyHistory: protectedProcedure.query(async ({ ctx }) => {
-    if ((await fetchViewerRole(ctx.drizzle, ctx.userId)) !== "OWNER") return null;
+    if (!canViewEconomy(await fetchViewerRole(ctx.drizzle, ctx.userId))) return null;
     const rows = await listFlows(ctx.drizzle, getUtcDayKey(getUtcDayWindowStart(29)));
     return {
       rows: rows.filter((row) => row.source !== "Opening" && row.source !== "Escrow"),

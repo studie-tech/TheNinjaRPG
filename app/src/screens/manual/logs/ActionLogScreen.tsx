@@ -27,7 +27,7 @@ import StaffAuditFiltering, {
   useStaffAuditFiltering,
 } from "@/layout/StaffAuditFiltering";
 import { changelogText } from "@/layout/seoTexts";
-import { isStaffRole } from "@/utils/permissions";
+import { canViewEconomy, isStaffRole } from "@/utils/permissions";
 import { humanizeConstant } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -51,15 +51,13 @@ const StaffInvestigation = dynamic(
 
 /** Keep public history available without mounting staff queries for ordinary visitors. */
 function ContentLogView() {
-  const { data: userData } = useUserDataSelector((profile) => ({
-    userId: profile.userId,
-    role: profile.role,
-  }));
+  const { data: role } = useUserDataSelector((profile) => profile.role);
   const state = useFiltering();
-  if (isStaffRole(userData?.role)) return <StaffContentLog state={state} />;
+  if (isStaffRole(role))
+    return <StaffContentLog state={state} hasEconomyAccess={canViewEconomy(role)} />;
   return (
     <>
-      {!userData && (
+      {!role && (
         <ContentBox
           title="Content Log"
           subtitle="Logs for all changes to the game"
@@ -70,8 +68,8 @@ function ContentLogView() {
       )}
       <ActionLogs
         state={getFilter(state)}
-        initialBreak={!userData}
-        defaultBackHref={userData ? "/manual" : undefined}
+        initialBreak={!role}
+        defaultBackHref={role ? "/manual" : undefined}
         topRightContent={<ActionLogFiltering state={state} />}
       />
     </>
@@ -79,13 +77,19 @@ function ContentLogView() {
 }
 
 /** Keep the header mounted as staff selection swaps the table for its investigation. */
-function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
+function StaffContentLog({
+  state,
+  hasEconomyAccess,
+}: {
+  state: ActionLogFilteringState;
+  hasEconomyAccess: boolean;
+}) {
   const params = useSearchParams();
   const router = useNavigationRouter();
-  const owner = useUserDataSelector((u) => u.role).data === "OWNER";
   const [economy, setEconomy] = useState(false);
   const subjectId = params.get("staff") ?? "";
-  const showEconomy = owner && economy && !subjectId;
+  const canToggleEconomy = hasEconomyAccess && !subjectId;
+  const showEconomy = canToggleEconomy && economy;
   // Legacy investigation links open the selection control instead of an empty page.
   const [isPickerOpen, setIsPickerOpen] = useState(params.get("view") === "staff");
   const filters = useStaffAuditFiltering();
@@ -120,7 +124,7 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
       padding={!!subject || isLoadingSubject}
       topRightContent={
         <div className="flex items-center gap-2">
-          {owner && !subjectId && (
+          {canToggleEconomy && (
             <Button
               size="sm"
               variant={economy ? "default" : "outline"}
@@ -263,9 +267,9 @@ function EconomyPanel() {
           ["Reserved points", stock.escrow],
           ["Seichi silver", stock.silver],
         ].map(([label, n]) => (
-          <div key={label} className="rounded-md border bg-popover p-3">
+          <div key={label} className="bg-popover rounded-md border p-3">
             {label}
-            <p className="font-bold text-lg">{n?.toLocaleString()}</p>
+            <p className="text-lg font-bold">{n?.toLocaleString()}</p>
           </div>
         ))}
       </div>

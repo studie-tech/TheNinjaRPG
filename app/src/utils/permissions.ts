@@ -216,6 +216,9 @@ export const isSiteOwnerAccount = (user: Pick<UserData, "username" | "role">) =>
 /** Staff review records and aggregates are restricted to the owner role. */
 export const canViewStaffReviews = (role?: UserRole) => role === "OWNER";
 
+/** Only the owner role can view currency balances and daily changes. */
+export const canViewEconomy = (role?: UserRole) => role === "OWNER";
+
 export const canUseMonitoringTests = (role: UserRole) => {
   return ["OWNER"].includes(role);
 };
