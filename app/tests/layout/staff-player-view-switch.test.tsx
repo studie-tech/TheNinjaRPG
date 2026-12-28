@@ -3,6 +3,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
+import type { LogType } from "@/drizzle/constants";
 import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import * as toast from "@/libs/toast";
@@ -133,6 +134,40 @@ it("keeps public catalogue pages and only evicts requests for hidden content", a
   for (const key of hiddenKeys) expect(queryClient.getQueryState(key)).toBeUndefined();
 });
 
+it("keeps loaded manual log pages and evicts only histories filtered by player view", async () => {
+  const history = (logtype: LogType, relatedId?: string) =>
+    getQueryKey(
+      testApi.logs.getContentChanges,
+      { logtype, relatedId, limit: 50 },
+      "infinite",
+    );
+  const userLog = history("user");
+  const retained = [userLog, history("clan"), history("badge", "badge-id")];
+  const filtered = [
+    history("clan", "clan-id"),
+    history("jutsu"),
+    history("item", "item-id"),
+    history("bloodline"),
+    history("guide"),
+  ];
+  const pages = { pages: [{ data: [] }, { data: [] }], pageParams: [null, 1] };
+  for (const key of [...retained, ...filtered]) queryClient.setQueryData(key, pages);
+  const queryFn = vi.fn(async () => pages);
+  const observer = new QueryObserver(queryClient, {
+    queryKey: userLog,
+    queryFn,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const view = mount();
+  fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
+  await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  unsubscribe();
+  expect(queryFn).not.toHaveBeenCalled();
+  for (const key of retained) expect(queryClient.getQueryData(key)).toBe(pages);
+  for (const key of filtered) expect(queryClient.getQueryState(key)).toBeUndefined();
+});
+
 it("clears the outgoing named ledger without fetching it again after a profile read", async () => {
   trackPlayerViewReads(queryClient);
   const readProfile = (playsAsPlayer: boolean) =>
@@ -189,7 +224,6 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.item.getAllNames, undefined, "query"),
     getQueryKey(testApi.jutsu.getAllNames, undefined, "query"),
     getQueryKey(testApi.linkPromotion.getLinkPromotions, {}, "infinite"),
-    getQueryKey(testApi.logs.getContentChanges, { logtype: "clan" }, "infinite"),
     getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
     getQueryKey(testApi.quests.getAll, { limit: 10, hidden: true }, "infinite"),
     getQueryKey(testApi.quests.getAllNames, undefined, "query"),

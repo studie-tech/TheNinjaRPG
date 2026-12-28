@@ -112,6 +112,17 @@ const preparePlayerViewRefresh = (
         (input?.audience === "Public" || input?.audience === "Directed")
       );
     }
+    if (path === "logs.getContentChanges") {
+      const input = queryInput<RouterInputs["logs"]["getContentChanges"]>(query);
+      // Release filters apply to global and individual histories. Only clan pages mask authors by view.
+      return (
+        input?.logtype === "jutsu" ||
+        input?.logtype === "item" ||
+        input?.logtype === "bloodline" ||
+        input?.logtype === "guide" ||
+        (input?.logtype === "clan" && !!input.relatedId)
+      );
+    }
     if (path.startsWith("forum."))
       return path !== "forum.personal" && path !== "forum.uploads";
     return playerViewQueries.has(path);
@@ -165,7 +176,6 @@ const playerViewQueries = new Set([
   "jutsu.getJutsuRelations",
   "jutsu.getReskinParents",
   "linkPromotion.getLinkPromotions",
-  "logs.getContentChanges",
   "profile.getPublicUser",
   "quests.allianceBuilding",
   "quests.get",
