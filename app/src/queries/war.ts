@@ -82,7 +82,6 @@ import {
   warCypherHuntParticipant,
   warKill,
   warMercenary,
-  warObjective,
   warParticipant,
 } from "@/drizzle/schema";
 import { BATTLE_CLAIM_LIKE_PATTERN } from "@/libs/raids";
@@ -680,7 +679,7 @@ export const findWarActionReceiptById = (
     columns: { damage: true, recovery: true, captured: true },
   });
 
-/** Credit one winning Cypher Boss teammate's conserved damage and recovery share. */
+/** Record a participant's applied damage and recovery, including first-time zero totals. */
 export const upsertWarContributionDelta = (
   client: Pick<DrizzleClient, "insert">,
   warId: string,
@@ -856,14 +855,7 @@ export const executeClaimedForHandleWarEnd = (
 export const fetchSettlementWar = (client: DrizzleClient, warId: string) =>
   client.query.war.findFirst({
     where: eq(war.id, warId),
-    with: {
-      attackerVillage: { with: { structures: true } },
-      defenderVillage: { with: { structures: true } },
-      winnerVillage: { with: { structures: true } },
-      participants: { with: { village: { with: { structures: true } } } },
-      warObjectives: true,
-      warAllies: { where: activeWarAllyWhere(), with: { village: true } },
-    },
+    with: settlementWarRelations(),
   });
 
 /** Build the `war` listing for `resumePendingWarSettlements`, using predicates on `settlementPending`. */
@@ -1652,25 +1644,9 @@ export const fetchEndedWars = async (client: DrizzleClient, villageId?: string) 
   const endedWars = await client.query.war.findMany({
     where: and(ne(war.status, "ACTIVE"), ne(war.status, "CANCELLED")),
     with: {
-      attackerVillage: {
-        with: { structures: true },
-      },
-      defenderVillage: {
-        with: { structures: true },
-      },
-      winnerVillage: {
-        with: { structures: true },
-      },
+      ...warVillageRelations(),
       participants: {
-        with: {
-          village: { with: { structures: true } },
-        },
-      },
-      warAllies: {
-        where: activeWarAllyWhere(),
-        with: {
-          village: true,
-        },
+        with: { village: { columns: { name: true, sector: true } } },
       },
     },
     orderBy: [desc(war.endedAt)],
@@ -2900,6 +2876,28 @@ export const activeWarAllyWhere = () =>
 export const activeWarMercenaryWhere = () =>
   and(isNotNull(warMercenary.acceptedAt), isNull(warMercenary.endedAt));
 
+/** Side membership and espionage used by both sector scouting and combat. */
+export const warSideRelations = () =>
+  ({
+    participants: {
+      columns: {
+        villageId: true,
+        warHealth: true,
+        warHealthMax: true,
+        espionage: true,
+        eliminatedAt: true,
+      },
+    },
+    warMercenaries: {
+      where: activeWarMercenaryWhere(),
+      columns: { userId: true, sideVillageId: true },
+    },
+    warAllies: {
+      where: activeWarAllyWhere(),
+      columns: { villageId: true, supportVillageId: true },
+    },
+  }) as const;
+
 /** How a statement names the War table; raw names stay valid inside relational queries. */
 type WarTableName = "War" | "w" | "exclusiveWar" | "currentWar";
 
@@ -2982,14 +2980,29 @@ const objectiveWarCombatGuard = () => sql`(${war.rules} IS NULL OR (
 const stepReceipt = (key: "boostsDelivered" | "structuresDelivered" | "notified") =>
   sql`JSON_SET(${war.settlement}, ${`$.${key}`}, CAST('true' AS JSON))`;
 
-/** Relations behind `FetchActiveWarsReturnType`, shared by the single and listing reads. */
-const activeWarRelations = () =>
+/** Two-sided war cards show both target structures. World War winners only need a label. */
+const warVillageRelations = () =>
   ({
     attackerVillage: { with: { structures: true } },
     defenderVillage: { with: { structures: true } },
-    winnerVillage: { with: { structures: true } },
-    participants: { with: { village: { with: { structures: true } } } },
-    warObjectives: true,
-    warMercenaries: { where: activeWarMercenaryWhere() },
+    winnerVillage: { columns: { id: true, name: true } },
     warAllies: { where: activeWarAllyWhere(), with: { village: true } },
   }) as const;
+
+/** A schedule refresh can return a still-active war used to choose shrine defenders. */
+const settlementWarRelations = () =>
+  ({
+    ...warVillageRelations(),
+    participants: {
+      with: {
+        village: { columns: { name: true, sector: true, shrineSettings: true } },
+      },
+    },
+    warObjectives: true,
+  }) as const;
+
+/** Active reads also resolve each player's mercenary allegiance. */
+const activeWarRelations = () => ({
+  ...settlementWarRelations(),
+  warMercenaries: { where: activeWarMercenaryWhere() },
+});

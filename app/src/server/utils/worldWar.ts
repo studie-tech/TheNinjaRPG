@@ -35,7 +35,6 @@ import {
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
   insertWarActionReceiptForApplyObjectiveWarAction,
-  insertWarContributionForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
   listWarCampForSettleObjectiveWarSchedule,
   updateUserDataForFinishWarSettlement,
@@ -556,16 +555,13 @@ export const applyWorldWarAction = async (
           action.targetVillageId ?? objectiveOwnerParticipant?.villageId ?? null,
       });
 
-      await insertWarContributionForApplyObjectiveWarAction(tx, activeWar, action);
-      if (totalDamageApplied > 0 || clampedRecovery > 0) {
-        await upsertWarContributionDelta(
-          tx,
-          activeWar.id,
-          action.userId,
-          totalDamageApplied,
-          clampedRecovery,
-        );
-      }
+      await upsertWarContributionDelta(
+        tx,
+        activeWar.id,
+        action.userId,
+        totalDamageApplied,
+        clampedRecovery,
+      );
 
       if (clampedRecovery > 0 || (action.espionage ?? 0) > 0) {
         await updateActingWorldWarParticipant(

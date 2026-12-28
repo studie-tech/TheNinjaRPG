@@ -39,6 +39,7 @@ import {
   type VillageStructure,
   type War,
   type WarAlly,
+  type WarMercenary,
   type WarObjective,
   type WarParticipant,
   warKill,
@@ -1556,7 +1557,16 @@ export const warRouter = createTRPCRouter({
             ? !!getWarSide(w, viewer.villageId, ctx.userId)
             : isVillageInvolvedInAnyWar([w], input.villageId);
         })
-        .map((w) => maskWarObjectives(w, viewer.villageId, isLeader, ctx.userId));
+        .map((w) => {
+          const visible = maskWarObjectives(w, viewer.villageId, isLeader, ctx.userId);
+          return {
+            ...visible,
+            participants: visible.participants?.map(({ village, ...participant }) => ({
+              ...participant,
+              village: village && { name: village.name, sector: village.sector },
+            })),
+          };
+        });
     }),
 
   // Get ended wars for a village
@@ -2865,13 +2875,15 @@ export const fetchActiveWars = async (
 
 export type FetchActiveWarsReturnType = War & {
   warAllies: (WarAlly & { village: Village })[];
-  warMercenaries?: import("@/drizzle/schema").WarMercenary[];
+  warMercenaries?: WarMercenary[];
   mercenaryWarIds?: Record<string, string>;
   attackerVillage: (Village & { structures: VillageStructure[] }) | null;
   defenderVillage: (Village & { structures: VillageStructure[] }) | null;
-  winnerVillage?: (Village & { structures: VillageStructure[] }) | null;
+  winnerVillage?: Pick<Village, "id" | "name"> | null;
   participants?: (WarParticipant & {
-    village: Village & { structures: VillageStructure[] };
+    village: Pick<Village, "name" | "sector"> & {
+      shrineSettings?: Village["shrineSettings"];
+    };
   })[];
   warObjectives?: WarObjective[];
 };

@@ -40,10 +40,15 @@ import {
 import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
-import { fetchBattleEssentials } from "@/queries/combat";
+import {
+  fetchBattleEssentials,
+  listOpenWarCypherHuntsForInitiateBattle,
+} from "@/queries/combat";
+import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar } from "@/queries/war";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
+import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
@@ -262,6 +267,36 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
   });
 
+  it("keeps defender settings private and scopes shrine reads to the viewer's current sector", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const saved = (await fetchSettlementWar(db, started.warId))!;
+    expect(saved.participants[0]?.village).toHaveProperty("shrineSettings");
+    expect(saved.participants[0]?.village).not.toHaveProperty("structures");
+    const wars = callerForDatabase(warRouter, "kage-konoki", db);
+    const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
+    expect(
+      active?.participants?.find((p) => p.villageId === "v-konoki")?.village,
+    ).toEqual({ name: "Konoki", sector: 10 });
+    expect(active?.warObjectives).toHaveLength(saved.warObjectives.length);
+
+    const local = saved.warObjectives[0]!;
+    const elsewhere = saved.warObjectives[1]!;
+    await db.update(userData).set({ status: "AWAKE", sector: local.sector });
+    const [mapWar] = await listWarForGetSectorData(db);
+    expect(mapWar).not.toHaveProperty("warObjectives");
+    const shrine = callerForDatabase(shrineRouter, "kage-konoki", db);
+    for (const sector of [local.sector, elsewhere.sector]) {
+      const result = await shrine.getSectorShrine({ sector });
+      expect(result.warData?.[0]?.warObjectives).toEqual([local]);
+    }
+    const hidden = await callerForDatabase(shrineRouter, "mod-1", db).getSectorShrine({
+      sector: local.sector,
+    });
+    expect(hidden.warData?.[0]?.warObjectives).toEqual([]);
+  });
+
   it("reserves active camps and decrypted boss sectors for living World War participants", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
@@ -283,6 +318,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       bossCurrentHealth: 1000,
       bossMaxHealth: 1000,
     });
+    expect(await listOpenWarCypherHuntsForInitiateBattle(db)).toEqual([
+      { ...window, id: "hunt" },
+    ]);
     const enter = (villageId: string, destination: number) =>
       canEnterWarCampSector(
         db,
@@ -703,6 +741,14 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(finishedWar?.status).toBe("COMPLETED");
     expect(finishedWar?.winnerVillageId).toBe(VILLAGE_SYNDICATE_ID);
     expect(finishedWar?.settlementPending).toBe(false);
+    const [ended] = await callerForDatabase(warRouter, "kage-konoki", db).getEndedWars({
+      villageId: "v-konoki",
+    });
+    expect(ended?.winnerVillage).toEqual({
+      id: VILLAGE_SYNDICATE_ID,
+      name: "Syndicate",
+    });
+    expect(ended?.participants[0]?.village).not.toHaveProperty("shrineSettings");
 
     const synVillage = await db.query.village.findFirst({
       where: eq(village.id, VILLAGE_SYNDICATE_ID),
@@ -766,7 +812,14 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     await db.update(warObjective).set({ hp: 1 }).where(shrineKey);
     await insertDefaultAiProfile();
-    const { activeWars } = await fetchBattleEssentials(db);
+    const unbound = await fetchBattleEssentials(db, undefined, "all");
+    expect(unbound.activeWars[0]?.warObjectives).toHaveLength(
+      4 * WORLD_WAR_SHRINES_PER_SIDE,
+    );
+    const { activeWars } = await fetchBattleEssentials(db, undefined, shroudObj.sector);
+    expect(activeWars[0]?.warObjectives?.map((o) => o.sector)).toEqual([
+      shroudObj.sector,
+    ]);
     const attacker = makeUser({
       userId: "kage-konoki",
       villageId: "v-konoki",
@@ -820,6 +873,11 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       shrineDamage: 5000,
     });
     expect(tempApplied).toBe(true);
+    expect(
+      await db.query.warContribution.findFirst({
+        where: eq(warContribution.userId, "kage-konoki"),
+      }),
+    ).toMatchObject({ damage: 2 * defaultWorldWarRules.objectiveDamage, recovery: 0 });
     const synAfterTemp = await db.query.warParticipant.findFirst({
       where: and(
         eq(warParticipant.warId, warId),
@@ -893,6 +951,11 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       ),
     });
     expect(synHuntPart?.decryptedAt).not.toBeNull();
+    expect(
+      await db.query.warContribution.findFirst({
+        where: eq(warContribution.userId, "outlaw-1"),
+      }),
+    ).toMatchObject({ damage: 0, recovery: 0 });
 
     // Syndicate defeats its Cypher Boss -> heals Syndicate & damages all other living rivals
     const raid = cypherRaid(

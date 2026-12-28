@@ -94,7 +94,7 @@ import {
   updateVillageForUnlockAiDefender,
 } from "@/queries/shrine";
 import { findVillageBoostUserCache } from "@/queries/socialUserCache";
-import { listWarForGetSectorData } from "@/queries/travel";
+import { listWarForGetSectorShrine } from "@/queries/travel";
 import { fetchAlliances, fetchSector, findVillageBySector } from "@/queries/village";
 import { listVillageDutyRoster } from "@/queries/villageDuty";
 import { initiateBattle, initiateVillageDutyBattle } from "@/routers/combat";
@@ -162,11 +162,15 @@ export const shrineRouter = createTRPCRouter({
     })
     .input(z.object({ sector: sectorIdSchema }))
     .query(async ({ ctx, input }) => {
-      const [user, requestedSector, requestedHome, fetchedWarData] = await Promise.all([
+      const readShrine = (sector: number) =>
+        Promise.all([
+          fetchSector(ctx.drizzle, sector),
+          findVillageIdForGetSectorShrine(ctx.drizzle, sector),
+          listWarForGetSectorShrine(ctx.drizzle, sector),
+        ]);
+      const [user, requested] = await Promise.all([
         findUserDataForGetSectorShrine(ctx.drizzle, ctx.userId),
-        fetchSector(ctx.drizzle, input.sector),
-        findVillageIdForGetSectorShrine(ctx.drizzle, input.sector),
-        listWarForGetSectorData(ctx.drizzle),
+        readShrine(input.sector),
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // The scouting guard of travel.getSectorData, which shares these war fields.
@@ -174,13 +178,8 @@ export const shrineRouter = createTRPCRouter({
         return { sectorData: null, isHome: false, warData: null };
       }
       // Crossings can leave a stale query key. Never return another sector's data.
-      const [sectorData, home] =
-        user.sector === input.sector
-          ? [requestedSector, requestedHome]
-          : await Promise.all([
-              fetchSector(ctx.drizzle, user.sector),
-              findVillageIdForGetSectorShrine(ctx.drizzle, user.sector),
-            ]);
+      const [sectorData, home, fetchedWarData] =
+        user.sector === input.sector ? requested : await readShrine(user.sector);
       const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
       return {
         sectorData,

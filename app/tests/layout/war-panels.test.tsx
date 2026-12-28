@@ -886,15 +886,8 @@ describe("war field objectives", () => {
       {
         id: "team-1",
         attackerEntityId: "hunt-1",
-        defenderEntityId: "own",
-        battleId: null,
-        battleType: "CYPHER_HUNT",
-        sector: 20,
         raidMaxPlayers: 3,
         createdAt: new Date(NOW - 65_000),
-        winnerId: null,
-        territoryWarId: null,
-        raidClaimedAt: null,
         queue: [{ user: { username: "Ninja" } }],
       },
     ];

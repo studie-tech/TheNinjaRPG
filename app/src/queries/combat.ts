@@ -110,6 +110,7 @@ import {
   warCamp,
   warCypherHunt,
   warKill,
+  warObjective,
   warParticipant,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
@@ -142,12 +143,11 @@ import { fetchSharedCooldowns } from "@/queries/sharedCooldown";
 import { latestTerritoryWarId } from "@/queries/territoryWar";
 import { userCardColumns } from "@/queries/userColumns";
 import {
-  activeWarAllyWhere,
-  activeWarMercenaryWhere,
   extendWarParticipantSql,
   liftBracketImmunitySql,
   warMembershipGuard,
   warRaidCombatGuard,
+  warSideRelations,
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -225,11 +225,13 @@ export const fetchBattle = async (client: DrizzleClient, battleId: string) => {
  * Fetch the essentials for a battle
  * @param client - The drizzle client
  * @param preloadedJutsuEquipLimits - Rules already used to clean this battle's loadouts.
+ * @param objectiveSector - World War shrine to preload, or all shrines for unbound PvP.
  * @returns The essentials for a battle
  */
 export const fetchBattleEssentials = async (
   client: DrizzleClient,
   preloadedJutsuEquipLimits?: JutsuEquipLimit[],
+  objectiveSector?: number | "all",
 ) => {
   const [
     defaultProfile,
@@ -251,29 +253,16 @@ export const fetchBattleEssentials = async (
     client.query.war.findMany({
       where: eq(war.status, "ACTIVE"),
       with: {
-        warMercenaries: { where: activeWarMercenaryWhere() },
-        warAllies: { where: activeWarAllyWhere() },
-        // World War sides and temporary shrines live outside the two-sided war state.
-        participants: {
-          columns: {
-            villageId: true,
-            warHealth: true,
-            warHealthMax: true,
-            espionage: true,
-            eliminatedAt: true,
+        ...warSideRelations(),
+        ...(objectiveSector !== undefined && {
+          warObjectives: {
+            columns: { warId: false },
+            where:
+              objectiveSector === "all"
+                ? undefined
+                : eq(warObjective.sector, objectiveSector),
           },
-        },
-        warObjectives: {
-          columns: {
-            sector: true,
-            villageId: true,
-            hp: true,
-            maxHp: true,
-            isReserve: true,
-            isTemporary: true,
-            destroyed: true,
-          },
-        },
+        }),
         attackerVillage: { columns: { name: true, sector: true } },
         defenderVillage: { columns: { name: true, sector: true } },
       },
@@ -1058,9 +1047,6 @@ export const listOpenWarCypherHuntsForInitiateBattle = (
       warId: true,
       startsAt: true,
       endsAt: true,
-    },
-    with: {
-      participants: true,
     },
   });
 

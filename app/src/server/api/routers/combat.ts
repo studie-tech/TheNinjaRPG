@@ -2663,7 +2663,13 @@ export const initiateBattle = async (
         ? fetchActiveTerritoryWar(client, sector)
         : null),
     // Essentials
-    fetchBattleEssentials(client, info.jutsuEquipLimits),
+    fetchBattleEssentials(
+      client,
+      info.jutsuEquipLimits,
+      battleType === "COMBAT" || battleType === "SHRINE_WAR"
+        ? (sector ?? "all")
+        : undefined,
+    ),
     // Battlefield obstacle assets
     fetchBattlefieldAssets(client),
     // Fetch achievements
