@@ -18,7 +18,11 @@ export const useSidewaysDrag = ({
   onSteps: (steps: number) => void;
 }): Pick<
   React.DOMAttributes<HTMLElement>,
-  "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
+  | "onPointerDown"
+  | "onPointerMove"
+  | "onPointerUp"
+  | "onPointerCancel"
+  | "onLostPointerCapture"
 > => {
   const drag = useRef<{ pointerId: number; x: number } | null>(null);
   const end = (event: React.PointerEvent) => {
@@ -28,7 +32,7 @@ export const useSidewaysDrag = ({
     onPointerDown: (event) => {
       if (!isEnabled || drag.current || event.button !== 0) return;
       drag.current = { pointerId: event.pointerId, x: event.clientX };
-      // Captured, the drag goes on past the element's edges and always ends here.
+      // Keep tracking the drag past the element's edges while capture holds.
       event.currentTarget.setPointerCapture?.(event.pointerId);
     },
     onPointerMove: (event) => {
@@ -40,5 +44,6 @@ export const useSidewaysDrag = ({
     },
     onPointerUp: end,
     onPointerCancel: end,
+    onLostPointerCapture: end,
   };
 };

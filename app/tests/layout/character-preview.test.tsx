@@ -474,4 +474,16 @@ describe("bare character preview", () => {
     pointer("Move", 400);
     expect(facing()).toBe(2);
   });
+
+  it("accepts a new drag after the first pointer loses capture", async () => {
+    const { figure, facing } = await renderBare();
+    const initial = facing();
+    fireEvent.pointerDown(figure, { pointerId: 1, button: 0, clientX: 100 });
+    fireEvent.lostPointerCapture(figure, { pointerId: 1 });
+    fireEvent.pointerMove(figure, { pointerId: 1, clientX: 125 });
+    expect(facing()).toBe(initial);
+    fireEvent.pointerDown(figure, { pointerId: 2, button: 0, clientX: 200 });
+    fireEvent.pointerMove(figure, { pointerId: 2, clientX: 225 });
+    expect(facing()).not.toBe(initial);
+  });
 });
