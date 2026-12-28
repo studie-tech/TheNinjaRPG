@@ -175,6 +175,19 @@ describeWithDatabase("skill point resets", () => {
     expect(user.monthlySkillResets.count).toBe(0);
   });
 
+  it("preserves skills and the shared allowance when a paid reset becomes free", async () => {
+    await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
+    const refused = await resetWithSkill({ expectFree: false });
+    expect(refused.success).toBe(false);
+    expect(refused.message).toContain("A free reset is now available");
+    const db = await getTestDatabase();
+    const user = await requireUser(userId, db);
+    expect(user.monthlySkillResets.count).toBe(0);
+    expect(user.reputationPoints).toBe(100);
+    expect(await db.select().from(userSkill)).toHaveLength(1);
+    expect(await db.select().from(actionLog)).toEqual([]);
+  });
+
   it("charges nothing when the free reset the player confirmed is spent", async () => {
     await insertUsers([
       { userId, username: "Resetter", federalStatus: "NONE", reputationPoints: 100 },

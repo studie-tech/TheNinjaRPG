@@ -91,7 +91,7 @@ import {
 } from "@/validators/skillTree";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
-/** What the player confirmed, so a reset shown as free is never charged. */
+/** The confirmed price, when supplied by the caller. */
 const resetSkillPointsSchema = z
   .object({ expectFree: z.boolean().optional() })
   .optional();
@@ -594,10 +594,12 @@ export const skillTreeRouter = createTRPCRouter({
         isStaffFreeReset,
       );
 
-      // Guard: another session may have spent the free reset the player confirmed
-      if (input?.expectFree && !isFreeReset) {
+      // Protect both reputation and the monthly allowance shared with Bloodright.
+      if (input?.expectFree !== undefined && input.expectFree !== isFreeReset) {
         return errorResponse(
-          "Your free reset has already been used. Nothing was reset or charged.",
+          isFreeReset
+            ? "A free reset is now available. Confirm again to use it."
+            : "Your free reset has already been used. Nothing was reset or charged.",
         );
       }
 
