@@ -639,17 +639,11 @@ export const performAIaction = (
             }
           }
         } else if (rule.action.type === "use_specific_jutsu") {
-          nextAction = aimAction(
-            namedActions.find(
-              (a) => "jutsuId" in rule.action && a.id === rule.action.jutsuId,
-            ),
-          );
+          const { jutsuId } = rule.action;
+          nextAction = aimAction(namedActions.find((a) => a.id === jutsuId));
         } else if (rule.action.type === "use_specific_item") {
-          nextAction = aimAction(
-            namedActions.find(
-              (a) => "itemId" in rule.action && a.id === rule.action.itemId,
-            ),
-          );
+          const { itemId } = rule.action;
+          nextAction = aimAction(namedActions.find((a) => a.id === itemId));
         } else if (rule.action.type === "use_basic_action") {
           const { actionId } = rule.action;
           const basic = availBasicActions.find((a) => a.id === actionId);

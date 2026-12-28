@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { Grid, rectangle } from "honeycomb-grid";
+import type { Jutsu } from "@/drizzle/schema";
 import { actionPointsAfterAction, getDefaultBasicActions } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { clone } from "@/libs/combat/tags";
 import { getTurnControl } from "@/libs/combat/turn";
-import type { BattleUserState, CompleteBattle, ExtraState } from "@/libs/combat/types";
+import type { BattleUserState, CompleteBattle } from "@/libs/combat/types";
 import { TerrainHex } from "@/libs/hexgrid";
 import {
   ActionEndTurn,
@@ -26,6 +27,7 @@ import {
   makeTag,
   makeWeapon,
 } from "../../setup/combat";
+import { validItemInput } from "../../setup/items";
 import { makeAiBattle, makeAiUser as mkUser } from "./helpers/aiScenario";
 
 /**
@@ -40,10 +42,19 @@ const SUMMON = "j-summon";
 const SCROLL = "i-scroll";
 const CREATURE = "creature-1";
 
+const jumpAction = ActionUseSpecificJutsu.parse({ jutsuId: JUMP, target: FREE_TILE });
+const summonAction = ActionUseSpecificJutsu.parse({
+  jutsuId: SUMMON,
+  target: FREE_TILE,
+});
+const scrollAction = ActionUseSpecificItem.parse({ itemId: SCROLL, target: FREE_TILE });
+const moveFallback = ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" });
+
 /** Strongest damage in the loadout, so a search that considered it would pick it. */
 const jump = makeJutsu({
   id: JUMP,
   name: "Jump",
+  method: "AOE_CIRCLE_SPAWN",
   target: "EMPTY_GROUND",
   range: 4,
   effects: [makeTag("move"), makeTag("damage", { power: 90 })],
@@ -80,7 +91,12 @@ const equip = (jutsuId: string) => ({
   originalCooldown: 0,
 });
 
-const mkBattle = (action: AiRuleType["action"], jutsuIds: string[]) =>
+/** Give the player one unconditional rule per action, in priority order. */
+const mkBattle = (
+  firstAction: AiRuleType["action"],
+  jutsuIds: string[],
+  ...fallbacks: AiRuleType["action"][]
+) =>
   makeAiBattle({
     battleType: "ARENA",
     activeUserId: "user_h1",
@@ -122,11 +138,15 @@ const mkBattle = (action: AiRuleType["action"], jutsuIds: string[]) =>
       aiProfiles: {
         [PROFILE]: {
           id: PROFILE,
-          name: "named",
+          userId: "user_h1",
+          jutsuLoadoutId: "loadout-1",
           includeDefaultRules: false,
-          rules: [{ conditions: [], action }],
+          rules: [firstAction, ...fallbacks].map((action) => ({
+            conditions: [],
+            action,
+          })),
         },
-      } as unknown as ExtraState["aiProfiles"],
+      },
     },
   });
 
@@ -162,54 +182,40 @@ const actingAs = (battle: CompleteBattle, fighter: Partial<BattleUserState>) => 
   battle.activeUserId = standIn.userId;
   return standIn;
 };
-const scroll = () => ({
-  [SCROLL]: makeWeapon({
-    id: SCROLL,
-    itemType: "CONSUMABLE",
-    target: "EMPTY_GROUND",
-    range: 4,
-    effects: [makeTag("move"), makeTag("damage", { power: 90 })],
-  }),
-});
-const carriedScroll = () => [
-  makeBattleUserItem({ itemId: SCROLL, equipped: "ITEM_1", lastUsedRound: -99 }),
-];
-const equipSummonScrollWithMoveFallback = (battle: CompleteBattle) => {
+
+/** Put the same targeting and effects on a consumable carried by the player. */
+const equipScroll = (
+  battle: CompleteBattle,
+  { target, method, range, effects, actionCostPerc }: Jutsu,
+) => {
   battle.extraState.items = {
-    [SCROLL]: {
-      ...scroll()[SCROLL],
-      effects: summonJutsu().effects,
+    [SCROLL]: makeWeapon({
+      ...validItemInput(),
+      id: SCROLL,
+      itemType: "CONSUMABLE",
+      target,
+      method,
+      range,
+      effects,
+      actionCostPerc,
       chakraCost: 10,
       destroyOnUse: true,
-    },
+    }),
   };
-  self(battle).items = carriedScroll();
-  battle.extraState.aiProfiles[PROFILE]!.rules.push({
-    conditions: [],
-    action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
-  });
+  self(battle).items = [
+    makeBattleUserItem({ itemId: SCROLL, equipped: "ITEM_1", lastUsedRound: -99 }),
+  ];
 };
 
 describe("a player's AI rules naming movement and summoning jutsu", () => {
   it("jumps towards the opponent when a rule names the jutsu", () => {
-    const { nextActionId, nextBattle } = act(
-      mkBattle(
-        ActionUseSpecificJutsu.parse({
-          jutsuId: JUMP,
-          target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
-        }),
-        [JUMP],
-      ),
-    );
+    const { nextActionId, nextBattle } = act(mkBattle(jumpAction, [JUMP]));
     expect(nextActionId).toBe(JUMP);
     expect(self(nextBattle)).toMatchObject({ longitude: 5, latitude: 1 });
   });
 
   it("keeps a newly injected jump on cooldown for the next AI action", () => {
-    const battle = mkBattle(
-      ActionUseSpecificJutsu.parse({ jutsuId: JUMP, target: FREE_TILE }),
-      [],
-    );
+    const battle = mkBattle(jumpAction, [], ActionEndTurn.parse({}));
     battle.extraState.jutsus[JUMP] = {
       ...jump,
       injectableInBattle: true,
@@ -224,10 +230,6 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
         { targetId: "user_h1" },
       ),
     );
-    battle.extraState.aiProfiles[PROFILE]!.rules.push({
-      conditions: [],
-      action: ActionEndTurn.parse({}),
-    });
 
     const first = act(battle);
     expect(first.nextActionId).toBe(JUMP);
@@ -249,7 +251,7 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
       mkBattle(
         ActionSpecificCombo.parse({
           comboIds: [JUMP],
-          target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
+          target: FREE_TILE,
         }),
         [JUMP],
       ),
@@ -258,15 +260,7 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   });
 
   it("puts the named creature on the battlefield", () => {
-    const { nextActionId, nextBattle } = act(
-      mkBattle(
-        ActionUseSpecificJutsu.parse({
-          jutsuId: SUMMON,
-          target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
-        }),
-        [SUMMON],
-      ),
-    );
+    const { nextActionId, nextBattle } = act(mkBattle(summonAction, [SUMMON]));
     expect(nextActionId).toBe(SUMMON);
     expect(
       nextBattle.usersState.filter(
@@ -276,18 +270,14 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   });
 
   it.each([
-    ["rule", ActionUseSpecificJutsu.parse({ jutsuId: SUMMON, target: FREE_TILE })],
+    ["rule", summonAction],
     ["combo", ActionSpecificCombo.parse({ comboIds: [SUMMON], target: FREE_TILE })],
   ])(
     "passes over a summon named by a %s in a Kage title fight, spending nothing",
     (_, action) => {
-      const battle = mkBattle(action, [SUMMON]);
+      const battle = mkBattle(action, [SUMMON], moveFallback);
       battle.battleType = "KAGE_PVP";
       battle.extraState.jutsus[SUMMON] = { ...summonJutsu(), chakraCost: 10 };
-      battle.extraState.aiProfiles[PROFILE]!.rules.push({
-        conditions: [],
-        action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
-      });
       const { nextActionId, nextBattle } = act(battle);
       expect(nextActionId).toBe("move");
       expect(self(nextBattle).curChakra).toBe(self(battle).curChakra);
@@ -295,10 +285,7 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   );
 
   it("uses an injected summon only when the battle has a source for it", () => {
-    const battle = mkBattle(
-      ActionUseSpecificJutsu.parse({ jutsuId: SUMMON, target: FREE_TILE }),
-      [],
-    );
+    const battle = mkBattle(summonAction, [], moveFallback);
     battle.usersState = battle.usersState.filter((u) => !u.isSummonTemplate);
     battle.extraState.jutsus[SUMMON] = {
       ...summonJutsu(),
@@ -312,10 +299,6 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
         { targetId: "user_h1" },
       ),
     );
-    battle.extraState.aiProfiles[PROFILE]!.rules.push({
-      conditions: [],
-      action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
-    });
     const move = getDefaultBasicActions(self(battle)).basicMove;
     const { apAfter } = actionPointsAfterAction(self(battle), battle, move);
     const { nextActionId, nextBattle } = act(battle);
@@ -338,9 +321,10 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     const battle = mkBattle(
       ActionSpecificCombo.parse({ comboIds: [trap.id, SCROLL], target: FREE_TILE }),
       [trap.id],
+      moveFallback,
     );
     battle.extraState.jutsus[trap.id] = trap;
-    equipSummonScrollWithMoveFallback(battle);
+    equipScroll(battle, summonJutsu());
     const first = act(battle);
     expect(first.nextActionId).toBe(trap.id);
     first.nextBattle.usersEffects.push(
@@ -366,12 +350,9 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     ["patrol copy", PATROL_COPY, "move"],
     ["NPC", { userId: "npc", isAi: true }, SCROLL],
   ])("keeps a %s's rules when a clone outlives its caster", (_, fighter, expected) => {
-    const battle = mkBattle(
-      ActionUseSpecificItem.parse({ itemId: SCROLL, target: FREE_TILE }),
-      [],
-    );
+    const battle = mkBattle(scrollAction, [], moveFallback);
     battle.battleType = "KAGE_PVP";
-    equipSummonScrollWithMoveFallback(battle);
+    equipScroll(battle, summonJutsu());
     const caster = actingAs(battle, fighter);
     const spawn = (creatorId: string, rounds: number, latitude: number) => {
       const effect = makeEffect(
@@ -391,22 +372,13 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   });
 
   it("still jumps in a Kage title fight", () => {
-    const battle = mkBattle(
-      ActionUseSpecificJutsu.parse({ jutsuId: JUMP, target: FREE_TILE }),
-      [JUMP],
-    );
+    const battle = mkBattle(jumpAction, [JUMP]);
     battle.battleType = "KAGE_PVP";
     expect(act(battle).nextActionId).toBe(JUMP);
   });
 
   it("lets the AI drive a player-controlled creature it summons on auto combat", () => {
-    const battle = mkBattle(
-      ActionUseSpecificJutsu.parse({
-        jutsuId: SUMMON,
-        target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
-      }),
-      [SUMMON],
-    );
+    const battle = mkBattle(summonAction, [SUMMON]);
     battle.extraState.jutsus[SUMMON] = summonJutsu(true);
     const { nextBattle } = act(battle);
     const creature = nextBattle.usersState.find((u) => u.isPiloted)!;
@@ -422,18 +394,8 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   ])(
     "tries %s's next rule, spending nothing, while the creature is out",
     (_, fighter) => {
-      const battle = mkBattle(
-        ActionUseSpecificJutsu.parse({
-          jutsuId: SUMMON,
-          target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
-        }),
-        [SUMMON],
-      );
+      const battle = mkBattle(summonAction, [SUMMON], moveFallback);
       battle.extraState.jutsus[SUMMON] = { ...summonJutsu(), chakraCost: 10 };
-      battle.extraState.aiProfiles[PROFILE]!.rules.push({
-        conditions: [],
-        action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
-      });
       const caster = actingAs(battle, fighter);
       battle.usersState.push(
         mkUser({
@@ -461,21 +423,17 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     ["player", {}],
     ["clone", CLONE],
   ])("keeps a %s's movement item while immobilised", (_, fighter) => {
-    const battle = mkBattle(
-      ActionUseSpecificItem.parse({
-        itemId: SCROLL,
-        target: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
-      }),
-      [],
-    );
-    battle.extraState.items = scroll();
-    self(battle).items = carriedScroll();
+    const battle = mkBattle(scrollAction, []);
+    equipScroll(battle, jump);
     const { userId } = actingAs(battle, fighter);
     expect(act(battle, userId).nextActionId).toBe(SCROLL);
     battle.usersEffects.push(
       makeEffect("moveprevent", { rounds: 3 }, { targetId: userId }),
     );
-    expect(act(battle, userId).nextActionId).not.toBe(SCROLL);
+    const { nextActionId, nextBattle } = act(battle, userId);
+    expect(nextActionId).not.toBe(SCROLL);
+    const actor = nextBattle.usersState.find((user) => user.userId === userId);
+    expect(actor?.items[0]?.quantity).toBe(1);
   });
 
   it("still uses a named jutsu that does not move while immobilised", () => {
@@ -501,8 +459,7 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
       ActionUseSpecificJutsu.parse({ jutsuId: "not-carried", target: "SELF" }),
       [],
     );
-    battle.extraState.items = scroll();
-    self(battle).items = carriedScroll();
+    equipScroll(battle, jump);
     const { userId } = actingAs(battle, PATROL_COPY);
     // Stealth hides the stances and the basic attack.
     battle.usersEffects.push(
@@ -515,22 +472,20 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     ).toBeGreaterThan(0);
   });
 
-  const target = "EMPTY_GROUND_CLOSEST_TO_OPPONENT";
   const searches: [string, AiRuleType["action"]][] = [
-    ["random jutsu", ActionUseRandomJutsu.parse({ target })],
-    ["random item", ActionUseRandomItem.parse({ target })],
-    ["strongest action", ActionWithEffectHighestPower.parse({ target })],
-    ["strongest jutsu", ActionWithHighestPowerJutsuEffect.parse({ target })],
-    ["strongest item", ActionWithHighestPowerItemEffect.parse({ target })],
+    ["random jutsu", ActionUseRandomJutsu.parse({ target: FREE_TILE })],
+    ["random item", ActionUseRandomItem.parse({ target: FREE_TILE })],
+    ["strongest action", ActionWithEffectHighestPower.parse({ target: FREE_TILE })],
+    ["strongest jutsu", ActionWithHighestPowerJutsuEffect.parse({ target: FREE_TILE })],
+    ["strongest item", ActionWithHighestPowerItemEffect.parse({ target: FREE_TILE })],
     [
       "strongest summon",
-      ActionWithHighestPowerJutsuEffect.parse({ target, effect: "summon" }),
+      ActionWithHighestPowerJutsuEffect.parse({ target: FREE_TILE, effect: "summon" }),
     ],
   ];
   const search = (action: AiRuleType["action"], fighter: Partial<BattleUserState>) => {
     const battle = mkBattle(action, [JUMP, SUMMON]);
-    battle.extraState.items = scroll();
-    self(battle).items = carriedScroll();
+    equipScroll(battle, jump);
     return act(battle, actingAs(battle, fighter).userId).nextActionId as string;
   };
 
