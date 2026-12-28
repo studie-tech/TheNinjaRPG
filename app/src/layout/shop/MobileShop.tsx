@@ -107,7 +107,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
 
   if (!isAwake) return <Loader explanation="Redirecting because not awake" />;
 
-  const discountsFor = (item: Pick<Item, "effects"> | null | undefined) =>
+  const discountsFor = (item: Item) =>
     getShopDiscounts(userData, userData.village?.structures, item);
   const wallet: Record<ShopCurrency, number> = {
     ryo: userData.money,
@@ -170,7 +170,6 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     (tutorialItem?.id === selectedId ? tutorialItem : undefined);
   // An item removed by a server filter must not reopen its sheet when it returns.
   if (selectedId && !selected) setSelectedId(undefined);
-  const discounts = discountsFor(selected);
   const listId =
     catalog?.listId === false
       ? undefined
@@ -180,9 +179,9 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     <ShopInspector
       key={selected.id}
       item={selected}
-      userData={userData}
-      ryoFactor={shopItemDiscountFactor(discounts)}
-      discounts={discounts}
+      wallet={wallet}
+      villageId={userData.villageId}
+      discounts={discountsFor(selected)}
       silverCopy={silverCopy}
       silverRoutes={catalog?.silverRoutes}
       isStarterPurchase={isItemBuyStep && selected.id === TUTORIAL_ITEM_ID}

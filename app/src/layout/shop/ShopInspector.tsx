@@ -21,9 +21,13 @@ import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
 import { slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
-import { getShopStackPrice, missingForPrices, shopItemPrices } from "@/libs/shop";
+import {
+  getShopStackPrice,
+  missingForPrices,
+  shopItemDiscountFactor,
+  shopItemPrices,
+} from "@/libs/shop";
 import { showMutationToast } from "@/libs/toast";
-import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 
 /**
@@ -34,8 +38,8 @@ import { parseHtml } from "@/utils/parse";
  */
 export function ShopInspector({
   item,
-  userData,
-  ryoFactor,
+  wallet,
+  villageId,
   discounts,
   silverCopy,
   silverRoutes,
@@ -100,11 +104,7 @@ export function ShopInspector({
     quantity >= 1 &&
     quantity <= maxQuantity;
 
-  const wallet: Record<ShopCurrency, number> = {
-    ryo: userData.money,
-    rep: userData.reputationPoints,
-    silver: userData.seichiSilver,
-  };
+  const ryoFactor = shopItemDiscountFactor(discounts);
   const prices = isQuantityEntered ? shopItemPrices(item, ryoFactor, quantity) : [];
   const { ryoCost: unitRyoPrice } = getShopStackPrice(item, 1, ryoFactor);
   const missing = missingForPrices(prices, wallet);
@@ -200,7 +200,7 @@ export function ShopInspector({
         {isStarterPurchase ? (
           <div className="text-sm">
             <p className="font-semibold">{unitRyoPrice.toLocaleString()} ryo each</p>
-            <p>You have {userData.money.toLocaleString()} ryo.</p>
+            <p>You have {wallet.ryo.toLocaleString()} ryo.</p>
             <p>Range: {item.range} tiles.</p>
             {item.destroyOnUse && <p>One is used up each time you throw it.</p>}
           </div>
@@ -330,7 +330,7 @@ export function ShopInspector({
               purchase({
                 itemId: item.id,
                 stack: quantity,
-                villageId: userData.villageId,
+                villageId,
               });
             }}
           >
@@ -419,9 +419,8 @@ export function ShopInspector({
 
 interface ShopInspectorProps {
   item: Item;
-  userData: NonNullable<UserWithRelations>;
-  /** Ryo price factor after the player's discounts. */
-  ryoFactor: number;
+  wallet: Record<ShopCurrency, number>;
+  villageId: string | null;
   discounts: { label: string; value: number }[];
   silverCopy: { catalog: string; purchase: string };
   /** Ways to earn silver, shown while the player is short of it. */
