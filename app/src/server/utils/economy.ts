@@ -1,11 +1,12 @@
 import { after } from "next/server";
 import { mergeFlows } from "@/queries/economy";
 import type { DrizzleClient } from "@/server/db";
+import { isTransactionClient } from "@/server/utils/battleAdmission";
 import { getUtcDayKey } from "@/utils/time";
 
 /** The guarded payment or claim owns deduplication. Never retry a counter independently. */
 export const recordFlow = async (
-  db: Pick<DrizzleClient, "insert">,
+  db: DrizzleClient,
   recipients: string | string[],
   source:
     | "Votes"
@@ -52,7 +53,7 @@ export const recordFlow = async (
     );
   };
   // A failed transactional statement may already have rolled back the guarded credit.
-  if ("rollback" in db) return write();
+  if (isTransactionClient(db)) return write();
 
   const work = write().catch((error: unknown) => {
     console.error("Economy counter unavailable", source, error);
