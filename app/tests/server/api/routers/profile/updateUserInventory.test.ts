@@ -435,9 +435,13 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(JSON.stringify(logs[0]?.changes)).not.toContain("Deleted:");
   });
 
-  it.each(["profile", "grant"])(
-    "audits confirmed inventory changes when the %s write fails",
-    async (failure) => {
+  it.each([
+    { failure: "profile", remove: true },
+    { failure: "grant", remove: true },
+    { failure: "grant", remove: false },
+  ])(
+    "audits confirmed inventory changes when the $failure write fails (remove=$remove)",
+    async ({ failure, remove }) => {
       const db = await getTestDatabase();
       await insertItems([{ id: "replacement", name: "Replacement" }]);
       const client =
@@ -449,16 +453,21 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
         caller.updateUser({
           id: OWNER,
           expectedItems: [ownedItem],
-          data: editData({ items: ["replacement"] }),
+          data: editData({
+            items: remove ? ["replacement"] : [ownedItem.itemId, "replacement"],
+          }),
         }),
       ).rejects.toThrow("Statement failed on purpose");
       const log = await db.query.actionLog.findFirst();
       expect(log?.changes).toContain(
-        "Update failed. Confirmed removal of 1 of 1 reviewed stacks.",
+        remove
+          ? "Update failed. Confirmed removal of 1 of 1 reviewed stacks."
+          : "Update failed.",
       );
       const { items } = await inventory();
       if (failure === "grant") {
-        expect(items).toHaveLength(0);
+        expect(items).toMatchObject(remove ? [] : [ownedItem]);
+        expect(JSON.stringify(log?.changes)).toContain("staffAccount");
         expect(JSON.stringify(log?.changes)).not.toMatch(/replacement|granted/i);
       } else {
         expect(items.map((row) => row.itemId)).toEqual(["replacement"]);

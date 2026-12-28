@@ -95,6 +95,7 @@ import {
 } from "@/server/utils/questRewards";
 import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { recordVillageMissionProgress } from "@/server/utils/villageMission";
+import { groupBy } from "@/utils/grouping";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
@@ -778,11 +779,11 @@ export const handleQuestConsequences = async (
       ? await listCarriedQuestItems(client, user.userId, [...deliveryQuests.keys()])
       : []
   ).sort((a, b) => Number(a.equipped !== "NONE") - Number(b.equipped !== "NONE"));
+  const stacksByItem = groupBy(ownedItems, "itemId");
   const deliveries = [...deliveryQuests].flatMap(([itemId, quests]) => {
     let offset = 0;
-    return ownedItems.flatMap((row) => {
-      if (row.itemId !== itemId || row.quantity <= 0 || offset >= quests.length)
-        return [];
+    return (stacksByItem.get(itemId) ?? []).flatMap((row) => {
+      if (row.quantity <= 0 || offset >= quests.length) return [];
       const take = Math.min(row.quantity, quests.length - offset);
       const questIds = row.item?.trackHistory
         ? quests.slice(offset, offset + take)

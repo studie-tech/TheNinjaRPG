@@ -1896,7 +1896,7 @@ export const profileRouter = createTRPCRouter({
           },
         }),
         guardEligibility ? undefined : profileUpdate,
-        removalCount ? undefined : logChanges(diff),
+        items.changed ? undefined : logChanges(diff),
       ]);
       if (content.status === "rejected") throw content.reason;
       if (audit.status === "rejected") throw audit.reason;
@@ -1905,9 +1905,11 @@ export const profileRouter = createTRPCRouter({
         content.value.failure ?? (profile.status === "rejected" ? profile : undefined);
       if (failure) {
         // Independent writes may have committed. Only log confirmed outcomes.
-        if (removalCount) {
+        if (items.changed) {
           const confirmed = [
-            `Update failed. Confirmed removal of ${removedCount} of ${removalCount} reviewed stacks.`,
+            removalCount
+              ? `Update failed. Confirmed removal of ${removedCount} of ${removalCount} reviewed stacks.`
+              : "Update failed.",
           ];
           if (
             guardEligibility ||
@@ -1927,7 +1929,7 @@ export const profileRouter = createTRPCRouter({
         removalCount === 1
           ? "Skipped the item removal because the inventory changed"
           : `Skipped ${skippedItemRemovals} of ${removalCount} item removals because the inventory changed`;
-      if (removalCount) {
+      if (items.changed) {
         // A bulk delete reports only a count, so a partial result cannot identify removed stacks.
         if (skippedItemRemovals) {
           profileDiff.push(notice);
