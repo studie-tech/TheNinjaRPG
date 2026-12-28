@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -23,14 +18,7 @@ afterEach(() => {
 });
 
 const renderTooltip = () => {
-  render(
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger>Bracket</TooltipTrigger>
-        <TooltipContent>Attack range</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>,
-  );
+  render(<Button hoverText="Attack range">Bracket</Button>);
   return screen.getByRole("button", { name: "Bracket" });
 };
 
