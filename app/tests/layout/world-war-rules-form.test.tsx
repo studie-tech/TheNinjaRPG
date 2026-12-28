@@ -1,12 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { WorldWarAdminControls, WorldWarRulesForm } from "@/layout/WorldWarRulesForm";
 import * as toast from "@/libs/toast";
 import * as userContext from "@/utils/UserContext";
 import { defaultWorldWarRules, type WorldWarRules } from "@/validators/war";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 
 let rules: WorldWarRules | undefined;
 let isPending: boolean;
@@ -21,6 +32,11 @@ let previewData: {
 } | null;
 const save = vi.fn();
 const refetch = vi.fn();
+let previewStatus: "idle" | "fetching" | "paused";
+let previewFailed: boolean;
+const refetchPreview = vi.fn(() => {
+  previewStatus = "fetching";
+});
 const triggerMutate = vi.fn();
 let onSaveSuccess: (
   result: { success: boolean; message: string },
@@ -32,6 +48,8 @@ beforeEach(() => {
   rules = undefined;
   isPending = true;
   viewerRole = "OWNER";
+  previewStatus = "idle";
+  previewFailed = false;
   previewData = {
     hasActiveWorldWar: false,
     activeWarCount: 2,
@@ -69,7 +87,13 @@ beforeEach(() => {
         },
       },
       getWorldWarPreview: {
-        useQuery: () => ({ data: previewData, isPending: false }),
+        useQuery: () => ({
+          data: previewData,
+          isError: previewFailed,
+          isFetching: previewStatus === "fetching",
+          fetchStatus: previewStatus,
+          refetch: refetchPreview,
+        }),
       },
       triggerWorldWar: {
         useMutation: () => ({ mutate: triggerMutate, isPending: false }),
@@ -83,8 +107,9 @@ beforeEach(() => {
   vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -125,6 +150,65 @@ describe("WorldWarRulesForm", () => {
 });
 
 describe("WorldWarAdminControls", () => {
+  it("waits for a fresh preview on every confirmation and checks the updated eligibility", () => {
+    const view = render(<WorldWarAdminControls />);
+    const open = view.getByRole("button", { name: "Trigger World War" });
+    const confirm = () =>
+      within(view.getByRole("dialog")).getByRole("button", {
+        name: "Trigger World War",
+      }) as HTMLButtonElement;
+    fireEvent.click(open);
+    expect(refetchPreview).toHaveBeenCalledTimes(1);
+    expect(view.getByText("Loading World War preview...")).toBeDefined();
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(confirm());
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(triggerMutate).not.toHaveBeenCalled();
+
+    previewStatus = "idle";
+    previewData = {
+      ...previewData!,
+      activeWarCount: 4,
+      rules: { ...defaultWorldWarRules, townhallHp: 25000 },
+    };
+    view.rerender(<WorldWarAdminControls />);
+    expect(view.getByRole("alert").textContent).toContain("4 active wars");
+    expect(view.getByText("25,000")).toBeDefined();
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(view.getByText("Close", { selector: "button" }));
+    fireEvent.click(open);
+    expect(refetchPreview).toHaveBeenCalledTimes(2);
+    expect(confirm().disabled).toBe(true);
+
+    previewData = { ...previewData, hasActiveWorldWar: true };
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(confirm());
+    expect(triggerMutate).not.toHaveBeenCalled();
+  });
+
+  it("prevents confirmation when refreshing cached data fails and allows retry", () => {
+    const view = render(<WorldWarAdminControls />);
+    fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
+    previewFailed = true;
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getByRole("alert").textContent).toContain("Unable to load");
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetchPreview).toHaveBeenCalledTimes(2);
+    previewFailed = false;
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    fireEvent.click(
+      within(view.getByRole("dialog")).getByRole("button", {
+        name: "Trigger World War",
+      }),
+    );
+    expect(triggerMutate).toHaveBeenCalledTimes(1);
+  });
+
   it("hides trigger controls from non-admin roles", () => {
     viewerRole = "USER";
     const view = render(<WorldWarAdminControls />);

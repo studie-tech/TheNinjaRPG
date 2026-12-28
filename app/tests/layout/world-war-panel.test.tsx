@@ -13,7 +13,9 @@ import * as client from "@/app/_trpc/client";
 import { VILLAGE_SYNDICATE_ID, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
+import { WorldWarCard } from "@/layout/WorldWarCard";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
+import type { UserWithRelations } from "@/routers/profile";
 import * as userContext from "@/utils/UserContext";
 import { defaultWorldWarRules } from "@/validators/war";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -190,6 +192,10 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
 });
 
 let info: ReturnType<typeof makeWorldWarInfo>;
+let isRemoved: boolean;
+const invalidateActive = vi.fn();
+const invalidateEnded = vi.fn();
+const invalidatePreview = vi.fn();
 let viewerVillageId: string;
 let viewerSector: number;
 let timeDiff: number;
@@ -226,25 +232,31 @@ beforeEach(() => {
   viewerSector = 202;
   timeDiff = 0;
   viewerVillageId = "v-1";
+  isRemoved = false;
   info = makeWorldWarInfo();
   const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       war: {
         getObjectiveWarInfo: { invalidate: vi.fn() },
-        getActiveWars: { invalidate: vi.fn() },
+        getActiveWars: { invalidate: invalidateActive },
+        getEndedWars: { invalidate: invalidateEnded },
+        getWorldWarPreview: { invalidate: invalidatePreview },
+        getRaidOptions: { invalidate: vi.fn() },
+        getAllyOffers: { invalidate: vi.fn() },
         getWarCypherNotices: { invalidate: vi.fn() },
       },
     }),
     war: {
       getObjectiveWarInfo: {
         useQuery: () => ({
-          data: info,
+          data: isRemoved ? null : info,
           error: null,
           isPending: false,
           refetch: vi.fn(),
         }),
       },
+      adminEndWar: { useMutation: noopMutation },
       startWarMission: { useMutation: noopMutation },
       completeWarMission: { useMutation: noopMutation },
       cancelWarMission: { useMutation: noopMutation },
@@ -283,6 +295,41 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+describe("WorldWarCard", () => {
+  const user = { role: "OWNER" } as NonNullable<UserWithRelations>;
+  it.each(["settlement", "cancellation"])(
+    "refreshes the war room once on remote %s",
+    (end) => {
+      const activeWar = info.war;
+      const view = render(<WorldWarCard war={activeWar} user={user} />);
+      expect(view.getByRole("button", { name: "End World War" })).toBeDefined();
+      expect(invalidateActive).not.toHaveBeenCalled();
+      if (end === "settlement") settleWorldWar(viewerVillageId);
+      else isRemoved = true;
+      view.rerender(<WorldWarCard war={activeWar} user={user} />);
+      view.rerender(<WorldWarCard war={activeWar} user={user} />);
+      expect(view.queryByRole("button", { name: "End World War" })).toBeNull();
+      expect(view.queryByText("ACTIVE")).toBeNull();
+      if (end === "settlement") {
+        expect(view.getByText("COMPLETED")).toBeDefined();
+        expect(view.getByRole("alert").textContent).toContain("Konoki won");
+      } else {
+        expect(view.getByText(/no longer active/)).toBeDefined();
+      }
+      expect(invalidateActive).toHaveBeenCalledTimes(1);
+      expect(invalidateEnded).toHaveBeenCalledTimes(1);
+      expect(invalidatePreview).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("does not refresh the war room for historical standings", () => {
+    settleWorldWar(null);
+    const view = render(<WorldWarCard war={info.war} user={user} />);
+    expect(view.getByText(/ended in a draw/)).toBeDefined();
+    expect(invalidateActive).not.toHaveBeenCalled();
+  });
 });
 
 describe("WorldWarPanel", () => {

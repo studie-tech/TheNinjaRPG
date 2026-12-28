@@ -1,6 +1,8 @@
 "use client";
 import { Globe, ShieldOff } from "lucide-react";
 import type React from "react";
+import { useEffect } from "react";
+import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdminEndWar } from "@/hooks/useWarActions";
@@ -23,9 +25,25 @@ type WorldWarCardWar = {
 export const WorldWarCard: React.FC<{
   war: WorldWarCardWar;
   user: NonNullable<UserWithRelations>;
-}> = ({ war, user }) => {
-  const adminEnd = useAdminEndWar(war.id);
-  const canEnd = canTriggerWorldWar(user.role) && war.status === "ACTIVE";
+}> = ({ war: listedWar, user }) => {
+  const adminEnd = useAdminEndWar(listedWar.id);
+  // Subscribe to the panel's poll without starting another request. Cancellation deletes the war.
+  const { data } = api.war.getObjectiveWarInfo.useQuery(
+    { warId: listedWar.id },
+    { enabled: false },
+  );
+  const isStale =
+    listedWar.status === "ACTIVE" &&
+    data !== undefined &&
+    (!data || data.war.status !== "ACTIVE" || !!data.war.endedAt);
+  useEffect(() => {
+    if (isStale) void adminEnd.onWarEnded();
+  }, [isStale, adminEnd.onWarEnded]);
+  const war = isStale ? data?.war : listedWar;
+  if (!war) return <p>This World War is no longer active.</p>;
+
+  const canEnd =
+    canTriggerWorldWar(user.role) && war.status === "ACTIVE" && !war.endedAt;
   const rules = resolveWorldWarRules(war.rules);
 
   return (
@@ -67,7 +85,7 @@ export const WorldWarCard: React.FC<{
       <Modal
         id="world-war-admin-end"
         title="End World War"
-        isOpen={adminEnd.showDialog && war.status === "ACTIVE"}
+        isOpen={adminEnd.showDialog && canEnd}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label="End World War"
         proceed_loading_label="Ending..."

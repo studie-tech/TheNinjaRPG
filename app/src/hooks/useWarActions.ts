@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserData, War } from "@/drizzle/schema";
 import { showMutationToast } from "@/libs/toast";
@@ -41,23 +41,35 @@ export const useAdminEndWar = (
   war: Pick<War, "id" | "status">,
   user: Pick<UserData, "role" | "playsAsPlayer">,
 ) => {
-  const canAdminEnd =
-    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
+  return useWarEndDialog(
+    war.id,
+    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user)),
+  );
+};
+
+/** The ordinary and World War dialogs share settlement refreshes but have different permissions. */
+export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
   const utils = api.useUtils();
   const [showDialog, setShowDialog] = useState(false);
   if (!canAdminEnd && showDialog) setShowDialog(false);
+  const refreshedWarId = useRef<string | null>(null);
+  const onWarEnded = useCallback(async () => {
+    // The objective poll and a successful cancellation can observe the same end.
+    if (refreshedWarId.current === warId) return;
+    refreshedWarId.current = warId;
+    setShowDialog(false);
+    await Promise.all([
+      utils.war.getActiveWars.invalidate(),
+      utils.war.getRaidOptions.invalidate(),
+      utils.war.getEndedWars.invalidate(),
+      utils.war.getAllyOffers.invalidate(),
+      utils.war.getWorldWarPreview.invalidate(),
+    ]);
+  }, [utils, warId]);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
-      if (!data.success) return;
-      setShowDialog(false);
-      await Promise.all([
-        utils.war.getActiveWars.invalidate(),
-        utils.war.getRaidOptions.invalidate(),
-        utils.war.getEndedWars.invalidate(),
-        utils.war.getAllyOffers.invalidate(),
-        utils.war.getWorldWarPreview.invalidate(),
-      ]);
+      if (data.success) await onWarEnded();
     },
   });
   return {
@@ -65,7 +77,8 @@ export const useAdminEndWar = (
     isPending,
     showDialog: canAdminEnd && showDialog,
     setShowDialog,
-    endWar: canAdminEnd ? () => mutate({ warId: war.id }) : undefined,
+    onWarEnded,
+    endWar: canAdminEnd ? () => mutate({ warId }) : undefined,
   };
 };
 

@@ -132,7 +132,7 @@ export const WorldWarAdminControls = () => {
     useTriggerWorldWar();
   const {
     data: preview,
-    isPending: isLoadingPreview,
+    fetchStatus,
     isError,
     refetch,
     isFetching,
@@ -160,6 +160,7 @@ export const WorldWarAdminControls = () => {
 
   const hasActiveWorldWar = !!preview?.hasActiveWorldWar;
   const eligibleCount = preview?.eligibleVillages.length ?? 0;
+  const isLoadingPreview = fetchStatus !== "idle" || !preview;
 
   return (
     <section className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
@@ -177,7 +178,10 @@ export const WorldWarAdminControls = () => {
           variant="destructive"
           size="sm"
           disabled={isPending || hasActiveWorldWar || eligibleCount < 2}
-          onClick={() => setShowDialog(true)}
+          onClick={() => {
+            void refetch();
+            setShowDialog(true);
+          }}
         >
           <Swords className="mr-1.5 h-4 w-4" aria-hidden />
           {hasActiveWorldWar ? "World War Active" : "Trigger World War"}
@@ -192,11 +196,11 @@ export const WorldWarAdminControls = () => {
         proceed_loading_label="Triggering..."
         confirmClassName="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         isLoading={isPending}
-        isValid={!hasActiveWorldWar && eligibleCount >= 2}
+        proceedDisabled={isLoadingPreview || hasActiveWorldWar || eligibleCount < 2}
         keepOpenOnAccept={true}
         onAccept={() => triggerWorldWar()}
       >
-        {isLoadingPreview || !preview ? (
+        {isLoadingPreview ? (
           <Loader explanation="Loading World War preview..." />
         ) : (
           <div className="space-y-3 text-sm">
