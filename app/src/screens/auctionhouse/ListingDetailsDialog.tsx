@@ -168,21 +168,23 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
       </Modal>
     );
   }
-  if (isLoading || !listing) {
+  if (isLoading) {
     return (
       <Modal title="Auction Details" isOpen={isOpen} setIsOpen={setIsOpen}>
         <Loader />
       </Modal>
     );
   }
-  if (!listing.item) {
+  if (!listing?.item) {
     return (
       <Modal title="Auction Details" isOpen={isOpen} setIsOpen={setIsOpen}>
         <div className="p-4 text-center">
           <p className="text-red-600">This auction is no longer available.</p>
-          <p className="mt-2 text-muted-foreground text-sm">
-            The item associated with this auction could not be found.
-          </p>
+          {listing && (
+            <p className="text-muted-foreground mt-2 text-sm">
+              The item associated with this auction could not be found.
+            </p>
+          )}
         </div>
       </Modal>
     );

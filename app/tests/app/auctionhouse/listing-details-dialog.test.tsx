@@ -20,7 +20,6 @@ import { auctionHouseLevelMessage } from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as ItemDetails from "@/layout/ItemWithEffects";
 import { AuctionDetailsDialog } from "@/screens/auctionhouse/ListingDetailsDialog";
-import * as UserContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -66,7 +65,11 @@ const listingFor = (overrides: object = {}) => ({
   ...overrides,
 });
 
-const renderDialog = (listing: object, user: object = {}, utils: object = {}) => {
+const renderDialog = (
+  listing: object | null,
+  user: object = {},
+  utils: object = {},
+) => {
   mockUserContextValue({
     data: { userId: "viewer", level: 20, bank: 1000, reputationPoints: 0, ...user },
     prepareUserUpdate: () => 7,
@@ -112,6 +115,11 @@ afterEach(async () => {
   queryClient.clear();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+it("shows an unavailable auction when the viewer cannot access the listing", () => {
+  renderDialog(null);
+  expect(screen.getByText("This auction is no longer available.")).toBeDefined();
 });
 
 describe("bid and buyout confirmations", () => {
