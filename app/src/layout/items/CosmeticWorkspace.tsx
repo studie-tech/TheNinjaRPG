@@ -753,7 +753,7 @@ export function LookExtras() {
  * A button with nothing to do stays focusable and says why on hover.
  */
 export function LookActions({ user }: { user: Wearer }) {
-  const { wardrobe, select, refreshWardrobe } = useCosmetics();
+  const { wardrobe, select, refreshWardrobe, error } = useCosmetics();
   const { offer, withdraw, isUndoing } = useOfferLookUndo();
   const [isRunning, setIsRunning] = useState(false);
   const isBusy = isRunning || isUndoing;
@@ -833,6 +833,14 @@ export function LookActions({ user }: { user: Wearer }) {
         <X className="size-[16px]" aria-hidden />
         Remove all
       </Button>
+      {error && (
+        <p
+          role="alert"
+          className="text-destructive text-scaled-12 w-full dark:text-red-400"
+        >
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -469,7 +469,7 @@ it("removes every shown cosmetic one step at a time, then reads the wardrobe onc
     "end LEGS",
   ]);
   expect(state.refreshWardrobe).toHaveBeenCalledTimes(1);
-  // The undo bar reports it.
+  // The undo bar reports completed changes.
   expect(toastSpy).not.toHaveBeenCalled();
 });
 
@@ -547,7 +547,9 @@ const saveForReal = (refuse: (input: Save) => string | null = () => null) => {
 const renderLook = (picker = false) => {
   const page = (isPickerOpen: boolean) => (
     <div data-items-page>
-      <LookActions user={wearer([hood])} />
+      <section aria-label="Equipped">
+        <LookActions user={wearer([hood])} />
+      </section>
       <LookSlotMenu slot="HEAD" onChoose={vi.fn()}>
         <button type="button">Head slot</button>
       </LookSlotMenu>
@@ -696,6 +698,35 @@ it("offers no undo for a refused change", async () => {
   const view = renderLook();
   await press(view, tile("Helmet"));
   expect(barText()).toBe("");
+});
+
+it("shows a refused Remove all beside the actions and offers undo only for changes", async () => {
+  let refused = "HEAD";
+  const save = saveForReal(({ slot }) => {
+    const message = slot === refused ? "You are in battle" : null;
+    Object.assign(state, { error: message });
+    return message;
+  });
+  const chest = { ...savedHelmet, slot: "CHEST" } as Wardrobe["slots"][number];
+  state.wardrobe.data!.slots = [savedHelmet, chest];
+  const view = renderLook();
+  const actions = within(screen.getByRole("region", { name: "Equipped" }));
+  const remove = actions.getByRole("button", { name: "Remove all cosmetics" });
+  await press(view, remove);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(actions.getByRole("alert").textContent).toBe("You are in battle");
+  expect(barText()).toBe("");
+  expect(remove.getAttribute("aria-disabled")).toBe("false");
+
+  refused = "CHEST";
+  await press(view, remove);
+  expect(actions.getByRole("alert").textContent).toBe("You are in battle");
+  expect(barText()).toBe("Cosmetics removed from HeadUndo");
+
+  refused = "";
+  await press(view, remove);
+  expect(actions.queryByRole("alert")).toBeNull();
+  expect(barText()).toBe("Cosmetics removed from ChestUndo");
 });
 
 it("undoes Remove all with one save per slot, and says when only some came back", async () => {
