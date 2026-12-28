@@ -2,18 +2,24 @@
 
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
-import type { BattleUsageType } from "@/drizzle/constants";
+import type { BattleType } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import ContentImage from "@/layout/ContentImage";
 import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
+import { fitsBattleUsage } from "@/libs/combat/participants";
 import { applyActiveVariant } from "@/libs/item";
 import { passiveGearEffects } from "@/libs/itemStats";
-import { isWornGearDisabled, type MasteryBuffUser } from "@/libs/mastery";
+import {
+  gearMissingMastery,
+  isActiveWornGear,
+  MASTERY_REQUIREMENT_FIELDS,
+  type MasteryBuffUser,
+} from "@/libs/mastery";
 import { cn } from "@/libs/shadui";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 
 /**
- * The passive effects the worn gear brings into every battle, folded under a count: each
+ * The passive effects the worn gear brings into battle, folded under a count: each
  * effect at the item's level, with the item's art and the slot it comes from. Weapon
  * attacks and pouch consumables are left out; they act only when used.
  */
@@ -88,7 +94,6 @@ export function GearEffectsList({ id, rows }: { id?: string; rows: GearEffectRow
     <ul id={id} className="flex flex-col gap-[6px] pb-[4px]">
       {rows.map((row) => {
         const look = applyActiveVariant(row.userItem);
-        const { battleUsageType } = row.userItem.item;
         return (
           <li key={row.key} className="text-scaled-12 flex items-center gap-[8px]">
             <span className="relative h-[24px] w-[24px] shrink-0 overflow-hidden rounded-[6px]">
@@ -113,10 +118,8 @@ export function GearEffectsList({ id, rows }: { id?: string; rows: GearEffectRow
                   {row.value}
                 </span>
               )}
-              {ONLY_IN[battleUsageType] && (
-                <span className="text-muted-foreground ml-[6px] whitespace-nowrap">
-                  {ONLY_IN[battleUsageType]}
-                </span>
+              {row.usageNote && (
+                <span className="text-muted-foreground ml-[6px]">{row.usageNote}</span>
               )}
             </span>
             <span className="text-muted-foreground shrink-0">{row.slot}</span>
@@ -149,22 +152,51 @@ function EffectCount({ count, isSmall = false }: { count: number; isSmall?: bool
 export const gearEffectRows = (
   userItems: UserItemWithRelations[],
   wearer: MasteryBuffUser,
-) =>
-  passiveGearEffects(
-    userItems.filter(
-      (ui) =>
-        ui.equipped !== "NONE" &&
-        hasRequiredSkill(ui.item, wearer) &&
-        !isWornGearDisabled(ui, { ...wearer, isAi: false }),
-    ),
-    EQUIPMENT_LAYOUT,
-    wearer.bloodlineId,
+) => {
+  const worn = userItems.filter(
+    (ui) =>
+      isActiveWornGear(ui, wearer.bloodlineId) && hasRequiredSkill(ui.item, wearer),
   );
+  // Quest, PvP and arena represent the three combinations of allowed gear. Only
+  // mastery-gated pieces need to check which other pieces can support them.
+  const activeGear = (battleType: BattleType) => {
+    const items = worn.filter((ui) =>
+      fitsBattleUsage(battleType, ui.item.battleUsageType),
+    );
+    const owner = { ...wearer, items, isAi: false };
+    return new Set(
+      items.filter(
+        (ui) =>
+          !MASTERY_REQUIREMENT_FIELDS.some(([key]) => ui.item[key] != null) ||
+          !gearMissingMastery(ui, owner),
+      ),
+    );
+  };
+  const pve = activeGear("QUEST");
+  const pvp = activeGear("COMBAT");
+  const mixed = activeGear("ARENA");
+  const enabled = worn.filter((ui) => pve.has(ui) || pvp.has(ui) || mixed.has(ui));
+  return passiveGearEffects(enabled, EQUIPMENT_LAYOUT, wearer.bloodlineId).map(
+    (row) => ({
+      ...row,
+      usageNote: usageNote(
+        pve.has(row.userItem),
+        pvp.has(row.userItem),
+        mixed.has(row.userItem),
+      ),
+    }),
+  );
+};
 
-/** Gear that only some battles count. */
-const ONLY_IN: Partial<Record<BattleUsageType, string>> = {
-  PVE: "PvE only",
-  PVP: "PvP only",
+const usageNote = (pve: boolean, pvp: boolean, mixed: boolean) => {
+  if (!mixed) {
+    if (pve && pvp) return "Inactive when both PvE and PvP gear apply";
+    return pve ? "Only when PvP gear is excluded" : "Only when PvE gear is excluded";
+  }
+  if (!pve && !pvp) return "Requires PvE and PvP gear";
+  if (!pve) return "PvP only";
+  if (!pvp) return "PvE only";
+  return null;
 };
 
 type GearEffectRow = ReturnType<typeof gearEffectRows>[number];

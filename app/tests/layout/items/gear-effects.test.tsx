@@ -21,6 +21,7 @@ const worn = (over: Record<string, unknown> = {}, item: Record<string, unknown> 
       image: null,
       rarity: "RARE",
       itemType: "ARMOR",
+      battleUsageType: "BOTH",
       slot: "CHEST",
       maxDurability: 50,
       bloodlineId: null,
@@ -68,6 +69,44 @@ it.each([
   if (note) expect(row?.textContent).toContain(note);
   else expect(row?.textContent).not.toContain("only");
 });
+
+it.each([
+  ["PVE", "BOTH", "increasemastery", "PvE only"],
+  ["PVP", "BOTH", "increasemastery", "PvP only"],
+  ["BOTH", "BOTH", "increasemastery", null],
+  ["PVE", "PVP", "increasemastery", "Requires PvE and PvP gear"],
+  ["PVE", "BOTH", "decreasemastery", "Only when PvE gear is excluded"],
+])(
+  "checks a %s source for a %s vest with %s",
+  (source, battleUsageType, type, note) => {
+    const helmet = worn(
+      { id: "helmet", equipped: "HEAD" },
+      {
+        battleUsageType: source,
+        effects: [
+          {
+            type,
+            masteryTypes: ["Ninjutsu"],
+            calculation: "static",
+            power: 100,
+            powerPerLevel: 0,
+          },
+        ],
+      },
+    );
+    const vest = worn({}, { battleUsageType, requiredNinjutsuMastery: 500 });
+    const items = [helmet, vest];
+    const ninjutsuMastery = type === "increasemastery" ? 400 : 500;
+    const rows = gearEffectRows(items, { ...wearer, items, ninjutsuMastery });
+    render(<GearEffectsList rows={rows.filter((row) => row.slot === "Chest")} />);
+    const effects = screen.getAllByRole("listitem");
+    expect(effects).toHaveLength(2);
+    for (const effect of effects) {
+      if (note) expect(effect.textContent).toContain(note);
+      else expect(effect.textContent).not.toContain("only");
+    }
+  },
+);
 
 it("leaves out effects without any power, but not those that never have one", () => {
   const effects = [
