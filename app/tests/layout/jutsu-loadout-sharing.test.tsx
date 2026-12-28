@@ -180,6 +180,10 @@ describe("jutsu loadout sharing dialogs", () => {
       }),
     });
     await pasteAndPreview();
+    expect(view.getByRole("combobox").textContent).toBe("PVP");
+    expect(view.getByRole("status", { name: "Preview" }).textContent).toContain(
+      "Your equipped jutsu will stay the same.",
+    );
     refresh({ activeId: "two" });
     expect(view.getByRole("combobox").textContent).toBe("PVP");
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
@@ -307,6 +311,18 @@ describe("jutsu loadout sharing dialogs", () => {
       (view.getByRole("button", { name: "Replace loadout" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("shows an active import destination even if the profile refresh fails", async () => {
+    const { view, pasteAndPreview } = setup({
+      activeId: null,
+      onRefresh: async () => false,
+    });
+    await pasteAndPreview();
+    expect(view.getByRole("combobox").textContent).toBe("My name (active)");
+    expect(view.getByRole("status", { name: "Preview" }).textContent).toContain(
+      "These jutsu will be equipped immediately.",
+    );
   });
 
   it("imports into a loadout that is not active", async () => {
@@ -438,8 +454,10 @@ describe("copying another loadout", () => {
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(picker.disabled).toBe(false);
     expect(document.activeElement).toBe(picker);
+    expect(copyButton().hasAttribute("aria-busy")).toBe(false);
     fireEvent.click(copyButton());
     expect(picker.disabled).toBe(true);
+    expect(copyButton().getAttribute("aria-busy")).toBe("true");
     finishReplace();
     await waitFor(() => expect(picker.disabled).toBe(false));
     expect(document.activeElement).toBe(picker);

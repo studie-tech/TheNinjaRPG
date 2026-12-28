@@ -31,7 +31,7 @@ export const modalScrollableBodyClassName =
  * from `sm` up they sit right-aligned at their natural size. Proceed comes last.
  * Heights are minimums so a long label can wrap instead of overflowing.
  */
-const modalFooterClassName = cn(
+export const modalFooterClassName = cn(
   "flex-row flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end sm:space-x-0",
   "[&>:is(button,a)]:h-auto [&>:is(button,a)]:min-h-12 [&>:is(button,a)]:flex-1 [&>:is(button,a)]:basis-28 [&>:is(button,a)]:rounded-lg [&>:is(button,a)]:text-base",
   "sm:[&>:is(button,a)]:min-h-9 sm:[&>:is(button,a)]:flex-none sm:[&>:is(button,a)]:basis-auto sm:[&>:is(button,a)]:text-sm",

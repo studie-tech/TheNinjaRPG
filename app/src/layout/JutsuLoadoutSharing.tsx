@@ -25,7 +25,11 @@ import { Textarea } from "@/components/ui/textarea";
 import type { JutsuLoadout, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import ContentImage from "@/layout/ContentImage";
-import { modalScrollableBodyClassName, modalViewportClassName } from "@/layout/Modal";
+import {
+  modalFooterClassName,
+  modalScrollableBodyClassName,
+  modalViewportClassName,
+} from "@/layout/Modal";
 import type { computeJutsuLoadoutPreview } from "@/libs/jutsu";
 import { exportJutsuLoadout } from "@/libs/loadout";
 import { cn } from "@/libs/shadui";
@@ -108,7 +112,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   >(null);
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
-  const importFlight = useSingleFlight();
+  const importFlight = useSingleFlight<"preview" | "replace">();
   const refreshFlight = useSingleFlight();
   const isPending = importFlight.isPending;
   const sourceRef = useRef<HTMLButtonElement>(null);
@@ -134,6 +138,12 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
     }
   }, [isCopy, copyPending, canCopy]);
 
+  // The preview can identify or rule out the destination before the profile refreshes.
+  const activeId = preview?.isActive
+    ? selectedId
+    : preview && selectedId === props.activeId
+      ? null
+      : props.activeId;
   const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
   const isArtLoading = !props.userJutsus && !props.artError;
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
@@ -168,7 +178,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
    */
   const runImportAction = async (replace: boolean, copyId?: string) => {
     if (importFlight.current() || !selected || (replace && !preview)) return;
-    importFlight.claim();
+    importFlight.claim(replace ? "replace" : "preview");
     setError("");
     try {
       if (replace && preview) {
@@ -256,7 +266,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               ? `Replace the jutsu in ${selected ? getLabel(selected) : "your active loadout"} with those of another loadout. Its name, battle hotkeys and AI rules stay the same.`
               : mode === "export"
                 ? "Share this text to copy one ordinary jutsu loadout in order."
-                : "Only jutsu you own and can equip will be saved. Your destination name is kept. An active destination is equipped immediately."}
+                : "Only jutsu you own and can equip will be saved. Your destination name is kept."}
           </DialogDescription>
         </DialogHeader>
         <div className={modalScrollableBodyClassName}>
@@ -342,7 +352,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                   {props.loadouts.map((entry) => (
                     <SelectItem key={entry.id} value={entry.id}>
                       {getLabel(entry)}
-                      {entry.id === props.activeId ? " (active)" : ""}
+                      {entry.id === activeId ? " (active)" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -378,6 +388,12 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           {mode !== "export" && (
             <p role="status" aria-label="Preview">
               {preview ? summarizeChange(preview) : isPending ? "Checking jutsu…" : ""}
+              {!isCopy &&
+                preview &&
+                preview.jutsuIds.length > 0 &&
+                (preview.isActive
+                  ? " These jutsu will be equipped immediately."
+                  : " Your equipped jutsu will stay the same.")}
             </p>
           )}
           {mode !== "export" && preview && (
@@ -396,7 +412,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
             </p>
           )}
         </div>
-        <DialogFooter className="gap-y-2">
+        <DialogFooter className={modalFooterClassName}>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
             Cancel
           </Button>
@@ -407,11 +423,12 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                   disabled={isPending || !text.trim() || !selected}
                   onClick={() => void runImportAction(false)}
                 >
-                  {isPending ? "Please wait…" : "Preview"}
+                  {importFlight.pending === "preview" ? "Please wait…" : "Preview"}
                 </Button>
               )}
               <Button
                 variant="destructive"
+                loading={importFlight.pending === "replace"}
                 disabled={isPending || isArtLoading || !preview?.jutsuIds.length}
                 onClick={() => void runImportAction(true)}
               >
@@ -458,7 +475,7 @@ const LoadoutComparison = ({
                 {title} ({ids.length})
               </h3>
               {ids.length === 0 && <p className="text-muted-foreground">Empty</p>}
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2">
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 md:grid-cols-[repeat(auto-fill,minmax(64px,1fr))]">
                 {ids.map((id) => {
                   const isChanged = !others.includes(id);
                   const isRemoved = mark === "Removed";
