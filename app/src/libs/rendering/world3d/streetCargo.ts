@@ -8,7 +8,7 @@ import {
 } from "@/libs/rendering/world3d/streetBatch";
 
 export type StreetCargo = {
-  kind: "cart" | "firewood" | "supplies" | "lantern";
+  kind: "cart" | "overturnedCart" | "firewood" | "supplies" | "lantern";
   x: number;
   y: number;
   z: number;
@@ -18,6 +18,7 @@ export type StreetCargo = {
 
 export const cargoHalfWidth = {
   cart: 0.8,
+  overturnedCart: 0.8,
   firewood: 0.51,
   supplies: 0.55,
   lantern: 0.18,
@@ -39,7 +40,8 @@ export const createStreetCargo = (
   for (const { x, y, z, yaw, kind, cloth } of items) {
     const transform = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     const w = cargoHalfWidth[kind],
-      depth = kind === "lantern" ? w : cargoHalfDepth,
+      depth =
+        kind === "lantern" ? w : kind === "overturnedCart" ? 0.53 : cargoHalfDepth,
       height = kind === "lantern" ? 0.58 : 0.9,
       centre = new Vector3(x, y + (kind === "lantern" ? 0.29 : 0.4), z);
     const bounds = new Box3(
@@ -57,24 +59,33 @@ export const createStreetCargo = (
     );
     if (kind === "lantern") shade?.addLantern(x, z);
     const fabric = canvas[cloth];
-    batch.add(
-      transform,
-      (visible) =>
-        eye.distanceToSquared(centre) < (reach + (visible ? 1 : 0)) ** 2 &&
-        view.intersectsBox(bounds),
-      (wall) => {
-        const face = wall(0, 1, 0, fabric);
-        if (kind === "lantern") snowLantern(face);
-        else if (kind === "firewood") woodpile(face);
-        else if (kind === "cart") handcart(face, fabric);
-        else {
-          const stacked = Math.floor(x * 13 + z * 7) % 2 === 0;
-          parcel(face, stacked ? 0 : -0.17, 0, 0.7, 0.54, 0.61, fabric);
-          if (stacked) parcel(face, -0.1, 0.54, 0.36, 0.3, 0.41, straw);
-          else parcel(face, 0.33, 0, 0.36, 0.33, 0.41, straw);
-        }
-      },
-    );
+    const show = (visible: boolean) =>
+      eye.distanceToSquared(centre) < (reach + (visible ? 1 : 0)) ** 2 &&
+      view.intersectsBox(bounds);
+    if (kind === "overturnedCart") {
+      // The loose parcel lands beside the shafts. The wheel rim and the tied
+      // crate support the cart just past a quarter turn.
+      const spill = new Matrix4().makeRotationY(-0.24).setPosition(0.49, 0, -0.22);
+      batch.add(transform.clone().multiply(spill), show, (wall) =>
+        parcel(wall(0, 1, 0, canvas.sand), 0, 0, 0.39, 0.31, 0.46, canvas.sand),
+      );
+      transform.multiply(
+        new Matrix4().makeRotationX(-1.904).setPosition(0, 0.4956, 0.34),
+      );
+    }
+    batch.add(transform, show, (wall) => {
+      const face = wall(0, 1, 0, fabric);
+      if (kind === "lantern") snowLantern(face);
+      else if (kind === "firewood") woodpile(face);
+      else if (kind === "cart" || kind === "overturnedCart")
+        handcart(face, fabric, kind === "overturnedCart");
+      else {
+        const stacked = Math.floor(x * 13 + z * 7) % 2 === 0;
+        parcel(face, stacked ? 0 : -0.17, 0, 0.7, 0.54, 0.61, fabric);
+        if (stacked) parcel(face, -0.1, 0.54, 0.36, 0.3, 0.41, straw);
+        else parcel(face, 0.33, 0, 0.36, 0.33, 0.41, straw);
+      }
+    });
   }
   batch.prepare();
   return {
@@ -261,7 +272,7 @@ const parcel = (
   }
 };
 
-const handcart = (face: Face, fabric: RGB) => {
+const handcart = (face: Face, fabric: RGB, tipped: boolean) => {
   plank(face, bark, -0.24, 0.23, 0, 1.05, 0.08, 0.56);
   plank(face, rope, 0.2, 0, 0, 0.066, 0.23, 0.39);
   plank(face, iron, -0.3, 0.215, 0, 0.076, 0.076, 0.702);
@@ -307,7 +318,7 @@ const handcart = (face: Face, fabric: RGB) => {
     );
   }
   parcel(face, -0.46, 0.31, 0.52, 0.45, 0.5, fabric);
-  parcel(face, 0.016, 0.31, 0.39, 0.31, 0.46, straw);
+  if (!tipped) parcel(face, 0.016, 0.31, 0.39, 0.31, 0.46, straw);
 };
 
 const woodpile = (face: Face) => {

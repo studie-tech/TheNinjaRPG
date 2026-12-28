@@ -18,7 +18,7 @@ const conversation = z.object({
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z.object({
   side: z.int().min(0).max(5),
-  prop: z.enum(["gate", "well", "crates", "firewood"]).optional(),
+  prop: z.enum(["gate", "well", "crates", "firewood", "overturnedCart"]).optional(),
   resident: z
     .object({
       name: label,

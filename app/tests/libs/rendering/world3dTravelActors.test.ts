@@ -26,7 +26,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as wander from "@/libs/overworldWander";
-import { villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
@@ -50,6 +50,7 @@ import {
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
+import { insideTravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -231,6 +232,38 @@ it("keeps firewood on its post and releases the woodpile when the post or scene 
   const dispose = vi.spyOn(replacement.geometry, "dispose");
   controller.abort();
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("grounds the overturned cart and spilled parcel behind their resident on the same hex", () => {
+  const f = fixture();
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({
+    side: 1,
+    prop: "overturnedCart",
+    resident: dutyOfficer,
+  });
+  map.anchors.push({ key: "delivery", x: 2, y: 3, post });
+  const { actors, landmarks } = villageCast(map);
+  f.actors.sync({ ...f.snapshot, users: actors, landmarks });
+  f.update(100);
+  const cart = f.actors.container.getObjectByName("village-street-cargo");
+  const resident = f.actors.records.get(landmarks[0]!.key);
+  if (!(cart instanceof Mesh) || !resident) throw new Error("Missing cart or resident");
+  cart.updateWorldMatrix(true, false);
+  const positions = cart.geometry.getAttribute("position");
+  const vertices = Array.from({ length: positions.count }, (_, i) =>
+    new Vector3()
+      .fromBufferAttribute(positions, i)
+      .applyMatrix4(cart.matrixWorld)
+      .sub(resident.root.position),
+  );
+  expect(vertices.every(insideTravelCell)).toBeTrue();
+  expect(vertices.every(({ x, z }) => z > 0 && Math.hypot(x, z) > 0.45)).toBeTrue();
+  const ground = vertices.filter((v) => v.y < 0.001);
+  expect(Math.min(...vertices.map((v) => v.y))).toBeCloseTo(0);
+  expect(ground.some((v) => v.x < -0.3)).toBeTrue();
+  expect(ground.some((v) => v.x > 0.3)).toBeTrue();
+  expect(vertices.some((v) => v.y > 1 && v.x < -0.5)).toBeTrue();
 });
 
 it("shares reachable tiles across a roaming group and retains each walk through fresh presence packets", () => {

@@ -215,13 +215,21 @@ export const createWorldTravelActors = (options: {
     },
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
     firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
+    // Keep the wheel beside the resident's shoulder when approached from the south.
+    overturnedCart: {
+      cargo: "overturnedCart",
+      scale: 1.38,
+      yaw: -0.03,
+      x: 0.06,
+      z: 1.11,
+    },
   } as const;
   const mountLandmark = (root: Group, kind: StoryLandmark["kind"]) => {
     const prop = sceneryByKind[kind];
     root.scale.setScalar(prop.scale);
     root.rotation.y = prop.yaw;
     if ("cargo" in prop) {
-      // The landmark root owns the transform and camera target for this single bundle.
+      // The landmark root owns the transform and camera target for the whole prop.
       return createStreetCargo(root, [
         { kind: prop.cargo, x: 0, y: 0, z: 0, yaw: 0, cloth: "leaf" },
       ]).dispose;
