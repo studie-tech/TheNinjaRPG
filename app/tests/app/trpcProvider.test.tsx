@@ -406,7 +406,22 @@ it.each([BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE])(
 it("clears staff data when a profile read discovers a view switch in another tab", async () => {
   mountProvider(session("a"));
   const profile = getQueryKey(testApi.profile.getUser, undefined, "query");
-  const boards = getQueryKey(testApi.forum.getContext, undefined, "query");
+  const filteredKeys = [
+    getQueryKey(testApi.forum.getContext, undefined, "query"),
+    getQueryKey(testApi.bloodright.get, undefined, "query"),
+    getQueryKey(testApi.coop.quest.overview, undefined, "query"),
+    getQueryKey(testApi.item.getEvolutions, { itemId: "item" }, "query"),
+    getQueryKey(testApi.jutsu.getEvolutions, { jutsuId: "jutsu" }, "query"),
+    getQueryKey(testApi.quests.allianceBuilding, { villageId: "home" }, "query"),
+    getQueryKey(testApi.quests.getPetTask, { petId: "pet" }, "query"),
+    getQueryKey(testApi.quests.missionHall, { villageId: "home", level: 1 }, "query"),
+    getQueryKey(
+      testApi.quests.specificQuests,
+      { questType: "starter", level: 1 },
+      "query",
+    ),
+    getQueryKey(testApi.travel.getSectorData, { sector: 1 }, "query"),
+  ];
   const queue = getQueryKey(
     testApi.forum.administration,
     { query: "", reviewPage: 0 },
@@ -420,29 +435,36 @@ it("clears staff data when a profile read discovers a view switch in another tab
     });
   const result = deferred<string[]>();
   const load = vi.fn(() => result.promise);
-  const observer = new QueryObserver(queryClient, {
-    queryKey: boards,
-    initialData: ["staff"],
-    queryFn: load,
+  const observers = filteredKeys.map((queryKey) => {
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      initialData: ["staff"],
+      queryFn: load,
+    });
+    profileObservers.push(observer.subscribe(() => {}));
+    return observer;
   });
-  profileObservers.push(observer.subscribe(() => {}));
   queryClient.setQueryData(queue, ["staff review"]);
   await readProfile(false);
   await readProfile(false);
   expect(load).not.toHaveBeenCalled();
   expect(queryClient.getQueryData(queue)).toEqual(["staff review"]);
   await readProfile(true);
-  expect(load).toHaveBeenCalledTimes(1);
-  expect(observer.getCurrentResult().data).toBeUndefined();
+  expect(load).toHaveBeenCalledTimes(observers.length);
+  for (const observer of observers)
+    expect(observer.getCurrentResult().data).toBeUndefined();
   expect(queryClient.getQueryData(queue)).toBeUndefined();
   result.resolve(["public"]);
-  await waitFor(() => expect(observer.getCurrentResult().data).toEqual(["public"]));
+  await waitFor(() => {
+    for (const observer of observers)
+      expect(observer.getCurrentResult().data).toEqual(["public"]);
+  });
   // The local switch patches the profile before its own awaited invalidation.
   queryClient.setQueryData(profile, {
     userData: { userId: "staff", playsAsPlayer: false },
   });
   await readProfile(false);
-  expect(load).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(observers.length);
 });
 
 it("shares equal Dates across every query, including imperative reads", async () => {
