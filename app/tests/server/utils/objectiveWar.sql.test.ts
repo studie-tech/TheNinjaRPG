@@ -176,11 +176,9 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     );
     expect(field.result?.contributions).toEqual([]);
     expect(field.result?.combatContributions).toEqual([]);
-    expect(field.result?.dailyKills).toEqual({ a: 1 });
+    expect(field.result?.dailyKills).toEqual({});
     expect(field.statements.join("\n")).not.toContain("`WarContribution`");
-    expect(
-      field.statements.filter((query) => query.includes("`WarKill`")),
-    ).toHaveLength(1);
+    expect(field.statements.join("\n")).not.toContain("`WarKill`");
     const info = await wars.getObjectiveWarInfo({ warId: "w" });
     expect(info?.contributions).toContainEqual(
       expect.objectContaining({ userId: "hero", damage: 10 }),

@@ -58,6 +58,7 @@ CREATE TABLE `WarParticipant` (
 	`warHealth` int NOT NULL,
 	`warHealthMax` int NOT NULL,
 	`espionage` int NOT NULL DEFAULT 0,
+	`killsByDay` json NOT NULL DEFAULT ('{}'),
 	`eliminatedAt` datetime(3),
 	`penaltyAppliedAt` datetime(3),
 	`placement` smallint,
@@ -84,4 +85,3 @@ CREATE INDEX `WarObjective_sector_destroyed_idx` ON `WarObjective` (`sector`,`de
 CREATE INDEX `WarObjective_warId_villageId_idx` ON `WarObjective` (`warId`,`villageId`);
 CREATE INDEX `WarParticipant_villageId_idx` ON `WarParticipant` (`villageId`);
 CREATE INDEX `WarParticipant_warId_eliminatedAt_idx` ON `WarParticipant` (`warId`,`eliminatedAt`);
-CREATE INDEX `WarKill_warId_killedAt_killerVillageId_idx` ON `WarKill` (`warId`,`killedAt`,`killerVillageId`);

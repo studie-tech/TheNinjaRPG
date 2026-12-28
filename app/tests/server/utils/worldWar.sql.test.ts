@@ -48,7 +48,9 @@ import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
+import { deleteWarKillForRemoveFromClan2 } from "@/queries/clan";
 import { fetchBattleEssentials } from "@/queries/combat";
+import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
 import { clanRouter } from "@/server/api/routers/clan";
@@ -313,6 +315,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(saved.participants[0]?.village).not.toHaveProperty("structures");
     const wars = callerForDatabase(warRouter, "kage-konoki", db);
     const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
+    expect(active?.participants?.[0]).not.toHaveProperty("killsByDay");
     expect(
       active?.participants?.find((p) => p.villageId === "v-konoki")?.village,
     ).toEqual({ name: "Konoki", sector: 10 });
@@ -1196,17 +1199,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         .update(warParticipant)
         .set({ warHealth: 50 })
         .where(eq(warParticipant.villageId, "f-hideout"));
-      if (killers.length) {
-        await db.insert(warKill).values(
-          killers.map((killerVillageId, i) => ({
-            id: `kill-${i}`,
-            warId: active.id,
-            killerId: `killer-${i}`,
-            killerVillageId,
-            victimId: "outlaw-1",
-            victimVillageId: VILLAGE_SYNDICATE_ID,
-          })),
-        );
+      for (const villageId of new Set(killers)) {
+        const total = killers.filter((id) => id === villageId).length;
+        await db
+          .update(warParticipant)
+          .set({ killsByDay: { "2025-01-01": 1, "2025-01-02": total - 1 } })
+          .where(eq(warParticipant.villageId, villageId));
       }
 
       const resetAt = nextUtcDayAt(active.lastTokenReductionAt);
@@ -1260,12 +1258,11 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       victimVillageId: "v-shroud",
       killedAt: new Date(resetAt.getTime() - 1),
     };
-    await db.insert(warKill).values(
-      Array.from({ length: defaultWorldWarRules.dailyKillQuota - 1 }, (_, idx) => ({
-        ...kill,
-        id: `kill-${idx}`,
-      })),
-    );
+    const day = getUtcDayKey(kill.killedAt);
+    await db
+      .update(warParticipant)
+      .set({ killsByDay: { [day]: defaultWorldWarRules.dailyKillQuota - 1 } })
+      .where(eq(warParticipant.villageId, kill.killerVillageId));
     let reset: Promise<void> | undefined;
     let waited = false;
     const racing = inTransactions(db, (tx) =>
@@ -1282,13 +1279,20 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       sideVillageId: kill.killerVillageId,
       targetVillageId: kill.victimVillageId,
       damage: 5,
-      kills: [{ ...kill, id: "quota" }],
+      kills: [
+        { ...kill, id: "quota" },
+        { ...kill, id: "midnight", killedAt: resetAt },
+      ],
     });
     await reset;
     expect(applied).toBe(true);
     expect(waited).toBe(true);
     const actor = await db.query.warParticipant.findFirst({
       where: eq(warParticipant.villageId, kill.killerVillageId),
+    });
+    expect(actor?.killsByDay).toEqual({
+      [day]: defaultWorldWarRules.dailyKillQuota,
+      [getUtcDayKey(resetAt)]: 1,
     });
     expect(actor?.warHealth).toBe(
       defaultWorldWarRules.townhallHp - defaultWorldWarRules.dailyDecay,
@@ -1328,20 +1332,39 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     // 2) Full UTC day: Konoki gets 10 kills -> takes 400; Shroud/Hideout/Syndicate get <10 -> take 3000
     const secondReset = new Date(firstReset.getTime() + 24 * 3600_000);
     const killTime = new Date(secondReset.getTime() - 3600_000);
-    await db.insert(warKill).values(
-      Array.from({ length: 10 }, (_, idx) => ({
+    const attack = {
+      id: "quota",
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      targetVillageId: "f-hideout",
+      kills: Array.from({ length: defaultWorldWarRules.dailyKillQuota }, (_, idx) => ({
         id: `k-${idx}`,
         warId,
         killerId: "kage-konoki",
-        victimId: "kage-shroud",
+        victimId: idx === 0 ? "departing" : "leader-hideout",
         killerVillageId: "v-konoki",
-        victimVillageId: "v-shroud",
-        sector: 20,
-        shrineHpChange: 0,
-        townhallHpChange: 0,
+        victimVillageId: "f-hideout",
         killedAt: killTime,
       })),
+    };
+    expect(await applyWorldWarAction(db, ww, attack)).toBe(true);
+    expect(await applyWorldWarAction(db, ww, attack)).toBe(false);
+    // Both character deletion and a faction disband erase individual history.
+    await deleteWarKillForDeleteUserInternal2(db, "departing");
+    await deleteWarKillForRemoveFromClan2(db, { villageId: "f-hideout" });
+    expect(await db.query.warKill.findMany()).toHaveLength(0);
+    const field = await recordQueries(() =>
+      callerForDatabase(warRouter, "kage-konoki", db).getObjectiveWarInfo({
+        warId,
+        isFieldView: true,
+      }),
     );
+    expect(field.result?.dailyKills).toEqual({
+      "v-konoki": defaultWorldWarRules.dailyKillQuota,
+    });
+    expect(field.result?.viewerParticipant).not.toHaveProperty("killsByDay");
+    expect(field.result?.war.participants[0]).not.toHaveProperty("killsByDay");
+    expect(field.statements.join("\n")).not.toContain("`WarKill`");
     await applyWorldWarDailyReset(db, ww, firstReset, secondReset);
     const afterSecond = await db.query.warParticipant.findMany({
       where: eq(warParticipant.warId, warId),

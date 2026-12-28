@@ -42,7 +42,6 @@ import {
   type WarAlly,
   type WarMercenary,
   type WarObjective,
-  type WarParticipant,
   warKill,
 } from "@/drizzle/schema";
 import { castElderVoteEntry, fetchElderVotes } from "@/libs/elder";
@@ -168,13 +167,13 @@ import {
   updateUserDataToQueuedForCypher,
   updateVillageElderVoteForCancelWarDeclaration,
   updateWarMercenaryForFinishWarSettlement,
+  type WarParticipantSummary,
 } from "@/queries/war";
 import {
   executeDecryptWorldWarCypherHunt,
   insertGameSettingForSetWorldWarRules,
   listActiveWarsForWorldWarCancellation,
   listAllSectorsForWorldWar,
-  selectWarKillsByVillage,
 } from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -234,6 +233,7 @@ import {
 } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import {
+  getUtcDayKey,
   nextUtcDayAt,
   periodStart,
   secondsFromDate,
@@ -495,7 +495,7 @@ export const warRouter = createTRPCRouter({
       const dayStart = periodStart("daily", now);
       const nextResetAt = nextUtcDayAt(now);
       const [
-        activeWar,
+        warInfo,
         user,
         missions,
         camps,
@@ -504,9 +504,8 @@ export const warRouter = createTRPCRouter({
         combatContributions,
         mercenaryHistory,
         mercenaryWarId,
-        dailyKillsRows,
       ] = await Promise.all([
-        findWarForGetObjectiveWarInfo(ctx.drizzle, input),
+        findWarForGetObjectiveWarInfo(ctx.drizzle, input, getUtcDayKey(now)),
         findObjectiveWarViewer(ctx.drizzle, ctx.userId),
         listQuestForGetObjectiveWarInfo(ctx.drizzle),
         listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
@@ -517,13 +516,17 @@ export const warRouter = createTRPCRouter({
         input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
         listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
-        selectWarKillsByVillage(ctx.drizzle, input.warId, {
-          start: dayStart,
-          end: nextResetAt,
-        }),
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
-      if (!activeWar?.rules) return null;
+      if (!warInfo?.rules) return null;
+      const dailyKills: Record<string, number> = {};
+      const activeWar = {
+        ...warInfo,
+        participants: warInfo.participants.map(({ killsToday, ...participant }) => {
+          if (killsToday) dailyKills[participant.villageId] = killsToday;
+          return participant;
+        }),
+      };
       const worldWar = isWorldWar(activeWar);
       const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
       const viewerParticipant = worldWar
@@ -580,9 +583,6 @@ export const warRouter = createTRPCRouter({
         username: displayName(userId, username),
         isMasked: maskedIds.has(userId),
       });
-      const dailyKills = Object.fromEntries(
-        dailyKillsRows.map((row) => [row.villageId, row.kills]),
-      );
       const isPartialFirstDay =
         worldWar && activeWar.combatStartedAt
           ? activeWar.combatStartedAt.getTime() > dayStart.getTime()
@@ -2791,7 +2791,7 @@ export type FetchActiveWarsReturnType = War & {
   attackerVillage: (Village & { structures: VillageStructure[] }) | null;
   defenderVillage: (Village & { structures: VillageStructure[] }) | null;
   winnerVillage?: Pick<Village, "id" | "name"> | null;
-  participants?: (WarParticipant & {
+  participants?: (WarParticipantSummary & {
     village: Pick<Village, "name" | "sector"> & {
       shrineSettings?: Village["shrineSettings"];
     };

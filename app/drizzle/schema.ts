@@ -6535,11 +6535,6 @@ export const warKill = mysqlTable(
         table.victimVillageId,
       ),
       killedAtIdx: index("WarKill_killedAt_idx").on(table.killedAt),
-      warKilledAtVillageIdx: index("WarKill_warId_killedAt_killerVillageId_idx").on(
-        table.warId,
-        table.killedAt,
-        table.killerVillageId,
-      ),
     };
   },
 );
@@ -8925,6 +8920,11 @@ export const warParticipant = mysqlTable(
     warHealth: int("warHealth").notNull(),
     warHealthMax: int("warHealthMax").notNull(),
     espionage: int("espionage").default(0).notNull(),
+    /** UTC scores for daily quotas and lifetime tiebreaks survive player history cleanup. */
+    killsByDay: json("killsByDay")
+      .$type<Record<string, number>>()
+      .default({})
+      .notNull(),
     eliminatedAt: datetime("eliminatedAt", { mode: "date", fsp: 3 }),
     penaltyAppliedAt: datetime("penaltyAppliedAt", { mode: "date", fsp: 3 }),
     placement: smallint("placement"),

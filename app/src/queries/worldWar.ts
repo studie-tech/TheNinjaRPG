@@ -5,16 +5,13 @@
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   exists,
   gt,
-  gte,
   inArray,
   isNotNull,
   isNull,
-  lt,
   lte,
   ne,
   notExists,
@@ -49,7 +46,6 @@ import {
   warCampScore,
   warCypherHunt,
   warCypherHuntParticipant,
-  warKill,
   warMercenary,
   warObjective,
   warParticipant,
@@ -477,7 +473,13 @@ export const selectWarParticipantsForUpdate = (
   action: { userId: string; sideVillageId: string },
 ) =>
   client
-    .select()
+    .select({
+      villageId: warParticipant.villageId,
+      warHealth: warParticipant.warHealth,
+      warHealthMax: warParticipant.warHealthMax,
+      espionage: warParticipant.espionage,
+      eliminatedAt: warParticipant.eliminatedAt,
+    })
     .from(warParticipant)
     .where(
       and(
@@ -593,17 +595,30 @@ export const updateWorldWarActionReceipt = (
       and(eq(warActionReceipt.id, receiptId), eq(warActionReceipt.applied, false)),
     );
 
-/** Apply clamped recovery and espionage to the acting World War participant. */
+const scorePath = (day: string) => `$."${day}"`;
+
+/** Read one settlement's score for a UTC date without loading its history. */
+export const worldWarDayKills = (day: string) =>
+  sql<number>`COALESCE(CAST(JSON_EXTRACT(${warParticipant.killsByDay}, ${scorePath(day)}) AS UNSIGNED), 0)`;
+
+/** Apply recovery, espionage and UTC kill counts to the locked acting settlement. */
 export const updateActingWorldWarParticipant = (
   client: Pick<DrizzleClient, "update">,
   warId: string,
   villageId: string,
   recovery: number,
   espionage: number,
-) =>
-  client
+  killsByDay: Record<string, number> = {},
+) => {
+  const increments = Object.entries(killsByDay).map(
+    ([day, count]) => sql`${scorePath(day)}, ${worldWarDayKills(day)} + ${count}`,
+  );
+  return client
     .update(warParticipant)
     .set({
+      killsByDay: increments.length
+        ? sql`JSON_SET(${warParticipant.killsByDay}, ${sql.join(increments, sql`, `)})`
+        : undefined,
       ...(recovery > 0
         ? {
             warHealth: sql`LEAST(${warParticipant.warHealth} + ${recovery}, ${warParticipant.warHealthMax})`,
@@ -618,6 +633,7 @@ export const updateActingWorldWarParticipant = (
     .where(
       and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, villageId)),
     );
+};
 
 /** Deduct shrine HP on a World War objective and mark destroyed when HP reaches 0. */
 export const updateWorldWarObjectiveHp = (
@@ -928,34 +944,18 @@ export const resolveWorldWarCypherHuntWinner = (
 // Daily Reset Drain & Kill Quota
 // =============================================
 
-/** Count kills per village for a daily quota window or the entire war for tie-breaking. */
-export const selectWarKillsByVillage = (
-  client: Pick<DrizzleClient, "select">,
-  warId: string,
-  window?: { start: Date; end: Date },
-) =>
-  client
-    .select({
-      villageId: warKill.killerVillageId,
-      kills: count(),
-    })
-    .from(warKill)
-    .where(
-      and(
-        eq(warKill.warId, warId),
-        window ? gte(warKill.killedAt, window.start) : undefined,
-        window ? lt(warKill.killedAt, window.end) : undefined,
-      ),
-    )
-    .groupBy(warKill.killerVillageId);
-
-/** Lock all living participants of a World War in sorted villageId order for daily reset or settlement. */
+/** Lock living settlements in village ID order. Only the daily reset needs their scores. */
 export const selectAllLivingWarParticipantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
+  includeScores = false,
 ) =>
   client
-    .select()
+    .select({
+      villageId: warParticipant.villageId,
+      warHealth: warParticipant.warHealth,
+      ...(includeScores ? { killsByDay: warParticipant.killsByDay } : {}),
+    })
     .from(warParticipant)
     .where(
       and(

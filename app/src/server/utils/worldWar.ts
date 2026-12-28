@@ -90,7 +90,6 @@ import {
   resolveWorldWarCypherHuntWinner,
   selectAllLivingWarParticipantsForUpdate,
   selectAllVillagesForUpdate,
-  selectWarKillsByVillage,
   selectWarObjectiveForUpdate,
   selectWarParticipantsForUpdate,
   selectWorldWarCypherBossForUpdate,
@@ -532,14 +531,27 @@ export const applyWorldWarAction = async (
       ]);
 
       await updateWorldWarParticipantsHealthBatch(tx, activeWar.id, healthUpdates);
-      if (clampedRecovery > 0 || (action.espionage ?? 0) > 0) {
-        await updateActingWorldWarParticipant(
+      // Stamp the score and its disposable combat history together under the war lock.
+      const now = new Date();
+      const kills = action.kills?.map((kill) => ({
+        ...kill,
+        killedAt: kill.killedAt ?? now,
+      }));
+      if (clampedRecovery > 0 || (action.espionage ?? 0) > 0 || kills?.length) {
+        const killsByDay: Record<string, number> = {};
+        for (const kill of kills ?? []) {
+          const day = getUtcDayKey(kill.killedAt);
+          killsByDay[day] = (killsByDay[day] ?? 0) + 1;
+        }
+        const updated = await updateActingWorldWarParticipant(
           tx,
           activeWar.id,
           action.sideVillageId,
           clampedRecovery,
           action.espionage ?? 0,
+          killsByDay,
         );
+        if (kills?.length && !updated.rowsAffected) throw rejected;
       }
 
       if (lockedObjective && appliedShrineDamage > 0) {
@@ -579,8 +591,8 @@ export const applyWorldWarAction = async (
         );
       }
 
-      if (action.kills?.length) {
-        await insertWarKillForApplyObjectiveWarAction(tx, { kills: action.kills });
+      if (kills?.length) {
+        await insertWarKillForApplyObjectiveWarAction(tx, { kills });
       }
 
       return { newlyZeroVillageIds };
@@ -852,20 +864,16 @@ export const applyWorldWarDailyReset = async (
         return null;
       }
 
-      const living = await selectAllLivingWarParticipantsForUpdate(tx, activeWar.id);
+      const living = await selectAllLivingWarParticipantsForUpdate(
+        tx,
+        activeWar.id,
+        true,
+      );
       if (living.length < 2) return null;
 
-      // Establish the read snapshot only after the war lock has waited for
-      // pre-midnight kills to commit.
-      const killRows = isPartialFirstDay
-        ? []
-        : await selectWarKillsByVillage(tx, activeWar.id, {
-            start: previousMidnight,
-            end: resetAt,
-          });
-      const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
+      const day = getUtcDayKey(previousMidnight);
       const updates = living.map((p) => {
-        const kills = killsByVillage.get(p.villageId) ?? 0;
+        const kills = p.killsByDay?.[day] ?? 0;
         const drain =
           isPartialFirstDay || kills >= rules.dailyKillQuota
             ? rules.dailyDecay
@@ -884,11 +892,14 @@ export const applyWorldWarDailyReset = async (
         const maxHp = Math.max(...living.map((p) => p.warHealth));
         const leaders = living.filter((p) => p.warHealth === maxHp);
         if (leaders.length > 1) {
-          const tiedIds = new Set(leaders.map((p) => p.villageId));
-          const totalKills = await selectWarKillsByVillage(tx, activeWar.id);
-          // Only villages with kills have rows, so a lone scorer wins the tie.
-          const [first, second] = totalKills
-            .filter((row) => tiedIds.has(row.villageId))
+          const [first, second] = leaders
+            .map((p) => ({
+              villageId: p.villageId,
+              kills: Object.values(p.killsByDay ?? {}).reduce(
+                (sum, count) => sum + count,
+                0,
+              ),
+            }))
             .sort((a, b) => b.kills - a.kills);
           if (first && first.kills !== second?.kills) winnerId = first.villageId;
         } else {

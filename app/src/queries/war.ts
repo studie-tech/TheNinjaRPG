@@ -74,6 +74,7 @@ import {
   villageElderVote,
   villageStructure,
   type WarAlly,
+  type WarParticipant,
   war,
   warActionReceipt,
   warAlly,
@@ -91,7 +92,7 @@ import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
-import { villageNotFrozenByWorldWar } from "@/queries/worldWar";
+import { villageNotFrozenByWorldWar, worldWarDayKills } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -1674,6 +1675,23 @@ export const fetchActiveWar = async (client: DrizzleClient, warId: string) => {
   });
 };
 
+/** Settlement standings shared by war reads. Only the reset needs the full UTC score history. */
+const warParticipantColumns = {
+  id: true,
+  warId: true,
+  villageId: true,
+  warHealth: true,
+  warHealthMax: true,
+  espionage: true,
+  eliminatedAt: true,
+  penaltyAppliedAt: true,
+  placement: true,
+} as const;
+export type WarParticipantSummary = Pick<
+  WarParticipant,
+  keyof typeof warParticipantColumns
+>;
+
 /**
  * Fetch ended wars for a village
  * @param client - The database client
@@ -1686,6 +1704,7 @@ export const fetchEndedWars = async (client: DrizzleClient, villageId?: string) 
     with: {
       ...warVillageRelations(),
       participants: {
+        columns: warParticipantColumns,
         with: { village: { columns: { name: true, sector: true } } },
       },
     },
@@ -1835,6 +1854,7 @@ export const insertGameSettingForSetRules = (
 export const findWarForGetObjectiveWarInfo = (
   client: Pick<DrizzleClient, "query">,
   input: { warId: string },
+  day: string,
 ) =>
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
@@ -1843,6 +1863,8 @@ export const findWarForGetObjectiveWarInfo = (
       defenderVillage: { columns: { name: true, sector: true } },
       winnerVillage: { columns: { id: true, name: true } },
       participants: {
+        columns: warParticipantColumns,
+        extras: { killsToday: worldWarDayKills(day).as("killsToday") },
         with: {
           village: {
             columns: {
@@ -2314,6 +2336,7 @@ export const findWarForStartWarMission = (
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
       participants: {
+        columns: warParticipantColumns,
         with: { village: { columns: { id: true, sector: true, name: true } } },
       },
       warObjectives: true,
@@ -2884,6 +2907,7 @@ export const listActiveWarsWithRules = (client: Pick<DrizzleClient, "query">) =>
     where: and(eq(war.status, "ACTIVE"), isNotNull(war.rules)),
     with: {
       participants: {
+        columns: warParticipantColumns,
         with: { village: { columns: { id: true, name: true, sector: true } } },
       },
       warObjectives: true,
@@ -3043,6 +3067,7 @@ const settlementWarRelations = () =>
   ({
     ...warVillageRelations(),
     participants: {
+      columns: warParticipantColumns,
       with: {
         village: { columns: { name: true, sector: true, shrineSettings: true } },
       },

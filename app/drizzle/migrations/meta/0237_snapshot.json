@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "fdb7b47f-b1e6-4e59-a0bb-428bede2c7d4",
+  "id": "609d5284-3b91-4947-96b2-33ed1cce08b7",
   "prevId": "01204b10-2d1d-489b-a7f8-96460b5c12bd",
   "tables": {
     "AbEvent": {
@@ -28340,15 +28340,6 @@
             "killedAt"
           ],
           "isUnique": false
-        },
-        "WarKill_warId_killedAt_killerVillageId_idx": {
-          "name": "WarKill_warId_killedAt_killerVillageId_idx",
-          "columns": [
-            "warId",
-            "killedAt",
-            "killerVillageId"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -28655,6 +28646,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "killsByDay": {
+          "name": "killsByDay",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "('{}')"
         },
         "eliminatedAt": {
           "name": "eliminatedAt",
