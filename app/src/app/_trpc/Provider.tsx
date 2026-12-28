@@ -24,6 +24,7 @@ import type { AppRouter } from "@/api/root";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import { trackQuestDiscoveryReads } from "@/hooks/questDiscoveryReads";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import { privateBattleReason } from "@/libs/battlePrivacy";
 import { BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE } from "@/libs/botid";
 import {
@@ -142,6 +143,7 @@ const TrpcClientProvider = (props: {
       }),
     });
     trackQuestDiscoveryReads(queryClient);
+    trackPlayerViewReads(queryClient);
     return { queryClient, queryMetricsTracker: createQueryMetricsTracker(queryClient) };
   });
   const [trpcClient] = useState(() => {

@@ -27,7 +27,6 @@ import * as Link from "@/layout/Link";
 import * as Post from "@/layout/Post";
 import * as toast from "@/libs/toast";
 import Thread from "@/screens/forum/thread";
-import * as UserContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -319,7 +318,9 @@ it.each([false, true])(
       fireEvent.click(
         within(reply as HTMLElement).getByRole("button", { name: "Remove post" }),
       );
-    await waitFor(() => expect(view.container.querySelector("#post-reply")).toBeNull());
+    await waitFor(() =>
+      expect(view.container.querySelectorAll("#post-reply").length).toBe(0),
+    );
     expect(removalPaths).toEqual([
       moderator ? "forum.moderatePost" : "comments.deleteForumComment",
     ]);
@@ -331,7 +332,7 @@ it.each([false, true])(
     failReads = false;
     fireEvent.click(view.getByRole("button", { name: "Try again" }));
     await waitFor(() =>
-      expect(view.queryByRole("button", { name: "Try again" })).toBeNull(),
+      expect(view.queryAllByRole("button", { name: "Try again" }).length).toBe(0),
     );
     expect(view.container.querySelector("#post-reply")).toBeNull();
     posts.push(restored);

@@ -1,4 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import type { UserCache } from "@/deltas/profile";
 import { trpcPathFromKey } from "@/libs/queryTelemetry";
 import { useUserInfo } from "@/utils/UserContext";
 
@@ -9,15 +10,7 @@ export const useStaffPlayerViewCacheUpdate = () => {
 
   /** Apply the saved preference and reload content that cannot be recovered from cached rows. */
   const updatePlayerView = async (playsAsPlayer: boolean) => {
-    // Back can show the previous view's rows and permissions until a refetch succeeds.
-    // Keep active queries attached to their observers for the refresh below.
-    client.removeQueries({
-      type: "inactive",
-      predicate: (query) => {
-        const path = trpcPathFromKey(query.queryKey);
-        return !!path && (path.startsWith("forum.") || playerViewQueries.has(path));
-      },
-    });
+    clearPlayerViewQueries(client);
     await updateUser({ playsAsPlayer });
     // Changing the view can hide or restore quest history and concealed locations.
     await Promise.all([
@@ -29,6 +22,56 @@ export const useStaffPlayerViewCacheUpdate = () => {
   };
 
   return { updatePlayerView };
+};
+
+/** Observe server profile reads for a view switch made in another tab. */
+export const trackPlayerViewReads = (client: QueryClient) => {
+  let previousId: string | undefined;
+  let previousView: boolean | undefined;
+  client.getQueryCache().subscribe((event) => {
+    if (
+      event.type !== "updated" ||
+      event.action.type !== "success" ||
+      trpcPathFromKey(event.query.queryKey) !== "profile.getUser"
+    )
+      return;
+    const user = (event.query.state.data as UserCache | null | undefined)?.userData;
+    const changed =
+      user?.userId &&
+      previousId === user.userId &&
+      previousView !== undefined &&
+      previousView !== user.playsAsPlayer;
+    previousId = user?.userId;
+    previousView = user?.playsAsPlayer;
+    // Local patches update the baseline, but the switch awaits its own refresh.
+    if (!changed || event.action.manual) return;
+    clearPlayerViewQueries(client);
+    void client.refetchQueries({ type: "active", predicate: dependsOnPlayerView });
+  });
+};
+
+const dependsOnPlayerView = (query: Query) => {
+  const path = trpcPathFromKey(query.queryKey);
+  return !!path && (path.startsWith("forum.") || playerViewQueries.has(path));
+};
+
+const clearPlayerViewQueries = (client: QueryClient) => {
+  const cache = client.getQueryCache();
+  for (const query of cache.findAll({ predicate: dependsOnPlayerView })) {
+    if (!query.getObserversCount()) {
+      cache.remove(query);
+      continue;
+    }
+    // Keep observers attached, but never reset to a server seed from the previous view.
+    void query.cancel({ silent: true });
+    query.setState({
+      data: undefined,
+      dataUpdatedAt: 0,
+      error: null,
+      status: "pending",
+      fetchStatus: "idle",
+    });
+  }
 };
 
 /** Reads whose results depend on the viewer's role but whose keys can outlive a view switch. */
