@@ -228,7 +228,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [isUserQuestDeletionPending, setIsUserQuestDeletionPending] = useState(false);
   const [selectedTab, setSelectedTab] = useState("nindo");
-  const [showForceAwakeModal, setShowForceAwakeModal] = useState(false);
   const [forceAwakeReason, setForceAwakeReason] = useState("");
   const [forceAwakeTarget, setForceAwakeTarget] = useState<{
     userId: string;
@@ -310,7 +309,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       setClearNindoTarget(null);
     }
     if (!canForceAwake) {
-      setShowForceAwakeModal(false);
       setForceAwakeTarget(null);
       setForceAwakeReason("");
     }
@@ -473,7 +471,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
         // Suppress a second intervention before any cache refresh can return stale profile data.
         setCommittedForceAwakeUserId(target.userId);
-        setShowForceAwakeModal(false);
         setForceAwakeTarget(null);
         setForceAwakeReason("");
         void Promise.allSettled([
@@ -1256,7 +1253,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                               expectedStatus: profile.status,
                             });
                             setForceAwakeReason("");
-                            setShowForceAwakeModal(true);
                           }}
                         >
                           <PersonStanding className="h-6 w-6" />
@@ -1703,15 +1699,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       )}
 
       {/* Force Awake Modal */}
-      {canForceAwake && showForceAwakeModal && forceAwakeTarget && (
+      {canForceAwake && forceAwakeTarget && (
         <Modal
           id="force-awake"
           title="Force User Awake"
-          isOpen={showForceAwakeModal}
+          isOpen
           setIsOpen={(open) => {
-            if (forceAwakePending) return;
-            setShowForceAwakeModal(open);
-            if (!open) {
+            if (!open && !forceAwakePending) {
               setForceAwakeTarget(null);
               setForceAwakeReason("");
             }

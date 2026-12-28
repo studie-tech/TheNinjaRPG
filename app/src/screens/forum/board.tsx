@@ -12,7 +12,7 @@ import {
   forumLevelMessage,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
-import { useRenderedForViewer } from "@/hooks/useRenderedForViewer";
+import { type ForumSeed, useForumSeed } from "@/hooks/useForumSeed";
 import ContentBox from "@/layout/ContentBox";
 import {
   ForumComposer,
@@ -29,21 +29,13 @@ import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Combine board policy, URL-backed topic discovery, watches and permitted creation/moderation tools. */
-export default function Board({
-  boardId,
-  initialThreads,
-  initialContext,
-  renderedFor,
-  fetchedAt,
-}: {
-  boardId: string;
-  initialThreads: RouterOutputs["forum"]["getThreads"];
-  initialContext: RouterOutputs["forum"]["getContext"];
-  /** The account the server rendered the seeds for, or null for a guest. */
-  renderedFor: string | null;
-  /** Server render time; a replayed render's seed data is stale rather than fresh. */
-  fetchedAt: number;
-}) {
+export default function Board(
+  props: ForumSeed & {
+    boardId: string;
+    initialThreads: RouterOutputs["forum"]["getThreads"];
+  },
+) {
+  const { boardId, initialThreads, fetchedAt } = props;
   const { data: user } = useUserDataSelector((u) => ({
     userId: u.userId,
     level: u.level,
@@ -55,14 +47,7 @@ export default function Board({
   const query = params.get("q") ?? "";
   const [compose, setCompose] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const seeded =
-    useRenderedForViewer(renderedFor) &&
-    (!user || user.playsAsPlayer === initialContext.playsAsPlayer);
-  // Seed the navigation context the server already computed for the shared forum header.
-  api.forum.getContext.useQuery(undefined, {
-    initialData: seeded ? initialContext : undefined,
-    initialDataUpdatedAt: fetchedAt,
-  });
+  const seeded = useForumSeed(props, user?.playsAsPlayer);
   const threads = api.forum.getThreads.useInfiniteQuery(
     { boardId, limit: FORUM_BOARD_THREADS_PER_PAGE, query: query || undefined },
     {
