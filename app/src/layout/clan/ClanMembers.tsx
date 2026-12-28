@@ -217,6 +217,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
   const promoteTarget = findTarget(promoteTargetId, "promote");
   const demoteTarget = findTarget(demoteTargetId, "demote");
 
+  // Changing view or starting a World War can invalidate an open confirmation.
   useEffect(() => {
     if (!kickTarget) setKickTargetId(null);
     if (!promoteTarget) setPromoteTargetId(null);

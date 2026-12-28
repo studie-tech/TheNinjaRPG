@@ -462,6 +462,13 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     hasMembers &&
     clanData.bank >= STRONGHOLD_REESTABLISH_COST;
 
+  // Require a fresh confirmation when the World War lock lifts.
+  if (isMembershipLocked) {
+    if (isLeaveModalOpen) setIsLeaveModalOpen(false);
+    if (isResignModalOpen) setIsResignModalOpen(false);
+    if (isRelocationOpen) setIsRelocationOpen(false);
+  }
+
   // Render
   return (
     <ContentBox

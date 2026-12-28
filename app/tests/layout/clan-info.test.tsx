@@ -11,6 +11,8 @@ import * as AvatarImage from "@/layout/Avatar";
 import { ClanProfile } from "@/layout/Clan";
 import * as ContentBox from "@/layout/ContentBox";
 import { ClanInfo } from "@/layout/clan/ClanInfo";
+import * as relocation from "@/layout/clan/StrongholdRelocation";
+import * as Modal from "@/layout/Modal";
 import * as intro from "@/layout/SystemIntroBanner";
 import { ClansScreen } from "@/screens/clanhall/ClansScreen";
 import * as userContext from "@/utils/UserContext";
@@ -245,6 +247,38 @@ it.each([true, false])(
         null,
     ).toBe(isOutlaw);
     expect(view.queryByRole("button", { name: "Relocate Stronghold" })).toBeNull();
+  },
+);
+
+it.each(["Leave faction", "Resign as leader", "Relocate Stronghold"])(
+  "keeps %s closed after a World War ends",
+  (name) => {
+    const village = { ...clan().village, type: "STRONGHOLD" };
+    const group = clan({ village });
+    const user = {
+      userId: group.leaderId,
+      clanId: group.id,
+      money: 0,
+      isOutlaw: true,
+      village,
+      activeWorldWarId: undefined as string | undefined,
+    };
+    mockUserContextValue({ data: user });
+    vi.spyOn(Modal, "default").mockImplementation(({ isOpen }) =>
+      isOpen ? <div role="dialog" /> : null,
+    );
+    vi.spyOn(relocation, "StrongholdRelocation").mockReturnValue(<div role="dialog" />);
+    const info = () => <ClanInfo clanData={group} />;
+    const view = render(info());
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(view.getByRole("dialog")).toBeTruthy();
+    user.activeWorldWarId = "world";
+    view.rerender(info());
+    expect(view.queryByRole("dialog")).toBeNull();
+    user.activeWorldWarId = undefined;
+    view.rerender(info());
+    expect(view.getByRole("button", { name })).toBeTruthy();
+    expect(view.queryByRole("dialog")).toBeNull();
   },
 );
 
