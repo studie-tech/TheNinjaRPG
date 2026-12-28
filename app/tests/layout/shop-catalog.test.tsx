@@ -293,9 +293,7 @@ describe("shop catalog", () => {
     remaining = 1;
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
     remaining = 0;
     view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
     const dialog = view.getByRole("dialog", { name: "" });
@@ -425,19 +423,32 @@ describe("shop catalog", () => {
   it("says what is missing and does not offer to buy it", () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Axe/ }));
-    const buy = view.baseElement.querySelector<HTMLButtonElement>(
-      "#tutorial-itemshop-buy",
-    );
-    expect(buy?.textContent).toBe("Need 8,000 ryo more");
-    expect(buy?.disabled).toBe(true);
+    const buy = view.getByRole("button", {
+      name: "Need 8,000 ryo more",
+    }) as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+  });
+
+  it("requires a nonnegative ryo balance even for a reputation-only item", () => {
+    pageItems = [item({ id: "bow", name: "Bow", repsCost: 5 })];
+    const view = renderShop({
+      userData: { ...user, money: -50, reputationPoints: 5 },
+      minRepsCost: 1,
+    });
+    expect(chip(view, /^Affordable 0$/)).toBeTruthy();
+    const card = view.getByRole("button", { name: /Bow/ });
+    expect(card.textContent).toContain("Need 50 ryo more");
+    fireEvent.click(card);
+    const buy = view.getByRole("button", {
+      name: "Need 50 ryo more",
+    }) as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
   });
 
   it("asks for confirmation, then buys and closes the item", async () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
     const dialog = view.getByRole("dialog", { name: "" });
     expect(dialog.textContent).toContain("You will have 700 ryo left");
     await act(async () =>
@@ -455,9 +466,7 @@ describe("shop catalog", () => {
     purchaseResult = { success: false, message: "Inventory is full" };
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
     await act(async () =>
       fireEvent.click(
         within(view.getByRole("dialog", { name: "" })).getByRole("button", {
@@ -479,9 +488,7 @@ describe("shop catalog", () => {
     fireEvent.click(view.getByRole("button", { name: /Pill/ }));
     fireEvent.click(view.getByRole("button", { name: "One more" }));
     fireEvent.click(view.getByRole("button", { name: "One more" }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 60 ryo" }));
     await act(async () =>
       fireEvent.click(
         within(view.getByRole("dialog", { name: "" })).getByRole("button", {
@@ -502,9 +509,7 @@ describe("shop catalog", () => {
     fireEvent.click(view.getByRole("button", { name: /Pill/ }));
     fireEvent.click(view.getByRole("button", { name: "One more" }));
     fireEvent.click(view.getByRole("button", { name: "One more" }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 60 ryo" }));
 
     remaining = 1;
     view.rerender(<MobileShop userData={user} defaultType="CONSUMABLE" />);
@@ -531,9 +536,7 @@ describe("shop catalog", () => {
     ).toBe("3");
     fireEvent.click(view.getByRole("button", { name: "One less" }));
     fireEvent.click(view.getByRole("button", { name: "One less" }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 20 ryo" }));
     fireEvent.click(
       within(view.getByRole("dialog", { name: "" })).getByRole("button", {
         name: "Buy for 20 ryo",
@@ -542,6 +545,37 @@ describe("shop catalog", () => {
     expect(purchase).toHaveBeenCalledWith({
       itemId: "pill",
       stack: 1,
+      villageId: "village",
+    });
+  });
+
+  it("rechecks a typed quantity when the purchase allowance resets", () => {
+    remaining = 1;
+    const view = renderShop({ defaultType: "CONSUMABLE" });
+    fireEvent.click(view.getByRole("button", { name: /Pill/ }));
+    const quantity = view.getByRole("spinbutton", {
+      name: "How many to buy",
+    }) as HTMLInputElement;
+    fireEvent.input(quantity, { target: { value: "2" } });
+    const buy = view.getByRole("button", { name: /^Buy for/ }) as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+    expect(view.getByRole("alert").textContent).toBe(
+      "Quantity exceeds the current limit of 1.",
+    );
+
+    remaining = 3;
+    view.rerender(<MobileShop userData={user} defaultType="CONSUMABLE" />);
+    expect(quantity.value).toBe("2");
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(buy.disabled).toBe(false);
+    expect(buy.textContent).toBe("Buy for 40 ryo");
+    fireEvent.click(buy);
+    const dialog = view.getByRole("dialog", { name: "" });
+    expect(dialog.textContent).toContain("2× Pill");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Buy for 40 ryo" }));
+    expect(purchase).toHaveBeenCalledWith({
+      itemId: "pill",
+      stack: 2,
       villageId: "village",
     });
   });
@@ -559,9 +593,7 @@ describe("shop catalog", () => {
     const quantity = view.getByRole("spinbutton", {
       name: "How many to buy",
     }) as HTMLInputElement;
-    const buy = view.baseElement.querySelector(
-      "#tutorial-itemshop-buy",
-    ) as HTMLButtonElement;
+    const buy = view.getByRole("button", { name: /^Buy for/ }) as HTMLButtonElement;
     expect(quantity.value).toBe("");
     expect(buy.disabled).toBe(true);
     expect(
@@ -580,18 +612,14 @@ describe("shop catalog", () => {
     purchaseResult = { success: false, message: "Inventory is full" };
     const view = renderShop({ defaultType: "CONSUMABLE" });
     fireEvent.click(view.getByRole("button", { name: /Pill/ }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 20 ryo" }));
     const dialog = view.getByRole("dialog", { name: "" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Buy for 20 ryo" }));
     expect(within(dialog).getByRole("alert").textContent).toBe("Inventory is full");
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(view.queryByText("Inventory is full")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "One more" }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 40 ryo" }));
     const reopened = view.getByRole("dialog", { name: "" });
     expect(reopened.textContent).toContain("2× Pill");
     expect(within(reopened).queryByRole("alert")).toBeNull();
@@ -682,12 +710,26 @@ describe("shop catalog", () => {
     const inspector = view.getByRole("region", { name: "Pill" });
     expect(inspector.textContent).not.toContain("NaN");
     expect(
-      (view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLButtonElement)
-        .disabled,
+      (view.getByRole("button", { name: /^Buy for/ }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "One more" }));
     expect(quantity.value).toBe("2");
     expect(inspector.textContent).toContain("Buy for 40 ryo");
+  });
+
+  it("keeps the Shuriken lesson off other items' purchase controls", () => {
+    tutorialStep = { id: "tools-buy-shuriken", page: "/itemshop" };
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    expect(view.baseElement.querySelector("#tutorial-itemshop-buy")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+    expect(view.getByRole("dialog", { name: "" }).textContent).toContain("Buy Bow");
+    expect(
+      view.baseElement.querySelector("#tutorial-itemshop-confirmPurchase-proceed"),
+    ).toBeNull();
+    expect(
+      view.baseElement.querySelector("#tutorial-itemshop-item")?.textContent,
+    ).toContain("Shuriken");
   });
 
   it("leads with the tutorial's item and completes the step once it is bought", async () => {
@@ -800,9 +842,7 @@ describe("shop catalog", () => {
     purchase.mockImplementation(() => {});
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    fireEvent.click(
-      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
-    );
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
     const confirm = within(view.getByRole("dialog", { name: "" })).getByRole("button", {
       name: "Buy for 300 ryo",
     });

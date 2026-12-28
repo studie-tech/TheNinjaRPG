@@ -43,7 +43,9 @@ export function ShopPriceTag({
         // Always its own line, so every card keeps the same layout.
         <span className="text-destructive basis-full text-xs font-medium">
           Need{" "}
-          {missing.length === 1
+          {prices.length === 1 &&
+          missing.length === 1 &&
+          prices[0]?.currency === missing[0]?.currency
             ? missing[0]?.amount.toLocaleString()
             : missing
                 .map(

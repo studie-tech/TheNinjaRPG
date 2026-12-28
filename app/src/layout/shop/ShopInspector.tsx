@@ -239,7 +239,9 @@ export function ShopInspector({
                   aria-label="How many to buy"
                   className="h-9 w-16 text-center tabular-nums pointer-coarse:h-[44px]"
                   min={1}
-                  max={maxQuantity}
+                  // The allowance can reset while typing. Keep the draft numeric so
+                  // isQuantityValid can recheck it whenever the allowance changes.
+                  max={stackCapacity}
                   value={isQuantityEntered ? quantity : requestedQuantity}
                   onValueChange={setQuantity}
                 />
@@ -304,7 +306,7 @@ export function ShopInspector({
             </p>
           )}
           <Confirm
-            id="tutorial-itemshop-confirmPurchase"
+            id={isStarterPurchase ? "tutorial-itemshop-confirmPurchase" : undefined}
             title={`Buy ${item.name}?`}
             proceed_label={`Buy for ${costText}`}
             proceed_loading_label="Buying…"
@@ -315,7 +317,7 @@ export function ShopInspector({
             onClose={() => setPurchaseError(null)}
             button={
               <Button
-                id="tutorial-itemshop-buy"
+                id={isStarterPurchase ? "tutorial-itemshop-buy" : undefined}
                 className="h-11 w-full pointer-coarse:h-[44px]"
                 disabled={!canBuy}
               >

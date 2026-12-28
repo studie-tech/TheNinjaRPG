@@ -72,7 +72,8 @@ export const getShopStackPrice = (
   seichiSilverCost: Math.ceil((item?.seichiSilverCost ?? 0) * stack),
 });
 
-export type ShopCurrency = "ryo" | "rep" | "silver";
+const SHOP_CURRENCIES = ["ryo", "rep", "silver"] as const;
+export type ShopCurrency = (typeof SHOP_CURRENCIES)[number];
 export type ShopPrice = { currency: ShopCurrency; amount: number };
 
 /**
@@ -103,7 +104,9 @@ export const missingForPrices = (
   prices: ShopPrice[],
   wallet: Record<ShopCurrency, number>,
 ): ShopPrice[] =>
-  prices.flatMap(({ currency, amount }) => {
+  // The balance write checks every currency, even when the item costs zero of it.
+  SHOP_CURRENCIES.flatMap((currency) => {
+    const amount = prices.find((price) => price.currency === currency)?.amount ?? 0;
     const missing = amount - wallet[currency];
     return missing > 0 ? [{ currency, amount: missing }] : [];
   });
