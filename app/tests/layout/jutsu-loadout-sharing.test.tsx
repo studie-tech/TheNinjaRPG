@@ -27,6 +27,7 @@ type Props = Omit<
 const preview = {
   token: "a".repeat(64),
   before: ["old"],
+  owned: [{ jutsuId: "strike", name: "Swift strike", image: "/strike.webp" }],
   isActive: true,
   jutsuIds: ["strike"],
   entries: [
@@ -45,10 +46,8 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
   const props = {
     loadouts: [{ id: "one", name: "My name", jutsuIds: ["old"] }],
     activeId: "one",
-    userJutsus: [],
     onPreview: vi.fn(async () => ({ success: true as const, preview })),
     onReplace: vi.fn(async () => ({ success: true, message: "Replaced" })),
-    onImported: vi.fn(async () => {}),
     onRefresh: vi.fn(async () => true),
     ...overrides,
   };
@@ -149,22 +148,22 @@ describe("jutsu loadout sharing dialogs", () => {
     fireEvent.click(view.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     expect(props.onReplace).not.toHaveBeenCalled();
-    expect(props.onImported).not.toHaveBeenCalled();
   });
 
-  it("requires explicit replacement and refreshes data on success", async () => {
+  it("requires explicit replacement and closes on success", async () => {
     const { view, props, pasteAndPreview } = setup();
     await pasteAndPreview();
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
-    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
     expect(props.onReplace).toHaveBeenCalledWith({
       loadoutId: "one",
       text: exportJutsuLoadout(["strike"]),
       previewToken: preview.token,
     });
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     await waitFor(() =>
-      expect(document.activeElement).toBe(view.getByRole("button", { name: "Import" })),
+      expect(
+        document.activeElement === view.getByRole("button", { name: "Import" }),
+      ).toBe(true),
     );
   });
 
@@ -187,13 +186,12 @@ describe("jutsu loadout sharing dialogs", () => {
     refresh({ activeId: "two" });
     expect(view.getByRole("combobox").textContent).toBe("PVP");
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
-    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
     expect(props.onReplace).toHaveBeenCalledWith({
       loadoutId: "one",
       text: exportJutsuLoadout(["strike"]),
       previewToken: preview.token,
     });
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
   it("keeps selectable text when clipboard access fails", async () => {
@@ -263,7 +261,7 @@ describe("jutsu loadout sharing dialogs", () => {
       success: false,
       message: "Loadout changed. Preview again.",
     }));
-    const { view, props, pasteAndPreview } = setup({ onReplace });
+    const { view, pasteAndPreview } = setup({ onReplace });
     await pasteAndPreview();
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
     await waitFor(() =>
@@ -276,7 +274,6 @@ describe("jutsu loadout sharing dialogs", () => {
       (view.getByRole("button", { name: "Replace loadout" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(props.onImported).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
     await waitFor(() =>
@@ -326,7 +323,7 @@ describe("jutsu loadout sharing dialogs", () => {
   });
 
   it("imports into a loadout that is not active", async () => {
-    const { view, props, pasteAndPreview } = setup({
+    const { view, pasteAndPreview } = setup({
       onPreview: async () => ({
         success: true,
         preview: { ...preview, isActive: false },
@@ -334,7 +331,7 @@ describe("jutsu loadout sharing dialogs", () => {
     });
     await pasteAndPreview();
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
-    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
   });
 
   it("disables replacement for an empty usable result", async () => {
@@ -369,7 +366,8 @@ describe("copying another loadout", () => {
   ];
   const ownedJutsu = (id: string, name: string) => ({
     jutsuId: id,
-    jutsu: { id, name, image: `/${id}.webp` },
+    name,
+    image: `/${id}.webp`,
   });
   const openCopy = (overrides: Partial<Props> = {}) => {
     const { view, props, refresh } = setup({ loadouts, ...overrides });
@@ -481,13 +479,13 @@ describe("copying another loadout", () => {
           before: ["old", "palm"],
           jutsuIds: ["strike", "palm"],
           entries: [...preview.entries, palm, locked],
+          owned: [
+            ownedJutsu("old", "Old reskin"),
+            ownedJutsu("palm", "Steady palm"),
+            ownedJutsu("strike", "Swift strike"),
+          ],
         },
       })),
-      userJutsus: [
-        ownedJutsu("old", "Old reskin"),
-        ownedJutsu("palm", "Steady palm"),
-        ownedJutsu("strike", "Swift strike"),
-      ] as never,
     });
     expect(copyButton().disabled).toBe(true);
     await choose();
@@ -513,12 +511,11 @@ describe("copying another loadout", () => {
     expect(removed).toContain("old.webp");
     expect(props.onReplace).not.toHaveBeenCalled();
     fireEvent.click(copyButton());
-    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
     expect(props.onReplace).toHaveBeenCalledWith({
       ...input,
       previewToken: preview.token,
     });
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
   const previewChanges: {
@@ -562,7 +559,7 @@ describe("copying another loadout", () => {
       const input = { loadoutId: destination, text: exportJutsuLoadout(ids) };
       expect(props.onPreview).toHaveBeenLastCalledWith(input);
       fireEvent.click(copyButton());
-      await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
       expect(props.onReplace).toHaveBeenCalledWith({
         ...input,
         previewToken: preview.token,
@@ -583,39 +580,17 @@ describe("copying another loadout", () => {
       ),
     );
     expect(copyButton().disabled).toBe(true);
-    expect(props.onImported).not.toHaveBeenCalled();
     await choose();
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(props.onPreview).toHaveBeenCalledTimes(2);
     expect(view.queryByRole("alert")).toBeNull();
   });
 
-  it("names a forgotten jutsu and holds the replacement until the art has loaded", async () => {
-    const loading = openCopy({ userJutsus: undefined });
-    await loading.choose();
-    await waitFor(() => expect(loading.view.getByText("Loading…")).toBeDefined());
-    expect(loading.copyButton().disabled).toBe(true);
-    cleanup();
-    const settled = openCopy({
-      userJutsus: [ownedJutsu("strike", "Swift strike")] as never,
-    });
-    await settled.choose();
-    await waitFor(() =>
-      expect(settled.view.getByText("Unavailable jutsu")).toBeDefined(),
-    );
-    expect(settled.copyButton().disabled).toBe(false);
-  });
-
-  it("allows the replacement without calling jutsu unavailable when their art fails", async () => {
-    const { view, choose, copyButton } = openCopy({
-      userJutsus: undefined,
-      artError: "Connection lost",
-    });
-    expect(view.getByRole("alert").textContent).toBe("Connection lost");
+  it("labels forgotten jutsu without blocking replacement", async () => {
+    const { view, choose, copyButton } = openCopy();
     await choose();
-    await waitFor(() => expect(copyButton().disabled).toBe(false));
-    expect(view.getByText("Name not loaded")).toBeDefined();
-    expect(view.queryByText("Unavailable jutsu")).toBeNull();
+    await waitFor(() => expect(view.getByText("Unavailable jutsu")).toBeDefined());
+    expect(copyButton().disabled).toBe(false);
   });
 
   it("replaces nothing when the active loadout is outside the allowance", async () => {

@@ -47,6 +47,7 @@ const setup = () => {
     Jutsu: {
       id,
       name: id,
+      image: `/${id}.webp`,
       hidden: false,
       effects: [],
       jutsuType: "NORMAL",
@@ -98,6 +99,7 @@ const setup = () => {
       token: string;
       jutsuIds: string[];
       before: string[];
+      owned: { jutsuId: string; name: string; image: string }[];
       isActive: boolean;
     };
   };
@@ -137,6 +139,24 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     expect(result.preview?.jutsuIds).toEqual(["b", "a"]);
     expect(result.preview?.before).toEqual(["old"]);
     expect(test.execute).not.toHaveBeenCalled();
+  });
+
+  it("only sends visible comparison art with the recipient's reskins", async () => {
+    const test = setup();
+    Object.assign(test.owned[0]!, {
+      JutsuReskin: { name: "Custom", image: "/custom.webp" },
+    });
+    const input = { ...test.input, text: exportJutsuLoadout(["a"]) };
+    const result = await test.call("previewJutsuLoadout", input);
+    expect(result.preview?.owned).toEqual([
+      { jutsuId: "a", name: "Custom", image: "/custom.webp" },
+      { jutsuId: "old", name: "old", image: "/old.webp" },
+    ]);
+    test.owned[0]!.Jutsu.hidden = true;
+    test.owned[2]!.Jutsu.hidden = true;
+    const hidden = await test.call("previewJutsuLoadout", input);
+    expect(hidden.preview?.owned).toEqual([]);
+    expect(JSON.stringify(hidden.preview)).not.toContain("Custom");
   });
 
   it.each([

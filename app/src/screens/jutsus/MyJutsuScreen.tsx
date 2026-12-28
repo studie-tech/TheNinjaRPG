@@ -271,11 +271,10 @@ export function MyJutsuScreen() {
 
   const freeTransferResetTime = getFreeTransferResetTime();
 
-  /** Another session may have edited the loadouts or learned a jutsu since this page loaded. */
   const openSharing = (mode: JutsuLoadoutSharingMode) => {
     setIsActionsOpen(false);
-    void utils.jutsu.getLoadouts.invalidate();
-    void utils.jutsu.getUserJutsus.invalidate();
+    // A copy source may have been edited in another session.
+    if (mode === "copy") void utils.jutsu.getLoadouts.invalidate();
     setSharingMode(mode);
   };
 

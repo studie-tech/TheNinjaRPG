@@ -440,6 +440,15 @@ describe("jutsu mutation projections", () => {
     ).toBeUndefined();
   });
 
+  it("refetches a full inventory missing a jutsu equipped in another session", () => {
+    const ids = ["a", "new"];
+    expect(getLoadoutEquippedJutsus(jutsus, ids, {})).toBeUndefined();
+    expect(
+      getLoadoutEquippedJutsus(jutsus, ids, { includeEquipped: true }),
+    ).toBeUndefined();
+    expect(getLoadoutEquippedJutsus(jutsus, ids, { name: "search" })).toBeDefined();
+  });
+
   it("moves transferred levels between matching baselines", () => {
     const transfer = {
       fromUserJutsuId: "one",

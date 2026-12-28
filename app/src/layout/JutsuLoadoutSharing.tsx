@@ -3,7 +3,7 @@
 import { Minus, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +22,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { JutsuLoadout, UserJutsuWithRelations } from "@/drizzle/schema";
+import type { JutsuLoadout } from "@/drizzle/schema";
+import { useLoadoutJutsusCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
+import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import ContentImage from "@/layout/ContentImage";
 import {
@@ -30,7 +32,6 @@ import {
   modalScrollableBodyClassName,
   modalViewportClassName,
 } from "@/layout/Modal";
-import type { computeJutsuLoadoutPreview } from "@/libs/jutsu";
 import { exportJutsuLoadout } from "@/libs/loadout";
 import { cn } from "@/libs/shadui";
 import { fedJutsuLoadouts } from "@/utils/paypal";
@@ -53,26 +54,46 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
   const loadouts = api.jutsu.getLoadouts.useQuery(undefined, {
     enabled: !!user && fedJutsuLoadouts(user) > 0,
   });
-  // The page's own list may be filtered; the comparison needs the art of every owned jutsu.
-  const userJutsus = api.jutsu.getUserJutsus.useQuery(
-    {},
-    { enabled: props.mode === "copy" || props.mode === "import" },
-  );
-  const refreshJutsus = async () => {
-    await Promise.all([
+  const { prepareLoadoutUpdate, updateLoadoutOrder } = useJutsuLoadoutCacheUpdate();
+  const { prepareLoadoutJutsusUpdate, updateLoadoutJutsus } =
+    useLoadoutJutsusCacheUpdate();
+  const refreshSelection = async () => {
+    const [refreshed] = await Promise.all([
+      refreshUser(),
       utils.jutsu.getLoadouts.invalidate(),
       utils.jutsu.getUserJutsus.invalidate(),
     ]);
-  };
-  const refreshSelection = async () => {
-    const [refreshed] = await Promise.all([refreshUser(), refreshJutsus()]);
     return refreshed;
   };
   const preview = api.jutsu.previewJutsuLoadout.useMutation();
   const replace = api.jutsu.importJutsuLoadout.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: (result, _variables, revision) =>
-      result.success ? updateUser(result, { revision }) : undefined,
+    onMutate: (input) => ({
+      user: prepareUserUpdate(),
+      loadouts: prepareLoadoutUpdate(),
+      jutsus: prepareLoadoutJutsusUpdate(),
+      // A successful import confirms the order and active status bound to this token.
+      preview:
+        preview.data?.success && preview.data.preview.token === input.previewToken
+          ? preview.data.preview
+          : undefined,
+    }),
+    onSuccess: async (result, input, snapshot) => {
+      if (!result.success) return;
+      await Promise.all([
+        updateUser(result, { revision: snapshot.user }),
+        updateLoadoutOrder(
+          input.loadoutId,
+          snapshot.preview?.jutsuIds,
+          snapshot.loadouts,
+        ),
+        snapshot.preview?.isActive === false
+          ? undefined
+          : updateLoadoutJutsus(
+              result.userPatch?.jutsus?.map(({ jutsuId }) => jutsuId),
+              snapshot.jutsus,
+            ),
+      ]);
+    },
     onSettled: (result, error) => {
       if (!error && result?.success) return;
       // A lost response may follow a saved replacement, and a refusal means the loadouts
@@ -85,15 +106,12 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
     <JutsuLoadoutSharingDialog
       {...props}
       loadouts={loadouts.data ?? []}
-      userJutsus={userJutsus.data}
       activeId={user?.jutsuLoadout ?? null}
-      artError={props.mode === "export" ? undefined : userJutsus.error?.message}
       isLoading={loadouts.isPending}
       loadError={loadouts.error?.message}
       onRefresh={refreshSelection}
       onPreview={(input) => preview.mutateAsync(input)}
       onReplace={(input) => replace.mutateAsync(input)}
-      onImported={refreshJutsus}
     />
   ) : null;
 };
@@ -145,7 +163,6 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
       ? null
       : props.activeId;
   const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
-  const isArtLoading = !props.userJutsus && !props.artError;
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
     entry.name || `Loadout ${props.loadouts.indexOf(entry) + 1}`;
 
@@ -190,7 +207,6 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           rejectDraft(result.message);
           return;
         }
-        await props.onImported();
         onClose();
       } else {
         setPreview(null);
@@ -272,7 +288,6 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         <div className={modalScrollableBodyClassName}>
           {props.isLoading && <p role="status">Loading loadouts…</p>}
           {props.loadError && <p role="alert">{props.loadError}</p>}
-          {props.artError && <p role="alert">{props.artError}</p>}
           {isCopy ? (
             <>
               <Label htmlFor="copy-loadout">Copy from</Label>
@@ -396,13 +411,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                   : " Your equipped jutsu will stay the same.")}
             </p>
           )}
-          {mode !== "export" && preview && (
-            <LoadoutComparison
-              change={preview}
-              userJutsus={props.userJutsus}
-              isArtLoading={isArtLoading}
-            />
-          )}
+          {mode !== "export" && preview && <LoadoutComparison change={preview} />}
           {error && (
             <p role="alert" className="text-destructive">
               {error}
@@ -429,7 +438,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Button
                 variant="destructive"
                 loading={importFlight.pending === "replace"}
-                disabled={isPending || isArtLoading || !preview?.jutsuIds.length}
+                disabled={isPending || !preview?.jutsuIds.length}
                 onClick={() => void runImportAction(true)}
               >
                 Replace loadout
@@ -443,23 +452,9 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
 };
 
 /** Show the destination before and after its replacement, with the jutsu that are left out. */
-const LoadoutComparison = ({
-  change,
-  userJutsus,
-  isArtLoading,
-}: {
-  change: ImportPreview;
-  userJutsus?: UserJutsuWithRelations[];
-  isArtLoading: boolean;
-}) => {
+const LoadoutComparison = ({ change }: { change: ImportPreview }) => {
   const names = new Map(change.entries.map((entry) => [entry.jutsuId, entry.name]));
-  const owned = new Map(userJutsus?.map((entry) => [entry.jutsuId, entry.jutsu]));
-  // A forgotten jutsu stays in saved loadouts without a name or art to show.
-  const missingName = userJutsus
-    ? "Unavailable jutsu"
-    : isArtLoading
-      ? "Loading…"
-      : "Name not loaded";
+  const owned = new Map(change.owned.map((entry) => [entry.jutsuId, entry]));
   const rejected = change.entries.filter((entry) => !entry.accepted);
   const sides = [
     { title: "Before", ids: change.before, others: change.jutsuIds, mark: "Removed" },
@@ -511,7 +506,7 @@ const LoadoutComparison = ({
                         </span>
                       )}
                       <p className="mt-1 break-words leading-tight">
-                        {jutsu?.name ?? names.get(id) ?? missingName}
+                        {jutsu?.name ?? names.get(id) ?? "Unavailable jutsu"}
                       </p>
                     </li>
                   );
@@ -528,8 +523,7 @@ const LoadoutComparison = ({
             {rejected.map((entry) => (
               <li key={entry.jutsuId}>
                 <span className="font-semibold">
-                  {(entry.reason !== "unavailable" && owned.get(entry.jutsuId)?.name) ||
-                    entry.name}
+                  {owned.get(entry.jutsuId)?.name ?? entry.name}
                 </span>
                 : {entry.message}
               </li>
@@ -557,15 +551,10 @@ const summarizeChange = ({ before, jutsuIds, entries }: ImportPreview) => {
 };
 
 export type JutsuLoadoutSharingMode = "export" | "import" | "copy";
-/**
- * Server-derived preview, the saved order it replaces, whether that loadout is active and
- * the fingerprint required to confirm that exact result.
- */
-type ImportPreview = ReturnType<typeof computeJutsuLoadoutPreview> & {
-  token: string;
-  before: string[];
-  isActive: boolean;
-};
+type ImportPreview = Extract<
+  RouterOutputs["jutsu"]["previewJutsuLoadout"],
+  { success: true }
+>["preview"];
 /** Destination ID plus untrusted share text, pasted or taken from the copied loadout. */
 type ImportInput = { loadoutId: string; text: string };
 /** Preview is read-only; successful replacement is followed by an awaited cache refresh. */
@@ -577,12 +566,8 @@ type SharingControls = {
 
 type SharingProps = SharingControls & {
   loadouts: Pick<JutsuLoadout, "id" | "name" | "jutsuIds">[];
-  /** Every owned jutsu with reskins applied, for the comparison; undefined while loading. */
-  userJutsus?: UserJutsuWithRelations[];
   activeId: string | null;
   loadError?: string;
-  /** Why the owned jutsu could not be read; replacing stays possible without their art. */
-  artError?: string;
   isLoading?: boolean;
   onRefresh: () => Promise<boolean>;
   onPreview: (
@@ -593,5 +578,4 @@ type SharingProps = SharingControls & {
   onReplace: (
     input: ImportInput & { previewToken: string },
   ) => Promise<{ success: boolean; message: string }>;
-  onImported: () => Promise<void>;
 };

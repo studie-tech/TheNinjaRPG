@@ -739,6 +739,23 @@ export const jutsuRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const result = await prepareJutsuLoadoutImport(ctx.drizzle, ctx.userId, input);
       if (!result.success) return result;
+      // Only expose visible comparison entries, including reskins of owned jutsu.
+      const comparisonIds = new Set(result.loadout.jutsuIds);
+      for (const { jutsuId, reason } of result.preview.entries) {
+        if (reason === "unavailable") comparisonIds.delete(jutsuId);
+        else comparisonIds.add(jutsuId);
+      }
+      const role = getContentRole(result.user);
+      const owned = result.userjutsus
+        .filter(
+          ({ jutsuId, jutsu }) =>
+            comparisonIds.has(jutsuId) && canViewContentDefinition(jutsu, role),
+        )
+        .map(({ jutsuId, jutsu }) => ({
+          jutsuId,
+          name: jutsu.name,
+          image: jutsu.image,
+        }));
       return {
         success: true as const,
         message: "Loadout preview ready",
@@ -746,6 +763,7 @@ export const jutsuRouter = createTRPCRouter({
         preview: {
           ...result.preview,
           before: result.loadout.jutsuIds,
+          owned,
           isActive: result.user.jutsuLoadout === result.loadout.id,
         },
       };

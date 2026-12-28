@@ -255,19 +255,18 @@ export const getLoadoutEquippedJutsus = <
   equippedJutsuIds: string[],
   input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    input.includeEquipped &&
-    Object.entries(input).some(
-      ([key, value]) => key !== "includeEquipped" && value !== undefined,
-    )
-  )
-    return;
-  const equipped = new Set(equippedJutsuIds);
-  return rows.map((row) =>
-    row.equipped === equipped.has(row.jutsuId)
-      ? row
-      : { ...row, equipped: equipped.has(row.jutsuId) },
+  const filtered = Object.entries(input).some(
+    ([key, value]) => key !== "includeEquipped" && value !== undefined,
   );
+  if (filtered && input.includeEquipped) return;
+  const remaining = new Set(equippedJutsuIds);
+  const updated = rows.map((row) => {
+    // Each owned jutsu appears once per inventory.
+    const equipped = remaining.delete(row.jutsuId);
+    return row.equipped === equipped ? row : { ...row, equipped };
+  });
+  // A jutsu learned in another session may be missing from the full inventory.
+  return !filtered && remaining.size > 0 ? undefined : updated;
 };
 
 /** Clear every equip flag; filtered lists that admit equipped rows need a read for membership. */
