@@ -20,6 +20,7 @@ import { cn } from "@/libs/shadui";
 export function LookUndo({ isInPicker = false }: { isInPicker?: boolean }) {
   const { wardrobe, select, refreshWardrobe } = useCosmetics();
   const [change, setChange] = useAtom(lookChangeAtom);
+  const { save } = useLookSave();
   const [isPickerOpen, setIsPickerOpen] = useAtom(isPickerOpenAtom);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -112,7 +113,7 @@ export function LookUndo({ isInPicker = false }: { isInPicker?: boolean }) {
         <UndoBar
           key={change.id}
           change={change}
-          onUndo={() => void undo()}
+          onUndo={() => void save(undo)}
           onDismiss={dismiss}
         />
       )}
@@ -190,7 +191,8 @@ function UndoBar({
  * offers nothing, and each offer replaces the one before.
  */
 export const useOfferLookUndo = () => {
-  const [change, setChange] = useAtom(lookChangeAtom);
+  const setChange = useSetAtom(lookChangeAtom);
+  const { isBusy, save } = useLookSave();
   const offer = (message: string, next: LookSelection[], slots: ShownSlot[]) =>
     setChange({
       id: nanoid(),
@@ -211,8 +213,8 @@ export const useOfferLookUndo = () => {
   return {
     offer,
     withdraw: () => setChange(null),
-    /** Another change would race the one being undone. */
-    isUndoing: change?.status === "undoing",
+    isBusy,
+    save,
   };
 };
 
@@ -234,6 +236,18 @@ const isShowing = (slots: ShownSlot[], chosen: LookSelection[]) =>
       (!itemId || (shown?.variantId ?? null) === variantId)
     );
   });
+
+// A save can span several slots and outlive the controls and Undo bar when switching modes.
+const isSavingLookAtom = atom(false);
+const useLookSave = () => {
+  const [isBusy, setBusy] = useAtom(isSavingLookAtom);
+  const save = (change: () => Promise<void>) => {
+    if (isBusy) return;
+    setBusy(true);
+    return change().finally(() => setBusy(false));
+  };
+  return { isBusy, save };
+};
 
 const lookChangeAtom = atom<LookChange | null>(null);
 const isPickerOpenAtom = atom(false);

@@ -34,6 +34,7 @@ import {
   swapProperty,
 } from "../../setup/browserGlobals";
 import { mockCosmetics } from "../../setup/cosmetics";
+import { deferred } from "../../setup/deferred";
 
 type Wardrobe = RouterOutputs["cosmetic"]["get"];
 type Wearer = Parameters<typeof CosmeticSlotPicker>[0]["user"];
@@ -110,7 +111,7 @@ const hood = {
   item: { id: "hood-item", name: "Ranger Hood", rarity: "RARE", image: null },
 } as unknown as UserItemWithRelations;
 
-it("lists a slot's gear first, then each owned cosmetic and only unlocked variants", () => {
+it("lists a slot's gear first, then each owned cosmetic and only unlocked variants", async () => {
   render(<CosmeticSlotPicker slot="HEAD" user={wearer([hood])} onClose={vi.fn()} />);
   const look = within(screen.getByRole("region", { name: "Look: Head" }));
   expect(look.getByText("Ranger Hood")).toBeDefined();
@@ -120,29 +121,38 @@ it("lists a slot's gear first, then each owned cosmetic and only unlocked varian
     (look.getByRole("button", { name: "Show gear" }) as HTMLButtonElement).disabled,
   ).toBe(true);
   const shows = look.getAllByRole("button", { name: "Show" });
-  fireEvent.click(shows[1]!);
-  expect(state.select.mutate).toHaveBeenLastCalledWith({
+  await act(async () => {
+    fireEvent.click(shows[1]!);
+  });
+  expect(state.select.mutateAsync).toHaveBeenLastCalledWith({
     slot: "HEAD",
     itemId: "helmet",
     variantId: "gold",
   });
-  fireEvent.click(shows[0]!);
-  expect(state.select.mutate).toHaveBeenLastCalledWith({
+  await act(async () => {
+    fireEvent.click(shows[0]!);
+  });
+  expect(state.select.mutateAsync).toHaveBeenLastCalledWith({
     slot: "HEAD",
     itemId: "helmet",
     variantId: null,
   });
 });
 
-it("marks the shown cosmetic and puts the gear back with Show gear", () => {
+it("marks the shown cosmetic and puts the gear back with Show gear", async () => {
   state.wardrobe.data!.slots = [savedHelmet];
   const view = render(
     <CosmeticSlotPicker slot="HEAD" user={wearer([hood])} onClose={vi.fn()} />,
   );
   const shown = screen.getByRole("button", { name: "Shown" }) as HTMLButtonElement;
   expect(shown.disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Show gear" }));
-  expect(state.select.mutate).toHaveBeenLastCalledWith({ slot: "HEAD", itemId: null });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Show gear" }));
+  });
+  expect(state.select.mutateAsync).toHaveBeenLastCalledWith({
+    slot: "HEAD",
+    itemId: null,
+  });
   state.select.isPending = true;
   view.rerender(
     <CosmeticSlotPicker slot="HEAD" user={wearer([hood])} onClose={vi.fn()} />,
@@ -275,7 +285,7 @@ it("updates base accessories independently and shows pending saves and rejection
   expect(baseWardrobe.save.mutate).toHaveBeenLastCalledWith({
     accessories: { ...baseWardrobe.wardrobe.accessories, eyeWrap: true },
   });
-  expect(state.select.mutate).not.toHaveBeenCalled();
+  expect(state.select.mutateAsync).not.toHaveBeenCalled();
   baseWardrobe.save.isPending = true;
   view.rerender(<LookExtras />);
   expect(screen.getByRole("status").textContent).toBe("Saving accessories…");
@@ -538,7 +548,7 @@ const saveForReal = (refuse: (input: Save) => string | null = () => null) => {
     const message = refuse(input);
     if (message) return { success: false, message };
     const data = state.wardrobe.data!;
-    const item = [helmet, crown].find((entry) => entry.id === input.itemId);
+    const item = data.owned.find((entry) => entry.item.id === input.itemId)?.item;
     state.wardrobe.data = {
       ...data,
       slots: [
@@ -561,7 +571,6 @@ const saveForReal = (refuse: (input: Save) => string | null = () => null) => {
     return { success: true, message: "OK" };
   };
   const mutateAsync = vi.fn(async (input: Save) => apply(input));
-  state.select.mutate.mockImplementation((input: Save) => void apply(input));
   (state.select as unknown as { mutateAsync: typeof mutateAsync }).mutateAsync =
     mutateAsync;
   return mutateAsync;
@@ -774,6 +783,41 @@ it("undoes Remove all with one save per slot, and says when only some came back"
   await press(view, undoButton());
   expect(barText()).toBe("Could not undo everything: Try later");
   expect(state.refreshWardrobe).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a multi-slot save together across Look controls and mode changes", async () => {
+  const save = saveForReal();
+  const coat = { ...crown, slot: "CHEST", id: "coat", name: "Coat" };
+  const vest = { ...coat, id: "vest", name: "Vest" };
+  state.wardrobe.data!.owned = [
+    { item: helmet },
+    { item: coat },
+    { item: vest },
+  ] as Wardrobe["owned"];
+  const first = deferred();
+  const delayed = vi.fn(async (input: Save) => {
+    if (input.slot === "HEAD") await first.promise;
+    return save(input);
+  });
+  Object.assign(state.select, { mutateAsync: delayed });
+  const view = renderLook();
+  await press(view, screen.getByRole("button", { name: "Auto equip cosmetics" }));
+  await press(view, screen.getByRole("button", { name: "Vest, Chest" }));
+  expect(delayed).toHaveBeenCalledTimes(1);
+  view.unmount();
+  const reopened = renderLook(true);
+  await press(reopened, screen.getByRole("button", { name: "Auto equip cosmetics" }));
+  const picker = within(screen.getByRole("region", { name: "Look: Head" }));
+  expect(
+    (picker.getAllByRole("button", { name: "Show" })[0] as HTMLButtonElement).disabled,
+  ).toBe(true);
+  expect(delayed).toHaveBeenCalledTimes(1);
+  expect(barText()).toBe("");
+  await act(async () => first.resolve());
+  reopened.update(false);
+  expect(delayed.mock.calls.map(([input]) => input.itemId)).toEqual(["helmet", "coat"]);
+  await press({ update: () => reopened.update(false) }, undoButton());
+  expect(state.wardrobe.data!.slots).toEqual([]);
 });
 
 it("undoes Auto equip cosmetics", async () => {

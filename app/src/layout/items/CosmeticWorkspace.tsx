@@ -102,17 +102,16 @@ export function CosmeticSlotPicker({
   const worn = wornIn(user, slot);
   const shown = wardrobe.data?.slots.find((entry) => entry.slot === slot);
   const choices = wardrobe.data ? cosmeticChoices(wardrobe.data, slot) : [];
-  const { offer, isUndoing } = useOfferLookUndo();
-  const isSaving = select.isPending || isUndoing;
-  const show = (
-    name: string,
-    itemId: string | null,
-    variantId: string | null = null,
-  ) => {
-    const next = { slot: slot as LookSelection["slot"], itemId, variantId };
-    offer(changeMessage(name, next, !!worn), [next], wardrobe.data?.slots ?? []);
-    select.mutate({ slot: next.slot, itemId, ...(itemId ? { variantId } : {}) });
-  };
+  const { offer, isBusy, save } = useOfferLookUndo();
+  const isSaving = select.isPending || isBusy;
+  const show = (name: string, itemId: string | null, variantId: string | null = null) =>
+    save(async () => {
+      const next = { slot: slot as LookSelection["slot"], itemId, variantId };
+      offer(changeMessage(name, next, !!worn), [next], wardrobe.data?.slots ?? []);
+      await select
+        .mutateAsync({ slot: next.slot, itemId, ...(itemId ? { variantId } : {}) })
+        .catch(() => undefined);
+    });
   return (
     <section
       aria-label={title}
@@ -225,7 +224,7 @@ export function CosmeticCollection({
   ) => void;
 }) {
   const { wardrobe, select, error } = useCosmetics();
-  const { offer, isUndoing } = useOfferLookUndo();
+  const { offer, isBusy, save } = useOfferLookUndo();
   useClearLookUndo();
   const [filter, setFilter] = useState<CosmeticKind>("ALL");
   const [sort, setSort] = useState<CosmeticSort>("rarity");
@@ -251,7 +250,6 @@ export function CosmeticCollection({
     itemId: string | null,
     variantId: string | null,
   ) => {
-    if (isUndoing) return;
     setPending({ key, slot, isShown: !!itemId });
     const next = { slot: slot as LookSelection["slot"], itemId, variantId };
     offer(
@@ -465,10 +463,13 @@ export function CosmeticCollection({
                             return (
                               <ContextMenuItem
                                 key={target}
+                                disabled={isBusy}
                                 onSelect={() =>
-                                  void (isShownHere
-                                    ? toggle(key, name, target, null, null)
-                                    : toggle(key, name, target, item.id, variantId))
+                                  void save(() =>
+                                    isShownHere
+                                      ? toggle(key, name, target, null, null)
+                                      : toggle(key, name, target, item.id, variantId),
+                                  )
                                 }
                               >
                                 {isShownHere ? "Stop showing on" : "Show on"}{" "}
@@ -490,12 +491,14 @@ export function CosmeticCollection({
                         type="button"
                         aria-label={`${name}, ${label}${isSavedOnly ? ", saved, no gear in this slot" : ""}`}
                         aria-pressed={isShown}
+                        aria-disabled={isBusy}
                         aria-busy={pending?.key === key}
                         onClick={() => {
-                          if (pending) return;
-                          void (shownOn
-                            ? toggle(key, name, shownOn, null, null)
-                            : toggle(key, name, slot, item.id, variantId));
+                          void save(() =>
+                            shownOn
+                              ? toggle(key, name, shownOn, null, null)
+                              : toggle(key, name, slot, item.id, variantId),
+                          );
                         }}
                         className={cn(
                           tileClass(item.rarity, isShown),
@@ -764,16 +767,13 @@ export function LookExtras() {
  */
 export function LookActions({ user }: { user: Wearer }) {
   const { wardrobe, select, refreshWardrobe, error } = useCosmetics();
-  const { offer, withdraw, isUndoing } = useOfferLookUndo();
-  const [isRunning, setIsRunning] = useState(false);
-  const isBusy = isRunning || isUndoing;
+  const { offer, withdraw, isBusy, save } = useOfferLookUndo();
   const shown = (wardrobe.data?.slots ?? []).filter((entry) => entry.itemId);
   const fills = wardrobe.data ? autoCosmetics(wardrobe.data) : [];
   const run = async (
     steps: { slot: ItemSlot; itemId: string | null }[],
     describe: (slots: ItemSlot[]) => string,
   ) => {
-    setIsRunning(true);
     withdraw();
     const before = wardrobe.data?.slots ?? [];
     const changed: LookSelection[] = [];
@@ -794,7 +794,6 @@ export function LookActions({ user }: { user: Wearer }) {
       }
       changed.push({ slot, itemId: step.itemId, variantId: null });
     }
-    setIsRunning(false);
     if (changed.length > 0) {
       offer(describe(changed.map(({ slot }) => slot)), changed, before);
     }
@@ -816,8 +815,8 @@ export function LookActions({ user }: { user: Wearer }) {
         aria-busy={isBusy}
         hoverText={autoReason ?? "Show a cosmetic in every slot that shows your gear"}
         onClick={() => {
-          if (isBusy || autoReason) return;
-          void run(fills, (slots) => filledMessage(slots, user));
+          if (autoReason) return;
+          void save(() => run(fills, (slots) => filledMessage(slots, user)));
         }}
       >
         <WandSparkles className="size-[16px]" aria-hidden />
@@ -836,10 +835,12 @@ export function LookActions({ user }: { user: Wearer }) {
         aria-label="Remove all cosmetics"
         hoverText={removeReason ?? "Show your gear again in every slot"}
         onClick={() => {
-          if (isBusy || removeReason) return;
-          void run(
-            shown.map((entry) => ({ slot: entry.slot, itemId: null })),
-            (slots) => `Cosmetics removed from ${slotNames(slots)}`,
+          if (removeReason) return;
+          void save(() =>
+            run(
+              shown.map((entry) => ({ slot: entry.slot, itemId: null })),
+              (slots) => `Cosmetics removed from ${slotNames(slots)}`,
+            ),
           );
         }}
       >
@@ -1117,14 +1118,13 @@ export function LookSlotMenu({
   children: React.ReactNode;
 }) {
   const { wardrobe, select } = useCosmetics();
-  const { offer, isUndoing } = useOfferLookUndo();
+  const { offer, isBusy, save } = useOfferLookUndo();
   const slots = wardrobe.data?.slots ?? [];
   const shown = slots.find((entry) => entry.slot === slot && entry.itemId);
-  const showGear = () => {
-    if (isUndoing) return;
+  const showGear = async () => {
     const next = { slot: slot as LookSelection["slot"], itemId: null, variantId: null };
     offer(changeMessage(shownName(shown), next, true), [next], slots);
-    void select
+    await select
       .mutateAsync({ slot: next.slot, itemId: null })
       .then((result) => {
         if (!result.success) showMutationToast({ ...result, variant: "destructive" });
@@ -1139,7 +1139,11 @@ export function LookSlotMenu({
           <ContextMenuItem onSelect={later((trigger) => onChoose(slot, trigger))}>
             Choose cosmetic…
           </ContextMenuItem>
-          {shown && <ContextMenuItem onSelect={showGear}>Show gear</ContextMenuItem>}
+          {shown && (
+            <ContextMenuItem disabled={isBusy} onSelect={() => void save(showGear)}>
+              Show gear
+            </ContextMenuItem>
+          )}
         </>
       )}
     >

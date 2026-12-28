@@ -244,7 +244,7 @@ const slotOf = (slot: ItemSlot) =>
 const card = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
-it("shows gear on the doll and cosmetics in Look mode, on the doll and the character", () => {
+it("shows gear on the doll and cosmetics in Look mode, on the doll and the character", async () => {
   cosmeticState.wardrobe.data.slots = [
     {
       userId: "user-1",
@@ -288,8 +288,10 @@ it("shows gear on the doll and cosmetics in Look mode, on the doll and the chara
   // A slot opens its cosmetics, with the gear as the first choice.
   act(() => fireEvent.click(slotOf("HAND_1")));
   const look = within(screen.getByRole("region", { name: "Look: Hand 1" }));
-  act(() => fireEvent.click(look.getByRole("button", { name: "Show gear" })));
-  expect(cosmeticState.select.mutate).toHaveBeenCalledWith({
+  await act(async () => {
+    fireEvent.click(look.getByRole("button", { name: "Show gear" }));
+  });
+  expect(cosmeticState.select.mutateAsync).toHaveBeenCalledWith({
     slot: "HAND_1",
     itemId: null,
   });
