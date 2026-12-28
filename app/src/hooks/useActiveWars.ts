@@ -55,7 +55,7 @@ export const useActiveWars = (
   return query;
 };
 
-/** Reconcile the profile's membership lock even when the field dialog is closed. */
+/** Keep the profile's global lock and village participation current on the field. */
 export const useWarField = (isOpen: boolean) => {
   const utils = api.useUtils();
   const {
@@ -66,6 +66,7 @@ export const useWarField = (isOpen: boolean) => {
     villageId: user.villageId,
     warMission: user.warMission,
     activeWorldWarId: user.activeWorldWarId,
+    participantWarId: user.activeWars?.find((war) => war.type === "WORLD_WAR")?.id,
     isEligible:
       !!user.village &&
       user.village.id === user.villageId &&
@@ -84,19 +85,32 @@ export const useWarField = (isOpen: boolean) => {
   // The profile records the global war, but the list includes only participating villages,
   // including eliminated ones. Cached or failed reads cannot confirm a change.
   const villageId = user?.isEligible ? user.villageId : null;
-  const profileWarId = user?.activeWorldWarId;
-  const listedWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
+  const listedWar = wars?.find((war) => war.type === "WORLD_WAR");
+  const listedWarId = listedWar?.id;
+  const warChanged = user?.activeWorldWarId !== listedWarId;
+  const eliminated =
+    listedWar?.participants?.some(
+      (p) => p.villageId === villageId && (!!p.eliminatedAt || p.warHealth <= 0),
+    ) ?? false;
+  const staleParticipation = eliminated && user?.participantWarId === listedWarId;
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
-  const observed = useRef<{ villageId: string; warId?: string } | null>(null);
+  const observed = useRef<{
+    villageId: string;
+    warId?: string;
+    eliminated: boolean;
+  } | null>(null);
   useEffect(() => {
     if (!villageId || !confirmed) return;
+    // Let the open panel reconcile elimination. Check again on close if it missed it.
+    if (isOpen && !warChanged && staleParticipation) return;
     if (
       observed.current?.villageId === villageId &&
-      observed.current.warId === listedWarId
+      observed.current.warId === listedWarId &&
+      observed.current.eliminated === eliminated
     )
       return;
-    observed.current = { villageId, warId: listedWarId };
-    if (profileWarId === listedWarId) return;
+    observed.current = { villageId, warId: listedWarId, eliminated };
+    if (!warChanged && !staleParticipation) return;
     void refreshUser();
     void utils.war.getWarCampNotices.invalidate(undefined, undefined, {
       cancelRefetch: false,
@@ -104,6 +118,16 @@ export const useWarField = (isOpen: boolean) => {
     void utils.war.getWarCypherNotices.invalidate(undefined, undefined, {
       cancelRefetch: false,
     });
-  }, [villageId, confirmed, profileWarId, listedWarId, refreshUser, utils]);
+  }, [
+    villageId,
+    confirmed,
+    isOpen,
+    warChanged,
+    listedWarId,
+    eliminated,
+    staleParticipation,
+    refreshUser,
+    utils,
+  ]);
   return { user, timeDiff, wars };
 };

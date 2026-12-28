@@ -127,11 +127,79 @@ const fieldProfile = (activeWorldWarId?: string) => {
     villageId: "own",
     village: { id: "own", type: "VILLAGE", allianceSystem: true, pvpDisabled: false },
     activeWorldWarId,
+    activeWars: activeWorldWarId ? [{ id: activeWorldWarId, type: "WORLD_WAR" }] : [],
   };
   const refreshUser = vi.fn(async () => true);
   mockUserContextValue(() => ({ data: user, refreshUser, timeDiff: 0 }));
   return { user, refreshUser };
 };
+
+const participant = (
+  villageId: string,
+  warHealth: number,
+  eliminatedAt: Date | null = null,
+) => ({
+  id: villageId,
+  warId: "war",
+  villageId,
+  warHealth,
+  warHealthMax: 10_000,
+  espionage: 0,
+  eliminatedAt,
+  penaltyAppliedAt: eliminatedAt,
+  placement: null,
+  village: { name: villageId, sector: 1 },
+});
+
+it("reconciles own elimination once on the closed field while keeping the global war lock", async () => {
+  const { refreshUser } = fieldProfile("war");
+  const world = { ...war(), type: "WORLD_WAR" as const };
+  const tab = warClient([{ ...world, participants: [participant("own", 100)] }]);
+  const view = renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  await settle();
+  tab.set([
+    {
+      ...world,
+      participants: [participant("own", 50), participant("other", 0, new Date(now))],
+    },
+  ]);
+  await advance(60_000);
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.set([{ ...world, participants: [participant("own", 0)] }]);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(view.result.current.user?.activeWorldWarId).toBe("war");
+  tab.set([{ ...world, participants: [participant("own", 0, new Date(now))] }]);
+  await advance(60_000);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(tab.read).toHaveBeenCalledTimes(5);
+});
+
+it.each([true, false])(
+  "only handles elimination after closing a panel if the profile is stale (reconciled %s)",
+  async (reconciled) => {
+    const { user, refreshUser } = fieldProfile("war");
+    const tab = warClient([
+      {
+        ...war(),
+        type: "WORLD_WAR",
+        participants: [participant("own", 0, new Date(now))],
+      },
+    ]);
+    const view = renderHook((open: boolean) => useWarField(open), {
+      wrapper: tab.wrapper,
+      initialProps: true,
+    });
+    await settle();
+    await advance(10_000);
+    expect(refreshUser).not.toHaveBeenCalled();
+    if (reconciled) user.activeWars = [];
+    view.rerender(false);
+    await advance(60_000);
+    expect(refreshUser).toHaveBeenCalledTimes(reconciled ? 0 : 1);
+  },
+);
 
 it("reconciles one profile and both notices per World War change on the field", async () => {
   const { user, refreshUser } = fieldProfile();
