@@ -61,7 +61,6 @@ import {
   maskWorldWarCypherHuntForViewer,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
-import { getServerPusher } from "@/libs/pusher";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
 import {
   createBattleClaimId,
@@ -1380,15 +1379,6 @@ export const warRouter = createTRPCRouter({
         );
         if (result.success && result.battleId) {
           await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId);
-          const pusher = getServerPusher();
-          for (const memberId of memberIds) {
-            if (memberId !== ctx.userId) {
-              void pusher.trigger(memberId, "event", {
-                type: "battleStarted",
-                battleId: result.battleId,
-              });
-            }
-          }
           deferPushToUsers(
             ctx.drizzle,
             memberIds.filter((id) => id !== ctx.userId),

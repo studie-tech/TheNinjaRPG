@@ -45,6 +45,7 @@ import {
 import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
+import { Pusher } from "@/libs/pusher";
 import { fetchBattleEssentials } from "@/queries/combat";
 import { listWarForGetSectorData } from "@/queries/travel";
 import { fetchSettlementWar, updateUserDataForStartWarMission } from "@/queries/war";
@@ -544,6 +545,62 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await db.select().from(notification)).toMatchObject([
       { userId: TERR_BOT_ID },
     ]);
+  });
+
+  it("refuses an alliance request when World War starts before the insert", async () => {
+    const db = await seedWorld();
+    const racing = beforeStatements(db, userRequest, [
+      () => startWorldWar(db, "owner-1"),
+    ]);
+    const kage = callerForDatabase(villageRouter, "kage-konoki", racing);
+    expect(
+      await kage.createRequest({ targetId: "v-shroud", type: "ALLIANCE" }),
+    ).toEqual({
+      success: false,
+      message: "Diplomacy is frozen during a World War",
+    });
+    expect(await db.select().from(userRequest)).toHaveLength(0);
+  });
+
+  it("freezes faction requests at insert time while ordinary clans stay open", async () => {
+    const db = await seedWorld();
+    await insertClans([
+      {
+        id: "faction",
+        villageId: "f-hideout",
+        leaderId: "leader-hideout",
+        hasHideout: true,
+      },
+      { id: "regular", villageId: "v-konoki", leaderId: "kage-konoki" },
+    ]);
+    await db.update(userData).set({ rank: "JONIN" });
+    await db
+      .update(userData)
+      .set({ isOutlaw: true })
+      .where(eq(userData.userId, "outlaw-1"));
+    const racing = beforeStatements(db, userRequest, [
+      () => startWorldWar(db, "owner-1"),
+    ]);
+    const outlaw = callerForDatabase(clanRouter, "outlaw-1", racing);
+    const member = callerForDatabase(clanRouter, "mod-1", db);
+    const trigger = spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    try {
+      const request = await outlaw.createRequest({ clanId: "faction" });
+      expect(request.success).toBe(false);
+      expect(request.message).toContain("World War");
+      expect(trigger.mock.calls.some(([channel]) => channel === "faction")).toBe(false);
+      expect((await member.createRequest({ clanId: "regular" })).success).toBe(true);
+      expect(await db.select().from(userRequest)).toMatchObject([
+        {
+          senderId: "mod-1",
+          receiverId: "kage-konoki",
+          type: "CLAN",
+          status: "PENDING",
+        },
+      ]);
+    } finally {
+      trigger.mockRestore();
+    }
   });
 
   it("cancels existing offers and refuses late offers when World War supersedes their war", async () => {

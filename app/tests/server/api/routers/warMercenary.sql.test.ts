@@ -158,12 +158,12 @@ const prepareCypherGroup = async (db: DrizzleClient) => {
   await insertUsers([
     { userId: "boss", username: "CypherBoss", isAi: true, isSummon: false },
   ]);
-  vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+  const trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
   const contract = await hireMerc(db, 1);
   const teamId = await queueCypherMercenary(db);
   const kage = callerForDatabase(warRouter, "kage", db);
   expect((await kage.joinCypherQueue({ huntId: "hunt", teamId })).success).toBe(true);
-  return { contract, teamId, kage };
+  return { contract, teamId, kage, trigger };
 };
 const insertEspionageQuest = async (db: DrizzleClient) => {
   await db.insert(quest).values({
@@ -466,10 +466,14 @@ describeWithDatabase("war mercenary contracts", () => {
 
   it("admits every member of an eligible Cypher group to the same battle", async () => {
     const db = await getTestDatabase();
-    const { teamId, kage } = await prepareCypherGroup(db);
+    const { teamId, kage, trigger } = await prepareCypherGroup(db);
+    trigger.mockClear();
     const started = await kage.startCypherBattle({ teamId });
     expect(started.success, started.message).toBe(true);
     for (const id of ["kage", "merc"]) {
+      expect(trigger.mock.calls.filter(([channel]) => channel === id)).toMatchObject([
+        [id, "event", { type: "battle", battleId: started.battleId }],
+      ]);
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
       ).toMatchObject({ status: "BATTLE", battleId: started.battleId, pveFights: 1 });

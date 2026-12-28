@@ -57,6 +57,7 @@ import {
   warParticipant,
 } from "@/drizzle/schema";
 
+import { insertValuesWhere } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -132,6 +133,21 @@ export const villageNotFrozenByWorldWar = (
       )
       .where(and(eq(village.id, villageId), isNull(war.id)))
       .for("share"),
+  );
+
+/** Send a diplomacy or faction request only while the village is outside a World War. */
+export const insertRequestOutsideWorldWar = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  senderId: string,
+  receiverId: string,
+  type: "ALLIANCE" | "SURRENDER" | "CLAN",
+  villageId: string,
+) =>
+  insertValuesWhere(
+    client,
+    userRequest,
+    { id: nanoid(), senderId, receiverId, status: "PENDING", type, value: null },
+    villageNotFrozenByWorldWar(client, villageId),
   );
 
 /** Serialize a protected membership or diplomacy write with the World War trigger. */

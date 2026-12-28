@@ -15,7 +15,7 @@ import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { fetchUser, findUserById } from "@/queries/profile";
-import { deleteRequests, fetchRequests, insertRequest } from "@/queries/sparring";
+import { deleteRequests, fetchRequests } from "@/queries/sparring";
 import {
   countVillageSectors,
   executeReleasedForReleaseSector,
@@ -49,7 +49,7 @@ import {
   updateVillageForDeclareEnemy,
   updateVillageStructureForRestoreStructurePoints,
 } from "@/queries/village";
-import { findActiveWorldWar } from "@/queries/worldWar";
+import { findActiveWorldWar, insertRequestOutsideWorldWar } from "@/queries/worldWar";
 import { createConvo } from "@/routers/comments";
 import { fetchUpdatedUser } from "@/routers/profile";
 import { updateRequestState } from "@/routers/sparring";
@@ -622,11 +622,15 @@ export const villageRouter = createTRPCRouter({
           : "I would like to surrender from the war. Please accept my request in the town hall. ";
 
       // Mutate
-      const targetKage = target.kageId;
-      const sent = await withWorldWarFreeze(ctx.drizzle, villageId, (db) =>
-        insertRequest(db, user.userId, targetKage, input.type),
+      const sent = await insertRequestOutsideWorldWar(
+        ctx.drizzle,
+        user.userId,
+        target.kageId,
+        input.type,
+        villageId,
       );
-      if (sent === null) return errorResponse("Diplomacy is frozen during a World War");
+      if (sent.rowsAffected === 0)
+        return errorResponse("Diplomacy is frozen during a World War");
       await createConvo({
         client: ctx.drizzle,
         authorUserId: ctx.userId,

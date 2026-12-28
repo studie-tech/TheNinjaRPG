@@ -128,7 +128,7 @@ import { findMembershipUserCache } from "@/queries/socialUserCache";
 import { fetchRequests, insertRequest } from "@/queries/sparring";
 import { closeTradeRoutes } from "@/queries/tradeRoute";
 import { fetchStructures, fetchVillage, fetchVillages } from "@/queries/village";
-import { findActiveWorldWar } from "@/queries/worldWar";
+import { findActiveWorldWar, insertRequestOutsideWorldWar } from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { updateNindo } from "@/routers/profile";
 import { fetchRequest, updateRequestState } from "@/routers/sparring";
@@ -556,7 +556,8 @@ export const clanRouter = createTRPCRouter({
       const locationLabel = user.isOutlaw ? "syndicate" : "village";
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
-      if (activeWorldWar && isOutlawFaction(fetchedClan, user)) {
+      const protectFaction = isOutlawFaction(fetchedClan, user);
+      if (activeWorldWar && protectFaction) {
         return errorResponse("You cannot join a faction during a World War");
       }
       if (!fetchedClan.leaderId) return errorResponse("No leader currently");
@@ -573,17 +574,21 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Rank must be at least ${CLAN_RANK_REQUIREMENT}`);
       }
       // Mutate
-      const changed = await withWorldWarFreeze(
-        ctx.drizzle,
-        isOutlawFaction(fetchedClan, user) && fetchedClan.villageId,
-        async (db) => {
-          return insertRequest(db, user.userId, fetchedClan.leaderId, "CLAN");
-        },
-      );
-      if (changed === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
+      if (protectFaction) {
+        const sent = await insertRequestOutsideWorldWar(
+          ctx.drizzle,
+          user.userId,
+          fetchedClan.leaderId,
+          "CLAN",
+          fetchedClan.villageId,
         );
+        if (sent.rowsAffected === 0)
+          return errorResponse(
+            "This change is unavailable during a World War. Refresh and try again.",
+          );
+      } else {
+        await insertRequest(ctx.drizzle, user.userId, fetchedClan.leaderId, "CLAN");
+      }
       // Asking to join is the story step; the leader decides when to accept.
       const questData = await recordOnboardingTask({
         client: ctx.drizzle,
