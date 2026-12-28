@@ -98,19 +98,15 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
       onMutate: () => ({ user: prepareUserUpdate(), reset: skillCache.prepareReset() }),
       onSuccess: async (data, _input, snapshot) => {
         actionFeedback.report(data);
-        if (!data.success) {
-          await skillCache.recoverReset();
-          return;
-        }
+        if (!data.success) return;
         await Promise.all([
           updateUser(data, { revision: snapshot.user, delta: data.userDelta }),
           skillCache.updateReset(data, snapshot.reset),
         ]);
       },
-      // A lost response may hide a completed reset, so read its effects before offering
-      // another one.
-      onSettled: async (_data, error) => {
-        if (error) await skillCache.recoverReset();
+      // Recover refusals and lost responses without overriding shared transport feedback.
+      onSettled: async (data) => {
+        if (!data?.success) await skillCache.recoverReset();
       },
     },
   );
