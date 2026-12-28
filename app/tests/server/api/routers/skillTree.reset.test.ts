@@ -103,6 +103,38 @@ describeWithDatabase("skill point resets", () => {
     expect(user?.monthlySkillResets.count).toBe(2);
   });
 
+  it.each(["staffAccount", "federalStatus"])(
+    "preserves skills and reputation when a change to %s makes the reset free",
+    async (field) => {
+      await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
+      expect((await reset({ expectFree: true })).success).toBe(true);
+      const db = await getTestDatabase();
+      await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
+      const client = beforeTransaction(db, () =>
+        db
+          .update(userData)
+          .set(
+            field === "staffAccount"
+              ? { staffAccount: true }
+              : { federalStatus: "GOLD" },
+          )
+          .where(eq(userData.userId, userId)),
+      );
+      const caller = callerForDatabase(skillTreeRouter, userId, client);
+      expect((await caller.resetSkillPoints({ expectFree: false })).success).toBe(
+        false,
+      );
+      const [user] = await db
+        .select()
+        .from(userData)
+        .where(eq(userData.userId, userId));
+      expect(user?.reputationPoints).toBe(100);
+      expect(user?.monthlySkillResets.count).toBe(1);
+      expect(await db.select().from(userSkill)).toMatchObject([{ activated: true }]);
+      expect(await db.select().from(actionLog)).toHaveLength(1);
+    },
+  );
+
   it("rolls back a paid reset when deleting the skills fails", async () => {
     await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
     await reset({ expectFree: true });

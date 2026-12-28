@@ -409,7 +409,10 @@ export const insertActionLogForDelete = (
 /** Claim the shared reset allowance only while there is still an active skill to refund. */
 export const updateUserDataForResetSkillPoints = (
   client: Pick<DrizzleClient, "update">,
-  user: Pick<UserData, "userId" | "updatedAt" | "monthlySkillResets">,
+  user: Pick<
+    UserData,
+    "userId" | "updatedAt" | "monthlySkillResets" | "staffAccount" | "federalStatus"
+  >,
   isFreeReset: boolean,
   monthlySkillResets: UserData["monthlySkillResets"],
 ) => {
@@ -424,6 +427,8 @@ export const updateUserDataForResetSkillPoints = (
     .where(
       and(
         eq(userData.userId, user.userId),
+        eq(userData.staffAccount, user.staffAccount),
+        eq(userData.federalStatus, user.federalStatus),
         sql`${userData.monthlySkillResets} = CAST(${JSON.stringify(user.monthlySkillResets)} AS JSON)`,
         gte(userData.reputationPoints, cost),
         sql`EXISTS (
