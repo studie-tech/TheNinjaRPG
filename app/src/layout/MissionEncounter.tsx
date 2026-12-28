@@ -492,8 +492,8 @@ function MissionDialogue({
       <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
         <div aria-live="polite" className="text-shadow-black text-shadow-lg">
           <p className="text-[11px] font-bold tracking-[.2em] text-amber-200 uppercase">
-            {offer ? "Mission Hall" : idle ? "Village" : quest?.name} ·{" "}
-            {resident?.role ?? "Location"}
+            {offer ? "Mission Hall" : idle ? "Village" : quest?.name}
+            {resident?.role && ` · ${resident.role}`}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">
             {resident?.name ?? (stage === "followUp" ? previous?.label : step?.label)}

@@ -53,6 +53,7 @@ export const villageScenery = {
   raidStone: { label: "Scorched stone with one signal strip", closeUp: true },
   recoveryStone: { label: "Scorched stone with two signal strips", closeUp: true },
   blacksteelShard: { label: "Blacksteel shard in split stone", closeUp: true },
+  resonantFork: { label: "Tuning fork in split stone", closeUp: true },
   shardCut: { label: "Empty split stone with bell", closeUp: true },
   oilFlask: { label: "Oil flask", closeUp: true },
   coldLamp: { label: "Unlit watch lamp", closeUp: true },

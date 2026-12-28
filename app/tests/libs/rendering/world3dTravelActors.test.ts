@@ -26,7 +26,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as wander from "@/libs/overworldWander";
-import { villageCast } from "@/libs/quest/villageCast";
+import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
@@ -277,6 +277,7 @@ it.each([
   ["raidStone", 1, 0, undefined],
   ["recoveryStone", 0, 2, undefined],
   ["blacksteelShard", 1, 0, undefined],
+  ["resonantFork", 1, 0, undefined],
   ["shardCut", 0, 2, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
@@ -321,7 +322,7 @@ it.each([
     const chase = createChaseCamera(canvas, 0, vi.fn());
     cleanups.push(chase.dispose);
     const positions = mesh.geometry.getAttribute("position");
-    for (width of [350, 610, 1440]) {
+    for (width of [350, 445, 480, 610, 700, 1440]) {
       chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
       // Wide shots can put the player beside the frame instead of behind the camera.
       const foot = player.clone().applyMatrix4(chase.camera.matrixWorldInverse);
@@ -336,7 +337,7 @@ it.each([
       }
       expect(frame.min.x).toBeGreaterThan(-0.96);
       expect(frame.max.x).toBeLessThan(0.96);
-      expect(frame.min.y).toBeGreaterThan(-0.55);
+      expect(frame.min.y).toBeGreaterThan(width <= 610 ? -0.3 : -0.55);
       expect(frame.max.y).toBeLessThan(0.96);
       const span = site.detailScale
         ? frame.max.x - frame.min.x
@@ -425,6 +426,44 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
   expect(extracted.veins.isEmpty()).toBeTrue();
   expect(extracted.cord).toEqual(embedded.cord);
   expect(extracted.bell).toEqual(embedded.bell);
+});
+
+it("removes both tuning fork prongs without changing the split stone or bell", () => {
+  const { actors, snapshot } = fixture();
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({ side: 1, prop: "shardCut" });
+  map.anchors.push({ key: "cut", x: 2, y: 3, post });
+  const mount = (scene: NormalizedSectorMap) => {
+    const { landmarks } = villageCast(scene);
+    actors.sync({ ...snapshot, landmarks });
+    const mesh = actors.landmark(landmarks[0]!.key)!.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error("Missing split stone");
+    return mesh;
+  };
+  const pending = stagePendingProps(map, [
+    { anchor: "cut", pendingProp: "resonantFork" },
+  ]);
+  const fork = mount(pending);
+  const positions = fork.geometry.getAttribute("position");
+  const left = new Box3(),
+    right = new Box3();
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) < 0.6) continue;
+    const point = new Vector3().fromBufferAttribute(positions, i);
+    (point.x < 0 ? left : right).expandByPoint(point);
+  }
+  expect(left.isEmpty()).toBeFalse();
+  expect(right.isEmpty()).toBeFalse();
+  expect(right.min.x - left.max.x).toBeGreaterThan(0.06);
+  const empty = mount(map);
+  expect(fork.parent).toBeNull();
+  expect(new Box3().setFromObject(empty).max.y).toBeLessThan(0.6);
+  for (const name of ["position", "color"]) {
+    const stone = empty.geometry.getAttribute(name).array;
+    expect(fork.geometry.getAttribute(name).array.subarray(0, stone.length)).toEqual(
+      stone,
+    );
+  }
 });
 
 it("relights the four paper panes without moving the watch lamp or its flask", () => {

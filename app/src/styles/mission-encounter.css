@@ -1,6 +1,6 @@
 /* Conversation keeps the running map behind its choices and gives input back on exit. */
 .sector-game:has([data-mission-scene]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
-[data-map-root]:has([data-mission-scene]) :is([data-travel-minimap], [data-sector-touch-controls]) {
+[data-map-root]:has([data-mission-scene]) :is([data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;
 }
 .mission-choice {

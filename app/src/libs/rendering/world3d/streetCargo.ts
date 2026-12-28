@@ -39,6 +39,7 @@ export const cargoHalfWidth = {
   raidStone: 0.35,
   recoveryStone: 0.35,
   blacksteelShard: 0.35,
+  resonantFork: 0.35,
   shardCut: 0.35,
   mapStand: 0.34,
   surveyDraft: 0.34,
@@ -130,8 +131,12 @@ export const createStreetCargo = (
       else if (kind === "seedPotatoes") seedPotatoes(face);
       else if (kind === "raidStone" || kind === "recoveryStone")
         raidStone(face, kind === "recoveryStone");
-      else if (kind === "blacksteelShard" || kind === "shardCut")
-        shardCut(face, kind === "blacksteelShard");
+      else if (
+        kind === "blacksteelShard" ||
+        kind === "resonantFork" ||
+        kind === "shardCut"
+      )
+        shardCut(face, kind);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1676,8 +1681,11 @@ const raidStone = (face: Face, safe: boolean) => {
   if (safe) strip(0.265, 0.153);
 };
 
-/** The cord and bell hang from the stone so they stay in place when the wedge comes free. */
-const shardCut = (face: Face, embedded: boolean) => {
+/** The cord and bell hang from the stone and stay in place as the cleft is emptied. */
+const shardCut = (
+  face: Face,
+  kind: "blacksteelShard" | "resonantFork" | "shardCut",
+) => {
   const slate: RGB = [52, 50, 54],
     granite: RGB = [114, 110, 102],
     red: RGB = [230, 6, 3],
@@ -1742,7 +1750,59 @@ const shardCut = (face: Face, embedded: boolean) => {
     [0.26, 0.021, lacquer],
     [0.271, 0, red],
   ]);
-  if (!embedded) return;
+  if (kind === "shardCut") return;
+  if (kind === "resonantFork") {
+    // Three gold windings sit above the cord, just below the bend.
+    const x = -0.028,
+      z = 0.074;
+    turn(face, x, z, 6, [
+      [0.032, 0.028, iron],
+      [0.311, 0.031, iron],
+      [0.323, 0.037, gold],
+      [0.336, 0.031, brass],
+      [0.348, 0.037, gold],
+      [0.361, 0.031, brass],
+      [0.373, 0.037, gold],
+      [0.386, 0.031, brass],
+      [0.412, 0.031, iron],
+    ]);
+    // Mirror each half of the U, following the inner edge with a violet inlay.
+    for (const s of [-1, 1]) {
+      const p = (u: number, y: number, lift = 0): Point => [
+        x + s * u,
+        y,
+        z + 0.026 + lift,
+      ];
+      const section = (
+        a: number,
+        y: number,
+        b: number,
+        h: number,
+      ): [Point, Point, Point, Point] => [
+        p(a, y),
+        p(b, h),
+        p(b, h, -0.052),
+        p(a, y, -0.052),
+      ];
+      const base = section(0, 0.385, 0, 0.437),
+        bend = section(0.055, 0.401, 0.022, 0.445),
+        tine = section(0.094, 0.448, 0.042, 0.467),
+        edge = section(0.094, 0.657, 0.042, 0.657),
+        tip = section(0.085, 0.674, 0.051, 0.674);
+      joinRings(face, iron, base, bend, false);
+      joinRings(face, iron, bend, tine, false);
+      joinRings(face, iron, tine, edge, false);
+      joinRings(face, [58, 52, 94], edge, tip, false);
+      face([146, 104, 221], ...tip);
+      surfaceVeins(face, p, [[1, 0.001, [193, 148, 255]]])([
+        [0.018, 0.425, 0],
+        [0.056, 0.461, 0.008],
+        [0.056, 0.632, 0.008],
+        [0.069, 0.657, 0],
+      ]);
+    }
+    return;
+  }
 
   // The broad face is matte. A narrow, lighter bevel follows the broken edges.
   const metal = (x: number, y: number, lift = 0): Point => [

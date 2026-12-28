@@ -745,7 +745,8 @@ export const createChaseCamera = (
       // beyond street range so the camera never flies through the intervening buildings.
       if (subject) {
         distantShot = subject.distanceToSquared(orbit.target) > streetRadius ** 2;
-        propTilt = landmark && !site?.closeUp ? Math.max(0, 1.08 - aspect) * 0.25 : 0;
+        propTilt = landmark ? Math.max(0, 1.08 - aspect) * 0.25 : 0;
+        if (site?.closeUp) propTilt = Math.min(propTilt, 0.085);
       }
       framingSpeaker =
         reducedMotion || distantShot
@@ -888,13 +889,14 @@ export const createChaseCamera = (
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
       } else if (landmark && site?.closeUp) {
-        // Back away and rise together for wide props so the player stays clear of the shot.
+        // Leave room above portrait dialogue without cropping tall props.
+        // Raise the eye for wide props to keep the player out of shot.
         const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
         const size = site.detailScale ?? 1;
         face.copy(landmark).y += 0.18;
         eye
           .setFromCylindricalCoords(
-            Math.max(1.55, (1.12 * size) / aspect),
+            Math.max(1.55 + propTilt * 7, (1.13 * size) / aspect),
             yaw + 0.34,
             0.86 * size,
           )

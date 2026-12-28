@@ -3412,7 +3412,7 @@ const Sector = (props: SectorProps) => {
         {!props.onOpenWorldMap && (
           <aside
             aria-label="Map compass and neighboring sectors"
-            data-map-hud=""
+            data-map-hud="navigation"
             className="bg-background/90 pointer-events-none absolute top-3 left-3 z-10 rounded-lg border p-2 text-center text-xs shadow-md backdrop-blur-sm"
           >
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-1 tabular-nums">
@@ -3442,7 +3442,7 @@ const Sector = (props: SectorProps) => {
           </aside>
         )}
         {clock && !hasMinimap && (
-          <div data-map-hud="" className="absolute top-3 right-3 z-10">
+          <div data-map-hud="navigation" className="absolute top-3 right-3 z-10">
             {clock}
           </div>
         )}
