@@ -405,6 +405,33 @@ it.each([BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE])(
   },
 );
 
+it.each([false, true])(
+  "refreshes a staff forum seed only if the first profile differs (player view: %s)",
+  async (playsAsPlayer) => {
+    mountProvider(session("a"));
+    const load = vi.fn(async () => ({ playsAsPlayer, canManage: !playsAsPlayer }));
+    const context = new QueryObserver(queryClient, {
+      queryKey: getQueryKey(testApi.forum.getContext, undefined, "query"),
+      initialData: { playsAsPlayer: false, canManage: true },
+      queryFn: load,
+    });
+    profileObservers.push(context.subscribe(() => {}));
+    const readProfile = () =>
+      queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        staleTime: 0,
+        queryFn: async () => ({
+          userData: { userId: "staff", role: "MODERATOR", playsAsPlayer },
+        }),
+      });
+    await readProfile();
+    expect(load).toHaveBeenCalledTimes(playsAsPlayer ? 1 : 0);
+    await readProfile();
+    expect(load).toHaveBeenCalledTimes(playsAsPlayer ? 1 : 0);
+    expect(context.getCurrentResult().data?.canManage).toBe(!playsAsPlayer);
+  },
+);
+
 it("clears staff data when a profile read discovers a view switch in another tab", async () => {
   mountProvider(session("a"));
   const profile = getQueryKey(testApi.profile.getUser, undefined, "query");

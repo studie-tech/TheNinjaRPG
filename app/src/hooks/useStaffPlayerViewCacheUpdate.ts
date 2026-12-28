@@ -45,6 +45,13 @@ export const trackPlayerViewReads = (client: QueryClient) => {
     )
       return;
     const user = (event.query.state.data as UserCache | null | undefined)?.userData;
+    // A board or thread can seed the viewer's forum permissions before the profile loads.
+    if (!previousId && user?.userId && !event.action.manual) {
+      previousId = user.userId;
+      previousView = client.getQueryData<RouterOutputs["forum"]["getContext"]>(
+        getQueryKey(api.forum.getContext, undefined, "query"),
+      )?.playsAsPlayer;
+    }
     const changed =
       user?.userId &&
       previousId === user.userId &&
