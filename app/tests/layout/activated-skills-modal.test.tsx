@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import { SkillsTab } from "@/layout/StrengthWeaknesses";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
+
+const skillsKey = getQueryKey(testApi.skillTree.getUserSkills, undefined, "query");
+const allowanceKey = getQueryKey(testApi.skillTree.getResetInfo, undefined, "query");
 
 let queryClient: QueryClient;
 let reputationPoints: number;
@@ -62,6 +66,7 @@ const owned = (
     image: "https://example.com/skill.png",
     description: `<p>About ${name}</p>`,
     folderId: folder?.id ?? null,
+    skillType: activated ? "DEFAULT" : "SPECIAL",
     folder,
     requiredSkillIds: [],
     restrictedSkillIds: [],
@@ -77,7 +82,11 @@ const mount = (
   {
     hiddenCount = 0,
     hiddenPoints = 0,
-    resetResult = { success: true, message: "Skill points reset!" },
+    resetResult = {
+      success: true,
+      message: "Skill points reset!",
+      resetInfo: noFreeReset,
+    },
     isResponseLost = false,
     canReadSkills = () => true,
     isResetElsewhere = () => false,
@@ -87,7 +96,7 @@ const mount = (
   }: {
     hiddenCount?: number;
     hiddenPoints?: number;
-    resetResult?: { success: boolean; message: string };
+    resetResult?: { success: boolean; message: string; resetInfo?: typeof noFreeReset };
     isResponseLost?: boolean;
     canReadSkills?: () => boolean;
     isResetElsewhere?: () => boolean;
@@ -108,7 +117,8 @@ const mount = (
       if (isResponseLost) throw new Error("connection lost");
       return resetResult;
     }
-    if (path === "skillTree.getAll") return { data: [], nextCursor: null };
+    if (path === "skillTree.getAll")
+      return { data: skills.map((row) => row.skill), nextCursor: null };
     if (path === "skillTree.getUserSkills") {
       if (!canReadSkills()) throw new Error("offline");
       return {
@@ -123,12 +133,6 @@ const mount = (
       };
     }
     if (path === "skillTree.getAllFolders") return [offense, utility];
-    if (path === "skillTree.getFolderStats")
-      return [offense, utility].map(({ id }) => ({
-        folderId: id,
-        totalSkills: 5,
-        ownedSkills: active.filter((entry) => entry.skill.folderId === id).length,
-      }));
     throw new Error(`Unexpected procedure ${path}`);
   });
   return render(
@@ -232,15 +236,33 @@ const confirmReset = async (view: ReturnType<typeof mount>) => {
   fireEvent.click(within(confirmation).getByRole("button", { name: "Proceed" }));
 };
 
-it("resets from the overview and refreshes the counter and path progress", async () => {
-  const view = mount([owned("Vampire", 1, 1, utility)]);
+it("applies the confirmed reset and allowance without rereading skills or price", async () => {
+  const canReadSkills = vi.fn(() => true);
+  const getResetInfo = vi.fn(async () => freeReset);
+  const view = mount(
+    [owned("Vampire", 1, 1, utility), owned("Sleeping Skill", 1, 2, utility, false)],
+    { canReadSkills, getResetInfo },
+  );
   await openOverview(view, 1);
-  expect(view.getByText("1/5 skills")).toBeTruthy();
+  await view.findByRole("button", { name: /^Reset Skills \(1 free/ });
+  expect(view.getByText("1/2 skills")).toBeTruthy();
+  canReadSkills.mockClear();
+  getResetInfo.mockClear();
   await confirmReset(view);
   expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
   expect(view.getByRole("status").textContent).toBe("Skill points reset!");
   expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
-  await waitFor(() => expect(view.queryByText("1/5 skills")).toBeNull());
+  expect(view.getByText("0/1 skills")).toBeTruthy();
+  expect(queryClient.getQueryData(skillsKey)).toEqual({
+    skills: [],
+    activatedSkillIds: [],
+    blockedSkillIds: [],
+    activatedSkillCount: 0,
+    usedSkillPoints: 0,
+  });
+  expect(queryClient.getQueryData(allowanceKey)).toEqual(noFreeReset);
+  expect(canReadSkills).not.toHaveBeenCalled();
+  expect(getResetInfo).not.toHaveBeenCalled();
 
   // The confirmed outcome belongs to this visit only.
   fireEvent.click(
@@ -436,12 +458,14 @@ it("offers no reset until its price has loaded, with a retry on failure", async 
 });
 
 for (const isResponseLost of [false, true])
-  it(`offers no second reset while the skills cannot be read again (${isResponseLost ? "lost" : "confirmed"} reset)`, async () => {
+  it(`blocks another reset when recovery fails after a ${isResponseLost ? "lost response" : "skill revision change"}`, async () => {
     let canRead = true;
     const view = mount([owned("Vampire", 1, 1, utility)], {
       isResponseLost,
       canReadSkills: () => canRead,
       onReset: () => {
+        if (!isResponseLost)
+          queryClient.setQueryData(skillsKey, queryClient.getQueryData(skillsKey));
         canRead = false;
       },
     });
@@ -511,4 +535,5 @@ it("reads the skills again on every visit", async () => {
   await openOverview(view, 1);
   expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
   expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
+  expect(view.getByText("0/1 skills")).toBeTruthy();
 });

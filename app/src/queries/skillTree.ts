@@ -22,6 +22,13 @@ import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
 import type { ZodSkillTreeType } from "@/validators/combat";
 
+/** Load only the fields that determine the next reset price. */
+export const findSkillResetUser = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    columns: { monthlySkillResets: true, staffAccount: true, federalStatus: true },
+    where: eq(userData.userId, userId),
+  });
+
 /**
  * Fetch the user's skills
  * @param client - The database client

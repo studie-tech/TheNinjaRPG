@@ -34,10 +34,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
   returnFocusRef,
 }) => {
   const skillReset = useSkillReset({ enabled: isOpen });
-  const { skills, activatedSkillCount, usedSkillPoints } = userSkills;
-  const activated = skills.filter((entry) => entry.activated);
-  // The count and points include hidden skills, whose details the server withholds.
-  const hiddenCount = activatedSkillCount - activated.length;
+  const { activatedSkillCount } = userSkills;
 
   return (
     <Modal
@@ -78,6 +75,21 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
       <div className="sticky top-0 z-10 bg-background empty:hidden">
         <SkillResetFeedback skillReset={skillReset} />
       </div>
+      <ActivatedSkillList userSkills={userSkills} totalSkillPoints={totalSkillPoints} />
+    </Modal>
+  );
+};
+
+const ActivatedSkillList: React.FC<
+  Pick<ActivatedSkillsModalProps, "userSkills" | "totalSkillPoints">
+> = ({ userSkills, totalSkillPoints }) => {
+  const { skills, activatedSkillCount, usedSkillPoints } = userSkills;
+  const activated = skills.filter((entry) => entry.activated);
+  // The count and points include hidden skills, whose details the server withholds.
+  const hiddenCount = activatedSkillCount - activated.length;
+
+  return (
+    <>
       <p className="text-muted-foreground text-sm">
         {`${activatedSkillCount} ${activatedSkillCount === 1 ? "skill" : "skills"} activated · ${usedSkillPoints} of ${totalSkillPoints} SP used`}
       </p>
@@ -97,7 +109,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
             : `${hiddenCount} activated skills are hidden, so their details are not shown.`}
         </p>
       )}
-    </Modal>
+    </>
   );
 };
 

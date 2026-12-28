@@ -5,6 +5,7 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { COST_SKILL_RESET } from "@/drizzle/constants";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useSkillTreeCacheUpdate } from "@/hooks/useSkillTreeCacheUpdate";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -74,7 +75,7 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
     reputationPoints: u.reputationPoints,
     staffAccount: u.staffAccount,
   }));
-  const utils = api.useUtils();
+  const skillCache = useSkillTreeCacheUpdate();
 
   // Read both again on every visit: another device can spend the free reset or reset the
   // skills, and the server charges by its own count whatever is shown here.
@@ -88,38 +89,28 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
     staleTime: 0,
   });
   const reads = [allowance, ownedSkills];
-  // An unconfirmed or refused reset means the player saw outdated skills, price or balance.
-  const readAgain = () =>
-    Promise.all([
-      utils.skillTree.getUserSkills.invalidate(),
-      utils.skillTree.getFolderStats.invalidate(),
-      utils.skillTree.getResetInfo.invalidate(),
-      utils.profile.getUser.invalidate(),
-    ]);
 
   // Mutations
   const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
     {
       // Never queue a destructive reset for reconnect and lock the dialog while offline.
       networkMode: "always",
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _input, revision) => {
+      onMutate: () => ({ user: prepareUserUpdate(), reset: skillCache.prepareReset() }),
+      onSuccess: async (data, _input, snapshot) => {
         actionFeedback.report(data);
         if (!data.success) {
-          await readAgain();
+          await skillCache.recoverReset();
           return;
         }
         await Promise.all([
-          updateUser(data, { revision, delta: data.userDelta }),
-          utils.skillTree.getUserSkills.invalidate(),
-          utils.skillTree.getFolderStats.invalidate(),
-          utils.skillTree.getResetInfo.invalidate(),
+          updateUser(data, { revision: snapshot.user, delta: data.userDelta }),
+          skillCache.updateReset(data, snapshot.reset),
         ]);
       },
       // A lost response may hide a completed reset, so read its effects before offering
       // another one.
       onSettled: async (_data, error) => {
-        if (error) await readAgain();
+        if (error) await skillCache.recoverReset();
       },
     },
   );

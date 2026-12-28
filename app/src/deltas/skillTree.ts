@@ -111,21 +111,13 @@ export const getPurchasedUserSkills = (
   };
 };
 
-/**
- * Count a confirmed activation in its folder's progress. Totals stay unchanged because a
- * special skill is owned before it can be activated; an unlisted folder requires a read.
- */
-export const getPurchasedFolderStats = (
-  current: RouterOutputs["skillTree"]["getFolderStats"],
-  purchase: PurchasedSkill | undefined,
-): RouterOutputs["skillTree"]["getFolderStats"] | undefined => {
-  const folderId = purchase?.skill.folderId ?? "";
-  if (!purchase || !current.some((entry) => entry.folderId === folderId)) return;
-  return current.map((entry) =>
-    entry.folderId === folderId
-      ? { ...entry, ownedSkills: entry.ownedSkills + 1 }
-      : entry,
-  );
-};
+/** A confirmed reset removes every unlock and all restrictions from active skills. */
+export const getResetUserSkills = (): RouterOutputs["skillTree"]["getUserSkills"] => ({
+  skills: [],
+  activatedSkillIds: [],
+  blockedSkillIds: [],
+  activatedSkillCount: 0,
+  usedSkillPoints: 0,
+});
 
 type PurchasedSkill = Awaited<ReturnType<typeof fetchUserSkills>>[number];

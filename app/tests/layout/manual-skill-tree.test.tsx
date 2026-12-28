@@ -132,7 +132,6 @@ it("reconciles restrictions on either skill after a staff edit or rejected purch
         blockedSkillIds: blocked ? ["dash"] : [],
       };
     if (path === "skillTree.getAllFolders") return [{ id: "body", name: "Body" }];
-    if (path === "skillTree.getFolderStats") return [];
     throw new Error(`Unexpected procedure ${path}`);
   });
   const Editor = () => {

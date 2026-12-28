@@ -24,7 +24,6 @@ export const useSkillTreeCatalogInvalidation = () => {
       utils.skillTree.getAllNames.invalidate(),
       utils.skillTree.getAllFolders.invalidate(),
       utils.skillTree.getUserSkills.invalidate(),
-      utils.skillTree.getFolderStats.invalidate(),
     ]);
 };
 

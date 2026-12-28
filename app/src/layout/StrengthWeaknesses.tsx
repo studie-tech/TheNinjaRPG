@@ -43,6 +43,7 @@ import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
 import { withCappedStats } from "@/libs/profile";
 import { hasRequiredRank } from "@/libs/rank";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
+import { getSkillFolderStats } from "@/libs/skillTree";
 import { getStealthStatus } from "@/libs/stealth";
 import { getEffectiveThemeTextColor } from "@/libs/themePreference";
 import { showMutationToast } from "@/libs/toast";
@@ -562,8 +563,6 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
     includeHidden,
   });
 
-  const { data: folderStats } = api.skillTree.getFolderStats.useQuery();
-
   // Skill Tree Mutations
   const { mutate: purchaseSkill, isPending: isPurchasing } =
     api.skillTree.purchaseSkill.useMutation({
@@ -681,7 +680,11 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       <div className="mb-6">
         <SkillTreeFolderGrid
           folders={folders ?? []}
-          folderStats={folderStats ?? []}
+          folderStats={getSkillFolderStats(
+            folders ?? [],
+            allSkillsData,
+            userSkills.skills,
+          )}
           allSkills={allSkillsData}
           onFolderClick={handleFolderClick}
           selectedEffects={selectedEffects}

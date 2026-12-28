@@ -38,9 +38,15 @@ describeWithDatabase("skill point resets", () => {
 
   it("names no supporter tier for the reset every account gets", async () => {
     await insertUsers([{ userId, username: "Resetter", federalStatus: "NONE" }]);
-    expect((await reset()).message).toBe(
-      "Skill points reset! (Free monthly allowance)",
-    );
+    const result = await reset();
+    expect(result.message).toBe("Skill points reset! (Free monthly allowance)");
+    expect(result.resetInfo).toEqual({
+      isFree: false,
+      freeResetsUsed: 1,
+      freeResetsRemaining: 0,
+    });
+    const caller = callerForDatabase(skillTreeRouter, userId, await getTestDatabase());
+    expect(await caller.getResetInfo()).toEqual(result.resetInfo);
     const [log] = await (await getTestDatabase())
       .select()
       .from(actionLog)

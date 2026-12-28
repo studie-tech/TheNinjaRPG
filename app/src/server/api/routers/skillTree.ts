@@ -21,7 +21,8 @@ import {
   SKILL_RESET_WARNING,
   skillsConflict,
 } from "@/libs/skillRequirements";
-import { getResetAllowance } from "@/libs/skillReset";
+import { getResetAllowance, getSkillResetInfo } from "@/libs/skillReset";
+import { getSkillFolderStats } from "@/libs/skillTree";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
@@ -30,6 +31,7 @@ import {
   deleteUserSkillForResetAllUsersSkillPoints,
   deleteUserSkills,
   fetchUserSkills,
+  findSkillResetUser,
   findSkillTreeFolderForDeleteFolder,
   findSkillTreeFolderForUpdate,
   findSkillTreeFolderForUpdateFolder,
@@ -550,7 +552,17 @@ export const skillTreeRouter = createTRPCRouter({
   resetSkillPoints: protectedProcedure
     .meta({ mcp: { description: "Reset user's skill tree" } })
     .input(resetSkillPointsSchema)
-    .output(userDeltaResponseSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        resetInfo: z
+          .object({
+            isFree: z.boolean(),
+            freeResetsUsed: z.int(),
+            freeResetsRemaining: z.int(),
+          })
+          .optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch user data
       const updatedUser = await fetchUpdatedUser({
@@ -641,6 +653,7 @@ export const skillTreeRouter = createTRPCRouter({
 
       return {
         success: true,
+        resetInfo: getSkillResetInfo({ ...user, monthlySkillResets }),
         ...getResetSkillPointsUserUpdate({
           updatedUserRequiresUserRefresh: updatedUser.requiresUserRefresh,
           isFreeReset,
@@ -658,14 +671,10 @@ export const skillTreeRouter = createTRPCRouter({
       mcp: { description: "Get skill reset info and free resets" },
     })
     .query(async ({ ctx }) => {
-      // Query
-      const user = await findUserById(ctx.drizzle, ctx.userId);
-      // Guard
-      if (!user) return { isFree: false, freeResetsUsed: 0, freeResetsRemaining: 0 };
-      // Derived
-      const { isFree, used, remaining } = getResetAllowance(user);
-      // Return
-      return { isFree, freeResetsUsed: used, freeResetsRemaining: remaining };
+      const user = await findSkillResetUser(ctx.drizzle, ctx.userId);
+      return user
+        ? getSkillResetInfo(user)
+        : { isFree: false, freeResetsUsed: 0, freeResetsRemaining: 0 };
     }),
 
   // Reset all users' skill points (staff only)
@@ -775,46 +784,11 @@ export const skillTreeRouter = createTRPCRouter({
         fetchContentViewerRole(ctx.drizzle, ctx.userId),
       ]);
       const includeHidden = canAccessHiddenSkillTree(viewerRole);
-      const folders = allFolders.filter((folder) => includeHidden || !folder.hidden);
-      const ownedIds = new Set(userSkillsData.map((entry) => entry.skillId));
-      const allSkills = skills.filter(
-        (skill) =>
-          isSkillVisible(skill, includeHidden) &&
-          (skill.skillType !== "SPECIAL" || ownedIds.has(skill.id)),
+      return getSkillFolderStats(
+        allFolders.filter((folder) => includeHidden || !folder.hidden),
+        skills.filter((skill) => isSkillVisible(skill, includeHidden)),
+        userSkillsData,
       );
-
-      // Get activated skill IDs (only activated skills count toward progression)
-      const ownedSkillIds = new Set(
-        userSkillsData.filter((us) => us.activated).map((us) => us.skillId),
-      );
-
-      // Calculate stats per folder
-      const folderStats = folders.map((folder) => {
-        const folderSkills = allSkills.filter((s) => s.folderId === folder.id);
-        const totalSkills = folderSkills.length;
-        const ownedSkills = folderSkills.filter((s) => ownedSkillIds.has(s.id)).length;
-        return {
-          folderId: folder.id,
-          folderName: folder.name,
-          folderImage: folder.image,
-          totalSkills,
-          ownedSkills,
-        };
-      });
-
-      // Also add stats for skills without a folder (if any)
-      const unassignedSkills = allSkills.filter((s) => !s.folderId);
-      if (unassignedSkills.length > 0) {
-        folderStats.push({
-          folderId: "",
-          folderName: "Uncategorized",
-          folderImage: "",
-          totalSkills: unassignedSkills.length,
-          ownedSkills: unassignedSkills.filter((s) => ownedSkillIds.has(s.id)).length,
-        });
-      }
-
-      return folderStats;
     }),
 
   // Admin: Create new folder
