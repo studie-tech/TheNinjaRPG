@@ -1058,7 +1058,7 @@ export const settleWorldWarSchedule = async (
   }
 };
 
-/** Idempotently eliminate a 0-HP World War participant, applying its level-1 cap and cooldown immediately. */
+/** Idempotently eliminate a defeated or disbanded World War participant, applying its level-1 cap and cooldown immediately. */
 export const eliminateWorldWarParticipant = async (
   client: DrizzleClient,
   warId: string,
@@ -1131,7 +1131,10 @@ export const processWorldWarEliminationsAndCheckEnd = async (
   const rules = resolveWorldWarRules(saved.rules);
   const participants = saved.participants ?? [];
   const living = participants.filter((p) => !p.eliminatedAt && p.warHealth > 0);
-  if (!living.length) return handleWorldWarEndById(client, warId, at);
+  if (!living.length || participants.some((p) => !p.village && !p.penaltyAppliedAt)) {
+    await handleWorldWarEnd(saved, client, { endedAt: at });
+    return;
+  }
   const toEliminate = participants.filter(
     (p) =>
       candidateVillageIds.includes(p.villageId) &&
@@ -1197,19 +1200,21 @@ export const handleWorldWarEnd = async (
 
   const rules = resolveWorldWarRules(current.rules);
   const participants = current.participants ?? [];
-  const living = participants.filter((p) => !p.eliminatedAt && p.warHealth > 0);
+  // Account deletion can disband the last member's faction during a war.
+  // Keep its placement, but a missing village cannot receive a victory payout.
+  const living = participants.filter(
+    (p) => p.village && !p.eliminatedAt && p.warHealth > 0,
+  );
   const endedAt = options.endedAt ?? new Date();
 
-  // First ensure any 0-HP participants without penalties are eliminated (unless it's a simultaneous wipe
-  // where one of them will be selected as winner by tie-breaker).
   if (living.length >= 2) {
-    const unpenalizedZero = participants.filter(
-      (p) => p.warHealth <= 0 && !p.penaltyAppliedAt,
+    const defeated = participants.filter(
+      (p) => (!p.village || p.warHealth <= 0) && !p.penaltyAppliedAt,
     );
-    if (unpenalizedZero.length > 0) {
-      const placement = Math.max(2, living.length + unpenalizedZero.length);
+    if (defeated.length > 0) {
+      const placement = living.length + defeated.length;
       await Promise.all(
-        unpenalizedZero.map((p) =>
+        defeated.map((p) =>
           eliminateWorldWarParticipant(
             client,
             current.id,
@@ -1221,12 +1226,18 @@ export const handleWorldWarEnd = async (
           ),
         ),
       );
+      if (defeated.some((p) => !p.village)) {
+        return (await fetchSettlementWar(client, current.id)) ?? current;
+      }
     }
     return current;
   }
 
-  // Determine winner (or DRAW on an exact simultaneous-wipe tie).
-  const winnerId = living[0]?.villageId ?? current.winnerVillageId ?? null;
+  // A pre-drain tie-break is payable only while the winner still exists.
+  const winner =
+    living[0] ??
+    participants.find((p) => p.villageId === current.winnerVillageId && p.village);
+  const winnerId = winner?.villageId ?? null;
 
   // Eliminate any remaining non-winning participants that haven't received their defeat penalty yet.
   const unpenalizedLosers = participants.filter(
@@ -1252,8 +1263,7 @@ export const handleWorldWarEnd = async (
   const winnerTokens = isDraw ? 0 : WAR_VICTORY_TOKEN_BONUS * rewardMultiplier;
   const winnerCooldown = secondsFromDate(rules.winnerCooldownDays * DAY_S, endedAt);
   const villageIds = participants.map((p) => p.villageId);
-  const winnerName =
-    participants.find((p) => p.villageId === winnerId)?.village?.name ?? "Unknown";
+  const winnerName = winner?.village?.name ?? "Unknown";
 
   const settlement: WarSettlement = {
     villageIds,

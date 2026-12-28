@@ -673,6 +673,63 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(staffTakeoverRes.success).toBe(true);
   });
 
+  it("eliminates disbanded factions and retains their placement in completed standings", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const warId = started.warId;
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+    const wars = callerForDatabase(warRouter, "kage-konoki", db);
+    const [active] = await wars.getActiveWars({ villageId: "v-konoki" });
+    expect(
+      active?.participants?.find((p) => p.villageId === "f-hideout"),
+    ).toMatchObject({
+      warHealth: 0,
+      eliminatedAt: expect.any(Date),
+      placement: 4,
+    });
+    await db.update(warParticipant).set({ warHealth: 0 });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 100 })
+      .where(eq(warParticipant.villageId, "v-konoki"));
+    expect(await wars.getActiveWars({ villageId: "v-konoki" })).toEqual([]);
+    const panel = await wars.getObjectiveWarInfo({ warId });
+    expect(panel?.war.winnerVillageId).toBe("v-konoki");
+    expect(
+      panel?.war.participants.find((p) => p.villageId === "f-hideout"),
+    ).toMatchObject({
+      village: null,
+      placement: 4,
+    });
+  });
+
+  it.each(["sole survivor", "tie-break winner"])(
+    "settles a draw if the disbanded faction is the %s",
+    async (outcome) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      await db.delete(village).where(eq(village.id, "f-hideout"));
+      await db.update(warParticipant).set({ warHealth: 0 });
+      if (outcome === "sole survivor") {
+        await db
+          .update(warParticipant)
+          .set({ warHealth: 100 })
+          .where(eq(warParticipant.villageId, "f-hideout"));
+      } else {
+        await db.update(war).set({ winnerVillageId: "f-hideout" });
+      }
+      const saved = (await fetchSettlementWar(db, started.warId))!;
+      const ended = await handleWorldWarEnd(saved, db);
+      expect(ended).toMatchObject({
+        status: "DRAW",
+        winnerVillageId: null,
+        settlementPending: false,
+      });
+    },
+  );
+
   it("recovers the pre-drain winner when settlement is interrupted after a simultaneous wipe", async () => {
     const db = await seedWorld();
     const { warId } = await startWorldWar(db, "owner-1");

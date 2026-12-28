@@ -90,9 +90,17 @@ export const WorldWarPanel = ({
   );
 
   const w = data?.war;
-  const participants = useMemo(() => w?.participants ?? [], [w?.participants]);
+  // Faction disbandment removes the village but leaves its World War placement.
+  const participants = useMemo(
+    () =>
+      w?.participants.map((p) => ({
+        ...p,
+        name: p.village?.name ?? "Disbanded faction",
+      })) ?? [],
+    [w?.participants],
+  );
   const villageNames = useMemo(
-    () => new Map(participants.map((p) => [p.villageId, p.village.name])),
+    () => new Map(participants.map((p) => [p.villageId, p.name])),
     [participants],
   );
   const dailyKills = useMemo(() => data?.dailyKills ?? {}, [data?.dailyKills]);
@@ -107,24 +115,27 @@ export const WorldWarPanel = ({
         if (winnerDiff) return winnerDiff;
         if (a.placement != null || b.placement != null) {
           return (
-            (a.placement ?? 0) - (b.placement ?? 0) ||
-            a.village.name.localeCompare(b.village.name)
+            (a.placement ?? 0) - (b.placement ?? 0) || a.name.localeCompare(b.name)
           );
         }
         if (b.warHealth !== a.warHealth) return b.warHealth - a.warHealth;
         const killsDiff =
           (dailyKills[b.villageId] ?? 0) - (dailyKills[a.villageId] ?? 0);
         if (killsDiff !== 0) return killsDiff;
-        return a.village.name.localeCompare(b.village.name);
+        return a.name.localeCompare(b.name);
       }),
     [participants, dailyKills, w?.winnerVillageId],
   );
 
   const side = w && user ? getWarSide(w, user.villageId, user.userId) : null;
   const objectives = useMemo(() => (w ? getWarObjectives(w) : []), [w]);
-  const livingIds = useMemo(
-    () => new Set((w ? getLivingWorldWarParticipants(w) : []).map((p) => p.villageId)),
+  const livingParticipants = useMemo(
+    () => (w ? getLivingWorldWarParticipants(w).filter((p) => !!p.village) : []),
     [w],
+  );
+  const livingIds = useMemo(
+    () => new Set(livingParticipants.map((p) => p.villageId)),
+    [livingParticipants],
   );
   const filteredObjectives = useMemo(() => {
     const q = shrineQuery.trim().toLowerCase();
@@ -156,7 +167,6 @@ export const WorldWarPanel = ({
   const isViewerEliminated =
     !!data.viewerParticipant?.eliminatedAt &&
     w.winnerVillageId !== data.viewerParticipant.villageId;
-  const livingParticipants = getLivingWorldWarParticipants(w);
   const viewerRank =
     data.viewerParticipant?.placement ??
     sortedParticipants.findIndex((p) => p.villageId === user.villageId) + 1;
@@ -214,13 +224,15 @@ export const WorldWarPanel = ({
         </Alert>
       )}
 
-      {w.status === "COMPLETED" && w.winnerVillage && (
+      {w.status === "COMPLETED" && w.winnerVillageId && (
         <Alert>
           <Trophy className="h-4 w-4" aria-hidden />
           <AlertDescription>
             <p>
-              <strong>{w.winnerVillage.name}</strong> won the World War and claimed{" "}
-              {rules.rewardMultiplier}× victory rewards!
+              <strong>
+                {w.winnerVillage?.name ?? villageNames.get(w.winnerVillageId)}
+              </strong>{" "}
+              won the World War and claimed {rules.rewardMultiplier}× victory rewards!
             </p>
           </AlertDescription>
         </Alert>
@@ -349,12 +361,14 @@ export const WorldWarPanel = ({
                       <span className="font-mono text-muted-foreground text-xs">
                         #{p.placement ?? idx + 1}
                       </span>
-                      <span className="font-semibold text-sm">{p.village.name}</span>
-                      <Badge variant="outline" className="text-[10px]">
-                        {p.villageId === VILLAGE_SYNDICATE_ID
-                          ? "SYNDICATE"
-                          : p.village.type}
-                      </Badge>
+                      <span className="text-sm font-semibold">{p.name}</span>
+                      {p.village && (
+                        <Badge variant="outline" className="text-[10px]">
+                          {p.villageId === VILLAGE_SYNDICATE_ID
+                            ? "SYNDICATE"
+                            : p.village.type}
+                        </Badge>
+                      )}
                       {isViewer && <Badge className="text-[10px]">You</Badge>}
                       {isWinner && (
                         <Badge className="bg-amber-500 text-[10px] text-black">
@@ -404,7 +418,7 @@ export const WorldWarPanel = ({
                       <span>{hpPct}%</span>
                     </div>
                     <Progress
-                      aria-label={`${p.village.name} townhall HP`}
+                      aria-label={`${p.name} townhall HP`}
                       value={hpPct}
                       className="h-2"
                     />

@@ -145,6 +145,7 @@ import { userCardColumns } from "@/queries/userColumns";
 import {
   extendWarParticipantSql,
   liftBracketImmunitySql,
+  openCypherHunt,
   warMembershipGuard,
   warRaidCombatGuard,
   warSideRelations,
@@ -1026,6 +1027,7 @@ export const findWarCypherHuntForInitiateBattle = (
       defenderBossMaxHealth: true,
       attackerDecryptedAt: true,
       defenderDecryptedAt: true,
+      endsAt: true,
       resolvedAt: true,
     },
     with: {
@@ -1202,17 +1204,21 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal or lost Cypher membership after preload must reject the entire group's entry. */
+/** A heal, closed hunt or lost Cypher membership after preload must reject the entire group's entry. */
 const matchBattleParticipants = (
   expectedRows: number,
   snapshots: Pick<UserData, "userId" | "curHealth">[],
-  cypherBoss?: { warId: string; sideVillageId: string },
+  cypherBoss?: { huntId: string; warId: string; sideVillageId: string },
 ) => {
   if (!snapshots[0] || snapshots.length !== expectedRows) return sql`false`;
-  const membership =
-    cypherBoss && warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId);
+  const cypherEntry =
+    cypherBoss &&
+    and(
+      openCypherHunt(cypherBoss.huntId),
+      warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId),
+    );
   if (expectedRows === 1)
-    return and(eq(userData.curHealth, snapshots[0].curHealth), membership);
+    return and(eq(userData.curHealth, snapshots[0].curHealth), cypherEntry);
 
   const matches = or(
     ...snapshots.map(({ userId, curHealth }) =>
@@ -1222,7 +1228,7 @@ const matchBattleParticipants = (
   // COUNT forces MySQL to materialize the self-read before the UPDATE. Lock the
   // matching rows so a heal cannot commit between that check and battle entry.
   return sql`(SELECT matched FROM (
-    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${and(matches, membership)} FOR UPDATE
+    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${and(matches, cypherEntry)} FOR UPDATE
   ) AS battleHealth) = ${expectedRows}`;
 };
 
@@ -1259,7 +1265,7 @@ export const updateUserDataForCreateBattle = (
     clanBattle?: undefined | { queueId: string; battleId: string };
     quickEntryIds?: string[];
     raidQueueClaim?: { teamId: string; claimId: string };
-    cypherBoss?: { warId: string; sideVillageId: string };
+    cypherBoss?: { huntId: string; warId: string; sideVillageId: string };
     questBattleSource?: { questId: undefined | string } | undefined;
     caravan?: CaravanBattleState;
   },

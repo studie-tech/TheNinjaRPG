@@ -377,6 +377,27 @@ describe("WorldWarPanel", () => {
     expect(view.getByText("Combat Record")).toBeDefined();
   });
 
+  it("keeps a disbanded faction's winning placement visible in history", () => {
+    settleWorldWar("v-2");
+    info = makeWorldWarInfo({
+      war: {
+        ...info.war,
+        winnerVillage: null,
+        participants: info.war.participants.map((p) =>
+          p.villageId === "v-2" ? { ...p, village: null } : p,
+        ),
+      },
+    });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByText(/won the World War/).textContent).toContain(
+      "Disbanded faction won",
+    );
+    expect(view.getByText("#1").parentElement?.textContent).toContain(
+      "Disbanded faction",
+    );
+    expect(view.getAllByRole("progressbar")).toHaveLength(3);
+  });
+
   it("keeps shared placements and recorded penalties in a draw", () => {
     viewerVillageId = "v-2";
     settleWorldWar(null);

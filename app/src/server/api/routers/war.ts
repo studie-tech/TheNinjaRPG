@@ -1,6 +1,7 @@
 import { count, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { getActionRecoveryActivity } from "@/deltas/actionReadiness";
 import {
   getCancelWarMissionUserUpdate,
   getCompleteWarMissionUserUpdate,
@@ -151,6 +152,7 @@ import {
   listWarMercenaryForGetMercenaryOffers,
   listWarMercenaryForInviteMercenary,
   selectClanMemberCountForVillage,
+  selectOpenCypherHunt,
   selectUserDataForCancelWarDeclaration,
   selectUserDataForGetVillageMemberCount2,
   selectUserDataForVoteOnWarDeclaration,
@@ -535,7 +537,10 @@ export const warRouter = createTRPCRouter({
       if (!side && !viewerParticipant) return null;
       const viewerSide = side ?? viewerParticipant?.villageId ?? "";
       const villageNames = new Map(
-        activeWar.participants.map((p) => [p.villageId, p.village.name]),
+        activeWar.participants.map((p) => [
+          p.villageId,
+          p.village?.name ?? "Disbanded faction",
+        ]),
       );
       const cypherHunts = rawCypherHunts.map((hunt) =>
         worldWar
@@ -698,7 +703,7 @@ export const warRouter = createTRPCRouter({
         return errorResponse("You must be awake with no pending war mission");
       if (isWorldWar(activeWar)) {
         const livingEnemies = getLivingWorldWarParticipants(activeWar).filter(
-          (p) => p.villageId !== side,
+          (p) => p.villageId !== side && !!p.village,
         );
         const livingEnemyIds = new Set(livingEnemies.map((p) => p.villageId));
         if (
@@ -1294,6 +1299,18 @@ export const warRouter = createTRPCRouter({
       if (!team.queue.some((m) => m.userId === ctx.userId))
         return errorResponse("You are not in this group");
 
+      const closeGroup = async () => {
+        await cleanupCypherHuntQueues(ctx.drizzle, team.attackerEntityId);
+        // The group wake count cannot confirm which player recovered.
+        const actor = await fetchUser(ctx.drizzle, ctx.userId);
+        return {
+          ...errorResponse("This Cypher Hunt has ended"),
+          userRecovery: {
+            userId: actor.userId,
+            activity: getActionRecoveryActivity(actor),
+          },
+        };
+      };
       const [hunt, activeWar] = await Promise.all([
         findWarCypherHuntById(ctx.drizzle, team.attackerEntityId),
         findWarForCypherHunt(ctx.drizzle, team.attackerEntityId),
@@ -1307,8 +1324,7 @@ export const warRouter = createTRPCRouter({
         hunt.endsAt <= now ||
         !isObjectiveWarActive(activeWar, now)
       ) {
-        if (hunt) await cleanupCypherHuntQueues(ctx.drizzle, hunt.id);
-        return errorResponse("This Cypher Hunt has ended");
+        return closeGroup();
       }
 
       const rules = resolveWarRules(activeWar.rules);
@@ -1384,12 +1400,18 @@ export const warRouter = createTRPCRouter({
             claimId,
             invalidSeats,
           );
-          return errorResponse(
-            "Players who no longer represent this side were removed. Refresh and try again.",
-          );
+        } else {
+          await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
         }
-        await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
-        return errorResponse(message);
+        // Resolution skips claimed groups. Recheck after releasing so a racing
+        // cleanup either sees the group or has already closed the hunt.
+        const [open] = await selectOpenCypherHunt(ctx.drizzle, hunt.id);
+        if (!open) return closeGroup();
+        return errorResponse(
+          invalidSeats.length
+            ? "Players who no longer represent this side were removed. Refresh and try again."
+            : message,
+        );
       };
       try {
         const currentMembers = await loadRoster();
@@ -1408,8 +1430,10 @@ export const warRouter = createTRPCRouter({
           Date.now() < lobbyReadyAt.getTime() - LOBBY_BUFFER_MS &&
           currentMembers.length < team.raidMaxPlayers
         ) {
-          await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
-          return errorResponse("Wait for the lobby timer or a full group");
+          return await releaseGroup(
+            currentMembers,
+            "Wait for the lobby timer or a full group",
+          );
         }
 
         const memberIds = currentMembers.map((m) => m.userId);
@@ -1462,7 +1486,7 @@ export const warRouter = createTRPCRouter({
           result.message || "Failed to start Cypher Boss battle",
         );
       } catch (error) {
-        await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
+        await releaseGroup([], "Failed to start Cypher Boss battle");
         throw error;
       }
     }),

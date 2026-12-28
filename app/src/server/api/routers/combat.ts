@@ -3946,6 +3946,7 @@ export const initiateBattle = async (
     if (
       !cypherHuntRow ||
       cypherHuntRow.resolvedAt ||
+      cypherHuntRow.endsAt <= new Date() ||
       !sideDecrypted ||
       !bossCurrent ||
       bossCurrent <= 0

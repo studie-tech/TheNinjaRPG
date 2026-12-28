@@ -1064,7 +1064,7 @@ export const advanceWorldWarResetTimestamp = (
 // Elimination & Victory Settlement
 // =============================================
 
-/** Idempotently claim elimination and penalty delivery for a 0-HP participant. */
+/** Idempotently claim elimination and penalty delivery for a defeated or disbanded participant. */
 export const claimWorldWarParticipantElimination = (
   client: Pick<DrizzleClient, "update">,
   warId: string,
@@ -1075,6 +1075,7 @@ export const claimWorldWarParticipantElimination = (
   client
     .update(warParticipant)
     .set({
+      warHealth: 0,
       eliminatedAt: sql`COALESCE(${warParticipant.eliminatedAt}, ${at})`,
       penaltyAppliedAt: at,
       placement,
