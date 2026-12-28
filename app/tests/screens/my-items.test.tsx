@@ -71,6 +71,17 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
+it("shows item shortcuts in Gear and Home and hides them in Look", async () => {
+  const { MyItemsScreen } = await import("@/screens/items/MyItemsScreen");
+  const view = render(<MyItemsScreen />);
+  const shortcuts = () => screen.queryByRole("button", { name: "Shortcuts and tips" });
+  expect(shortcuts()).not.toBeNull();
+  view.rerender(shown.renderMenu?.("look"));
+  expect(shortcuts()).toBeNull();
+  view.rerender(shown.renderMenu?.("home"));
+  expect(shortcuts()).not.toBeNull();
+});
+
 it("buys an item slot once, and not with the double tap that opened the question", async () => {
   // Loaded here, as its modules read the client when they load.
   const { MyItemsScreen } = await import("@/screens/items/MyItemsScreen");

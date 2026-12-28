@@ -1593,6 +1593,7 @@ it("takes only the star's key and the search on tiles while selecting", () => {
 const homeOf = (): NonNullable<Parameters<typeof ItemsWorkspace>[0]["home"]> => ({
   place: "backpack",
   onPlaceChange: () => {},
+  bucket: "all",
   items: [],
   count: 0,
   capacity: 15,

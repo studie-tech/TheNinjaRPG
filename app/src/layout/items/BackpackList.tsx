@@ -204,7 +204,7 @@ export function BackpackList({
             onClear={clearFilters}
             onTaken={() => focusFilterTool(rootRef.current)}
           />
-          <TooltipProvider delayDuration={350} disableHoverableContent>
+          <TooltipProvider disableHoverableContent>
             <ul
               ref={listRef}
               aria-label={label}

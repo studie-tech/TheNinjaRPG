@@ -55,7 +55,7 @@ export function SidebarButton({
     setTooltipSide(isRow ? "top" : "right");
   };
   return (
-    <TooltipProvider delayDuration={50}>
+    <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild onPointerEnter={placeTooltip} onFocus={placeTooltip}>
           <Button

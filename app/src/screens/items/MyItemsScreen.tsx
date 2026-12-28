@@ -323,7 +323,7 @@ export function MyItemsScreen() {
               )}
               renderMenu={(mode) => (
                 <>
-                  <ItemShortcutsButton />
+                  {mode !== "look" && <ItemShortcutsButton />}
                   <ItemsMenu
                     userItems={userItems}
                     mode={mode}

@@ -1403,9 +1403,7 @@ export function ItemsWorkspace({
         // reach.
         renderGearActions?.("panel", characterToggle)
       )}
-      <TooltipProvider delayDuration={350} disableHoverableContent>
-        {figure(figureLayout)}
-      </TooltipProvider>
+      <TooltipProvider disableHoverableContent>{figure(figureLayout)}</TooltipProvider>
       {figureLayout === "doll" && !isLook && (
         <div className={cn("mt-auto min-h-0 overflow-y-auto", THIN_SCROLL)}>
           <GearEffects rows={effectRows} />
@@ -1676,7 +1674,7 @@ export function ItemsWorkspace({
                   !strip.pinsSlots && "invisible absolute inset-x-0",
                 )}
               >
-                <TooltipProvider delayDuration={350} disableHoverableContent>
+                <TooltipProvider disableHoverableContent>
                   {figure(isDocked && isPouchOpen ? "pouch" : "strip")}
                 </TooltipProvider>
               </div>
