@@ -215,7 +215,9 @@ describe("showRewardToast", () => {
     );
     try {
       expect(view.getByText(/Sands of Time/)).toBeTruthy();
-      expect(view.getByText("Your equipped bloodline is unchanged.")).toBeTruthy();
+      expect(
+        view.getByText("Adding a bloodline to history doesn't equip it."),
+      ).toBeTruthy();
       expect(view.getByText("Open bloodline swap").getAttribute("href")).toBe(
         BLOODLINE_SWAP_HREF,
       );

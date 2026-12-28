@@ -54,7 +54,7 @@ describe("describeBloodlineSwap", () => {
   it("quotes today's price when the allowance could reset before the swap", () => {
     const availableAt = new Date(now.getTime() + (4 * 24 + 20) * HOUR);
     expect(describeBloodlineSwap({ ...paid, federalStatus: "GOLD", availableAt })).toBe(
-      `Your equipped bloodline is unchanged. You can swap from history in 4 days, 20 hours (currently ${COST_SWAP_BLOODLINE} reputation points).`,
+      `Adding a bloodline to history doesn't equip it. You can swap from history in 4 days, 20 hours (currently ${COST_SWAP_BLOODLINE} reputation points).`,
     );
   });
 
@@ -78,10 +78,10 @@ describe("describeBloodlineSwap", () => {
     expect(
       describeBloodlineSwap({ ...paid, federalStatus: "DIAMOND", availableAt }),
     ).toBe(
-      `Your equipped bloodline is unchanged. You can swap from history in 1 hour, 0 mins (currently ${COST_SWAP_BLOODLINE} reputation points). Eligible Diamond swaps are free with no cooldown.`,
+      `Adding a bloodline to history doesn't equip it. You can swap from history in 1 hour, 0 mins (currently ${COST_SWAP_BLOODLINE} reputation points). Eligible Diamond swaps are free with no cooldown.`,
     );
     expect(describeBloodlineSwap(undefined)).toBe(
-      "Your equipped bloodline is unchanged.",
+      "Adding a bloodline to history doesn't equip it.",
     );
   });
 });

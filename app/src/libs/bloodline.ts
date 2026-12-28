@@ -178,8 +178,8 @@ export const describeBloodlineSwapCost = (
 
 /** Explain a bloodline reward without assuming a Diamond pick needs a history swap. */
 export const describeBloodlineSwap = (status: BloodlineSwapStatus | undefined) => {
-  const unchanged = "Your equipped bloodline is unchanged.";
-  if (!status) return unchanged;
+  const historyNote = "Adding a bloodline to history doesn't equip it.";
+  if (!status) return historyNote;
   const { availableAt, serverTime } = status;
   const cost = describeBloodlineSwapCost(status);
   // A supporter allowance may reset before the cooldown ends.
@@ -191,7 +191,7 @@ export const describeBloodlineSwap = (status: BloodlineSwapStatus | undefined) =
     status.federalStatus === "DIAMOND"
       ? " Eligible Diamond swaps are free with no cooldown."
       : "";
-  return `${unchanged} You can swap from history ${when}.${diamond}`;
+  return `${historyNote} You can swap from history ${when}.${diamond}`;
 };
 
 /** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */
