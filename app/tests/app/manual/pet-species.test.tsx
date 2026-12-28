@@ -623,20 +623,31 @@ it("replaces stored AI rules that are no longer allowed", async () => {
   expect(update.mock.calls[0]?.[0].data.aiRules).toEqual([]);
 });
 
-it("creates no species from another tab while its AI rules are unsaved", async () => {
-  vi.spyOn(AiProfileEdit, "default").mockImplementation(RuleEditor);
-  const view = await mount();
-  fireEvent.click(await view.findByRole("button", { name: "New species" }));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
-  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "General" }), { button: 0 });
-  fireEvent.click(view.getByRole("button", { name: "Create species" }));
-  await view.findAllByText(/The AI tab has unsaved rules/);
-  expect(create).not.toHaveBeenCalled();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
-  fireEvent.click(view.getByRole("button", { name: "Discard" }));
-  expect(view.queryByText(/The AI tab has unsaved rules/)).toBeNull();
-});
+it.each(["button", "form"])(
+  "keeps a new species with unsaved AI rules open on General %s submission",
+  async (source) => {
+    vi.spyOn(AiProfileEdit, "default").mockImplementation(RuleEditor);
+    const view = await mount();
+    fireEvent.click(await view.findByRole("button", { name: "New species" }));
+    fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+    fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    fireEvent.mouseDown(view.getByRole("tab", { name: "General" }), { button: 0 });
+    const name = view.getByRole("textbox", { name: "Species name" });
+    fireEvent.change(name, { target: { value: "Fennec" } });
+    if (source === "form") {
+      expect(fireEvent.submit(name.closest("form")!)).toBe(false);
+    } else {
+      fireEvent.click(view.getByRole("button", { name: "Create species" }));
+    }
+    await view.findAllByText(/The AI tab has unsaved rules/);
+    expect(create).not.toHaveBeenCalled();
+    expect(name).toHaveProperty("value", "Fennec");
+    fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+    expect(view.getByRole("button", { name: /Rule 1:/ })).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Discard" }));
+    expect(view.queryByText(/The AI tab has unsaved rules/)).toBeNull();
+  },
+);
 
 it("keeps unsaved AI rules while other tabs change and save", async () => {
   const view = await editRules();

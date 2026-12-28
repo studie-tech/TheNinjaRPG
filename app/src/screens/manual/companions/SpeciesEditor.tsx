@@ -98,6 +98,11 @@ const SpeciesForm = ({
   const setEffects = (values: ZodPetSpeciesEffect[]) =>
     form.setValue("effects", values, { shouldDirty: true });
   const contentForm = form as unknown as UseFormReturn<ZodPetSpeciesType>;
+  // Enter can submit an EditContent form even when its own save button is hidden.
+  const onSubmit = (event?: React.BaseSyntheticEvent) => {
+    event?.preventDefault();
+    return save();
+  };
   return (
     <fieldset disabled={isSaving} className="min-w-0">
       <FormErrorSummary form={form} />
@@ -120,7 +125,7 @@ const SpeciesForm = ({
             form={contentForm}
             formData={formData}
             showSubmit={false}
-            onAccept={() => save()}
+            onAccept={onSubmit}
             submitLoading={isSaving}
           >
             <p className="col-span-full text-muted-foreground text-sm">
@@ -159,7 +164,7 @@ const SpeciesForm = ({
             form={contentForm}
             formData={editor.loadoutFormData}
             showSubmit={false}
-            onAccept={() => save()}
+            onAccept={onSubmit}
             submitLoading={isSaving || editor.catalogue.isPending}
           />
           {editor.catalogue.hasNextPage && (
