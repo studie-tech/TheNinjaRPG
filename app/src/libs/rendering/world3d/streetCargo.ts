@@ -45,6 +45,7 @@ export const cargoHalfWidth = {
   darkBeacon: 0.325,
   clawMarks: 0.32,
   ironPlate: 0.3,
+  supplyPost: 0.3,
   brokenPost: 0.3,
   mapStand: 0.34,
   surveyDraft: 0.34,
@@ -144,7 +145,12 @@ export const createStreetCargo = (
         shardCut(face, kind);
       else if (kind === "signalBeacon" || kind === "darkBeacon")
         beacon(face, kind === "signalBeacon");
-      else if (kind === "clawMarks" || kind === "ironPlate" || kind === "brokenPost")
+      else if (
+        kind === "clawMarks" ||
+        kind === "ironPlate" ||
+        kind === "supplyPost" ||
+        kind === "brokenPost"
+      )
         brokenPost(face, kind);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
@@ -1949,8 +1955,11 @@ const beacon = (face: Face, lit: boolean) => {
   plank(face, gold, 0, 1.11, 0, 0.23, 0.04, 0.056);
 };
 
-/** The splintered crown stays behind when the shoulder plate is lifted off. */
-const brokenPost = (face: Face, kind: "clawMarks" | "ironPlate" | "brokenPost") => {
+/** The splintered crown stays behind when the plate or supplies are taken. */
+const brokenPost = (
+  face: Face,
+  kind: "clawMarks" | "ironPlate" | "supplyPost" | "brokenPost",
+) => {
   const marker = kind === "clawMarks";
   const w = marker ? 0.078 : 0.117;
   const split = [
@@ -2005,6 +2014,66 @@ const brokenPost = (face: Face, kind: "clawMarks" | "ironPlate" | "brokenPost") 
   stoneChips(face, [42, 37, 34], [92, 82, 72], 0.018, 0.65, 0.69);
   if (marker) clawMarks(face);
   if (kind === "ironPlate") ironPlate(face);
+  if (kind === "supplyPost") fuelBundle(face);
+};
+
+const fuelBundle = (face: Face) => {
+  const glaze: RGB = [10, 5, 16],
+    wax: RGB = [121, 6, 235],
+    red: RGB = [232, 6, 3],
+    gold: RGB = [255, 202, 68];
+  for (const [x, h] of [
+    [-0.144, 0.34],
+    [0, 0.395],
+    [0.144, 0.365],
+  ] as const) {
+    turn(face, x, 0.175, 8, [
+      [0, 0.064, iron],
+      [0.016, 0.07, straw],
+      [h - 0.052, 0.07, glaze],
+      [h - 0.041, 0.072, straw],
+      [h - 0.012, 0.072, wax],
+      [h, 0.06, [181, 56, 255]],
+      [h, 0, wax],
+    ]);
+    // Let the sealing wax run down over each rim.
+    face(
+      wax,
+      [x, h - 0.017, 0.25],
+      [x + 0.025, h - 0.028, 0.24],
+      [x, h - 0.083, 0.248],
+      [x - 0.025, h - 0.028, 0.24],
+    );
+  }
+  // The cord wraps the outer cylinders and dips under the bell's weight.
+  const cord = (y: number): Point[] => [
+    [0.036, y - 0.02, 0.302],
+    [0.144, y, 0.251],
+    [0.198, y, 0.229],
+    [0.22, y, 0.175],
+    [0.198, y, 0.121],
+    [0.144, y, 0.099],
+    [-0.144, y, 0.099],
+    [-0.198, y, 0.121],
+    [-0.22, y, 0.175],
+    [-0.198, y, 0.229],
+    [-0.144, y, 0.251],
+  ];
+  joinRings(face, lacquer, cord(0.18), cord(0.191), false);
+  joinRings(face, red, cord(0.191), cord(0.211), false);
+  turn(face, 0.036, 0.302, 8, [
+    [0.035, 0.006, iron],
+    [0.05, 0.016, brass],
+    [0.062, 0.005, gold],
+    [0.103, 0.005, iron],
+    [0.089, 0.052, bark],
+    [0.102, 0.052, gold],
+    [0.114, 0.038, brass],
+    [0.143, 0.031, brass],
+    [0.161, 0.011, gold],
+    [0.18, 0.023, lacquer],
+    [0.197, 0, red],
+  ]);
 };
 
 const clawMarks = (face: Face) => {

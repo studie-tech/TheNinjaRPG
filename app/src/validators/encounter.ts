@@ -59,6 +59,7 @@ export const villageScenery = {
   darkBeacon: { label: "Uncapped Blacksteel beacon", closeUp: true },
   clawMarks: { label: "Clawed wooden waymarker", closeUp: true },
   ironPlate: { label: "Wolf shoulder plate on broken post", closeUp: true },
+  supplyPost: { label: "Sealed fuel cylinders at broken post", closeUp: true },
   brokenPost: { label: "Broken wooden post", closeUp: true },
   oilFlask: { label: "Oil flask", closeUp: true },
   coldLamp: { label: "Unlit watch lamp", closeUp: true },

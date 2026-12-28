@@ -283,6 +283,7 @@ it.each([
   ["darkBeacon", 0, 2, undefined],
   ["clawMarks", 0, 2, undefined],
   ["ironPlate", 1, 0, undefined],
+  ["supplyPost", 0, 2, undefined],
   ["brokenPost", 1, 0, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
@@ -434,7 +435,7 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
 });
 
 const removePendingProp = (
-  pendingProp: "resonantFork" | "ironPlate" | "signalBeacon",
+  pendingProp: "resonantFork" | "ironPlate" | "signalBeacon" | "supplyPost",
   prop: "shardCut" | "brokenPost" | "darkBeacon",
 ) => {
   const { actors, snapshot } = fixture();
@@ -492,6 +493,28 @@ it("lifts the wolf plate and its entire violet seam off the broken post", () => 
   expect(seam.max.y - seam.min.y).toBeGreaterThan(0.2);
   expect(seam.max.x - seam.min.x).toBeGreaterThan(0.14);
   expect(violet(empty).isEmpty()).toBeTrue();
+});
+
+it("takes the three violet seals and brass bell together, leaving the splinters", () => {
+  const { pending, empty } = removePendingProp("supplyPost", "brokenPost");
+  empty.geometry.computeBoundingBox();
+  const post = empty.geometry.boundingBox!;
+  const model = new Mesh(pending.geometry, pending.material);
+  const colour = model.geometry.getAttribute("color");
+  const top = new Raycaster(new Vector3(0, 1, 0.175), new Vector3(0, -1, 0));
+  const seals = new Set<number>();
+  for (const x of [-0.14, 0, 0.14]) {
+    top.ray.origin.x = x;
+    const hit = top.intersectObject(model)[0]!;
+    expect(colour.getZ(hit.face!.a)).toBeGreaterThan(0.85);
+    seals.add(hit.point.y);
+  }
+  expect(seals.size).toBe(3);
+  expect(Math.max(...seals)).toBeLessThan(post.max.y);
+  const front = new Raycaster(new Vector3(0.036, 0.12, 1), new Vector3(0, 0, -1));
+  const bell = front.intersectObject(model)[0]!;
+  expect(colour.getY(bell.face!.a)).toBeGreaterThan(0.5);
+  expect(bell.point.z).toBeGreaterThan(post.max.z);
 });
 
 it("exposes the socket and darkens the recessed signal when the beacon cap is lifted", () => {
