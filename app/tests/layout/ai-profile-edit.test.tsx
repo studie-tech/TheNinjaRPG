@@ -54,6 +54,7 @@ const mocks = {
   loadingId: "",
   toggle: vi.fn(),
   toggling: false,
+  saving: false,
   save: vi.fn(),
   /** Deliver the server's answer to a save. */
   answerSave: async (_result: { success: boolean; message: string }) =>
@@ -93,7 +94,7 @@ const api = {
           mocks.save(input);
           mocks.answerSave = (result) => options.onSuccess(result, input, snapshot);
         },
-        isPending: false,
+        isPending: mocks.saving,
       }),
     },
   },
@@ -126,6 +127,7 @@ beforeEach(() => {
   queryClient.setQueryData(profileKey("custom"), mocks.profile);
   mocks.loadingId = "";
   mocks.toggling = false;
+  mocks.saving = false;
 });
 
 afterEach(async () => {
@@ -764,6 +766,8 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(view.getByText("2 of 2 rules")).toBeDefined();
     expect(isDisabled(view.getByRole("button", { name: "Add rule" }))).toBe(true);
     expect(isDisabled(view.getByRole("button", { name: "Add group" }))).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Rule 1 actions" }));
+    expect(isDisabled(view.getByRole("button", { name: "Insert above" }))).toBe(true);
     expect(
       view.getByText("Rule limit reached. Delete a rule to add another."),
     ).toBeDefined();
@@ -869,12 +873,11 @@ describe("a player's rules for a jutsu loadout", () => {
 
   it("keeps the loadout and the rules choice on screen while other rules load", () => {
     const slot = <button type="button">Loadout picker</button>;
-    const onReset = vi.fn();
-    const view = player({ loadoutSlot: slot, ...withCopy, onReset });
+    const view = player({ loadoutSlot: slot, ...withCopy });
     mocks.loadingId = "elsewhere";
     view.rerender(
       editor(
-        { ...ownLimit, loadoutSlot: slot, ...withCopy, onReset },
+        { ...ownLimit, loadoutSlot: slot, ...withCopy },
         { aiProfileId: "elsewhere" },
       ),
     );
@@ -896,7 +899,6 @@ describe("a player's rules for a jutsu loadout", () => {
       const view = player({
         loadoutSlot: <button type="button">Loadout picker</button>,
         ...withCopy,
-        onReset: vi.fn(),
       });
       expect(view.getByRole("button", { name: "Loadout picker" })).toBeTruthy();
       expect(view.getByText(/could not be loaded/)).toBeTruthy();
@@ -917,7 +919,7 @@ describe("a player's rules for a jutsu loadout", () => {
   });
 
   it("shows the Default rules read-only with a way to write custom ones", () => {
-    const view = player({ ...withCopy, onReset: vi.fn() }, { aiProfileId: null });
+    const view = player(withCopy, { aiProfileId: null });
     expect(view.getByText("This loadout fights with the Default rules.")).toBeTruthy();
     // The Default rules' own rules are numbered; their fallback rules stay folded below.
     expect(view.getAllByText(/^Default rule \d+:/)).toHaveLength(1);
@@ -1001,11 +1003,9 @@ describe("a player's rules for a jutsu loadout", () => {
       includeDefaultRules: true,
       rules: [...custom(2), ...getBackupRules()],
     });
-    const onReset = vi.fn();
-    const view = player(
-      { ...withCopy, onReset },
-      { jutsus: [{ jutsuId: "fire", jutsu: usable("Fire Ball") }] },
-    );
+    const view = player(withCopy, {
+      jutsus: [{ jutsuId: "fire", jutsu: usable("Fire Ball") }],
+    });
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
     ruleMenu(view, 1, "Delete rule");
     choose(view, "Action", "Use a jutsu");
@@ -1019,21 +1019,26 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(view.queryByText("Rule 1: choose a jutsu.")).toBeNull();
     expect(view.getByText("2 of 2 rules")).toBeDefined();
     // Replacing unsaved edits with a copy leaves the saved rules alone.
-    expect(onReset).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["the Default or Custom choice switches", true],
-    ["the caller switches or resets them", false],
-  ])("keeps the rules read-only while %s", (_when, toggling) => {
-    mocks.toggling = toggling;
-    const view = player({ ...withCopy, locked: !toggling });
+    ["the Default or Custom choice switches", "toggling"],
+    ["the caller switches loadouts", "locked"],
+    ["a save or reset is pending", "saving"],
+  ])("keeps the rules read-only while %s", (_when, operation) => {
+    mocks.toggling = operation === "toggling";
+    mocks.saving = operation === "saving";
+    const locked = operation === "locked";
+    const onBusyChange = vi.fn();
+    const view = player({ ...withCopy, locked, onBusyChange });
+    expect(onBusyChange).toHaveBeenLastCalledWith(!locked);
     expect(view.queryByRole("button", { name: "Add rule" })).toBeNull();
     expect(view.queryByRole("button", { name: "Rule 1 actions" })).toBeNull();
     for (const name of ["More", "Default", "Custom"])
       expect(isDisabled(view.getByRole("button", { name }))).toBe(true);
     // Nor can the Default view start a second switch.
-    view.rerender(editor({ ...ownLimit, locked: !toggling }, { aiProfileId: null }));
+    view.rerender(editor({ ...ownLimit, locked }, { aiProfileId: null }));
     const write = view.getByRole("button", { name: "Write custom rules" });
     expect(isDisabled(write)).toBe(true);
   });
@@ -1097,13 +1102,6 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(
       view.getByRole("button", { name: /^Rule 2:\s*Always\s*End my turn$/ }),
     ).toBeTruthy();
-  });
-
-  it("tells the caller while the Default or Custom choice switches", () => {
-    mocks.toggling = true;
-    const onTogglingChange = vi.fn();
-    player({ onTogglingChange });
-    expect(onTogglingChange).toHaveBeenLastCalledWith(true);
   });
 
   it("says when the copied rules are the rules already saved", async () => {
@@ -1237,7 +1235,7 @@ describe("a player's rules for a jutsu loadout", () => {
   });
 
   it("returns focus to More when the Reset confirmation is closed", async () => {
-    const view = player({ onReset: vi.fn() });
+    const view = player();
     const moreButton = view.getByRole("button", { name: "More" });
     act(() => moreButton.focus());
     more(view, "Reset rules");
@@ -1246,9 +1244,10 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(document.activeElement === moreButton).toBe(true);
   });
 
-  it("resets the rules only after a confirmation, and never over unsaved edits", () => {
-    const onReset = vi.fn();
-    const view = player({ onReset });
+  it("keeps the confirmed reset when the old profile stays in cache", async () => {
+    const view = player();
+    const key = profileKey("custom");
+    await queryClient.invalidateQueries({ queryKey: key });
     more(view, "Reset rules");
     // The confirmation describes the starter rule the reset saves.
     expect(
@@ -1256,10 +1255,48 @@ describe("a player's rules for a jutsu loadout", () => {
         /one rule that moves towards an opponent, plus the fallback rules/,
       ),
     ).toBeTruthy();
-    expect(onReset).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
-    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    const starter = {
+      conditions: [{ type: "distance_higher_than", value: 2 }],
+      action: { type: "move_towards_opponent" },
+    };
+    expect(mocks.save.mock.lastCall?.[0]).toMatchObject({
+      id: "custom",
+      includeDefaultRules: true,
+      rules: [starter],
+    });
+    await act(() => mocks.answerSave({ success: true, message: "AI rules saved" }));
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(view.getByText("AI rules reset")).toBeTruthy();
+    expect(rows(view)[0]?.textContent).toContain("Move towards");
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    fireEvent.click(view.getByRole("button", { name: "Discard" }));
+    expect(rows(view)).toHaveLength(1);
+    expect(rows(view)[0]?.textContent).toContain("Move towards");
+    expect(view.queryByText("AI rules reset")).toBeNull();
+  });
+
+  it("clears the reset notice on a loadout switch", async () => {
+    const view = player();
+    more(view, "Reset rules");
+    fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
+    await act(() => mocks.answerSave({ success: true, message: "AI rules saved" }));
+    expect(view.getByText("AI rules reset")).toBeTruthy();
+    view.rerender(editor(ownLimit, { aiProfileId: "other" }));
+    expect(view.queryByText("AI rules reset")).toBeNull();
+  });
+
+  it("shows a reset refusal and prevents a reset over unsaved edits", async () => {
+    const view = player();
+    more(view, "Reset rules");
+    fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
+    await act(() => mocks.answerSave({ success: false, message: "Not allowed" }));
+    expect(view.getByText("Not allowed")).toBeTruthy();
+    expect(rows(view)[0]?.textContent).toContain("End my turn");
+    fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+    expect(view.queryByText("Not allowed")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "More" }));
     const reset = view.getByRole("button", { name: "Reset rules" });
     expect(isDisabled(reset)).toBe(true);
@@ -1285,6 +1322,22 @@ describe("AI profile rule organization", () => {
     expect(
       rules.slice(-5).map(({ conditions, action }) => ({ conditions, action })),
     ).toEqual(getBackupRules());
+  });
+
+  it("inserts above the chosen rule in its group and focuses the new editor", async () => {
+    const group = { id: "g", name: "Phase", note: "" };
+    mocks.profile.rules[0]!.group = group;
+    mocks.profile.rules.unshift(...custom(1));
+    const view = mount();
+    ruleMenu(view, 2, "Insert above");
+    await act(() => flushRadixFocus());
+    const inserted = rows(view)[1]!;
+    expect(inserted.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(inserted);
+    expect(save(view).rules.slice(1, 3)).toMatchObject([
+      { group, action: { type: "move_towards_opponent" } },
+      { group, action: { type: "end_turn" } },
+    ]);
   });
 
   it("keeps the open rule open when it moves", () => {

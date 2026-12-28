@@ -33,7 +33,6 @@ import { useAutoCombatSetting } from "@/hooks/combat";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
-import { useUpdateAiProfile } from "@/hooks/useUpdateAiProfile";
 import { ActionSettings } from "@/layout/ActionSettings";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import { ElementalMastery } from "@/layout/ElementalMastery";
@@ -45,11 +44,6 @@ import { QueryError } from "@/layout/QueryError";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import {
-  ActionMoveTowardsOpponent,
-  AiRule,
-  ConditionDistanceHigherThan,
-} from "@/validators/ai";
 import {
   type UpdateUserPreferencesSchema,
   updateUserPreferencesSchema,
@@ -94,7 +88,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   });
   const [hasUnsavedRules, setHasUnsavedRules] = useState(false);
   const [isSwitchingLoadout, setIsSwitchingLoadout] = useState(false);
-  const [isTogglingRules, setIsTogglingRules] = useState(false);
+  const [isUpdatingRules, setIsUpdatingRules] = useState(false);
   const unsavedRulesId = useId();
   const { prepareLoadoutUpdate, updateToggledAiLoadout } = useJutsuLoadoutCacheUpdate();
   const [battleDescriptionDraft, setBattleDescriptionDraft] = useState(
@@ -155,15 +149,11 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   };
 
   const aiProfileId = userData?.aiProfileId || "Default";
-  const { mutate: updateAiProfile, isPending } = useUpdateAiProfile(
-    aiProfileId,
-    (data) => actionFeedback.report(data, "AI rules reset"),
-  );
 
-  // The reset result and the warning about leaving belong to the current draft.
+  // The warning about leaving the rules tab ends with the unsaved edits.
   useEffect(() => {
-    if (showRules) actionFeedback.clear();
-  }, [showRules, aiProfileId, userData?.jutsuLoadout, hasUnsavedRules]);
+    if (showRules && !hasUnsavedRules) actionFeedback.clear();
+  }, [showRules, hasUnsavedRules]);
 
   // Update highest preferences
   const {
@@ -234,10 +224,18 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
       className="w-full"
     >
       <TabsList>
-        <TabsTrigger className="min-h-10 flex-1 px-2" value="combat">
+        <TabsTrigger
+          className="min-h-10 flex-1 px-2"
+          value="combat"
+          disabled={isUpdatingRules}
+        >
           Settings
         </TabsTrigger>
-        <TabsTrigger className="min-h-10 flex-1 px-2" value="preferred">
+        <TabsTrigger
+          className="min-h-10 flex-1 px-2"
+          value="preferred"
+          disabled={isUpdatingRules}
+        >
           Stats &amp; elements
         </TabsTrigger>
         <TabsTrigger className="min-h-10 flex-1 px-2" value="aiprofile">
@@ -447,8 +445,8 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
             ])}
             maxCustomRules={AI_PROFILE_MAX_RULES}
             onDirtyChange={setHasUnsavedRules}
-            onTogglingChange={setIsTogglingRules}
-            locked={isSwitchingLoadout || isPending}
+            onBusyChange={setIsUpdatingRules}
+            locked={isSwitchingLoadout}
             toggleCache={{
               prepare: prepareLoadoutUpdate,
               update: (toggled, snapshot) =>
@@ -477,25 +475,12 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 size="large"
                 label="Jutsu loadout"
                 // A Default or Custom switch applies to the loadout active when it lands.
-                disabled={hasUnsavedRules || isTogglingRules || isPending}
+                disabled={hasUnsavedRules || isUpdatingRules}
                 describedBy={hasUnsavedRules ? unsavedRulesId : undefined}
                 onSelecting={setIsSwitchingLoadout}
               />
             }
             unsavedNoticeId={unsavedRulesId}
-            onReset={() => {
-              if (!userData?.aiProfileId) return;
-              updateAiProfile({
-                id: userData.aiProfileId,
-                rules: [
-                  AiRule.parse({
-                    conditions: [ConditionDistanceHigherThan.parse({ value: 2 })],
-                    action: ActionMoveTowardsOpponent.parse({}),
-                  }),
-                ],
-                includeDefaultRules: true,
-              });
-            }}
           />
         ) : isPendingProfile ? (
           <Loader explanation="Loading profile" />

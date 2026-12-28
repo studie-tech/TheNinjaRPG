@@ -1,24 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import * as combat from "@/hooks/combat";
 import * as loadoutCache from "@/hooks/useJutsuLoadoutCacheUpdate";
-import * as aiProfile from "@/hooks/useUpdateAiProfile";
 import * as AiProfileEdit from "@/layout/AiProfileEdit";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { BattleSettingsEdit } from "@/layout/profileEdit/BattleSettingsEdit";
 import * as toast from "@/libs/toast";
 import { mockUserContextValue } from "../setup/userContext";
 
-/** Whether a "Reset rules" request is running. */
-let resetting = false;
 let editorProps: ComponentProps<typeof AiProfileEdit.default>;
-/** What the editor does with the answer to a reset. */
-let reportReset: Parameters<typeof aiProfile.useUpdateAiProfile>[1];
 const savePreferences = vi.fn();
-const saveRules = vi.fn();
 const refetchProfile = vi.fn();
 const prefetchRules = vi.fn();
 const readChoices = vi.fn();
@@ -28,9 +22,7 @@ let setAutoCombat = vi.fn();
 let setPvpAutoCombat = vi.fn();
 
 beforeEach(() => {
-  resetting = false;
   savePreferences.mockReset();
-  saveRules.mockReset();
   refetchProfile.mockReset();
   prefetchRules.mockReset();
   readChoices.mockReset();
@@ -89,10 +81,6 @@ beforeEach(() => {
     train: { selectTrainedElement: mutation },
     jutsu: { getLoadouts: { useQuery: () => ({ data: [] }) } },
   });
-  vi.spyOn(aiProfile, "useUpdateAiProfile").mockImplementation((_id, report) => {
-    reportReset = report;
-    return { mutate: saveRules, isPending: resetting } as never;
-  });
   playerWithRules(null);
   setAutoCombat = vi.fn();
   setPvpAutoCombat = vi.fn();
@@ -106,11 +94,10 @@ beforeEach(() => {
     editorProps = props;
     const {
       onDirtyChange,
-      onTogglingChange,
+      onBusyChange,
       locked,
       loadoutSlot,
       unsavedNoticeId,
-      onReset,
       maxCustomRules,
     } = props;
     return (
@@ -120,18 +107,13 @@ beforeEach(() => {
         <button type="button" onClick={() => onDirtyChange?.(true)}>
           {locked ? "AI profile editor (locked)" : "AI profile editor"}
         </button>
-        <button type="button" onClick={() => onTogglingChange?.(true)}>
+        <button type="button" onClick={() => onBusyChange?.(true)}>
           Switch to Default
         </button>
         <button type="button" onClick={() => onDirtyChange?.(false)}>
           Discard changes
         </button>
         <span id={unsavedNoticeId}>Unsaved notice</span>
-        {onReset && (
-          <button type="button" onClick={onReset}>
-            Reset rules
-          </button>
-        )}
       </>
     );
   });
@@ -317,47 +299,6 @@ it("holds the loadout while the rules have unsaved edits and points to the notic
   );
 });
 
-it("resets the active loadout's rules to a single starter rule", async () => {
-  playerWithRules("ai");
-  const view = render(<BattleSettingsEdit userId="actor" />);
-  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
-  fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
-  expect(saveRules).toHaveBeenCalledTimes(1);
-  expect(saveRules.mock.lastCall?.[0]).toMatchObject({
-    id: "ai",
-    includeDefaultRules: true,
-    rules: [
-      {
-        conditions: [{ type: "distance_higher_than", value: 2 }],
-        action: { type: "move_towards_opponent" },
-      },
-    ],
-  });
-  const answer = (data: { success: boolean; message: string }) =>
-    act(async () => reportReset(data));
-  await answer({ success: true, message: "AI rules saved" });
-  expect(view.getByText("AI rules reset")).toBeTruthy();
-  await answer({ success: false, message: "Not allowed" });
-  expect(view.getByText("Not allowed")).toBeTruthy();
-  fireEvent.click(view.getByText("AI profile editor"));
-  expect(view.queryByText("Not allowed")).toBeNull();
-});
-
-it.each<[string, string | null]>([
-  ["another loadout", "other"],
-  ["Default", null],
-])("clears the reset notice when switching to %s", async (_name, id) => {
-  playerWithRules("ai");
-  const view = render(<BattleSettingsEdit userId="actor" />);
-  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
-  fireEvent.click(view.getByRole("button", { name: "Reset rules" }));
-  await act(async () => reportReset({ success: true, message: "AI rules saved" }));
-  expect(view.getByText("AI rules reset")).toBeTruthy();
-  playerWithRules(id, "second");
-  view.rerender(<BattleSettingsEdit userId="actor" />);
-  expect(view.queryByText("AI rules reset")).toBeNull();
-});
-
 it("keeps the rules read-only while the loadout switches", () => {
   playerWithRules("ai");
   const view = render(<BattleSettingsEdit userId="actor" />);
@@ -367,19 +308,7 @@ it("keeps the rules read-only while the loadout switches", () => {
   expect(view.getByText("AI profile editor (locked)")).toBeTruthy();
 });
 
-it("keeps the rules and the loadout read-only while they reset", () => {
-  playerWithRules("ai");
-  resetting = true;
-  const view = render(<BattleSettingsEdit userId="actor" />);
-  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
-  expect(view.getByText("AI profile editor (locked)")).toBeTruthy();
-  expect(
-    (view.getByRole("button", { name: "Jutsu loadout selector" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
-});
-
-it("keeps the loadout out of reach while the Default or Custom choice switches", () => {
+it("holds the loadout and AI Profile tab while the editor is busy", () => {
   playerWithRules("ai");
   const view = render(<BattleSettingsEdit userId="actor" />);
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
@@ -388,6 +317,8 @@ it("keeps the loadout out of reach while the Default or Custom choice switches",
   expect(selector().disabled).toBe(false);
   fireEvent.click(view.getByRole("button", { name: "Switch to Default" }));
   expect(selector().disabled).toBe(true);
+  for (const name of ["Settings", "Stats & elements"])
+    expect((view.getByRole("tab", { name }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("shows and saves the non-PvP and PvP auto combat defaults separately", () => {

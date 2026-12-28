@@ -41,6 +41,8 @@ import {
   updateAiProfileSchema,
 } from "@/validators/ai";
 
+type SaveSource = "inline" | "floating" | "reset";
+
 interface AiProfileEditProps {
   /** Profile identity and selectable definitions; saved rules can reference missing entries. */
   userData: {
@@ -72,9 +74,9 @@ interface AiProfileEditProps {
   maxTotalRules?: number;
   /** Hear whether the draft holds edits that are not saved yet. */
   onDirtyChange?: (isDirty: boolean) => void;
-  /** Hear whether a switch between the Default and Custom rules is running. */
-  onTogglingChange?: (isToggling: boolean) => void;
-  /** Keep the rules read-only while the caller changes which rules these are or resets them. */
+  /** Hold the active loadout while its rules switch, save or reset. */
+  onBusyChange?: (busy: boolean) => void;
+  /** Keep the rules read-only while the caller switches loadouts. */
   locked?: boolean;
   /** Other saved profiles whose rules can be copied into the draft. */
   copySources?: { id: string; name: string }[];
@@ -93,13 +95,12 @@ interface AiProfileEditProps {
   loadoutSlot?: React.ReactNode;
   /** Id for the unsaved-changes notice, so a control it locks can point to it. */
   unsavedNoticeId?: string;
-  /** Replace the rules with a single starter rule, once the player confirms. */
-  onReset?: () => void;
 }
 
 /** Edit an ordinary AI profile or a caller-controlled companion configuration as a rule list. */
 const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const saveFeedback = useMutationFeedback();
+  const resetFeedback = useMutationFeedback();
   // The copy notice describes the exact draft it installed, including an unchanged copy.
   const [copyFeedback, setCopyFeedback] = useState<
     MutationFeedback & { rules: AiRuleType[] }
@@ -134,7 +135,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const isFloatingSave = useRef(false);
+  const saveSource = useRef<SaveSource>("inline");
   // The control that takes focus once an edit has moved or removed the one that had it.
   const [focusRequest, setFocusRequest] = useState<string | null>(null);
   const ownUnsavedId = useId();
@@ -180,8 +181,8 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const [discardedFeedback, setDiscardedFeedback] = useState<typeof ownerFeedback>();
   // Its receipt may sit out of view, as below for a player's own rules.
   useEffect(() => {
-    if (!ownerFeedback || !isFloatingSave.current) return;
-    isFloatingSave.current = false;
+    if (!ownerFeedback || saveSource.current !== "floating") return;
+    saveSource.current = "inline";
     if (ownerFeedback.success) showMutationToast(ownerFeedback);
   }, [ownerFeedback]);
 
@@ -223,17 +224,18 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     aiProfileId,
     (data, saved) => {
       if (saved) setConfirmed({ previous: submittedProfile.current, saved });
-      // The end of the rules is out of view after a save from the floating controls.
-      if (data.success && isFloatingSave.current) showMutationToast(data);
+      // Confirm near the control that submitted the rules.
+      if (saveSource.current === "reset") resetFeedback.report(data, "AI rules reset");
+      else if (data.success && saveSource.current === "floating")
+        showMutationToast(data);
       else saveFeedback.report(data);
     },
   );
   const isSaving = props.configuration?.isSaving ?? isUpdatingProfile;
-  const isBusy = isToggling || !!props.locked;
+  const isBusy = isToggling || isSaving || !!props.locked;
   // Edits need settled rules on screen: others still loading would replace them.
   const canEdit =
     !!profile &&
-    !isSaving &&
     !isBusy &&
     !props.configuration?.disabled &&
     (canChangeDefault || !isDefault);
@@ -262,7 +264,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const ruleCount = countsFallback ? rules.length : countCustomRules(rules);
   const isAtRuleLimit = ruleLimit !== undefined && ruleCount >= ruleLimit;
   // Copying and equipment notes apply to a player's own custom rules.
-  const editsOwnRules = isOwnRules && !isDefault;
+  const editsOwnRules = isOwnRules && !isDefault && !isControlled;
   const equippedIds = [
     ...jutsus.map((entry) => entry.jutsuId),
     ...items.map((entry) => entry.itemId),
@@ -343,17 +345,19 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   useEffect(() => {
     void aiProfileId;
     saveFeedback.clear();
+    resetFeedback.clear();
     setCopyFeedback(undefined);
   }, [aiProfileId]);
 
   const isDirty = savedDraft !== "" && draftKey(rules, includeDefault) !== savedDraft;
-  const { onDirtyChange, onTogglingChange } = props;
+  const { onDirtyChange, onBusyChange } = props;
   useEffect(() => {
+    if (isDirty) resetFeedback.clear();
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
   useEffect(() => {
-    onTogglingChange?.(isToggling);
-  }, [isToggling, onTogglingChange]);
+    onBusyChange?.(isToggling || isSaving);
+  }, [isToggling, isSaving, onBusyChange]);
   useEffect(() => {
     if (!focusRequest) return;
     const findAll = (selector: string) =>
@@ -396,16 +400,15 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       ),
     );
   };
-  /** Add a rule after the custom rules, above any fallback rules, and open it. */
-  const addRule = (newGroup: boolean) => {
+  /** Insert within the chosen rule's group, or append before the fallback rules. */
+  const addRule = (group?: AiRuleType["group"], before?: number) => {
     const id = nanoid();
-    const group = newGroup ? { id: nanoid(), name: "New group", note: "" } : undefined;
     setRules((previous) => {
-      const end = countCustomRules(previous);
+      const index = before ?? countCustomRules(previous);
       return [
-        ...previous.slice(0, end),
+        ...previous.slice(0, index),
         { id, group, conditions: [], action: ActionMoveTowardsOpponent.parse({}) },
-        ...previous.slice(end),
+        ...previous.slice(index),
       ];
     });
     openRule(id);
@@ -472,9 +475,29 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     }
     return `choose ${choice}`;
   };
-  const save = (isFloating: boolean) => {
+  const submit = (
+    nextRules: AiRuleType[],
+    includeDefaultRules: boolean,
+    source: SaveSource,
+  ) => {
+    saveSource.current = source;
+    const next = { rules: nextRules, includeDefaultRules };
+    if (props.configuration) props.configuration.onSave(next);
+    else {
+      submittedProfile.current = loadedProfile;
+      updateAiProfile({ id: aiProfileId, ...next });
+    }
+  };
+  const save = (source: SaveSource) => {
     saveFeedback.clear();
+    resetFeedback.clear();
     setCopyFeedback(undefined);
+    if (source === "reset") {
+      // The first fallback is the move-towards-opponent rule the player starts with.
+      if (editsOwnRules && canEdit && !isDirty)
+        submit(backupRules.slice(0, 1), true, source);
+      return;
+    }
     if (ruleLimit !== undefined && ruleCount > ruleLimit) {
       reject(`Maximum of ${ruleLimit} rules allowed`);
       return;
@@ -489,18 +512,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     // Battles skip an action without its jutsu, item or combo steps, so it is not saved.
     const unpicked = customRules.findIndex(({ action }) => unpickedChoice(action));
     if (parsed.success && unpicked < 0) {
-      isFloatingSave.current = isFloating;
       // Omit undefined keys as JSON storage does, so a later reload keeps newer edits.
       const stored: AiRuleType[] = JSON.parse(JSON.stringify(parsed.data.rules));
-      if (props.configuration) {
-        props.configuration.onSave({
-          rules: stored,
-          includeDefaultRules: parsed.data.includeDefaultRules,
-        });
-      } else {
-        submittedProfile.current = loadedProfile;
-        updateAiProfile({ ...parsed.data, rules: stored });
-      }
+      submit(stored, parsed.data.includeDefaultRules, source);
       return;
     }
     // Open the first rule that cannot be saved and say what it needs.
@@ -533,10 +547,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       void copyRulesFrom(id, name);
     }
   };
-  const hasMoreMenu =
-    !isControlled &&
-    !isPlayerDefaultView &&
-    (copySources.length > 0 || !!props.onReset);
 
   // An AI profile with no rules at all would leave its fighter idle; companion owners decide
   // that for their own configurations.
@@ -620,7 +630,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
               )}
               {isToggling && <Loader size={16} noPadding />}
               <div className={cn("grow", props.loadoutSlot && "@[440px]:hidden")} />
-              {hasMoreMenu && (
+              {editsOwnRules && (
                 <Popover open={isMoreOpen} onOpenChange={setIsMoreOpen}>
                   <PopoverTrigger asChild>
                     <Button
@@ -658,18 +668,16 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                         {source.name}
                       </MenuButton>
                     ))}
-                    {props.onReset && (
-                      <MenuButton
-                        tone="destructive"
-                        disabled={!canEdit || isDirty}
-                        aria-describedby={isDirty ? resetLockedId : undefined}
-                        onClick={() => confirm({ kind: "reset" })}
-                      >
-                        <RotateCcw className="h-4 w-4" aria-hidden />
-                        Reset rules
-                      </MenuButton>
-                    )}
-                    {props.onReset && isDirty && (
+                    <MenuButton
+                      tone="destructive"
+                      disabled={!canEdit || isDirty}
+                      aria-describedby={isDirty ? resetLockedId : undefined}
+                      onClick={() => confirm({ kind: "reset" })}
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden />
+                      Reset rules
+                    </MenuButton>
+                    {isDirty && (
                       <p
                         id={resetLockedId}
                         className="text-foreground/80 px-3 pb-2 text-sm"
@@ -692,6 +700,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             {copyingName ? `Copying the rules of ${copyingName}…` : ""}
           </p>
           {copyFeedback?.rules === rules && <FeedbackAlert feedback={copyFeedback} />}
+          {resetFeedback.feedback && (
+            <FeedbackAlert feedback={resetFeedback.feedback} />
+          )}
         </div>
 
         {isPending ? (
@@ -753,6 +764,11 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                 onToggleGroup={toggleGroup}
                 onChangeGroup={updateGroup}
                 onUngroup={ungroup}
+                onInsert={
+                  isAtRuleLimit
+                    ? undefined
+                    : (index) => addRule(customRules[index]?.group, index)
+                }
                 onMove={moveRule}
                 onDelete={deleteRule}
                 isUnequipped={
@@ -837,7 +853,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                     className="min-h-[44px]"
                     disabled={isAtRuleLimit}
                     data-add-rule
-                    onClick={() => addRule(false)}
+                    onClick={() => addRule()}
                   >
                     <Plus className="mr-1 h-4 w-4" aria-hidden /> Add rule
                   </Button>
@@ -845,7 +861,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                     variant="ghost"
                     className="min-h-[44px]"
                     disabled={isAtRuleLimit}
-                    onClick={() => addRule(true)}
+                    onClick={() =>
+                      addRule({ id: nanoid(), name: "New group", note: "" })
+                    }
                   >
                     Add group
                   </Button>
@@ -900,7 +918,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                   loading={isSaving}
                   // Copied rules that are still loading would land in the draft after it is saved.
                   disabled={!canEdit || copyingId !== null || hasNoRules}
-                  onClick={() => save(isFloating)}
+                  onClick={() => save(isFloating ? "floating" : "inline")}
                 >
                   {props.configuration?.saveLabel ?? "Save rules"}
                 </Button>
@@ -923,7 +941,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
         tone={confirming?.kind === "reset" ? "destructive" : undefined}
         proceed_label={confirming?.kind === "reset" ? "Reset rules" : "Replace"}
         onAccept={() => {
-          if (confirming?.kind === "reset") props.onReset?.();
+          if (confirming?.kind === "reset") save("reset");
           if (confirming?.kind === "copy")
             void copyRulesFrom(confirming.id, confirming.name);
         }}

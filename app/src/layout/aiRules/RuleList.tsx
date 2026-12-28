@@ -7,6 +7,7 @@ import {
   ChevronRight,
   EllipsisVertical,
   Pencil,
+  Plus,
   Trash2,
   Unlink,
 } from "lucide-react";
@@ -23,7 +24,7 @@ import type { AiRuleType } from "@/validators/ai";
 
 /**
  * The custom rules in priority order, numbered, with consecutive rules of a group under
- * the group's heading. A rule opens its editor below it; its menu moves or deletes it.
+ * the group's heading. A rule opens its editor below it.
  */
 export const RuleList: React.FC<RuleListProps> = (props) => {
   const { rules } = props;
@@ -271,7 +272,7 @@ const GroupHeading: React.FC<{
   );
 };
 
-/** A rule as two plain lines that open its editor, with a menu to move or delete it. */
+/** A rule as two plain lines that open its editor, with a menu for list actions. */
 const RuleRow: React.FC<RuleListProps & { rule: AiRuleType; index: number }> = (
   props,
 ) => {
@@ -327,7 +328,8 @@ const RuleRow: React.FC<RuleListProps & { rule: AiRuleType; index: number }> = (
         {props.canEdit && (
           <RuleMenu
             ruleId={rule.id ?? ""}
-            number={index + 1}
+            index={index}
+            onInsert={props.onInsert}
             canMoveUp={index > 0}
             canMoveDown={index < props.rules.length - 1}
             onMove={(offset) => props.onMove(index, index + offset)}
@@ -340,15 +342,15 @@ const RuleRow: React.FC<RuleListProps & { rule: AiRuleType; index: number }> = (
   );
 };
 
-/** Move up, move down and delete, from one menu that works the same with touch. */
 const RuleMenu: React.FC<{
-  number: number;
+  index: number;
+  onInsert?: (index: number) => void;
   canMoveUp: boolean;
   canMoveDown: boolean;
   ruleId: string;
   onMove: (offset: number) => void;
   onDelete: () => void;
-}> = ({ ruleId, number, canMoveUp, canMoveDown, onMove, onDelete }) => {
+}> = ({ ruleId, index, canMoveUp, canMoveDown, onInsert, onMove, onDelete }) => {
   const [isOpen, setIsOpen] = useState(false);
   const choose = (action: () => void) => () => {
     setIsOpen(false);
@@ -361,7 +363,7 @@ const RuleMenu: React.FC<{
           variant="ghost"
           size="icon"
           className="size-[44px] shrink-0 focus-visible:ring-2"
-          aria-label={`Rule ${number} actions`}
+          aria-label={`Rule ${index + 1} actions`}
           data-rule-menu={ruleId}
         >
           <EllipsisVertical className="h-4 w-4" aria-hidden />
@@ -369,7 +371,7 @@ const RuleMenu: React.FC<{
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        aria-label={`Rule ${number} actions`}
+        aria-label={`Rule ${index + 1} actions`}
         className="flex w-48 flex-col p-1"
       >
         <MenuButton disabled={!canMoveUp} onClick={choose(() => onMove(-1))}>
@@ -377,6 +379,9 @@ const RuleMenu: React.FC<{
         </MenuButton>
         <MenuButton disabled={!canMoveDown} onClick={choose(() => onMove(1))}>
           <ArrowDown className="h-4 w-4" aria-hidden /> Move down
+        </MenuButton>
+        <MenuButton disabled={!onInsert} onClick={choose(() => onInsert?.(index))}>
+          <Plus className="h-4 w-4" aria-hidden /> Insert above
         </MenuButton>
         <MenuButton tone="destructive" onClick={choose(onDelete)}>
           <Trash2 className="h-4 w-4" aria-hidden /> Delete rule
@@ -464,6 +469,7 @@ interface RuleListProps {
   onToggleGroup: (id: string) => void;
   onChangeGroup: (id: string, field: "name" | "note", value: string) => void;
   onUngroup: (id: string) => void;
+  onInsert?: (index: number) => void;
   onMove: (from: number, to: number) => void;
   onDelete: (id: string) => void;
   /** Rules whose jutsu or item is not equipped get a tag. */
