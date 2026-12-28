@@ -33,9 +33,18 @@ const ownedJutsu = (id: string, name: string) => ({
 });
 const preview = {
   token: "a".repeat(64),
-  before: ["old"],
+  destination: {
+    id: "one",
+    userId: "owner",
+    name: "My name",
+    jutsuIds: ["old"],
+    hotkeys: {},
+    customAi: false,
+    aiProfile: null,
+    createdAt: new Date(0),
+  },
   owned: [ownedJutsu("strike", "Swift strike")],
-  isActive: true,
+  activeId: "one",
   jutsuIds: ["strike"],
   entries: [
     {
@@ -53,7 +62,14 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
   const props = {
     loadouts: [{ id: "one", name: "My name", jutsuIds: ["old"] }],
     activeId: "one",
-    onPreview: vi.fn(async () => ({ success: true as const, preview })),
+    onPreview: vi.fn(async ({ loadoutId }: { loadoutId: string }) => ({
+      success: true as const,
+      preview: {
+        ...preview,
+        activeId: loadoutId,
+        destination: { ...preview.destination, id: loadoutId },
+      },
+    })),
     onReplace: vi.fn(async () => ({ success: true, message: "Replaced" })),
     onRefresh: vi.fn(async () => true),
     ...overrides,
@@ -94,8 +110,20 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
   }
   const view = render(<Harness />);
   /** Reach the preview step without confirming a replacement. */
-  const pasteAndPreview = async () => {
+  const pasteAndPreview = async (destination?: string) => {
     fireEvent.click(view.getByRole("button", { name: "Import" }));
+    if (destination) {
+      await act(async () => {
+        fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" });
+        await flushRadixFocus();
+      });
+      await act(async () => {
+        fireEvent.keyDown(view.getByRole("option", { name: destination }), {
+          key: "Enter",
+        });
+        await flushRadixFocus();
+      });
+    }
     fireEvent.change(view.getByLabelText("Loadout text"), {
       target: { value: exportJutsuLoadout(["strike"]) },
     });
@@ -183,7 +211,7 @@ describe("jutsu loadout sharing dialogs", () => {
       ],
       onPreview: async () => ({
         success: true,
-        preview: { ...preview, isActive: false },
+        preview: { ...preview, activeId: "two" },
       }),
     });
     await pasteAndPreview();
@@ -324,14 +352,25 @@ describe("jutsu loadout sharing dialogs", () => {
     );
   });
 
-  it("imports into a loadout that is not active", async () => {
-    const { view, pasteAndPreview } = setup({
+  it("refreshes a changed active slot when importing into a third loadout", async () => {
+    const { view, props, pasteAndPreview } = setup({
+      loadouts: [
+        { id: "one", name: "PVP", jutsuIds: ["old"] },
+        { id: "two", name: "Arena", jutsuIds: [] },
+        { id: "three", name: "Spare", jutsuIds: [] },
+      ],
       onPreview: async () => ({
         success: true,
-        preview: { ...preview, isActive: false },
+        preview: {
+          ...preview,
+          activeId: "two",
+          destination: { ...preview.destination, id: "three", jutsuIds: [] },
+        },
       }),
     });
-    await pasteAndPreview();
+    await pasteAndPreview("Spare");
+    expect(props.onRefresh).toHaveBeenCalledTimes(1);
+    expect(view.getByRole("combobox").textContent).toBe("Spare");
     fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
     await waitFor(() => expect(view.queryAllByRole("dialog").length).toBe(0));
   });
@@ -480,7 +519,7 @@ describe("copying another loadout", () => {
         preview: {
           ...preview,
           // The saved order comes from the server; the loaded loadout lacks "palm".
-          before: ["old", "palm"],
+          destination: { ...preview.destination, jutsuIds: ["old", "palm"] },
           jutsuIds: ["strike", "palm"],
           entries: [...preview.entries, palm, locked],
           owned: [
@@ -597,7 +636,7 @@ describe("copying another loadout", () => {
         activeId,
         onPreview: async () => ({
           success: true,
-          preview: { ...preview, isActive: false },
+          preview: { ...preview, activeId: "two" },
         }),
       });
       await choose();
@@ -629,7 +668,11 @@ describe("copying another loadout", () => {
     const { view, choose } = openCopy({
       onPreview: async () => ({
         success: true,
-        preview: { ...preview, before, jutsuIds },
+        preview: {
+          ...preview,
+          destination: { ...preview.destination, jutsuIds: before },
+          jutsuIds,
+        },
       }),
     });
     await choose();

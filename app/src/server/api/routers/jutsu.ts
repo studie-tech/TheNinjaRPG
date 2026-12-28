@@ -742,11 +742,11 @@ export const jutsuRouter = createTRPCRouter({
       return {
         success: true as const,
         message: "Loadout preview ready",
-        // The saved order the token is bound to; the client's copy may be older.
+        // The token also confirms the destination's settings and the active slot.
         preview: {
           ...result.preview,
-          before: result.loadout.jutsuIds,
-          isActive: result.user.jutsuLoadout === result.loadout.id,
+          destination: result.loadout,
+          activeId: result.user.jutsuLoadout,
         },
       };
     }),

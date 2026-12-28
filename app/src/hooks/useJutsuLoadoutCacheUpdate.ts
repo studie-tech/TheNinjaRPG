@@ -16,13 +16,17 @@ export const useJutsuLoadoutCacheUpdate = () => {
     change: RouterOutputs["jutsu"]["toggleEquip"]["data"],
     snapshot: ReturnType<typeof prepareLoadoutUpdate>,
   ) => cache.updateCache((rows) => getEquippedJutsuLoadouts(rows, change), snapshot);
-  /** Replace only the requested loadout's confirmed saved order. */
+  /** Apply the confirmed order and any destination settings verified by the import. */
   const updateLoadoutOrder = (
     id: string,
     jutsuIds: string[] | undefined,
     snapshot: ReturnType<typeof prepareLoadoutUpdate>,
+    destination?: RouterOutputs["jutsu"]["getLoadouts"][number],
   ) =>
-    cache.updateCache((rows) => getOrderedJutsuLoadouts(rows, id, jutsuIds), snapshot);
+    cache.updateCache(
+      (rows) => getOrderedJutsuLoadouts(rows, id, jutsuIds, destination),
+      snapshot,
+    );
   /** Record which AI rules a toggled loadout fights with. */
   const updateToggledAiLoadout = (
     toggled: { jutsuLoadout: string; aiProfileId: string | null },

@@ -4,7 +4,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
   getEquippedJutsus,
   getLoadoutEquippedJutsus,
-  hasLoadoutOwnershipMismatch,
+  hasLoadoutInventoryMismatch,
 } from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
@@ -71,18 +71,19 @@ export const useLoadoutJutsusCacheUpdate = () => {
     Promise.all(
       listings().map((query) => {
         const input = getUserJutsusInput(query.queryKey);
-        const staleOwnership =
+        const staleInventory =
           preview &&
-          hasLoadoutOwnershipMismatch(
+          hasLoadoutInventoryMismatch(
             client.getQueryData<UserJutsus>(query.queryKey),
             preview,
             input,
           );
-        if (preview?.isActive === false && !staleOwnership) return undefined;
+        if (preview && preview.destination.id !== preview.activeId && !staleInventory)
+          return undefined;
         return updateQueryCache<UserJutsus>(
           client,
           query.queryKey,
-          equippedJutsuIds && !staleOwnership
+          equippedJutsuIds && !staleInventory
             ? (rows) => getLoadoutEquippedJutsus(rows, equippedJutsuIds, input)
             : undefined,
           { revision: snapshot.get(query.queryHash) },

@@ -24,6 +24,7 @@ const setup = () => {
       id: "active",
       userId: user.userId,
       name: "Keep this name",
+      hotkeys: { a: "w" },
       jutsuIds: ["old"],
       createdAt: new Date(0),
     },
@@ -132,7 +133,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     const result = await test.preview();
     expect(result.jutsuIds).toEqual(["b", "a"]);
-    expect(result.before).toEqual(["old"]);
+    expect(result.destination).toEqual(test.loadouts[0]!);
     test.owned.reverse();
     expect((await test.preview()).token).toBe(result.token);
     expect(test.execute).not.toHaveBeenCalled();
@@ -206,8 +207,9 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
       const test = setup();
       const original = structuredClone(test.owned);
       const request = { ...test.input, loadoutId };
-      const { token, isActive } = await test.preview(request);
-      expect(isActive).toBe(loadoutId === "active");
+      const { token, activeId, destination } = await test.preview(request);
+      expect(activeId).toBe("active");
+      expect(destination.id).toBe(loadoutId);
       const input = { ...request, previewToken: token };
       expect((await test.caller.importJutsuLoadout(input)).success).toBe(true);
       expect(test.execute).toHaveBeenCalledTimes(1);
@@ -235,6 +237,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     "destination",
     "active selection",
     "destination ownership",
+    "hotkeys",
     "inventory ID",
   ])("requires a new preview after changed %s", async (change) => {
     const test = setup();
@@ -243,6 +246,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
       vi.spyOn(jutsuRequirements, "canUseJutsu").mockReturnValue(false);
     if (change === "destination") test.loadouts[0]!.jutsuIds = ["concurrent-edit"];
     if (change === "destination ownership") test.owned.pop();
+    if (change === "hotkeys") test.loadouts[0]!.hotkeys = { a: "q" };
     if (change === "inventory ID") test.owned[0]!.UserJutsu.id = "relearned";
     if (change === "active selection") test.user.jutsuLoadout = "inactive";
     const result = await test.caller.importJutsuLoadout(input);

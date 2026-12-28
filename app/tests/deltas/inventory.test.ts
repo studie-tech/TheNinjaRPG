@@ -27,7 +27,7 @@ import {
   getLoadoutEquippedJutsus,
   getTransferredJutsus,
   getUnequippedJutsus,
-  hasLoadoutOwnershipMismatch,
+  hasLoadoutInventoryMismatch,
 } from "@/deltas/jutsu";
 import type { ItemVariant, UserItem } from "@/drizzle/schema";
 
@@ -441,35 +441,51 @@ describe("jutsu mutation projections", () => {
     ).toBeUndefined();
   });
 
+  const inventory = jutsus.map((row) => ({
+    ...row,
+    jutsu: { name: row.jutsuId, image: `/${row.jutsuId}.webp` },
+  }));
+  const owned = inventory.map(({ id, jutsuId, jutsu }) => ({ id, jutsuId, ...jutsu }));
+  const preview = { destination: { jutsuIds: [] }, entries: owned, owned };
+
   it("checks cached jutsu against both sides of the preview, ignoring unrelated rows", () => {
-    const preview = { before: ["b"], entries: [{ jutsuId: "a" }], owned: [jutsus[0]!] };
-    expect(hasLoadoutOwnershipMismatch(jutsus, preview, {})).toBe(true);
-    expect(hasLoadoutOwnershipMismatch([jutsus[0]!], preview, {})).toBe(false);
-    expect(hasLoadoutOwnershipMismatch(jutsus, { ...preview, before: [] }, {})).toBe(
-      false,
+    const preview = {
+      destination: { jutsuIds: ["b"] },
+      entries: [{ jutsuId: "a" }],
+      owned: [owned[0]!],
+    };
+    expect(hasLoadoutInventoryMismatch(inventory, preview, {})).toBe(true);
+    expect(hasLoadoutInventoryMismatch([inventory[0]!], preview, {})).toBe(false);
+    const single = { ...preview, destination: { jutsuIds: [] } };
+    expect(hasLoadoutInventoryMismatch(inventory, single, {})).toBe(false);
+    const source = { ...single, entries: jutsus };
+    expect(hasLoadoutInventoryMismatch(inventory, source, { name: "search" })).toBe(
+      true,
     );
-    const source = { ...preview, before: [], entries: jutsus };
-    expect(hasLoadoutOwnershipMismatch(jutsus, source, { name: "search" })).toBe(true);
-    expect(hasLoadoutOwnershipMismatch(jutsus, { ...source, owned: jutsus }, {})).toBe(
+    expect(hasLoadoutInventoryMismatch(inventory, { ...source, owned }, {})).toBe(
       false,
     );
   });
 
-  it("refreshes a relearned jutsu whose cached inventory ID is stale", () => {
-    const owned = [{ ...jutsus[0]!, id: "relearned" }];
-    const preview = { before: [], entries: owned, owned };
-    expect(hasLoadoutOwnershipMismatch(jutsus, preview, {})).toBe(true);
-    expect(hasLoadoutOwnershipMismatch(jutsus, preview, { name: "search" })).toBe(true);
+  it.each([
+    { id: "relearned" },
+    { name: "New name" },
+    { image: "/removed-reskin.webp" },
+  ])("refreshes a stale inventory when the preview changes %j", (change) => {
+    const current = { ...preview, owned: [{ ...owned[0]!, ...change }, owned[1]!] };
+    expect(hasLoadoutInventoryMismatch(inventory, current, {})).toBe(true);
+    expect(hasLoadoutInventoryMismatch(inventory, current, { name: "search" })).toBe(
+      true,
+    );
   });
 
   it("expects newly learned preview jutsu only in full inventories, even without an equip change", () => {
-    const preview = { before: [], entries: jutsus, owned: jutsus };
-    const rows = [jutsus[0]!];
-    expect(hasLoadoutOwnershipMismatch(rows, preview, { includeEquipped: true })).toBe(
+    const rows = [inventory[0]!];
+    expect(hasLoadoutInventoryMismatch(rows, preview, { includeEquipped: true })).toBe(
       true,
     );
-    expect(hasLoadoutOwnershipMismatch(rows, preview, { name: "search" })).toBe(false);
-    expect(hasLoadoutOwnershipMismatch(undefined, preview, {})).toBe(false);
+    expect(hasLoadoutInventoryMismatch(rows, preview, { name: "search" })).toBe(false);
+    expect(hasLoadoutInventoryMismatch(undefined, preview, {})).toBe(false);
   });
 
   it("refetches a full inventory missing a jutsu equipped in another session", () => {

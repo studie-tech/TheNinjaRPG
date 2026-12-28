@@ -243,24 +243,34 @@ export const getInvalidatedJutsuUserUpdate = (
 });
 
 /** Identify inventories that disagree with either side of the import preview. */
-export const hasLoadoutOwnershipMismatch = (
-  rows: { id: string; jutsuId: string }[] | undefined,
+export const hasLoadoutInventoryMismatch = (
+  rows:
+    | { id: string; jutsuId: string; jutsu: { name: string; image: string } }[]
+    | undefined,
   preview: {
-    before: string[];
+    destination: { jutsuIds: string[] };
     entries: { jutsuId: string }[];
-    owned: { id: string; jutsuId: string }[];
+    owned: { id: string; jutsuId: string; name: string; image: string }[];
   },
   input: UserJutsuFilteringSchema,
 ) => {
   if (!rows) return false;
   const filtered = isFilteredInventory(input);
-  const cached = new Map(rows.map(({ id, jutsuId }) => [jutsuId, id]));
-  const owned = new Map(preview.owned.map(({ id, jutsuId }) => [jutsuId, id]));
-  // Relearning a jutsu changes the inventory ID used by equip and forget actions.
-  const differs = (id: string) =>
-    (!filtered || cached.has(id)) && cached.get(id) !== owned.get(id);
+  const cached = new Map(rows.map((row) => [row.jutsuId, row]));
+  const owned = new Map(preview.owned.map((row) => [row.jutsuId, row]));
+  // Relearning changes the inventory ID, while a reskin can change either displayed field.
+  const differs = (id: string) => {
+    const row = cached.get(id);
+    if (!row && filtered) return false;
+    const current = owned.get(id);
+    return (
+      row?.id !== current?.id ||
+      row?.jutsu.name !== current?.name ||
+      row?.jutsu.image !== current?.image
+    );
+  };
   return (
-    preview.before.some(differs) ||
+    preview.destination.jutsuIds.some(differs) ||
     preview.entries.some(({ jutsuId }) => differs(jutsuId))
   );
 };

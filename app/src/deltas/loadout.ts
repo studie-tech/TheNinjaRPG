@@ -15,14 +15,22 @@ export const getRenamedLoadouts = <T extends { id: string; name: string }>(
   );
 };
 
-/** Replace the confirmed loadout order, preserving names and unrelated loadouts; missing rows refetch. */
+/** Apply the saved order to the confirmed import destination or the cached row for a reorder. */
 export const getOrderedJutsuLoadouts = <T extends { id: string; jutsuIds: string[] }>(
   loadouts: T[],
   id: string,
   jutsuIds: string[] | undefined,
+  destination?: T,
 ): T[] | undefined => {
-  if (!jutsuIds || !loadouts.some((entry) => entry.id === id)) return;
-  return loadouts.map((entry) => (entry.id === id ? { ...entry, jutsuIds } : entry));
+  if (
+    !jutsuIds ||
+    (destination && destination.id !== id) ||
+    !loadouts.some((entry) => entry.id === id)
+  )
+    return;
+  return loadouts.map((entry) =>
+    entry.id === id ? { ...(destination ?? entry), jutsuIds } : entry,
+  );
 };
 
 /**

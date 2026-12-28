@@ -72,7 +72,7 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       user: prepareUserUpdate(),
       loadouts: prepareLoadoutUpdate(),
       jutsus: prepareLoadoutJutsusUpdate(),
-      // A successful import confirms the order and active status bound to this token.
+      // Only reuse the destination and equipment confirmed by this token.
       preview:
         preview.data?.success && preview.data.preview.token === input.previewToken
           ? preview.data.preview
@@ -86,6 +86,7 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
           input.loadoutId,
           snapshot.preview?.jutsuIds,
           snapshot.loadouts,
+          snapshot.preview?.destination,
         ),
         updateLoadoutJutsus(
           result.userPatch?.jutsus?.map(({ jutsuId }) => jutsuId),
@@ -156,12 +157,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
     }
   }, [isCopy, copyPending, canCopy]);
 
-  // The preview can identify or rule out the destination before the profile refreshes.
-  const activeId = preview?.isActive
-    ? selectedId
-    : preview && selectedId === props.activeId
-      ? null
-      : props.activeId;
+  const activeId = preview ? preview.activeId : props.activeId;
   const exportText =
     mode === "export" && selected ? exportJutsuLoadout(selected.jutsuIds) : "";
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
@@ -224,9 +220,8 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         const result = await props.onPreview(input);
         if (!result.success) return rejectDraft(result.message);
         // Copy targets the active slot even when the profile has no ID yet.
-        const inactiveCopy = isCopy && !result.preview.isActive;
-        const seemsActive = selectedId === props.activeId;
-        if (inactiveCopy || result.preview.isActive !== seemsActive) {
+        const inactiveCopy = isCopy && result.preview.activeId !== selectedId;
+        if (inactiveCopy || result.preview.activeId !== props.activeId) {
           void props.onRefresh();
         }
         if (inactiveCopy) return rejectDraft("Your active loadout has changed.");
@@ -403,7 +398,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               {!isCopy &&
                 preview &&
                 preview.jutsuIds.length > 0 &&
-                (preview.isActive
+                (selectedId === activeId
                   ? " These jutsu will be equipped immediately."
                   : " Your equipped jutsu will stay the same.")}
             </p>
@@ -453,9 +448,10 @@ const LoadoutComparison = ({ change }: { change: ImportPreview }) => {
   const names = new Map(change.entries.map((entry) => [entry.jutsuId, entry.name]));
   const owned = new Map(change.owned.map((entry) => [entry.jutsuId, entry]));
   const rejected = change.entries.filter((entry) => !entry.accepted);
+  const before = change.destination.jutsuIds;
   const sides = [
-    { title: "Before", ids: change.before, others: change.jutsuIds, mark: "Removed" },
-    { title: "After", ids: change.jutsuIds, others: change.before, mark: "Added" },
+    { title: "Before", ids: before, others: change.jutsuIds, mark: "Removed" },
+    { title: "After", ids: change.jutsuIds, others: before, mark: "Added" },
   ] as const;
   return (
     <div className="space-y-3 pt-2">
@@ -533,7 +529,8 @@ const LoadoutComparison = ({ change }: { change: ImportPreview }) => {
 };
 
 /** Count what a replacement changes, or say that only the order or nothing does. */
-const summarizeChange = ({ before, jutsuIds, entries }: ImportPreview) => {
+const summarizeChange = ({ destination, jutsuIds, entries }: ImportPreview) => {
+  const before = destination.jutsuIds;
   if (!jutsuIds.length) return "No usable jutsu. The destination will stay unchanged.";
   const added = jutsuIds.filter((id) => !before.includes(id)).length;
   const removed = before.filter((id) => !jutsuIds.includes(id)).length;

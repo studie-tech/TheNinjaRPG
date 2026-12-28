@@ -151,6 +151,36 @@ it("keeps confirmed loadout equipment and ordering local, preserving the saved n
   expect(t.reads[0]).not.toHaveBeenCalled();
 });
 
+it("reconciles destination settings confirmed by an import without refetching", async () => {
+  const t = setup();
+  const hook = t.view.result.current.loadouts;
+  const destination = {
+    id: "loadout",
+    name: "Arena",
+    userId: "viewer",
+    createdAt: new Date(0),
+    hotkeys: { a: "w" },
+    customAi: true,
+    aiProfile: { id: "ai" },
+    jutsuIds: ["a"],
+  };
+  t.client.setQueryData(t.keys[0]!, [
+    { ...destination, hotkeys: { a: "q" }, name: "Main" },
+  ]);
+  await act(async () =>
+    hook.updateLoadoutOrder(
+      "loadout",
+      ["a", "b"],
+      hook.prepareLoadoutUpdate(),
+      destination,
+    ),
+  );
+  expect(t.client.getQueryData(t.keys[0]!)).toEqual([
+    { ...destination, jutsuIds: ["a", "b"] },
+  ]);
+  expect(t.reads[0]).not.toHaveBeenCalled();
+});
+
 it.each(["revision", "missing metadata", "server baseline"])(
   "recovers loadouts after %s",
   async (reason) => {
