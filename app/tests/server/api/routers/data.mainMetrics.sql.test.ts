@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  BLACKSTEEL_CHAPTERS,
+  type RecruitmentCohort,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
@@ -212,6 +214,7 @@ describeWithDatabase("recruitment main metrics", () => {
     utmSource?: string;
     deviceType?: ("mobile" | "desktop" | "unknown")[];
     includeTutorialDisabled?: boolean;
+    cohort?: RecruitmentCohort;
   }) => (await callerFor(dataRouter, "analyst")).getRecruitmentMainMetrics(input);
 
   it("reports every metric across all devices", async () => {
@@ -228,7 +231,9 @@ describeWithDatabase("recruitment main metrics", () => {
       visitors: 6,
       visitorsByDevice: { mobile: 4, desktop: 1, unknown: 1 },
       signups: 3,
-      signupsByDevice: { mobile: 1, desktop: 1, unknown: 1 },
+      cohortSizes: { new: 3, returning: 0, all: 3 },
+      cohortSignups: 3,
+      cohortSignupsByDevice: { mobile: 1, desktop: 1, unknown: 1 },
       characterCreations: 3,
       characterCreationRate: 3 / 6,
       characterCreationsByDevice: { mobile: 1, desktop: 1, unknown: 1 },
@@ -275,7 +280,7 @@ describeWithDatabase("recruitment main metrics", () => {
       visitors: 2,
       visitorsByDevice: { mobile: 0, desktop: 1, unknown: 1 },
       signups: 2,
-      signupsByDevice: { mobile: 0, desktop: 1, unknown: 1 },
+      cohortSignupsByDevice: { mobile: 0, desktop: 1, unknown: 1 },
       characterCreations: 2,
       characterCreationsByDevice: { mobile: 0, desktop: 1, unknown: 1 },
       pvpSignups: 0,
@@ -399,6 +404,99 @@ describeWithDatabase("recruitment main metrics", () => {
     ]);
     const active = (await metrics({ utmSource: "discord" })).geninPathPlayers;
     expect(active.map((player) => player.isStalled)).toEqual([false]);
+  });
+
+  it("counts returning players in signup rates and follows progress per cohort", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      {
+        userId: "returning",
+        username: "ReturningRecruit",
+        rank: "GENIN",
+        pvpFights: 1,
+        playedBefore: true,
+        tutorialStep: TUTORIAL_STEPS_COUNT,
+        createdAt: SIGNED_UP_AT,
+      },
+    ]);
+    await db.insert(visitorLog).values({
+      id: "v-returning",
+      ipHash: "returning",
+      utmSource: "discord",
+      userAgent: DESKTOP_AGENT,
+      createdAt: VISITED_AT,
+    });
+    await db
+      .insert(historicalIp)
+      .values({ userId: "returning", ip: "ip-returning", ipHash: "returning" });
+    await db
+      .insert(referralSource)
+      .values({ id: "referral-returning", userId: "returning", source: "discord" });
+    const chapter = BLACKSTEEL_CHAPTERS[0];
+    await insertQuestHistory([
+      { userId: "returning", questId: "tier-1", questType: "tier", completed: 1 },
+      {
+        userId: "returning",
+        questId: chapter.questId,
+        questType: "story",
+        completed: 1,
+      },
+    ]);
+
+    // Signup rates cover the whole cohort whichever progress is shown.
+    for (const cohort of ["new", "returning", "all"] as const) {
+      expect(await metrics({ utmSource: "discord", cohort })).toMatchObject({
+        visitors: 7,
+        signups: 4,
+        signupRate: 4 / 7,
+        characterCreations: 4,
+        cohortSizes: { new: 3, returning: 1, all: 4 },
+      });
+    }
+
+    const newcomers = await metrics({ utmSource: "discord" });
+    expect(newcomers).toMatchObject({
+      cohortSignups: 3,
+      tutorialFinishedSignups: 1,
+      pvpSignups: 2,
+      geninPlusSignups: 3,
+      chuninPlusSignups: 2,
+    });
+    expect(newcomers.storyChapters[0]?.started).toBe(0);
+
+    const returning = await metrics({ utmSource: "discord", cohort: "returning" });
+    expect(returning).toMatchObject({
+      cohortSignups: 1,
+      cohortSignupsByDevice: { mobile: 0, desktop: 1, unknown: 0 },
+      tutorialFinishedSignups: 1,
+      pvpSignups: 1,
+      geninPlusSignups: 1,
+      chuninPlusSignups: 0,
+      tutorialSteps: [
+        {
+          steps: TUTORIAL_STEPS_COUNT,
+          deviceType: "desktop",
+          username: "ReturningRecruit",
+        },
+      ],
+      tierQuestCompletions: [
+        { completedTiers: 1, deviceType: "desktop", username: "ReturningRecruit" },
+      ],
+    });
+    expect(returning.geninPathPlayers.map((player) => player.username)).toEqual([
+      "ReturningRecruit",
+    ]);
+    expect(returning.storyChapters[0]).toMatchObject({ started: 1, finished: 1 });
+
+    const everyone = await metrics({ utmSource: "discord", cohort: "all" });
+    expect(everyone).toMatchObject({
+      cohortSignups: 4,
+      tutorialFinishedSignups: 2,
+      pvpSignups: 3,
+      geninPlusSignups: 4,
+      chuninPlusSignups: 2,
+    });
+    expect(everyone.geninPathPlayers).toHaveLength(2);
   });
 
   it("keeps tutorial-disabled signups only on request", async () => {

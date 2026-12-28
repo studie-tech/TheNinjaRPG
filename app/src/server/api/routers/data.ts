@@ -12,6 +12,7 @@ import {
   QuestRewardMetrics,
   QuestTypes,
   RANKED_RANKS,
+  RecruitmentCohorts,
   RecruitmentMetricMax,
   RecruitmentMetrics,
   StatTypes,
@@ -208,6 +209,7 @@ export const dataRouter = createTRPCRouter({
         endDate: z.string().optional(),
         utmSource: z.string().optional(),
         deviceType: z.array(z.enum(["mobile", "desktop", "unknown"])).optional(),
+        cohort: z.enum(RecruitmentCohorts).default("new"),
         includeTutorialDisabled: z.boolean().optional(),
         includeTierTutorialDisabled: z.boolean().optional(),
       }),
@@ -247,16 +249,32 @@ export const dataRouter = createTRPCRouter({
       ] = await Promise.all([
         // allVisitorsRow (with userAgent for device splitting)
         selectVisitorLogForGetRecruitmentMainMetrics(ctx.drizzle, visitorWhere),
-        // signupsRow: users with an entry in ReferralSource (mapped via historical IP to the visit)
+        // signupsRow: users of every cohort with an entry in ReferralSource (mapped via historical IP to the visit)
         selectVisitorLogForGetRecruitmentMainMetrics2(ctx.drizzle, visitorWhere, input),
         // geninPlusSignupsRow: users beyond the STUDENT rank
-        selectVisitorLogForGetRecruitmentMainMetrics3(ctx.drizzle, visitorWhere),
+        selectVisitorLogForGetRecruitmentMainMetrics3(
+          ctx.drizzle,
+          visitorWhere,
+          input.cohort,
+        ),
         // chuninPlusSignupsRow: users beyond the GENIN rank
-        selectVisitorLogForGetRecruitmentMainMetrics4(ctx.drizzle, visitorWhere),
+        selectVisitorLogForGetRecruitmentMainMetrics4(
+          ctx.drizzle,
+          visitorWhere,
+          input.cohort,
+        ),
         // pvpSignupsRow: fetch individual users with userAgent for device splitting
-        selectVisitorLogForGetRecruitmentMainMetrics5(ctx.drizzle, visitorWhere),
+        selectVisitorLogForGetRecruitmentMainMetrics5(
+          ctx.drizzle,
+          visitorWhere,
+          input.cohort,
+        ),
         // tutorialFinishedSignupsRow: fetch individual users with userAgent for device splitting
-        selectVisitorLogForGetRecruitmentMainMetrics6(ctx.drizzle, visitorWhere),
+        selectVisitorLogForGetRecruitmentMainMetrics6(
+          ctx.drizzle,
+          visitorWhere,
+          input.cohort,
+        ),
         // totalRevenueRow: fetch individual transactions with userAgent for device splitting
         selectPaypalTransactionForGetRecruitmentMainMetrics(ctx.drizzle, input),
         // allTimeSignupsForValue: all-time signups count for signupValueUsd (no time filter, only utmSource)
@@ -268,12 +286,18 @@ export const dataRouter = createTRPCRouter({
           ctx.drizzle,
           visitorWhere,
           input,
+          input.cohort,
         ),
         // geninPath: the path's bounding quests and each tutorial graduate's position on it
         selectQuestForGeninPath(ctx.drizzle),
-        selectVisitorLogForGeninPath(ctx.drizzle, visitorWhere, input),
+        selectVisitorLogForGeninPath(ctx.drizzle, visitorWhere, input, input.cohort),
         // storyChapters: starts and finishes of the Blacksteel story chapters
-        selectQuestHistoryForStoryChapters(ctx.drizzle, visitorWhere, input),
+        selectQuestHistoryForStoryChapters(
+          ctx.drizzle,
+          visitorWhere,
+          input,
+          input.cohort,
+        ),
       ]);
 
       // Filter the different rows by device type if specified
@@ -281,6 +305,13 @@ export const dataRouter = createTRPCRouter({
         matchesDevice(row, input.deviceType);
       const allVisitorsRow = allVisitorsRowRaw.filter(inDevices);
       const signupsRow = signupsRowRaw.filter(inDevices);
+      // Signup rates count everyone; progress follows the selected cohort of those signups.
+      const signupsByCohort = {
+        new: signupsRow.filter((row) => !row.playedBefore),
+        returning: signupsRow.filter((row) => row.playedBefore),
+        all: signupsRow,
+      };
+      const cohortSignupsRow = signupsByCohort[input.cohort];
       // The referral join requires an account, so every signup has created a character.
       const characterCreationsRow = signupsRow;
       const geninPlusSignupsRow = geninPlusSignupsRowRaw.filter(inDevices);
@@ -291,7 +322,7 @@ export const dataRouter = createTRPCRouter({
 
       // Calculate device-split metrics
       const visitorsByDevice = countByDevice(allVisitorsRow);
-      const signupsByDevice = countByDevice(signupsRow);
+      const cohortSignupsByDevice = countByDevice(cohortSignupsRow);
       const characterCreationsByDevice = countByDevice(characterCreationsRow);
       const tutorialFinishedByDevice = countByDevice(tutorialFinishedSignupsRow);
 
@@ -316,8 +347,8 @@ export const dataRouter = createTRPCRouter({
       // Extract tutorial steps for each signup with device type and username
       // By default, exclude users who have disabled the tutorial (tutorialOn = false)
       const tutorialFilteredSignups = input.includeTutorialDisabled
-        ? signupsRow
-        : signupsRow.filter((r) => r.tutorialOn !== false);
+        ? cohortSignupsRow
+        : cohortSignupsRow.filter((r) => r.tutorialOn !== false);
       const tutorialSteps = tutorialFilteredSignups.map((r) => ({
         steps: r.tutorialStep ?? 0,
         deviceType: getDeviceType(r.userAgent ?? undefined),
@@ -349,7 +380,7 @@ export const dataRouter = createTRPCRouter({
       );
 
       // For each eligible user, count how many tier quests they've completed
-      const tierQuestCompletions = signupsRow
+      const tierQuestCompletions = cohortSignupsRow
         .filter((r) => r.userId && tierEligibleUserIds.has(r.userId))
         .map((r) => {
           const userId = r.userId ?? "";
@@ -388,7 +419,13 @@ export const dataRouter = createTRPCRouter({
         visitors: clicks,
         visitorsByDevice,
         signups,
-        signupsByDevice,
+        cohortSizes: {
+          new: signupsByCohort.new.length,
+          returning: signupsByCohort.returning.length,
+          all: signups,
+        },
+        cohortSignups: cohortSignupsRow.length,
+        cohortSignupsByDevice,
         characterCreations,
         characterCreationRate,
         characterCreationsByDevice,
