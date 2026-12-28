@@ -9,7 +9,10 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
-import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
+import {
+  sampleCharacterEyes,
+  speakCharacterLine,
+} from "@/libs/rendering/world3d/characterShading";
 import { bindTravelShadow } from "@/libs/rendering/world3d/characterSilhouette";
 import { fittedHeight } from "@/libs/rendering/world3d/fittedAppearance";
 import {
@@ -125,6 +128,7 @@ export const createTravelRig = async (
     return {
       root,
       humanBody: body,
+      speak: (seconds) => speakCharacterLine(scene, seconds),
       strideLengths: fittedStrideLengths[body],
       dispose,
       setDetail: fitted.setDetail,

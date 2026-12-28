@@ -55,8 +55,11 @@ import {
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import {
   filterQuestTrackersForDbPersist,
+  getActiveObjectives,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
+  getUserQuests,
+  isLocationObjective,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
 import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
@@ -83,6 +86,12 @@ import {
   getReward,
   postProcessRewards,
 } from "@/libs/quest/rewards";
+import {
+  canFinishSweep,
+  hasShrineScene,
+  SHRINE_GATE,
+  SHRINE_STEPS,
+} from "@/libs/quest/shrineSteps";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -1896,6 +1905,79 @@ export const questsRouter = createTRPCRouter({
         rewards,
         badges: granted.badges,
         ...getClaimedRewardChoiceUserUpdate({ user, rewards }),
+      };
+    }),
+  // The goal stores the server clock in the same slot as timed gathering. No polling
+  // or reward writes here: the ordinary well arrival and reward claim still own those.
+  sweepShrine: protectedProcedure
+    .input(
+      z.discriminatedUnion("action", [
+        z.object({ action: z.literal("start") }),
+        z.object({ action: z.enum(["cancel", "finish"]), start: z.iso.datetime() }),
+      ]),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { user, isPyramidIsolated } = await fetchUpdatedUser({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+        hideInformation: false,
+        rejectIsolatedPyramid: true,
+      });
+      if (
+        !user ||
+        isPyramidIsolated ||
+        user.status !== "AWAKE" ||
+        user.isBanned ||
+        !getUserQuests(user).some(hasShrineScene)
+      )
+        return errorResponse("Shrine Steps is no longer available.");
+      const objective = getActiveObjectives(user).find(
+        (o) => o.questId === SHRINE_STEPS && o.id === SHRINE_GATE,
+      );
+      const tracker = user.questData?.find((t) => t.id === SHRINE_STEPS);
+      const goal = tracker?.goals.find((g) => g.id === SHRINE_GATE);
+      if (!objective || !goal || !isLocationObjective(user, objective))
+        return errorResponse("Stand at the shrine gate to sweep the steps.");
+      const now = new Date();
+      if (
+        input.action !== "start" &&
+        (input.start !== goal.timestamp ||
+          (input.action === "finish" &&
+            !canFinishSweep(goal.timestamp, input.start, now.getTime())))
+      )
+        return errorResponse("This sweep is no longer current. Please start again.");
+      goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
+      if (input.action === "finish") {
+        // Restrict the event to this errand so unrelated location effects stay in checkLocationQuest.
+        getNewTrackers(
+          {
+            ...user,
+            userQuests: user.userQuests.filter((q) => q.questId === SHRINE_STEPS),
+          },
+          [{ task: "move_to_location", contentId: SHRINE_GATE, text: SHRINE_STEPS }],
+        );
+        if (!goal.done)
+          return errorResponse("The gate objective changed. Reopen Shrine Steps.");
+      }
+      const claim = await claimUserSnapshot({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+        updatedAt: user.updatedAt,
+        where: [
+          eq(userData.status, "AWAKE"),
+          eq(userData.sector, user.sector),
+          eq(userData.longitude, user.longitude),
+          eq(userData.latitude, user.latitude),
+        ],
+        set: { questData: filterQuestTrackersForDbPersist(user.questData ?? [], user) },
+      });
+      if (!claim.success)
+        return errorResponse("Your position or quest changed. Please try again.");
+      return {
+        success: true as const,
+        start: goal.timestamp,
+        questData: getPublicQuestUser(user).questData,
+        updatedAt: claim.claimedAt,
       };
     }),
   checkLocationQuest: protectedProcedure

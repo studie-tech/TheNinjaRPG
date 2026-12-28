@@ -32,6 +32,7 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
+import { hasShrineScene, SHRINE_GATE } from "@/libs/quest/shrineSteps";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -369,7 +370,13 @@ export const getArrivalQuestTriggers = (
         objective,
       );
       // A minigame challenge completes only from its run's claim, never on arrival.
-      const completesOnArrival = !isQuestChallengeTask(objective.task);
+      const completesOnArrival =
+        !isQuestChallengeTask(objective.task) &&
+        !(
+          objective.id === SHRINE_GATE &&
+          hasShrineScene(userquest.quest) &&
+          !isTutorialActive(userData)
+        );
       if (
         (!tracker || isQuestObjectiveAvailable(userquest.quest, tracker, i)) &&
         ((completesOnArrival &&
@@ -1018,7 +1025,20 @@ export const getNewTrackers = (
           // over the objective's stored coordinates.
           if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
             if (task === "move_to_location") {
-              notifications.push(`You arrived at destination for ${quest.name}.`);
+              // Arrival enables sweeping. Only the server-verified action advances the gate.
+              if (
+                objective.id === SHRINE_GATE &&
+                hasShrineScene(quest) &&
+                !isTutorialActive(user) &&
+                !(
+                  taskUpdate.task === task &&
+                  taskUpdate.contentId === objective.id &&
+                  taskUpdate.text === quest.id
+                )
+              )
+                return;
+              if (!hasShrineScene(quest) || isTutorialActive(user))
+                notifications.push(`You arrived at destination for ${quest.name}.`);
               status.done = true;
             } else if (
               status.partyEffectsApplied &&
@@ -1130,8 +1150,13 @@ export const getNewTrackers = (
                 putInCombat();
               }
             }
+          } else if (
+            status.timestamp &&
+            objective.id === SHRINE_GATE &&
+            hasShrineScene(quest)
+          ) {
+            status.timestamp = undefined;
           }
-
           // If user has a pending collect timer but left the location, reset the timer
           else if (
             task === "collect_item" &&

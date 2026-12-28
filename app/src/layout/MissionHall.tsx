@@ -1,5 +1,8 @@
 "use client";
+import "../styles/layout-sector.css";
 
+import { useAtom } from "jotai";
+import dynamic from "next/dynamic";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import {
@@ -13,6 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   ERRANDS_PER_DAY,
@@ -26,7 +30,9 @@ import {
   VILLAGE_SYNDICATE_ID,
   WAR_MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
+import { useNavigationRouter } from "@/hooks/navigation";
 import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useRandomMission } from "@/hooks/useRandomMission";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -39,6 +45,7 @@ import { PageBanner } from "@/layout/PageBanner";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
 import { acceptsQuickPvp } from "@/libs/quest";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
   filterMissionHallQuests,
   getMissionHallRewardPreview,
@@ -48,13 +55,21 @@ import {
   questDailyQuota,
 } from "@/libs/quest/missionHall";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
+import { hasShrineScene } from "@/libs/quest/shrineSteps";
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
+
+const TravelScreen = dynamic(
+  () => import("@/screens/travel/TravelScreen").then((m) => m.TravelScreen),
+  { ssr: false },
+);
 
 interface MissionHallProps {
   userData: NonNullable<UserWithRelations>;
@@ -98,20 +113,14 @@ export default function MissionHall({ userData }: MissionHallProps) {
     { enabled: !!userData },
   );
 
-  const { mutate: startRandom, isPending } = api.quests.startRandom.useMutation({
-    onMutate: () => ({
-      userRevision: prepareUserUpdate(),
-      quests: prepareQuestStartUpdate(),
-    }),
-    onSuccess: async (data, _variables, context) => {
-      showMutationToast(data, { hideSuccess: true });
-      const profileApplied = await updateUser(data, {
-        revision: context?.userRevision,
-      });
-      await updateQuestStart(data, context.quests, profileApplied);
-    },
-  });
-
+  const { mutate: startRandom, isPending } = useRandomMission();
+  const [encounter, setEncounter] = useAtom(missionEncounterAtom);
+  const world = useActiveLayout() === "sector";
+  const router = useNavigationRouter();
+  const meet = (stage: "offer" | "briefing") => {
+    setEncounter(stage);
+    if (world) void router.push("/travel");
+  };
   const { mutateAsync: startQuest } = api.quests.startQuest.useMutation({
     meta: { handlesTransportError: true },
   });
@@ -213,6 +222,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
 
   return (
     <>
+      {!world && encounter && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEncounter(null);
+          }}
+        >
+          <DialogContent
+            aria-describedby={undefined}
+            className="mission-viewport block h-[min(82dvh,720px)] overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white md:max-w-[min(94vw,1120px)]"
+          >
+            <DialogTitle className="sr-only">Mission Hall · Live errand</DialogTitle>
+            <TravelScreen immersive />
+          </DialogContent>
+        </Dialog>
+      )}
       {!currentQuest && (
         <>
           <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
@@ -259,7 +284,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
       )}
       {currentQuest && currentTracker && (
         <div className="p-3">
-          <LogbookEntry userQuest={currentQuest} tracker={currentTracker} showScene />
+          {hasShrineScene(currentQuest.quest) && !isTutorialActive(userData) && (
+            <button
+              type="button"
+              className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
+              onClick={() => meet("briefing")}
+            >
+              Continue Shrine Steps in the village
+            </button>
+          )}
+          <LogbookEntry
+            userQuest={currentQuest}
+            tracker={currentTracker}
+            showScene={
+              !hasShrineScene(currentQuest.quest) || isTutorialActive(userData)
+            }
+          />
         </div>
       )}
       {currentWarQuest && currentWarTracker && (
@@ -408,6 +448,18 @@ export default function MissionHall({ userData }: MissionHallProps) {
                     <AlertDialogTrigger asChild>
                       <button
                         type="button"
+                        onClick={(event) => {
+                          if (
+                            isErrand &&
+                            !capped &&
+                            !isTutorialActive(userData) &&
+                            userData.status === "AWAKE" &&
+                            !userData.isOutlaw
+                          ) {
+                            event.preventDefault();
+                            meet("offer");
+                          }
+                        }}
                         // Lessons point at a tile by its kind and rank, such as an errand.
                         id={
                           isErrand

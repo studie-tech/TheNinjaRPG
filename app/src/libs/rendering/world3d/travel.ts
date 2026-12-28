@@ -882,6 +882,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.showUsers,
           snapshot.bracketFilter,
           snapshot.unmarkedObjectiveIds,
+          snapshot.speaker,
           effects.wildlife,
           entry.model.grid,
           snapshot.col,
@@ -914,6 +915,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const viewer = actors.records.get(`user:${viewerId}`);
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
+      const speaker = snapshot.speaker
+        ? actors.records.get(snapshot.speaker.key)
+        : undefined;
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
       let cameraMoving = switchedView;
       if (own && chase) {
@@ -926,6 +930,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               reduced,
               snapshot.enabled ? viewer?.speed : 0,
               leap.lift() ?? viewer?.lift,
+              speaker?.model ? speaker.root.position : undefined,
             ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
@@ -1716,6 +1721,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.bracketFilter,
       snapshot.motionSteps,
       snapshot.cameraFocus,
+      snapshot.speaker,
       snapshot.unmarkedObjectiveIds,
       snapshot.weather,
       effects.sunlight || effects.dayNight || effects.weather

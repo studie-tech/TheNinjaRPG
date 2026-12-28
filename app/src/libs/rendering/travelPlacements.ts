@@ -115,6 +115,7 @@ export const travelActorPlacements = (
       if (
         !("sector" in objective) ||
         Number(objective.sector) !== snapshot.sector ||
+        objective.questId === snapshot.liveQuestId ||
         snapshot.unmarkedObjectiveIds.has(objective.id) ||
         !("image" in objective) ||
         !objective.image ||
@@ -240,6 +241,10 @@ export type TravelActorsSnapshot = {
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
   showAmbient?: boolean;
+  /** A conversation uses the live figure and starts its gestures with each new line. */
+  speaker?: { key: string; since: number; silent: boolean };
+  /** Local story actors stand in for the illustrated objective marker. */
+  liveQuestId?: string;
 };
 export type TravelActorHit = {
   key: string;

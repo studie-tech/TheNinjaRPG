@@ -55,7 +55,9 @@ import {
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import scenery from "@/libs/rendering/world3d/scenery.json";
 import {
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
@@ -165,6 +167,8 @@ export const createWorldTravelActors = (options: {
     record.pending = undefined;
   };
   const clearVisual = (record: Actor) => {
+    record.releaseProp?.();
+    record.releaseProp = undefined;
     record.occlusion?.dispose();
     record.occlusion = undefined;
     if (record.model) {
@@ -259,6 +263,34 @@ export const createWorldTravelActors = (options: {
         record.model = model;
         record.modelSignature = record.signature;
         record.root.add(model.root);
+        // Share the village models and their media leases. A slow prop must never hold up its speaker.
+        if (user?.storyProp) {
+          const gate = user.storyProp === "gate";
+          const source =
+            scenery.models[
+              gate ? "woodland.torii-cf278a6d6e" : "oasis.well-7d1fa9ae55"
+            ];
+          const lease = acquireModelMedia(source.media);
+          let prop: typeof record.root | undefined;
+          record.releaseProp = () => {
+            prop?.removeFromParent();
+            lease.release();
+          };
+          void lease.resource
+            .then(({ scene }) => {
+              if (record.model !== model) return;
+              prop = scene.clone();
+              prop.position.set(gate ? -0.58 : -1.24, 0, gate ? -1.52 : -1.22);
+              prop.scale.setScalar(gate ? 0.86 : 0.78);
+              prop.rotation.y = gate ? 0.1 : 0.48;
+              record.root.add(prop);
+              options.invalidate();
+            })
+            .catch((error) => {
+              if (record.model === model)
+                reportRendererFailure(error, { surface: "travel", phase: "init" });
+            });
+        }
         if (!model.readyFor("walk")) void model.prepare("walk");
         options.invalidate();
         return;
@@ -354,6 +386,7 @@ export const createWorldTravelActors = (options: {
         const signature = canonicalJson([
           appearance,
           placement.user?.userId,
+          placement.user?.storyProp,
           !!placement.user?.isMasked,
           // A profile and its presence packet can supply different portrait URLs
           // for the same rig. Only a billboard uses the portrait as its visual.
@@ -703,7 +736,9 @@ export const createWorldTravelActors = (options: {
             walking = pose.isMoving && !reducedMotion;
             record.yaw = pose.isMoving
               ? Math.atan2(to.x - from.x, to.z - from.z)
-              : characterModelYaw(script.facing ?? 2);
+              : snapshot.speaker?.key === placement.key
+                ? 0.34
+                : characterModelYaw(script.facing ?? 2);
           }
         }
         // A look around is local to the pose. Never advance travel, footprints
@@ -715,6 +750,10 @@ export const createWorldTravelActors = (options: {
           const arc = (Math.random() < 0.5 ? -1 : 1) * (0.63 + Math.random() * 0.43);
           record.idleTurn = { arc, start: now, from: record.yaw };
           record.turnAt = nextIdleTurn(now);
+        }
+        if (own && snapshot.speaker && !walking) {
+          const speaker = records.get(snapshot.speaker.key)?.root.position;
+          if (speaker) record.yaw = Math.atan2(speaker.x - x, speaker.z - z);
         }
         const pivot = record.idleTurn;
         if (pivot) {
@@ -818,8 +857,9 @@ export const createWorldTravelActors = (options: {
         record.root.position.set(x, battlePin ? y + 2 : y, z);
         const centre = { x, y: battlePin ? y + 2 : y + 1, z };
 
-        const near = options.near(centre, 4);
-        const retained = own || options.near(centre, 10);
+        // An off-camera conversation partner must load before the camera can cut to them.
+        const near = snapshot.speaker?.key === placement.key || options.near(centre, 4);
+        const retained = own || near || options.near(centre, 10);
         record.root.visible = near;
         if (air && (own || near)) fullRate = true;
         if (retained) record.lastNear = now;
@@ -884,7 +924,8 @@ export const createWorldTravelActors = (options: {
           record.steering = undefined;
           fullRate ||= (turning || (!!record.idleTurn && near)) && !ambient;
         }
-        if (record.occlusion) record.occlusion.container.visible = own && near;
+        if (record.occlusion)
+          record.occlusion.container.visible = own && near && !snapshot.speaker;
         if (near && record.model) {
           const model = record.model;
           if (!air) contacts.add(x, y, z, record.root.scale.y);
@@ -976,10 +1017,21 @@ export const createWorldTravelActors = (options: {
               fullRate ||= !ambient;
             }
           }
+          if (
+            !reducedMotion &&
+            snapshot.speaker?.key === placement.key &&
+            !snapshot.speaker.silent
+          ) {
+            const elapsed = (now - snapshot.speaker.since) / 1000;
+            if (elapsed >= 0 && elapsed < 3.6) {
+              model.speak?.(elapsed);
+              fullRate = true;
+            }
+          }
           if (record.steering?.apply(model.root, record.yaw, record.speed, delta))
             fullRate = true;
           // Only the viewer records hidden fragments in the stencil.
-          if (own) {
+          if (own && !snapshot.speaker) {
             if (!record.occlusion) {
               record.occlusion = createCharacterOcclusion(record.model.root);
               container.add(record.occlusion.container);
@@ -1187,6 +1239,7 @@ const spaceBesideViewer = (
 };
 
 type Actor = {
+  releaseProp?: () => void;
   root: Group;
   proxy: Mesh;
   placement: TravelActorPlacement;
@@ -1274,6 +1327,7 @@ export type TravelActorModel = Pick<
   | "setDetail"
   | "dispose"
 > & {
+  speak?: (seconds: number) => void;
   strideLengths?: StrideLengths;
   groundPose?: (blending: boolean, air?: AirPose) => void;
 };

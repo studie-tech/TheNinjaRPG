@@ -63,6 +63,7 @@ import {
   MapLocationActions,
   useMapLocationSelection,
 } from "@/layout/MapLocationActions";
+import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
@@ -115,6 +116,8 @@ import {
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
 } from "@/libs/quest";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { hasShrineScene, SHRINE_STEPS } from "@/libs/quest/shrineSteps";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   TRAVEL_GUIDED_ZOOM,
@@ -250,6 +253,8 @@ const Sector = (props: SectorProps) => {
     null,
   );
   const liveZoomRef = useRef<number | null>(null);
+  const encounter = useAtomValue(missionEncounterAtom);
+  const missionFrame = useRef<MissionFrame | null>(null);
   const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
   // target, so that step opens zoomed right in: the puppy and its marker fill
@@ -682,6 +687,7 @@ const Sector = (props: SectorProps) => {
   // itself changes on every step, and a new list rebuilds the travel window.
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
+  const liveShrine = thirdPerson && userQuests?.some((q) => hasShrineScene(q.quest));
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
@@ -896,7 +902,8 @@ const Sector = (props: SectorProps) => {
           userData?.userQuests,
           result.questIdsUpdated,
         );
-        if (questId) setLogbookModalQuestId(questId);
+        if (questId && !(liveShrine && questId === SHRINE_STEPS))
+          setLogbookModalQuestId(questId);
       }
     },
   });
@@ -2744,7 +2751,9 @@ const Sector = (props: SectorProps) => {
   };
 
   const isMapClickSuppressed = () =>
-    showSorroundingRef.current || performance.now() < ignoreMapClicksUntilRef.current;
+    !!missionFrame.current?.speaker ||
+    showSorroundingRef.current ||
+    performance.now() < ignoreMapClicksUntilRef.current;
   const characterActionSnapshot = () => ({
     viewer: userData,
     users: usersRef.current,
@@ -2784,6 +2793,7 @@ const Sector = (props: SectorProps) => {
 
     // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
     if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
+      if (missionFrame.current?.tap(actor.npcPlacementId)) return;
       const tap = onStoryTapRef.current(actor.npcPlacementId);
       if (tap?.attacked) setTargetUser(tap.attacked);
       if (tap) return;
@@ -2886,6 +2896,7 @@ const Sector = (props: SectorProps) => {
   const travelWindow = useRef<TravelSnapshot["window"]>([]);
   const inputs = {
     thirdPerson,
+    liveQuestId: liveShrine ? SHRINE_STEPS : undefined,
     autoAttackMode,
     showUsers: showActive,
     bracketFilter: storedBrackets,
@@ -2941,6 +2952,7 @@ const Sector = (props: SectorProps) => {
           const lightDate =
             lightingPreviewRef.current ??
             new Date(Date.now() - timeDiffRef.current - (skyRef.current?.shiftMs ?? 0));
+          const users = storyScene.withCast(usersRef.current);
           return {
             ...travelSnapshot.current,
             travelling: movePendingRef.current || walkAnimatingRef.current,
@@ -2949,7 +2961,9 @@ const Sector = (props: SectorProps) => {
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
             sector: sectorRef.current,
             viewer: userRef.current,
-            users: storyScene.withCast(usersRef.current),
+            users:
+              missionFrame.current?.withCast(users, actorRevisionRef.current) ?? users,
+            speaker: missionFrame.current?.speaker,
             cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
@@ -3246,11 +3260,17 @@ const Sector = (props: SectorProps) => {
     />
   );
   const actionActorKey = characterSelection.key;
+  const isMissionTileCovered = useMemo(
+    () => (point: SectorPoint) =>
+      travel.scene.current?.isTileCovered(sector, point) ?? false,
+    [travel.scene, sector],
+  );
   const actionActor = usersRef.current.find(
     (user) => travelActorKey(user) === actionActorKey,
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
-  const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
+  const isMapHeldByScene =
+    !!cameraFocus || openSectorZoomedIn || (!!encounter && encounter !== "walking");
   return (
     <div
       data-map-root=""
@@ -3273,6 +3293,24 @@ const Sector = (props: SectorProps) => {
           aria-busy={!travel.isReady && !travel.error}
           className={!travel.isReady && !travel.error ? "min-h-60" : undefined}
         ></div>
+        {props.isActive &&
+          travel.isReady &&
+          profile?.status === "AWAKE" &&
+          (encounter || liveShrine) && (
+            <MissionEncounter
+              sector={sector}
+              map={sectorMap}
+              hall={villageStructures?.find((s) => s.route === "/missionhall")}
+              frame={missionFrame}
+              covered={isMissionTileCovered}
+              moving={() => movePendingRef.current || walkAnimatingRef.current}
+              refresh={() => {
+                actorRevisionRef.current++;
+              }}
+              walk={setTarget}
+              check={checkQuest}
+            />
+          )}
         {/* Lesson anchors keep a hex on the tile of the viewer's objective marker, and of what
             a story scene points at, so guidance rings the tile to tap. */}
         <MapAnchored
@@ -3587,12 +3625,14 @@ const Sector = (props: SectorProps) => {
           }}
         />
       )}
-      {props.isActive && logbookModalQuestId && (
-        <QuestUpdateModal
-          questId={logbookModalQuestId}
-          onClose={() => setLogbookModalQuestId(null)}
-        />
-      )}
+      {props.isActive &&
+        logbookModalQuestId &&
+        !(liveShrine && logbookModalQuestId === SHRINE_STEPS) && (
+          <QuestUpdateModal
+            questId={logbookModalQuestId}
+            onClose={() => setLogbookModalQuestId(null)}
+          />
+        )}
       {props.isActive &&
         targetUser &&
         (isAttacking || storyScene.isAttacking || userData?.status === "BATTLE") && (

@@ -127,6 +127,8 @@ export interface SectorUser {
   npcWalk?: NpcWalk;
   /** A figure of a story scene only this player sees; the map's filters never hide it. */
   isStoryActor?: boolean;
+  /** Local set dressing beside a stationary story speaker. */
+  storyProp?: "gate" | "well";
   /** Drawn height relative to the default NPC height. */
   npcScale?: number;
 }

@@ -525,6 +525,11 @@ export const createChaseCamera = (
     groundRadius?: (target?: Vector3) => number;
   } = {},
 ) => {
+  // Compose dialogue on the live camera while leaving the player's orbit intact.
+  let framingSpeaker = 0;
+  const face = new Vector3(),
+    eye = new Vector3(),
+    aim = new Vector3();
   const streetFov = 49;
   const streetRadius = 6;
   const mapPitch = Math.atan2(40, 35);
@@ -641,6 +646,7 @@ export const createChaseCamera = (
       reducedMotion = false,
       speed = 0,
       liftAboveGround = 0,
+      speaker?: Vector3,
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
@@ -717,9 +723,18 @@ export const createChaseCamera = (
           ? 0
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
-      const fov = MathUtils.lerp(streetFov, mapFov, overhead) + 6 * rush;
+      const goal = speaker ? 1 : 0;
+      framingSpeaker = reducedMotion
+        ? goal
+        : MathUtils.damp(framingSpeaker, goal, 9, dt);
+      if (Math.abs(framingSpeaker - goal) < 0.001) framingSpeaker = goal;
+      const fov = MathUtils.lerp(
+        MathUtils.lerp(streetFov, mapFov, overhead) + 6 * rush,
+        38,
+        framingSpeaker,
+      );
       const length = reach * MathUtils.lerp(1, mapScale, overhead) * scale;
-      const near = (0.06 + overhead) * scale;
+      const near = (0.06 + overhead * (1 - framingSpeaker)) * scale;
       if (camera.aspect !== aspect || camera.fov !== fov || camera.near !== near) {
         camera.aspect = aspect;
         camera.fov = fov;
@@ -843,9 +858,19 @@ export const createChaseCamera = (
         direction.y = Math.max(direction.y, framing * rise);
       }
       camera.position.copy(orbit.target).add(direction);
-      camera.lookAt(orbit.target);
+      if (speaker) {
+        face.set(speaker.x, speaker.y + 1.37, speaker.z);
+        eye.set(speaker.x + 0.52, speaker.y + 1.65, speaker.z + 1.95);
+      }
+      if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
+      camera.lookAt(
+        framingSpeaker
+          ? aim.copy(orbit.target).lerp(face, framingSpeaker)
+          : orbit.target,
+      );
       camera.updateMatrixWorld(true);
       return (
+        framingSpeaker !== goal ||
         lift !== desiredLift ||
         following ||
         distance < available ||

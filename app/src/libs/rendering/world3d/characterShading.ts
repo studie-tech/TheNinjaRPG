@@ -33,6 +33,17 @@ export const characterBlink = (clip: string, seconds: number) => {
   return progress * progress * (3 - 2 * progress);
 };
 
+/** Layer brief syllables and pauses over the fitted face's idle brow and blink. */
+export function speakCharacterLine(root: Object3D, seconds: number) {
+  const pose = expressions.get(root);
+  if (!pose) return;
+  const phrase = Math.min(1, seconds * 6, (3.6 - seconds) * 5);
+  pose.z =
+    phrase *
+    Math.max(0, 0.38 + 0.29 * Math.sin(29 * seconds) + 0.23 * Math.sin(17 * seconds)) *
+    Math.min(1, Math.abs(Math.sin(seconds * 2.7)) * 3);
+}
+
 /** Sample facial expressions at the same absolute time as the actor pose. */
 export const sampleCharacterEyes = (root: Object3D, clip: string, seconds: number) => {
   const pose = expressions.get(root);
