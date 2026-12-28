@@ -1458,7 +1458,28 @@ it("fits only the visible forehead wrap, with the cloth dye on its own socket", 
   ]);
 });
 
-it("keeps the approved body immutable and fits the jaw below the eyes only once per look", () => {
+it("opens both lids around the eye line and leaves the back of the head untouched", () => {
+  for (const body of ["male", "female"] as const) {
+    const original = layer();
+    const point = original.geometry.getAttribute("position");
+    const eye = body === "male" ? 168.65 / 181 : 156.9 / 171;
+    point.setXYZ(0, 0.018, eye + 0.005, 0.05);
+    point.setXYZ(1, 0.018, eye - 0.005, 0.05);
+    point.setXYZ(2, 0.018, eye - 0.005, -0.05);
+    const fitted = acquireFittedClothing(original, [], {}, [], {
+      body,
+      contour: [0, 0, 0, 0],
+    });
+    const result = fitted.geometry.getAttribute("position");
+    expect(result.getY(0)).toBeGreaterThan(point.getY(0));
+    expect(result.getY(1)).toBeLessThan(point.getY(1));
+    expect((result.getY(0) + result.getY(1)) / 2).toBeCloseTo(eye, 6);
+    expect(result.getY(2)).toBe(point.getY(2));
+    fitted.dispose();
+  }
+});
+
+it("keeps the approved body immutable and fits the jaw only once per look", () => {
   const original = layer();
   const point = original.geometry.getAttribute("position");
   point.setXYZ(0, 0.02, 1.6865 / 1.81, 0.05);

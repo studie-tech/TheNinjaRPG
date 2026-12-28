@@ -1,4 +1,5 @@
 import type { MeshStandardMaterial, Object3D } from "three";
+import type { CharacterBody } from "@/validators/characterSprites";
 
 // The face atlas shares the same eye coordinates at every detail level.
 const eyelids = new WeakMap<Object3D, { value: number }>();
@@ -243,7 +244,10 @@ const armInk = `
 `;
 
 /** Resolve travel lighting per draw so a shared look keeps its preview colours. */
-export const configurePaintedClothing = (material: MeshStandardMaterial) => {
+export const configurePaintedClothing = (
+  material: MeshStandardMaterial,
+  body: CharacterBody = "male",
+) => {
   const sunlight = { value: false };
   const daylight = { value: false };
   material.onBeforeRender = (_, scene) => {
@@ -251,6 +255,9 @@ export const configurePaintedClothing = (material: MeshStandardMaterial) => {
     daylight.value = scene.userData.characterDaylight === true;
   };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.portraitEyes = {
+      value: body === "male" ? [0.0156, 0.9318] : [0.019, 0.9173],
+    };
     shader.uniforms.characterSunlight = sunlight;
     shader.uniforms.characterDaylight = daylight;
     shadePaintedClothing(shader);
@@ -273,7 +280,7 @@ export const shadePaintedClothing = (shader: {
       "#include <begin_vertex>\npaintedPoint = position;",
     );
   shader.fragmentShader =
-    "uniform bool characterSunlight; uniform bool characterDaylight;\n" +
+    "uniform bool characterSunlight; uniform bool characterDaylight; uniform vec2 portraitEyes;\n" +
     point +
     shader.fragmentShader.replace(
       "#include <map_fragment>",
@@ -329,9 +336,46 @@ const shadeOutfitLight = (shader: { fragmentShader: string }, painted = false) =
       ${painted ? travelDaylight : ""}
     #endif
     outgoingLight*=mix(fill,vec3(.39,.34,.45),edge*.86);
+    ${painted ? portraitPlanes : ""}
     #include <opaque_fragment>`,
   );
 };
+
+// The painted features span multiple UV islands. Anchor the key, cheek colour
+// and eye highlights to the head in bind space, independent of the camera.
+const portraitPlanes = `
+  #if NUM_HEMI_LIGHTS > 0 && NUM_DIR_LIGHTS > 0
+    float pixel = fwidth(paintedPoint.y);
+    if (abs(paintedPoint.y-.914)<.065 && paintedPoint.z > .012 && abs(paintedPoint.x)<.048) {
+      vec2 face = vec2(abs(paintedPoint.x), portraitEyes.y - paintedPoint.y);
+      float mask = smoothstep(.012,.036,paintedPoint.z)
+        * (1.-smoothstep(.049,.058,face.y)) * smoothstep(-.046,-.024,face.y) * (1.-smoothstep(.033,.048,face.x));
+      float openSky = smoothstep(.21,1.34,hemisphereLights[0].skyColor.b);
+      float cheekLight = smoothstep(-.32,-.05,dot(normal,directionalLights[0].direction));
+      vec3 tone = mix(vec3(.83,.71,.785),vec3(1.05,1.055,1.08),cheekLight);
+      vec3 bounce = mix(vec3(.08,.14,.29),vec3(1.05,1.025,1.05),openSky);
+      vec3 paint = diffuseColor.rgb;
+      float blush = 1.-smoothstep(.002,.014,length((face-vec2(.021,.012))*vec2(.78,1.4)));
+      paint *= mix(vec3(1.),vec3(1.02,.96,.96),blush);
+      float brow = smoothstep(.001,.022,-face.y);
+      tone *= mix(vec3(1.),vec3(.82,.69,.74),brow);
+      // Keep ink dark while lifting the coloured arc under each pupil.
+      float iris = 1.-smoothstep(.003,.005,abs(face.x-portraitEyes.x));
+      float detail = 1.-smoothstep(.00065,.002,pixel);
+      float gleam = detail * iris * (1.-smoothstep(.0008,.003,abs(face.y-.003)));
+      paint += gleam * (paint * .32 + vec3(.024,.022,.035));
+      // Taper the mouth line into the cheeks. Use a softer, wider stroke
+      // at a distance so the lip doesn't sparkle on subpixel movement.
+      float mouth = face.y - .02795 + face.x*face.x*8.;
+      float line = (1.-smoothstep(.00015,.00085+min(.0006,pixel),abs(mouth))) * (1.-smoothstep(.003,.008,face.x));
+      paint = mix(paint,vec3(.052,.012,.027),.56*line*detail);
+      float chin = smoothstep(.044,.055,face.y);
+      tone *= mix(vec3(1.),vec3(.82,.66,.72),chin);
+      vec3 portrait = paint*tone*bounce;
+      outgoingLight = mix(outgoingLight,portrait,.79*mask);
+    }
+  #endif
+`;
 
 const clothBounce = `
   #if NUM_HEMI_LIGHTS > 0

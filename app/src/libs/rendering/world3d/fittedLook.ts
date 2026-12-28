@@ -207,7 +207,7 @@ const lowGripOffset = {
 const loadFittedLook = async (
   {
     body,
-    face,
+    face = { body, contour: [0, 0, 0, 0] },
     parts: slots,
     hair: choice,
     hairFit,
@@ -594,6 +594,7 @@ const loadFittedLook = async (
             : drawn?.profile === "tide-trident" && style.profile === "tide-beard"
               ? "tideGuard"
               : undefined,
+          style === choice ? choice.profile : undefined,
         ),
       );
     }
@@ -2295,7 +2296,7 @@ export const createFittedLook = async (
     };
     cloth.onBeforeCompile = shadeShadowFace;
   } else if (glow) cloth.onBeforeCompile = shadeGlowingEyes;
-  else configurePaintedClothing(cloth);
+  else configurePaintedClothing(cloth, look.body);
   skin.material = cloth;
   const hair = visible.hair.map((part, index) => {
     const mesh = new SkinnedMesh(

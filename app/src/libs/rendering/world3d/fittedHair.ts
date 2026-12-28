@@ -14,6 +14,7 @@ import {
 import { configureFittedSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
+import { hairStyleProfiles } from "@/validators/register";
 
 type HairProfile = Exclude<keyof typeof references.full.male.hair, "tide-beard">;
 export type FittedBeard = { profile: "tide-beard"; color: string };
@@ -138,15 +139,17 @@ export const acquireFittedHair = (
   material: MeshBasicMaterial,
   color: string,
   tuck?: LockFit,
+  style?: HairProfile,
 ) => {
   const dye = hairColorKey(color);
-  const key = tuck ? `${tuck}:${dye}` : dye;
+  const key = `${tuck ?? style ?? ""}:${dye}`;
   const styles = worn.get(source) ?? new Map<string, DyedHair>();
   let entry = styles.get(key);
   if (!entry) {
     const dyed = fittedHairGeometry(source, material, dye);
-    if (dyed.geometry === source && !tuck) return dyed;
+    if (dyed.geometry === source && !tuck && !style) return dyed;
     const geometry = dyed.geometry === source ? source.clone() : dyed.geometry;
+    if (style && !tuck) combLocks(geometry, style);
     if (tuck) tuckLocks(geometry, tuck);
     entry = { geometry, users: 0 };
     styles.set(key, entry);
@@ -166,6 +169,85 @@ export const acquireFittedHair = (
       }
     },
   };
+};
+
+// Soften the straight fringe with a side sweep, keeping the roots and
+// the long sections at the shoulders in the authored fit.
+const combLocks = (geometry: BufferGeometry, style: HairProfile) => {
+  const bob = style === "hair-bob";
+  const flame = style === hairStyleProfiles["Flame Spikes"];
+  const fan = style === hairStyleProfiles["Fan Spikes"];
+  const spikes = flame || style === hairStyleProfiles["Tall Spikes"];
+  if (
+    !bob &&
+    !fan &&
+    !spikes &&
+    style !== "hair-short" &&
+    style !== "hair-ponytail" &&
+    style !== "hair-braid" &&
+    style !== "hair-flowing" &&
+    style !== "hair-windswept"
+  )
+    return;
+  const p = geometry.getAttribute("position");
+  const step = MathUtils.smoothstep;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    if (style === "hair-short" || bob) y -= Math.max(0, y - 0.997) * 0.68;
+    // Round the short cut and settle the loose strand against the crown.
+    if (style === "hair-short")
+      y +=
+        0.005 * step(y, 0.983, 0.998) * (1 - step(Math.hypot(x, z), 0, 0.065)) -
+        Math.max(0, y - 1) * 0.96;
+    if (fan && y > 0.97) {
+      const lift = y - 0.97;
+      x *= 1 - step(lift, 0, 0.065) * 0.22;
+      z -= lift * 0.21 + 0.013 * step(lift, 0, 0.02) * step(z, -0.06, -0.02);
+      y -= lift * 0.22 + 0.009 * step(lift, 0, 0.026) * step(Math.abs(x), 0.016, 0.055);
+      y +=
+        0.008 *
+        step(-z, 0.0, 0.035) *
+        (1 - step(-z, 0.035, 0.075)) *
+        step(lift, 0, 0.017) *
+        (1 - step(lift, 0.017, 0.05));
+    }
+    if (spikes && y > 0.977) {
+      // Fan the tips back in the direction of the crown.
+      const tip = y - 0.977;
+      z -= tip * 0.32;
+      x += tip * (0.21 + 4 * x);
+      // Fill the centre under the separated tips without lifting the side locks.
+      y +=
+        0.01 *
+        step(tip, 0, 0.014) *
+        (1 - step(tip, 0.014, 0.062)) *
+        (1 - step(Math.hypot(x, z), 0.018, 0.068));
+      y -= tip * (flame ? 0.44 : 0.31);
+      // Fold the blunt ends above the forehead into the swept fringe.
+      z -= 0.023 * step(z, 0.01, 0.06) * step(tip, 0, 0.025);
+    }
+    const ends =
+      step(z, 0.035, 0.067) *
+      (1 - step(y, 0.931, 0.984)) *
+      (1 - step(Math.abs(x), 0.031, 0.055));
+    if (ends) {
+      const wave = Math.sin(x * 109 + 0.8);
+      y -= ends * ((bob ? 0.001 : -0.001) + 0.003 * wave);
+      x += ends * (bob ? -0.007 : 0.0035);
+      z += ends * 0.002;
+    }
+    if (bob) {
+      const curl = 1 - step(y, 0.862, 0.936);
+      x *= 1 - 0.115 * curl;
+      z += curl * 0.012;
+      y += 0.005 * curl * Math.sin(x * 176 + z * 104);
+    }
+    p.setXYZ(i, x, y, z);
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
 };
 
 // Both rigs store bind positions in body heights. Fold the side locks behind
@@ -357,14 +439,15 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
     // Three opts into flat shading when the mesh has no normal attribute.
     // The radial normal follows the skin and offsets shadow samples.
     shader.vertexShader =
-      "#undef FLAT_SHADED\n#ifndef HAS_NORMAL\n#define HAS_NORMAL\n#endif\n" +
+      "varying float lockCrest;\n#undef FLAT_SHADED\n#ifndef HAS_NORMAL\n#define HAS_NORMAL\n#endif\n" +
       shader.vertexShader.replace(
         "#include <beginnormal_vertex>",
-        `vec3 crown = position - vec3(0.,.94,0.);
+        `lockCrest = position.y + .19*abs(position.x) + .09*position.z;
+      vec3 crown = position - vec3(0.,.94,0.);
       vec3 objectNormal = normalize(vec3(1.25*crown.x, max(-.032,crown.y), .9*crown.z));`,
       );
     shader.fragmentShader =
-      "#undef FLAT_SHADED\n" +
+      "varying float lockCrest;\n#undef FLAT_SHADED\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -386,9 +469,25 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
         float facing = abs(dot(normal,normalize(vViewPosition)));
         float edge = 1.-smoothstep(.15,.55,facing);
         vec3 warmth = sun / max(1.,sun.r);
-        vec3 scatter = warmth * lit * (.018+.32*edge) * smoothstep(-.02,.58,dot(normal,key));
-        outgoingLight = diffuseColor.rgb * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
-          + .55 * reflectedLight.indirectDiffuse + .72 * light + scatter;
+        float facingLight = dot(normal,key);
+        vec3 scatter = mix(warmth,vec3(.54,.56,.81),day*.74) * lit * (.002+.038*edge) * smoothstep(-.02,.58,facingLight);
+        // A ribbon of sky light catches the outward planes of the locks.
+        // Derivatives follow the animated facets without a normal buffer.
+        vec3 facet = cross(dFdx(vViewPosition),dFdy(vViewPosition));
+        facet *= inversesqrt(max(dot(facet,facet),1.e-24));
+        float plane = abs(dot(normal,facet));
+        float crown = smoothstep(.986,1.016,lockCrest);
+        float depth = mix(.33+.32*crown,1.,smoothstep(.14,.85,plane));
+        float detail = 1.-smoothstep(.002,.007,fwidth(lockCrest));
+        float satin = 1.-smoothstep(.0015,.005,abs(lockCrest-.981+.006*facet.y));
+        float shimmer = smoothstep(.14,.66,abs(facet.x+.65*facet.y));
+        float shine = satin * smoothstep(.18,.79,facingLight) * smoothstep(.36,.91,plane);
+        vec3 dye = diffuseColor.rgb;
+        vec3 glint = .23*dye+vec3(.087,.091,.148);
+        vec3 base = dye * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
+          + .55 * reflectedLight.indirectDiffuse + .72 * light;
+        outgoingLight = base * mix(.51,.89,smoothstep(.15,.26,facingLight))
+          * mix(1.,depth,detail) + scatter + shine*glint*shimmer*(.26+.60*day)*detail;
       #else
         outgoingLight = diffuseColor.rgb;
       #endif

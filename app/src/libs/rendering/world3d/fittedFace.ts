@@ -2,7 +2,7 @@ import { type BufferGeometry, MathUtils, type Matrix4, Vector3 } from "three";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
 
 // Per-side jaw and cheek offsets, chin drop and chin projection in centimetres.
-// The default face on each body uses the original surface and normals.
+// Values are relative to the common head sculpt for each rig.
 const contours = {
   male: {
     "head-sharp": [-0.45, -0.12, 0.22, 0.07],
@@ -55,22 +55,35 @@ export const applyFittedFace = (
       y = eye - v.y * height,
       z = v.z * height;
     const side = Math.abs(x);
-    const weight =
+    const front =
       (step(z, 1.3, 4.6) *
         (1 - step(side, 6.1, 7.6)) *
-        step(y, 1.45, 3.8) *
+        step(y, -4.4, -2.35) *
         (1 - step(y, 10.7, 12.5))) /
       height;
-    if (!weight) {
+    if (!front) {
       if (fromBody) v.applyMatrix4(fromBody);
       return false;
     }
+    // Open the painted lids around their centre without shifting the gaze.
+    const sockets =
+      step(side, 0.45, 1.8) *
+      (1 - step(side, 4.2, 6.2)) *
+      (1 - step(Math.abs(y), 1.2, 3.8));
+    v.y -= front * sockets * y * (body === "male" ? 0.19 : 0.115);
+    // Ease the nose tip into the bridge and round the transition into the chin.
+    const nose = (1 - step(side, 0, 1.3)) * step(z, 9.7, 11.3) * step(y, 0, 2.1);
+    v.z -= front * 0.26 * nose;
+    const weight = front * step(y, 1.45, 3.8);
     const lower = step(y, 3.25, 7.3);
     const tip = step(y, 5.6, 10.15) * step(z, 3.1, 6.8);
     v.x +=
-      weight * Math.sign(x) * step(side, 0, 3.75) * MathUtils.lerp(cheek, jaw, lower);
-    v.y -= weight * tip * drop;
-    v.z += weight * tip * shelf;
+      weight *
+      Math.sign(x) *
+      step(side, 0, 3.75) *
+      MathUtils.lerp(cheek + 0.1, jaw - 0.08, lower);
+    v.y -= weight * tip * (drop - 0.45);
+    v.z += weight * tip * (shelf + 0.04);
     if (fromBody) v.applyMatrix4(fromBody);
     return true;
   };
@@ -81,6 +94,7 @@ export const applyFittedFace = (
     v = new Vector3();
   for (let i = 0; i < count; i++) {
     original.fromBufferAttribute(position, i);
+    if (!toBody && original.y < 0.84) continue;
     if (!shape(point.copy(original))) continue;
     position.setXYZ(i, point.x, point.y, point.z);
     if (!normal) continue;

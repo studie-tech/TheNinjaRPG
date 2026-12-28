@@ -17,6 +17,32 @@ import {
   fittedHairGeometry,
 } from "@/libs/rendering/world3d/fittedHair";
 
+it("sweeps the fringe once without moving the roots or a shared equipment fit", () => {
+  const source = new BufferGeometry();
+  source.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 0.93, 0.068, 0, 0.992, 0]), 3),
+  );
+  source.setAttribute("uv", new BufferAttribute(new Float32Array([0, 1, 0, 1]), 2));
+  source.setAttribute("uv1", new BufferAttribute(new Float32Array(4), 2));
+  source.setAttribute("color", new BufferAttribute(new Float32Array(6), 3));
+  const material = new MeshBasicMaterial();
+  const acquire = (tuck?: "collar") =>
+    acquireFittedHair(source, material, "black", tuck, "hair-short");
+  const short = acquire(),
+    shared = acquire(),
+    tucked = acquire("collar");
+  const positions = short.geometry.getAttribute("position");
+  expect(shared.geometry).toBe(short.geometry);
+  expect(positions.getX(0)).toBeGreaterThan(0);
+  expect(positions.getX(1)).toBe(0);
+  expect(tucked.geometry.getAttribute("position").getX(0)).toBe(0);
+  expect(source.getAttribute("position").getX(0)).toBe(0);
+  for (const cut of [short, shared, tucked]) cut.dispose();
+  source.dispose();
+  material.dispose();
+});
+
 it("shares dyed locks only across matching sources and palettes until the final wearer leaves", () => {
   const source = new BufferGeometry();
   source.setAttribute("uv", new BufferAttribute(new Float32Array([0, 1]), 2));
