@@ -403,7 +403,8 @@ describeWithDatabase("guarded war settlement and delivery", () => {
     const announcements = await db.select().from(notification);
     expect(announcements).toHaveLength(1);
     for (const user of await db.select().from(userData)) {
-      const expectedIds = user.villageId === "ally" ? [] : [announcements[0]?.id];
+      const expectedIds =
+        user.villageId === "ally" ? [] : announcements.map((n) => n.id);
       expect(user.unreadNotifications).toBe(expectedIds.length);
       expect(user.unreadNotificationIds).toEqual(expectedIds);
     }
