@@ -27,9 +27,7 @@ import type { GetPublicUsersSchema } from "@/validators/user";
 
 /** Render the users screen independently of its route adapter. */
 export function UsersScreen() {
-  const { data: userData, isClerkLoaded } = useRequiredUserDataSelector((profile) => ({
-    role: getContentRole(profile),
-  }));
+  const { data: role, isClerkLoaded } = useRequiredUserDataSelector(getContentRole);
   const tabNames: TabName[] = [
     "Online",
     "Strongest",
@@ -42,7 +40,7 @@ export function UsersScreen() {
     "Medical",
     "Staff",
     "Recruiters",
-    ...(userData?.role !== "USER" ? (["Dailies"] as const) : []),
+    ...(role !== "USER" ? (["Dailies"] as const) : []),
   ];
   const [selectedTab, setSelectedTab] = useState<TabName>("Online");
   // The staff tab closes when its viewer starts to play as a regular player.
@@ -52,7 +50,7 @@ export function UsersScreen() {
   // Two-level filtering
   const state = useFiltering();
   const { ip, ...filter } = getFilter(state);
-  const canFilterIps = !!userData && canSeeIps(userData.role);
+  const canFilterIps = !!role && canSeeIps(role);
 
   const {
     data: users,
@@ -165,7 +163,7 @@ export function UsersScreen() {
     columns.push({ key: "lastIp", header: "LastIP", type: "string" });
   }
 
-  if (!userData) return <Loader explanation="Loading userdata" />;
+  if (!role) return <Loader explanation="Loading userdata" />;
 
   return (
     <ContentBox

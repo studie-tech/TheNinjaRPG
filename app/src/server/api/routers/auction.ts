@@ -188,7 +188,7 @@ export const auctionRouter = createTRPCRouter({
       }
 
       if (applyUserListingPrivacy) {
-        // Role/level read via join (no extra round-trip). Staff bypass both filters unless
+        // Role/level read via join (no extra round-trip). Staff see every listing unless
         // they play as a regular player (`getContentRole`).
         const seesEveryListing = and(
           ne(listingCallerUser.role, "USER"),
@@ -198,16 +198,11 @@ export const auctionRouter = createTRPCRouter({
         whereConditions.push(
           or(
             seesEveryListing,
-            ne(auctionListing.listingType, "DIRECT"),
             eq(auctionListing.sellerId, ctx.userId),
-            eq(auctionListing.targetUserId, ctx.userId),
-          ),
-        );
-        whereConditions.push(
-          or(
-            seesEveryListing,
-            ne(auctionListing.listingType, "AUCTION"),
-            eq(auctionListing.sellerId, ctx.userId),
+            and(
+              eq(auctionListing.listingType, "DIRECT"),
+              eq(auctionListing.targetUserId, ctx.userId),
+            ),
             and(
               eq(auctionListing.listingType, "AUCTION"),
               lte(auctionListing.bidderMinLevel, listingCallerUser.level),

@@ -37,10 +37,8 @@ export const RecruitedUsersTab: React.FC<RecruitedUsersTabProps> = ({
   parentUsername,
   parentRecruitedCount,
 }) => {
-  const { data: currentUser } = useUserDataSelector((u) => ({
-    role: getContentRole(u),
-  }));
-  const canDelete = currentUser && canDeleteReferral(currentUser.role);
+  const { data: role } = useUserDataSelector(getContentRole);
+  const canDelete = role && canDeleteReferral(role);
   const [removedRecruitIds, setRemovedRecruitIds] = useState<Set<string>>(
     () => new Set(),
   );

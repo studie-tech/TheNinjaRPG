@@ -34,14 +34,12 @@ export const DayNightIndicator = memo(function DayNightIndicator({
   previewWeather = null,
   onPreviewWeatherChange,
 }: DayNightIndicatorProps) {
-  const { data: userData, timeDiff } = useUserDataSelector((user) => ({
-    role: getContentRole(user),
-  }));
+  const { data: role, timeDiff } = useUserDataSelector(getContentRole);
   const [isOpen, setOpen] = useState(false);
   const sliderId = useId();
   const weatherId = useId(),
     strengthId = useId();
-  const canPreview = isStaffRole(userData?.role) && !!onPreviewDateChange;
+  const canPreview = isStaffRole(role) && !!onPreviewDateChange;
   if (!canPreview && isOpen) setOpen(false);
   const selectedDate = canPreview ? previewDate : null;
   const selectedWeather = canPreview && onPreviewWeatherChange ? previewWeather : null;

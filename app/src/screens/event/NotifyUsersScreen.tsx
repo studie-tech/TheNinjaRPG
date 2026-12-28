@@ -81,14 +81,14 @@ const EventGainMultiplierPanel: React.FC<{
 }> = ({ setting, title, subtitle, initialBreak }) => {
   const utils = api.useUtils();
   const {
-    data: userData,
+    data: role,
     timeDiff,
     prepareUserUpdate,
     updateUser,
-  } = useRequiredUserDataSelector((u) => ({ role: getContentRole(u) }));
+  } = useRequiredUserDataSelector(getContentRole);
   const { data: settingData } = api.misc.getSetting.useQuery(
     { name: setting },
-    { enabled: !!userData },
+    { enabled: !!role },
   );
 
   const { mutate: setEventGameSetting, isPending } =
@@ -122,8 +122,7 @@ const EventGainMultiplierPanel: React.FC<{
     }
   }, [settingData, timeDiff, form]);
 
-  if (!userData) return null;
-  if (!canModifyEventGains(userData.role)) return null;
+  if (!role || !canModifyEventGains(role)) return null;
 
   return (
     <ContentBox title={title} subtitle={subtitle} initialBreak={initialBreak}>
@@ -171,17 +170,14 @@ const TestErrorMonitoring: React.FC = () => {
   const [shouldThrow, setShouldThrow] = useState(false);
 
   // Query data
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
-    role: getContentRole(u),
-  }));
+  const { data: role } = useRequiredUserDataSelector(getContentRole);
 
   // Trpc error trigger
   const trpcErrorMutation = api.staff.throwError.useMutation();
   const trpcTrpcErrorMutation = api.staff.throwTrpcError.useMutation();
 
   // Guard
-  if (!userData) return null;
-  if (!canUseMonitoringTests(userData.role)) return null;
+  if (!role || !canUseMonitoringTests(role)) return null;
   if (shouldThrow) throw new Error("Test render error");
 
   return (

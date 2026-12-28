@@ -55,10 +55,8 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
   username,
   currentBadges,
 }) => {
-  const { data: currentUser } = useUserDataSelector((u) => ({
-    role: getContentRole(u),
-  }));
-  const canModify = !!currentUser && canModifyUserBadges(currentUser.role);
+  const { data: role } = useUserDataSelector(getContentRole);
+  const canModify = !!role && canModifyUserBadges(role);
   const [statisticsBadge, setStatisticsBadge] = useState<Pick<
     Badge,
     "id" | "name" | "image"

@@ -34,8 +34,8 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
   related,
   catalog,
 }) => {
-  const { data: userData } = useUserDataSelector((u) => ({ role: getContentRole(u) }));
-  const isStaff = Boolean(userData && canChangeContent(userData.role));
+  const { data: role } = useUserDataSelector(getContentRole);
+  const isStaff = Boolean(role && canChangeContent(role));
   const { html, headings } = prepareGuideHtml(article.content);
   const categoryLabel = GUIDE_CATEGORY_LABELS[article.category as GuideCategory];
   const dataHref = relatedManualHref(article);

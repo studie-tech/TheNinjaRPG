@@ -35,9 +35,9 @@ const HUB_TITLE = "TheNinja-RPG Guide";
 const HUB_SUBTITLE = "How to play the ninja browser game in Seichi";
 
 export const GuideHub: React.FC<GuideHubProps> = ({ articles }) => {
-  const { data: userData } = useUserDataSelector((u) => ({ role: getContentRole(u) }));
+  const { data: role } = useUserDataSelector(getContentRole);
   const router = useNavigationRouter();
-  const isStaff = Boolean(userData && canChangeContent(userData.role));
+  const isStaff = Boolean(role && canChangeContent(role));
   const [category, setCategory] = useState<string>(ALL_TAB);
   const [search, setSearch] = useState("");
 

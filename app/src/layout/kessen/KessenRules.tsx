@@ -77,10 +77,8 @@ import type {
  * Everything is read from the shipped code data and the live card catalog.
  */
 export function KessenRules({ tabs, onPlay }: { tabs: ReactNode; onPlay: () => void }) {
-  const { data: userData } = useUserDataSelector((profile) => ({
-    role: getContentRole(profile),
-  }));
-  const isStaff = !!userData && canChangeContent(userData.role);
+  const { data: role } = useUserDataSelector(getContentRole);
+  const isStaff = !!role && canChangeContent(role);
   const catalog = useKessenCatalog();
   const sections = isStaff ? [...PLAYER_SECTIONS, ...STAFF_SECTIONS] : PLAYER_SECTIONS;
 
