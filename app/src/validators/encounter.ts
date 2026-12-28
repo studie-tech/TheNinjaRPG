@@ -22,6 +22,8 @@ export const villageScenery = {
   cat: { label: "Cat", closeUp: true },
   cornerChair: { label: "Corner chair", closeUp: true },
   fieldComputer: { label: "Field computer", closeUp: true },
+  noticeBoard: { label: "Blue notice board", closeUp: true },
+  guardBoard: { label: "Red notice board", closeUp: true },
   firewood: { label: "Firewood", closeUp: false },
   gate: { label: "Gate", closeUp: false },
   gingerCat: { label: "Ginger cat", closeUp: true },

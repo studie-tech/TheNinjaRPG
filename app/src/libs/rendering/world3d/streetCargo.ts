@@ -22,6 +22,8 @@ export type StreetCargo = {
     | "koiPond"
     | "blossomBasket"
     | "fieldComputer"
+    | "noticeBoard"
+    | "guardBoard"
     | "cornerChair";
   x: number;
   y: number;
@@ -39,6 +41,8 @@ export const cargoHalfWidth = {
   cat: 0.32,
   gingerCat: 0.32,
   fieldComputer: 0.32,
+  noticeBoard: 0.34,
+  guardBoard: 0.34,
   penguin: 0.36,
   crestedPenguin: 0.36,
   iceCarving: 0.36,
@@ -104,6 +108,8 @@ export const createStreetCargo = (
       else if (kind === "penguin" || kind === "crestedPenguin")
         penguin(face, kind === "crestedPenguin");
       else if (kind === "fieldComputer") fieldComputer(face);
+      else if (kind === "noticeBoard" || kind === "guardBoard")
+        noticeBoard(face, kind === "guardBoard");
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
       else if (kind === "blossomBasket") blossomBasket(face);
@@ -675,6 +681,61 @@ const fieldComputer = (face: Face) => {
     mark(x + 0.01, 0.659, 0.022, 0.01);
   }
   mark(-0.19, 0.525, 0.04, 0.011);
+};
+
+/** The roof colour is the route clue. Sealed orders and practice sheets share the same frame. */
+const noticeBoard = (face: Face, guard: boolean) => {
+  const tile: RGB = guard ? [154, 19, 9] : [12, 57, 123],
+    trim: RGB = guard ? [240, 85, 32] : [27, 119, 195],
+    paper: RGB = [251, 218, 147],
+    wax: RGB = [201, 12, 7];
+
+  for (const s of [-1, 1]) {
+    const x = s * 0.248;
+    plank(face, bark, x, 0, 0, 0.05, 0.77, 0.065);
+    plank(face, iron, x, 0, 0, 0.068, 0.092, 0.084);
+    plank(face, straw, x, 0.079, 0, 0.07, 0.01, 0.085);
+    for (let i = 0; i < 4; i++) {
+      const d = s * (0.012 + 0.026 * i);
+      plank(face, tile, 0, 0.789 - i * 0.017, d, 0.56 + i * 0.026, 0.022, 0.028);
+      for (const end of [-1, 1])
+        plank(
+          face,
+          trim,
+          end * (0.28 + i * 0.013),
+          0.799 - i * 0.017,
+          d,
+          0.02,
+          0.019,
+          0.029,
+        );
+    }
+  }
+  for (const y of [0.287, 0.68]) plank(face, cut, 0, y, 0, 0.576, 0.032, 0.079);
+  plank(face, iron, 0, 0.81, 0, 0.6, 0.026, 0.043);
+  for (let i = 0; i < 5; i++)
+    plank(face, i % 2 ? timber : crate, 0, 0.319 + i * 0.072, 0, 0.45, 0.07, 0.041);
+  // Fine marks sit on the front plane of each notice.
+  const ink = (colour: RGB, x: number, y: number, w: number, h: number, z: number) =>
+    face(colour, [x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z]);
+  for (let j = 0; j < 3; j++) {
+    const x = (j - 1) * 0.143,
+      y = 0.369 + (j === 1 ? 0.043 : 0);
+    ink(paper, x - 0.062, y, 0.124, 0.23, 0.023);
+    ink(straw, x - 0.012, y + 0.205, 0.024, 0.017, 0.025);
+    for (let i = 0; i < 4; i++) {
+      ink(
+        iron,
+        x - 0.042,
+        y + 0.16 - i * 0.027,
+        0.084 - j * 0.008 - i * 0.006,
+        0.009,
+        0.025,
+      );
+    }
+    ink(wax, x + 0.013, y + 0.013, 0.035, 0.034, 0.025);
+    ink(paper, x + 0.022, y + 0.022, 0.017, 0.016, 0.026);
+  }
 };
 
 const blossomBasket = (face: Face) => {

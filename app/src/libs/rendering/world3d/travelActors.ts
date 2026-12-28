@@ -217,6 +217,8 @@ export const createWorldTravelActors = (options: {
     blossomBasket: { cargo: "blossomBasket", scale: 0.84, yaw: 0, x: 0, z: 0 },
     cat: { cargo: "cat", scale: 1.08, yaw: 0, x: 0, z: 0 },
     fieldComputer: { cargo: "fieldComputer", scale: 0.86, yaw: 0, x: 0, z: 0 },
+    noticeBoard: { cargo: "noticeBoard", scale: 0.8, yaw: 0, x: 0, z: 0 },
+    guardBoard: { cargo: "guardBoard", scale: 0.8, yaw: 0, x: 0, z: 0 },
     gingerCat: { cargo: "gingerCat", scale: 1.08, yaw: 0, x: 0, z: 0 },
     crestedPenguin: { cargo: "crestedPenguin", scale: 1, yaw: 0, x: 0, z: 0 },
     penguin: { cargo: "penguin", scale: 1, yaw: 0, x: 0, z: 0 },
