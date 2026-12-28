@@ -106,7 +106,7 @@ export function TavernScreen() {
 
   return (
     <Conversation
-      key={conversation}
+      key={String(userData.playsAsPlayer)}
       {...convoProps}
       convo_title={conversation}
       tavernStyling

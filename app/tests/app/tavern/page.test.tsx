@@ -124,6 +124,17 @@ it.each([
   ).toBe(true);
 });
 
+it("keeps the conversation mounted and the selected tab focused between taverns", () => {
+  const view = render(<Tavern />);
+  const heading = view.getByRole("heading", { name: "Conversation Konoki" });
+  const global = view.getByRole("button", { name: "Global" });
+  global.focus();
+  storedTavern = "Global";
+  view.rerender(<Tavern />);
+  expect(heading.textContent).toBe("Conversation Global");
+  expect(document.activeElement).toBe(global);
+});
+
 it("shows the open tavern in the staff tavern picker before one is chosen", () => {
   storedTavern = undefined;
   role = "MODERATOR";
