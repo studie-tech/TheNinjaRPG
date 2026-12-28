@@ -174,6 +174,25 @@ const advance = (ms: number) =>
   act(() => {
     vi.advanceTimersByTime(ms);
   });
+const makeCypherHunt = () => ({
+  id: "hunt-1",
+  warId: "war-1",
+  startsAt: new Date(NOW - 10_000),
+  endsAt: new Date(NOW + 60_000),
+  target: 30,
+  ownProgress: 30,
+  activeTeamCount: 0,
+  enemyProgress: 12,
+  decryptedAt: null,
+  enemyDecrypted: false,
+  sector: null,
+  ownBossMaxHealth: 20000,
+  ownBossCurrentHealth: 20000,
+  enemyBossMaxHealth: 20000,
+  enemyBossCurrentHealth: 20000,
+  winnerVillageId: null,
+  resolvedAt: null,
+});
 const readyAttempt = (endsAt = new Date(NOW - 1000).toISOString()) => ({
   id: "attempt-1",
   warId: "war-1",
@@ -845,27 +864,7 @@ describe("war field objectives", () => {
   it("renders Cypher Hunt encryption, Kage/Elder Decrypt gating, and group boss lobbies", async () => {
     info!.camps = [];
     info!.canDecrypt = false;
-    info!.cypherHunts = [
-      {
-        id: "hunt-1",
-        warId: "war-1",
-        startsAt: new Date(NOW - 10_000),
-        endsAt: new Date(NOW + 60_000),
-        target: 30,
-        ownProgress: 30,
-        activeTeamCount: 0,
-        enemyProgress: 12,
-        decryptedAt: null,
-        enemyDecrypted: false,
-        sector: null,
-        ownBossMaxHealth: 20000,
-        ownBossCurrentHealth: 20000,
-        enemyBossMaxHealth: 20000,
-        enemyBossCurrentHealth: 20000,
-        winnerVillageId: null,
-        resolvedAt: null,
-      },
-    ];
+    info!.cypherHunts = [makeCypherHunt()];
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
     openTab(view, /^Events/);
     expect(view.getByText(/30 \/ 30 \(100%\)/)).toBeDefined();
@@ -955,6 +954,34 @@ describe("war field objectives", () => {
 });
 
 describe("war dashboard updates", () => {
+  it("hides a cached Cypher Boss when returning at the server deadline", () => {
+    timeDiff = 5000;
+    cyphers = [
+      {
+        ...makeCypherHunt(),
+        warType: "VILLAGE_WAR",
+        decryptedAt: new Date(NOW - 7000),
+        sector: 20,
+        endsAt: new Date(NOW - 3000),
+      },
+    ];
+    const view = mount(<WarDashboardNotices />);
+    expect(
+      view.getByRole("link", { name: "Travel to boss" }).getAttribute("href"),
+    ).toBe("/travel?sector=20");
+    view.unmount();
+    advance(2000);
+    const returned = mount(<WarDashboardNotices />);
+    expect(returned.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(returned.queryByText("War updates")).toBeNull();
+
+    cyphers = [...cyphers, { ...makeCypherHunt(), id: "hunt-2", warType: "WORLD_WAR" }];
+    returned.rerender(<WarDashboardNotices />);
+    expect(returned.getByRole("link", { name: "View Cypher Hunt" })).toBeDefined();
+    expect(returned.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(cypherRefetch).not.toHaveBeenCalled();
+  });
+
   it("retries failed notices and refreshes camps and claims at their server deadline", () => {
     claimError = new Error("Unavailable");
     const view = mount(<WarDashboardNotices />);

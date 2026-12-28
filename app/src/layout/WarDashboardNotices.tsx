@@ -56,10 +56,12 @@ export const WarDashboardNotices = () => {
     },
     timeDiff,
   );
+  const now = Date.now() - timeDiff;
+  const activeHunts = cyphers.data?.filter((hunt) => hunt.endsAt.getTime() > now);
   const hasUpdates =
     !!claims.data?.length ||
     !!camps.data?.length ||
-    !!cyphers.data?.length ||
+    !!activeHunts?.length ||
     !!feedback ||
     !!claims.error ||
     !!camps.error ||
@@ -88,7 +90,7 @@ export const WarDashboardNotices = () => {
                   </AlertDescription>
                 </Alert>
               )}
-              {cyphers.data?.map((hunt) => (
+              {activeHunts?.map((hunt) => (
                 <div
                   key={hunt.id}
                   className="bg-popover flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
