@@ -64,6 +64,7 @@ const mountProvider = (activeSession: Clerk["session"], children?: React.ReactNo
     createClient: testApi.createClient,
     profile: testApi.profile,
     forum: testApi.forum,
+    blackmarket: testApi.blackmarket,
     meta: testApi.meta,
   });
   let trpc!: TRPCClient<AppRouter>;
