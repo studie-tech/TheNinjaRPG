@@ -1145,7 +1145,7 @@ export const findUserDataForUpdateUser = (
   client.query.userData.findFirst({
     where: eq(userData.userId, input.id),
     with: {
-      jutsus: true,
+      jutsus: { columns: { jutsuId: true } },
       items: {
         columns: { id: true, itemId: true, quantity: true },
         where: catalogItemsOnly ? hasCatalogItem(client) : undefined,
