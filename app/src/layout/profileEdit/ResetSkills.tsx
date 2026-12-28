@@ -134,6 +134,7 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
      * label or for a reset that already happened. A read paused offline is not idle.
      */
     isCurrent: reads.every((read) => read.isSuccess && read.fetchStatus === "idle"),
+    isReadPaused: reads.some((read) => read.isPaused),
     isReadError: reads.some((read) => read.isError && read.fetchStatus === "idle"),
     retryReads: () => {
       for (const read of reads) if (read.isError) void read.refetch();
@@ -191,11 +192,12 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   const canAffordPaid = userData.reputationPoints >= COST_SKILL_RESET;
   const canAfford = Boolean(isFree) || canAffordPaid;
   const canReset = isCurrent && hasSkills && canAfford && !isPending;
+  const isUnavailable = isReadError || skillReset.isReadPaused;
 
   return (
-    // Dismiss the confirmation to show a changed price or the retry prompt.
+    // Dismiss the confirmation when the price changes or cannot be verified.
     <Confirm
-      key={isReadError ? "error" : isFree ? "free" : "paid"}
+      key={isUnavailable ? "unavailable" : isFree ? "free" : "paid"}
       title="Confirm Skill Reset"
       confirmDisabled={!canReset}
       button={
@@ -206,7 +208,9 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
           disabled={!canReset}
           variant={isCurrent && hasSkills && !canAfford ? "destructive" : variant}
         >
-          {isReadError ? (
+          {skillReset.isReadPaused ? (
+            "Reconnect to reset skills"
+          ) : isReadError ? (
             "Reset Skills"
           ) : isPending || !isCurrent ? (
             <Loader size={5} />

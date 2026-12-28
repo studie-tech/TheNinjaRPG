@@ -488,10 +488,13 @@ it("offers no reset at a cached price while offline", async () => {
   onlineManager.setOnline(false);
   await openOverview(view, 1);
   expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
+  expect(
+    await view.findByRole("button", { name: "Reconnect to reset skills" }),
+  ).toHaveProperty("disabled", true);
   onlineManager.setOnline(true);
   expect(
     await view.findByRole("button", { name: /^Reset Skills \(1 free/ }),
-  ).toBeTruthy();
+  ).toHaveProperty("disabled", false);
 });
 
 it("reads the skills again on every visit", async () => {
