@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import { EXPRESS_TRIALS_SHURIKEN, TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
@@ -11,7 +11,6 @@ import * as ContentImage from "@/layout/ContentImage";
 import * as Image from "@/layout/Image";
 import * as ItemShopFiltering from "@/layout/ItemShopFiltering";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
-import * as Modal from "@/layout/Modal";
 import Shop from "@/layout/Shop";
 import { MobileShop } from "@/layout/shop/MobileShop";
 import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
@@ -25,13 +24,11 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { stubDialog } from "../setup/dialog";
 import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { mockUserContextValue } from "../setup/userContext";
 
-// Kept from before the tests replace them.
-const { ItemShopFiltering: RealShopFiltering, useShopFiltering: useRealShopFiltering } =
-  { ...ItemShopFiltering };
-const actualModal = Modal.default;
+let restoreDialog: () => void;
 
 const noOptions = { useQuery: () => ({ data: undefined }) };
 
@@ -138,7 +135,7 @@ const chip = (view: ReturnType<typeof render>, name: RegExp) =>
 
 /** Hold the original mutation callbacks while the catalog or layout changes. */
 const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
-  vi.spyOn(Modal, "default").mockImplementation(actualModal);
+  restoreDialog();
   purchase.mockImplementationOnce(() => {});
   fireEvent.click(view.getByRole("button", { name: /Bow/ }));
   const buy = () =>
@@ -241,59 +238,22 @@ beforeEach(() => {
   vi.spyOn(ContentImage, "default").mockImplementation(() => null);
   vi.spyOn(Image, "default").mockImplementation(() => null);
   vi.spyOn(ItemWithEffects, "default").mockImplementation(itemDetails);
-  vi.spyOn(Modal, "default").mockImplementation(
-    ({
-      children,
-      isOpen,
-      setIsOpen,
-      onClose,
-      onAccept,
-      proceedDisabled,
-      proceed_label,
-      id,
-    }) =>
-      isOpen ? (
-        <div role="dialog">
-          {children}
-          <button
-            type="button"
-            onClick={() => {
-              onClose?.();
-              setIsOpen(false);
-            }}
-          >
-            Close
-          </button>
-          <button
-            type="button"
-            id={id ? `${id}-proceed` : undefined}
-            disabled={proceedDisabled}
-            onClick={(event) => onAccept?.(event as never)}
-          >
-            {proceed_label}
-          </button>
-        </div>
-      ) : null,
-  );
-  vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(() => null);
-  vi.spyOn(ItemShopFiltering, "useShopFiltering").mockImplementation((defaultType) => {
-    const [name, setName] = useState("");
-    return { name, setName, itemType: defaultType } as never;
-  });
-  vi.spyOn(ItemShopFiltering, "getShopFilter").mockImplementation((state) => ({
-    name: state.name,
-    itemType: "WEAPON",
-  }));
+  restoreDialog = stubDialog();
 });
 afterEach(async () => {
   cleanup();
   await flushRadixFocus();
+  restoreDialog();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
 
 describe("shop catalog", () => {
   it("filters names locally without changing the catalog query", () => {
+    // Include the typed name in the filter without waiting for the debounce.
+    vi.spyOn(ItemShopFiltering, "getShopFilter").mockImplementation(
+      ({ name, itemType }) => ({ name, itemType }),
+    );
     const view = renderShop();
     fireEvent.change(view.getByRole("searchbox"), { target: { value: "bow" } });
     expect(names(view)).toEqual(["Bow"]);
@@ -438,13 +398,6 @@ describe("shop catalog", () => {
   });
 
   it("leaves the header to the shop's own controls and filters from the toolbar", () => {
-    vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(
-      ({ iconOnly, filterTriggerId }) => (
-        <button type="button" id={filterTriggerId} data-icon-only={iconOnly}>
-          Filters
-        </button>
-      ),
-    );
     vi.spyOn(ContentBox, "default").mockImplementation(
       ({ children, topRightContent }) => (
         <div>
@@ -462,18 +415,12 @@ describe("shop catalog", () => {
     });
     expect(view.baseElement.querySelector("header")?.textContent).toBe("Currency tabs");
     expect(view.getByRole("searchbox").id).toBe("rep-search");
-    const filter = view.getByRole("button", { name: "Filters" });
+    const filter = view.getByRole("button", { name: "Filter" });
     expect(filter.id).toBe("rep");
-    expect(filter.getAttribute("data-icon-only")).toBe("true");
+    expect(filter.textContent).toBe("");
   });
 
   it("gives touch players full-size controls in the toolbar and the item sheet", () => {
-    vi.spyOn(ItemShopFiltering, "useShopFiltering").mockImplementation(
-      useRealShopFiltering,
-    );
-    vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(
-      RealShopFiltering,
-    );
     const view = renderShop();
     const filter = view.getByRole("button", { name: "Filter" });
     expect(filter.className).toContain("pointer-coarse:h-[44px]");
@@ -1036,7 +983,7 @@ describe("shop catalog", () => {
   });
 
   it("ignores a double tap or held Enter, then sends one confirmed purchase", () => {
-    vi.spyOn(Modal, "default").mockImplementation(actualModal);
+    restoreDialog();
     stopClocks();
     purchase.mockImplementationOnce(() => {});
     const view = renderShop();
@@ -1101,6 +1048,8 @@ describe("shop catalog", () => {
   });
 
   it("offers to try on gear from its details", () => {
+    // The preview trigger lives inside an uncontrolled dialog.
+    restoreDialog();
     vi.spyOn(ItemWithEffects, "default").mockImplementation(({ notice }) => (
       <>{notice}</>
     ));
