@@ -37,6 +37,7 @@ import {
   resolveWorldWarRules,
 } from "@/validators/war";
 import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
+import { makeCombatQueryUser, preloadBattle } from "./combat/helpers/preload";
 
 const makeVillage = (overrides: Partial<Village> = {}): Village =>
   ({
@@ -375,6 +376,42 @@ describe("World War participation, diplomacy overrides, and structure level caps
     );
     expect(joinCheck.check).toBe(false);
   });
+
+  it.each(["active", "notice", "eliminated"])(
+    "allows an allied hospital only outside World War hostilities (%s)",
+    async (phase) => {
+      const war = makeWorldWar();
+      if (phase === "notice") war.combatStartedAt = new Date(Date.now() + 60_000);
+      if (phase === "eliminated") {
+        war.participants[1]!.eliminatedAt = new Date();
+        war.participants[1]!.warHealth = 0;
+        // The war continues between the other two sides.
+        war.participants[2]!.eliminatedAt = null;
+        war.participants[2]!.warHealth = 1;
+      }
+      const host = makeVillage({ id: "v-2", sector: 200 });
+      const visitor = makeCombatQueryUser("visitor", {
+        villageId: "v-1",
+        village: makeVillage(),
+        sector: host.sector,
+      });
+      const { usersState } = await preloadBattle([visitor], {
+        villages: [host],
+        wars: [{ ...war, attackerVillage: null, defenderVillage: null }],
+        relations: [
+          {
+            id: "ally",
+            villageIdA: "v-1",
+            villageIdB: host.id,
+            status: "ALLY",
+            createdAt: null,
+            updatedAt: null,
+          },
+        ],
+      });
+      expect(usersState[0]?.allyVillage).toBe(phase !== "active");
+    },
+  );
 
   it.each(["active", "notice", "eliminated"])(
     "settles kills of permanent allies according to World War participation (%s)",

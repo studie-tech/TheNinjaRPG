@@ -209,6 +209,7 @@ import {
   getWarSide,
   isObjectiveWarActive,
   isWarMercenary,
+  isWorldWar,
 } from "@/libs/objectiveWar";
 import { canUsePet } from "@/libs/pets/progression";
 import {
@@ -4795,6 +4796,7 @@ export const processUsersForBattle = async (
     collectSummons(pet.species?.effects ?? []);
   }
 
+  const worldWars = info.wars.filter(isWorldWar);
   // Loop through users and transform to ProcessingBattleUser
   const usersState: ProcessingBattleUser[] = users.map((inputUser, index) => {
     const { isVillageDutyCopy } = inputUser;
@@ -5325,14 +5327,15 @@ export const processUsersForBattle = async (
       (r) => r.villageIdA === user.villageId || r.villageIdB === user.villageId,
     );
 
-    // Check if we are in ally village or not
+    // A permanent alliance grants hospital access unless the villages are World War enemies.
     if (!ownSector) {
       const sector = info.villages.find((v) => v.sector === user.sector);
       if (sector) {
         const relationship = findRelationship(relations, user.villageId, sector.id);
-        if (relationship?.status === "ALLY") {
-          user.allyVillage = true;
-        }
+        user.allyVillage =
+          relationship?.status === "ALLY" &&
+          getWarRelationship(worldWars, user, { userId: "", villageId: sector.id }) !==
+            "ENEMY";
       }
     }
 
