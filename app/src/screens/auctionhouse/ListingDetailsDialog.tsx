@@ -94,7 +94,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
   // Query single auction listing
   const {
     data: listing,
-    isLoading,
+    isPending,
     isError: isListingError,
     isFetching: isFetchingListing,
     refetch: refetchListing,
@@ -168,7 +168,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
       </Modal>
     );
   }
-  if (isLoading) {
+  if (isPending) {
     return (
       <Modal title="Auction Details" isOpen={isOpen} setIsOpen={setIsOpen}>
         <Loader />
