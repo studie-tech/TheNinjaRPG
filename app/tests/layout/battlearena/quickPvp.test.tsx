@@ -10,7 +10,9 @@ const join = vi.fn(),
   resetJoin = vi.fn(() => {
     refusedJoin = undefined;
   }),
-  resetLeave = vi.fn();
+  resetLeave = vi.fn(() => {
+    refusedLeave = undefined;
+  });
 let refusedLeave: { success: boolean; message: string } | undefined;
 let isJoining = false;
 let user = { username: "Kira", role: "USER", rank: "CHUNIN" };
@@ -277,6 +279,25 @@ it("keeps leaving closed while a join settles and shows why an exit was refused"
   fireEvent.click(screen.getByRole("button", { name: "Find quick match" }));
   expect(resetLeave).toHaveBeenCalledTimes(1);
   expect(resetJoin).not.toHaveBeenCalled();
+});
+
+it("clears a refused exit when another device rejoins the queue", () => {
+  const queuedAt = Date.now() - 10_000;
+  status = { ...status, inQueue: true, queuedAt: new Date(queuedAt) };
+  const view = render(<QuickPvpMode />);
+  fireEvent.click(screen.getByRole("button", { name: "Leave queue" }));
+  refusedLeave = { success: false, message: "No longer queued for Quick PvP" };
+  status = { ...status, queuedAt: new Date(queuedAt) };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByRole("alert").textContent).toBe(refusedLeave.message);
+  status = { ...status, inQueue: false, queuedAt: undefined };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByRole("alert").textContent).toBe(refusedLeave.message);
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(resetLeave).toHaveBeenCalledTimes(1);
+  view.rerender(<QuickPvpMode />);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("says when the daily Silver limit is reached", () => {

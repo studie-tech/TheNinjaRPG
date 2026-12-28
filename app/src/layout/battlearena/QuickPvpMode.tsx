@@ -43,11 +43,16 @@ export function QuickPvpMode() {
   const toggle = useQuickPvpSwitch();
   const isPending = join.isPending || leave.isPending;
   const { data: joinResult, reset: resetJoin } = join;
+  const { data: leaveResult, reset: resetLeave } = leave;
+  const queuedAt = data?.queuedAt?.getTime();
+  const attemptedEntry = useRef<number | undefined>(undefined);
 
-  // A join from another device supersedes a refusal here, even after the player leaves.
+  // A new entry from another device supersedes either refusal, even after the player leaves.
   useEffect(() => {
-    if (data?.inQueue && joinResult?.success === false) resetJoin();
-  }, [data?.inQueue, joinResult, resetJoin]);
+    if (queuedAt === undefined || queuedAt === attemptedEntry.current) return;
+    if (joinResult?.success === false) resetJoin();
+    if (leaveResult?.success === false) resetLeave();
+  }, [queuedAt, joinResult, leaveResult, resetJoin, resetLeave]);
 
   const warningId = useId();
   const actionRef = useRef<HTMLButtonElement>(null);
@@ -79,6 +84,7 @@ export function QuickPvpMode() {
   const result = action.data ?? leave.data;
   const act = () => {
     hasActed.current = true;
+    attemptedEntry.current = queuedAt;
     // Only the last attempt's refusal is shown.
     otherAction.reset();
     action.mutate();
@@ -183,7 +189,7 @@ export function QuickPvpMode() {
               size="xl"
               decoration="gold"
               animation="pulse"
-              className="min-h-[44px] w-full max-w-sm text-xl italic"
+              className="min-h-[44px] w-full max-w-sm text-xl italic focus-visible:animate-none"
               disabled={isPending || !isEligible || !data.enabled}
               onClick={act}
             >
