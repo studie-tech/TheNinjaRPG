@@ -493,6 +493,7 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
         longitude,
         latitude,
         locationChecked,
+        checkedPost: g.checkedPost,
         collected,
       });
     });
@@ -1804,12 +1805,17 @@ const getLocatedGoalsToCheck = (
     const retryId =
       active?.task === "reset_quest" ? active.resetObjectiveId : undefined;
     for (const goal of tracker.goals) {
-      if (
-        (goal.done && scene?.handIn.objectiveId !== goal.id && retryId !== goal.id) ||
-        (goal.locationChecked && !(recheckCurrentSector && goal.sector === user.sector))
-      ) {
+      if (goal.done && scene?.handIn.objectiveId !== goal.id && retryId !== goal.id)
         continue;
-      }
+      // A checked random tile cannot stand in for a newly assigned post, even
+      // when both are in the same sector. Resolve it before offering a trip.
+      const anchor = scene?.steps.find((s) => s.objectiveId === goal.id)?.anchor;
+      if (
+        goal.locationChecked &&
+        goal.checkedPost === anchor &&
+        !(recheckCurrentSector && goal.sector === user.sector)
+      )
+        continue;
       if (
         goal.sector === undefined ||
         goal.longitude === undefined ||
@@ -1826,7 +1832,6 @@ const getLocatedGoalsToCheck = (
       ) {
         continue;
       }
-      const anchor = scene?.steps.find((s) => s.objectiveId === goal.id)?.anchor;
       located.push({ goal, objective, anchor });
     }
   }
@@ -1873,6 +1878,9 @@ export const snapQuestTargetsToReachable = (
     // re-evaluated once the sector has a usable map.
     const map = maps.get(goal.sector as number);
     const post = anchor && map?.anchors.find((a) => a.key === anchor);
+    // A cached map can predate publication of the route. Retry a missing post
+    // on the next refresh instead of certifying the fallback tile as its location.
+    if (anchor && !post) continue;
     const reachable =
       post ||
       (map
@@ -1884,6 +1892,7 @@ export const snapQuestTargetsToReachable = (
     if (!reachable) continue;
     if (
       goal.locationChecked &&
+      goal.checkedPost === anchor &&
       goal.longitude === reachable.x &&
       goal.latitude === reachable.y
     ) {
@@ -1900,6 +1909,7 @@ export const snapQuestTargetsToReachable = (
       objective.latitude = reachable.y;
     }
     goal.locationChecked = true;
+    goal.checkedPost = anchor;
     changed = true;
   }
   return changed;

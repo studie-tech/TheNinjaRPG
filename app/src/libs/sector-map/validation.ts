@@ -329,6 +329,11 @@ export const validateNormalizedSectorMap = (
   const occupied = new Set(map.buildings?.map((b) => getSectorTileKey(b.x, b.y)));
   for (const anchor of map.anchors) {
     if (!anchor.post) continue;
+    const source = anchor.post.visitorFrom;
+    if (source && !anchorsByKey.get(source)?.post?.resident?.onVisit)
+      errors.push(
+        `Choose a temporary resident for “${anchor.key}”. Check the source post “${source}”.`,
+      );
     const at = getNeighborCoordinates(anchor)[anchor.post.side];
     if (
       !spawn ||

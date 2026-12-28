@@ -1125,6 +1125,8 @@ export const ObjectiveTracker = z.object({
   latitude: z.coerce.number().min(0).optional(),
   /** Set once the coordinates were verified (or moved) onto a reachable tile of the sector map. */
   locationChecked: z.boolean().optional(),
+  /** Identity of the post that supplied the checked coordinates, if any. */
+  checkedPost: z.string().max(191).optional(),
   selectedNextObjectiveId: z.string().optional(),
   timestamp: z.iso.datetime().optional(),
   /** Captured at collection start; passive changes apply only to subsequent collections. */

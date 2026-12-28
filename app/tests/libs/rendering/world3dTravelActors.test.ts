@@ -256,6 +256,7 @@ it("places a visiting cat on the ground facing the player and removes it on depa
 });
 
 it.each([
+  ["cart", 1, 0, true],
   ["cat", 0, 2, true],
   ["fieldComputer", 1, 0, true],
   ["noticeBoard", 1, 0, true],
@@ -321,9 +322,11 @@ it.each([
     const positions = mesh.geometry.getAttribute("position");
     for (width of [350, 610, 1440]) {
       chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
-      expect(
-        player.clone().applyMatrix4(chase.camera.matrixWorldInverse).z,
-      ).toBeGreaterThan(0);
+      // Wide shots can put the player beside the frame instead of behind the camera.
+      const foot = player.clone().applyMatrix4(chase.camera.matrixWorldInverse);
+      if (site.detailScale && foot.z < 0)
+        expect(Math.abs(player.clone().project(chase.camera).x)).toBeGreaterThan(1);
+      else expect(foot.z).toBeGreaterThan(0);
       const frame = new Box3();
       const point = new Vector3();
       for (let i = 0; i < positions.count; i++) {
@@ -334,7 +337,10 @@ it.each([
       expect(frame.max.x).toBeLessThan(0.96);
       expect(frame.min.y).toBeGreaterThan(-0.55);
       expect(frame.max.y).toBeLessThan(0.96);
-      expect(frame.max.y - frame.min.y).toBeGreaterThan(0.65);
+      const span = site.detailScale
+        ? frame.max.x - frame.min.x
+        : frame.max.y - frame.min.y;
+      expect(span).toBeGreaterThan(0.65);
     }
   },
 );
@@ -448,7 +454,7 @@ it("relights the four paper panes without moving the watch lamp or its flask", (
   );
 });
 
-it.each(["koiPond", "mapStand", "sealedCargo"] as const)(
+it.each(["koiPond", "mapStand", "sealedCargo", "cart"] as const)(
   "keeps %s beside its resident when the post is shared",
   (prop) => {
     const f = fixture();

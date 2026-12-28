@@ -661,7 +661,7 @@ export const createChaseCamera = (
       speed = 0,
       liftAboveGround = 0,
       speaker?: Vector3,
-      site?: { root: { position: Vector3 }; closeUp: boolean },
+      site?: { root: { position: Vector3 }; closeUp: boolean; detailScale?: number },
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
@@ -888,11 +888,16 @@ export const createChaseCamera = (
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
       } else if (landmark && site?.closeUp) {
-        // Frame small quest props at eye level above the dialogue choices.
+        // Back away and rise together for wide props so the player stays clear of the shot.
         const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
+        const size = site.detailScale ?? 1;
         face.copy(landmark).y += 0.18;
         eye
-          .setFromCylindricalCoords(Math.max(1.55, 1.12 / aspect), yaw + 0.34, 0.86)
+          .setFromCylindricalCoords(
+            Math.max(1.55, (1.12 * size) / aspect),
+            yaw + 0.34,
+            0.86 * size,
+          )
           .add(landmark);
       } else if (landmark) {
         // Frame the player and the actual prop above the dialogue. Narrow screens

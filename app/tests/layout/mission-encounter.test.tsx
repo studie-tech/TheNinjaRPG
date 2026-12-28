@@ -10,7 +10,7 @@ import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
-import { storyActorKey } from "@/libs/storyActors";
+import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { trackerQuest, trackerUser } from "../setup/quest";
@@ -242,6 +242,101 @@ it.each(["mission", "errand"] as const)(
     expect(checkRewards).toHaveBeenCalledWith({ questId: "parcel" });
   },
 );
+
+it("keeps a visiting merchant and cart together from briefing through unloading", () => {
+  mockEncounter();
+  const line = { line: "Stay close.", questions: [] };
+  const encounter = {
+    briefing: { ...line, anchor: "departure" },
+    steps: ["waystation", "arrival"].map((id) => ({
+      ...line,
+      objectiveId: id,
+      anchor: id,
+      label: id,
+      action: "Continue",
+      seconds: 0,
+      followUp: "",
+    })),
+    handIn: { ...line, objectiveId: "arrival", label: "Claim" },
+  };
+  const quest = trackerQuest(
+    "escort",
+    [
+      { id: "waystation", task: "move_to_location", nextObjectiveId: "arrival" },
+      { id: "arrival", task: "move_to_location" },
+    ],
+    "mission",
+    { consecutiveObjectives: true, content: { encounter } },
+  );
+  const map = sectorMap(6, 6);
+  const cart = { side: 1, prop: "cart", propOnVisit: true } as const;
+  map.anchors.push({
+    key: "departure",
+    x: 0,
+    y: 3,
+    post: { ...cart, resident: { ...dutyOfficer, name: "Merchant", onVisit: true } },
+  });
+  const goals = encounter.steps.map(({ anchor }, i) => {
+    const x = 2 + i * 2;
+    map.anchors.push({
+      key: anchor,
+      x,
+      y: 3,
+      post: { ...cart, visitorFrom: "departure" },
+    });
+    return {
+      id: anchor,
+      sector: 1,
+      longitude: x,
+      latitude: 3,
+      done: false,
+      selectedNextObjectiveId: encounter.steps[i + 1]?.objectiveId,
+    };
+  });
+  const user = trackerUser([quest], [{ id: quest.id, goals }], { tutorialOn: false });
+  mockUserContextValue({ data: user });
+  const frame: MissionFrame = {};
+  const props = {
+    sector: 1,
+    map,
+    quest: user.userQuests[0]?.quest,
+    covered: () => false,
+    moving: () => false,
+    updateFrame: (changes: MissionFrame) => Object.assign(frame, changes),
+    walk: vi.fn(),
+  };
+  const viewport = () => (
+    <MissionEncounter
+      active
+      {...props}
+      progress={structuredClone(user.questData?.[0])}
+    />
+  );
+  const expectMerchant = (anchor: string, unloaded = false) => {
+    const people = frame.cast?.withCast([], 1, frame.dialogue?.stops);
+    expect(people?.map((p) => p.npcPlacementId)).toEqual([
+      storyPlacementId(`post:${anchor}`),
+    ]);
+    const landmarks = frame.cast?.landmarksFor(frame.dialogue?.visit);
+    expect(landmarks?.map((site) => [site.kind, site.key])).toEqual(
+      unloaded ? [] : [["cart", storyActorKey(`post:${anchor}`)]],
+    );
+  };
+  getDefaultStore().set(missionEncounterAtom, "briefing");
+  const view = render(viewport());
+  expectMerchant("departure");
+  act(() => getDefaultStore().set(missionEncounterAtom, "walking"));
+  expectMerchant("waystation");
+  goals[0]!.done = true;
+  view.rerender(viewport());
+  expectMerchant("arrival");
+  Object.assign(user, { longitude: 4, latitude: 3 });
+  goals[1]!.done = true;
+  view.rerender(viewport());
+  act(() => getDefaultStore().set(missionEncounterAtom, "reward"));
+  expectMerchant("arrival", true);
+  expect(view.getByRole("heading").textContent).toBe("Merchant");
+});
 
 it.each(["default", "sector"] as const)(
   "waits for the fight choice, recovers a failed launch and resumes the route in %s",

@@ -66,6 +66,45 @@ it("retries a failed 3D terrain preview", async () => {
   expect(view.queryByText("Error loading the game renderer.")).toBeNull();
 });
 
+function applyPost(view: ReturnType<typeof render>) {
+  // Bun's FormData constructor cannot collect fields from a DOM form.
+  const original = globalThis.FormData;
+  try {
+    globalThis.FormData = window.FormData;
+    fireEvent.click(view.getByRole("button", { name: "Apply changes" }));
+  } finally {
+    globalThis.FormData = original;
+  }
+}
+
+it("offers only direct visiting residents and saves the source across post edits", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  const resident = { ...dutyOfficer, name: "Merchant", onVisit: true as const };
+  const anchors = [
+    { key: "market", x: 0, y: 3, post: { side: 1, resident } },
+    { key: "desk", x: 2, y: 3, post: { side: 1, resident: dutyOfficer } },
+    { key: "road", x: 4, y: 3, post: { side: 1, visitorFrom: "market" } },
+  ];
+  const save = vi.fn();
+  const props = { anchor: "gate", anchors, save };
+  const post = { side: 1, prop: "cart", propOnVisit: true } as const;
+  const view = render(<VillagePostEditor {...props} post={post} />);
+  const select = view.getByRole("combobox", { name: /Visiting resident/ });
+  expect(
+    Array.from(select.querySelectorAll("option"), (o) => o.value).filter(Boolean),
+  ).toEqual(["market"]);
+  fireEvent.change(select, { target: { value: "market" } });
+  applyPost(view);
+  const linked = { ...post, visitorFrom: "market" };
+  expect(save).toHaveBeenLastCalledWith(linked);
+  view.rerender(<VillagePostEditor key="saved" {...props} post={linked} />);
+  fireEvent.change(view.getByLabelText("Position"), { target: { value: "2" } });
+  applyPost(view);
+  expect(save).toHaveBeenLastCalledWith({ ...linked, side: 2 });
+});
+
 it("offers supported AI outfits on demand and preserves both looks through post edits", () => {
   const portrait = "https://utfs.io/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png";
   const roster = [
@@ -88,16 +127,7 @@ it("offers supported AI outfits on demand and preserves both looks through post 
   const save = vi.fn();
   const post = { side: 1, resident: dutyOfficer };
   const view = render(<VillagePostEditor anchor="watch" post={post} save={save} />);
-  const apply = () => {
-    // Bun's FormData constructor cannot collect fields from a DOM form.
-    const original = globalThis.FormData;
-    try {
-      globalThis.FormData = window.FormData;
-      fireEvent.click(view.getByRole("button", { name: "Apply changes" }));
-    } finally {
-      globalThis.FormData = original;
-    }
-  };
+  const apply = () => applyPost(view);
   expect(names).toHaveBeenLastCalledWith(undefined, { enabled: false });
   fireEvent.change(view.getByLabelText("Name"), { target: { value: "Intruder" } });
   fireEvent.click(view.getByLabelText("Use AI outfit"));
@@ -139,10 +169,14 @@ it("offers supported AI outfits on demand and preserves both looks through post 
   });
 });
 
-it("rehearses a close-up only for the selected reply at a resident's post", async () => {
-  const post = { side: 1, resident: dutyOfficer, prop: "crates" as const };
-  const map = sectorMap(3, 3, undefined, {
-    anchors: [{ key: "gate", x: 1, y: 1, post }],
+it("rehearses a close-up only for the selected reply at a visiting resident's post", async () => {
+  const resident = { ...dutyOfficer, name: "Merchant", onVisit: true as const };
+  const post = { side: 1, visitorFrom: "market", prop: "crates" as const };
+  const map = sectorMap(4, 3, undefined, {
+    anchors: [
+      { key: "gate", x: 1, y: 1, post },
+      { key: "market", x: 3, y: 1, post: { side: 1, resident } },
+    ],
   });
   const village = { id: "v", type: "VILLAGE", ...map };
   const sector = { sector: map.sector, map: packSectorMap(map) };
@@ -200,7 +234,11 @@ it("rehearses a close-up only for the selected reply at a resident's post", asyn
     );
   }
   const view = render(<Editor />);
+  expect(
+    view.getByRole("option", { selected: true, name: /Merchant.*gate/ }),
+  ).toBeDefined();
   fireEvent.click(view.getByText("1 · gate"));
+  expect(view.getByText("Merchant")).toBeDefined();
   const checkbox = () => view.queryByRole("checkbox", { name: /close-up/ });
   expect(checkbox()).toBeNull();
   const prop = view.getByLabelText(/While unfinished/);

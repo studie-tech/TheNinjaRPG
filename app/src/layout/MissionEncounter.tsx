@@ -29,7 +29,11 @@ import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import { briefingAnchor, type VillageEncounter } from "@/validators/encounter";
+import {
+  briefingAnchor,
+  postResident,
+  type VillageEncounter,
+} from "@/validators/encounter";
 import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
@@ -82,7 +86,8 @@ export function MissionEncounter(props: Props) {
     if (!cast) return;
     const greet = (id: string) => {
       const post = map?.anchors.find(
-        (a) => a.post?.resident && storyPlacementId(`post:${a.key}`) === id,
+        (a) =>
+          storyPlacementId(`post:${a.key}`) === id && postResident(a.post, map.anchors),
       );
       if (!post) return false;
       setGreeting(post.key);
@@ -220,7 +225,9 @@ function MissionDialogue({
   const anchor = officer
     ? officerPost(map?.anchors ?? [])
     : map?.anchors.find((a) => a.key === targetKey);
-  const resident = anchor?.post?.resident ?? (officer ? dutyOfficer : undefined);
+  const resident =
+    postResident(anchor?.post, map?.anchors ?? []) ??
+    (officer ? dutyOfficer : undefined);
   const role =
     anchor?.post && (resident || anchor.post.prop)
       ? `post:${anchor.key}`
@@ -297,12 +304,20 @@ function MissionDialogue({
     const stop =
       stage === "followUp" ? previous?.anchor : destination ? step?.anchor : undefined;
     const stops = stop ? [stop] : [];
-    // The player can revisit the briefing without displacing the first person they need to meet.
-    if (speaker && speaker !== stop && (briefing || (destination && !route?.underway)))
-      stops.push(speaker);
+    // Keep distinct contacts visible together, but a traveling speaker can only be at one post.
+    if (
+      speaker &&
+      speaker !== stop &&
+      (briefing || (destination && !route?.underway))
+    ) {
+      const source = (key: string) =>
+        map?.anchors.find((a) => a.key === key)?.post?.visitorFrom ?? key;
+      if (!stop || source(stop) !== source(speaker)) stops.push(speaker);
+      else if (briefing) stops[0] = speaker;
+    }
     const dialogue: MissionFrame["dialogue"] = {
       stops,
-      visit: returning && stage !== "followUp" ? undefined : stop,
+      visit: returning && stage !== "followUp" ? undefined : stops[0],
       speaker:
         talking && role
           ? {
@@ -333,6 +348,7 @@ function MissionDialogue({
   }, [
     updateFrame,
     role,
+    map,
     scene,
     pending,
     returning,

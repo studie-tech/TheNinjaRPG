@@ -18,6 +18,7 @@ import {
   isVillageStop,
   missingPost,
   postPickupSeconds,
+  postResident,
   usesEncounterPosts,
   type VillageEncounter,
   type VillagePost,
@@ -155,11 +156,12 @@ export function VillageEncounterEditor({
     target?.anchor ??
     (!returning ? (briefingAnchor(scene, village?.id) ?? officer?.key) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
+  const resident = postResident(anchor?.post, anchors);
   const pendingProp = routeScenery(objectives, steps, objective).find(
     (s) => s.anchor === focus,
   )?.pendingProp;
   const prop =
-    step && anchor?.post?.resident && anchor.post.prop
+    step && resident && anchor?.post?.prop
       ? villageScenery[pendingProp ?? anchor.post.prop]
       : undefined;
   const problem = encounterProblem(quest);
@@ -320,7 +322,10 @@ export function VillageEncounterEditor({
                     )}
                     {anchors.map((a) => (
                       <option key={a.key} value={a.key}>
-                        {a.key} · {a.post?.resident?.name ?? a.post?.prop ?? "Location"}
+                        {a.key} ·{" "}
+                        {postResident(a.post, anchors)?.name ??
+                          a.post?.prop ??
+                          "Location"}
                       </option>
                     ))}
                   </select>
@@ -432,7 +437,7 @@ export function VillageEncounterEditor({
               </>
             )}
             <label>
-              {target && !anchor?.post?.resident ? "Narration" : "Spoken line"}
+              {target && !resident ? "Narration" : "Spoken line"}
               <textarea
                 rows={3}
                 className={field}
@@ -536,10 +541,7 @@ export function VillageEncounterEditor({
                   : "Mission Hall"}
               </div>
               <strong className="font-serif text-xl">
-                {anchor?.post?.resident?.name ??
-                  target?.label ??
-                  focus ??
-                  dutyOfficer.name}
+                {resident?.name ?? target?.label ?? focus ?? dutyOfficer.name}
               </strong>
               <p>{dialogue.line}</p>
               {dialogue.questions.map((q, i) => (
@@ -599,10 +601,10 @@ function ResidentOptions({
   anchors,
   value,
 }: {
-  anchors: readonly { key: string; post?: { resident?: { name: string } } }[];
+  anchors: readonly { key: string; post?: VillagePost }[];
   value?: string;
 }) {
-  const people = anchors.filter((a) => a.post?.resident);
+  const people = anchors.filter((a) => postResident(a.post, anchors));
   return (
     <>
       {value && !people.some((a) => a.key === value) && (
@@ -610,7 +612,7 @@ function ResidentOptions({
       )}
       {people.map((a) => (
         <option key={a.key} value={a.key}>
-          {a.post?.resident?.name} · {a.key}
+          {postResident(a.post, anchors)?.name} · {a.key}
         </option>
       ))}
     </>

@@ -75,7 +75,12 @@ import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { characterColors } from "@/validators/characterSprites";
-import { type VillagePost, villagePost, villageScenery } from "@/validators/encounter";
+import {
+  postResident,
+  type VillagePost,
+  villagePost,
+  villageScenery,
+} from "@/validators/encounter";
 import { defaultStarterClothing } from "@/validators/spriteWardrobe";
 
 /** Staff workspace for editing the playable sector and its saved revisions. */
@@ -1345,12 +1350,14 @@ function AnchorEditor({
           <details key={key}>
             <summary className="cursor-pointer break-all text-amber-200">
               {key} ·{" "}
-              {post?.resident?.name ?? (post ? "Quest post" : `${links.length} exits`)}
+              {postResident(post, map.anchors)?.name ??
+                (post ? "Quest post" : `${links.length} exits`)}
             </summary>
             {key !== "spawn.default" && (
               <VillagePostEditor
                 key={JSON.stringify([key, post])}
                 anchor={key}
+                anchors={map.anchors}
                 post={post}
                 save={(value) =>
                   commit({
@@ -1493,9 +1500,11 @@ type Confirmation =
 export function VillagePostEditor({
   post,
   anchor,
+  anchors = [],
   save,
 }: {
   post?: VillagePost;
+  anchors?: NormalizedSectorMap["anchors"];
   anchor: string;
   save: (post?: VillagePost) => void;
 }) {
@@ -1506,6 +1515,7 @@ export function VillagePostEditor({
     .filter((r) => r.anchors.includes(anchor))
     .map((r) => r.name);
   const resident = post?.resident;
+  const visitors = anchors.filter((a) => a.key !== anchor && a.post?.resident?.onVisit);
   return (
     <form
       className="my-2 space-y-2 border-y border-white/15 py-2"
@@ -1517,6 +1527,7 @@ export function VillagePostEditor({
           side: Number(read("side")),
           prop: read("prop") || undefined,
           propOnVisit: read("prop") && read("propOnVisit") ? true : undefined,
+          visitorFrom: read("visitorFrom") || undefined,
           resident: person
             ? {
                 name: read("name"),
@@ -1586,6 +1597,31 @@ export function VillagePostEditor({
         />
         Resident
       </label>
+      {!person && (!!visitors.length || post?.visitorFrom) && (
+        <label className="block">
+          Visiting resident
+          <select
+            className={field}
+            name="visitorFrom"
+            defaultValue={post?.visitorFrom ?? ""}
+          >
+            <option value="">None</option>
+            {post?.visitorFrom && !visitors.some((a) => a.key === post.visitorFrom) && (
+              <option value={post.visitorFrom}>
+                {post.visitorFrom} (missing visitor)
+              </option>
+            )}
+            {visitors.map((a) => (
+              <option key={a.key} value={a.key}>
+                {a.post?.resident?.name} · {a.key}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-300">
+            Shares the character from another post during this stop.
+          </span>
+        </label>
+      )}
       {person && (
         <>
           <label>

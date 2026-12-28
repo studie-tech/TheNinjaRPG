@@ -122,13 +122,20 @@ describe("Village encounters", () => {
       village: { id: "v1", sector: 0 },
     });
     const { trackers } = getNewTrackers(user, [{ task: "any" }]);
+    // A previous route already placed the player’s targets in this sector.
+    for (const goal of trackers[0]?.goals ?? []) goal.locationChecked = true;
     expect(getQuestTargetSectorsToCheck(user, trackers)).toEqual([0]);
     const home = { ...sectorMap(6, 6), sector: 0 };
+    expect(snapQuestTargetsToReachable(user, trackers, new Map([[0, home]]))).toBe(
+      false,
+    );
+    expect(getQuestTargetSectorsToCheck(user, trackers)).toEqual([0]);
     home.anchors.push(
       { key: "gate", x: 0, y: 3, post: { side: 1 } },
       { key: "well", x: 4, y: 2, post: { side: 1 } },
     );
     snapQuestTargetsToReachable(user, trackers, new Map([[0, home]]));
+    expect(getQuestTargetSectorsToCheck(user, trackers, true)).toEqual([]);
     user.questData = trackers;
     expect(getGlobeQuestGoals(user)).toMatchObject([
       { sector: 0, tile: { col: 0, row: 3 } },
@@ -545,6 +552,54 @@ describe("Village encounters", () => {
         villagePost.safeParse({ side: 1, resident: { ...resident, npcPortrait } })
           .success,
       ).toBeFalse();
+  });
+  it("shares a visiting resident across posts without copying the outfit or changing the destination", () => {
+    const map = sectorMap(8, 6);
+    const resident = { ...dutyOfficer, name: "Merchant", onVisit: true as const };
+    const post = villagePost.parse({
+      side: 1,
+      visitorFrom: "market",
+      prop: "cart",
+      propOnVisit: true,
+    });
+    expect(villagePost.safeParse({ ...post, resident }).success).toBeFalse();
+    map.anchors.push(
+      { key: "gate", x: 2, y: 3, post },
+      { key: "well", x: 4, y: 3, post: { ...post, side: 0 } },
+      { key: "market", x: 0, y: 3, post: { side: 1, resident } },
+      { key: "desk", x: 6, y: 3, post: { side: 1, resident: dutyOfficer } },
+    );
+    const saved = unpackSectorMap(packSectorMap(map));
+    const registry = mergeTerrainSpecs([]);
+    expect(validateNormalizedSectorMap(saved, registry).success).toBeTrue();
+    const route = { ...scene, briefing: { ...conversation, anchor: "well" } };
+    expect(missingPost(route, saved.anchors)).toBeUndefined();
+    const { actors, visitors, landmarks } = villageCast(saved);
+    expect(actors.map((a) => a.username)).toEqual([dutyOfficer.name]);
+    expect(visitors.get("well")).toMatchObject({
+      username: resident.name,
+      longitude: 4,
+      latitude: 4,
+      spriteAppearance: visitors.get("market")?.spriteAppearance,
+    });
+    expect(landmarks).toContainEqual({
+      key: storyActorKey("post:well"),
+      kind: "cart",
+      x: 4,
+      y: 4,
+      facing: 2,
+      besideResident: true,
+      onVisit: "well",
+    });
+    for (const visitorFrom of ["missing", "gate", "well", "desk"]) {
+      const anchors = saved.anchors.map((a) =>
+        a.key === "gate" ? { ...a, post: { ...post, visitorFrom } } : a,
+      );
+      expect(
+        validateNormalizedSectorMap({ ...saved, anchors }, registry).success,
+      ).toBeFalse();
+      expect(missingPost(route, anchors)).toContain("gate");
+    }
   });
   it("uses the authored officer once and rejects competing appointments", () => {
     const map = sectorMap(6, 6);

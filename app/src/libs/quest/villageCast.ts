@@ -13,6 +13,7 @@ import {
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyActorUser } from "@/libs/storyActors";
 import {
+  postResident,
   type VillageEncounter,
   type VillagePost,
   villageScenery,
@@ -84,9 +85,10 @@ export function villageCast(
     const at = getNeighborCoordinates(anchor)[post.side];
     if (!at) continue;
     const role = `post:${anchor.key}`;
-    if (post.resident) {
-      const actor = place(role, at, post.resident, post.side);
-      if (post.resident.onVisit) visitors.set(anchor.key, actor);
+    const resident = postResident(post, map.anchors);
+    if (resident) {
+      const actor = place(role, at, resident, post.side);
+      if (resident.onVisit) visitors.set(anchor.key, actor);
       else actors.push(actor);
     }
     if (post.prop) {
@@ -97,7 +99,7 @@ export function villageCast(
         x: at.x,
         y: at.y,
         facing: closeUp ? facingApproach[post.side] : undefined,
-        besideResident: post.resident ? true : undefined,
+        besideResident: resident ? true : undefined,
         onVisit: post.propOnVisit ? anchor.key : undefined,
       });
     }

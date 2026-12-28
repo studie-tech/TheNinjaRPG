@@ -25,6 +25,7 @@ const conversation = z.object({
 export const villageScenery = {
   blossomBasket: { label: "Blossom basket", closeUp: true },
   taggedBasket: { label: "Tagged flower basket", closeUp: true },
+  cart: { label: "Loaded handcart", closeUp: true },
   cat: { label: "Cat", closeUp: true },
   cornerChair: { label: "Corner chair", closeUp: true },
   fieldComputer: { label: "Field computer", closeUp: true },
@@ -63,32 +64,49 @@ export const villageScenery = {
 const scenery = z.enum(objectKeys(villageScenery));
 
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
-export const villagePost = z.object({
-  side: z.int().min(0).max(5),
-  prop: scenery.optional(),
-  propOnVisit: z.literal(true).optional(),
-  resident: z
-    .object({
-      name: label,
-      role: label,
-      isDutyOfficer: z.literal(true).optional(),
-      onVisit: z.literal(true).optional(),
-      // Local outfit lookup only. The resident keeps a complete custom fallback.
-      npcPortrait: z
-        .url({ protocol: /^https$/ })
-        .max(191)
-        .optional(),
-      gender: z.enum(["Male", "Female"]),
-      attributes: z.array(z.string().trim().min(1).max(60)).max(15),
-      clothing: starterClothingValidator,
-      greeting: line,
-    })
-    .refine((person) => !(person.isDutyOfficer && person.onVisit), {
-      message: "The Mission Hall officer must always be present.",
-    })
-    .optional(),
-});
+export const villagePost = z
+  .object({
+    side: z.int().min(0).max(5),
+    prop: scenery.optional(),
+    visitorFrom: anchor.optional(),
+    propOnVisit: z.literal(true).optional(),
+    resident: z
+      .object({
+        name: label,
+        role: label,
+        isDutyOfficer: z.literal(true).optional(),
+        onVisit: z.literal(true).optional(),
+        // Local outfit lookup only. The resident keeps a complete custom fallback.
+        npcPortrait: z
+          .url({ protocol: /^https$/ })
+          .max(191)
+          .optional(),
+        gender: z.enum(["Male", "Female"]),
+        attributes: z.array(z.string().trim().min(1).max(60)).max(15),
+        clothing: starterClothingValidator,
+        greeting: line,
+      })
+      .refine((person) => !(person.isDutyOfficer && person.onVisit), {
+        message: "The Mission Hall officer must always be present.",
+      })
+      .optional(),
+  })
+  .refine((post) => !(post.visitorFrom && post.resident), {
+    message: "Choose a resident or a visiting character for this post.",
+  });
 export type VillagePost = z.infer<typeof villagePost>;
+
+type PostAnchor = { key: string; post?: VillagePost };
+
+/** A traveler has one editable appearance. Only temporary residents can visit other posts. */
+export function postResident(
+  post: VillagePost | undefined,
+  anchors: readonly PostAnchor[],
+) {
+  if (!post?.visitorFrom) return post?.resident;
+  const visitor = anchors.find((a) => a.key === post.visitorFrom)?.post?.resident;
+  return visitor?.onVisit ? visitor : undefined;
+}
 
 /** A dialogue is local to the current step. Only a verified interaction advances the graph. */
 export const villageEncounter = z.object({
@@ -311,18 +329,23 @@ export function encounterSectorProblem(
 /** A route must remain playable in every village where it can be drawn. */
 export function missingPost(
   encounter: VillageEncounter,
-  anchors: readonly { key: string; post?: VillagePost }[],
+  anchors: readonly PostAnchor[],
   villageId?: string,
 ) {
   const briefing = briefingAnchor(encounter, villageId);
-  if (briefing && !anchors.find((a) => a.key === briefing)?.post?.resident)
+  if (briefing && !postResident(anchors.find((a) => a.key === briefing)?.post, anchors))
     return `The briefing post “${briefing}” needs a resident.`;
   for (const step of encounter.steps) {
     const post = anchors.find((a) => a.key === step.anchor)?.post;
     if (!post) return `Missing quest post “${step.anchor}”.`;
+    if (post.visitorFrom && !postResident(post, anchors))
+      return `Missing visitor at “${step.anchor}”.`;
     if (step.pendingProp && (!post.prop || post.propOnVisit))
       return `Choose a permanent finished prop at “${step.anchor}” on the village map.`;
-    if (step.objectiveId === encounter.handIn.objectiveId && !post.resident)
+    if (
+      step.objectiveId === encounter.handIn.objectiveId &&
+      !postResident(post, anchors)
+    )
       return `The hand-in post “${step.anchor}” needs a resident.`;
   }
 }

@@ -34,7 +34,7 @@ import { brushCells } from "@/libs/sector-map/editing";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
 import { storyActorKey } from "@/libs/storyActors";
-import type { VillagePost } from "@/validators/encounter";
+import { postResident, type VillagePost } from "@/validators/encounter";
 
 export type PostFocus = {
   anchor: string;
@@ -256,7 +256,8 @@ export const createWorldSectorPreview = async (options: {
     const cell = anchor && postCells(anchor)[1];
     const landmark = cast?.landmark(storyActorKey(`post:${key}`));
     const site =
-      anchor?.post?.resident && !(focusedPost?.showDetail && landmark?.closeUp)
+      postResident(anchor?.post, data.map.anchors) &&
+      !(focusedPost?.showDetail && landmark?.closeUp)
         ? undefined
         : landmark;
     const subject = site?.root.position ?? (cell && point(data.sector, cell.x, cell.y));
@@ -264,7 +265,7 @@ export const createWorldSectorPreview = async (options: {
     const center = subject ?? at;
     const small = site?.closeUp;
     const yaw = Math.atan2(at.x - center.x, at.z - center.z);
-    const size = small ? 1.5 : subject ? 3 : 8;
+    const size = small ? 1.5 * (site.detailScale ?? 1) : subject ? 3 : 8;
     camera.zoom = 1;
     game.fit(
       new Box3().setFromCenterAndSize(

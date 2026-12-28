@@ -126,6 +126,8 @@ const landmarkPlacement: Partial<
     StoryLandmark["kind"],
     {
       scale: number;
+      beside?: number;
+      detailScale?: number;
       yaw?: number;
       x?: number;
       z?: number;
@@ -137,6 +139,7 @@ const landmarkPlacement: Partial<
   crates: { scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
   blossomBasket: { scale: 0.84 },
   taggedBasket: { scale: 0.84 },
+  cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
   cat: { scale: 1.08 },
   fieldComputer: { scale: 0.86 },
   mapStand: { scale: 0.92 },
@@ -251,7 +254,7 @@ export const createWorldTravelActors = (options: {
     if (!usesLandmarkModel(kind)) {
       // The landmark root owns the transform and camera target for the whole prop.
       return createStreetCargo(root, [
-        { kind, x: 0, y: 0, z: 0, yaw: 0, cloth: "leaf" },
+        { kind, x: 0, y: 0, z: 0, yaw: 0, cloth: kind === "cart" ? "sand" : "leaf" },
       ]).dispose;
     }
     const lease = acquireModelMedia(scenery.models[landmarkModels[kind]].media);
@@ -270,7 +273,13 @@ export const createWorldTravelActors = (options: {
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
   const landmarks = new Map<
     string,
-    { kind: StoryLandmark["kind"]; root: Group; release: () => void; closeUp: boolean }
+    {
+      kind: StoryLandmark["kind"];
+      root: Group;
+      release: () => void;
+      closeUp: boolean;
+      detailScale?: number;
+    }
   >();
   const landmarkPosition = (key: string) => landmarks.get(key)?.root.position;
   const syncLandmarks = (next: TravelActorsSnapshot) => {
@@ -292,6 +301,7 @@ export const createWorldTravelActors = (options: {
         landmarks.set(site.key, {
           kind: site.kind,
           closeUp: site.facing !== undefined,
+          detailScale: prop?.detailScale,
           root,
           release: mountLandmark(root, site.kind),
         });
@@ -300,7 +310,8 @@ export const createWorldTravelActors = (options: {
       if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
       // Large props share space with a resident only at staffed posts. Keep
       // unattended wells on their own tile, clear of lamps on adjacent roads.
-      const offset = site.besideResident && site.facing !== undefined ? 0.9 : 0;
+      const offset =
+        site.besideResident && site.facing !== undefined ? (prop?.beside ?? 0.9) : 0;
       const centre = site.kind === "well" && !site.besideResident;
       const x =
         point.x + (centre ? 0 : (prop?.x ?? 0)) + offset * Math.cos(root.rotation.y);
