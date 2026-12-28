@@ -1,5 +1,6 @@
 import type { BattleUsageType, ItemSlot, ItemType } from "@/drizzle/constants";
 import {
+  BATTLE_HEAL_SCALE,
   ElementNames,
   GeneralTypes,
   MAX_EXTRA_JUTSU_SLOTS,
@@ -1066,9 +1067,6 @@ const POOL_TYPES = [
   "increasepoolcost",
 ];
 
-/** Battles heal this many points for each point of a flat heal's power. */
-const BATTLE_HEAL_SCALE = 10;
-
 const FIXED_AMOUNT = "A fixed amount, whatever your stats";
 
 /** Effects that grant or show something, whatever their power. */
@@ -1368,18 +1366,7 @@ export const itemDetailRows = (
   if (isBattleType && !isBarred && item.xpToLevel > 0)
     add("XP per level", item.xpToLevel.toLocaleString());
   if (item.requiredLevel > 1) add("Req. level", item.requiredLevel);
-  if (item.bloodlineId) add("Req. bloodline", names.bloodline ?? item.bloodlineId);
-  if (item.requiredSkillId) add("Req. skill", names.skill ?? item.requiredSkillId);
-  for (const { id, label, evolveOnly } of EVOLUTION_STAT_FIELDS) {
-    // General stats are asked for only when another item evolves into this one.
-    if (evolveOnly && !item.parentItemId) continue;
-    const needed = item[id];
-    if (needed)
-      add(`${evolveOnly ? "To evolve:" : "Req."} ${label}`, needed.toLocaleString());
-  }
-  if (item.parentItemId) add("Evolved form", "Yes");
-  if (names.evolutions?.length)
-    add("Evolves into", formatConjunctionList(names.evolutions));
+  rows.push(...requirementRows(item, names));
   if (item.canBeImbued && item.maxImbueNumber > 0)
     add("Max imbues", item.maxImbueNumber);
   if (item.itemType === "CRYSTAL" && item.crystalTargetTypes)
@@ -1396,6 +1383,25 @@ export const itemDetailRows = (
     add("Comes from", capitalizeFirstLetter(formatConjunctionList(sources)));
   if (item.isEventItem) add("Event item", "Yes");
   return [...rows, ...shopRows(item)];
+};
+
+/** Gear and goods list the same requirements and evolution paths after their level. */
+const requirementRows = (item: DetailedItem | GoodItem, names: RequirementNames) => {
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, value: string) => rows.push({ label, value });
+  if (item.bloodlineId) add("Req. bloodline", names.bloodline ?? item.bloodlineId);
+  if (item.requiredSkillId) add("Req. skill", names.skill ?? item.requiredSkillId);
+  for (const { id, label, evolveOnly } of EVOLUTION_STAT_FIELDS) {
+    // General stats are asked for only when another item evolves into this one.
+    if (evolveOnly && !item.parentItemId) continue;
+    const needed = item[id];
+    if (needed)
+      add(`${evolveOnly ? "To evolve:" : "Req."} ${label}`, needed.toLocaleString());
+  }
+  if (item.parentItemId) add("Evolved form", "Yes");
+  if (names.evolutions?.length)
+    add("Evolves into", formatConjunctionList(names.evolutions));
+  return rows;
 };
 
 /**
@@ -1604,18 +1610,7 @@ export const goodDetailRows = (
   // A level is asked for only when equipping, so goods that fit no slot need none.
   if (item.requiredLevel > 1 && fittingSlots(item).length > 0)
     add("Level to equip", item.requiredLevel);
-  if (item.bloodlineId) add("Req. bloodline", names.bloodline ?? item.bloodlineId);
-  if (item.requiredSkillId) add("Req. skill", names.skill ?? item.requiredSkillId);
-  for (const { id, label, evolveOnly } of EVOLUTION_STAT_FIELDS) {
-    // General stats are asked for only when another item evolves into this one.
-    if (evolveOnly && !item.parentItemId) continue;
-    const needed = item[id];
-    if (needed)
-      add(`${evolveOnly ? "To evolve:" : "Req."} ${label}`, needed.toLocaleString());
-  }
-  if (item.parentItemId) add("Evolved form", "Yes");
-  if (names.evolutions?.length)
-    add("Evolves into", formatConjunctionList(names.evolutions));
+  rows.push(...requirementRows(item, names));
   const sources = [
     item.canBeGathered && "gathering",
     item.canBeHunted && "hunting",
@@ -1711,12 +1706,7 @@ const GOOD_TYPES: ItemType[] = [
 ];
 
 /** Names of what a good refers to, where its row holds only the id. */
-type GoodNames = {
-  bloodline?: string;
-  skill?: string;
-  extractedSeed?: string;
-  evolutions?: string[];
-};
+type GoodNames = RequirementNames & { extractedSeed?: string };
 
 export type GoodItem = Pick<
   Item,

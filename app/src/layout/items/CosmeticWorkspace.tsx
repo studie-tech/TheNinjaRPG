@@ -26,6 +26,7 @@ import { useCosmetics } from "@/hooks/useCosmetics";
 import { useSpriteWardrobe } from "@/hooks/useSpriteWardrobe";
 import ContentImage from "@/layout/ContentImage";
 import {
+  activeFilters,
   focusFilterTool,
   returnToTool,
   useListScroll,
@@ -37,7 +38,6 @@ import { FilterWindow } from "@/layout/items/FilterWindow";
 import {
   ItemArt,
   rarityFrameClass,
-  rarityLabel,
   TILE_ART,
   TILE_NOTE,
   tileClass,
@@ -54,13 +54,7 @@ import { ScrollStrip } from "@/layout/items/ScrollStrip";
 import { SidebarButton } from "@/layout/items/SidebarButton";
 import Loader from "@/layout/Loader";
 import { applyActiveVariant, cosmeticSlotsForItem } from "@/libs/item";
-import {
-  hasRarity,
-  isPouchOnly,
-  rarityCounts,
-  slotName,
-  toggleRarity,
-} from "@/libs/itemsPage";
+import { hasRarity, isPouchOnly, rarityCounts, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 
@@ -342,30 +336,13 @@ export function CosmeticCollection({
   );
   const counts = rarityCounts(matching);
   const shown = sortCosmetics(matching.filter(hasRarity(rarities)), sort);
-  const chips = [
-    ...(kind && kind.value !== "ALL"
-      ? [
-          {
-            key: kind.value,
-            label: kind.label,
-            count: kind.count,
-            onRemove: () => setFilter("ALL"),
-          },
-        ]
-      : []),
-    ...counts
-      .filter(({ rarity }) => rarities.includes(rarity))
-      .map(({ rarity, count }) => ({
-        key: rarity,
-        label: rarityLabel[rarity],
-        count,
-        onRemove: () => setRarities((old) => toggleRarity(old, rarity)),
-      })),
-  ];
-  const clearFilters = () => {
-    setFilter("ALL");
-    setRarities([]);
-  };
+  const { chips, clearFilters, onRarity } = activeFilters(
+    kind,
+    counts,
+    rarities,
+    setFilter,
+    setRarities,
+  );
   return (
     <div
       ref={rootRef}
@@ -555,7 +532,7 @@ export function CosmeticCollection({
           onKind={setFilter}
           rarities={counts}
           pickedRarities={rarities}
-          onRarity={(rarity) => setRarities((old) => toggleRarity(old, rarity))}
+          onRarity={onRarity}
           onClear={clearFilters}
           shownCount={shown.length}
           noun="cosmetic"

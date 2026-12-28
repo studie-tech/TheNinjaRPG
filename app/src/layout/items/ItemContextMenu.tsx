@@ -46,9 +46,7 @@ export function TileMenu({
   entries,
   children,
 }: {
-  entries: (
-    later: (action: (trigger: HTMLButtonElement | null) => void) => () => void,
-  ) => React.ReactNode;
+  entries: (later: Later) => React.ReactNode;
   children: React.ReactNode;
 }) {
   const openedAt = useRef(0);
@@ -96,93 +94,17 @@ export function TileMenu({
  * directly; actions with their own dialog or confirmation open the card with that
  * dialog open (Sell…, Drop…, Split stack…), or with focus on the action.
  */
-export function ItemContextMenu({
-  userItem,
-  allUserItems,
-  userData,
-  getBlockedReason,
-  onInspect,
-  onEquip,
-  onUnequip,
-  onMerge,
-  onSetHotkey,
-  storage,
-  onFavorite,
-  children,
-}: ItemContextMenuProps) {
-  const openedAt = useRef(0);
-  const triggerRef = useRef<HTMLSpanElement>(null);
-  const pendingAction = useRef<
-    | { kind: "inspect"; userItemId: string; action?: CardAction }
-    | { kind: "hotkey"; userItem: UserItemWithRelations }
-    | null
-  >(null);
+export function ItemContextMenu({ children, ...props }: ItemContextMenuProps) {
   return (
-    <ContextMenu
-      onOpenChange={(open) => {
-        if (open) openedAt.current = Date.now();
-      }}
-    >
-      <ContextMenuTrigger
-        ref={triggerRef}
-        className="contents"
-        onClickCapture={(event) => {
-          if (Date.now() - openedAt.current < LONG_PRESS_CLICK_MS) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        }}
-      >
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        className={MENU}
-        collisionPadding={8}
-        onCloseAutoFocus={(event) => {
-          const action = pendingAction.current;
-          if (!action) return;
-          // Open after the menu releases its focus trap so the destination can take focus.
-          event.preventDefault();
-          pendingAction.current = null;
-          const trigger = triggerRef.current?.querySelector("button") ?? null;
-          if (action.kind === "inspect") {
-            if (action.action) onInspect(action.userItemId, trigger, action.action);
-            else onInspect(action.userItemId, trigger);
-          } else {
-            // The capture dialog remembers the mounted equipment button as its opener.
-            trigger?.focus();
-            onSetHotkey?.(action.userItem);
-          }
-        }}
-      >
-        <ItemMenuEntries
-          userItem={userItem}
-          allUserItems={allUserItems}
-          userData={userData}
-          getBlockedReason={getBlockedReason}
-          onInspect={(userItemId, _trigger, action) => {
-            pendingAction.current = { kind: "inspect", userItemId, action };
-          }}
-          storage={storage}
-          onFavorite={onFavorite}
-          onEquip={onEquip}
-          onUnequip={onUnequip}
-          onMerge={onMerge}
-          onSetHotkey={
-            onSetHotkey
-              ? (userItem) => {
-                  pendingAction.current = { kind: "hotkey", userItem };
-                }
-              : undefined
-          }
-        />
-      </ContextMenuContent>
-    </ContextMenu>
+    <TileMenu entries={(later) => <ItemMenuEntries {...props} later={later} />}>
+      {children}
+    </TileMenu>
   );
 }
 
 /** Offers equipped or backpack actions, sending operations with dialogs to the inspector. */
 function ItemMenuEntries({
+  later,
   userItem,
   allUserItems,
   userData,
@@ -194,11 +116,12 @@ function ItemMenuEntries({
   onSetHotkey,
   storage,
   onFavorite,
-}: Omit<ItemContextMenuProps, "children">) {
+}: Omit<ItemContextMenuProps, "children"> & { later: Later }) {
   const { item } = userItem;
   const look = applyActiveVariant(userItem);
-  const inspect = () => onInspect(userItem.id);
-  const open = (action: CardAction) => () => onInspect(userItem.id, null, action);
+  const inspect = later((trigger) => onInspect(userItem.id, trigger));
+  const open = (action: CardAction) =>
+    later((trigger) => onInspect(userItem.id, trigger, action));
   const equippedIn = userItem.equipped === "NONE" ? null : userItem.equipped;
   // Battle keys fire only for equipped items.
   const canSetHotkey =
@@ -208,7 +131,13 @@ function ItemMenuEntries({
     userItem.quantity > 0 &&
     !NonActionItemTypes.includes(item.itemType);
   const hotkeyEntry = canSetHotkey && (
-    <ContextMenuItem onSelect={() => onSetHotkey?.(userItem)}>
+    <ContextMenuItem
+      onSelect={later((trigger) => {
+        // The capture dialog remembers the mounted equipment button as its opener.
+        trigger?.focus();
+        onSetHotkey(userItem);
+      })}
+    >
       Set hotkey…
     </ContextMenuItem>
   );
@@ -388,6 +317,8 @@ const MENU =
 
 /** A click right after the menu opened is the end of a long press, not a selection. */
 const LONG_PRESS_CLICK_MS = 700;
+
+type Later = (action: (trigger: HTMLButtonElement | null) => void) => () => void;
 
 interface ItemContextMenuProps {
   userItem: UserItemWithRelations;

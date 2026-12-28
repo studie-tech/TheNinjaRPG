@@ -914,7 +914,7 @@ export function ItemInspector({
       {isLoading && <Loader explanation={busyText} />}
       {/* While an action is saved its controls stay mounted, out of sight. */}
       <div className="flex flex-wrap gap-[8px] empty:hidden" hidden={isLoading}>
-        {isStorageView && homeMove && (
+        {homeMove && (isStorageView || isStored) && (
           <MainButton
             label={
               isStored
@@ -926,20 +926,11 @@ export function ItemInspector({
                   : "Store at home"
             }
             note={
-              homeMove.destination &&
-              `${homeMove.destination.label} ${homeMove.destination.used}/${homeMove.destination.max}`
+              isStorageView && homeMove.destination
+                ? `${homeMove.destination.label} ${homeMove.destination.used}/${homeMove.destination.max}`
+                : undefined
             }
-            keyHint="T"
-            isFilled
-            data-card-action="store"
-            disabled={isLoading || !!homeMove.blockedReason || homeMove.isMoving}
-            aria-busy={homeMove.isMoving}
-            onClick={homeMove.onMove}
-          />
-        )}
-        {isGearView && isStored && homeMove && (
-          <MainButton
-            label={homeMove.isMoving ? "Taking out" : "Take out"}
+            keyHint={isStorageView ? "T" : undefined}
             isFilled
             data-card-action="store"
             disabled={isLoading || !!homeMove.blockedReason || homeMove.isMoving}

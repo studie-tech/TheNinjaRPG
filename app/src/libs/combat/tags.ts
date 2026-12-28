@@ -9,6 +9,7 @@ import type {
   PoolType,
 } from "@/drizzle/constants";
 import {
+  BATTLE_HEAL_SCALE,
   COPY_MAX_TAGS,
   COPY_PRIORITY_RANK,
   COPYABLE_EFFECT_TYPES,
@@ -1604,7 +1605,7 @@ export const heal = (
     if (!poolsAffects.includes(pool)) return 0;
     return effect.calculation === "percentage"
       ? target[POOL_FIELDS[pool].max] * (power / 100) * applyTimes
-      : power * applyTimes * 10;
+      : power * applyTimes * BATTLE_HEAL_SCALE;
   };
   // One-shot heals and opted-in Jutsu heal on cast; other healing starts later.
   if (

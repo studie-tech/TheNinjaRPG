@@ -2648,6 +2648,8 @@ export const BATTLE_ARENA_HEAL_COST = 500;
 export const ARENA_RECOVERY_IMMUNITY_SECONDS = 3;
 /** Time without any immunity before another arena recovery window can be granted. */
 export const ARENA_RECOVERY_COOLDOWN_SECONDS = 60;
+/** Battles heal this many points for each point of a flat heal's power. */
+export const BATTLE_HEAL_SCALE = 10;
 export const BATTLE_TAG_STACKING = true;
 export const RANKS_RESTRICTED_FROM_PVP: readonly UserRank[] = ["STUDENT", "GENIN"];
 

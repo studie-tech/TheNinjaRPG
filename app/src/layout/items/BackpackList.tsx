@@ -78,30 +78,13 @@ export function BackpackList({
   const matching = filterBackpack(visible, { query, type }, isNewItem);
   const shown = sortBackpack(matching.filter(hasRarity(rarities)), sort);
   const counts = rarityCounts(matching);
-  const chips = [
-    ...(kind && type !== "ALL"
-      ? [
-          {
-            key: type,
-            label: kind.label,
-            count: kind.count,
-            onRemove: () => setStoredType("ALL"),
-          },
-        ]
-      : []),
-    ...counts
-      .filter(({ rarity }) => rarities.includes(rarity))
-      .map(({ rarity, count }) => ({
-        key: rarity,
-        label: rarityLabel[rarity],
-        count,
-        onRemove: () => setRarities((old) => toggleRarity(old, rarity)),
-      })),
-  ];
-  const clearFilters = () => {
-    setStoredType("ALL");
-    setRarities([]);
-  };
+  const { chips, clearFilters, onRarity } = activeFilters(
+    kind,
+    counts,
+    rarities,
+    setStoredType,
+    setRarities,
+  );
   // The opened item's tile stands out while the others step back.
   const hasOpened = !selection && shown.some((ui) => ui.id === selectedId);
   // Ticks by rarity cover what the panel shows, so selecting hears of each filter change.
@@ -293,7 +276,7 @@ export function BackpackList({
           onKind={setStoredType}
           rarities={counts}
           pickedRarities={rarities}
-          onRarity={(rarity) => setRarities((old) => toggleRarity(old, rarity))}
+          onRarity={onRarity}
           onClear={clearFilters}
           shownCount={shown.length}
           onClose={() => setIsFilterOpen(false)}
@@ -315,6 +298,41 @@ export const useListScroll = (listKey: string, onNewList?: () => void) => {
     onNewList?.();
   }, [listKey, onNewList]);
   return scrollerRef;
+};
+
+/** The active type or cosmetic slot and rarities. Clearing them keeps search and sort. */
+export const activeFilters = (
+  kind: { value: string; label: string; count: number } | undefined,
+  counts: ReturnType<typeof rarityCounts>,
+  rarities: ItemRarity[],
+  setKind: (value: "ALL") => void,
+  setRarities: React.Dispatch<React.SetStateAction<ItemRarity[]>>,
+) => {
+  const clearKind = () => setKind("ALL");
+  const clearFilters = () => {
+    clearKind();
+    setRarities([]);
+  };
+  const onRarity = (rarity: ItemRarity) =>
+    setRarities((old) => toggleRarity(old, rarity));
+  const chips = [];
+  if (kind && kind.value !== "ALL")
+    chips.push({
+      key: kind.value,
+      label: kind.label,
+      count: kind.count,
+      onRemove: clearKind,
+    });
+  for (const { rarity, count } of counts) {
+    if (rarities.includes(rarity))
+      chips.push({
+        key: rarity,
+        label: rarityLabel[rarity],
+        count,
+        onRemove: () => onRarity(rarity),
+      });
+  }
+  return { chips, clearFilters, onRarity };
 };
 
 /**
