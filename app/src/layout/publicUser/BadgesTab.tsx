@@ -58,7 +58,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
   const { data: currentUser } = useUserDataSelector((u) => ({
     role: getContentRole(u),
   }));
-  const canModify = currentUser && canModifyUserBadges(currentUser.role);
+  const canModify = !!currentUser && canModifyUserBadges(currentUser.role);
   const [statisticsBadge, setStatisticsBadge] = useState<Pick<
     Badge,
     "id" | "name" | "image"
@@ -85,7 +85,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
   profileIdentityRef.current = { userId, username };
 
   const { data: allBadges } = api.badge.getAllNames.useQuery(undefined, {
-    enabled: popoverOpen,
+    enabled: canModify && popoverOpen,
   });
 
   const utils = api.useUtils();
@@ -161,7 +161,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
 
   const confirmBadgeAssignment = async () => {
     const target = assignment;
-    if (!target) return;
+    if (!canModify || !target) return;
 
     await assignmentFlight.run(target, async () => {
       try {
@@ -226,7 +226,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
 
   const confirmBadgeRemoval = async () => {
     const target = removal;
-    if (!target) return;
+    if (!canModify || !target) return;
 
     await removalFlight.run(target, async () => {
       try {
@@ -407,7 +407,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
       <Modal
         id="insert-user-badge"
         title="Add badge"
-        isOpen={assignment !== null}
+        isOpen={canModify && assignment !== null}
         setIsOpen={(open) => {
           if (!open) closeBadgeAssignment();
         }}
@@ -455,7 +455,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
       <Modal
         id="remove-user-badge"
         title="Remove badge"
-        isOpen={removal !== null}
+        isOpen={canModify && removal !== null}
         setIsOpen={(open) => {
           if (!open) closeBadgeRemoval();
         }}

@@ -421,7 +421,11 @@ const RecruitPromotionGuide: React.FC = () => {
   );
   const rawPromotions = promotions?.pages.flatMap((page) => page.data) ?? [];
   const canReview = !!userData && canReviewLinkPromotions(userData.role);
-  const allPromotions = rawPromotions.map((promotion) => {
+  // Cached pages can still contain the staff review queue after switching views.
+  const visiblePromotions = rawPromotions.filter(
+    (promotion) => canReview || promotion.userId === userData?.userId,
+  );
+  const allPromotions = visiblePromotions.map((promotion) => {
     const issue = getPromotionUrlIssue(promotion.url);
     const status = promotion.reviewed
       ? promotion.points > 0

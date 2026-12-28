@@ -116,6 +116,28 @@ it.each([
   },
 );
 
+it.each(["Add", "Remove"])(
+  "hides an open %s badge confirmation when staff switch to player view",
+  async (action) => {
+    const view = mount();
+    if (action === "Add") {
+      fireEvent.click(view.getByRole("button", { name: /New/ }));
+      fireEvent.click(await view.findByRole("button", { name: "Pick New Badge" }));
+    } else {
+      fireEvent.click(
+        view.getByRole("button", { name: "Remove Old Badge from Target" }),
+      );
+    }
+    expect(view.getByRole("dialog", { name: `${action} badge` })).toBeTruthy();
+    mockUserContextValue({ data: { role: "OWNER", playsAsPlayer: true } });
+    view.rerender(
+      <BadgesTab userId="target" username="Target" currentBadges={currentBadges} />,
+    );
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getByAltText("Old Badge")).toBeTruthy();
+  },
+);
+
 it("opens and dismisses the badge assignment confirmation", async () => {
   const view = mount();
   expect(view.queryByRole("dialog")).toBeNull();

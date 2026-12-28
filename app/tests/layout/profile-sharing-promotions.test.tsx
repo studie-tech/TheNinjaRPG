@@ -181,21 +181,42 @@ it("submits a description with the link and clears it after success", async () =
   await waitFor(() => expect(description.value).toBe(""));
 });
 
+const createdAt = new Date("2026-12-04T10:00:00Z");
+const promotion = {
+  id: "promotion",
+  userId: "promoter",
+  url: "https://www.youtube.com/watch?v=first-video",
+  description: "I wrote a detailed review and added my link at the end.",
+  points: 0,
+  reviewed: false,
+  reviewedBy: null,
+  reviewedAt: null,
+  createdAt,
+  updatedAt: createdAt,
+  user: { username: "Promoter" },
+};
+
+it("hides other players' cached review submissions in player view", async () => {
+  mockUserContextValue({
+    data: { userId: "promoter", role: "OWNER", playsAsPlayer: true, votes: {} },
+  });
+  const otherUrl = "https://www.youtube.com/watch?v=other-video";
+  const view = setup(undefined, [
+    promotion,
+    {
+      ...promotion,
+      id: "other",
+      userId: "other",
+      url: otherUrl,
+      description: "Pending review",
+    },
+  ]);
+  expect(await view.findByText(promotion.description)).toBeTruthy();
+  expect(view.queryByText("Pending review")).toBeNull();
+  expect(view.queryByRole("link", { name: `Open promotion: ${otherUrl}` })).toBeNull();
+});
+
 it("renders descriptions and safe clickable links in a two-column table", async () => {
-  const createdAt = new Date("2026-12-04T10:00:00Z");
-  const promotion = {
-    id: "promotion",
-    userId: "promoter",
-    url: "https://www.youtube.com/watch?v=first-video",
-    description: "I wrote a detailed review and added my link at the end.",
-    points: 0,
-    reviewed: false,
-    reviewedBy: null,
-    reviewedAt: null,
-    createdAt,
-    updatedAt: createdAt,
-    user: { username: "Promoter" },
-  };
   const view = setup(undefined, [
     promotion,
     {

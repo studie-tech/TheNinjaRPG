@@ -281,13 +281,14 @@ function TavernPane({
     "selectedTavern2",
     undefined,
   );
+  // The phone selection can outlive access to its tavern after a profile refresh.
+  const requestedTavern = fixedTavern ?? selected;
   const tavern =
-    fixedTavern ??
-    (selected && availTaverns.includes(selected)
-      ? selected
+    requestedTavern && availTaverns.includes(requestedTavern)
+      ? requestedTavern
       : canAccessGlobal
         ? "Global"
-        : localTavern);
+        : localTavern;
   const [loadedConversation, setLoadedConversation] = useState<{
     tavern: string;
     id: string;

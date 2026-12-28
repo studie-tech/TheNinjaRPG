@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as mutes from "@/hooks/useChatMutes";
@@ -20,23 +20,19 @@ import { mockUserContextValue } from "../setup/userContext";
 
 let queryClient: QueryClient;
 
-const mount = () =>
-  render(
-    <TrpcTestProviders
-      client={fakeTrpcClient((path) => {
-        if (path !== "comments.getUserConversations") throw new Error(path);
-        return [];
-      })}
-      queryClient={queryClient}
-    >
-      <ChatPanelBody
-        isPhone
-        isWide={false}
-        onToggleWide={() => {}}
-        onClose={() => {}}
-      />
-    </TrpcTestProviders>,
-  );
+const phonePanel = () => (
+  <TrpcTestProviders
+    client={fakeTrpcClient((path) => {
+      if (path !== "comments.getUserConversations") throw new Error(path);
+      return [];
+    })}
+    queryClient={queryClient}
+  >
+    <ChatPanelBody isPhone isWide={false} onToggleWide={() => {}} onClose={() => {}} />
+  </TrpcTestProviders>
+);
+
+const mount = () => render(phonePanel());
 
 beforeEach(() => {
   queryClient = new QueryClient({
@@ -123,6 +119,41 @@ it("shows new tavern messages per tavern on the phone chat list", () => {
   expect(view.getByRole("button", { name: "Global, 3 unread" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Akikaze, muted" })).toBeTruthy();
   expect(view.getByRole("tab", { name: /Chats/ }).textContent).toContain("3");
+});
+
+it("leaves a phone tavern when a profile refresh removes access", () => {
+  mockUserContextValue({
+    data: { userId: "reader", tutorialOn: true, unmutedTavernIds: ["global"] },
+    notifications: [],
+    updateNotifications: vi.fn(),
+  } as never);
+  const available = {
+    availTaverns: ["Global", "Akikaze"],
+    localTavern: "Akikaze",
+    canAccessGlobal: true,
+    globalTavernEnabled: false,
+    isLoading: false,
+  };
+  const useTaverns = vi.spyOn(taverns, "useTaverns").mockReturnValue(available);
+  vi.spyOn(mutes, "useChatMutes").mockReturnValue({
+    chatMuted: false,
+    isSilenced: () => false,
+  } as never);
+  vi.spyOn(prompt, "NewConversationPrompt").mockReturnValue(null);
+  vi.spyOn(chatConversation, "ChatConversation").mockImplementation(
+    ({ convoTitle }) => <div>{convoTitle} Tavern</div>,
+  );
+  const view = mount();
+  fireEvent.click(view.getByRole("button", { name: "Global" }));
+  expect(view.getByText("Global Tavern")).toBeTruthy();
+  useTaverns.mockReturnValue({
+    ...available,
+    availTaverns: ["Akikaze"],
+    canAccessGlobal: false,
+  });
+  view.rerender(phonePanel());
+  expect(view.queryByText("Global Tavern")).toBeNull();
+  expect(view.getByText("Akikaze Tavern")).toBeTruthy();
 });
 
 for (const restriction of [
