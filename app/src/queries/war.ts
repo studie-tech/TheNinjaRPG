@@ -145,16 +145,17 @@ export const listGameSettingForFetchWarRules = (client: Pick<DrizzleClient, "que
     ),
   });
 
-/** Build the `warActionReceipt` insert for `applyObjectiveWarAction`. */
+/** Claim a war action once, including its applied deltas when calculated under lock. */
 export const insertWarActionReceiptForApplyObjectiveWarAction = (
   client: Pick<DrizzleClient, "insert">,
   action: { id: string },
   activeWar: { id: string },
+  values?: Omit<typeof warActionReceipt.$inferInsert, "id" | "warId">,
 ) =>
   client
     .insert(warActionReceipt)
     .ignore()
-    .values({ id: action.id, warId: activeWar.id });
+    .values({ ...values, id: action.id, warId: activeWar.id });
 
 /** Release this transaction's unused receipt when another raid already closed the hunt. */
 export const deleteUnappliedCypherReceipt = (

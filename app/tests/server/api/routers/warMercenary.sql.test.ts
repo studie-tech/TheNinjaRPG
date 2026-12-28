@@ -125,7 +125,7 @@ const hireMerc = async (db: DrizzleClient, tokens: number) => {
   ).toBe(true);
   return contract;
 };
-const queueCypherMercenary = async (db: DrizzleClient) => {
+const seedCypherHunt = async (db: DrizzleClient) => {
   await db.update(userData).set({ sector: 101, status: "AWAKE" });
   await db.insert(warCypherHunt).values({
     id: "hunt",
@@ -138,6 +138,9 @@ const queueCypherMercenary = async (db: DrizzleClient) => {
     startsAt: new Date(Date.now() - 60000),
     endsAt: new Date(Date.now() + 60000),
   });
+};
+const queueCypherMercenary = async (db: DrizzleClient) => {
+  await seedCypherHunt(db);
   const result = await callerForDatabase(warRouter, "merc", db).joinCypherQueue({
     huntId: "hunt",
   });
@@ -346,6 +349,36 @@ describeWithDatabase("war mercenary contracts", () => {
     expect(panel?.cypherTeams).toEqual([]);
     expect(panel?.userCypherTeamId).toBeNull();
   });
+
+  it.each(["full group", "duplicate key"])(
+    "keeps an occupied Cypher group when its creator cannot take a seat (%s)",
+    async (reason) => {
+      const db = await getTestDatabase();
+      await hireMerc(db, 1);
+      await seedCypherHunt(db);
+      const cypherHuntMaxPlayers = reason === "full group" ? 1 : 2;
+      await db.update(war).set({ rules: { ...defaultWarRules, cypherHuntMaxPlayers } });
+      const kage = callerForDatabase(warRouter, "kage", db);
+      const raced = beforeStatements(db, mpvpBattleUser, [
+        async () => {
+          const panel = await kage.getObjectiveWarInfo({ warId: "w" });
+          const teamId = panel?.cypherTeams[0]?.id;
+          if (!teamId) throw new Error("Missing Cypher group");
+          const joined = await kage.joinCypherQueue({ huntId: "hunt", teamId });
+          expect(joined.success, joined.message).toBe(true);
+          if (reason === "duplicate key")
+            throw new Error("Duplicate entry for MpvpBattleUser_userId_key");
+        },
+      ]);
+      const merc = callerForDatabase(warRouter, "merc", raced);
+      expect((await merc.joinCypherQueue({ huntId: "hunt" })).success).toBe(false);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
+      ).toMatchObject({ status: "AWAKE" });
+      expect(await kage.getCypherQueue()).not.toBeNull();
+      expect((await kage.leaveCypherQueue()).success).toBe(true);
+    },
+  );
 
   it.each(["merc", "kage"])(
     "removes a dismissed mercenary when %s tries to launch a Cypher group",

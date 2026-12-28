@@ -408,13 +408,6 @@ export const applyWorldWarAction = async (
     client.transaction(async (tx) => {
       if (action.claim && !(await action.claim(tx))) return null;
 
-      const receiptInsert = await insertWarActionReceiptForApplyObjectiveWarAction(
-        tx,
-        action,
-        activeWar,
-      );
-      if (receiptInsert.rowsAffected === 0) throw rejected;
-
       const [warRow] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
       if (!warRow || !warRow.combatStartedAt || warRow.combatStartedAt > new Date()) {
         throw rejected;
@@ -536,15 +529,22 @@ export const applyWorldWarAction = async (
         action.recovery ?? 0,
       );
 
-      await updateWorldWarActionReceipt(tx, action.id, {
-        damage: totalDamageApplied,
-        recovery: clampedRecovery,
-        shrineDamage: appliedShrineDamage,
-        captured: willDestroy,
-        actingVillageId: action.sideVillageId,
-        targetVillageId:
-          action.targetVillageId ?? objectiveOwnerParticipant?.villageId ?? null,
-      });
+      const receipt = await insertWarActionReceiptForApplyObjectiveWarAction(
+        tx,
+        action,
+        activeWar,
+        {
+          applied: true,
+          damage: totalDamageApplied,
+          recovery: clampedRecovery,
+          shrineDamage: appliedShrineDamage,
+          captured: willDestroy,
+          actingVillageId: action.sideVillageId,
+          targetVillageId:
+            action.targetVillageId ?? objectiveOwnerParticipant?.villageId ?? null,
+        },
+      );
+      if (receipt.rowsAffected === 0) throw rejected;
 
       await upsertWarContributionDeltas(tx, [
         {

@@ -985,7 +985,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
   });
 
-  it("checks actor eligibility while locking the affected World War participants", async () => {
+  it("checks actor eligibility under participant locks and records the action once", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -1012,6 +1012,31 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(statements.filter((query) => query.includes("`UserData`"))).toEqual([
       expect.stringContaining("`WarParticipant`"),
     ]);
+    expect(
+      statements.filter((query) => query.includes("`WarActionReceipt`")),
+    ).toHaveLength(1);
+    expect(await db.query.warActionReceipt.findFirst()).toMatchObject({
+      id: action.id,
+      applied: true,
+      damage: action.damage,
+      actingVillageId: action.sideVillageId,
+      targetVillageId: action.targetVillageId,
+    });
+    const duplicate = await applyWorldWarAction(db, ww, {
+      ...action,
+      claim: async (tx) => {
+        const claimed = await tx
+          .update(userData)
+          .set({ dailyWarMissions: 1 })
+          .where(actor);
+        expect(claimed.rowsAffected).toBe(1);
+        return true;
+      },
+    });
+    expect(duplicate).toBe(false);
+    expect(await db.query.userData.findFirst({ where: actor })).toMatchObject({
+      dailyWarMissions: 0,
+    });
   });
 
   it("handles temporary shrine destruction without affecting normal shrines, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {

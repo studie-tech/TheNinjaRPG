@@ -85,7 +85,6 @@ import { findQueuedBattleSeat } from "@/queries/queuedActivity";
 import {
   claimBattleQueue,
   deleteEmptyQueueById,
-  deleteUnclaimedBattleQueue,
   releaseBattleQueueClaim,
   setQueueBattleId,
   updateMpvpBattleQueueForStartRaidBattle,
@@ -1208,7 +1207,7 @@ export const warRouter = createTRPCRouter({
         );
         if (seated.rowsAffected === 0) {
           const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-          if (createdLobby) await deleteUnclaimedBattleQueue(ctx.drizzle, teamId);
+          if (createdLobby) await deleteEmptyQueueById(ctx.drizzle, teamId);
           return actionReadinessResponse(
             errorResponse("This group is full or no longer available"),
             readiness,
@@ -1218,7 +1217,7 @@ export const warRouter = createTRPCRouter({
         }
       } catch (error) {
         const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-        if (createdLobby) await deleteUnclaimedBattleQueue(ctx.drizzle, teamId);
+        if (createdLobby) await deleteEmptyQueueById(ctx.drizzle, teamId);
         if (isMysqlDuplicateKeyError(error))
           return actionReadinessResponse(
             errorResponse("You are already in a group queue"),
