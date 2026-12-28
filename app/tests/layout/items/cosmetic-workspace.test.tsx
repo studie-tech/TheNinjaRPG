@@ -465,7 +465,7 @@ it.each([
   },
 );
 
-it("removes every shown cosmetic one step at a time, then reads the wardrobe once", async () => {
+it("removes cosmetics one step at a time and refreshes the wardrobe on refusal", async () => {
   const chest = { ...savedHelmet, slot: "CHEST" } as Wardrobe["slots"][number];
   const legs = { ...savedHelmet, slot: "LEGS" } as Wardrobe["slots"][number];
   state.wardrobe.data!.slots = [savedHelmet, chest, legs];
@@ -768,10 +768,12 @@ it("undoes Remove all with one save per slot, and says when only some came back"
     { slot: "HEAD", itemId: "helmet", variantId: null },
     { slot: "CHEST", itemId: "helmet", variantId: "gold" },
   ]);
+  expect(state.refreshWardrobe).not.toHaveBeenCalled();
   await press(view, removeAll());
   refused = "CHEST";
   await press(view, undoButton());
   expect(barText()).toBe("Could not undo everything: Try later");
+  expect(state.refreshWardrobe).toHaveBeenCalledTimes(1);
 });
 
 it("undoes Auto equip cosmetics", async () => {

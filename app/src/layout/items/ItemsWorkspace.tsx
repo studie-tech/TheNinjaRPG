@@ -373,17 +373,20 @@ export function ItemsWorkspace({
   const listItems = isHome ? home.items : bagItems;
   // Cards sell only their surplus copies, judged across all stacks of the card. A stack
   // that also holds deck copies sells only its surplus, which is split off first.
-  const kessenSaleBlock = (ui: UserItemWithRelations) =>
-    (isEarnedKessenPack(ui.item) ? EARNED_PACK_BLOCK_REASON : null) ??
-    cardSaleBlockReason(cardSale(ui, userItems));
-  const sellBlock = (ui: UserItemWithRelations) =>
-    kessenSaleBlock(ui) ?? bulkSellBlockReason(ui, userData.farmCurrency);
-  const forSale = (ui: UserItemWithRelations) => {
+  const kessenSale = (ui: UserItemWithRelations) => {
     const sale = cardSale(ui, userItems);
-    return sale?.kind === "mixed" ? { ...ui, quantity: sale.surplus } : ui;
+    return {
+      reason: isEarnedKessenPack(ui.item)
+        ? EARNED_PACK_BLOCK_REASON
+        : cardSaleBlockReason(sale),
+      stack: sale?.kind === "mixed" ? { ...ui, quantity: sale.surplus } : ui,
+    };
   };
-  const sellPriceOf = (ui: UserItemWithRelations) =>
-    calcItemSellingPrice(userData, forSale(ui), userData.village?.structures);
+  const sellBlock = (ui: UserItemWithRelations, sale = kessenSale(ui)) =>
+    sale.reason ?? bulkSellBlockReason(ui, userData.farmCurrency);
+  const forSale = (ui: UserItemWithRelations) => kessenSale(ui).stack;
+  const sellPriceOf = (stack: UserItemWithRelations) =>
+    calcItemSellingPrice(userData, stack, userData.village?.structures);
   const sellSelection = async (userItemIds: string[]) => {
     // Splitting keeps the surplus on the selected stack, so the sale keeps its ids; the
     // deck copies move to the new stack.
@@ -865,12 +868,14 @@ export function ItemsWorkspace({
         case "favorite":
           if (!favoritePendingIds.includes(ui.id)) setFavorite(ui.id, !ui.isFavorite);
           return true;
-        case "sell":
+        case "sell": {
           // Selling always confirms: open the card and its sale dialog. Drops have no key.
-          if (sellPriceOf(ui) <= 0 || kessenSaleBlock(ui)) return false;
+          const sale = kessenSale(ui);
+          if (sale.reason || sellPriceOf(sale.stack) <= 0) return false;
           if (ui.storedAtHome && home?.unreachableReason) return false;
           openCardAction(ui.id, "sell", tile);
           return true;
+        }
         case "store":
           if (!home || equippedIn || home.blockReason(ui.id, !ui.storedAtHome)) {
             return false;
@@ -1094,13 +1099,17 @@ export function ItemsWorkspace({
   // follow the opened item, else the one under the pointer, until a drag has its own.
   const showsTooltips = hasFinePointer && !hasPanel && !dragging && !isSelecting;
   const fitItem = dragging ? null : (inspected ?? (showsTooltips ? hovered : null));
-  const summaryOf = (ui: UserItemWithRelations) => (
-    <ItemTooltip
-      userItem={ui}
-      carried={userItems}
-      sellPrice={sellBlock(ui) || sellPriceOf(ui) <= 0 ? undefined : sellPriceOf(ui)}
-    />
-  );
+  const summaryOf = (ui: UserItemWithRelations) => {
+    const sale = kessenSale(ui);
+    const price = sellBlock(ui, sale) ? 0 : sellPriceOf(sale.stack);
+    return (
+      <ItemTooltip
+        userItem={ui}
+        carried={userItems}
+        sellPrice={price > 0 ? price : undefined}
+      />
+    );
+  };
   const selectPanel = isSelecting ? (
     <SelectPanel
       shown={shownInPicking.flatMap((id) => listItems.find((ui) => ui.id === id) ?? [])}
@@ -1366,7 +1375,7 @@ export function ItemsWorkspace({
           ? withMenu(
               userItem,
               <ItemHoverSummary
-                summary={showsTooltips ? summaryOf(userItem) : undefined}
+                summary={showsTooltips ? () => summaryOf(userItem) : undefined}
                 boundary={tooltipBoundary}
                 side="right"
               >

@@ -265,13 +265,13 @@ const openOverlays = () =>
   ].filter((overlay) => !overlay.querySelector("[data-items-page]"));
 
 /**
- * Whether Shift is held, shared by every listener on the page. Leaving the window or a
- * focus change lets go of it, so a summary never sticks after Alt-Tab.
+ * Track Shift even before a tile is reached, but only update the active summary.
+ * Leaving the window lets go of it, so a summary never sticks after Alt-Tab.
  */
-export const useIsShiftHeld = () =>
+export const useIsShiftHeld = (isActive: boolean) =>
   useSyncExternalStore(
     subscribeShift,
-    () => isShiftHeld,
+    () => isActive && isShiftHeld,
     () => false,
   );
 

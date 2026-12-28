@@ -288,38 +288,28 @@ export function CosmeticCollection({
       </>
     );
   const data = wardrobe.data;
-  const tiles = EQUIPMENT_LAYOUT.flatMap(({ slot }) => cosmeticChoices(data, slot))
-    .filter(
-      // A cosmetic that fits several slots is listed once.
-      (tile, index, all) =>
-        all.findIndex(
-          (other) =>
-            other.item.id === tile.item.id &&
-            (other.variant?.id ?? null) === (tile.variant?.id ?? null),
-        ) === index,
-    )
-    .map((tile) => {
-      const slots = cosmeticSlotsForItem(tile.item);
-      // A specific slot filter targets that slot even when the same look is on another.
-      const target =
-        filter !== "ALL" && filter !== "OFF_DOLL" && slots.includes(filter)
-          ? filter
-          : undefined;
-      const shownOn = data.slots.find(
-        (entry) =>
-          (!target || entry.slot === target) &&
-          entry.itemId === tile.item.id &&
-          entry.variantId === (tile.variant?.id ?? null),
-      )?.slot;
-      // For a group, prefer where it shows, then the first fitting slot with gear.
-      const slot =
-        target ??
-        shownOn ??
-        slots.find((entry) => wornIn(user, entry)) ??
-        slots[0] ??
-        "NONE";
-      return { ...tile, slots, shownOn, slot };
-    });
+  const tiles = cosmeticChoices(data).map((tile) => {
+    const { slots } = tile;
+    // A specific slot filter targets that slot even when the same look is on another.
+    const target =
+      filter !== "ALL" && filter !== "OFF_DOLL" && slots.includes(filter)
+        ? filter
+        : undefined;
+    const shownOn = data.slots.find(
+      (entry) =>
+        (!target || entry.slot === target) &&
+        entry.itemId === tile.item.id &&
+        entry.variantId === (tile.variant?.id ?? null),
+    )?.slot;
+    // For a group, prefer where it shows, then the first fitting slot with gear.
+    const slot =
+      target ??
+      shownOn ??
+      slots.find((entry) => wornIn(user, entry)) ??
+      slots[0] ??
+      "NONE";
+    return { ...tile, shownOn, slot };
+  });
   const slotKinds: {
     value: CosmeticKind;
     label: string;
@@ -336,20 +326,20 @@ export function CosmeticCollection({
       value: slot,
       label,
       icon: SLOT_ICONS[slot] ?? Sparkles,
-      count: tiles.filter((tile) => fits(tile, slot)).length,
+      count: tiles.filter((tile) => fits(tile.slots, slot)).length,
     })),
     {
       value: "OFF_DOLL" as const,
       label: "Keystone and pouch",
       icon: KeyRound,
-      count: tiles.filter((tile) => fits(tile, "OFF_DOLL")).length,
+      count: tiles.filter((tile) => fits(tile.slots, "OFF_DOLL")).length,
     },
   ].filter((entry) => entry.value === "ALL" || entry.count > 0);
   const kind = slotKinds.find((entry) => entry.value === filter) ?? slotKinds[0];
   const search = query.trim().toLowerCase();
   const matching = tiles.filter(
     (tile) =>
-      (!kind || kind.value === "ALL" || fits(tile, kind.value)) &&
+      (!kind || kind.value === "ALL" || fits(tile.slots, kind.value)) &&
       (tile.variant?.name ?? tile.item.name).toLowerCase().includes(search),
   );
   const counts = rarityCounts(matching);
@@ -769,7 +759,7 @@ export function LookExtras() {
 /**
  * The Look mode actions at the head of the character panel: fill each slot that shows its gear with an owned
  * cosmetic, or show the gear in every slot again. Each step waits for the server before
- * the next; the wardrobe is read again once at the end, and the undo bar says what changed.
+ * the next. Each confirmed step updates the wardrobe, and the undo bar says what changed.
  * A button with nothing to do stays focusable and says why on hover.
  */
 export function LookActions({ user }: { user: Wearer }) {
@@ -797,10 +787,13 @@ export function LookActions({ user }: { user: Wearer }) {
           ...(step.itemId ? { variantId: null } : {}),
         })
         .catch(() => null);
-      if (!result?.success) break;
+      if (!result) break;
+      if (!result.success) {
+        await refreshWardrobe();
+        break;
+      }
       changed.push({ slot, itemId: step.itemId, variantId: null });
     }
-    await refreshWardrobe();
     setIsRunning(false);
     if (changed.length > 0) {
       offer(describe(changed.map(({ slot }) => slot)), changed, before);
@@ -881,7 +874,9 @@ export const lookActionReasons = (
       data.owned.length === 0
         ? "You own no cosmetics yet: make one from a gear card"
         : autoCosmetics(data).length === 0
-          ? data.owned.some((entry) => !fits(entry, "OFF_DOLL"))
+          ? data.owned.some(
+              (entry) => !fits(cosmeticSlotsForItem(entry.item), "OFF_DOLL"),
+            )
             ? "Every slot you own a cosmetic for already shows one"
             : "None of your cosmetics fit the slots shown here"
           : null,
@@ -1060,28 +1055,26 @@ function SlotArt({ image, rarity }: { image?: string | null; rarity?: string }) 
   );
 }
 
-/** The owned cosmetics, with each unlocked variant, that fit a slot. */
+/** List each owned look once, optionally restricted to a particular slot. */
 const cosmeticChoices = (
   data: NonNullable<ReturnType<typeof useCosmetics>["wardrobe"]["data"]>,
-  slot: ItemSlot,
-) =>
-  data.owned
-    .filter((entry) => cosmeticSlotsForItem(entry.item).includes(slot))
-    .flatMap(({ item }) => [
-      { item, variant: null },
+  slot?: ItemSlot,
+) => {
+  const unlocked = new Set(data.unlocks.map((unlock) => unlock.variantId));
+  return data.owned.flatMap(({ item }) => {
+    const slots = cosmeticSlotsForItem(item);
+    if (!slots.length || (slot && !slots.includes(slot))) return [];
+    return [
+      { item, slots, variant: null },
       ...item.variants
-        .filter((variant) =>
-          data.unlocks.some((unlock) => unlock.variantId === variant.id),
-        )
-        .map((variant) => ({ item, variant })),
-    ]);
+        .filter((variant) => unlocked.has(variant.id))
+        .map((variant) => ({ item, slots, variant })),
+    ];
+  });
+};
 
 /** Whether a cosmetic belongs to a slot, or to none of those on the doll. */
-const fits = (
-  tile: { item: Parameters<typeof cosmeticSlotsForItem>[0] },
-  kind: ItemSlot | "OFF_DOLL",
-) => {
-  const slots = cosmeticSlotsForItem(tile.item);
+const fits = (slots: ItemSlot[], kind: ItemSlot | "OFF_DOLL") => {
   return kind === "OFF_DOLL"
     ? !COSMETIC_SLOTS.some((entry) => slots.includes(entry.slot))
     : slots.includes(kind);

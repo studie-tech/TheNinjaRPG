@@ -8,12 +8,13 @@ import { itemRouter } from "@/server/api/routers/item";
 import { deferred } from "../../../setup/deferred";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements } from "../../../setup/statements";
+import { aroundStatements, beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -148,7 +149,12 @@ describeWithDatabase("consumable merges across ownership levels", () => {
     const api = await callerFor(itemRouter, "merge-user");
     const starred = async (id: string) =>
       (await api.setFavorite({ userItemId: id, isFavorite: true })).success;
-    expect([await starred("own"), await starred("other")]).toEqual([true, false]);
+    const saved = await recordQueries(() => starred("own"));
+    expect(saved.result).toBe(true);
+    expect(
+      saved.statements.filter((statement) => statement.includes("`UserItem`")),
+    ).toHaveLength(1);
+    expect(await starred("other")).toBe(false);
     await api.splitStack({ userItemId: "own", quantityToKeep: 1 });
     const rows = await (await getTestDatabase()).select().from(userItem);
     expect(
@@ -158,6 +164,27 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       ["merge-user", 3, true],
       ["someone", 4, false],
     ]);
+  });
+
+  it("accepts a zero-row favorite update only for a matching owned stack", async () => {
+    stubRateLimitTransport();
+    const own = { userId: "merge-user", itemId: "consumable", isFavorite: true };
+    await insertUserItems([
+      { ...own, id: "own" },
+      { ...own, id: "empty", quantity: 0 },
+      { ...own, id: "other", userId: "someone" },
+    ]);
+    // Drivers that count only changed rows report zero when the value is unchanged.
+    const db = aroundStatements(await getTestDatabase(), userItem, async () => ({
+      rowsAffected: 0,
+    }));
+    const api = callerForDatabase(itemRouter, "merge-user", db);
+    const save = async (userItemId: string, isFavorite = true) =>
+      (await api.setFavorite({ userItemId, isFavorite })).success;
+    expect(await save("own")).toBe(true);
+    expect(await save("own", false)).toBe(false);
+    expect(await save("empty")).toBe(false);
+    expect(await save("other")).toBe(false);
   });
 
   it.each(["split", "merge"] as const)(

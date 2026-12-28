@@ -244,7 +244,7 @@ export function BackpackList({
                     onDragStart={onDragItem}
                     onDragEnd={onDragItem ? () => onDragItem(null) : undefined}
                     tag={tagFor?.(userItem)}
-                    tooltip={tooltipFor?.(userItem)}
+                    tooltip={tooltipFor ? () => tooltipFor(userItem) : undefined}
                     onHoverChange={
                       onHoverItem
                         ? (isOpen) => onHoverItem(isOpen ? userItem : null)

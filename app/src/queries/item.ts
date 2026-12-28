@@ -1557,6 +1557,13 @@ export const insertUserItemVariantForPurchaseVariant = (
     .values({ id: nanoid(), userId: ctx.userId, variantId: input.variantId })
     .onDuplicateKeyUpdate({ set: { id: sql`id` } });
 
+const ownedStack = (userId: string, userItemId: string) =>
+  and(
+    eq(userItem.id, userItemId),
+    eq(userItem.userId, userId),
+    gt(userItem.quantity, 0),
+  );
+
 /** Marks or unmarks one of the player's carried or stored stacks as a favorite. */
 export const updateUserItemForSetFavorite = (
   client: Pick<DrizzleClient, "update">,
@@ -1566,13 +1573,21 @@ export const updateUserItemForSetFavorite = (
   client
     .update(userItem)
     .set({ isFavorite: input.isFavorite })
-    .where(
-      and(
-        eq(userItem.id, input.userItemId),
-        eq(userItem.userId, ctx.userId),
-        gt(userItem.quantity, 0),
-      ),
-    );
+    .where(ownedStack(ctx.userId, input.userItemId));
+
+/** Check for an unchanged favorite when the update reports no changed rows. */
+export const findUserItemForSetFavorite = (
+  client: Pick<DrizzleClient, "query">,
+  input: { userItemId: string; isFavorite: boolean },
+  ctx: { userId: string },
+) =>
+  client.query.userItem.findFirst({
+    columns: { id: true },
+    where: and(
+      ownedStack(ctx.userId, input.userItemId),
+      eq(userItem.isFavorite, input.isFavorite),
+    ),
+  });
 
 /**
  * Build the `userItem` update for `selectVariant`, setting `activeVariantId`,

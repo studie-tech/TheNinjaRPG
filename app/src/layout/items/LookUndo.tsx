@@ -54,17 +54,18 @@ export function LookUndo({ isInPicker = false }: { isInPicker?: boolean }) {
     for (const { slot, itemId, variantId } of change.restore) {
       const result = await select
         .mutateAsync({ slot, itemId, ...(itemId ? { variantId } : {}) })
-        .catch((error: unknown) => ({
-          success: false,
-          message: error instanceof Error ? error.message : "Try again",
-        }));
+        .catch((error: unknown) => {
+          failure = error instanceof Error ? error.message : "Try again";
+          return null;
+        });
+      if (!result) break;
       if (!result.success) {
         failure = result.message;
+        await refreshWardrobe();
         break;
       }
       restored += 1;
     }
-    if (change.restore.length > 1) await refreshWardrobe();
     // The button leaves with the offer, so its focus goes back to what made the change.
     if (barRef.current?.contains(document.activeElement)) {
       const target = change.origin?.isConnected

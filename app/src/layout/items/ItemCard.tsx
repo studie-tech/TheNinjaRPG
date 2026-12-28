@@ -304,8 +304,8 @@ export function ItemHoverSummary({
   onOpenChange,
   children,
 }: {
-  /** The summary; without one the tooltip stays closed. */
-  summary: React.ReactNode;
+  /** Build the summary only while this tooltip is open. */
+  summary?: () => React.ReactNode;
   /** The element the summary stays inside. */
   boundary?: Element | null;
   side?: "bottom" | "right";
@@ -319,7 +319,7 @@ export function ItemHoverSummary({
     () => activeSummary === id,
     () => false,
   );
-  const isShiftHeld = useIsShiftHeld();
+  const isOpen = useIsShiftHeld(isActive && !!summary);
   // The pointer or focus decides which item is "under" the player; only that one may show
   // its summary, so leaving an item always lets its summary go.
   const enter = () => {
@@ -331,7 +331,7 @@ export function ItemHoverSummary({
     onOpenChange?.(false);
   };
   return (
-    <Tooltip open={!!summary && isActive && isShiftHeld}>
+    <Tooltip open={isOpen}>
       <TooltipTrigger
         asChild
         onPointerEnter={enter}
@@ -341,7 +341,7 @@ export function ItemHoverSummary({
       >
         {children}
       </TooltipTrigger>
-      {summary && (
+      {isOpen && summary && (
         <TooltipContent
           side={side}
           align="start"
@@ -352,7 +352,7 @@ export function ItemHoverSummary({
             DARK_SURFACE,
           )}
         >
-          {summary}
+          {summary()}
         </TooltipContent>
       )}
     </Tooltip>
@@ -551,7 +551,7 @@ interface ItemCardProps {
   /** A short note on the art, such as "Surplus" on a card stack. */
   tag?: string;
   /** Shown while the pointer rests on the card; needs a TooltipProvider around the list. */
-  tooltip?: React.ReactNode;
+  tooltip?: () => React.ReactNode;
   /** A short warning on the art, such as "No room" for a ticked stack that will stay. */
   notice?: string;
   /** Briefly marks a stack that just arrived, such as one moved from home. */

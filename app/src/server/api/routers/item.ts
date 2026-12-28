@@ -251,6 +251,7 @@ import {
   findItemVariantForPurchaseVariant,
   findUserItemForAdjustUserItem,
   findUserItemForEvolveItem,
+  findUserItemForSetFavorite,
   findUserItemForSplitItemStack,
   findUserItemForSplitItemStack2,
   findUserItemVariantForPurchaseVariant,
@@ -1913,15 +1914,11 @@ export const itemRouter = createTRPCRouter({
     .input(z.object({ userItemId: z.string(), isFavorite: z.boolean() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const ui = await fetchUserItemWithVariants(
-        ctx.drizzle,
-        ctx.userId,
-        input.userItemId,
-      );
-      if (!ui || ui.quantity <= 0) return errorResponse("Item not found");
-      // The flag only orders the player's own list and keeps stacks out of ticking by rarity,
-      // so a race with a sale or merge costs at most a stale star until the next inventory read.
-      await updateUserItemForSetFavorite(ctx.drizzle, input, ctx);
+      const saved = await updateUserItemForSetFavorite(ctx.drizzle, input, ctx);
+      if (!saved.rowsAffected) {
+        const unchanged = await findUserItemForSetFavorite(ctx.drizzle, input, ctx);
+        if (!unchanged) return errorResponse("Item not found");
+      }
       return {
         success: true,
         message: input.isFavorite ? "Added to favorites" : "Removed from favorites",
