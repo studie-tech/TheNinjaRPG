@@ -90,11 +90,12 @@ export const fetchUserHistoricBloodlines = async (
 ) => {
   // Get all unique bloodlineIds the user has ever rolled
   const userRolls = await client.query.bloodlineRolls.findMany({
+    columns: { bloodlineId: true },
     where: and(
       eq(bloodlineRolls.userId, userId),
       isNotNull(bloodlineRolls.bloodlineId),
     ),
-    with: { bloodline: { with: { village: true } } },
+    with: { bloodline: { with: { village: { columns: { name: true } } } } },
   });
   const userBloodlines = getUnique(userRolls, "bloodlineId")
     .filter(

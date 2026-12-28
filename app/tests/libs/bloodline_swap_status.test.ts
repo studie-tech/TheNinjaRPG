@@ -3,13 +3,10 @@ import {
   BLOODLINE_SWAP_COOLDOWN_HOURS,
   COST_SWAP_BLOODLINE,
 } from "@/drizzle/constants";
-import {
-  describeBloodlineSwap,
-  describeBloodlineSwapCost,
-  getBloodlineSwapAvailableAt,
-} from "@/libs/bloodline";
+import { describeBloodlineSwap, describeBloodlineSwapCost } from "@/libs/bloodline";
+import { getBloodlineSwapAvailableAt, HOUR_S } from "@/utils/time";
 
-const HOUR = 60 * 60 * 1000;
+const HOUR = HOUR_S * 1000;
 const now = new Date("2026-12-24T12:00:00Z");
 
 describe("getBloodlineSwapAvailableAt", () => {
@@ -25,8 +22,10 @@ describe("getBloodlineSwapAvailableAt", () => {
     );
   });
 
-  it("is null once the cooldown has passed", () => {
+  it("allows swaps at the deadline and blocks them one millisecond earlier", () => {
     const lastChange = new Date(now.getTime() - BLOODLINE_SWAP_COOLDOWN_HOURS * HOUR);
+    const justBefore = new Date(now.getTime() - 1);
+    expect(getBloodlineSwapAvailableAt(lastChange, justBefore)).toEqual(now);
     expect(getBloodlineSwapAvailableAt(lastChange, now)).toBeNull();
   });
 });

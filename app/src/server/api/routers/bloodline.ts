@@ -8,7 +8,6 @@ import {
 } from "@/deltas/bloodline";
 import {
   BLOODLINE_COST,
-  BLOODLINE_SWAP_COOLDOWN_HOURS,
   BLOODLINE_SWAP_FREE,
   COST_SKILL_RESET,
   COST_SWAP_BLOODLINE,
@@ -27,7 +26,6 @@ import {
 import {
   filterRollableBloodlines,
   getBloodlineSwapAllowance,
-  getBloodlineSwapAvailableAt,
   getPityRolls,
   hasDiamondBloodlineSwaps,
   isDiamondSwapBloodline,
@@ -140,7 +138,11 @@ import {
   canRemoveBloodlineFromPool,
   canViewContentDefinition,
 } from "@/utils/permissions";
-import { getTimeLeftStr, secondsFromDate, secondsPassed } from "@/utils/time";
+import {
+  getBloodlineSwapAvailableAt,
+  getTimeLeftStr,
+  secondsPassed,
+} from "@/utils/time";
 import {
   type BloodlineFilteringSchema,
   bloodlineFilteringSchema,
@@ -180,8 +182,7 @@ export const bloodlineRouter = createTRPCRouter({
       listShopRolls(db),
     ]);
     if (!user) return null;
-    const until =
-      last && secondsFromDate(BLOODLINE_SWAP_COOLDOWN_HOURS * 3600, last.createdAt);
+    const until = getBloodlineSwapAvailableAt(last?.createdAt);
     return {
       removal:
         !user.bloodlineId || natural?.bloodlineId === user.bloodlineId
@@ -191,10 +192,7 @@ export const bloodlineRouter = createTRPCRouter({
         ? 0
         : COST_SWAP_BLOODLINE,
       reset: getResetAllowance(user).isFree ? 0 : COST_SKILL_RESET,
-      cooldown:
-        until && until > new Date()
-          ? getTimeLeftStr(-secondsPassed(until) * 1000)
-          : null,
+      cooldown: until ? getTimeLeftStr(-secondsPassed(until) * 1000) : null,
       owned: owned.map((b) => b.name),
       rolls: items
         .filter((i) => isItemAvailableInStore(i.expireFromStoreAt))
@@ -348,7 +346,6 @@ export const bloodlineRouter = createTRPCRouter({
       // Derived
       const { isFree, isStaffFree, federalStatus, freeSwapsUsed, freeSwapsRemaining } =
         getBloodlineSwapAllowance(user, recentSwaps.length);
-      // History swaps wait BLOODLINE_SWAP_COOLDOWN_HOURS after any bloodline change
       const availableAt = getBloodlineSwapAvailableAt(
         lastChange?.createdAt,
         serverTime,
@@ -435,17 +432,10 @@ export const bloodlineRouter = createTRPCRouter({
       if (!historicBloodlines.find((b) => b.id === line.id)) {
         return errorResponse("Bloodline is not in your history");
       }
-      // Check if cooldown is over
-      if (lastTransfer) {
-        const canTransferAgainDate = secondsFromDate(
-          BLOODLINE_SWAP_COOLDOWN_HOURS * 60 * 60,
-          lastTransfer.createdAt,
-        );
-        if (canTransferAgainDate > new Date()) {
-          const msLeft = -secondsPassed(canTransferAgainDate) * 1000;
-          const timeLeft = getTimeLeftStr(msLeft);
-          return errorResponse(`You can swap again in ${timeLeft}`);
-        }
+      const availableAt = getBloodlineSwapAvailableAt(lastTransfer?.createdAt);
+      if (availableAt) {
+        const timeLeft = getTimeLeftStr(-secondsPassed(availableAt) * 1000);
+        return errorResponse(`You can swap again in ${timeLeft}`);
       }
 
       // Update bloodline (this creates the "Bloodline Changed" log entry)

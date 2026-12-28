@@ -1,6 +1,5 @@
 import type { FederalStatus, LetterRank } from "@/drizzle/constants";
 import {
-  BLOODLINE_SWAP_COOLDOWN_HOURS,
   BLOODLINE_SWAP_FREE,
   COST_SWAP_BLOODLINE,
   DIAMOND_BLOODLINE_RANKS,
@@ -138,21 +137,6 @@ export const getBloodlineSwapAllowance = (
 /** Where a player swaps to a bloodline in their history (Profile → Edit → Swap bloodline). */
 export const BLOODLINE_SWAP_HREF =
   "/profile?tab=edit&settings=combat&setting=bloodline";
-
-/**
- * When the next history swap opens: BLOODLINE_SWAP_COOLDOWN_HOURS after the last
- * bloodline change, or `null` when there was none or the wait is over.
- */
-export const getBloodlineSwapAvailableAt = (
-  lastChange: Date | null | undefined,
-  now = new Date(),
-) => {
-  if (!lastChange) return null;
-  const at = new Date(
-    new Date(lastChange).getTime() + BLOODLINE_SWAP_COOLDOWN_HOURS * 60 * 60 * 1000,
-  );
-  return at > now ? at : null;
-};
 
 /** What a history swap needs right now, as `getSwapInfo` reports it. */
 type BloodlineSwapStatus = {
