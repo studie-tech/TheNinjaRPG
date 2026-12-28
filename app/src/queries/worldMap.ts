@@ -3,6 +3,7 @@
  */
 import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
 import {
   actionLog,
   dungeon,
@@ -359,7 +360,7 @@ export const listVillagePosts = (client: DrizzleClient) =>
     )
     .where(inArray(village.type, ["VILLAGE", "OUTLAW"]));
 
-/** Read only references needed to guard map publication against stranded errands. */
+/** Read the live routes whose posts must survive map publication. */
 export const listVillageEncounters = (client: DrizzleClient) =>
   client
     .select({
@@ -370,7 +371,7 @@ export const listVillageEncounters = (client: DrizzleClient) =>
     .from(quest)
     .where(
       and(
-        eq(quest.questType, "errand"),
+        inArray(quest.questType, [...VILLAGE_ENCOUNTER_QUEST_TYPES]),
         eq(quest.hidden, false),
         sql`JSON_CONTAINS_PATH(${quest.content},'one','$.encounter') = 1`,
       ),

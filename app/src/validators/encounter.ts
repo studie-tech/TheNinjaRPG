@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type QuestType, VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
 
 const label = z.string().trim().min(1).max(100);
@@ -47,7 +48,7 @@ export type VillageEncounter = z.infer<typeof villageEncounter>;
 
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
-  questType: string;
+  questType: QuestType;
   consecutiveObjectives: boolean;
   teamEnabled: boolean;
   content: {
@@ -66,8 +67,12 @@ export function encounterProblem(quest: {
 }) {
   const { encounter, objectives } = quest.content;
   if (!encounter) return;
-  if (quest.questType !== "errand" || !quest.consecutiveObjectives || quest.teamEnabled)
-    return "Village encounters require a consecutive solo errand.";
+  if (
+    !VILLAGE_ENCOUNTER_QUEST_TYPES.includes(quest.questType) ||
+    !quest.consecutiveObjectives ||
+    quest.teamEnabled
+  )
+    return "Village encounters require a solo mission or errand with consecutive objectives.";
   if (
     objectives.some(
       (o) =>

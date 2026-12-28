@@ -3,6 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
 import MissionHall from "@/layout/MissionHall";
@@ -19,6 +20,9 @@ const shown = vi.fn<typeof toast.showMutationToast>(() => undefined);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+    push: vi.fn(),
+  } as never);
   vi.spyOn(Image, "default").mockImplementation(({ alt }) => <img alt={alt} />);
   vi.spyOn(MissionPicker, "default").mockImplementation(({ onMissionSelect }) => {
     selectMission = onMissionSelect;

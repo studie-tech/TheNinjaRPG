@@ -1402,6 +1402,11 @@ export const MISSION_HALL_SOLO_QUEST_TYPES: readonly QuestType[] = [
   "medical",
   "pvp",
 ];
+/** Solo assignments that can stage interactions at named posts in the player's village. */
+export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
+  "mission",
+  "errand",
+];
 /** Daily-capped assignments accepted at the Mission Hall. */
 export const MISSION_HALL_QUEST_TYPES: readonly QuestType[] = [
   ...MISSION_HALL_SOLO_QUEST_TYPES,

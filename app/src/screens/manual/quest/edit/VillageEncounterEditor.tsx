@@ -85,8 +85,8 @@ export function VillageEncounterEditor({
       <ContentBox title="Village encounter" initialBreak>
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
-            Stage a solo errand at named posts in the player’s village. The tutorial
-            uses the travel objectives.
+            Stage this solo {quest.questType} at named posts in the player’s village.
+            Use consecutive travel objectives. The tutorial uses their travel tiles.
           </p>
           <Button
             disabled={

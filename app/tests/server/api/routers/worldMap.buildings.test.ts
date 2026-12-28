@@ -77,48 +77,51 @@ describeWithDatabase("versioned village layouts", () => {
     return { api, read, map, db };
   };
 
-  it("allows draft work but protects a published errand's resident during a map edit", async () => {
-    const { api, map } = await editor();
-    const conversation = { line: "Welcome", questions: [] };
-    await insertQuests([
-      {
-        name: "Harvest",
-        questType: "errand",
-        requiredVillage: "move-cache-village",
-        hidden: false,
-        content: {
-          encounter: {
-            briefing: conversation,
-            handIn: { ...conversation, objectiveId: "a", label: "Return" },
-            steps: [
-              {
-                ...conversation,
-                objectiveId: "a",
-                anchor: "garden",
-                label: "Visit",
-                action: "Pick",
-                seconds: 3,
-                followUp: "",
-              },
-            ],
+  it.each(["errand", "mission"] as const)(
+    "allows draft work but protects a published %s's resident during a map edit",
+    async (questType) => {
+      const { api, map } = await editor();
+      const conversation = { line: "Welcome", questions: [] };
+      await insertQuests([
+        {
+          name: "Harvest",
+          questType,
+          requiredVillage: "move-cache-village",
+          hidden: false,
+          content: {
+            encounter: {
+              briefing: conversation,
+              handIn: { ...conversation, objectiveId: "a", label: "Return" },
+              steps: [
+                {
+                  ...conversation,
+                  objectiveId: "a",
+                  anchor: "garden",
+                  label: "Visit",
+                  action: "Pick",
+                  seconds: 3,
+                  followUp: "",
+                },
+              ],
+            },
           },
         },
-      },
-    ]);
-    expect((await api.encounterPosts()).routes).toContainEqual({
-      name: "Harvest",
-      requiredVillage: "move-cache-village",
-      anchors: ["garden"],
-    });
-    const result = await api.saveSectorMap({ map, latestVersion: 1, publish: true });
-    expect(result).toMatchObject({
-      success: false,
-      message: "Harvest: Missing quest post “garden”.",
-    });
-    expect(
-      (await api.saveSectorMap({ map, latestVersion: 1, publish: false })).success,
-    ).toBe(true);
-  });
+      ]);
+      expect((await api.encounterPosts()).routes).toContainEqual({
+        name: "Harvest",
+        requiredVillage: "move-cache-village",
+        anchors: ["garden"],
+      });
+      const result = await api.saveSectorMap({ map, latestVersion: 1, publish: true });
+      expect(result).toMatchObject({
+        success: false,
+        message: "Harvest: Missing quest post “garden”.",
+      });
+      expect(
+        (await api.saveSectorMap({ map, latestVersion: 1, publish: false })).success,
+      ).toBe(true);
+    },
+  );
 
   it("returns only the committed structure identity and new coordinates", async () => {
     const { db, api, map } = await editor();

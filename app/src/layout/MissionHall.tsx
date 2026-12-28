@@ -22,6 +22,7 @@ import {
   ERRANDS_PER_DAY,
   IMG_BUILDING_MISSIONHALL,
   IMG_MISSION_WAR,
+  type LetterRank,
   MEDICAL_MISSIONS_PER_DAY,
   MISSION_HALL_SOLO_QUEST_TYPES,
   MISSIONS_FULL_REWARD_COUNT,
@@ -45,7 +46,11 @@ import { PageBanner } from "@/layout/PageBanner";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
 import { acceptsQuickPvp } from "@/libs/quest";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { encounterJourney } from "@/libs/quest/encounter";
+import {
+  isVillageAssignment,
+  missionEncounterAtom,
+} from "@/libs/quest/missionEncounter";
 import {
   filterMissionHallQuests,
   getMissionHallRewardPreview,
@@ -64,6 +69,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 
 const TravelScreen = dynamic(
   () => import("@/screens/travel/TravelScreen").then((m) => m.TravelScreen),
@@ -90,10 +96,11 @@ export default function MissionHall({ userData }: MissionHallProps) {
   }>();
   const pendingQuestId = startFlight.pending?.questId ?? null;
   const randomStartRequestRef = useRef(false);
-  const [committedStart, setCommittedStart] = useState<{
-    context: string;
-    questId: string;
-  } | null>(null);
+  const [committedStart, setCommittedStart] = useState<
+    | { context: string; questId: string }
+    | { context: string; missionRank: LetterRank }
+    | null
+  >(null);
 
   const currentQuest = userData?.userQuests?.find(
     (q) => MISSION_HALL_SOLO_QUEST_TYPES.includes(q.quest.questType) && !q.endAt,
@@ -101,6 +108,12 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const currentTracker = userData?.questData?.find(
     (q) => q.id === currentQuest?.questId,
   );
+  const tutorial = isTutorialActive(userData);
+  const liveAssignment =
+    currentQuest && !tutorial && isVillageAssignment(currentQuest.quest);
+  const atHome = userData.village?.sector === userData.sector;
+  const canMeetOfficer =
+    atHome && !tutorial && userData.status === "AWAKE" && !userData.isOutlaw;
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {
@@ -116,7 +129,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const [encounter, setEncounter] = useAtom(missionEncounterAtom);
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
-  const meet = (stage: "offer" | "briefing") => {
+  const meet = (stage: "offer" | "briefing" | "resume") => {
     setEncounter(stage);
     if (world) void router.push("/travel");
   };
@@ -186,22 +199,39 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const availableWarMissions = warMissions.filter((q) =>
     availableUserRanks.includes(q.questRank),
   );
+  // A random draw only identifies its rank. The settled profile supplies the actual
+  // assignment, including when a start required a refresh instead of a profile patch.
   const committedStartIsReflected =
     !!committedStart &&
-    userData.userQuests?.some(
-      (entry) =>
-        entry.questId === committedStart.questId &&
-        !entry.endAt &&
-        committedStart.context === activeContext,
-    );
+    committedStart.context === activeContext &&
+    ("questId" in committedStart
+      ? userData.userQuests?.some(
+          (entry) => entry.questId === committedStart.questId && !entry.endAt,
+        )
+      : currentQuest?.quest.questType === "mission" &&
+        currentQuest.quest.questRank === committedStart.missionRank);
   useEffect(() => {
     if (
       committedStart &&
       (committedStart.context !== activeContext || committedStartIsReflected)
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
+      if (
+        committedStartIsReflected &&
+        canMeetOfficer &&
+        liveAssignment &&
+        currentQuest.quest.questType === "mission"
+      )
+        meet("briefing");
     }
-  }, [activeContext, committedStart, committedStartIsReflected]);
+  }, [
+    activeContext,
+    committedStart,
+    committedStartIsReflected,
+    canMeetOfficer,
+    liveAssignment,
+    currentQuest,
+  ]);
   const hasUnrefreshedCommittedStart =
     !!committedStart &&
     committedStart.context === activeContext &&
@@ -221,7 +251,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
 
   return (
     <>
-      {!world && encounter && (
+      {!world && encounter && !tutorial && (
         <Dialog
           open
           onOpenChange={(open) => {
@@ -232,7 +262,9 @@ export default function MissionHall({ userData }: MissionHallProps) {
             aria-describedby={undefined}
             className="mission-viewport block h-[min(82dvh,720px)] overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white md:max-w-[min(94vw,1120px)]"
           >
-            <DialogTitle className="sr-only">Mission Hall · Live errand</DialogTitle>
+            <DialogTitle className="sr-only">
+              Mission Hall · Village assignment
+            </DialogTitle>
             <TravelScreen immersive />
           </DialogContent>
         </Dialog>
@@ -283,21 +315,34 @@ export default function MissionHall({ userData }: MissionHallProps) {
       )}
       {currentQuest && currentTracker && (
         <div className="p-3">
-          {currentQuest.quest.content.encounter && !isTutorialActive(userData) && (
+          {liveAssignment && (
             <button
               type="button"
               className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
-              onClick={() => meet("briefing")}
+              onClick={() => {
+                if (canMeetOfficer) {
+                  const underway = currentTracker.goals.some(
+                    (goal) => goal.done || goal.timestamp,
+                  );
+                  meet(underway ? "resume" : "briefing");
+                } else {
+                  const route = encounterJourney(currentQuest.quest, currentTracker);
+                  void router.push(
+                    getTravelHref(
+                      route?.destination ?? { sector: userData.village?.sector },
+                    ),
+                  );
+                }
+              }}
             >
-              Continue {currentQuest.quest.name} in the village
+              {atHome ? "Continue" : "Travel home to continue"}{" "}
+              {currentQuest.quest.name}
             </button>
           )}
           <LogbookEntry
             userQuest={currentQuest}
             tracker={currentTracker}
-            showScene={
-              !currentQuest.quest.content.encounter || isTutorialActive(userData)
-            }
+            showScene={!liveAssignment}
           />
         </div>
       )}
@@ -448,13 +493,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                       <button
                         type="button"
                         onClick={(event) => {
-                          if (
-                            isErrand &&
-                            !capped &&
-                            !isTutorialActive(userData) &&
-                            userData.status === "AWAKE" &&
-                            !userData.isOutlaw
-                          ) {
+                          if (isErrand && !capped && canMeetOfficer) {
                             event.preventDefault();
                             meet("offer");
                           }
@@ -571,6 +610,19 @@ export default function MissionHall({ userData }: MissionHallProps) {
                                   supportsAnnouncements: true,
                                 },
                                 {
+                                  onSuccess: (result) => {
+                                    if (
+                                      result.success &&
+                                      setting.type === "mission" &&
+                                      canMeetOfficer &&
+                                      activeContextRef.current === activeContext
+                                    ) {
+                                      setCommittedStart({
+                                        context: activeContext,
+                                        missionRank: setting.rank,
+                                      });
+                                    }
+                                  },
                                   onSettled: () => {
                                     randomStartRequestRef.current = false;
                                   },

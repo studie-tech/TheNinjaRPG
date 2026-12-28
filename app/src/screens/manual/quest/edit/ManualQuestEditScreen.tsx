@@ -8,7 +8,11 @@ import CytoscapeComponent from "react-cytoscapejs";
 import { type UseFormReturn, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { isPetTaskQuestType, VILLAGE_MISSION_RANK_POINTS } from "@/drizzle/constants";
+import {
+  isPetTaskQuestType,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
+  VILLAGE_MISSION_RANK_POINTS,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useQuestEditForm } from "@/hooks/quest";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
@@ -290,7 +294,8 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
         </div>
       </ContentBox>
       {props.canSave &&
-        (currentValues.questType === "errand" || currentValues.content.encounter) && (
+        (VILLAGE_ENCOUNTER_QUEST_TYPES.includes(currentValues.questType) ||
+          currentValues.content.encounter) && (
           <VillageEncounterEditor
             quest={currentValues}
             disabled={isUpdating}

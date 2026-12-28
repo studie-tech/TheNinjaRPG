@@ -3,6 +3,8 @@ import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import {
   getArrivalQuestTriggers,
   getNewTrackers,
+  getQuestCounterFieldName,
+  getQuestTargetSectorsToCheck,
   snapQuestTargetsToReachable,
 } from "@/libs/quest";
 import {
@@ -10,6 +12,7 @@ import {
   canFinishInteraction,
   encounterJourney,
 } from "@/libs/quest/encounter";
+import { getReward } from "@/libs/quest/rewards";
 import { villageCast } from "@/libs/quest/villageCast";
 import { packSectorMap, unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
@@ -19,7 +22,11 @@ import {
   missingPost,
   villageEncounter,
 } from "@/validators/encounter";
-import { getObjectiveSchema } from "@/validators/objectives";
+import {
+  getObjectiveSchema,
+  QuestFormSchema,
+  QuestValidator,
+} from "@/validators/objectives";
 import { trackerGoal, trackerQuest, trackerUser } from "../../setup/quest";
 import { sectorMap } from "../../setup/sectorMap";
 
@@ -65,6 +72,18 @@ const errand = trackerQuest(
 );
 const definition = trackerUser([errand]).userQuests[0]?.quest;
 if (!definition) throw new Error("Missing test quest");
+const mission = trackerQuest(QUEST, errand.content.objectives, "mission", {
+  content: { encounter: scene, reward: { reward_money: 100 } },
+  consecutiveObjectives: true,
+  questRank: "D",
+  requiredVillage: "v1",
+  requiredLevel: 1,
+  maxLevel: 100,
+  description: "Help the keeper.",
+  successDescription: "Job complete.",
+  startsAt: null,
+  tierLevel: null,
+});
 const finish = {
   task: "move_to_location",
   text: QUEST,
@@ -72,6 +91,88 @@ const finish = {
 } as const;
 
 describe("Village encounters", () => {
+  it("preserves solo mission dialogue in the staff form and server validator", () => {
+    for (const questRank of ["D", "A"]) {
+      const draft = QuestFormSchema.parse({ ...mission, questRank });
+      expect(QuestValidator.parse(draft).content.encounter).toEqual(scene);
+    }
+    for (const patch of [
+      { teamEnabled: true },
+      { questType: "village_mission" },
+      { questType: "crime" },
+      { consecutiveObjectives: false },
+    ]) {
+      expect(
+        QuestValidator.safeParse({ ...mission, ...patch }).error?.issues.some(
+          (issue) => issue.path.join(".") === "content.encounter",
+        ),
+      ).toBe(true);
+    }
+  });
+  it("targets home posts when a mission starts at an allied hall, including sector zero", () => {
+    const user = trackerUser([structuredClone(mission)], [], {
+      ...gate,
+      village: { id: "v1", sector: 0 },
+    });
+    const { trackers } = getNewTrackers(user, [{ task: "any" }]);
+    expect(getQuestTargetSectorsToCheck(user, trackers)).toEqual([0]);
+    const home = { ...sectorMap(6, 6), sector: 0 };
+    home.anchors.push(
+      { key: "gate", x: 0, y: 3, post: { side: 1 } },
+      { key: "well", x: 4, y: 2, post: { side: 1 } },
+    );
+    snapQuestTargetsToReachable(user, trackers, new Map([[0, home]]));
+    user.questData = trackers;
+    expect(getGlobeQuestGoals(user)).toMatchObject([
+      { sector: 0, tile: { col: 0, row: 3 } },
+    ]);
+    Object.assign(user, { longitude: 0, latitude: 3 });
+    expect(trackerGoal(getNewTrackers(user, [finish]), QUEST, FIRST)?.done).toBe(false);
+    user.sector = 0;
+    expect(getArrivalQuestTriggers(user, user).shouldCheckQuest).toBe(false);
+    expect(trackerGoal(getNewTrackers(user, [finish]), QUEST, FIRST)?.done).toBe(true);
+    expect(getGlobeQuestGoals(user)).toMatchObject([
+      { sector: 0, tile: { col: 4, row: 2 } },
+    ]);
+  });
+  it("rebinds an accepted remote stop to its village without repeating completed work", () => {
+    const quest = structuredClone(mission);
+    const pickup = getNewTrackers(trackerUser([quest], [], gate), [finish]);
+    const old = trackerGoal(pickup, QUEST, SECOND);
+    if (!old) throw new Error("Missing delivery goal");
+    Object.assign(old, {
+      sector: 83,
+      locationChecked: true,
+      timestamp: new Date().toISOString(),
+    });
+    const user = trackerUser([quest], pickup.trackers, {
+      ...gate,
+      village: { id: "home", sector: 1 },
+    });
+    const result = getNewTrackers(user, [{ task: "any" }]);
+    expect(trackerGoal(result, QUEST, FIRST)?.done).toBe(true);
+    const delivery = trackerGoal(result, QUEST, SECOND);
+    expect(delivery?.sector).toBe(1);
+    expect(delivery?.timestamp).toBeUndefined();
+    expect(delivery?.locationChecked).toBeFalsy();
+    expect(getQuestTargetSectorsToCheck(user, result.trackers)).toContain(1);
+  });
+  it("keeps the D-rank mission reward and counter on return to the resident", () => {
+    const quest = structuredClone(mission);
+    const pickup = getNewTrackers(trackerUser([quest], [], gate), [finish]);
+    const customer = trackerUser([quest], pickup.trackers, well);
+    expect(getReward(customer, QUEST).resolved).toBe(false);
+    const delivery = getNewTrackers(customer, [{ ...finish, contentId: SECOND }]);
+    expect(atHandIn(well, scene, delivery.trackers[0])).toBe(false);
+    const returned = trackerUser([quest], delivery.trackers, gate);
+    expect(atHandIn(returned, scene, delivery.trackers[0])).toBe(true);
+    const { userQuest, resolved, rewards } = getReward(returned, QUEST);
+    expect(resolved).toBe(true);
+    expect(rewards.reward_money).toBe(100);
+    expect(
+      getQuestCounterFieldName(userQuest?.quest.questType, userQuest?.quest.questRank),
+    ).toBe("missionsD");
+  });
   it("validates the full path and resident at publication", () => {
     expect(encounterProblem(definition)).toBeUndefined();
     expect(

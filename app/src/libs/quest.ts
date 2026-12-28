@@ -1327,6 +1327,24 @@ const instantiateGoalLocation = (
     consequences.push({ type: "update_user", ids: ["location_update"] });
   }
 
+  // A published encounter can replace a remote stop on an accepted route. Rebind its
+  // location to the home map without discarding completed work or rerolling normal quests.
+  if (
+    quest.content.encounter &&
+    objective.task === "move_to_location" &&
+    objective.sectorType === "user_village" &&
+    user.village &&
+    status.sector !== undefined &&
+    status.sector !== user.village.sector
+  ) {
+    status.sector = user.village.sector;
+    status.longitude = objective.longitude;
+    status.latitude = objective.latitude;
+    delete status.locationChecked;
+    delete status.timestamp;
+    consequences.push({ type: "update_user", ids: ["location_update"] });
+  }
+
   if ("sectorType" in objective && status.sector === undefined) {
     if (objective.sectorType === "specific") {
       status.sector = objective.sector;
@@ -1339,7 +1357,7 @@ const instantiateGoalLocation = (
         status.sector = Number(getRandomElement(objective.sectorList));
       }
     } else if (objective.sectorType === "user_village") {
-      status.sector = user?.village?.sector || user.sector;
+      status.sector = user.village?.sector ?? user.sector;
     } else if (objective.sectorType === "current_sector") {
       status.sector = user.sector;
     } else if (objective.sectorType === "enemy_village") {

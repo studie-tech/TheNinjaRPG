@@ -1,16 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
-import * as Link from "@/layout/Link";
+import * as Logbook from "@/layout/Logbook";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
+import { trackerQuest, trackerUser } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 type HallUser = ComponentProps<typeof MissionHall>["userData"];
+const push = vi.fn();
 
 const hallQuest = (
   id: string,
@@ -66,6 +76,23 @@ const user = (overrides: Partial<HallUser> = {}) =>
     ...overrides,
   }) as unknown as HallUser;
 
+const assignment = (live: boolean, sector = 1, done = false) => {
+  const encounter = {
+    steps: [{ objectiveId: "pickup" }],
+    handIn: { objectiveId: "pickup", label: "Return to the shop" },
+  };
+  const quest = trackerQuest("delivery", [{ id: "pickup" }], "mission", {
+    questRank: "D",
+    content: { encounter: live ? encounter : undefined },
+  });
+  const pickup = { id: "pickup", done, sector: 1, longitude: 0, latitude: 3 };
+  return trackerUser([quest], [{ id: quest.id, goals: [pickup] }], {
+    status: "AWAKE",
+    tutorialOn: false,
+    sector,
+  }) as HallUser;
+};
+
 let pickers: Record<
   string,
   {
@@ -77,6 +104,9 @@ let pickers: Record<
 >;
 
 beforeEach(() => {
+  installBrowserGlobals();
+  push.mockClear();
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
   pickers = {};
   vi.spyOn(Image, "default").mockImplementation(({ alt }) => <img alt={alt} />);
   vi.spyOn(MissionPicker, "default").mockImplementation(
@@ -112,12 +142,95 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
+  getDefaultStore().set(missionEncounterAtom, null);
   vi.restoreAllMocks();
 });
 
 describe("Mission Hall tiles", () => {
+  it.each(["live", "ordinary"])(
+    "keeps the normal random draw for %s missions",
+    (kind) => {
+      const live = kind === "live";
+      const mutate = vi.fn(
+        (
+          _input: unknown,
+          options: {
+            onSuccess: (result: { success: boolean }) => void;
+            onSettled: () => void;
+          },
+        ) => {
+          options.onSuccess({ success: true });
+          options.onSettled();
+        },
+      );
+      Object.assign(client.api.quests, {
+        startRandom: { useMutation: () => ({ mutate, isPending: false }) },
+      });
+      vi.spyOn(Logbook, "LogbookEntry").mockImplementation(({ showScene }) =>
+        showScene ? <div>Quest scene</div> : null,
+      );
+      const hall = (profile: HallUser) => (
+        <LayoutContextProvider value="sector" isPixelLanding={false}>
+          <MissionHall userData={profile} />
+        </LayoutContextProvider>
+      );
+      const profile = assignment(live);
+      const view = render(hall({ ...profile, userQuests: [], questData: [] }));
+      fireEvent.click(view.getByText("D-rank"));
+      fireEvent.click(view.getByRole("button", { name: "Accept Mission" }));
+      expect(mutate.mock.calls[0]?.[0]).toMatchObject({ type: "mission", rank: "D" });
+      expect(push).not.toHaveBeenCalled();
+      view.rerender(hall(profile));
+      expect(getDefaultStore().get(missionEncounterAtom)).toBe(
+        live ? "briefing" : null,
+      );
+      expect(!!view.queryByText("Quest scene")).toBe(!live);
+      if (live) expect(push).toHaveBeenCalledWith("/travel");
+      else expect(push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the saved home destination from an allied hall", () => {
+    vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
+    const profile = assignment(true, 2, true);
+    const view = render(<MissionHall userData={profile} />);
+    fireEvent.click(view.getByRole("button", { name: /Travel home to continue/ }));
+    expect(push).toHaveBeenCalledWith("/travel?sector=1&longitude=0&latitude=3");
+    expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
+  });
+
+  it("resumes a saved assignment without replaying the opening briefing", () => {
+    vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
+    const view = render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <MissionHall userData={assignment(true, 1, true)} />
+      </LayoutContextProvider>,
+    );
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: /Continue Quest delivery/ }));
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe("resume");
+    expect(push).toHaveBeenCalledWith("/travel");
+  });
+
+  it("leaves the lesson's errand and acceptance controls in place during the tutorial", () => {
+    vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
+    const profile = { ...assignment(true), tutorialOn: true, tutorialStep: 0 };
+    const view = render(<MissionHall userData={profile} />);
+    expect(view.queryByRole("button", { name: /Continue Quest delivery/ })).toBeNull();
+    view.rerender(
+      <MissionHall userData={{ ...profile, userQuests: [], questData: [] }} />,
+    );
+    fireEvent.click(view.getByText("Errand"));
+    expect(view.getByRole("button", { name: "Accept Mission" }).id).toBe(
+      "tutorial-missionhall-accept",
+    );
+    expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
+  });
+
   it("keeps illustrated mission tiles and the lesson target without the World Centric banner", () => {
     const hall = (value: "default" | "sector") => (
       <LayoutContextProvider value={value} isPixelLanding={false}>

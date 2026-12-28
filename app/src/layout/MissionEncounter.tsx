@@ -1,7 +1,8 @@
 import { useAtom, useSetAtom } from "jotai";
 import { ChevronRight, MapPin, X } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import type { Quest } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useCheckRewards } from "@/layout/Logbook";
@@ -17,9 +18,9 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { VillageEncounter } from "@/validators/encounter";
 import type { ObjectiveTrackerType } from "@/validators/objectives";
 
-/** The map owns the cast. Opening the logbook or accepting a different errand never moves a resident. */
+/** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
-  const { map, hall, covered, frame, refresh, active } = props;
+  const { map, hall, covered, updateFrame, active } = props;
   const [greeting, setGreeting] = useState<string>();
   const setStage = useSetAtom(missionEncounterAtom);
   const cast = useMemo(() => {
@@ -43,8 +44,7 @@ export function MissionEncounter(props: Props) {
   }, [map, hall, covered]);
   useLayoutEffect(() => {
     if (!cast) return;
-    frame.current.cast = cast;
-    frame.current.greet = (id) => {
+    const greet = (id: string) => {
       const post = map?.anchors.find(
         (a) => a.post?.resident && storyPlacementId(`post:${a.key}`) === id,
       );
@@ -53,22 +53,18 @@ export function MissionEncounter(props: Props) {
       setStage("greeting");
       return true;
     };
-    refresh();
-    return () => {
-      frame.current.cast = undefined;
-      frame.current.greet = undefined;
-      refresh();
-    };
-  }, [cast, frame]);
+    updateFrame({ cast, greet });
+    return () => updateFrame({ cast: undefined, greet: undefined });
+  }, [cast, map, setStage, updateFrame]);
   return active && cast ? <MissionDialogue {...props} greeting={greeting} /> : null;
 }
 
-/** Only an active conversation or errand subscribes to movement and quest mutations. */
+/** Only an active conversation or assignment subscribes to movement and quest mutations. */
 function MissionDialogue({
   sector,
+  quest,
   map,
-  frame,
-  refresh,
+  updateFrame,
   walk,
   moving,
   greeting,
@@ -80,21 +76,14 @@ function MissionDialogue({
     data: user,
     prepareUserUpdate,
     updateUser,
-  } = useRequiredUserDataSelector((u) => {
-    const errand = u.userQuests.find(
-      (q) => q.quest.questType === "errand" && !q.endAt,
-    )?.quest;
-    return {
-      level: u.level,
-      villageId: u.villageId,
-      sector: u.sector,
-      longitude: u.longitude,
-      latitude: u.latitude,
-      errand,
-      progress: u.questData?.find((t) => t.id === errand?.id),
-    };
-  });
-  const quest = user?.errand;
+  } = useRequiredUserDataSelector((u) => ({
+    level: u.level,
+    villageId: u.villageId,
+    sector: u.sector,
+    longitude: u.longitude,
+    latitude: u.latitude,
+    progress: u.questData?.find((t) => t.id === quest?.id),
+  }));
   const scene = quest?.content.encounter;
   const route = quest && encounterJourney(quest, user?.progress);
   const step = route?.step;
@@ -136,7 +125,7 @@ function MissionDialogue({
     },
   });
   const { mutate } = interaction;
-  const talking = !!stage && stage !== "walking";
+  const talking = !!stage && stage !== "walking" && stage !== "resume";
   const offer = stage === "offer";
   const reward = stage === "reward";
   const briefing = stage === "briefing";
@@ -154,6 +143,14 @@ function MissionDialogue({
     offer || briefing ? "officer" : resident ? `post:${anchorKey}` : undefined;
   const busy = draw.isPending || interaction.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
+  function go() {
+    if (!destination) {
+      setError("Return to your home village to continue.");
+      return;
+    }
+    setStage("walking");
+    if (!arrived) walk(destination);
+  }
   useEffect(() => {
     if (!timer || !quest || !step || !working || !arrived) return;
     const id = setTimeout(
@@ -183,6 +180,7 @@ function MissionDialogue({
     if (!stage || busy || idle) return;
     if (offer && scene) setStage("briefing");
     else if (!offer && !scene) setStage(null);
+    else if (stage === "resume" && destination) go();
     else if ((working || reward) && (!arrived || reward !== returning))
       setStage("walking");
     else if (stage === "followUp" && !previous) setStage("walking");
@@ -192,6 +190,8 @@ function MissionDialogue({
     idle,
     offer,
     !!scene,
+    destination?.x,
+    destination?.y,
     working,
     reward,
     arrived,
@@ -205,7 +205,7 @@ function MissionDialogue({
     if (!working) setTimer(undefined);
   }, [stage, working]);
   useLayoutEffect(() => {
-    frame.current.dialogue = {
+    const dialogue: MissionFrame["dialogue"] = {
       speaker:
         talking && role
           ? { key: storyActorKey(role), since: performance.now(), silent: !!timer }
@@ -217,13 +217,10 @@ function MissionDialogue({
         return true;
       },
     };
-    refresh();
-    return () => {
-      frame.current.dialogue = undefined;
-      refresh();
-    };
+    updateFrame({ dialogue });
+    return () => updateFrame({ dialogue: undefined });
   }, [
-    frame,
+    updateFrame,
     role,
     arrived,
     step?.anchor,
@@ -243,14 +240,6 @@ function MissionDialogue({
     setStage(null);
     if (world && offer) void router.push("/missionhall");
   };
-  function go() {
-    if (!destination) {
-      setError("Return to your home village to continue.");
-      return;
-    }
-    setStage("walking");
-    if (!arrived) walk(destination);
-  }
   if (!talking) {
     if (!route || !destination || (stage === "walking" && arrived)) return null;
     return (
@@ -432,11 +421,11 @@ export type MissionFrame = {
 };
 type Props = {
   active: boolean;
+  quest?: Quest;
   sector: number;
   map: NormalizedSectorMap | null | undefined;
   hall?: { longitude: number; latitude: number };
-  frame: RefObject<MissionFrame>;
-  refresh: () => void;
+  updateFrame: (changes: MissionFrame) => void;
   covered: (point: SectorPoint) => boolean;
   walk: (point: SectorPoint) => void;
   moving: () => boolean;

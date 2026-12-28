@@ -6,6 +6,7 @@ import { useAtomValue } from "jotai";
 import { Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -116,7 +117,10 @@ import {
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
 } from "@/libs/quest";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import {
+  isVillageAssignment,
+  missionEncounterAtom,
+} from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   TRAVEL_GUIDED_ZOOM,
@@ -294,6 +298,10 @@ const Sector = (props: SectorProps) => {
   const gridRef = useRef<Grid<TerrainHex> | null>(null);
   const usersRef = useRef<SectorUser[]>([]);
   const actorRevisionRef = useRef(0);
+  const updateMissionFrame = useCallback((changes: MissionFrame) => {
+    Object.assign(missionFrame.current, changes);
+    actorRevisionRef.current++;
+  }, []);
   // Server-clock offset for the render loop, which must not re-subscribe when it changes.
   const timeDiffRef = useRef(0);
   const showSorroundingRef = useRef<boolean>(props.showSorrounding);
@@ -686,9 +694,18 @@ const Sector = (props: SectorProps) => {
   // itself changes on every step, and a new list rebuilds the travel window.
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
-  const liveQuestId = thirdPerson
-    ? userQuests?.find((q) => !q.endAt && q.quest.content.encounter)?.quest.id
+  // The officer can also draw an ordinary errand and send the player back to the hall.
+  const encounterQuest = thirdPerson
+    ? userQuests?.find(
+        (q) =>
+          !q.endAt &&
+          !q.completed &&
+          (encounter === "offer"
+            ? q.quest.questType === "errand"
+            : isVillageAssignment(q.quest)),
+      )?.quest
     : undefined;
+  const liveQuestId = encounterQuest?.content.encounter ? encounterQuest.id : undefined;
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
@@ -3320,12 +3337,10 @@ const Sector = (props: SectorProps) => {
               map={sectorMap}
               hall={ownSector ? missionHall : undefined}
               active={!!encounter || !!liveQuestId}
-              frame={missionFrame}
+              quest={encounterQuest}
+              updateFrame={updateMissionFrame}
               covered={isMissionTileCovered}
               moving={() => movePendingRef.current || walkAnimatingRef.current}
-              refresh={() => {
-                actorRevisionRef.current++;
-              }}
               walk={setTarget}
             />
           )}

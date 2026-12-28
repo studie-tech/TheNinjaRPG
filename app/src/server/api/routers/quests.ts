@@ -2012,7 +2012,7 @@ export const questsRouter = createTRPCRouter({
           ],
         );
         if (!goal.done)
-          return errorResponse("The objective changed. Reopen the errand.");
+          return errorResponse("The objective changed. Reopen the quest.");
       }
       const claim = await claimUserSnapshot({
         client: ctx.drizzle,
