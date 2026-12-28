@@ -125,3 +125,34 @@ it.each([
     }
   },
 );
+
+it("locks faction membership and leadership but keeps assassin assignments available", () => {
+  mockUserContextValue({
+    data: { userId: "leader", isOutlaw: true, activeWorldWarId: "world" },
+  });
+  Object.assign(client.api.clan, {
+    get: {
+      useQuery: () => ({
+        data: {
+          leaderId: "leader",
+          coLeader1: "deputy",
+          assassin1: "shade",
+          village: { type: "HIDEOUT" },
+          members: ["deputy", "shade", "plain"].map((id) => ({
+            ...member(id, id),
+            isOutlaw: true,
+          })),
+        },
+      }),
+    },
+  });
+  const view = render(<ClanMembers userId="leader" clanId="clan" />);
+  const disabled = (name: string) =>
+    view.getByRole("button", { name }).hasAttribute("disabled");
+  expect(disabled("Kick plain")).toBe(true);
+  expect(disabled("Promote deputy")).toBe(true);
+  expect(disabled("Demote deputy")).toBe(true);
+  expect(disabled("Promote shade")).toBe(true);
+  expect(disabled("Demote shade")).toBe(false);
+  expect(disabled("Promote plain")).toBe(false);
+});

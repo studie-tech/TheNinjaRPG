@@ -15,9 +15,10 @@ import Modal from "@/layout/Modal";
 import Table from "@/layout/Table";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
+import { isOutlawFaction } from "@/libs/war";
 import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import { checkAssassin, checkCoLeader } from "@/validators/clan";
+import { checkAssassin, checkClanLeadership, checkCoLeader } from "@/validators/clan";
 
 interface ClanMembersProps {
   userId: string;
@@ -33,8 +34,10 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     updateUser,
     prepareUserUpdate,
   } = useRequiredUserDataSelector((u) => ({
+    activeWorldWarId: u.activeWorldWarId,
     isOutlaw: u.isOutlaw,
     role: getContentRole(u),
+    villageId: u.villageId,
   }));
   const groupLabel = userData?.isOutlaw ? "faction" : "clan";
 
@@ -185,13 +188,34 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     (memberId !== clanData?.leaderId &&
       (isLeader ||
         (isColeader && (memberId === userId || !checkCoLeader(memberId, clanData)))));
-  const findTarget = (targetId: string | null) =>
+  type Member = NonNullable<typeof clanData>["members"][number];
+  const getExpectedPromotionRole = (
+    member: Member,
+  ): "leader" | "coleader" | "assassin" => {
+    if (checkCoLeader(member.userId, clanData)) return "leader";
+    if (member.isOutlaw && !checkAssassin(member.userId, clanData)) {
+      return "assassin";
+    }
+    return "coleader";
+  };
+  const isLocked = (member: Member, action: "kick" | "promote" | "demote") => {
+    if (!userData?.activeWorldWarId) return false;
+    if (action === "kick") return isOutlawFaction(clanData, userData, member);
+    if (!isOutlawFaction(clanData, member)) return false;
+    return action === "promote"
+      ? getExpectedPromotionRole(member) !== "assassin"
+      : checkClanLeadership(member.userId, clanData);
+  };
+  const findTarget = (targetId: string | null, action: "kick" | "promote" | "demote") =>
     clanData?.members.find(
-      (member) => member.userId === targetId && canManageMember(member.userId),
+      (member) =>
+        member.userId === targetId &&
+        canManageMember(member.userId) &&
+        !isLocked(member, action),
     );
-  const kickTarget = findTarget(kickTargetId);
-  const promoteTarget = findTarget(promoteTargetId);
-  const demoteTarget = findTarget(demoteTargetId);
+  const kickTarget = findTarget(kickTargetId, "kick");
+  const promoteTarget = findTarget(promoteTargetId, "promote");
+  const demoteTarget = findTarget(demoteTargetId, "demote");
 
   useEffect(() => {
     if (!kickTarget) setKickTargetId(null);
@@ -225,16 +249,6 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
   const hasOpenColeaderSlot = Boolean(
     !clanData.coLeader1 || !clanData.coLeader2 || !clanData.coLeader3,
   );
-
-  const getExpectedPromotionRole = (
-    member: NonNullable<typeof promoteTarget>,
-  ): "leader" | "coleader" | "assassin" => {
-    if (checkCoLeader(member.userId, clanData)) return "leader";
-    if (member.isOutlaw && !checkAssassin(member.userId, clanData)) {
-      return "assassin";
-    }
-    return "coleader";
-  };
 
   const onKick = async () => {
     if (!kickTarget) return;
@@ -375,7 +389,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
                   <Button
                     id={`kick-${member.userId}`}
                     hoverText="Kick Member"
-                    disabled={isThisMemberBusy}
+                    disabled={isThisMemberBusy || isLocked(member, "kick")}
                     aria-busy={isThisMemberBeingKicked}
                     aria-label={
                       isThisMemberBeingKicked
@@ -403,7 +417,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
                   <Button
                     id={`promote-${member.userId}`}
                     hoverText="Promote Member"
-                    disabled={isThisMemberBusy}
+                    disabled={isThisMemberBusy || isLocked(member, "promote")}
                     aria-busy={isThisMemberBeingPromoted}
                     aria-label={
                       isThisMemberBeingPromoted
@@ -431,7 +445,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
               <Button
                 id={`demote-${member.userId}`}
                 hoverText={member.userId === userId ? "Step Down" : "Demote Member"}
-                disabled={isThisMemberBusy}
+                disabled={isThisMemberBusy || isLocked(member, "demote")}
                 aria-busy={isThisMemberBeingDemoted}
                 aria-label={
                   isThisMemberBeingDemoted
@@ -476,6 +490,13 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
         initialBreak={true}
         padding={false}
       >
+        {(isLeader || isColeader || canEdit) &&
+          clanData.members.some((member) => isLocked(member, "kick")) && (
+            <p role="status" className="text-muted-foreground p-2 text-sm">
+              During a World War, you cannot kick faction members or change faction
+              leaders and co-leaders.
+            </p>
+          )}
         {members.length === 0 && <p className="p-2 italic">No current members</p>}
         {members.length > 0 && (
           <Table

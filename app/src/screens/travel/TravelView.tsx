@@ -322,6 +322,7 @@ export function TravelView({
   const rejoinBanEndsAt = rejoinBan ? new Date(rejoinBan) : null;
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
+  const isWorldWarActive = !!userData.activeWorldWarId;
   const subtitle =
     hasCurrentSector && userData && !isGlobal
       ? `Sector ${currentSector} ${sectorVillageName ? `(${sectorVillageName})` : ""}`
@@ -660,7 +661,7 @@ export function TravelView({
         <Confirm
           title={`Join Village [${sectorVillage.name}]`}
           proceed_label="Join village"
-          confirmDisabled={hasActiveRejoinBan}
+          confirmDisabled={isWorldWarActive || hasActiveRejoinBan}
           button={
             <>
               <GitMerge className="h-7 w-7 hover:text-orange-500" />
@@ -676,12 +677,14 @@ export function TravelView({
             joinVillage({ villageId: sectorVillage.id }, { onSettled: close })
           }
         >
-          {hasActiveRejoinBan && rejoinBanEndsAt ? (
-            <>
+          {isWorldWarActive && <p>You cannot join a village during a World War.</p>}
+          {hasActiveRejoinBan && rejoinBanEndsAt && (
+            <p>
               You cannot rejoin {sectorVillage.name} until{" "}
               {formatDateTimeShort(rejoinBanEndsAt)} UTC because you were expelled.
-            </>
-          ) : (
+            </p>
+          )}
+          {!isWorldWarActive && !hasActiveRejoinBan && (
             <>
               Do you confirm that you wish to join {sectorVillage.name}?
               {userData.villagePenaltyWaivers > 0
@@ -700,6 +703,7 @@ export function TravelView({
         <Confirm
           title="Purchase Hideout"
           proceed_label={canAffordHideout ? "Purchase hideout" : "Not enough ryo"}
+          confirmDisabled={isWorldWarActive}
           button={
             <>
               <HousePlus className="h-7 w-7 hover:text-orange-500" />
@@ -719,11 +723,17 @@ export function TravelView({
             );
           }}
         >
-          As a leader of a faction, you have the option of founding a hideout for your
-          faction, thereby effectively de-coupling yourself from the common syndicate of
-          outlaws. The purchase costs <b>{HIDEOUT_COST} ryo</b>, and the faction
-          currently has <b>{userData?.clan?.bank} ryo</b>. Do you want to create your
-          faction hideout in this sector?
+          {isWorldWarActive ? (
+            "You cannot purchase a hideout during a World War."
+          ) : (
+            <>
+              As a leader of a faction, you have the option of founding a hideout for
+              your faction, thereby effectively de-coupling yourself from the common
+              syndicate of outlaws. The purchase costs <b>{HIDEOUT_COST} ryo</b>, and
+              the faction currently has <b>{userData?.clan?.bank} ryo</b>. Do you want
+              to create your faction hideout in this sector?
+            </>
+          )}
         </Confirm>
       ),
     },

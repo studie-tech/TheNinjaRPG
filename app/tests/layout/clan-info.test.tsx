@@ -1,18 +1,25 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import * as SelectModule from "@/components/ui/select";
+import * as localstorage from "@/hooks/localstorage";
 import * as navigation from "@/hooks/navigation";
 import * as clanCache from "@/hooks/useClanCacheUpdate";
 import * as AvatarImage from "@/layout/Avatar";
+import { ClanProfile } from "@/layout/Clan";
 import * as ContentBox from "@/layout/ContentBox";
 import { ClanInfo } from "@/layout/clan/ClanInfo";
+import * as intro from "@/layout/SystemIntroBanner";
+import { ClansScreen } from "@/screens/clanhall/ClansScreen";
+import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
 type ClanData = ComponentProps<typeof ClanInfo>["clanData"];
@@ -166,6 +173,80 @@ it("discards the leadership confirmation when staff access goes away", () => {
 
 const section = (view: ReturnType<typeof render>) =>
   view.getByText("Village Elder Nomination").closest("div.rounded-lg") as HTMLElement;
+
+it.each([true, false])(
+  "applies World War membership controls to factions only (outlaw %s)",
+  (isOutlaw) => {
+    const village = { ...clan().village, type: isOutlaw ? "STRONGHOLD" : "VILLAGE" };
+    const group = clan({ village });
+    const user = {
+      userId: "applicant",
+      clanId: null as string | null,
+      rank: "JONIN",
+      role: "USER",
+      money: 0,
+      villagePrestige: 0,
+      isOutlaw,
+      village,
+      activeWorldWarId: "world",
+    };
+    mockUserContextValue({ data: user });
+    vi.spyOn(userContext, "useRequireInVillage").mockReturnValue({
+      userData: user,
+      access: true,
+    } as never);
+    vi.spyOn(intro, "SystemIntroBanner").mockReturnValue(null);
+    vi.spyOn(localstorage, "useLocalStorage").mockReturnValue([
+      "requests",
+      vi.fn(),
+    ] as never);
+    const request = {
+      senderId: "applicant",
+      receiverId: "leader",
+      sender: { username: "Applicant", level: 50, rank: "JONIN" },
+      receiver: { username: "Leader", level: 50, rank: "JONIN" },
+      type: "CLAN",
+      status: "PENDING",
+      createdAt: new Date(),
+    };
+    const requests: (typeof request)[] = [];
+    Object.assign(client.api.clan, {
+      getAll: { useQuery: () => ({ data: [] }) },
+      get: { useQuery: () => ({ data: group }) },
+      getRequests: { useQuery: () => ({ data: requests }) },
+    });
+    const view = render(<ClansScreen />);
+    const disabled = (name: string) =>
+      view.getByRole("button", { name }).hasAttribute("disabled");
+    expect(view.queryByRole("button", { name: "Create" }) === null).toBe(isOutlaw);
+    const profile = () => (
+      <AppRouterContext.Provider value={testRouter("clan")}>
+        <ClanProfile clanId="clan" />
+      </AppRouterContext.Provider>
+    );
+    view.rerender(profile());
+    expect(disabled("Send Request")).toBe(isOutlaw);
+    requests.push(request);
+    view.rerender(profile());
+    expect(disabled("Cancel")).toBe(false);
+    user.clanId = group.id;
+    user.userId = group.leaderId;
+    view.rerender(profile());
+    expect(disabled("Accept")).toBe(isOutlaw);
+    expect(disabled("Reject")).toBe(false);
+    expect(
+      view.queryByRole("button", { name: /^Leave (clan|faction)$/ }) === null,
+    ).toBe(isOutlaw);
+    expect(view.queryByRole("button", { name: "Resign as leader" }) === null).toBe(
+      isOutlaw,
+    );
+    expect(
+      view.queryByRole("button", { name: "Clear all delegated leadership roles" }) ===
+        null,
+    ).toBe(isOutlaw);
+    expect(view.queryByRole("button", { name: "Relocate Stronghold" })).toBeNull();
+  },
+);
 
 it("lets an eligible leader nominate inside the window", () => {
   setSystemTime(new Date("2026-11-26T12:00:00Z"));

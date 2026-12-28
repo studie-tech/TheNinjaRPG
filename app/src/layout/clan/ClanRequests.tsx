@@ -15,6 +15,7 @@ interface ClanRequestsProps {
   clanId: string;
   clanLeaderId: string;
   isLeaderOrColeader: boolean;
+  isMembershipLocked: boolean;
 }
 
 /** Manage clan or faction invitations and applications using the viewer's membership role. */
@@ -30,7 +31,7 @@ export const ClanRequests: React.FC<ClanRequestsProps> = (props) => {
     rank: u.rank,
     userId: u.userId,
   }));
-  const { clanId, clanLeaderId, isLeaderOrColeader } = props;
+  const { clanId, clanLeaderId, isLeaderOrColeader, isMembershipLocked } = props;
   const groupLabel = userData?.isOutlaw ? "faction" : "clan";
 
   // Get utils
@@ -97,11 +98,21 @@ export const ClanRequests: React.FC<ClanRequestsProps> = (props) => {
       initialBreak={true}
       padding={false}
     >
+      {isMembershipLocked && (
+        <p role="status" className="text-muted-foreground p-2 text-sm">
+          You cannot send or accept faction requests during a World War.
+        </p>
+      )}
       {/* FOR THOSE WHO CAN SEND REQUESTS */}
       {sufficientRank && !userData.clanId && !hasPending && (
         <div className="p-2">
-          <p>Send a request to join this {groupLabel}</p>
-          <Button id="send" className="mt-2 w-full" onClick={() => create({ clanId })}>
+          {!isMembershipLocked && <p>Send a request to join this {groupLabel}</p>}
+          <Button
+            id="send"
+            className="mt-2 w-full"
+            disabled={isMembershipLocked}
+            onClick={() => create({ clanId })}
+          >
             <SendHorizontal className="mr-2 h-5 w-5" />
             Send Request
           </Button>
@@ -115,6 +126,7 @@ export const ClanRequests: React.FC<ClanRequestsProps> = (props) => {
           userId={isLeaderOrColeader ? clanLeaderId : userData.userId}
           isLoading={isCreating || isAccepting || isRejecting || isCancelling}
           onAccept={accept}
+          isAcceptDisabled={isMembershipLocked}
           onReject={reject}
           onCancel={cancel}
         />

@@ -15,6 +15,7 @@ import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import Tournament from "@/layout/Tournament";
 import { WarRoom } from "@/layout/WarSystem";
+import { isOutlawFaction } from "@/libs/war";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { checkClanLeadership } from "@/validators/clan";
 import { ObjectiveReward } from "@/validators/rewards";
@@ -110,6 +111,9 @@ export const ClanProfile: React.FC<ClanProfileProps> = (props) => {
               clanId={clanData.id}
               clanLeaderId={clanData.leaderId}
               isLeaderOrColeader={leaderLike}
+              isMembershipLocked={
+                !!userData.activeWorldWarId && isOutlawFaction(clanData, userData)
+              }
             />
           </TabsContent>
           <TabsContent value="tournaments">

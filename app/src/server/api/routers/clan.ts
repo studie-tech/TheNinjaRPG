@@ -41,9 +41,8 @@ import {
   HIDEOUT_COST,
   KAGE_MAX_ELDERS,
   STRONGHOLD_REESTABLISH_COST,
-  VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
-import type { UserData, Village } from "@/drizzle/schema";
+import type { UserData } from "@/drizzle/schema";
 import { clan, userData, village } from "@/drizzle/schema";
 import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { isElderCandidateWithoutCutoff } from "@/libs/elder";
@@ -51,7 +50,7 @@ import { getServerPusher } from "@/libs/pusher";
 import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredRank } from "@/libs/rank";
 import { isVillageStructurePlacementAllowed } from "@/libs/sector-map/village-walls";
-import { isFactionVillage } from "@/libs/war";
+import { isOutlawFaction } from "@/libs/war";
 import { findHistoricalAvatarByImage } from "@/queries/avatar";
 import {
   deleteBattleQueueMemberById,
@@ -196,30 +195,6 @@ const clanGetRequestSchema = z.object({
 const restoreStrongholdSchema = z.object({ clanId: z.string() });
 
 const pusher = getServerPusher();
-
-/** True when the clan/faction or any involved user belongs to outlaws, Syndicate, or a faction hideout/stronghold. */
-const isOutlawFaction = (
-  clanInfo:
-    | {
-        villageId?: string | null;
-        hasHideout?: boolean | null;
-        village?: Pick<Village, "type"> | null;
-      }
-    | null
-    | undefined,
-  ...users: (
-    | { isOutlaw?: boolean | null; villageId?: string | null }
-    | null
-    | undefined
-  )[]
-) =>
-  Boolean(
-    clanInfo?.hasHideout ||
-      clanInfo?.villageId === VILLAGE_SYNDICATE_ID ||
-      clanInfo?.village?.type === "OUTLAW" ||
-      (clanInfo?.village && isFactionVillage(clanInfo.village)) ||
-      users.some((u) => u?.isOutlaw || u?.villageId === VILLAGE_SYNDICATE_ID),
-  );
 
 export const clanRouter = createTRPCRouter({
   purchaseHideout: protectedProcedure

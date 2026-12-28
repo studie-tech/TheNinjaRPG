@@ -76,6 +76,7 @@ import Modal from "@/layout/Modal";
 import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
+import { isOutlawFaction } from "@/libs/war";
 import type { ClanRouter } from "@/routers/clan";
 import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector, useRequiredUserInfo } from "@/utils/UserContext";
@@ -111,12 +112,14 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     updateUser,
     prepareUserUpdate,
   } = useRequiredUserDataSelector((u) => ({
+    activeWorldWarId: u.activeWorldWarId,
     clanId: u.clanId,
     isOutlaw: u.isOutlaw,
     money: u.money,
     role: getContentRole(u),
     userId: u.userId,
     village: u.village,
+    villageId: u.villageId,
   }));
   const { clanData, defaultBackHref } = props;
   const clanId = clanData.id;
@@ -434,6 +437,9 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   // Derived
   const village = clanData.village;
   const inClan = !hasLeftGroup && userData.clanId === clanData.id;
+  const isMembershipLocked =
+    !!userData.activeWorldWarId && isOutlawFaction(clanData, userData);
+  const isLeadershipLocked = !!userData.activeWorldWarId && isOutlawFaction(clanData);
   const isInDifferentClan = userData.clanId !== null && userData.clanId !== clanData.id;
   const isLeader = userData.userId === clanData.leaderId;
   const canTakeLeadership =
@@ -635,7 +641,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               <ClansOverview />
             </Confirm>
           )}
-          {inClan && (
+          {inClan && !isMembershipLocked && (
             <>
               <Button
                 id="leave-clan"
@@ -693,6 +699,16 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
       }
     >
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
+      {inClan && isMembershipLocked && (
+        <p role="status" className="text-muted-foreground mb-3 text-sm">
+          You cannot leave your faction during a World War.
+          {leaderLike && " Faction leadership cannot change."}
+          {isLeader &&
+            village.type === "STRONGHOLD" &&
+            !village.strongholdRelocatedAt &&
+            " You cannot relocate your Stronghold."}
+        </p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)] gap-x-4">
         <div>
           <AvatarImage
@@ -856,6 +872,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
           )}
           {isLeader &&
             inClan &&
+            !userData.activeWorldWarId &&
             village.type === "STRONGHOLD" &&
             !village.strongholdRelocatedAt && (
               <>
@@ -924,7 +941,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               </Modal>
             </>
           )}
-          {!hasResignedLeadership && (isLeader || isCoLeader) && (
+          {!isMembershipLocked && !hasResignedLeadership && leaderLike && (
             <>
               <Button
                 id="resign-clan-leadership"
@@ -986,7 +1003,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               </Modal>
             </>
           )}
-          {isLeader && !hasClearedLeadership && (
+          {isLeader && !isLeadershipLocked && !hasClearedLeadership && (
             <Confirm
               id="clear-clan-leadership"
               title="Clear Leadership"

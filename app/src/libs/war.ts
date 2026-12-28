@@ -8,6 +8,7 @@ import {
   OBJECTIVE_WAR_ATTACKER_COOLDOWN_DAYS,
   OBJECTIVE_WAR_DEFENDER_COOLDOWN_DAYS,
   SHRINE_HP_BY_LEVEL,
+  VILLAGE_SYNDICATE_ID,
   WAR_ATTACKER_EXHAUSTION_MULTIPLIER,
   WAR_LOSING_COOLDOWN_DAYS,
   WAR_VICTORY_TOKEN_BONUS,
@@ -180,6 +181,30 @@ export const isVillageInvolvedInAnyWar = (
  */
 export const isFactionVillage = (target: Pick<Village, "type">) =>
   FACTION_VILLAGE_TYPES.some((type) => type === target.type);
+
+/** True when the clan/faction or any involved user belongs to outlaws, Syndicate, or a faction hideout/stronghold. */
+export const isOutlawFaction = (
+  clanInfo:
+    | {
+        villageId?: string | null;
+        hasHideout?: boolean | null;
+        village?: Pick<Village, "type"> | null;
+      }
+    | null
+    | undefined,
+  ...users: (
+    | { isOutlaw?: boolean | null; villageId?: string | null }
+    | null
+    | undefined
+  )[]
+) =>
+  Boolean(
+    clanInfo?.hasHideout ||
+      clanInfo?.villageId === VILLAGE_SYNDICATE_ID ||
+      clanInfo?.village?.type === "OUTLAW" ||
+      (clanInfo?.village && isFactionVillage(clanInfo.village)) ||
+      users.some((u) => u?.isOutlaw || u?.villageId === VILLAGE_SYNDICATE_ID),
+  );
 
 /** End a raid when either structure is defeated or its two-day deadline is reached. */
 export const shouldEndRaid = (
