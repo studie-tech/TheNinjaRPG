@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { COST_SKILL_RESET } from "@/drizzle/constants";
 import { actionLog, skillTree, userData, userSkill } from "@/drizzle/schema";
 import { skillTreeRouter } from "@/server/api/routers/skillTree";
+import { getUtcMonthKey } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
 import {
   beforeStatements,
@@ -19,6 +20,13 @@ import {
 import { requireUser } from "../../../setup/userReads";
 
 const userId = "skill-resetter";
+
+const userWithSpentReset = () => ({
+  userId,
+  username: "Resetter",
+  reputationPoints: 100,
+  monthlySkillResets: { month: getUtcMonthKey(), count: 1 },
+});
 
 /** Reset with one activated skill. */
 const resetWithSkill = async (input?: { expectFree?: boolean }) => {
@@ -64,10 +72,7 @@ describeWithDatabase("skill point resets", () => {
   });
 
   it("charges once and revokes active and unclaimed special skills during a purchase", async () => {
-    await insertUsers([
-      { userId, username: "Resetter", reputationPoints: 100, skillPoints: 3 },
-    ]);
-    await resetWithSkill({ expectFree: true });
+    await insertUsers([{ ...userWithSpentReset(), skillPoints: 3 }]);
     const db = await getTestDatabase();
     const special = {
       image: "",
@@ -111,8 +116,7 @@ describeWithDatabase("skill point resets", () => {
   it.each(["staffAccount", "federalStatus"])(
     "preserves skills and reputation when a change to %s makes the reset free",
     async (field) => {
-      await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
-      expect((await resetWithSkill({ expectFree: true })).success).toBe(true);
+      await insertUsers([userWithSpentReset()]);
       const db = await getTestDatabase();
       await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
       const client = beforeTransaction(db, () =>
@@ -133,13 +137,12 @@ describeWithDatabase("skill point resets", () => {
       expect(user.reputationPoints).toBe(100);
       expect(user.monthlySkillResets.count).toBe(1);
       expect(await db.select().from(userSkill)).toMatchObject([{ activated: true }]);
-      expect(await db.select().from(actionLog)).toHaveLength(1);
+      expect(await db.select().from(actionLog)).toEqual([]);
     },
   );
 
   it("rolls back a paid reset when deleting the skills fails", async () => {
-    await insertUsers([{ userId, username: "Resetter", reputationPoints: 100 }]);
-    await resetWithSkill({ expectFree: true });
+    await insertUsers([userWithSpentReset()]);
     const db = await getTestDatabase();
     await db.insert(userSkill).values({ id: "learned", userId, skillId: "skill" });
     const client = inTransactions(db, (tx) => failStatements(tx, userSkill));
@@ -151,7 +154,7 @@ describeWithDatabase("skill point resets", () => {
     expect(user.reputationPoints).toBe(100);
     expect(user.monthlySkillResets.count).toBe(1);
     expect(await db.select().from(userSkill)).toMatchObject([{ activated: true }]);
-    expect(await db.select().from(actionLog)).toHaveLength(1);
+    expect(await db.select().from(actionLog)).toEqual([]);
   });
 
   it("keeps the allowance and inactive unlocks if the last active skill disappears before the write", async () => {
