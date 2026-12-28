@@ -33,7 +33,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import type { ItemSlot } from "@/drizzle/constants";
-import { ITEM_LEVEL_CAP, NonActionItemTypes } from "@/drizzle/constants";
+import { ITEM_LEVEL_CAP } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import { useItemActions } from "@/hooks/useItemActions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -70,7 +70,6 @@ import {
   MakeCosmetic,
 } from "@/layout/items/MakeCosmetic";
 import { RyoAmount } from "@/layout/items/RyoAmount";
-import { placeName } from "@/layout/items/SlotPicker";
 import { StatTone } from "@/layout/items/StatTone";
 import Loader from "@/layout/Loader";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -105,7 +104,13 @@ import {
   showsDurability,
   wornComparisons,
 } from "@/libs/itemStats";
-import { cardTargetSlot, fittingSlots, isPouchOnly, slotName } from "@/libs/itemsPage";
+import {
+  canSetItemHotkey,
+  cardTargetSlot,
+  fittingSlots,
+  isPouchOnly,
+  slotName,
+} from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -296,13 +301,6 @@ export function ItemInspector({
   );
   const repairKits = getRepairKits(allUserItems, userData);
   const equippedIn = useritem.equipped === "NONE" ? null : useritem.equipped;
-  // Battle keys fire only for equipped items.
-  const canSetHotkey =
-    !!onSetHotkey &&
-    hasFinePointer &&
-    !!equippedIn &&
-    useritem.quantity > 0 &&
-    !NonActionItemTypes.includes(useritem.item.itemType);
 
   // Split stack handler
   const handleSplitStack = () => {
@@ -448,7 +446,7 @@ export function ItemInspector({
       : place === "your backpack"
         ? undefined
         : `In ${place}`
-    : `${useritem.quantity > 1 ? `${useritem.quantity} equipped` : "Equipped"} in ${slotName(equippedIn as ItemSlot)}`;
+    : `${useritem.quantity > 1 ? `${useritem.quantity} equipped` : "Equipped"} in ${slotName(useritem.equipped)}`;
   const busyText = isMerging
     ? "Merging"
     : isConsuming
@@ -631,7 +629,13 @@ export function ItemInspector({
       ),
     });
   }
-  if (canAct && isGearView && canSetHotkey) {
+  if (
+    canAct &&
+    isGearView &&
+    onSetHotkey &&
+    hasFinePointer &&
+    canSetItemHotkey(useritem)
+  ) {
     rest.push({
       key: "hotkey",
       render: (isRow) => (
@@ -642,7 +646,7 @@ export function ItemInspector({
           keyHint="H"
           isRow={isRow}
           disabled={isLoading}
-          onClick={() => onSetHotkey?.(useritem)}
+          onClick={() => onSetHotkey(useritem)}
         />
       ),
     });
@@ -999,7 +1003,7 @@ export function ItemInspector({
                   replaced
                     ? `${isHandSwap(useritem.equipped, slot) ? "Swaps with" : "Replaces"} ${applyActiveVariant(replaced).name}`
                     : isPouchItem
-                      ? `Goes in ${placeName(slot)}`
+                      ? `Goes in ${slotName(slot)}`
                       : "Empty now"
                 }
                 keyHint={isTarget ? "E" : undefined}

@@ -4,6 +4,7 @@ import {
   ItemRarities,
   ItemSlotTypes,
   ItemTypes,
+  NonActionItemTypes,
 } from "@/drizzle/constants";
 import type { Item, UserData, UserItemWithRelations } from "@/drizzle/schema";
 import { canDropFarmSeed } from "@/libs/farming";
@@ -253,12 +254,18 @@ export const cardTargetSlot = (
     : fits[0];
 };
 
+/** Battle hotkeys target equipped items that provide a combat action. */
+export const canSetItemHotkey = (ui: UserItemWithRelations) =>
+  ui.equipped !== "NONE" &&
+  ui.quantity > 0 &&
+  !NonActionItemTypes.includes(ui.item.itemType);
+
 /** Whether these slots, at least one, all belong to the battle pouch. */
 export const isPouchOnly = (slots: ItemSlot[]) =>
   slots.length > 0 && slots.every((slot) => slot.startsWith("ITEM_"));
 
 /** "Hand 2", "Pouch 3", "Head": a slot as players read it, on the figure and elsewhere. */
-export const slotName = (slot: ItemSlot) => {
+export const slotName = (slot: ItemSlot | Item["slot"]) => {
   const [kind = slot, index] = slot.split("_");
   const name = kind === "ITEM" ? "Pouch" : capitalizeFirstLetter(kind);
   return index ? `${name} ${index}` : name;

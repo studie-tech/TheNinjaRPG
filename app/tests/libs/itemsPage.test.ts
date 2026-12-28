@@ -402,6 +402,8 @@ describe("slot rules", () => {
   });
 
   it("names slots as players read them", () => {
+    expect(slotName("HAND")).toBe("Hand");
+    expect(slotName("ITEM")).toBe("Pouch");
     expect(slotName("HAND_2")).toBe("Hand 2");
     expect(slotName("ITEM_3")).toBe("Pouch 3");
     expect(slotName("HEAD")).toBe("Head");

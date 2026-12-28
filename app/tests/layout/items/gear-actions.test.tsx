@@ -7,7 +7,6 @@ import * as loadoutCache from "@/hooks/useItemLoadoutCacheUpdate";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import type { GearActions as GearActionsComponent } from "@/layout/items/GearActions";
 import { ItemsMenu } from "@/layout/items/ItemsMenu";
-import * as mergeAll from "@/layout/MergeAllStacksButton";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -36,6 +35,7 @@ const mockClient = () =>
     useUtils: () => ({}),
     item: {
       autoEquipOptimal: mutation("autoEquipOptimal"),
+      mergeAllStacks: mutation(),
       useRepairAll: mutation(),
       repairAll: mutation(),
       unequipAllItems: mutation("unequipAllItems"),
@@ -65,9 +65,6 @@ beforeEach(() => {
   vi.spyOn(itemLoadout, "default").mockImplementation((() => (
     <p>Item loadout</p>
   )) as never);
-  vi.spyOn(mergeAll, "MergeAllStacksButton").mockImplementation(() => (
-    <button type="button">Merge stacks</button>
-  ));
 });
 
 afterEach(async () => {
@@ -147,7 +144,9 @@ it("offers merge stacks under more actions while carried stacks can merge", () =
       userItems={[sword(100), kunai("kunai-1", 3), kunai("kunai-2", 4)]}
     />,
   );
-  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(1);
+  const merge = buttons(moreActions(), "Merge all stacks (1)");
+  expect(merge).toHaveLength(1);
+  expect(merge[0]?.textContent).toBe("Merge stacks (1)");
   expect(buttons(moreActions(), "Unequip all")).toHaveLength(1);
 });
 
@@ -172,8 +171,8 @@ it("hides merge stacks while every stack is packed", () => {
       userItems={[sword(100), kunai("kunai-1", 10), kunai("kunai-2", 4)]}
     />,
   );
-  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(0);
-  expect(buttons(screen, "Merge stacks")).toHaveLength(0);
+  expect(buttons(moreActions(), /^Merge all stacks/)).toHaveLength(0);
+  expect(buttons(screen, /^Merge all stacks/)).toHaveLength(0);
 });
 
 it("keeps only bag actions under ⋯ in Home", () => {
@@ -185,7 +184,7 @@ it("keeps only bag actions under ⋯ in Home", () => {
     />,
   );
   expect(buttons(moreActions(), "Unequip all")).toHaveLength(0);
-  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(1);
+  expect(buttons(moreActions(), "Merge all stacks (1)")).toHaveLength(1);
   expect(buttons(moreActions(), /Buy an extra Gear bag slot/)).toHaveLength(1);
 });
 

@@ -13,7 +13,8 @@ import {
 } from "@/hooks/useItemDrag";
 import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
 import { DARK_SURFACE, ItemArt } from "@/layout/items/ItemCard";
-import { applyActiveVariant } from "@/libs/item";
+import { applyActiveVariant, isHandSwap } from "@/libs/item";
+import { slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -167,13 +168,10 @@ const dropEffect = (
   if (place === "backpack") return "Unequip";
   if (!place || !dropTargets.includes(place)) return null;
   const worn = userItems.find((ui) => ui.equipped === place);
-  if (!worn) {
-    const entry = EQUIPMENT_LAYOUT.find(({ slot }) => slot === place);
-    return `Equip in ${entry?.label ?? place}`;
-  }
+  if (!worn) return `Equip in ${slotName(place)}`;
   const { name } = applyActiveVariant(worn);
   // A weapon from the other hand trades places instead of sending this one to the bag.
-  return dragged.equipped.startsWith("HAND_") && place.startsWith("HAND_")
+  return isHandSwap(dragged.equipped, place)
     ? `Swaps with ${name}`
     : `Replaces ${name}`;
 };

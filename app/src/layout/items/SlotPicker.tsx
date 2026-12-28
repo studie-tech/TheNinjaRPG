@@ -7,12 +7,12 @@ import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import DurabilityBar from "@/layout/DurabilityBar";
 import { CHOSEN, SHEET_HEAD } from "@/layout/items/controls";
-import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
 import { ART_LABEL, FavoriteMark, ItemArt, NEW_TAG } from "@/layout/items/ItemCard";
 import { StatTone } from "@/layout/items/StatTone";
 import {
   applyActiveVariant,
   finishedImbuementItems,
+  isHandSwap,
   showsItemLevelBadge,
 } from "@/libs/item";
 import type { ComparedStat } from "@/libs/itemStats";
@@ -45,7 +45,7 @@ export function SlotPicker({
   onClose,
   isPending = false,
 }: SlotPickerProps) {
-  const label = placeName(slot);
+  const label = slotName(slot);
   const current = userItems.find((ui) => ui.equipped === slot);
   const candidates = rankSlotCandidates(userItems, slot, getBlockedReason);
 
@@ -107,10 +107,7 @@ export function SlotPicker({
           {candidates.map(({ userItem, equippedIn, blockedReason }) => {
             const name = applyActiveVariant(userItem).name;
             // A weapon in the other hand trades places with the one worn here.
-            const isSwap =
-              !!equippedIn &&
-              equippedIn.startsWith("HAND_") &&
-              slot.startsWith("HAND_");
+            const isSwap = isHandSwap(userItem.equipped, slot);
             // Gear says what it changes; a potion or bomb, and anything for an empty
             // slot, says what it does.
             const isCompared = !!current && !isSwap && isEquipment(userItem.item);
@@ -140,7 +137,7 @@ export function SlotPicker({
                 >
                   {equippedIn && (
                     <span className="text-muted-foreground">
-                      Worn in {placeName(equippedIn)}
+                      Worn in {slotName(equippedIn)}
                     </span>
                   )}
                   {isSwap ? (
@@ -330,10 +327,6 @@ const MAX_EFFECT_LINES = 3;
 
 const ROW_BUTTON =
   "h-[40px] shrink-0 rounded-[12px] border-input bg-card px-[14px] font-bold text-scaled-13 pointer-coarse:h-[44px]";
-
-/** "Hand 1", "Pouch 3": a slot as the equipment figure names it. */
-export const placeName = (slot: ItemSlot) =>
-  EQUIPMENT_LAYOUT.find((entry) => entry.slot === slot)?.label ?? slotName(slot);
 
 /** "Damage 27 Fire"; an effect without an amount is only named. */
 const statText = (label: string, value: string | null) =>

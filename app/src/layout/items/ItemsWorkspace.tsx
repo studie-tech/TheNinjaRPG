@@ -25,7 +25,7 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ItemSlot } from "@/drizzle/constants";
-import { MAX_BULK_SELL_ITEMS, NonActionItemTypes } from "@/drizzle/constants";
+import { MAX_BULK_SELL_ITEMS } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useBulkSellItems } from "@/hooks/useBulkSellItems";
@@ -94,6 +94,7 @@ import {
   bulkSellBlockReason,
   bulkSellTotals,
   bulkSellVerb,
+  canSetItemHotkey,
   cardTargetSlot,
   dropTargetsFor,
   equipCategoryReason,
@@ -887,8 +888,7 @@ export function ItemsWorkspace({
           merge({ itemId: ui.itemId });
           return true;
         case "hotkey":
-          if (!equippedIn || NonActionItemTypes.includes(ui.item.itemType))
-            return false;
+          if (!canSetItemHotkey(ui)) return false;
           setHotkey(ui);
           return true;
         default:
@@ -965,8 +965,8 @@ export function ItemsWorkspace({
           : undefined
       }
       onFavorite={(target) => setFavorite(target.id, !target.isFavorite)}
-      onEquip={(userItemId, slot) => equipOnce({ userItemId, slot })}
-      onUnequip={(userItemId, slot) => equipOnce({ userItemId, slot })}
+      onEquip={equipInto}
+      onUnequip={equipInto}
       onMerge={(target) => merge({ itemId: target.itemId })}
       onSetHotkey={setHotkey}
     >
@@ -991,7 +991,7 @@ export function ItemsWorkspace({
       getBlockedReason={slotBlockedReason}
       onEquip={equipInto}
       isNew={(ui) => isNewItem(ui.receivedAt, lastVisit)}
-      onUnequip={(userItemId, slot) => equipOnce({ userItemId, slot })}
+      onUnequip={equipInto}
       openedId={inspected?.id}
       // Like a tile, the opened item's row closes its card again.
       onInspect={(userItemId) =>
@@ -1920,12 +1920,7 @@ function ItemHotkeysRow({
   onAssign: (userItem: UserItemWithRelations) => void;
 }) {
   const worn = EQUIPMENT_LAYOUT.flatMap(({ slot }) =>
-    userItems.filter(
-      (ui) =>
-        ui.equipped === slot &&
-        ui.quantity > 0 &&
-        !NonActionItemTypes.includes(ui.item.itemType),
-    ),
+    userItems.filter((ui) => ui.equipped === slot && canSetItemHotkey(ui)),
   ).filter(
     (ui, index, all) => all.findIndex((other) => other.itemId === ui.itemId) === index,
   );

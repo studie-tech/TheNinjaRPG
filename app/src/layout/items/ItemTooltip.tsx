@@ -1,7 +1,6 @@
 "use client";
 
 import { Lock } from "lucide-react";
-import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { kindLabel, rarityLabel } from "@/layout/items/ItemCard";
 import { RyoAmount } from "@/layout/items/RyoAmount";
@@ -41,11 +40,6 @@ export function ItemTooltip({ userItem, carried, sellPrice }: ItemTooltipProps) 
     item.itemType === "COSMETIC" || userItem.equipped !== "NONE"
       ? cosmeticSlotsForItem(item).length > 0
       : fittingSlots(item).length > 0;
-  const place = !isPlaced
-    ? undefined
-    : item.slot === "ITEM"
-      ? "Pouch"
-      : slotName(item.slot as ItemSlot);
   return (
     <div className="flex w-[270px] flex-col gap-[8px] text-left">
       <div className="flex flex-col gap-px">
@@ -77,7 +71,9 @@ export function ItemTooltip({ userItem, carried, sellPrice }: ItemTooltipProps) 
             </span>{" "}
             <span className="text-white/85">{kindLabel(userItem)}</span>
           </span>
-          {place && <span className="shrink-0 text-white/60">{place}</span>}
+          {isPlaced && (
+            <span className="shrink-0 text-white/60">{slotName(item.slot)}</span>
+          )}
         </p>
       </div>
       {rows.length > 0 && (

@@ -11,7 +11,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import type { ItemSlot } from "@/drizzle/constants";
-import { NonActionItemTypes } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import Link from "@/layout/Link";
 import { hasFinePointer } from "@/libs/combat/hotkeys";
@@ -21,7 +20,7 @@ import {
   isUnsellableCard,
   nonCombatConsume,
 } from "@/libs/item";
-import { fittingSlots, slotName } from "@/libs/itemsPage";
+import { canSetItemHotkey, fittingSlots, slotName } from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -123,24 +122,6 @@ function ItemMenuEntries({
   const open = (action: CardAction) =>
     later((trigger) => onInspect(userItem.id, trigger, action));
   const equippedIn = userItem.equipped === "NONE" ? null : userItem.equipped;
-  // Battle keys fire only for equipped items.
-  const canSetHotkey =
-    !!onSetHotkey &&
-    !!equippedIn &&
-    hasFinePointer() &&
-    userItem.quantity > 0 &&
-    !NonActionItemTypes.includes(item.itemType);
-  const hotkeyEntry = canSetHotkey && (
-    <ContextMenuItem
-      onSelect={later((trigger) => {
-        // The capture dialog remembers the mounted equipment button as its opener.
-        trigger?.focus();
-        onSetHotkey(userItem);
-      })}
-    >
-      Set hotkey…
-    </ContextMenuItem>
-  );
   const repairEntry = needsInventoryRepair(userItem) && (
     <ContextMenuItem onSelect={open("repair")}>Repair…</ContextMenuItem>
   );
@@ -160,7 +141,17 @@ function ItemMenuEntries({
         </ContextMenuItem>
         <ContextMenuItem onSelect={inspect}>Inspect</ContextMenuItem>
         {favoriteEntry}
-        {hotkeyEntry}
+        {onSetHotkey && canSetItemHotkey(userItem) && hasFinePointer() && (
+          <ContextMenuItem
+            onSelect={later((trigger) => {
+              // The capture dialog remembers the mounted equipment button as its opener.
+              trigger?.focus();
+              onSetHotkey(userItem);
+            })}
+          >
+            Set hotkey…
+          </ContextMenuItem>
+        )}
         {repairEntry}
       </>
     );
@@ -278,7 +269,6 @@ function ItemMenuEntries({
           })}
         </>
       )}
-      {hotkeyEntry}
       {(isMeal || canConsume) && (
         <ContextMenuItem onSelect={open(isMeal ? "meal" : "consume")}>
           {isMeal ? "Eat meal…" : isKessenPackId(item.id) ? "Open pack…" : "Use one…"}

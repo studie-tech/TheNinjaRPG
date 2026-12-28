@@ -127,7 +127,7 @@ export function useItemShortcuts({
     if (!isEnabled || event.defaultPrevented) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (isTyping() || isPageCovered()) return;
-    const key = KEY_OF[event.key.toLowerCase()];
+    const key = KEY_OF.get(event.key.toLowerCase());
     if (!key) return;
     if (isOnDropdown) event.preventDefault();
     // A held key would go on with whatever slides under the pointer next.
@@ -313,7 +313,7 @@ const MOUSE_TIPS: [string, string][] = [
 ];
 
 /** Keys and what they do, as listed in the Shortcuts panel. */
-export const ITEM_KEYS = [
+const ITEM_KEYS = [
   { key: "E", action: "equip", label: "Equip" },
   { key: "U", action: "unequip", label: "Unequip" },
   { key: "C", action: "change", label: "Change item (equipped)" },
@@ -326,16 +326,11 @@ export const ITEM_KEYS = [
   { key: "Esc", action: "close", label: "Close" },
 ] as const;
 
-export type ItemKey = (typeof ITEM_KEYS)[number]["action"];
+type ItemKey = Exclude<(typeof ITEM_KEYS)[number]["action"], "close">;
 
-const KEY_OF: Record<string, ItemKey> = {
-  e: "equip",
-  u: "unequip",
-  c: "change",
-  f: "favorite",
-  s: "sell",
-  t: "store",
-  m: "merge",
-  h: "hotkey",
-  "/": "search",
-};
+const KEY_OF = new Map<string, ItemKey>(
+  ITEM_KEYS.filter((entry) => entry.action !== "close").map(({ key, action }) => [
+    key.toLowerCase(),
+    action,
+  ]),
+);
