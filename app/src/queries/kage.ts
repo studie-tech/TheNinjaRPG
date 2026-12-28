@@ -32,6 +32,7 @@ import {
   village,
   villageElderVote,
   villageStructure,
+  war,
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
@@ -97,6 +98,7 @@ export const fetchKageReplacement = async (
 
 /**
  * Transfer a resignation's tenure and the incoming human's Elder office together.
+ * Read the village first to serialize the war check with the World War trigger.
  * Drizzle's MySQL update builder cannot update both joined tables in one statement.
  */
 export const updateVillageForResignKage = (
@@ -106,13 +108,16 @@ export const updateVillageForResignKage = (
 ) =>
   client.execute(sql`
   UPDATE ${village}
-  INNER JOIN ${userData} ON ${userData.userId} = ${replacement.userId}
+  STRAIGHT_JOIN ${userData} ON ${userData.userId} = ${replacement.userId}
     AND ${userData.villageId} = ${village.id}
+  LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
+    AND ${war.endedAt} IS NULL
   SET ${village.kageId} = ${replacement.userId},
       ${village.leaderUpdatedAt} = ${new Date()},
       ${village.kageSchedule} = NULL,
       ${userData.isElder} = CASE WHEN ${userData.isAi} THEN ${userData.isElder} ELSE false END
   WHERE ${village.id} = ${currentVillage.id}
+    AND ${war.id} IS NULL
     AND ${village.kageId} = ${currentVillage.kageId}
     AND ${village.leaderUpdatedAt} = ${currentVillage.leaderUpdatedAt}
 `);

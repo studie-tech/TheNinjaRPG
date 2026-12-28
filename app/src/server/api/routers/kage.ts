@@ -70,7 +70,6 @@ import {
   settleKageRemoval,
 } from "@/server/utils/kageGovernance";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { withWorldWarFreeze } from "@/server/utils/worldWarFreeze";
 import { getKageEligibility } from "@/utils/kage";
 import { canTakeKage } from "@/utils/permissions";
 import { secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -128,20 +127,10 @@ export const kageRouter = createTRPCRouter({
       if (user.villageId !== villageId) return errorResponse("Wrong village");
       if (user.userId !== uVillage.kageId) return errorResponse("Not kage");
       // Update
-      const succession = await withWorldWarFreeze(
-        ctx.drizzle,
-        uVillage.id,
-        async (db) => {
-          return updateVillageForResignKage(db, elder, uVillage);
-        },
-      );
-      if (succession === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
-        );
+      const succession = await updateVillageForResignKage(ctx.drizzle, elder, uVillage);
       if (!succession.rowsAffected)
         return errorResponse(
-          "Leadership or the replacement changed. Please try again.",
+          "Leadership or the replacement changed, or a World War started. Please try again.",
         );
       return { success: true, message: "You have resigned as kage" };
     }),

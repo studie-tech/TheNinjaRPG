@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { KAGE_KICK_COOLDOWN_DAYS } from "@/drizzle/constants";
-import { userData, village } from "@/drizzle/schema";
+import { userData, village, war } from "@/drizzle/schema";
 import { getReducedGainsDays } from "@/libs/train";
 import {
   kickVillageMember,
@@ -22,7 +22,7 @@ const REASON = "Repeated harassment of village members";
 
 describeWithDatabase("Kage village expulsion", () => {
   beforeEach(async () => {
-    await resetTables(userData, village);
+    await resetTables(war, userData, village);
     const db = await getTestDatabase();
     await db.insert(village).values([
       { id: "home", name: "Home", sector: 101, kageId: "kage", type: "VILLAGE" },

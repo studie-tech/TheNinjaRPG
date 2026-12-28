@@ -10,25 +10,10 @@ const rejectionClient = (
   kageId = "kage",
   actor: Partial<UserData> = {},
   activeWorldWar: { id: string } | null = null,
-  startsDuringLock = false,
 ) => {
   let reads = 0;
   let writes = 0;
-  let locked = false;
   const db = {
-    transaction: async (
-      write: (tx: DrizzleClient) => Promise<unknown>,
-    ): Promise<unknown> => write(db as unknown as DrizzleClient),
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          for: async () => {
-            locked = true;
-            return [{ id: "home" }];
-          },
-        }),
-      }),
-    }),
     query: {
       userData: {
         findFirst: async () =>
@@ -48,8 +33,7 @@ const rejectionClient = (
               },
       },
       war: {
-        findFirst: async () =>
-          startsDuringLock && locked ? { id: "new-war" } : activeWorldWar,
+        findFirst: async () => activeWorldWar,
       },
     },
     execute: async () => {
@@ -139,17 +123,6 @@ describe("Kage expulsion admission", () => {
 
   it("blocks expelling village members during an active World War", async () => {
     const client = rejectionClient({}, "kage", {}, { id: "ww-active" });
-    const result = await client.caller.kickMember({
-      userId: "member",
-      reason: "Repeated harassment of village members",
-    });
-    expect(result.success).toBe(false);
-    expect(result.message).toContain("World War");
-    expect(client.writes()).toBe(0);
-  });
-
-  it("blocks an expulsion if the World War starts before the village lock is acquired", async () => {
-    const client = rejectionClient({}, "kage", {}, null, true);
     const result = await client.caller.kickMember({
       userId: "member",
       reason: "Repeated harassment of village members",

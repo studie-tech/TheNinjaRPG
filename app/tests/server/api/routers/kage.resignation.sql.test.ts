@@ -2,14 +2,16 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { KAGE_PRESTIGE_REQUIREMENT } from "@/drizzle/constants";
 import { userData, village, war } from "@/drizzle/schema";
+import { selectAllVillagesForUpdate } from "@/queries/worldWar";
 import { kageRouter } from "@/server/api/routers/kage";
 import { insertUsers } from "../../../setup/factories";
-import { beforeTransaction } from "../../../setup/statements";
+import { beforeStatements, withoutTransactions } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  lockWaitObserved,
   resetTables,
   runRawSql,
 } from "../../../setup/testDatabase";
@@ -74,14 +76,36 @@ describeWithDatabase("Kage resignation succession", () => {
     ).toMatchObject({ isElder: true });
   });
 
+  it("keeps both offices when a World War starts while resignation waits on the village", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(kageRouter, "outgoing", withoutTransactions(db));
+    const { write, waited } = await db.transaction(async (tx) => {
+      await selectAllVillagesForUpdate(tx);
+      const write = caller.resignKage({ villageId });
+      const waited = await lockWaitObserved({ table: "Village" });
+      await tx.insert(war).values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+      return { write, waited };
+    });
+    const result = await write;
+    expect(waited).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("World War");
+    expect(await db.query.village.findFirst()).toMatchObject({ kageId: "outgoing" });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "replacement") }),
+    ).toMatchObject({ isElder: true });
+  });
+
   it("rejects a replacement who left the village after selection", async () => {
     const db = await getTestDatabase();
-    const raced = beforeTransaction(db, async () => {
-      await db
-        .update(userData)
-        .set({ villageId: "elsewhere" })
-        .where(eq(userData.userId, "replacement"));
-    });
+    const raced = beforeStatements(db, village, [
+      async () => {
+        await db
+          .update(userData)
+          .set({ villageId: "elsewhere" })
+          .where(eq(userData.userId, "replacement"));
+      },
+    ]);
     expect(
       (await callerForDatabase(kageRouter, "outgoing", raced).resignKage({ villageId }))
         .success,

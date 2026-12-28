@@ -11,6 +11,7 @@ import {
   VILLAGE_LEAVE_REQUIRED_RANK,
 } from "@/drizzle/constants";
 import type { VillageAlliance } from "@/drizzle/schema";
+import { getWarRelationship } from "@/libs/objectiveWar";
 import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -204,10 +205,18 @@ export const villageRouter = createTRPCRouter({
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       if (user.money < cost) return errorResponse("You don't have enough money");
+      // Villagers can also eat away from a shop, except in a World War enemy's village.
       if (
-        user.isOutlaw &&
         sectorVillage &&
-        !canAccessStructure(user, "/ramenshop", sectorVillage)
+        (user.isOutlaw
+          ? !canAccessStructure(user, "/ramenshop", sectorVillage)
+          : getWarRelationship(
+              user.activeWars?.filter(
+                (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
+              ) ?? [],
+              user,
+              { userId: "", villageId: sectorVillage.id },
+            ) === "ENEMY")
       ) {
         return errorResponse("This is not a safe area for you to eat ramen");
       }
@@ -307,23 +316,17 @@ export const villageRouter = createTRPCRouter({
         return errorResponse(
           `You can expel one player every ${KAGE_KICK_COOLDOWN_DAYS} days`,
         );
-      const result = await withWorldWarFreeze(ctx.drizzle, home.id, async (db) => {
-        return kickVillageMember(
-          db,
-          actor.userId,
-          target.userId,
-          home.id,
-          now,
-          input.reason,
-        );
-      });
-      if (result === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
-        );
+      const result = await kickVillageMember(
+        ctx.drizzle,
+        actor.userId,
+        target.userId,
+        home.id,
+        now,
+        input.reason,
+      );
       if (!result.rowsAffected)
         return errorResponse(
-          "Leadership, membership or cooldown changed. Please try again.",
+          "Leadership, membership or cooldown changed, or a World War started. Please try again.",
         );
       await Promise.all([
         insertVillageKickLog(
@@ -392,15 +395,16 @@ export const villageRouter = createTRPCRouter({
       }
 
       // Update
-      const saved = await withWorldWarFreeze(ctx.drizzle, village.id, async (db) => {
-        return updateUserDataForLeaveVillage(db, user, ctx, readiness);
-      });
-      if (saved === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
-        );
+      const saved = await updateUserDataForLeaveVillage(
+        ctx.drizzle,
+        user,
+        ctx,
+        readiness,
+      );
       if (!saved.rowsAffected)
-        return errorResponse("Your status changed. Try again while awake.");
+        return errorResponse(
+          "Your status changed or a World War started. Refresh and try again.",
+        );
       await detachFromVillageRelations(ctx);
       scheduleDiscordSync(ctx.drizzle, ctx.userId);
       return actionReadinessResponse(
@@ -451,15 +455,17 @@ export const villageRouter = createTRPCRouter({
       }
 
       // Update
-      const saved = await withWorldWarFreeze(ctx.drizzle, village.id, async (db) => {
-        return updateUserDataForJoinVillage(db, village, user, ctx, readiness);
-      });
-      if (saved === null)
-        return errorResponse(
-          "This change is unavailable during a World War. Refresh and try again.",
-        );
+      const saved = await updateUserDataForJoinVillage(
+        ctx.drizzle,
+        village,
+        user,
+        ctx,
+        readiness,
+      );
       if (!saved.rowsAffected)
-        return errorResponse("Your status changed. Try again while awake.");
+        return errorResponse(
+          "Your status changed or a World War started. Refresh and try again.",
+        );
       await detachFromVillageRelations(ctx);
       scheduleDiscordSync(ctx.drizzle, ctx.userId);
       return actionReadinessResponse(
@@ -561,10 +567,11 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetches
-      const { user, villages, relationships, requests } = await fetchAllianceInfo(
-        ctx.drizzle,
-        ctx.userId,
-      );
+      const [{ user, villages, relationships, requests }, activeWorldWar] =
+        await Promise.all([
+          fetchAllianceInfo(ctx.drizzle, ctx.userId),
+          findActiveWorldWar(ctx.drizzle),
+        ]);
 
       // Derived
       const villageId = user?.villageId;
@@ -597,7 +604,7 @@ export const villageRouter = createTRPCRouter({
       if (request) return errorResponse("Already have a pending request");
 
       // Check if alliance is possible
-      if (await findActiveWorldWar(ctx.drizzle)) {
+      if (activeWorldWar) {
         return errorResponse(
           input.type === "ALLIANCE"
             ? "Alliances cannot be formed during a World War"
@@ -645,10 +652,11 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetches
-      const { user, villages, relationships, requests } = await fetchAllianceInfo(
-        ctx.drizzle,
-        ctx.userId,
-      );
+      const [{ user, villages, relationships, requests }, activeWorldWar] =
+        await Promise.all([
+          fetchAllianceInfo(ctx.drizzle, ctx.userId),
+          findActiveWorldWar(ctx.drizzle),
+        ]);
 
       // Derived
       const request = requests.find((r) => r.id === input.id);
@@ -665,7 +673,7 @@ export const villageRouter = createTRPCRouter({
       if (request.status !== "PENDING") return errorResponse("Request not pending");
 
       // Check if alliance is possible
-      if (await findActiveWorldWar(ctx.drizzle)) {
+      if (activeWorldWar) {
         return errorResponse(
           request.type === "ALLIANCE"
             ? "Alliances cannot be formed during a World War"
