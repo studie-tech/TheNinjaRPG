@@ -408,7 +408,11 @@ it.each([BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE])(
 it("clears staff data when a profile read discovers a view switch in another tab", async () => {
   mountProvider(session("a"));
   const profile = getQueryKey(testApi.profile.getUser, undefined, "query");
+  const auctions = testApi.auction.getAuctionListings;
+  const folders = testApi.skillTree.getAllFolders;
   const filteredKeys = [
+    getQueryKey(auctions, { listingType: "AUCTION" }, "infinite"),
+    getQueryKey(folders, { includeHidden: true }, "query"),
     getQueryKey(testApi.forum.getContext, undefined, "query"),
     getQueryKey(testApi.forum.getThreads, { boardId: "forum" }, "infinite"),
     getQueryKey(testApi.ai.getAiRelations, { aiId: "ai" }, "query"),
@@ -455,6 +459,12 @@ it("clears staff data when a profile read discovers a view switch in another tab
     profileObservers.push(observer.subscribe(() => {}));
     return observer;
   };
+  const unaffected = [
+    getQueryKey(auctions, { onlyMine: true }, "infinite"),
+    getQueryKey(auctions, { onlyBidOn: true }, "infinite"),
+    getQueryKey(folders, { includeHidden: false }, "query"),
+    getQueryKey(folders, undefined, "query"),
+  ].map((key) => observe(key, { name: "shared" }));
   const ownProfile = observe(
     getQueryKey(testApi.profile.getPublicUser, { userId: "staff" }, "query"),
     { name: "equipped jutsu" },
@@ -482,6 +492,8 @@ it("clears staff data when a profile read discovers a view switch in another tab
   expect(load).not.toHaveBeenCalled();
   expect(queryClient.getQueryData(queue)).toEqual(["staff review"]);
   await readProfile(true);
+  for (const observer of unaffected)
+    expect(observer.getCurrentResult().data?.name).toBe("shared");
   expect(ownProfile.getCurrentResult().data?.name).toBe("equipped jutsu");
   expect(load).toHaveBeenCalledTimes(observers.length + editors.length);
   for (const observer of observers)

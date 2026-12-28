@@ -76,6 +76,9 @@ export const trackPlayerViewReads = (client: QueryClient) => {
   });
 };
 
+const queryInput = <T>(query: Query) =>
+  (query.queryKey[1] as { input?: T } | undefined)?.input;
+
 const preparePlayerViewRefresh = (
   client: QueryClient,
   userId: string | null | undefined,
@@ -91,17 +94,18 @@ const preparePlayerViewRefresh = (
     if (query === ownProfile) return false;
     const path = trpcPathFromKey(query.queryKey);
     if (!path) return false;
-    if (hiddenCatalogueQueries.has(path)) {
-      return partialMatchKey(query.queryKey, [
-        query.queryKey[0],
-        { input: { hidden: true } },
-      ]);
+    if (hiddenCatalogueQueries.has(path))
+      return queryInput<{ hidden?: boolean }>(query)?.hidden === true;
+    if (path === "skillTree.getAllFolders") {
+      const input = queryInput<RouterInputs["skillTree"]["getAllFolders"]>(query);
+      return input?.includeHidden === true;
+    }
+    if (path === "auction.getAuctionListings") {
+      const input = queryInput<RouterInputs["auction"]["getAuctionListings"]>(query);
+      return !input?.onlyMine && !input?.onlyBidOn;
     }
     if (path === "blackmarket.getRyoOffers") {
-      const key = query.queryKey[1] as
-        | { input?: RouterInputs["blackmarket"]["getRyoOffers"] }
-        | undefined;
-      const input = key?.input;
+      const input = queryInput<RouterInputs["blackmarket"]["getRyoOffers"]>(query);
       return (
         !input?.activeToggle &&
         !input?.anonymous &&
@@ -144,7 +148,6 @@ const playerViewQueries = new Set([
   "anbu.getAll",
   "anbu.getRequests",
   "auction.getAuctionListing",
-  "auction.getAuctionListings",
   "bloodline.getAllNames",
   "bloodright.catalog",
   "bloodright.get",
@@ -177,7 +180,6 @@ const playerViewQueries = new Set([
   "shrine.getBoostTemplate",
   "skillTree.get",
   "skillTree.getAll",
-  "skillTree.getAllFolders",
   "skillTree.getAllNames",
   "skillTree.getFolderStats",
   "skillTree.getUserSkills",
