@@ -15,6 +15,8 @@ export type StreetCargo = {
     | "supplies"
     | "lantern"
     | "cat"
+    | "penguin"
+    | "crestedPenguin"
     | "iceCarving"
     | "koiPond"
     | "blossomBasket"
@@ -33,6 +35,8 @@ export const cargoHalfWidth = {
   supplies: 0.55,
   lantern: 0.18,
   cat: 0.32,
+  penguin: 0.36,
+  crestedPenguin: 0.36,
   iceCarving: 0.36,
   koiPond: 0.35,
   blossomBasket: 0.43,
@@ -92,6 +96,8 @@ export const createStreetCargo = (
       const face = wall(0, 1, 0, fabric);
       if (kind === "lantern") snowLantern(face);
       else if (kind === "cat") sittingCat(face);
+      else if (kind === "penguin" || kind === "crestedPenguin")
+        penguin(face, kind === "crestedPenguin");
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
       else if (kind === "blossomBasket") blossomBasket(face);
@@ -336,6 +342,160 @@ const sittingCat = (face: Face) => {
   }
   head(rose, [-0.019, 0.393, 0.229], [0, 0.386, 0.209], [0.019, 0.393, 0.229]);
   head(rose, [-0.019, 0.393, 0.229], [0, 0.373, 0.233], [0.019, 0.393, 0.229]);
+};
+
+/** Both penguins share the same body and snow. The crest identifies a second bird at a distance. */
+const penguin = (face: Face, crested: boolean) => {
+  const navy: RGB = [3, 6, 15],
+    slate: RGB = [8, 15, 32],
+    ivory: RGB = [255, 244, 215],
+    gold: RGB = [255, 129, 5],
+    orange: RGB = [233, 49, 1],
+    ink: RGB = [1, 1, 2],
+    frost: RGB = [204, 229, 255],
+    ice: RGB = [87, 136, 197];
+  // Work from the back towards the chest. The white bib and heart-shaped
+  // face share their edges with the dark feathers all the way around.
+  const plumage = (
+    surface: Face,
+    y: number,
+    back: number,
+    levels: [z: number, width: number, height: number, colour: RGB, notch?: number][],
+  ) => {
+    let last: Point[] = [];
+    for (const [z, w, h, colour, notch = 0] of levels) {
+      const next = Array.from({ length: 16 }, (_, i): Point => {
+        const a = (i * Math.PI) / 8,
+          v = Math.cos(a),
+          dip = notch * Math.max(0, v) ** 16;
+        return [w * Math.sin(a), y + h * v - dip, z + dip * 0.55];
+      });
+      if (!last.length) {
+        const pole = next.map((): Point => [0, y, back]);
+        joinRings(surface, colour, next, pole, true);
+      } else joinRings(surface, colour, last, next, w === 0);
+      last = next;
+    }
+  };
+  plumage(face, 0.24, -0.212, [
+    [-0.181, 0.107, 0.117, slate],
+    [-0.104, 0.172, 0.181, slate],
+    [-0.025, 0.19, 0.213, navy],
+    [0.062, 0.17, 0.194, navy],
+    [0.115, 0.132, 0.161, navy],
+    [0.157, 0.087, 0.104, ivory],
+    [0.178, 0, 0, ivory],
+  ]);
+  // Tip the face up to meet the approaching player.
+  const tilt = new Matrix4()
+    .makeRotationZ(crested ? 0.14 : -0.09)
+    .multiply(new Matrix4().makeRotationX(-0.26))
+    .setPosition(0, 0.495, 0.037);
+  const point = new Vector3();
+  const look = ([x, y, z]: Point): Point => {
+    point.set(x, y, z).applyMatrix4(tilt);
+    return [point.x, point.y, point.z];
+  };
+  const head: Face = (colour, a, b, c, d) =>
+    face(colour, look(a), look(b), look(c), d && look(d));
+  plumage(head, 0, -0.162, [
+    [-0.133, 0.107, 0.091, navy],
+    [-0.076, 0.159, 0.138, navy],
+    [0, 0.18, 0.155, navy],
+    [0.055, 0.171, 0.146, navy],
+    [0.099, 0.148, 0.121, navy, 0.07],
+    [0.138, 0.103, 0.087, ivory, 0.047],
+    [0.16, 0.052, 0.043, ivory, 0.019],
+    [0.166, 0, 0, ivory],
+  ]);
+  for (const s of [-1, 1]) {
+    if (crested) {
+      // Swept cheek feathers fork into two slender gold tips above each eye.
+      const root: Point = [s * 0.015, 0.058, 0.129],
+        brow: Point = [s * 0.102, 0.119, 0.087],
+        temple: Point = [s * 0.137, 0.074, 0.088],
+        plume: Point = [s * 0.227, 0.158, -0.023];
+      head(gold, root, brow, temple);
+      head([255, 201, 34], brow, plume, temple);
+      head(gold, temple, [s * 0.213, 0.099, -0.015], [s * 0.119, 0.05, 0.077]);
+    }
+    // A dark eye sits proud of the curved cheek, with a tiny catchlight.
+    const eye = (x: number, y: number, z: number, r: number, colour: RGB) => {
+      const rim = Array.from({ length: 10 }, (_, i): Point => {
+        const a = (i * Math.PI) / 5,
+          u = r * Math.cos(a);
+        return [x + u, y + 1.18 * r * Math.sin(a), z - s * u * 0.43];
+      });
+      rim.forEach((p, i) => {
+        const q = rim[(i + 1) % rim.length];
+        if (!q) return;
+        head(colour, p, q, [x, y, z + r * 0.28]);
+        if (colour === ink) head(ink, p, q, [x, y, z - r]);
+      });
+    };
+    eye(s * 0.076, 0.01, 0.156, 0.026, ink);
+    eye(s * 0.076 - 0.006, 0.021, 0.164 + s * 0.003, 0.008, ivory);
+    const tip: Point = [0, -0.048, 0.246],
+      corner: Point = [s * 0.06, -0.033, 0.145];
+    head(gold, corner, [0, 0.002, 0.157], tip);
+    head(orange, corner, tip, [0, -0.077, 0.125]);
+
+    // Swept flippers, with one held a little higher for balance.
+    let last: Point[] = [];
+    for (const [x, y, z, w, d] of [
+      [0.13, 0.37, 0.009, 0.012, 0.023],
+      [0.177, 0.33, 0.012, 0.042, 0.075],
+      [0.227, 0.265, 0.026, 0.041, 0.068],
+      [0.27, 0.18 - s * 0.021, 0.058, 0.026, 0.044],
+      [0.29, 0.123 - s * 0.036, 0.103, 0, 0],
+    ] as const) {
+      const next = Array.from({ length: 8 }, (_, i): Point => {
+        const a = (i * Math.PI) / 4;
+        return [s * x + w * Math.sin(a), y, z + d * Math.cos(a)];
+      });
+      joinRings(face, slate, last, next, !w);
+      last = next;
+    }
+    // Scallop the webbing between the three toes.
+    const toe = (i: number): Point => [
+      s * (0.092 + i * 0.024),
+      0.029,
+      0.204 - (i % 2 ? 0.023 : 0) - 0.005 * i,
+    ];
+    const heel = (i: number): Point => [s * (0.067 + i * 0.012), 0.098, 0.033];
+    const ground = ([x, , z]: Point): Point => [x, 0, z];
+    for (let i = -3; i < 3; i++) {
+      const a = toe(i),
+        b = toe(i + 1);
+      face(gold, a, b, heel(i + 1), heel(i));
+      face(orange, a, b, ground(b), ground(a));
+    }
+    for (const i of [-3, 3]) {
+      face(orange, toe(i), heel(i), ground(heel(i)), ground(toe(i)));
+    }
+    face(orange, heel(-3), heel(3), ground(heel(3)), ground(heel(-3)));
+  }
+  // Broken crust around the feet, low and open in front of the toes.
+  for (const [x, z, w, d, h] of [
+    [0, -0.02, 0.215, 0.181, 0.092],
+    [-0.121, -0.127, 0.193, 0.157, 0.145],
+    [0.093, -0.147, 0.164, 0.133, 0.111],
+    [0.237, -0.012, 0.125, 0.106, 0.087],
+    [-0.217, 0.079, 0.144, 0.105, 0.107],
+    [-0.166, 0.177, 0.085, 0.076, 0.058],
+    [0.182, 0.154, 0.072, 0.055, 0.052],
+    [0.261, 0.159, 0.032, 0.029, 0.031],
+  ] as const) {
+    const edge = (i: number, r: number, y: number): Point => {
+      const a = (i * Math.PI) / 3 + x * 8;
+      return [x + Math.sin(a) * w * r, y, z + Math.cos(a) * d * r];
+    };
+    const rim = (i: number) => edge(i, 0.68, h * (i % 2 ? 0.65 : 0.82));
+    for (let i = 0; i < 6; i++) {
+      face(ice, edge(i, 1, 0), edge(i + 1, 1, 0), rim(i + 1), rim(i));
+      face(frost, rim(i), rim(i + 1), [x, h, z]);
+    }
+  }
 };
 
 // Chamfered corner posts frame four paper panels. The panels share the

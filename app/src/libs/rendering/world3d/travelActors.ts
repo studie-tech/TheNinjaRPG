@@ -216,6 +216,8 @@ export const createWorldTravelActors = (options: {
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
     blossomBasket: { cargo: "blossomBasket", scale: 0.84, yaw: 0, x: 0, z: 0 },
     cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
+    crestedPenguin: { cargo: "crestedPenguin", scale: 1, yaw: 0, x: 0, z: 0 },
+    penguin: { cargo: "penguin", scale: 1, yaw: 0, x: 0, z: 0 },
     iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
     koiPond: { cargo: "koiPond", scale: 1, yaw: 0, x: 0, z: 0 },
     cornerChair: { cargo: "cornerChair", scale: 0.78, yaw: 0, x: 0, z: 0 },

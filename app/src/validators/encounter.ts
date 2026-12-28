@@ -26,6 +26,8 @@ export const villageScenery = {
   iceCarving: { label: "Ice carving", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },
   overturnedCart: { label: "Overturned cart", closeUp: false },
+  crestedPenguin: { label: "Crested penguin", closeUp: true },
+  penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
   well: { label: "Well", closeUp: false },
 };

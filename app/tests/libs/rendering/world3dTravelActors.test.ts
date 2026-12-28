@@ -258,6 +258,8 @@ it.each([
   ["koiPond", 1, 0, undefined],
   ["blossomBasket", 0, 2, true],
   ["cornerChair", 1, 0, true],
+  ["crestedPenguin", 0, 2, true],
+  ["penguin", 0, 2, true],
 ] as const)(
   "frames the full %s above the dialogue choices",
   (prop, side, facing, propOnVisit) => {
