@@ -250,7 +250,9 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     );
     expect(listed.result.map(({ id }) => id)).toEqual([lobbyId]);
     expect(listed.result[0]?.viewerSide).toBe("ATTACKER");
-    expect(listed.statements.some((statement) => /`War`/.test(statement))).toBe(true);
+    const warRead = listed.statements.find((query) => query.includes("`War`"));
+    expect(warRead).toMatch(/`WarObjective`.*`sector` = 101/);
+    expect(warRead).not.toContain("`shrineSettings`");
   });
 
   it("releases the lobby when battle setup throws", async () => {

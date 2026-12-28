@@ -41,6 +41,7 @@ import {
   getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
+  isObjectiveWarOpen,
   isWarMercenary,
   isWarObjectiveLeader,
   maskWarObjectives,
@@ -686,13 +687,16 @@ export const shrineRouter = createTRPCRouter({
       }
       // The lobby is polled and usually empty; wars only label sides of listed battles.
       if (nonEmptyBattles.length === 0) return [];
-      const activeWars = await fetchActiveWars(ctx.drizzle);
+      const wars = await listWarForGetSectorShrine(ctx.drizzle, input.sectorNumber);
+      const activeWar = findObjectiveWarForSector(
+        withMercenaryParticipation(wars.filter((w) => isObjectiveWarOpen(w))),
+        input.sectorNumber,
+      );
+      const side = activeWar
+        ? getWarSide(activeWar, viewer.villageId, ctx.userId)
+        : viewer.villageId;
 
       return nonEmptyBattles.map((entry) => {
-        const activeWar = findObjectiveWarForSector(activeWars, entry.sector);
-        const side = activeWar
-          ? getWarSide(activeWar, viewer.villageId, ctx.userId)
-          : viewer.villageId;
         return {
           ...entry,
           viewerSide: !side

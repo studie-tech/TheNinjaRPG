@@ -842,7 +842,7 @@ const rollOverworldQuestGiver = async ({
   // overlap the independent history and cooldown reads instead of adding another DB round-trip.
   const activeWarsPromise = poolPromise.then((pool) =>
     activeUser.villageId && pool.some((q) => q.questType === "war")
-      ? fetchActiveWars(ctx.drizzle, activeUser.villageId)
+      ? fetchActiveWars(ctx.drizzle, activeUser.villageId, undefined, true)
       : [],
   );
   const [pool, prevByQuest, attemptRows, activeWars] = await Promise.all([

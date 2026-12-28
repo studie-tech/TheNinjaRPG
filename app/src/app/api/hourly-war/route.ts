@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       dueObjectiveWars.map((w) => settleObjectiveWarSchedule(drizzleDB, w, now)),
     );
     // Raid deadlines and daily HP drain are checked hourly, independently of village token decay.
-    const raids = (await fetchActiveWars(drizzleDB)).filter(
+    const raids = (await fetchActiveWars(drizzleDB, undefined, undefined, true)).filter(
       (w) => w.type === "WAR_RAID",
     );
     await Promise.all(raids.map((raid) => applyRaidHealthDecay(drizzleDB, raid, now)));
@@ -102,7 +102,7 @@ export async function GET(request: Request) {
 /** Daily task: token decay on ordinary wars, with health drain following from it. */
 async function applyDailyWarDecay(now: Date) {
   // fetchActiveWars is expensive (loads village structures); only fetch when needed
-  const activeWars = await fetchActiveWars(drizzleDB);
+  const activeWars = await fetchActiveWars(drizzleDB, undefined, undefined, true);
   // Ordinary village wars drain treasury tokens; raid HP decay runs separately.
   const decayWars = activeWars.filter((w) => w.type === "VILLAGE_WAR" && !w.rules);
 
@@ -239,7 +239,7 @@ async function processExpiredElderVotes() {
     fetchExpiredElderVotes(drizzleDB),
     selectUserDataForProcessExpiredElderVotes(drizzleDB),
     listVillageForProcessExpiredElderVotes(drizzleDB),
-    fetchActiveWars(drizzleDB),
+    fetchActiveWars(drizzleDB, undefined, undefined, true),
   ]);
   if (expiredVotes.length === 0) return;
 

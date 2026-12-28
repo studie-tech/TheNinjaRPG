@@ -209,7 +209,7 @@ export const updateRewards = async (info: {
         : [],
     () =>
       hasWarRewards && user.villageId
-        ? fetchActiveWars(client, user.villageId, user.userId)
+        ? fetchActiveWars(client, user.villageId, user.userId, true)
         : undefined,
     () =>
       (rewards.reward_sage_modes?.length ?? 0) > 0

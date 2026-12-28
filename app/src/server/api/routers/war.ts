@@ -1631,7 +1631,7 @@ export const warRouter = createTRPCRouter({
             client: ctx.drizzle,
             userId: ctx.userId,
           }),
-          fetchActiveWars(ctx.drizzle),
+          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
           fetchVillages(ctx.drizzle),
           fetchAlliances(ctx.drizzle),
           fetchSector(ctx.drizzle, input.sectorId),
@@ -1828,7 +1828,7 @@ export const warRouter = createTRPCRouter({
         warRulesRead,
       ] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
         fetchVillages(ctx.drizzle),
         fetchAlliances(ctx.drizzle),
         fetchStructures(ctx.drizzle, input.targetVillageId),
@@ -2129,7 +2129,7 @@ export const warRouter = createTRPCRouter({
           fetchActiveWar(ctx.drizzle, input.warId),
           fetchVillages(ctx.drizzle),
           fetchAlliances(ctx.drizzle),
-          fetchActiveWars(ctx.drizzle),
+          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
         ]);
       // Derived
       const targetVillage = villages.find((v) => v.id === input.targetVillageId);
@@ -2329,7 +2329,7 @@ export const warRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
         fetchRequest(ctx.drizzle, input.offerId, "WAR_ALLY", { allowMissing: true }),
         fetchAlliances(ctx.drizzle),
       ]);
@@ -2416,7 +2416,7 @@ export const warRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
       ]);
       // Derived
       const activeWar = activeWars.find((w) => w.id === input.warId);
@@ -2693,7 +2693,7 @@ export const warRouter = createTRPCRouter({
         const [claimResult, defenderVillage, currentActiveWars] = await Promise.all([
           approvePendingWarDeclaration(ctx.drizzle, input.voteId),
           findVillageForVoteOnWarDeclaration(ctx.drizzle, voteRecord),
-          fetchActiveWars(ctx.drizzle),
+          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
         ]);
         if (claimResult.rowsAffected === 0) {
           return errorResponse("Vote already processed");

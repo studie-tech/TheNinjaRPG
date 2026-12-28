@@ -423,7 +423,7 @@ export const questsRouter = createTRPCRouter({
           villageId: input.villageId,
           level: input.level,
         }),
-        fetchActiveWars(ctx.drizzle, input.villageId, ctx.userId),
+        fetchActiveWars(ctx.drizzle, input.villageId, ctx.userId, true),
       ]);
       const villageInWar = isWarMissionAvailable({
         questType: "war",

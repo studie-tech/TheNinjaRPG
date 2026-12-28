@@ -13,6 +13,7 @@ import {
   callerFor,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../../setup/testDatabase";
 
@@ -95,10 +96,11 @@ describeWithDatabase("mission hall availability projection", () => {
       [{ task: "espionage" }],
     ]);
 
-    const hall = await (await callerFor(questsRouter, user.userId)).missionHall({
-      villageId: user.villageId ?? "",
-      level: 50,
-    });
+    const caller = await callerFor(questsRouter, user.userId);
+    const { result: hall, statements } = await recordQueries(() =>
+      caller.missionHall({ villageId: user.villageId ?? "", level: 50 }),
+    );
+    expect(statements.join("\n")).not.toContain("`WarObjective`");
     expect(hall.map((row) => row.id)).toEqual(["plain"]);
     expect(JSON.stringify(hall)).not.toContain("briefing");
   });
