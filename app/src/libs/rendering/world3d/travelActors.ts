@@ -219,6 +219,7 @@ export const createWorldTravelActors = (options: {
     cat: { cargo: "cat", scale: 1.08, yaw: 0, x: 0, z: 0 },
     fieldComputer: { cargo: "fieldComputer", scale: 0.86, yaw: 0, x: 0, z: 0 },
     inkCase: { cargo: "inkCase", scale: 1, yaw: 0, x: 0, z: 0 },
+    ledgerPacket: { cargo: "ledgerPacket", scale: 1, yaw: 0, x: 0, z: 0 },
     mapStand: { cargo: "mapStand", scale: 0.92, yaw: 0, x: 0, z: 0 },
     surveyDraft: { cargo: "surveyDraft", scale: 0.92, yaw: 0, x: 0, z: 0 },
     noticeBoard: { cargo: "noticeBoard", scale: 0.8, yaw: 0, x: 0, z: 0 },

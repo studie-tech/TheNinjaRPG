@@ -31,6 +31,7 @@ export type StreetCargo = {
     | "taggedBasket"
     | "fieldComputer"
     | "inkCase"
+    | "ledgerPacket"
     | "mapStand"
     | "surveyDraft"
     | "noticeBoard"
@@ -58,6 +59,7 @@ export const cargoHalfWidth = {
   packGoat: 0.46,
   fieldComputer: 0.32,
   inkCase: 0.3,
+  ledgerPacket: 0.35,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -141,6 +143,7 @@ export const createStreetCargo = (
         penguin(face, kind === "crestedPenguin");
       else if (kind === "fieldComputer") fieldComputer(face);
       else if (kind === "inkCase") inkCase(face);
+      else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1135,6 +1138,143 @@ const inkCase = (face: Face) => {
       );
     }
   }
+};
+
+/** A loose stone pins the wallet against a broken flagstone, exposing the stained page. */
+const ledgerPacket = (face: Face) => {
+  const slate: RGB = [43, 48, 57],
+    granite: RGB = [96, 101, 105],
+    indigo: RGB = [5, 10, 64],
+    fold: RGB = [10, 22, 111],
+    paper: RGB = [255, 227, 164],
+    rule: RGB = [126, 80, 46],
+    stamp: RGB = [193, 5, 3],
+    ink: RGB = [1, 1, 2];
+  const outline = [
+    [-0.65, 1],
+    [0.69, 1],
+    [1, 0.42],
+    [0.92, -0.79],
+    [0.45, -1],
+    [-0.76, -0.92],
+    [-1, -0.48],
+    [-0.94, 0.59],
+  ] as const;
+  const slab = (x: number, y: number, z: number, w: number, d: number, tilt = 0) =>
+    outline.map(([u, v]): Point => [x + u * w, y + tilt * u, z + v * d]);
+  const base = slab(0, 0.064, 0, 0.332, 0.218);
+  const step = slab(0, 0.084, 0, 0.307, 0.196);
+  joinRings(face, slate, slab(0, 0, 0, 0.314, 0.209), base, false);
+  joinRings(face, granite, base, step, false);
+  joinRings(face, granite, step, slab(0, 0.084, 0, 0, 0), true);
+  const back = slab(-0.02, 0.425, -0.176, 0.269, 0.063, -0.041);
+  joinRings(face, slate, slab(-0.012, 0.083, -0.048, 0.298, 0.154), back, false);
+  joinRings(face, granite, back, slab(-0.02, 0.425, -0.176, 0, 0), true);
+  const chip = slab(-0.203, 0.207, 0.132, 0.108, 0.097, -0.024);
+  const top = slab(-0.216, 0.261, 0.111, 0.083, 0.067, -0.023);
+  joinRings(face, slate, slab(-0.205, 0.084, 0.126, 0.103, 0.074), chip, false);
+  joinRings(face, granite, chip, top, false);
+  joinRings(face, [135, 135, 125], top, slab(-0.216, 0.261, 0.111, 0, 0), true);
+
+  // The waxed cloth folds up around the lower edge of the loose sheets.
+  const p = ([x, y, z]: Point): Point => [
+    x + 0.026,
+    0.071 + 0.8 * y + 0.6 * z,
+    0.166 - 0.6 * y + 0.8 * z,
+  ];
+  const wallet: Face = (colour, a, b, c, d) =>
+    face(colour, p(a), p(b), p(c), d && p(d));
+  plank(wallet, indigo, 0, 0.013, 0, 0.5, 0.375, 0.042);
+  plank(wallet, straw, 0, 0.109, 0.026, 0.412, 0.486, 0.01);
+  const edge = 0.202;
+  plank(wallet, paper, 0, 0.106, 0.034, 2 * edge, 0.5, 0.006);
+  for (const s of [-1, 1]) {
+    const upper: Point = [s * 0.252, 0.261, 0.051],
+      lower: Point = [s * 0.252, 0.018, 0.046];
+    wallet(fold, lower, upper, [s * 0.249, 0.349, 0.016], [s * 0.249, 0.014, -0.015]);
+    wallet(s > 0 ? fold : indigo, lower, upper, [0, 0.16, 0.061], [0, 0.021, 0.059]);
+    wallet(
+      [24, 42, 147],
+      upper,
+      [0, 0.16, 0.061],
+      [0, 0.15, 0.064],
+      [s * 0.252, 0.25, 0.055],
+    );
+    wallet(fold, lower, [0, 0.157, 0.068], [0, 0.018, 0.062]);
+    for (let i = 0; i < 5; i++) {
+      const x = s * (0.052 + i * 0.039),
+        y = 0.161 + 0.016 * i,
+        z = 0.062 - 0.0015 * i;
+      wallet(
+        [53, 67, 182],
+        [x, y, z],
+        [x + s * 0.023, y + 0.009, z],
+        [x + s * 0.023, y + 0.014, z],
+        [x, y + 0.005, z],
+      );
+    }
+  }
+  plank(wallet, bark, 0, 0.088, 0.067, 0.506, 0.034, 0.015);
+  plank(wallet, straw, 0.093, 0.077, 0.079, 0.059, 0.055, 0.012);
+  plank(wallet, bark, 0.093, 0.088, 0.086, 0.037, 0.033, 0.005);
+  plank(wallet, straw, 0.093, 0.097, 0.09, 0.01, 0.021, 0.005);
+  for (const x of [0.151, 0.182, 0.213])
+    plank(wallet, rope, x, 0.1, 0.076, 0.011, 0.011, 0.003);
+
+  const mark = (colour: RGB, x: number, y: number, w: number, h: number, z: number) =>
+    wallet(colour, [x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z]);
+  // Ruled columns and groups of short entries leave the ink ring legible.
+  for (let column = 0; column < 6; column++) {
+    const x = -0.18 + 0.071 * column;
+    mark(rule, x, 0.262, 0.004, 0.314, 0.039);
+    if (column === 5) continue;
+    mark(bark, x + 0.014, 0.542, 0.046, 0.012, 0.04);
+    for (let row = 0; row < 5; row++) {
+      if (column > 2 || (column === 0 && row === 0)) continue;
+      mark(
+        bark,
+        x + 0.013,
+        0.306 + row * 0.045,
+        0.022 + 0.011 * ((row + column) % 3),
+        0.009,
+        0.04,
+      );
+    }
+  }
+  for (const y of [0.519, 0.575]) mark(rule, -0.18, y, 0.359, 0.005, 0.039);
+  mark(stamp, -0.167, 0.249, 0.093, 0.094, 0.043);
+  mark(paper, -0.155, 0.261, 0.069, 0.07, 0.045);
+  mark(stamp, -0.144, 0.271, 0.015, 0.048, 0.047);
+  mark(stamp, -0.119, 0.272, 0.022, 0.019, 0.047);
+  mark(stamp, -0.119, 0.301, 0.022, 0.018, 0.047);
+
+  // Both ends meet the long edge so the adjoining sheet can complete the circle.
+  const arc = (i: number, outer: boolean): Point => {
+    const t = i / 18,
+      a = Math.PI * (0.5 + t),
+      pool = Math.sin(Math.PI * t),
+      r = outer ? 0.099 + 0.002 * pool * Math.sin(i * 4) : 0.089 - 0.01 * pool;
+    return [
+      edge + r * Math.cos(a),
+      0.407 + r * Math.sin(a),
+      i === 0 || i === 18 ? 0.0374 : 0.042,
+    ];
+  };
+  for (let i = 0; i < 18; i++)
+    wallet(ink, arc(i, false), arc(i, true), arc(i + 1, true), arc(i + 1, false));
+  for (const [x, y, r] of [
+    [0.102, 0.376, 0.011],
+    [0.077, 0.39, 0.007],
+    [0.082, 0.355, 0.005],
+    [0.162, 0.303, 0.007],
+  ] as const)
+    wallet(
+      ink,
+      [x - r, y, 0.045],
+      [x, y + r, 0.045],
+      [x + r, y, 0.045],
+      [x, y - 1.3 * r, 0.045],
+    );
 };
 
 const mapStand = (face: Face, finished: boolean) => {

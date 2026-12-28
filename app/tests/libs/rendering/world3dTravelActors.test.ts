@@ -267,6 +267,7 @@ it.each([
   ["packGoat", 0, 2, true],
   ["iceCarving", 0, 2, true],
   ["inkCase", 1, 0, true],
+  ["ledgerPacket", 1, 0, true],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],

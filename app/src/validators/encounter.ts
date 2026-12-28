@@ -30,6 +30,7 @@ export const villageScenery = {
   gingerCat: { label: "Ginger cat", closeUp: true },
   iceCarving: { label: "Ice carving", closeUp: true },
   inkCase: { label: "Sealed ink case", closeUp: true },
+  ledgerPacket: { label: "Ledger packet", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },
   shrineFalls: { label: "Shrine waterfall", closeUp: true },
   satchelFalls: { label: "Shrine waterfall with satchel", closeUp: true },
