@@ -50,6 +50,7 @@ import {
   resolvePuppetCreator,
 } from "@/libs/combat/puppet";
 import {
+  findSummonSource,
   insertStandInAfterCaster,
   shouldPilotSummon,
   summonCastBlockedReason,
@@ -2938,10 +2939,7 @@ export const summon = (
       // processUsersForBattle loads AI templates with controllerId = their DB
       // userId (=== effect.aiId) and a fresh nanoid as their in-battle userId.
       // effect.aiId always names the template, so a re-cast resolves it again.
-      // A dungeon enemy can share the source ID after spending its loadout.
-      const ai =
-        usersState.find((u) => u.controllerId === effect.aiId && u.isSummonTemplate) ??
-        usersState.find((u) => u.controllerId === effect.aiId);
+      const ai = findSummonSource(usersState, effect.aiId);
       // Cap backstop. The router refuses a blocked cast before any pools are
       // spent, so a human never reaches this; it still guards AI casts and any
       // other path that reaches applyEffects directly.

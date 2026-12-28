@@ -196,6 +196,43 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
     expect(self(nextBattle).longitude).toBe(5);
   });
 
+  it("stops using movement scrolls once the player reaches the coordinate", () => {
+    const coordinates = { longitude: 3, latitude: 1 };
+    const battle = mkBattle(
+      ActionUseSpecificItem.parse({
+        itemId: SCROLL,
+        target: "COORDINATE",
+        coordinates,
+      }),
+      [],
+      moveFallback,
+    );
+    equipScroll(battle, {
+      ...jump,
+      method: "SINGLE",
+      effects: [makeTag("move")],
+      actionCostPerc: 20,
+    });
+    battle.extraState.items[SCROLL]!.stackSize = 3;
+    self(battle).items[0]!.quantity = 3;
+
+    const first = act(battle);
+    expect(first.nextActionId).toBe(SCROLL);
+    expect(self(first.nextBattle)).toMatchObject(coordinates);
+    const second = act(first.nextBattle);
+    expect(second.nextActionId).toBe("move");
+    expect(self(second.nextBattle).items[0]?.quantity).toBe(2);
+    expect(self(second.nextBattle).curChakra).toBe(self(first.nextBattle).curChakra);
+  });
+
+  it("allows a jump that also deals area damage on the player's tile", () => {
+    const battle = mkBattle(
+      ActionUseSpecificJutsu.parse({ jutsuId: JUMP, target: "SELF" }),
+      [JUMP],
+    );
+    expect(act(battle).nextActionId).toBe(JUMP);
+  });
+
   it("keeps a newly injected jump on cooldown for the next AI action", () => {
     const battle = mkBattle(jumpAction, [], ActionEndTurn.parse({}));
     battle.extraState.jutsus[JUMP] = {
@@ -273,6 +310,32 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
         (u) => u.controllerId === "user_h1" && u.isSummon && u.curHealth > 0,
       ),
     ).toHaveLength(1);
+  });
+
+  it("keeps a summon scroll until the creature can fit somewhere on the field", () => {
+    const battle = mkBattle(scrollAction, [], moveFallback);
+    equipScroll(battle, summonJutsu());
+    battle.width = 9;
+    battle.height = 8;
+    Object.assign(self(battle), { longitude: 3, latitude: 2 });
+    Object.assign(battle.usersState[1]!, { longitude: 5, latitude: 5 });
+    battle.usersState[2]!.battleFootprintRadius = 2;
+    battle.groundEffects = [
+      makeEffect("barrier", { rounds: 3 }, { id: "wall-1", longitude: 3, latitude: 5 }),
+      makeEffect("barrier", { rounds: 3 }, { id: "wall-2", longitude: 5, latitude: 2 }),
+    ];
+
+    const blocked = act(battle);
+    expect(blocked.nextActionId).toBe("move");
+    expect(self(blocked.nextBattle).items[0]?.quantity).toBe(1);
+    expect(self(blocked.nextBattle).curChakra).toBe(self(battle).curChakra);
+
+    battle.groundEffects = [];
+    const cast = act(battle);
+    expect(cast.nextActionId).toBe(SCROLL);
+    expect(cast.nextBattle.usersState).toContainEqual(
+      expect.objectContaining({ summonSourceId: CREATURE, battleFootprintRadius: 2 }),
+    );
   });
 
   it.each([

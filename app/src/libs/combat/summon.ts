@@ -57,6 +57,11 @@ export const usesPlayerAiRules = (actor: BattleUserState): boolean =>
   !!actor.isVillageDutyCopy ||
   !!actor.isPlayerRuleClone;
 
+/** Prefer the pristine template when a combatant shares the same source AI id. */
+export const findSummonSource = (usersState: BattleUserState[], aiId: string) =>
+  usersState.find((user) => user.controllerId === aiId && user.isSummonTemplate) ??
+  usersState.find((user) => user.controllerId === aiId);
+
 /** The controller's live summons. Clones are excluded (see isClone) so they
  *  neither block summoning nor are blocked by a summon. */
 export const liveSummonsOf = (

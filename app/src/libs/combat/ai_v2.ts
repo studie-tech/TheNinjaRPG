@@ -26,6 +26,7 @@ import {
   captureBattleReplayAction,
 } from "@/libs/combat/replay";
 import {
+  findSummonSource,
   hasLiveSummon,
   isSummonActionCastable,
   summonActionBlockedReason,
@@ -218,16 +219,9 @@ export const performAIaction = (
         if (isImmobilized && action.effects.some((e) => e.type === "move"))
           return false;
         if (!action.effects.some((e) => e.type === "summon")) return true;
-        if (
-          skipSummons ||
-          summonActionBlockedReason(action, user, nextBattle.usersState)
-        )
-          return false;
-        // An injected jutsu can lack a template or combatant to clone.
-        return action.effects.every(
-          (tag) =>
-            tag.type !== "summon" ||
-            nextBattle.usersState.some((u) => u.controllerId === tag.aiId),
+        return (
+          !skipSummons &&
+          !summonActionBlockedReason(action, user, nextBattle.usersState)
         );
       });
     }
@@ -528,6 +522,27 @@ export const performAIaction = (
       return undefined;
     };
 
+    // A large summon can relocate anywhere on the field. Failed rules leave the
+    // board unchanged, so each footprint needs at most one search per decision.
+    let summonFitsByRadius: boolean[] | undefined;
+    const canSpawnSummon = (aiId: string) => {
+      const { usersState, groundEffects } = nextBattle;
+      const source = findSummonSource(usersState, aiId);
+      if (!source) return false;
+      const radius = combatFootprintRadius(source);
+      if (!radius) return true;
+      const cached = summonFitsByRadius?.[radius];
+      if (cached !== undefined) return cached;
+      const spawn = { ...source, userId: undefined };
+      summonFitsByRadius ??= [];
+      summonFitsByRadius[radius] = grid
+        .toArray()
+        .some(({ col, row }) =>
+          canPlaceCombatant(spawn, col, row, usersState, groundEffects, nextBattle),
+        );
+      return summonFitsByRadius[radius];
+    };
+
     // Go through rules
     for (const rule of aiProfile?.rules ?? []) {
       /** ************************ */
@@ -628,11 +643,27 @@ export const performAIaction = (
                   (a, b) => grid.distance(origin, a) - grid.distance(origin, b),
                 )[0]
               : undefined;
-          return {
-            action,
-            long: tile?.col ?? target.longitude,
-            lat: tile?.row ?? target.latitude,
-          };
+          const long = tile?.col ?? target.longitude;
+          const lat = tile?.row ?? target.latitude;
+          if (hasPlayerRules && action.type !== "basic") {
+            // Jumps with damage or buffs can still be useful on the caster's tile.
+            if (
+              long === user.longitude &&
+              lat === user.latitude &&
+              action.effects.some((tag) => tag.type === "move") &&
+              action.effects.every(
+                (tag) => tag.type === "move" || tag.type === "visual",
+              )
+            )
+              return undefined;
+            if (
+              action.effects.some(
+                (tag) => tag.type === "summon" && !canSpawnSummon(tag.aiId),
+              )
+            )
+              return undefined;
+          }
+          return { action, long, lat };
         };
         // Go through different actions
         if (rule.action.type === "move_towards_opponent") {
