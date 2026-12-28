@@ -118,8 +118,10 @@ it.each([
     const view = render(<ClanMembers userId={userId} clanId="clan" />);
     fireEvent.click(view.getByRole("button", { name: trigger }));
     expect(view.getByRole("dialog")).toBeTruthy();
-    data.playsAsPlayer = true;
-    view.rerender(<ClanMembers userId={userId} clanId="clan" />);
-    expect(!!view.queryByRole("dialog")).toBe(allowed);
+    for (const playsAsPlayer of [true, false]) {
+      data.playsAsPlayer = playsAsPlayer;
+      view.rerender(<ClanMembers userId={userId} clanId="clan" />);
+      expect(!!view.queryByRole("dialog")).toBe(allowed);
+    }
   },
 );

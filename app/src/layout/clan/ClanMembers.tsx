@@ -175,26 +175,33 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     });
   }, [clanData, clanDataUpdatedAt, successfulDemotions.length]);
 
-  // Loader
-  if (!clanData) return <Loader explanation="Loading clan data" />;
-
   // Derived
   const isColeader = checkCoLeader(userId, clanData);
-  const isLeader = userId === clanData.leaderId;
+  const isLeader = userId === clanData?.leaderId;
   const canEdit = userData ? canEditClans(userData.role) : false;
   // Co-leaders may manage ordinary members and step down themselves.
   const canManageMember = (memberId: string) =>
     canEdit ||
-    (memberId !== clanData.leaderId &&
+    (memberId !== clanData?.leaderId &&
       (isLeader ||
         (isColeader && (memberId === userId || !checkCoLeader(memberId, clanData)))));
   const findTarget = (targetId: string | null) =>
-    clanData.members.find(
+    clanData?.members.find(
       (member) => member.userId === targetId && canManageMember(member.userId),
     );
   const kickTarget = findTarget(kickTargetId);
   const promoteTarget = findTarget(promoteTargetId);
   const demoteTarget = findTarget(demoteTargetId);
+
+  useEffect(() => {
+    if (!kickTarget) setKickTargetId(null);
+    if (!promoteTarget) setPromoteTargetId(null);
+    if (!demoteTarget) setDemoteTargetId(null);
+  }, [kickTarget, promoteTarget, demoteTarget]);
+
+  // Loader
+  if (!clanData) return <Loader explanation="Loading clan data" />;
+
   const promoteTargetIsLeader = promoteTarget?.userId === clanData.leaderId;
   const promoteTargetIsColeader = promoteTarget
     ? checkCoLeader(promoteTarget.userId, clanData)
