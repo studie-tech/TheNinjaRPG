@@ -5,6 +5,7 @@ import {
   compactStreakRewards,
   formatEventPassCost,
   getStreakClaimState,
+  getStreakDateNote,
   isActivityStreakPopupBlocking,
   isEventPassCompletion,
   isStreakContinuous,
@@ -367,6 +368,69 @@ describe("streak claim state", () => {
       getStreakClaimState({ ...base, currentDay: 7 }, recurring, now, now)
         .isPassCompleted,
     ).toBe(false);
+  });
+});
+
+describe("streak date note", () => {
+  // Late evening UTC: Copenhagen is already on the next day, the streak calendar is not.
+  const startedAt = new Date("2026-12-21T23:30:00Z");
+  const utcDay = (date: Date | string) =>
+    new Date(date).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+
+  it("tells a player who is on track where catch-up starts counting", () => {
+    const note = getStreakDateNote({
+      streakType: "RECURRING",
+      currentDay: 3,
+      needsCatchUp: false,
+      startedAt,
+    });
+    expect(note).toBe(
+      `Your streak counts from ${utcDay(startedAt)}, when you started it. Days before that can't be caught up.`,
+    );
+    // The UTC day, not the next day it already is in Copenhagen.
+    expect(note).not.toContain(utcDay("2026-12-22T12:00:00Z"));
+  });
+
+  it("explains the first claim to a player who has not started a recurring streak", () => {
+    expect(
+      getStreakDateNote({
+        streakType: "RECURRING",
+        currentDay: 0,
+        needsCatchUp: false,
+        startedAt,
+      }),
+    ).toBe(
+      "Your streak starts with your first claim. Days before that can't be caught up.",
+    );
+  });
+
+  it("counts an unclaimed event pass from its purchase", () => {
+    expect(
+      getStreakDateNote({
+        streakType: "EVENT_PASS",
+        currentDay: 0,
+        needsCatchUp: false,
+        startedAt,
+      }),
+    ).toBe(
+      `Your streak counts from ${utcDay(startedAt)}, when you got this pass. Days before that can't be caught up.`,
+    );
+  });
+
+  it("leaves catch-up to its own panel and still shows the end date", () => {
+    const behind = {
+      streakType: "EVENT_PASS",
+      currentDay: 2,
+      needsCatchUp: true,
+      startedAt,
+    };
+    expect(getStreakDateNote(behind)).toBeNull();
+    const endsAt = "2026-12-30T00:00:00Z";
+    expect(getStreakDateNote({ ...behind, endsAt })).toBe(`Ends ${utcDay(endsAt)}.`);
   });
 });
 

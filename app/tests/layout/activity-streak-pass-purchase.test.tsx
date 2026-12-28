@@ -116,3 +116,39 @@ it("disables the purchase trigger while a purchase is in flight", async () => {
   pending.resolve({ success: false, message: "Not enough ryo" });
   await waitFor(async () => expect((await purchaseButton(view)).disabled).toBe(false));
 });
+
+it("says where an on-track streak counts from and when the event pass ends", async () => {
+  vi.spyOn(streaks, "useActivityStreaks").mockImplementation(
+    () =>
+      ({
+        data: {
+          streaks: [
+            {
+              configId: "winter",
+              configName: "Winter Pass",
+              configImage: null,
+              streakType: "EVENT_PASS",
+              totalDays: 12,
+              currentDay: 3,
+              theoreticalMaxDay: 3,
+              daysToGo: 0,
+              nextDayNumber: 4,
+              canClaimToday: false,
+              alreadyClaimedToday: true,
+              needsCatchUp: false,
+              nextRewards: null,
+              allRewards: [],
+              startedAt: new Date("2026-12-21T10:00:00Z"),
+              endsAt: new Date("2026-12-30T00:00:00Z"),
+            },
+          ],
+          activeRecurringConfig: null,
+        },
+        isLoading: false,
+      }) as never,
+  );
+  const view = mount();
+  const note = await view.findByText(/Your streak counts from/);
+  expect(note.textContent).toContain("Days before that can't be caught up.");
+  expect(note.textContent).toMatch(/Ends .*30/);
+});

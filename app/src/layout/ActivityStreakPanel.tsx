@@ -20,7 +20,7 @@ import { useClaimStreakDay } from "@/hooks/useClaimStreakDay";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
-import { formatEventPassCost } from "@/libs/activityStreak";
+import { formatEventPassCost, getStreakDateNote } from "@/libs/activityStreak";
 import { getRewardPreview } from "@/libs/objectives";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -209,175 +209,189 @@ const StreakCard: React.FC<{
   streak: StreakCardData;
   claimStreak: ReturnType<typeof useClaimStreakDay>;
   claimPanelClassName?: string;
-}> = ({ streak, claimStreak, claimPanelClassName }) => (
-  <Card className="relative overflow-hidden">
-    <ConfigBanner image={streak.configImage} name={streak.configName} />
-    <CardHeader className={cn("pb-2", streak.configImage && "pt-20")}>
-      <CardTitle className="flex items-center justify-between">
-        <span className="flex items-center gap-2">
-          <Gift className="h-5 w-5" />
-          {streak.configName}
-        </span>
-        <div className="flex items-center gap-2">
-          <Badge variant={streak.streakType === "RECURRING" ? "default" : "secondary"}>
-            {streak.streakType === "RECURRING" ? "Daily" : "Event"}
-          </Badge>
-          <span className="font-normal text-muted-foreground text-sm">
-            Day {streak.currentDay}/{streak.totalDays}
+}> = ({ streak, claimStreak, claimPanelClassName }) => {
+  const dateNote = getStreakDateNote(streak);
+  return (
+    <Card className="relative overflow-hidden">
+      <ConfigBanner image={streak.configImage} name={streak.configName} />
+      <CardHeader className={cn("pb-2", streak.configImage && "pt-20")}>
+        <CardTitle className="flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <Gift className="h-5 w-5" />
+            {streak.configName}
           </span>
-        </div>
-      </CardTitle>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      {/* Catchup panel - shown when user is behind and needs to catch up */}
-      {streak.needsCatchUp && (
-        <div className="mt-2 space-y-3 rounded-lg bg-orange-500/10 p-4">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
-            <div className="flex-1">
-              <p className="font-medium text-orange-700 dark:text-orange-400">
-                {streak.daysToGo ?? 1} day{(streak.daysToGo ?? 1) > 1 ? "s" : ""}{" "}
-                behind!
-              </p>
-              <p className="mt-1 text-orange-600 text-sm dark:text-orange-500">
-                Pay {COST_STREAK_CATCHUP_DAY} rep per day to catch up, or reset your
-                streak.
-              </p>
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={streak.streakType === "RECURRING" ? "default" : "secondary"}
+            >
+              {streak.streakType === "RECURRING" ? "Daily" : "Event"}
+            </Badge>
+            <span className="font-normal text-muted-foreground text-sm">
+              Day {streak.currentDay}/{streak.totalDays}
+            </span>
+          </div>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* Catchup panel - shown when user is behind and needs to catch up */}
+        {streak.needsCatchUp && (
+          <div className="mt-2 space-y-3 rounded-lg bg-orange-500/10 p-4">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
+              <div className="flex-1">
+                <p className="font-medium text-orange-700 dark:text-orange-400">
+                  {streak.daysToGo ?? 1} day{(streak.daysToGo ?? 1) > 1 ? "s" : ""}{" "}
+                  behind!
+                </p>
+                <p className="mt-1 text-orange-600 text-sm dark:text-orange-500">
+                  Pay {COST_STREAK_CATCHUP_DAY} rep per day to catch up, or reset your
+                  streak.
+                </p>
+              </div>
+            </div>
+
+            {/* Catchup progress info */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-background/50 p-2 text-sm">
+              <span>
+                Current: Day {streak.currentDay} → Target: Day{" "}
+                {streak.theoreticalMaxDay ?? streak.totalDays}
+              </span>
+              <span className="font-medium">
+                {streak.daysToGo ?? 1} day{(streak.daysToGo ?? 1) > 1 ? "s" : ""} to
+                catch up
+              </span>
+            </div>
+
+            {/* Next reward preview */}
+            <div className="text-muted-foreground text-sm">
+              <span className="font-medium">Day {streak.nextDayNumber} rewards: </span>
+              {getRewardPreview(streak.nextRewards) || "Daily reward"}
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex flex-wrap gap-2">
+              <Confirm
+                title="Reset Streak"
+                button={
+                  <Button
+                    variant="outline"
+                    disabled={claimStreak.isPending}
+                    className="flex-1"
+                  >
+                    <RotateCcw className="mr-2 h-4 w-4" />
+                    Reset to Day 1
+                  </Button>
+                }
+                onAccept={(e) => {
+                  e.preventDefault();
+                  claimStreak.mutate({ configId: streak.configId, reset: true });
+                }}
+              >
+                <div className="space-y-2">
+                  <p>
+                    Your streak will <strong>reset to day 1</strong>.
+                  </p>
+                  <p>Your current progress (day {streak.currentDay}) will be lost.</p>
+                </div>
+              </Confirm>
+              <Button
+                variant="default"
+                disabled={claimStreak.isPending}
+                className="flex-1"
+                onClick={() =>
+                  claimStreak.mutate({
+                    configId: streak.configId,
+                    payCatchUp: true,
+                  })
+                }
+              >
+                <ArrowRight className="mr-2 h-4 w-4" />
+                {claimStreak.isPending
+                  ? "Claiming..."
+                  : `Claim Day ${streak.nextDayNumber} (${COST_STREAK_CATCHUP_DAY} rep)`}
+              </Button>
             </div>
           </div>
+        )}
 
-          {/* Catchup progress info */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-background/50 p-2 text-sm">
-            <span>
-              Current: Day {streak.currentDay} → Target: Day{" "}
-              {streak.theoreticalMaxDay ?? streak.totalDays}
-            </span>
-            <span className="font-medium">
-              {streak.daysToGo ?? 1} day{(streak.daysToGo ?? 1) > 1 ? "s" : ""} to catch
-              up
-            </span>
-          </div>
-
-          {/* Next reward preview */}
-          <div className="text-muted-foreground text-sm">
-            <span className="font-medium">Day {streak.nextDayNumber} rewards: </span>
-            {getRewardPreview(streak.nextRewards) || "Daily reward"}
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex flex-wrap gap-2">
-            <Confirm
-              title="Reset Streak"
-              button={
-                <Button
-                  variant="outline"
-                  disabled={claimStreak.isPending}
-                  className="flex-1"
-                >
-                  <RotateCcw className="mr-2 h-4 w-4" />
-                  Reset to Day 1
-                </Button>
-              }
-              onAccept={(e) => {
-                e.preventDefault();
-                claimStreak.mutate({ configId: streak.configId, reset: true });
-              }}
-            >
-              <div className="space-y-2">
-                <p>
-                  Your streak will <strong>reset to day 1</strong>.
-                </p>
-                <p>Your current progress (day {streak.currentDay}) will be lost.</p>
-              </div>
-            </Confirm>
+        {/* Normal claim button (when streak is not broken) */}
+        {streak.canClaimToday && !streak.needsCatchUp && (
+          <div
+            className={cn(
+              "flex items-center justify-between rounded-lg bg-primary/10 p-3",
+              claimPanelClassName,
+            )}
+          >
+            <div>
+              <p className="font-medium">
+                Day {streak.nextDayNumber} rewards available!
+              </p>
+              <p className="text-muted-foreground text-sm">
+                {getRewardPreview(streak.nextRewards) || "Claim your daily reward"}
+              </p>
+            </div>
             <Button
-              variant="default"
+              onClick={() => claimStreak.mutate({ configId: streak.configId })}
               disabled={claimStreak.isPending}
-              className="flex-1"
-              onClick={() =>
-                claimStreak.mutate({
-                  configId: streak.configId,
-                  payCatchUp: true,
-                })
-              }
             >
-              <ArrowRight className="mr-2 h-4 w-4" />
-              {claimStreak.isPending
-                ? "Claiming..."
-                : `Claim Day ${streak.nextDayNumber} (${COST_STREAK_CATCHUP_DAY} rep)`}
+              {claimStreak.isPending ? "Claiming..." : "Claim"}
             </Button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Normal claim button (when streak is not broken) */}
-      {streak.canClaimToday && !streak.needsCatchUp && (
-        <div
-          className={cn(
-            "flex items-center justify-between rounded-lg bg-primary/10 p-3",
-            claimPanelClassName,
-          )}
-        >
-          <div>
-            <p className="font-medium">Day {streak.nextDayNumber} rewards available!</p>
-            <p className="text-muted-foreground text-sm">
-              {getRewardPreview(streak.nextRewards) || "Claim your daily reward"}
+        {/* Show "all caught up" only when user is caught up and has claimed today */}
+        {streak.alreadyClaimedToday && !streak.needsCatchUp && (
+          <div className="rounded-lg bg-green-500/10 p-3">
+            <p className="font-medium text-green-700 dark:text-green-400">
+              Today&apos;s streak claimed! Come back tomorrow.
             </p>
           </div>
-          <Button
-            onClick={() => claimStreak.mutate({ configId: streak.configId })}
-            disabled={claimStreak.isPending}
-          >
-            {claimStreak.isPending ? "Claiming..." : "Claim"}
-          </Button>
-        </div>
-      )}
+        )}
 
-      {/* Show "all caught up" only when user is caught up and has claimed today */}
-      {streak.alreadyClaimedToday && !streak.needsCatchUp && (
-        <div className="rounded-lg bg-green-500/10 p-3">
-          <p className="font-medium text-green-700 dark:text-green-400">
-            Today&apos;s streak claimed! Come back tomorrow.
+        {dateNote && (
+          <p className="flex items-start gap-1.5 text-muted-foreground text-xs">
+            <Calendar className="mt-px h-3 w-3 flex-shrink-0" />
+            <span>{dateNote}</span>
           </p>
+        )}
+
+        {/* Progress grid */}
+        <div className="grid grid-cols-7 gap-2">
+          {Array.from({ length: streak.totalDays }, (_, i) => i + 1).map((day, i) => {
+            const isClaimed = day <= streak.currentDay;
+            const isNext =
+              day === streak.nextDayNumber &&
+              (streak.canClaimToday || streak.needsCatchUp);
+            // A day is "to catch up" if it's between currentDay and theoreticalMaxDay
+            const isMissed =
+              streak.needsCatchUp &&
+              streak.theoreticalMaxDay !== undefined &&
+              day > streak.currentDay &&
+              day <= streak.theoreticalMaxDay;
+            const isFuture = day > (streak.theoreticalMaxDay ?? streak.nextDayNumber);
+            const reward = streak.allRewards.find((r) => r.dayNumber === day);
+            const rewardPreview = getRewardPreview(reward?.rewards ?? null);
+
+            return (
+              <DayCell
+                key={`${day}-${i}`}
+                day={day}
+                isClaimed={isClaimed}
+                isNext={isNext}
+                isMissed={isMissed && !isNext}
+                isFuture={isFuture && !isMissed}
+                rewardImage={reward?.image}
+                rewardPreview={rewardPreview}
+              />
+            );
+          })}
         </div>
-      )}
 
-      {/* Progress grid */}
-      <div className="grid grid-cols-7 gap-2">
-        {Array.from({ length: streak.totalDays }, (_, i) => i + 1).map((day, i) => {
-          const isClaimed = day <= streak.currentDay;
-          const isNext =
-            day === streak.nextDayNumber &&
-            (streak.canClaimToday || streak.needsCatchUp);
-          // A day is "to catch up" if it's between currentDay and theoreticalMaxDay
-          const isMissed =
-            streak.needsCatchUp &&
-            streak.theoreticalMaxDay !== undefined &&
-            day > streak.currentDay &&
-            day <= streak.theoreticalMaxDay;
-          const isFuture = day > (streak.theoreticalMaxDay ?? streak.nextDayNumber);
-          const reward = streak.allRewards.find((r) => r.dayNumber === day);
-          const rewardPreview = getRewardPreview(reward?.rewards ?? null);
-
-          return (
-            <DayCell
-              key={`${day}-${i}`}
-              day={day}
-              isClaimed={isClaimed}
-              isNext={isNext}
-              isMissed={isMissed && !isNext}
-              isFuture={isFuture && !isMissed}
-              rewardImage={reward?.image}
-              rewardPreview={rewardPreview}
-            />
-          );
-        })}
-      </div>
-
-      <StreakLegend showCatchUp={streak.needsCatchUp} />
-    </CardContent>
-  </Card>
-);
+        <StreakLegend showCatchUp={streak.needsCatchUp} />
+      </CardContent>
+    </Card>
+  );
+};
 
 /** Explain streak-day colors, including catch-up only when that option is available. */
 const StreakLegend: React.FC<{ showCatchUp: boolean }> = ({ showCatchUp }) => (
@@ -551,4 +565,4 @@ type StreakCardData = Pick<
   | "nextRewards"
   | "allRewards"
 > &
-  Partial<Pick<UserStreak, "theoreticalMaxDay" | "daysToGo">>;
+  Partial<Pick<UserStreak, "theoreticalMaxDay" | "daysToGo" | "startedAt" | "endsAt">>;

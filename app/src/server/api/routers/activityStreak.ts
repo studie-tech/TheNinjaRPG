@@ -182,6 +182,8 @@ export const activityStreakRouter = createTRPCRouter({
             allRewards: config.rewards,
             startedAt: progress.startedAt,
             lastClaimDate: progress.lastClaimDate,
+            // Only event passes stop at their end date; recurring streaks ignore it.
+            endsAt: config.streakType === "EVENT_PASS" ? config.endDate : null,
           };
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);
