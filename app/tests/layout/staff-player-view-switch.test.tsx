@@ -25,6 +25,7 @@ beforeEach(() => {
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   mockUserContextValue({
+    userId: "viewer",
     data: { playsAsPlayer: false },
     updateUser,
     refreshUser,
@@ -114,7 +115,7 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.jutsu.getAllNames, undefined, "query"),
     getQueryKey(testApi.linkPromotion.getLinkPromotions, {}, "infinite"),
     getQueryKey(testApi.logs.getContentChanges, { logtype: "clan" }, "infinite"),
-    getQueryKey(testApi.profile.getPublicUser, { userId: "viewer" }, "query"),
+    getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
     getQueryKey(testApi.quests.getAll, { limit: 10, hidden: true }, "infinite"),
     getQueryKey(testApi.quests.getAllNames, undefined, "query"),
     getQueryKey(testApi.reports.getBan, undefined, "query"),
@@ -129,6 +130,12 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.villageMission.get, { id: "home" }, "query"),
     getQueryKey(testApi.war.getElderVotes, { villageId: "other" }, "query"),
   ];
+  const ownProfile = getQueryKey(
+    testApi.profile.getPublicUser,
+    { userId: "viewer" },
+    "query",
+  );
+  queryClient.setQueryData(ownProfile, { userId: "viewer" });
   const inbox = getQueryKey(testApi.comments.getUserConversations, undefined, "query");
   for (const key of filteredKeys) queryClient.setQueryData(key, { canModerate: true });
   queryClient.setQueryData(inbox, ["conversation"]);
@@ -136,6 +143,7 @@ it("evicts inactive queries filtered by player view and preserves the conversati
   fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
   await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
   for (const key of filteredKeys) expect(queryClient.getQueryData(key)).toBeUndefined();
+  expect(queryClient.getQueryData(ownProfile)).toEqual({ userId: "viewer" });
   expect(queryClient.getQueryData(inbox)).toEqual(["conversation"]);
 });
 

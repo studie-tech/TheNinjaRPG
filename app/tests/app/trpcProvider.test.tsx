@@ -410,6 +410,7 @@ it("clears staff data when a profile read discovers a view switch in another tab
     getQueryKey(testApi.forum.getContext, undefined, "query"),
     getQueryKey(testApi.bloodright.get, undefined, "query"),
     getQueryKey(testApi.coop.quest.overview, undefined, "query"),
+    getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
     getQueryKey(testApi.item.getEvolutions, { itemId: "item" }, "query"),
     getQueryKey(testApi.jutsu.getEvolutions, { jutsuId: "jutsu" }, "query"),
     getQueryKey(testApi.quests.allianceBuilding, { villageId: "home" }, "query"),
@@ -435,6 +436,12 @@ it("clears staff data when a profile read discovers a view switch in another tab
     });
   const result = deferred<string[]>();
   const load = vi.fn(() => result.promise);
+  const ownProfile = new QueryObserver(queryClient, {
+    queryKey: getQueryKey(testApi.profile.getPublicUser, { userId: "staff" }, "query"),
+    initialData: ["equipped jutsu"],
+    queryFn: load,
+  });
+  profileObservers.push(ownProfile.subscribe(() => {}));
   const observers = filteredKeys.map((queryKey) => {
     const observer = new QueryObserver(queryClient, {
       queryKey,
@@ -450,6 +457,7 @@ it("clears staff data when a profile read discovers a view switch in another tab
   expect(load).not.toHaveBeenCalled();
   expect(queryClient.getQueryData(queue)).toEqual(["staff review"]);
   await readProfile(true);
+  expect(ownProfile.getCurrentResult().data).toEqual(["equipped jutsu"]);
   expect(load).toHaveBeenCalledTimes(observers.length);
   for (const observer of observers)
     expect(observer.getCurrentResult().data).toBeUndefined();
