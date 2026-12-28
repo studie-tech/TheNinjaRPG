@@ -220,9 +220,16 @@ export const performAIaction = (
     const namedActions = affordableActions.filter((action) => {
       if (!canActWith(action)) return false;
       if (!hasPlayerRules) return true;
-      if (skipSummons && action.effects.some((e) => e.type === "summon")) return false;
       if (isImmobilized && action.effects.some((e) => e.type === "move")) return false;
-      return !summonActionBlockedReason(action, user, nextBattle.usersState);
+      if (!action.effects.some((e) => e.type === "summon")) return true;
+      if (skipSummons || summonActionBlockedReason(action, user, nextBattle.usersState))
+        return false;
+      // An injected jutsu can be in the catalog without a template or combatant to clone.
+      return action.effects.every(
+        (tag) =>
+          tag.type !== "summon" ||
+          nextBattle.usersState.some((u) => u.controllerId === tag.aiId),
+      );
     });
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.

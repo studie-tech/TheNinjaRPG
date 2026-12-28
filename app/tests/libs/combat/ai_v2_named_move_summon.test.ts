@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Grid, rectangle } from "honeycomb-grid";
+import { actionPointsAfterAction, getDefaultBasicActions } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { clone } from "@/libs/combat/tags";
 import { getTurnControl } from "@/libs/combat/turn";
@@ -252,6 +253,39 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
       expect(self(nextBattle).curChakra).toBe(self(battle).curChakra);
     },
   );
+
+  it("uses an injected summon only when the battle has a source for it", () => {
+    const battle = mkBattle(
+      ActionUseSpecificJutsu.parse({ jutsuId: SUMMON, target: FREE_TILE }),
+      [],
+    );
+    battle.usersState = battle.usersState.filter((u) => !u.isSummonTemplate);
+    battle.extraState.jutsus[SUMMON] = {
+      ...summonJutsu(),
+      injectableInBattle: true,
+      chakraCost: 10,
+    };
+    battle.usersEffects.push(
+      makeEffect(
+        "injectjutsus",
+        { jutsuIds: [SUMMON], rounds: 3 },
+        { targetId: "user_h1" },
+      ),
+    );
+    battle.extraState.aiProfiles[PROFILE]!.rules.push({
+      conditions: [],
+      action: ActionMoveTowardsOpponent.parse({ target: "CLOSEST_OPPONENT" }),
+    });
+    const move = getDefaultBasicActions(self(battle)).basicMove;
+    const { apAfter } = actionPointsAfterAction(self(battle), battle, move);
+    const { nextActionId, nextBattle } = act(battle);
+    expect(nextActionId).toBe("move");
+    expect(self(nextBattle).actionPoints).toBe(apAfter);
+    expect(self(nextBattle).curChakra).toBe(self(battle).curChakra);
+
+    battle.usersState.find((u) => u.userId === "foe")!.controllerId = CREATURE;
+    expect(act(battle).nextActionId).toBe(SUMMON);
+  });
 
   it("skips a prevented summon scroll and restarts the combo after moving", () => {
     const trap = makeJutsu({
