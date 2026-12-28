@@ -15,7 +15,6 @@ import ForumManagement from "@/app/[shell]/forum/manage/page";
 import * as ContentBox from "@/layout/ContentBox";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -91,14 +90,15 @@ afterEach(() => {
 });
 
 /** Exercise the actual staff form with controlled application responses and the existing picker contract. */
-async function renderManagement(tab = "Staff") {
+function renderWorkspace(hasAccess: boolean) {
   const trpcClient = testApi.createClient({
     links: [
       () =>
         ({ op }) =>
           observable((observer) => {
             let data: unknown = [];
-            if (op.path === "forum.administration")
+            if (op.path === "forum.administration" && !hasAccess) data = null;
+            else if (op.path === "forum.administration")
               data = {
                 canManage: true,
                 boards: hasLocations
@@ -150,15 +150,45 @@ async function renderManagement(tab = "Staff") {
           }),
     ],
   });
-  const view = render(
+  return render(
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
       <ForumManagement />
     </TrpcTestProviders>,
   );
+}
+
+async function renderManagement(tab = "Staff") {
+  const view = renderWorkspace(true);
   const target = await view.findByRole("button", { name: tab });
   if (tab !== "Approvals") fireEvent.click(target);
   return view;
 }
+
+it("directs moderators in player view to the switch instead of denying permission", async () => {
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: true } });
+  const view = renderWorkspace(false);
+  const link = await view.findByRole("link", { name: "Staff tools" });
+  expect(link.getAttribute("href")).toBe("/manual#staff-tools");
+  expect(view.queryByText(/do not have permission/)).toBeNull();
+});
+
+it.each([
+  { role: "CONTENT", playsAsPlayer: true },
+  { role: "MODERATOR", playsAsPlayer: false },
+  { role: "MODERATOR", playsAsPlayer: true, isSilenced: true },
+  { role: "MODERATOR", playsAsPlayer: true, isBanned: true },
+])("shows only the permission denial for %p", async (data) => {
+  mockUserContextValue({ data });
+  const view = renderWorkspace(false);
+  expect(await view.findByText(/do not have permission/)).toBeTruthy();
+  expect(view.queryByRole("link", { name: "Staff tools" })).toBeNull();
+});
+
+it("keeps individual forum access available in player view", async () => {
+  mockUserContextValue({ data: { role: "CONTENT", playsAsPlayer: true } });
+  const view = await renderManagement("Approvals");
+  expect(view.queryByRole("link", { name: "Staff tools" })).toBeNull();
+});
 
 it("explains a missing player and applies selection and clearing without a second confirmation", async () => {
   const view = await renderManagement();

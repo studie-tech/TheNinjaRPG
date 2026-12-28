@@ -36,10 +36,10 @@ import { ForumAnalytics } from "@/layout/ForumAnalytics";
 import { ForumTopicTools } from "@/layout/ForumModeration";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { StaffPlayerViewNotice } from "@/layout/StaffPlayerViewNotice";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
+import { canModerate } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { addDays } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -54,7 +54,10 @@ import {
 /** Load one scoped staff workspace and retain scoped approvals, recovery, structure, access and audit views. */
 export function ForumManagementScreen() {
   const fieldPrefix = useId();
-  const { data: user } = useUserDataSelector((u) => ({ username: u.username }));
+  const { data: user } = useUserDataSelector((u) => ({
+    canResumeModeration:
+      u.playsAsPlayer && !u.isBanned && !u.isSilenced && canModerate(u.role),
+  }));
   const [tab, setTab] = useState("review");
   const [query, setQuery] = useState("");
   const [reviewPage, setReviewPage] = useState(0);
@@ -96,10 +99,17 @@ export function ForumManagementScreen() {
           )}
         </p>
       ) : !data.data ? (
-        <>
-          <StaffPlayerViewNotice hidden="forum tools are" />
+        user.canResumeModeration ? (
+          <p role="status">
+            To use your moderator role, turn off “Play as a regular player” under{" "}
+            <Link href="/manual#staff-tools" className="font-semibold underline">
+              Staff tools
+            </Link>
+            .
+          </p>
+        ) : (
           <p>You do not have permission to manage this forum.</p>
-        </>
+        )
       ) : (
         <>
           {/* Game sidebars constrain the workspace independently of the viewport. */}
