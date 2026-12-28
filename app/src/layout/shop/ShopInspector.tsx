@@ -175,9 +175,13 @@ export function ShopInspector({
       </Button>
     </p>
   );
-  const allowanceError =
-    allowance.isError &&
-    purchaseCheckError("Could not load purchase limits.", allowance.refetch);
+  const allowanceError = allowance.isError ? (
+    purchaseCheckError("Could not load purchase limits.", allowance.refetch)
+  ) : allowance.data === null ? (
+    <p role="alert" className="text-destructive text-sm">
+      This item is no longer available.
+    </p>
+  ) : null;
 
   return (
     // A lesson pointing at Buy lights the whole item where the screen has room, else what
@@ -192,7 +196,7 @@ export function ShopInspector({
         <span className="relative h-16 w-16 shrink-0">
           <ContentImage
             image={item.image}
-            alt={item.name}
+            alt=""
             rarity={item.rarity}
             className="h-full w-full"
           />

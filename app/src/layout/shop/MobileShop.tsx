@@ -96,7 +96,6 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     {
       staleTime: Infinity,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
     },
   );
 

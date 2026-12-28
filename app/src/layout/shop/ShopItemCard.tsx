@@ -35,7 +35,7 @@ export function ShopItemCard({
       <span className="relative h-11 w-11 shrink-0">
         <ContentImage
           image={item.image}
-          alt={item.name}
+          alt=""
           rarity={item.rarity}
           // Sized by the box, so the art stays inside the frame's border.
           className="h-full w-full"

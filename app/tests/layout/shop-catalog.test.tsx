@@ -342,6 +342,21 @@ describe("shop catalog", () => {
     );
   });
 
+  it("explains a removed item in the confirmation and the purchase sheet", () => {
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+    vi.spyOn(client.api.item.getPurchaseAllowance, "useQuery").mockReturnValue({
+      data: null,
+    } as never);
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    const dialog = within(view.getByRole("dialog", { name: "" }));
+    const message = "This item is no longer available.";
+    expect(dialog.getByRole("alert").textContent).toBe(message);
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(view.getByRole("alert").textContent).toBe(message);
+  });
+
   it("lets the player retry a failed limit check inside the confirmation", () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
