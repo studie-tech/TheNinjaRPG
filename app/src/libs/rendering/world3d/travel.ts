@@ -776,14 +776,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return obstacles;
   };
   const probeTarget = new Vector3();
-  const cameraLimit = (target: Vector3, eye: Vector3) => {
+  const cameraLimit = (target: Vector3, eye: Vector3, includeCanopy = false) => {
     let fraction = 1;
     for (const entry of sectors.values()) {
       if (overlaps(entry, target, eye))
         fraction = Math.min(
           fraction,
           entry.model.structures.cameraLimit(target, eye),
-          entry.model.scenery.trunks.cameraLimit(target, eye),
+          entry.model.scenery.trunks.cameraLimit(target, eye, includeCanopy),
         );
     }
     return fraction;

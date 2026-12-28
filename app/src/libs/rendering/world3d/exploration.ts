@@ -508,7 +508,7 @@ export const createChaseCamera = (
   canvas: HTMLCanvasElement,
   yaw: number,
   wake: () => void,
-  cameraLimit?: (target: Vector3, eye: Vector3) => number,
+  cameraLimit?: (target: Vector3, eye: Vector3, includeCanopy?: boolean) => number,
   // Home plans can represent a larger estate in the same model-space footprint.
   {
     scale = 1,
@@ -903,12 +903,12 @@ export const createChaseCamera = (
         probe.copy(foot);
         if (
           cameraLimit &&
-          (cameraLimit(landmark, eye) < 1 || cameraLimit(probe, eye) < 1)
+          (cameraLimit(landmark, eye, true) < 1 || cameraLimit(probe, eye, true) < 1)
         ) {
           eye.setFromCylindricalCoords(distance, yaw - angle, height).add(face);
           const clearance = Math.min(
-            cameraLimit(landmark, eye),
-            cameraLimit(probe, eye),
+            cameraLimit(landmark, eye, true),
+            cameraLimit(probe, eye, true),
           );
           if (clearance < 1) {
             const reach = distance * clearance;

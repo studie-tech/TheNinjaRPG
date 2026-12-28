@@ -661,6 +661,13 @@ it("shortens the camera arm for an intervening trunk, leaving the far side and c
   trees.add([new Matrix4().makeTranslation(3, 0, 2)], 7);
   const eye = new Vector3(13, 2, -6);
   const target = new Vector3(13, 1.25, -13);
+  // An off-axis tree masks the speaker in a fixed shot but must not interrupt a sprint.
+  const path = new Vector3(14.1, 1.25, -13);
+  const lens = new Vector3(14.1, 5, -6);
+  expect(trees.cameraLimit(path, lens)).toBe(1);
+  expect(trees.cameraLimit(path, lens, true)).toBeLessThan(1);
+  const near = new Vector3(13, 1.25, -11.5);
+  expect(trees.cameraLimit(near, eye, true)).toBeLessThan(1);
   const limit = trees.cameraLimit(target, eye);
   expect(limit).toBeGreaterThan(0);
   expect(target.clone().lerp(eye, limit).z).toBeLessThan(-10.28);

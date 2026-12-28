@@ -43,9 +43,9 @@ export const createTreeTrunks = (offset: Vector3) => {
         });
       }
     },
-    /** Limit the camera arm at the trunk. A grazing view eases past the bark
-     * and overhanging leaves never push the camera off course. */
-    cameraLimit: (target: Vector3, eye: Vector3) => {
+    /** Travel grazes the bark without steering around leaves. A fixed conversation
+     * shot can switch shoulders instead, so reserve the crown's width as well. */
+    cameraLimit: (target: Vector3, eye: Vector3, includeCanopy = false) => {
       const dx = eye.x - target.x,
         dz = eye.z - target.z;
       const length = Math.hypot(dx, dz);
@@ -57,10 +57,11 @@ export const createTreeTrunks = (offset: Vector3) => {
         const tx = tree.x - x,
           tz = tree.z - z;
         const along = (tx * dx + tz * dz) / length;
-        const margin = tree.radius + 0.12;
-        const clearance = along - margin;
+        // Widen only the sightline. Starting under a crown must not skip the trunk.
+        const clearance = along - (tree.radius + 0.12);
         if (clearance <= 0 || clearance >= length) continue;
         const side = Math.abs(tx * dz - tz * dx) / length;
+        const margin = (includeCanopy ? tree.radius * 5 : tree.radius) + 0.12;
         if (side >= margin + 0.35) continue;
         const fraction = clearance / length;
         if (MathUtils.lerp(target.y, eye.y, fraction) > offset.y + tree.top) continue;
