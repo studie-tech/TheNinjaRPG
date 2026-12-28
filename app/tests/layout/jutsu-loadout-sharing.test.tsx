@@ -19,6 +19,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 
 type Props = Omit<
   ComponentProps<typeof JutsuLoadoutSharingDialog>,
@@ -95,6 +96,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
     fireEvent.click(view.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(view.getByText("Swift strike")).toBeDefined());
   };
+  /** Simulate a cache refresh without remounting the open dialog. */
   const refresh = (current: Partial<Props>) => view.rerender(<Harness {...current} />);
   return { view, props, pasteAndPreview, refresh };
 };
@@ -223,14 +225,8 @@ describe("jutsu loadout sharing dialogs", () => {
   });
 
   it("sends one preview for a same-tick double activation and keeps the dialog open until it settles", async () => {
-    let settle: (value: Awaited<ReturnType<Props["onPreview"]>>) => void = () =>
-      undefined;
-    const onPreview = vi.fn<Props["onPreview"]>(
-      () =>
-        new Promise((resolve) => {
-          settle = resolve;
-        }),
-    );
+    const pending = deferred<Awaited<ReturnType<Props["onPreview"]>>>();
+    const onPreview = vi.fn(() => pending.promise);
     const { view } = setup({ onPreview });
     fireEvent.click(view.getByRole("button", { name: "Import" }));
     fireEvent.change(view.getByLabelText("Loadout text"), {
@@ -249,7 +245,7 @@ describe("jutsu loadout sharing dialogs", () => {
     ).toBe(true);
     fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
     expect(view.getByRole("dialog")).toBeDefined();
-    settle({ success: true, preview });
+    pending.resolve({ success: true, preview });
     await waitFor(() => expect(view.getByText("Swift strike")).toBeDefined());
     expect(
       (view.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled,
@@ -433,24 +429,17 @@ describe("copying another loadout", () => {
     });
   });
 
-  it("locks the picker during preview and replacement and restores keyboard focus", async () => {
-    let finishPreview = () => {};
-    let finishReplace = () => {};
-    const { view, choose, copyButton } = openCopy({
-      onPreview: () =>
-        new Promise((resolve) => {
-          finishPreview = () => resolve({ success: true, preview });
-        }),
-      onReplace: () =>
-        new Promise((resolve) => {
-          finishReplace = () =>
-            resolve({ success: false, message: "Loadout changed." });
-        }),
+  it("locks the picker during copy and lets the player retry a rejected replacement by keyboard", async () => {
+    const pendingPreview = deferred<Awaited<ReturnType<Props["onPreview"]>>>();
+    const pendingReplace = deferred<Awaited<ReturnType<Props["onReplace"]>>>();
+    const { view, props, choose, copyButton } = openCopy({
+      onPreview: vi.fn(() => pendingPreview.promise),
+      onReplace: () => pendingReplace.promise,
     });
     const picker = view.getByRole("combobox") as HTMLButtonElement;
     await choose();
     expect(picker.disabled).toBe(true);
-    finishPreview();
+    pendingPreview.resolve({ success: true, preview });
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(picker.disabled).toBe(false);
     expect(document.activeElement).toBe(picker);
@@ -458,9 +447,17 @@ describe("copying another loadout", () => {
     fireEvent.click(copyButton());
     expect(picker.disabled).toBe(true);
     expect(copyButton().getAttribute("aria-busy")).toBe("true");
-    finishReplace();
+    pendingReplace.resolve({ success: false, message: "Loadout changed." });
     await waitFor(() => expect(picker.disabled).toBe(false));
     expect(document.activeElement).toBe(picker);
+    expect(view.getByRole("alert").textContent).toBe(
+      "Loadout changed.Choose the loadout again.",
+    );
+    expect(copyButton().disabled).toBe(true);
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(props.onPreview).toHaveBeenCalledTimes(2);
+    expect(view.queryByRole("alert")).toBeNull();
   });
 
   it("previews the chosen loadout and replaces the active one after confirmation", async () => {
@@ -568,25 +565,6 @@ describe("copying another loadout", () => {
       });
     },
   );
-
-  it("asks for the loadout again after a rejected replacement", async () => {
-    const { view, props, choose, copyButton } = openCopy({
-      onReplace: vi.fn(async () => ({ success: false, message: "Loadout changed." })),
-    });
-    await choose();
-    await waitFor(() => expect(copyButton().disabled).toBe(false));
-    fireEvent.click(copyButton());
-    await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toBe(
-        "Loadout changed.Choose the loadout again.",
-      ),
-    );
-    expect(copyButton().disabled).toBe(true);
-    await choose();
-    await waitFor(() => expect(copyButton().disabled).toBe(false));
-    expect(props.onPreview).toHaveBeenCalledTimes(2);
-    expect(view.queryByRole("alert")).toBeNull();
-  });
 
   it("labels forgotten jutsu without blocking replacement", async () => {
     const { view, choose, copyButton } = openCopy();

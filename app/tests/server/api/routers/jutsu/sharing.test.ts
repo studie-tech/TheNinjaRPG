@@ -92,35 +92,30 @@ const setup = () => {
     },
     execute,
   };
-  type Result = {
-    success: boolean;
-    message: string;
-    preview?: {
-      token: string;
-      jutsuIds: string[];
-      before: string[];
-      owned: { jutsuId: string; name: string; image: string }[];
-      isActive: boolean;
-    };
-  };
-  /** Invoke the actual procedure with this fixture's user and database. */
-  const call = (
-    name: "previewJutsuLoadout" | "importJutsuLoadout",
-    input: { loadoutId: string; text: string; previewToken?: string },
-  ) => {
-    return callerForDatabase(jutsuRouter, user.userId, database as never)[name](
-      input as never,
-    ) as Promise<Result>;
-  };
+  const caller = callerForDatabase(jutsuRouter, user.userId, database as never);
   const input = { loadoutId: "active", text: exportJutsuLoadout(["b", "a"]) };
-  /** Obtain the actual resolver's fingerprint rather than constructing one in the test. */
+  /** Require a successful preview for comparison and replacement tests. */
   const preview = async (request = input) => {
-    const result = await call("previewJutsuLoadout", request);
-    expect(result.success).toBe(true);
-    if (!result.preview) throw new Error("Preview missing");
-    return { ...request, previewToken: result.preview.token };
+    const result = await caller.previewJutsuLoadout(request);
+    if (!result.success) throw new Error(result.message);
+    return result.preview;
   };
-  return { user, loadouts, owned, execute, confirm, call, input, preview };
+  /** Bind the replacement to the fingerprint returned for this exact request. */
+  const previewInput = async (request = input) => ({
+    ...request,
+    previewToken: (await preview(request)).token,
+  });
+  return {
+    user,
+    loadouts,
+    owned,
+    execute,
+    confirm,
+    caller,
+    input,
+    preview,
+    previewInput,
+  };
 };
 
 beforeEach(() => {
@@ -135,9 +130,9 @@ afterEach(() => {
 describe("ordinary jutsu loadout sharing endpoints", () => {
   it("previews without writing and keeps order", async () => {
     const test = setup();
-    const result = await test.call("previewJutsuLoadout", test.input);
-    expect(result.preview?.jutsuIds).toEqual(["b", "a"]);
-    expect(result.preview?.before).toEqual(["old"]);
+    const result = await test.preview();
+    expect(result.jutsuIds).toEqual(["b", "a"]);
+    expect(result.before).toEqual(["old"]);
     expect(test.execute).not.toHaveBeenCalled();
   });
 
@@ -147,16 +142,16 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
       JutsuReskin: { name: "Custom", image: "/custom.webp" },
     });
     const input = { ...test.input, text: exportJutsuLoadout(["a"]) };
-    const result = await test.call("previewJutsuLoadout", input);
-    expect(result.preview?.owned).toEqual([
+    const result = await test.preview(input);
+    expect(result.owned).toEqual([
       { jutsuId: "a", name: "Custom", image: "/custom.webp" },
       { jutsuId: "old", name: "old", image: "/old.webp" },
     ]);
     test.owned[0]!.Jutsu.hidden = true;
     test.owned[2]!.Jutsu.hidden = true;
-    const hidden = await test.call("previewJutsuLoadout", input);
-    expect(hidden.preview?.owned).toEqual([]);
-    expect(JSON.stringify(hidden.preview)).not.toContain("Custom");
+    const hidden = await test.preview(input);
+    expect(hidden.owned).toEqual([]);
+    expect(JSON.stringify(hidden)).not.toContain("Custom");
   });
 
   it.each([
@@ -166,18 +161,18 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     "tells whether the %s destination is the active loadout",
     async (loadoutId, isActive) => {
       const test = setup();
-      const result = await test.call("previewJutsuLoadout", {
+      const result = await test.preview({
         ...test.input,
         loadoutId,
       });
-      expect(result.preview?.isActive).toBe(isActive);
+      expect(result.isActive).toBe(isActive);
     },
   );
 
   it("rejects malformed text as a recoverable outcome", async () => {
     const test = setup();
     expect(
-      (await test.call("previewJutsuLoadout", { ...test.input, text: "invalid" }))
+      (await test.caller.previewJutsuLoadout({ ...test.input, text: "invalid" }))
         .success,
     ).toBe(false);
     expect(test.execute).not.toHaveBeenCalled();
@@ -187,7 +182,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     expect(
       (
-        await test.call("previewJutsuLoadout", {
+        await test.caller.previewJutsuLoadout({
           ...test.input,
           loadoutId: "someone-else",
         })
@@ -199,7 +194,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     }
     expect(
       (
-        await test.call("previewJutsuLoadout", {
+        await test.caller.previewJutsuLoadout({
           ...test.input,
           loadoutId: test.loadouts[FED_JUTSU_LOADOUTS_BASE]!.id,
         })
@@ -212,9 +207,9 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     test.user.federalStatus = "NONE";
     test.loadouts.splice(1);
-    expect((await test.call("importJutsuLoadout", await test.preview())).success).toBe(
-      true,
-    );
+    expect(
+      (await test.caller.importJutsuLoadout(await test.previewInput())).success,
+    ).toBe(true);
     expect(test.execute).toHaveBeenCalledTimes(1);
   });
 
@@ -223,8 +218,8 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     async (loadoutId) => {
       const test = setup();
       const original = structuredClone(test.owned);
-      const input = await test.preview({ ...test.input, loadoutId });
-      expect((await test.call("importJutsuLoadout", input)).success).toBe(true);
+      const input = await test.previewInput({ ...test.input, loadoutId });
+      expect((await test.caller.importJutsuLoadout(input)).success).toBe(true);
       expect(test.execute).toHaveBeenCalledTimes(1);
       expect(test.loadouts.find((entry) => entry.id === loadoutId)?.name).toBe(
         loadoutId === "active" ? "Keep this name" : "Other",
@@ -235,11 +230,11 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
 
   it("leaves the destination unchanged when nothing is usable", async () => {
     const test = setup();
-    const input = await test.preview({
+    const input = await test.previewInput({
       ...test.input,
       text: exportJutsuLoadout(["unknown"]),
     });
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("No usable");
     expect(test.execute).not.toHaveBeenCalled();
@@ -249,12 +244,12 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     "requires a new preview after changed %s",
     async (change) => {
       const test = setup();
-      const input = await test.preview();
+      const input = await test.previewInput();
       if (change === "eligibility")
         vi.spyOn(jutsuRequirements, "canUseJutsu").mockReturnValue(false);
       if (change === "destination") test.loadouts[0]!.jutsuIds = ["concurrent-edit"];
       if (change === "active selection") test.user.jutsuLoadout = "inactive";
-      const result = await test.call("importJutsuLoadout", input);
+      const result = await test.caller.importJutsuLoadout(input);
       expect(result.success).toBe(false);
       expect(result.message).toContain("Preview again");
       expect(test.execute).not.toHaveBeenCalled();
@@ -263,9 +258,9 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
 
   it("reports a lost write guard without claiming success", async () => {
     const test = setup();
-    const input = await test.preview();
+    const input = await test.previewInput();
     test.execute.mockResolvedValue({ rowsAffected: 0 });
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("Preview again");
   });
@@ -274,11 +269,11 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     "confirms an unchanged %s loadout without writing",
     async (loadoutId) => {
       const test = setup();
-      const input = await test.preview({
+      const input = await test.previewInput({
         loadoutId,
         text: exportJutsuLoadout(["old"]),
       });
-      const result = await test.call("importJutsuLoadout", input);
+      const result = await test.caller.importJutsuLoadout(input);
       expect(result).toEqual({ success: true, message: "Loadout already matches" });
       expect(test.confirm).toHaveBeenCalledTimes(1);
       expect(test.execute).not.toHaveBeenCalled();
@@ -298,12 +293,12 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     ],
   ])("requires a new preview for a no-op with %s", async (_change, current) => {
     const test = setup();
-    const input = await test.preview({
+    const input = await test.previewInput({
       ...test.input,
       text: exportJutsuLoadout(["old"]),
     });
     test.confirm.mockResolvedValue(current);
-    const result = await test.call("importJutsuLoadout", input);
+    const result = await test.caller.importJutsuLoadout(input);
     expect(result.success).toBe(false);
     expect(result.message).toContain("Preview again");
     expect(test.confirm).toHaveBeenCalledTimes(1);

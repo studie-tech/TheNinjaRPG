@@ -57,6 +57,7 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
   const { prepareLoadoutUpdate, updateLoadoutOrder } = useJutsuLoadoutCacheUpdate();
   const { prepareLoadoutJutsusUpdate, updateLoadoutJutsus } =
     useLoadoutJutsusCacheUpdate();
+  /** Reconcile the active slot and its equipment, reporting whether the profile refreshed. */
   const refreshSelection = async () => {
     const [refreshed] = await Promise.all([
       refreshUser(),
@@ -129,7 +130,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   >(null);
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
-  const importFlight = useSingleFlight<"preview" | "replace">();
+  const importFlight = useSingleFlight<ImportAction>();
   const refreshFlight = useSingleFlight();
   const isPending = importFlight.isPending;
   const sourceRef = useRef<HTMLButtonElement>(null);
@@ -192,32 +193,33 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
    * Preview the draft or confirm its server fingerprint. Keep dismissal blocked
    * through cache refresh; a rejected replacement must be previewed again.
    */
-  const runImportAction = async (replace: boolean, copyId?: string) => {
-    if (importFlight.current() || !selected || (replace && !preview)) return;
-    importFlight.claim(replace ? "replace" : "preview");
-    setError("");
-    try {
-      if (replace && preview) {
-        const result = await props.onReplace({
-          ...preview.input,
-          previewToken: preview.token,
-        });
-        if (!result.success) {
-          rejectDraft(result.message);
-          return;
+  const runImportAction = (action: ImportAction, copyId?: string) =>
+    importFlight.run(action, async () => {
+      if (!selected) return;
+      setError("");
+      try {
+        if (action === "replace") {
+          if (!preview) return;
+          const result = await props.onReplace({
+            ...preview.input,
+            previewToken: preview.token,
+          });
+          if (!result.success) return rejectDraft(result.message);
+          return onClose();
         }
-        onClose();
-      } else {
+
         setPreview(null);
-        // Keep the default import destination pinned if the profile refreshes.
-        if (!isCopy) setLoadoutId(selectedId);
-        const source = props.loadouts.find((entry) => entry.id === copyId);
-        if (isCopy && !source)
-          return rejectDraft("The loadout is no longer available.");
-        const input = {
-          loadoutId: selectedId,
-          text: source ? exportJutsuLoadout(source.jutsuIds) : text,
-        };
+        let importText = text;
+        if (isCopy) {
+          const source = sources.find((entry) => entry.id === copyId);
+          if (!source) return rejectDraft("The loadout is no longer available.");
+          setSourceId(source.id);
+          importText = exportJutsuLoadout(source.jutsuIds);
+        } else {
+          // Keep the default import destination pinned if the profile refreshes.
+          setLoadoutId(selectedId);
+        }
+        const input = { loadoutId: selectedId, text: importText };
         const result = await props.onPreview(input);
         if (!result.success) return rejectDraft(result.message);
         // Copy targets the active slot even when the profile has no ID yet.
@@ -228,15 +230,14 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         }
         if (inactiveCopy) return rejectDraft("Your active loadout has changed.");
         setPreview({ ...result.preview, input });
+      } catch (cause) {
+        rejectDraft(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to import. Please try again.",
+        );
       }
-    } catch (cause) {
-      rejectDraft(
-        cause instanceof Error ? cause.message : "Unable to import. Please try again.",
-      );
-    } finally {
-      importFlight.release();
-    }
-  };
+    });
 
   /** Fall back to selecting the intact payload when clipboard access is unavailable. */
   const copy = async () => {
@@ -293,11 +294,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Select
                 value={sourceId}
                 disabled={copyPending || !canCopy}
-                onValueChange={(id) => {
-                  if (importFlight.current()) return;
-                  setSourceId(id);
-                  void runImportAction(false, id);
-                }}
+                onValueChange={(id) => void runImportAction("preview", id)}
               >
                 <SelectTrigger id="copy-loadout" ref={sourceRef}>
                   <SelectValue placeholder="Select loadout" />
@@ -429,7 +426,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               {!isCopy && (
                 <Button
                   disabled={isPending || !text.trim() || !selected}
-                  onClick={() => void runImportAction(false)}
+                  onClick={() => void runImportAction("preview")}
                 >
                   {importFlight.pending === "preview" ? "Please wait…" : "Preview"}
                 </Button>
@@ -438,7 +435,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                 variant="destructive"
                 loading={importFlight.pending === "replace"}
                 disabled={isPending || !preview?.jutsuIds.length}
-                onClick={() => void runImportAction(true)}
+                onClick={() => void runImportAction("replace")}
               >
                 Replace loadout
               </Button>
@@ -550,6 +547,7 @@ const summarizeChange = ({ before, jutsuIds, entries }: ImportPreview) => {
 };
 
 export type JutsuLoadoutSharingMode = "export" | "import" | "copy";
+type ImportAction = "preview" | "replace";
 type ImportPreview = Extract<
   RouterOutputs["jutsu"]["previewJutsuLoadout"],
   { success: true }
