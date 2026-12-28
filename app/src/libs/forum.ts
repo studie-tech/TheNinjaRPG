@@ -144,6 +144,7 @@ export const buildForumContext = (
 };
 /** The discoverable boards and staff capabilities that forum navigation renders. */
 export const forumNavigationContext = (context: ForumContext) => ({
+  playsAsPlayer: context.actor?.playsAsPlayer ?? false,
   boards: context.boards.filter((b) => b.permissions.view),
   canManage: context.canManage,
   canModerate: context.boards.some(

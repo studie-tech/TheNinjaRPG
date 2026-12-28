@@ -108,6 +108,7 @@ beforeEach(() => {
         data: {
           userId: moderator ? "moderator" : "reader",
           level: 50,
+          playsAsPlayer: false,
           role: moderator ? "MODERATOR" : "USER",
         },
       }) as never,
@@ -275,7 +276,12 @@ function renderThread(
         initialPage={threadPage(seed.initialCursor ?? 0, threadId)}
         initialCursor={seed.initialCursor ?? 0}
         linkedPost={seed.linkedPost ?? null}
-        initialContext={{ boards: [], canManage: false, canModerate: false }}
+        initialContext={{
+          boards: [],
+          canManage: false,
+          canModerate: false,
+          playsAsPlayer: false,
+        }}
         renderedFor={seed.renderedFor === undefined ? "reader" : seed.renderedFor}
         fetchedAt={fetchedAt}
       />
@@ -491,6 +497,18 @@ it.each([
     expect([...requestedPaths].sort()).toEqual([...expected].sort());
   },
 );
+
+it("ignores a restored staff render for the same account in player view", async () => {
+  mockUserContextValue({
+    data: { userId: "reader", role: "MODERATOR", playsAsPlayer: true },
+  });
+  failReads = true;
+  const view = renderThread({ fetchedAt: Date.now() });
+  expect(view.queryByText("opening content")).toBeNull();
+  expect(await view.findByText(/This discussion could not load/)).toBeTruthy();
+  expect(requestedPaths).toContain("forum.getContext");
+  expect(view.queryByText("opening content")).toBeNull();
+});
 
 it("opens the page of a server-resolved linked post without resolving it again", async () => {
   const opening = posts[0]!;

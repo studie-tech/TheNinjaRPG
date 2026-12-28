@@ -47,6 +47,7 @@ export default function Board({
   const { data: user } = useUserDataSelector((u) => ({
     userId: u.userId,
     level: u.level,
+    playsAsPlayer: u.playsAsPlayer,
   }));
   const router = useNavigationRouter();
   const utils = api.useUtils();
@@ -54,7 +55,9 @@ export default function Board({
   const query = params.get("q") ?? "";
   const [compose, setCompose] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const seeded = useRenderedForViewer(renderedFor);
+  const seeded =
+    useRenderedForViewer(renderedFor) &&
+    (!user || user.playsAsPlayer === initialContext.playsAsPlayer);
   // Seed the navigation context the server already computed for the shared forum header.
   api.forum.getContext.useQuery(undefined, {
     initialData: seeded ? initialContext : undefined,

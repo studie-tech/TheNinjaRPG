@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import * as toast from "@/libs/toast";
@@ -19,7 +20,11 @@ beforeEach(() => {
   success = true;
   updateUser = vi.fn(async () => true);
   refreshUser = vi.fn(async () => true);
-  Object.assign(vi.spyOn(client, "api" as never), { profile: testApi.profile });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: testApi.profile,
+    forum: testApi.forum,
+    comments: testApi.comments,
+  });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   mockUserContextValue({
     data: { playsAsPlayer: false },
@@ -88,6 +93,23 @@ for (const initialView of [false, true]) {
     expect(refreshed(["profile", "getUser"])).toBe(false);
   });
 }
+
+it("evicts inactive forum queries and preserves the conversation inbox", async () => {
+  const forumKeys = [
+    getQueryKey(testApi.forum.getContext, undefined, "query"),
+    getQueryKey(testApi.forum.administration, { query: "", reviewPage: 0 }, "query"),
+    getQueryKey(testApi.forum.getThreads, { boardId: "staff" }, "infinite"),
+    getQueryKey(testApi.comments.getForumComments, { thread_id: "staff" }, "query"),
+  ];
+  const inbox = getQueryKey(testApi.comments.getUserConversations, undefined, "query");
+  for (const key of forumKeys) queryClient.setQueryData(key, { canModerate: true });
+  queryClient.setQueryData(inbox, ["conversation"]);
+  const view = mount();
+  fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
+  await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  for (const key of forumKeys) expect(queryClient.getQueryData(key)).toBeUndefined();
+  expect(queryClient.getQueryData(inbox)).toEqual(["conversation"]);
+});
 
 it("keeps the switch pending until filtered content has reloaded", async () => {
   let settleRefresh: (value: boolean) => void = () => {};

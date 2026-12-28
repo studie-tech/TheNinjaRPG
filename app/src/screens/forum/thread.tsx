@@ -60,6 +60,7 @@ export default function Thread({
     userId: u.userId,
     username: u.username,
     level: u.level,
+    playsAsPlayer: u.playsAsPlayer,
   }));
   const params = useSearchParams();
   const router = useNavigationRouter();
@@ -70,7 +71,9 @@ export default function Thread({
   const [tools, setTools] = useState(false);
   const [selectedPosts, setSelectedPosts] = useState<string[]>([]);
   const postId = params.get("post");
-  const seeded = useRenderedForViewer(renderedFor);
+  const seeded =
+    useRenderedForViewer(renderedFor) &&
+    (!user || user.playsAsPlayer === initialContext.playsAsPlayer);
   // Seed the navigation context the server already computed for the shared forum header.
   api.forum.getContext.useQuery(undefined, {
     initialData: seeded ? initialContext : undefined,
