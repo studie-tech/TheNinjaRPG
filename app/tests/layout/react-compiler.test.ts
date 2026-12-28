@@ -103,7 +103,7 @@ const targets = [
   ["layout/items/GearActions.tsx", ["GearActions"]],
   ["layout/items/ItemsMenu.tsx", ["ItemsMenu"]],
   ["layout/Shop.tsx", ["Shop", "DesktopShop"]],
-  ["layout/shop/MobileShop.tsx", ["MobileShop", "ShopChip"]],
+  ["layout/shop/MobileShop.tsx", ["MobileShop"]],
   ["layout/shop/ShopInspector.tsx", ["ShopInspector"]],
   ["layout/shop/BloodlineOdds.tsx", ["BloodlineOdds"]],
   ["layout/shop/ShopItemCard.tsx", ["ShopItemCard"]],

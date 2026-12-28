@@ -140,6 +140,13 @@ export const filterBackpack = <T extends UserItemWithRelations>(
   );
 };
 
+/** Count the item types present in the backpack or shop, in the game's type order. */
+export const itemTypeChips = (rows: { item: Pick<Item, "itemType"> }[]) =>
+  ItemTypes.flatMap((type) => {
+    const count = rows.filter((row) => row.item.itemType === type).length;
+    return count > 0 ? [{ value: type, label: ITEM_TYPE_LABELS[type], count }] : [];
+  });
+
 /**
  * One chip per item type present, after Favorites and New when the bag holds any, plus
  * "Needs repair" when anything is worn.
@@ -148,10 +155,6 @@ export const backpackFilterChips = <T extends UserItemWithRelations>(
   items: T[],
   isNew: (userItem: T) => boolean = () => false,
 ): { value: BackpackFilter["type"]; label: string; count: number }[] => {
-  const types = ItemTypes.flatMap((type) => {
-    const count = items.filter((ui) => ui.item.itemType === type).length;
-    return count > 0 ? [{ value: type, label: ITEM_TYPE_LABELS[type], count }] : [];
-  });
   const worn = items.filter(needsInventoryRepair).length;
   const favorites = items.filter((ui) => ui.isFavorite).length;
   const fresh = items.filter(isNew).length;
@@ -161,7 +164,7 @@ export const backpackFilterChips = <T extends UserItemWithRelations>(
       ? [{ value: "FAVORITES" as const, label: "Favorites", count: favorites }]
       : []),
     ...(fresh > 0 ? [{ value: "NEW" as const, label: "New", count: fresh }] : []),
-    ...types,
+    ...itemTypeChips(items),
     ...(worn > 0
       ? [{ value: "NEEDS_REPAIR" as const, label: "Needs repair", count: worn }]
       : []),

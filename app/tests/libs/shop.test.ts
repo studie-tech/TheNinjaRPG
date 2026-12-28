@@ -16,7 +16,7 @@ import {
   shopItemDiscountFactor,
   shopItemPrices,
 } from "@/libs/shop";
-import { shopTypeChips, sortShopItems } from "@/libs/shopCatalog";
+import { sortShopItems } from "@/libs/shopCatalog";
 
 describe("getMaxItemShopPurchaseQuantity", () => {
   it("uses the item's smaller stack size", () => {
@@ -170,17 +170,16 @@ describe("missingForPrices", () => {
 
 describe("sortShopItems", () => {
   const items = [
-    { name: "Bow", rarity: "RARE", itemType: "WEAPON", price: 300 },
-    { name: "Axe", rarity: "LEGENDARY", itemType: "WEAPON", price: 900 },
-    { name: "Pill", rarity: "COMMON", itemType: "CONSUMABLE", price: 10 },
-    { name: "Coat", rarity: "RARE", itemType: "ARMOR", price: 200 },
+    { item: { name: "Bow", rarity: "RARE", itemType: "WEAPON" }, price: 300 },
+    { item: { name: "Axe", rarity: "LEGENDARY", itemType: "WEAPON" }, price: 900 },
+    { item: { name: "Pill", rarity: "COMMON", itemType: "CONSUMABLE" }, price: 10 },
+    { item: { name: "Coat", rarity: "RARE", itemType: "ARMOR" }, price: 200 },
   ] as const;
-  const priceOf = (item: (typeof items)[number]) => item.price;
-  const names = (sorted: readonly { name: string }[]) =>
-    sorted.map((item) => item.name);
+  const names = (sorted: readonly { item: { name: string } }[]) =>
+    sorted.map((row) => row.item.name);
 
   it("puts the rarest first, then the cheapest", () => {
-    expect(names(sortShopItems([...items], "rarity", priceOf))).toEqual([
+    expect(names(sortShopItems([...items], "rarity"))).toEqual([
       "Axe",
       "Coat",
       "Bow",
@@ -189,19 +188,19 @@ describe("sortShopItems", () => {
   });
 
   it("sorts by price, name or type", () => {
-    expect(names(sortShopItems([...items], "price", priceOf))).toEqual([
+    expect(names(sortShopItems([...items], "price"))).toEqual([
       "Pill",
       "Coat",
       "Bow",
       "Axe",
     ]);
-    expect(names(sortShopItems([...items], "name", priceOf))).toEqual([
+    expect(names(sortShopItems([...items], "name"))).toEqual([
       "Axe",
       "Bow",
       "Coat",
       "Pill",
     ]);
-    expect(names(sortShopItems([...items], "type", priceOf))).toEqual([
+    expect(names(sortShopItems([...items], "type"))).toEqual([
       "Axe",
       "Bow",
       "Pill",
@@ -211,23 +210,7 @@ describe("sortShopItems", () => {
 
   it("leaves the input order alone", () => {
     const input = [...items];
-    sortShopItems(input, "name", priceOf);
+    sortShopItems(input, "name");
     expect(names(input)).toEqual(["Bow", "Axe", "Pill", "Coat"]);
-  });
-});
-
-describe("shopTypeChips", () => {
-  it("counts everything, then each type in stock in the game's type order", () => {
-    expect(
-      shopTypeChips([
-        { itemType: "ARMOR" },
-        { itemType: "WEAPON" },
-        { itemType: "WEAPON" },
-      ]),
-    ).toEqual([
-      { value: "ALL", label: "All", count: 3 },
-      { value: "WEAPON", label: "Weapons", count: 2 },
-      { value: "ARMOR", label: "Armor", count: 1 },
-    ]);
   });
 });

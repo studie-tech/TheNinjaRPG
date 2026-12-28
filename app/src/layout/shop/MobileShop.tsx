@@ -20,6 +20,7 @@ import { QueryError } from "@/layout/QueryError";
 import type { ShopProps } from "@/layout/Shop";
 import { ShopInspector } from "@/layout/shop/ShopInspector";
 import { ShopItemCard } from "@/layout/shop/ShopItemCard";
+import { itemTypeChips } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
@@ -30,12 +31,7 @@ import {
   shopItemPrices,
 } from "@/libs/shop";
 import type { ShopSort } from "@/libs/shopCatalog";
-import {
-  SHOP_SORTS,
-  SILVER_COPY,
-  shopTypeChips,
-  sortShopItems,
-} from "@/libs/shopCatalog";
+import { SHOP_SORTS, SILVER_COPY, sortShopItems } from "@/libs/shopCatalog";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 
@@ -125,39 +121,42 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       isItemAvailableInStore(row.expireFromStoreAt) &&
       (!props.restrictTypes?.length || props.restrictTypes.includes(row.itemType)),
   );
-  const rowFor = (item: Item) => {
-    const prices = shopItemPrices(item, shopItemDiscountFactor(discountsFor(item)));
-    return {
-      item,
-      name: item.name,
-      rarity: item.rarity,
-      itemType: item.itemType,
-      prices,
-      missing: missingForPrices(prices, wallet),
-    };
-  };
-  const rows = loaded.map(rowFor);
-  // Price sorting uses the currency this shop sells for; an item may also cost ryo.
+  // An item may also cost ryo. Sort by the currency this shop sells for.
   const sortCurrency: ShopCurrency = minSeichiSilverCost
     ? "silver"
     : minRepsCost
       ? "rep"
       : "ryo";
-  const chips = shopTypeChips(loaded);
-  const affordableCount = rows.filter((row) => row.missing.length === 0).length;
-  const activeChip =
-    chip === "AFFORDABLE" || chips.some((entry) => entry.value === chip) ? chip : "ALL";
+  const rowFor = (item: Item) => {
+    const prices = shopItemPrices(item, shopItemDiscountFactor(discountsFor(item)));
+    return {
+      item,
+      prices,
+      price: prices.find((price) => price.currency === sortCurrency)?.amount ?? 0,
+      missing: missingForPrices(prices, wallet),
+    };
+  };
+  const rows = loaded.map(rowFor);
+  const chips = [
+    { value: "ALL" as const, label: "All", count: rows.length },
+    ...itemTypeChips(rows),
+    {
+      value: "AFFORDABLE" as const,
+      label: "Affordable",
+      count: rows.filter((row) => row.missing.length === 0).length,
+    },
+  ];
+  const activeChip = chips.some((entry) => entry.value === chip) ? chip : "ALL";
   const search = filteringState.name.trim().toLowerCase();
   const shown = sortShopItems(
     rows
-      .filter((row) => row.name.toLowerCase().includes(search))
+      .filter((row) => row.item.name.toLowerCase().includes(search))
       .filter((row) =>
         activeChip === "AFFORDABLE"
           ? row.missing.length === 0
-          : activeChip === "ALL" || row.itemType === activeChip,
+          : activeChip === "ALL" || row.item.itemType === activeChip,
       ),
     SHOP_SORTS.some((option) => option.value === sort) ? sort : "rarity",
-    (row) => row.prices.find((price) => price.currency === sortCurrency)?.amount ?? 0,
   );
   // The tutorial's item leads the list while its step is open.
   if (isItemBuyStep && tutorialItem) {
@@ -255,22 +254,28 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {chips.map((entry) => (
-              <ShopChip
-                key={entry.value}
-                label={entry.label}
-                count={entry.count}
-                isActive={entry.value === activeChip}
-                onClick={() => setChip(entry.value)}
-              />
-            ))}
-            <ShopChip
-              label="Affordable"
-              count={affordableCount}
-              isActive={activeChip === "AFFORDABLE"}
-              onClick={() => setChip("AFFORDABLE")}
-              accent
-            />
+            {chips.map(({ value, label, count }) => {
+              const isActive = value === activeChip;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setChip(value)}
+                  className={cn(
+                    "h-8 rounded-full border px-2.5 text-xs pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]",
+                    isActive
+                      ? "border-primary bg-primary text-primary-foreground font-semibold"
+                      : "bg-background hover:bg-muted",
+                    value === "AFFORDABLE" &&
+                      !isActive &&
+                      "border-amber-400 text-amber-900 dark:text-amber-200",
+                  )}
+                >
+                  {label} <span className="opacity-70">{count}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
         <p role="status" className="sr-only">
@@ -369,35 +374,3 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     </ContentBox>
   );
 };
-
-/** One filter chip, styled like the backpack's. */
-function ShopChip({
-  label,
-  count,
-  isActive,
-  onClick,
-  accent,
-}: {
-  label: string;
-  count: number;
-  isActive: boolean;
-  onClick: () => void;
-  accent?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={isActive}
-      onClick={onClick}
-      className={cn(
-        "h-8 rounded-full border px-2.5 text-xs pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]",
-        isActive
-          ? "border-primary bg-primary text-primary-foreground font-semibold"
-          : "bg-background hover:bg-muted",
-        accent && !isActive && "border-amber-400 text-amber-900 dark:text-amber-200",
-      )}
-    >
-      {label} <span className="opacity-70">{count}</span>
-    </button>
-  );
-}
