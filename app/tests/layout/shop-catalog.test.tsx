@@ -255,8 +255,11 @@ describe("shop catalog", () => {
       ({ name, itemType }) => ({ name, itemType }),
     );
     const view = renderShop();
+    const status = view.getByRole("status");
+    expect(status.textContent).toBe("2 items shown");
     fireEvent.change(view.getByRole("searchbox"), { target: { value: "bow" } });
     expect(names(view)).toEqual(["Bow"]);
+    expect(status.textContent).toBe("1 item shown");
     expect(
       catalogQuery.mock.calls.every(
         ([input]) =>
@@ -1007,7 +1010,8 @@ describe("shop catalog", () => {
     awake.mockReturnValue(true);
     view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
-    expect(view.getByRole("dialog", { name: "Bow" })).toBeTruthy();
+    const sheet = view.getByRole("dialog", { name: "Bow" });
+    expect(within(sheet).getByRole("heading", { name: "Bow", level: 2 })).toBeTruthy();
   });
 
   it("uses the mobile catalog only below the phone breakpoint", () => {

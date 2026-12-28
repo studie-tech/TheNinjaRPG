@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
+import { SheetTitle } from "@/components/ui/sheet";
 import { EXPRESS_TRIALS_SHURIKEN } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
 import Confirm from "@/layout/Confirm";
@@ -202,7 +203,7 @@ export function ShopInspector({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-foreground text-lg font-bold">{item.name}</h2>
+          <SheetTitle className="font-bold">{item.name}</SheetTitle>
           <p className={cn("text-sm font-medium", rarityTextClass[item.rarity])}>
             {rarityLabel[item.rarity]} {item.itemType.toLowerCase()}
             {item.slot !== "NONE" && ` · fits ${slotName(item.slot)}`}

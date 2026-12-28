@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import type { Item, ItemType } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -273,6 +273,11 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             />
           </div>
         </div>
+        <p role="status" className="sr-only">
+          {isFetching
+            ? "Loading catalog…"
+            : `${shown.length} ${shown.length === 1 ? "item" : "items"} shown`}
+        </p>
         {(isError || isFetchNextPageError) && (
           <QueryError
             message="Some items could not load."
@@ -312,7 +317,10 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
               </li>
             ))}
             {shown.length === 0 && (
-              <li className="text-muted-foreground col-span-full py-10 text-center text-sm">
+              <li
+                aria-hidden={isFetching}
+                className="text-muted-foreground col-span-full py-10 text-center text-sm"
+              >
                 {isFetching ? (
                   <Loader explanation="Loading catalog" />
                 ) : isError ? (
@@ -355,7 +363,6 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
           // content-sized up to the maximum.
           style={{ contain: "layout paint" }}
         >
-          <SheetTitle className="sr-only">{selected?.name ?? "Item"}</SheetTitle>
           {inspector}
         </SheetContent>
       </Sheet>

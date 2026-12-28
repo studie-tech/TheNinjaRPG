@@ -122,6 +122,7 @@ const Shop: React.FC<ShopProps> = (props) => {
   );
 };
 
+/** Category tabs and purchase dialogs for desktop shops and the Card Master stall at any width. */
 const DesktopShop: React.FC<ShopProps> = (props) => {
   const saveFeedback = useMutationFeedback();
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
