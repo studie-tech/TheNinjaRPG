@@ -263,12 +263,8 @@ describe("profile sidebar sections", () => {
 
   it("lists the bracket below the reputation points", () => {
     const view = mount();
-    const points = view.container.querySelector('a[href="/points"]')!;
-    const bracket = [...view.container.querySelectorAll("p")].find((row) =>
-      row.textContent?.startsWith("Bracket:"),
-    )!;
-    expect(points.parentElement).toBe(bracket.parentElement);
-    expect(points.nextElementSibling).toBe(bracket);
+    const points = view.container.querySelector('a[href="/points"]');
+    expect(points?.nextElementSibling).toBe(view.getByText("Bracket:").parentElement);
   });
 
   it("updates the bracket when experience crosses a bracket boundary", () => {
