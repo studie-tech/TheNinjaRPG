@@ -117,7 +117,7 @@ type Stack = Pick<UserItem, "id" | "isFavorite">;
  * Both inventory views on screen over a server whose reads wait in `reads` once `isSlow`,
  * each with the rows as they were when it began, and whose stars wait in `saves`.
  */
-const starHarness = async () => {
+const starHarness = async (variantOnlyType?: "CARD" | "WEAPON") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   const server = {
@@ -135,7 +135,15 @@ const starHarness = async () => {
       server.saves.push(save);
       return save.promise;
     }
-    if (!server.isSlow) return server.rows;
+    if (!server.isSlow) {
+      if (variantOnlyType && path === "item.getUserItemsWithVariants") {
+        return [
+          ...server.rows,
+          { id: "extra", isFavorite: false, item: { itemType: variantOnlyType } },
+        ];
+      }
+      return server.rows;
+    }
     const read = deferred<Stack[]>();
     server.reads.push(read);
     return read.promise;
@@ -191,6 +199,33 @@ it("reads both inventory views again when a patch does not know their rows", asy
   });
   await waitFor(() => expect(server.reads).toHaveLength(2));
   expect(stars()).toEqual([[], []]);
+});
+
+it.each([saved, { success: false, message: "Refused" }])(
+  "updates a Kessen card star without reading either inventory on $message",
+  async (answer) => {
+    const { server, view, stars } = await starHarness("CARD");
+    await act(async () => view.result.current.favorite.setFavorite("extra", true));
+    await waitFor(() => expect(stars()).toEqual([[], ["extra"]]));
+    expect(server.reads).toHaveLength(0);
+    await act(async () => server.saves[0]?.resolve(answer));
+    await waitFor(() => expect(view.result.current.favorite.pendingIds).toEqual([]));
+    expect(stars()).toEqual([[], answer.success ? ["extra"] : []]);
+    expect(server.reads).toHaveLength(0);
+  },
+);
+
+it("recovers a missing non-card stack when starring it from the variants view", async () => {
+  const { server, view, stars } = await starHarness("WEAPON");
+  await act(async () => view.result.current.favorite.setFavorite("extra", true));
+  await waitFor(() => expect(server.reads).toHaveLength(1));
+  await act(async () =>
+    server.reads[0]?.resolve([...server.rows, { id: "extra", isFavorite: false }]),
+  );
+  await waitFor(() => expect(server.saves).toHaveLength(1));
+  await act(async () => server.saves[0]?.resolve(saved));
+  await waitFor(() => expect(stars()).toEqual([["extra"], ["extra"]]));
+  expect(server.reads).toHaveLength(1);
 });
 
 it("saves two stars side by side without reading the inventory", async () => {

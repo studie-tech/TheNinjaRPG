@@ -59,16 +59,20 @@ export const useInventoryCacheUpdate = () => {
     ]);
   };
   /**
-   * Patch both views before a mutation is confirmed, or undo such a patch. A view that is
+   * Patch the affected views before a mutation is confirmed, or undo the patch. A view that is
    * loading or cannot take the patch is read again.
    */
-  const patchInventory = async (update: InventoryUpdate) => {
+  const patchInventory = async (
+    update: InventoryUpdate,
+    views?: { variantsOnly: boolean },
+  ) => {
     await Promise.all([
-      updateQueryCache<RouterOutputs["item"]["getUserItems"]>(
-        client,
-        inventoryKey,
-        update,
-      ),
+      !views?.variantsOnly &&
+        updateQueryCache<RouterOutputs["item"]["getUserItems"]>(
+          client,
+          inventoryKey,
+          update,
+        ),
       updateQueryCache<RouterOutputs["item"]["getUserItemsWithVariants"]>(
         client,
         variantsKey,

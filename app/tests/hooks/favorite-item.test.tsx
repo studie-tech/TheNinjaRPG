@@ -34,6 +34,7 @@ const renderFavorite = (respond: (input: Input) => Promise<Result>) => {
     rows = update(rows) ?? rows;
   };
   vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
+    cachedItemTypes: () => [],
     patchInventory: async (update: (rows: Row[]) => Row[] | undefined) => patch(update),
   } as never);
   const showMutationToast = vi
