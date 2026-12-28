@@ -94,6 +94,7 @@ beforeEach(() => {
         }),
       },
     },
+    travel: { getVillageInSector: { useQuery: () => ({ data: undefined }) } },
     raids: { getUserRaidBuffs: { useQuery: () => ({ data: undefined }) } },
   });
   vi.spyOn(gameMenu, "useGameMenu").mockReturnValue({ location: undefined } as never);

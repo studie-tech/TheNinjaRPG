@@ -6,6 +6,7 @@ import {
   Flame,
   Gem,
   Hammer,
+  House,
   LayoutList,
   Medal,
   ScanSearch,
@@ -40,6 +41,7 @@ import {
 } from "@/drizzle/constants";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useGameMenu } from "@/hooks/useGameMenu";
+import { useSectorVillage } from "@/hooks/useSectorVillage";
 import AvatarImage from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
 import { FighterEffects } from "@/layout/FighterEffects";
@@ -67,6 +69,7 @@ import {
   userBattleAtom,
   useUserDataSelector,
 } from "@/utils/UserContext";
+import { canAccessStructure } from "@/utils/village";
 
 /**
  * Profile sidebar. Each section selects only the profile fields it displays, so a profile
@@ -298,7 +301,7 @@ const ProfileStanding = () => {
   const { data: userData } = useUserDataSelector(selectStanding);
   return (
     <>
-      <p className="mt-2 flex flex-row items-center">
+      <p className="mt-2 flex flex-row flex-wrap items-center">
         <b>Status:</b>
         <span className="ml-1">
           <StatusLink status={userData?.status ?? "UNKNOWN"} />
@@ -388,10 +391,34 @@ export const StatusLink: React.FC<{
       );
     case "AWAKE":
     case "ASLEEP":
-      return <SleepToggle status={status} />;
+      return (
+        <span className="inline-flex items-stretch gap-2 align-middle pointer-coarse:gap-4">
+          <SleepToggle status={status} />
+          <HomeShortcut />
+        </span>
+      );
     default:
       return <span>{status}</span>;
   }
+};
+
+/** Open the residence from the sectors where its page admits the player. */
+const HomeShortcut: React.FC = () => {
+  const { data: userData } = useUserDataSelector(selectHomeAccess);
+  const { sectorVillage } = useSectorVillage(userData);
+  if (!userData) return null;
+  if (!userData.isOutlaw && !canAccessStructure(userData, "/home", sectorVillage))
+    return null;
+  return (
+    <Link
+      href="/home"
+      title="Home"
+      aria-label="Home"
+      className="inline-flex items-center rounded-md border border-border bg-muted px-2 text-foreground hover:brightness-110 focus-visible:outline-2"
+    >
+      <House className="size-4" aria-hidden />
+    </Link>
+  );
 };
 
 /** Effects active on the player in the current battle. */
@@ -913,6 +940,14 @@ const selectLevel = (user: ProfileUser) => {
 const selectStanding = (user: ProfileUser) => ({
   status: user.status,
   villageName: user.village?.name,
+});
+
+/** Where the player stands and whose homes they may enter there. */
+const selectHomeAccess = (user: ProfileUser) => ({
+  sector: user.sector,
+  isOutlaw: user.isOutlaw,
+  villageId: user.villageId,
+  village: user.village,
 });
 
 const selectMoney = (user: ProfileUser) => user.money;

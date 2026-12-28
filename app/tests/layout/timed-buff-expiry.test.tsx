@@ -40,6 +40,7 @@ beforeEach(() => {
       profile: { getUser: { invalidate: invalidateProfile } },
     }),
     profile: { getSidebarTimers: { useQuery: () => ({ data: undefined }) } },
+    travel: { getVillageInSector: { useQuery: () => ({ data: undefined }) } },
     raids: {
       getUserRaidBuffs: {
         useQuery: () => ({ data: { buffs: [meal] }, refetch: refetchBuffs }),
