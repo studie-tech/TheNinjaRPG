@@ -74,7 +74,9 @@ const sharedObjectiveRuleFields = {
   leaderRecovery: roleRule,
 };
 
-const worldWarOnlyRules = z.object({
+/** Staff-editable World War rules validated in Battle Config and frozen at trigger time. */
+export const worldWarRulesSchema = z.object({
+  ...sharedObjectiveRuleFields,
   dailyInactivityDecay: roleRule,
   dailyKillQuota: z.number().int().min(0).max(1000),
   rewardMultiplier: z.number().int().min(1).max(10),
@@ -83,24 +85,18 @@ const worldWarOnlyRules = z.object({
   defeatCooldownDays: z.number().int().min(0).max(30),
   winnerCooldownDays: z.number().int().min(0).max(30),
 });
-
-/** Staff-editable World War rules validated in Battle Config and frozen at trigger time. */
-export const worldWarRulesSchema = z.object({
-  ...sharedObjectiveRuleFields,
-  ...worldWarOnlyRules.shape,
-});
 export type WorldWarRules = z.infer<typeof worldWarRulesSchema>;
 
-/** Staff-editable rules validated before saving and frozen at declaration approval. */
+/** Staff-editable village war rules frozen at declaration approval. */
 export const warRulesSchema = z.object({
   enabled: z.boolean(),
   ...sharedObjectiveRuleFields,
   declarationCost: z.number().int().min(0).max(100000000),
   noticeHours: z.number().int().min(0).max(168),
   durationDays: positiveRule.max(30),
-  ...worldWarOnlyRules.partial().shape,
 });
-export type WarRules = z.infer<typeof warRulesSchema>;
+/** Frozen snapshots share one War.rules column across village and World Wars. */
+export type WarRules = z.infer<typeof warRulesSchema> & Partial<WorldWarRules>;
 /** Default-off settings used when staff have not saved an override. */
 export const defaultWarRules: WarRules = { ...OBJECTIVE_WAR_DEFAULTS };
 /** Default settings for Battle Config World War rules when staff have not saved an override. */

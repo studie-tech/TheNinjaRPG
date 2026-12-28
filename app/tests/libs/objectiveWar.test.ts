@@ -17,9 +17,21 @@ import {
   selectWarObjectives,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
-import { defaultWarRules, warRulesSchema } from "@/validators/war";
+import {
+  defaultWarRules,
+  defaultWorldWarRules,
+  warRulesSchema,
+  worldWarRulesSchema,
+} from "@/validators/war";
 
 describe("objective war rules", () => {
+  it("strips World War settings from village war saves", () => {
+    const worldRules = worldWarRulesSchema.parse(defaultWorldWarRules);
+    expect(worldRules).toEqual(defaultWorldWarRules);
+    expect(warRulesSchema.parse({ ...worldRules, ...defaultWarRules })).toEqual(
+      defaultWarRules,
+    );
+  });
   it("validates role damage, health and bounded duration", () => {
     expect(warRulesSchema.safeParse(defaultWarRules).success).toBe(true);
     expect(
