@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
@@ -168,15 +172,47 @@ it("keeps loaded manual log pages and evicts only histories filtered by player v
   for (const key of filtered) expect(queryClient.getQueryState(key)).toBeUndefined();
 });
 
-it("clears the outgoing named ledger without fetching it again after a profile read", async () => {
+const trackProfileReads = () => {
   trackPlayerViewReads(queryClient);
-  const readProfile = (playsAsPlayer: boolean) =>
+  return (playsAsPlayer: boolean) =>
     queryClient.fetchQuery({
       queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
       queryFn: async () => ({
         userData: { userId: "viewer", role: "MODERATOR", playsAsPlayer },
       }),
     });
+};
+
+for (const initialStatus of ["all", "OPEN"] as const) {
+  it(`loads only the open board when player view hides the ${initialStatus} bounty filter`, async () => {
+    const readProfile = trackProfileReads();
+    await readProfile(false);
+    const reads: string[] = [];
+    const board = (status: "all" | "OPEN") => ({
+      queryKey: getQueryKey(testApi.bounty.board, { status, limit: 20 }, "infinite"),
+      queryFn: async () => {
+        reads.push(status);
+        return [];
+      },
+      initialPageParam: 0,
+      getNextPageParam: () => undefined,
+      staleTime: Infinity,
+    });
+    const staff = board(initialStatus);
+    queryClient.setQueryData(staff.queryKey, { pages: [[]], pageParams: [0] });
+    const observer = new InfiniteQueryObserver(queryClient, staff);
+    const unsubscribe = observer.subscribe(() => {});
+    await readProfile(true);
+    observer.setOptions(board("OPEN"));
+    unsubscribe();
+    expect(reads).toEqual(["OPEN"]);
+    if (initialStatus !== "OPEN")
+      expect(queryClient.getQueryData(staff.queryKey)).toBeUndefined();
+  });
+}
+
+it("clears the outgoing named ledger without fetching it again after a profile read", async () => {
+  const readProfile = trackProfileReads();
   await readProfile(false);
   const offers = testApi.blackmarket.getRyoOffers;
   const named = getQueryKey(

@@ -11,6 +11,7 @@ import { trpcPathFromKey } from "@/libs/queryTelemetry";
 import { isSkillVisible } from "@/libs/skillRequirements";
 import {
   canCreateNews,
+  canSeeHiddenBountyInfo,
   canSeeRyoTradeIdentities,
   getContentRole,
 } from "@/utils/permissions";
@@ -54,8 +55,8 @@ export const trackPlayerViewReads = (client: QueryClient) => {
     // Local patches update the baseline, but the switch awaits its own refresh.
     if (!changed || event.action.manual) return;
     const predicate = preparePlayerViewRefresh(client, user.userId);
-    // Named boards and market ledgers switch keys with access. Clear departing
-    // data above and let the mounted screen load its incoming key.
+    // Clear departing data above. When access changes a screen's filters,
+    // let the mounted screen load its incoming key.
     const role = getContentRole(user);
     const outgoingThreads = getQueryKey(
       api.forum.getThreads,
@@ -68,10 +69,17 @@ export const trackPlayerViewReads = (client: QueryClient) => {
       "infinite",
     );
     void client.invalidateQueries({
-      predicate: (query) =>
-        predicate(query) &&
-        !partialMatchKey(query.queryKey, outgoingThreads) &&
-        !partialMatchKey(query.queryKey, outgoingOffers),
+      predicate: (query) => {
+        if (!predicate(query)) return false;
+        if (trpcPathFromKey(query.queryKey) === "bounty.board") {
+          const status = queryInput<RouterInputs["bounty"]["board"]>(query)?.status;
+          return canSeeHiddenBountyInfo(role) || !status || status === "OPEN";
+        }
+        return (
+          !partialMatchKey(query.queryKey, outgoingThreads) &&
+          !partialMatchKey(query.queryKey, outgoingOffers)
+        );
+      },
     });
   });
 };
