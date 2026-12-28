@@ -2,12 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { WAR_POINT_CONVERSION_DAYS } from "@/drizzle/constants";
 import { useActiveWars, useWarField } from "@/hooks/useActiveWars";
+import { WarDashboardNotices } from "@/layout/WarDashboardNotices";
 import { WarFieldActions } from "@/layout/WarFieldActions";
 import { defaultWarRules } from "@/validators/war";
+import { testRouter } from "../setup/router";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -185,6 +189,48 @@ it("keeps the war summary live but silences field notices while spectating", asy
   await advance(60_000);
   expect(notices).toHaveBeenCalledWith("war.getWarCampNotices");
   expect(notices).toHaveBeenCalledWith("war.getWarCypherNotices");
+});
+
+it("pauses dashboard notices during elimination and resumes discovery when the World War ends", async () => {
+  const { user, refreshUser } = fieldProfile("war");
+  const endsAt = new Date(now + 5000);
+  const endedAt = new Date(now - WAR_POINT_CONVERSION_DAYS * 86_400_000 + 10_000);
+  const read = vi.fn((path: string) => {
+    if (path === "war.getWarPointClaims") return [{ warId: "old", points: 2, endedAt }];
+    if (path === "war.getMercenaryOffers") return [];
+    return [{ id: "notice", sector: 20, warType: "WORLD_WAR", endsAt }];
+  });
+  const tab = warClient([], read);
+  const router = testRouter("dashboard");
+  const dashboard = () => (
+    <AppRouterContext.Provider value={router}>
+      <WarDashboardNotices />
+    </AppRouterContext.Provider>
+  );
+  const view = render(dashboard(), { wrapper: tab.wrapper });
+  await settle();
+  expect(view.getAllByRole("link")).toHaveLength(2);
+
+  read.mockClear();
+  user.activeWars = [];
+  view.rerender(dashboard());
+  expect(view.queryAllByRole("link")).toHaveLength(0);
+  expect(view.getByText("Convert all war points")).toBeDefined();
+  await advance(6000);
+  expect(read).not.toHaveBeenCalled();
+  await advance(5000);
+  expect(read).toHaveBeenCalledWith("war.getWarPointClaims");
+  await advance(60_000);
+  expect(read).not.toHaveBeenCalledWith("war.getWarCampNotices");
+  expect(read).not.toHaveBeenCalledWith("war.getWarCypherNotices");
+  expect(refreshUser).not.toHaveBeenCalled();
+
+  user.activeWorldWarId = undefined;
+  view.rerender(dashboard());
+  expect(view.queryAllByRole("link")).toHaveLength(0);
+  await settle();
+  expect(read).toHaveBeenCalledWith("war.getWarCampNotices");
+  expect(read).toHaveBeenCalledWith("war.getWarCypherNotices");
 });
 
 it("reconciles own elimination once on the closed field while keeping the global war lock", async () => {

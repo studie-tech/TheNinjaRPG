@@ -14,22 +14,31 @@ import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import { MercenaryOffers } from "@/layout/WarMercenaries";
 import { addDays } from "@/utils/time";
-import { useRequiredUserInfo } from "@/utils/UserContext";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Surface open camps and expiring claims in the dashboard's standard themed container. */
 export const WarDashboardNotices = () => {
   const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
-  const { timeDiff } = useRequiredUserInfo();
+  // Outside World War, mercenaries can receive notices with no village war in their profile.
+  const { data: noticesEnabled = false, timeDiff } = useRequiredUserDataSelector(
+    (user) =>
+      !user.activeWorldWarId ||
+      !!user.activeWars?.some((war) => war.id === user.activeWorldWarId),
+  );
   const utils = api.useUtils();
   const claims = api.war.getWarPointClaims.useQuery(undefined, {
     refetchInterval: 60000,
   });
-  const camps = api.war.getWarCampNotices.useQuery(undefined, {
-    refetchInterval: 60000,
-  });
-  const cyphers = api.war.getWarCypherNotices.useQuery(undefined, {
-    refetchInterval: 60000,
-  });
+  const noticeOptions = {
+    enabled: noticesEnabled,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  };
+  const campQuery = api.war.getWarCampNotices.useQuery(undefined, noticeOptions);
+  const cypherQuery = api.war.getWarCypherNotices.useQuery(undefined, noticeOptions);
+  // Disabled queries retain cached rows and still accept manual refetches.
+  const camps = noticesEnabled ? campQuery : undefined;
+  const cyphers = noticesEnabled ? cypherQuery : undefined;
   const convert = api.war.convertWarPoints.useMutation({
     onMutate: () => {
       setFeedback(null);
@@ -41,31 +50,32 @@ export const WarDashboardNotices = () => {
     },
     onError: (error) => setFeedback({ success: false, message: error.message }),
   });
+  const refresh = () => {
+    void claims.refetch();
+    void camps?.refetch();
+    void cyphers?.refetch();
+  };
   // Remove expired offers at their server deadline, even between background polls.
   useRefreshAt(
     [
-      ...(camps.data?.map((camp) => camp.endsAt) ?? []),
-      ...(cyphers.data?.map((hunt) => hunt.endsAt) ?? []),
+      ...(camps?.data?.map((camp) => camp.endsAt) ?? []),
+      ...(cyphers?.data?.map((hunt) => hunt.endsAt) ?? []),
       ...(claims.data?.map((claim) => claim.endedAt && claimDeadline(claim.endedAt)) ??
         []),
     ],
-    () => {
-      void claims.refetch();
-      void camps.refetch();
-      void cyphers.refetch();
-    },
+    refresh,
     timeDiff,
   );
   const now = Date.now() - timeDiff;
-  const activeHunts = cyphers.data?.filter((hunt) => hunt.endsAt.getTime() > now);
+  const activeCamps = camps?.data?.filter((camp) => camp.endsAt.getTime() > now);
+  const activeHunts = cyphers?.data?.filter((hunt) => hunt.endsAt.getTime() > now);
+  const hasError = !!(claims.error || camps?.error || cyphers?.error);
   const hasUpdates =
     !!claims.data?.length ||
-    !!camps.data?.length ||
+    !!activeCamps?.length ||
     !!activeHunts?.length ||
     !!feedback ||
-    !!claims.error ||
-    !!camps.error ||
-    !!cyphers.error;
+    hasError;
   return (
     <>
       <MercenaryOffers />
@@ -73,18 +83,11 @@ export const WarDashboardNotices = () => {
         <div className="mb-4">
           <ContentBox title="War updates" alreadyHasH1>
             <div className="space-y-3">
-              {(claims.error || camps.error || cyphers.error) && (
+              {hasError && (
                 <Alert variant="destructive">
                   <AlertDescription>
                     Unable to refresh war updates.
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        void claims.refetch();
-                        void camps.refetch();
-                        void cyphers.refetch();
-                      }}
-                    >
+                    <Button variant="outline" onClick={refresh}>
                       Try again
                     </Button>
                   </AlertDescription>
@@ -124,7 +127,7 @@ export const WarDashboardNotices = () => {
                   </Button>
                 </div>
               ))}
-              {camps.data?.map((camp) => (
+              {activeCamps?.map((camp) => (
                 <div
                   key={camp.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
