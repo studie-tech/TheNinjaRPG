@@ -474,6 +474,9 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
     const questId = resetQuest.ids[0]; // We only reset one quest at a time ever
     const quest = trackers.find((t) => t.id === questId);
     if (!quest) continue;
+    if (resetQuest.postObjectiveIds?.includes(resetQuest.info)) {
+      quest.hasRetriedEncounter = true;
+    }
     const target = quest.goals.find((g) => g.id === resetQuest.info);
     const objectiveIdsToRemove = [resetQuest.info];
     let goal = target;

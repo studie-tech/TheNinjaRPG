@@ -55,7 +55,9 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
   );
   return {
     step: pickup ? { ...step, seconds: pickup } : step,
-    underway: tracker.goals.some((g) => g.done || g.timestamp),
+    // A reset can clear every completed step without reopening the briefing.
+    underway:
+      tracker.hasRetriedEncounter || tracker.goals.some((g) => g.done || g.timestamp),
     returning,
     destination: goal(step.objectiveId),
     label: returning ? scene.handIn.label : step.label,

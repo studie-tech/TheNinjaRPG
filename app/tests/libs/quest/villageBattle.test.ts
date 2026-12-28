@@ -188,11 +188,17 @@ describe("Village battle stops", () => {
         profile.trackers,
         profile.consequences.filter((c) => c.type === "reset_quest"),
       );
-      expect(encounterJourney(quest, user.questData[0])?.destination).toMatchObject({
-        id: "d1",
-        ...desk,
-        done: false,
+      // A retry starts at the authored post even when the first goal was reset.
+      const saved = QuestTracker.parse(user.questData[0]);
+      expect(encounterJourney(quest, saved)).toMatchObject({
+        underway: true,
+        destination: { id: "d1", ...desk, done: false },
       });
+      const fresh = QuestTracker.parse({
+        id: quest.id,
+        goals: [{ id: "d1", ...desk }],
+      });
+      expect(encounterJourney(quest, fresh)?.underway).toBe(false);
       expect(getNewTrackers(user, [challenge]).consequences).toEqual([]);
       expect(getReward(user, quest.id).resolved).toBe(false);
       user.questData = getNewTrackers({ ...user, ...desk }, [
