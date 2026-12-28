@@ -80,8 +80,9 @@ body:has([data-world-stage])
   font-weight: 700;
 }
 .world-scene .minigame-run {
-  --exit-size: 40px;
-  --exit-space: calc(var(--exit-size) + 6px);
+  --hud-control: 36px;
+  --control-gap: 0.25rem;
+  --hud-right: max(env(safe-area-inset-right), 0.75rem);
   --hud-top: max(env(safe-area-inset-top), 0.75rem);
   --hud-left: max(env(safe-area-inset-left), 0.75rem);
   position: relative;
@@ -104,15 +105,11 @@ body:has([data-world-stage])
   height: 100%;
   object-fit: cover;
 }
-.world-scene .minigame-run > [data-content-box-header] {
+.world-scene .scene-exit {
   position: absolute;
   z-index: 9;
   top: var(--hud-top);
-  left: var(--hud-left);
-}
-.world-scene .minigame-run .scene-exit {
-  width: var(--exit-size);
-  height: var(--exit-size);
+  right: var(--hud-right);
 }
 .scene-utilities {
   position: absolute;
@@ -391,7 +388,12 @@ body:has([data-world-stage])
   bottom: calc(112px + env(safe-area-inset-bottom));
 }
 .world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities {
-  top: max(env(safe-area-inset-top), 10px);
+  top: var(--hud-top);
+  right: var(--hud-right);
+}
+.world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities > button {
+  min-height: var(--hud-control);
+  height: var(--hud-control);
 }
 .blade-awareness,
 .blade-goal,
@@ -432,9 +434,8 @@ body:has([data-world-stage])
   height: auto;
 }
 @media (pointer: coarse) {
-  .world-scene [data-arena-hud] button {
-    min-width: clamp(32px, 9vw, 44px);
-    min-height: clamp(32px, 9vw, 44px);
+  .world-scene .minigame-run {
+    --hud-control: 44px;
   }
 }
 
@@ -601,6 +602,7 @@ body:has([data-world-stage])
 }
 .world-scene [data-arena-hud="blade"] button[aria-haspopup="dialog"] {
   width: auto;
+  min-height: var(--hud-control);
   border-radius: 20px;
 }
 .world-scene [data-blade-clock],
@@ -998,13 +1000,15 @@ body:has([data-world-stage])
   border-color: #d6ad6eaa;
 }
 .world-scene [data-arena-hud] {
-  padding: var(--hud-top) max(env(safe-area-inset-right), 0.75rem) 0
-    var(--hud-left);
+  padding: var(--hud-top) var(--hud-right) 0 var(--hud-left);
 }
-/* Reserve only the left edge so the clock stays centred between the two HUD columns. */
-.world-scene [data-arena-hud="tower"] > div:first-child,
-.world-scene .arena-header > div:first-child {
-  margin-left: var(--exit-space);
+/* The guarded exit stays available while the HUD loads. Reserve its last
+   slot in the controls so the clock can stay centred over the arena. */
+.world-scene .minigame-run:has([data-blade-briefing]) .scene-utilities,
+.world-scene [data-arena-hud="tower"] > div:last-child,
+.world-scene .arena-header > div:last-child {
+  gap: var(--control-gap);
+  margin-right: calc(var(--hud-control) + var(--control-gap));
 }
 @media (max-width: 540px) {
   .world-scene [data-arena-hud="blade"] [role="img"] {
@@ -1036,7 +1040,7 @@ body:has([data-world-stage])
     max-width: var(--wave-width);
   }
   .world-scene [data-arena-hud="tower"] > div:first-child {
-    max-width: min(20rem, (100vw - var(--wave-width)) / 2 - var(--hud-left) - var(--exit-space) - 6px);
+    max-width: min(20rem, (100vw - var(--wave-width)) / 2 - var(--hud-left) - 6px);
   }
 }
 @media (max-width: 870px) {
@@ -1151,8 +1155,8 @@ body:has([data-world-stage])
 .world-battle .battle-clock button,
 .world-scene .scene-exit,
 .world-scene [data-arena-hud] button {
-  width: 36px;
-  height: 36px;
+  width: var(--hud-control, 36px);
+  height: var(--hud-control, 36px);
   border-radius: 50%;
   background: var(--arena-ink);
   color: var(--arena-gold);
@@ -1253,7 +1257,7 @@ body:has([data-world-stage])
 /* Reserve space for the meters and controls before fitting the scouting strip. */
 @media (min-width: 541px) and (max-width: 760px) {
   .world-scene [data-arena-hud="storm"] .arena-header {
-    grid-template-columns: minmax(160px, 1fr) minmax(0, max-content) minmax(96px, 1fr);
+    grid-template-columns: minmax(160px, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   }
 }
 @media (max-width: 760px), (max-height: 540px) {
@@ -1285,8 +1289,9 @@ body:has([data-world-stage])
     font-size: 14px;
   }
 }
-/* Keep the compact strip centred on wide phones and below the meters on narrow ones. */
-@media (max-width: 760px), (max-height: 540px) {
+/* Allow for six controls including the unlockable speed button. Touch
+   controls need more room before the wave strip fits beside them. */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 880px), (max-height: 540px) {
   .world-scene .minigame-run:has([data-arena-hud="tower"]) .scene-utilities {
     top: calc(var(--hud-top) + 56px);
   }
@@ -1328,7 +1333,7 @@ body:has([data-world-stage])
     color: #ffdd9b;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-width: 880px) {
   .world-scene [data-wave-rewards] {
     top: calc(var(--hud-top) + 56px);
     left: var(--hud-left);
@@ -1340,11 +1345,8 @@ body:has([data-world-stage])
   }
 }
 @media (max-width: 540px) {
-  .world-scene [data-arena-hud] button {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+  .world-scene .minigame-run {
+    --hud-control: 34px;
   }
   .tower-stock button > span > span > span {
     display: inline;
@@ -1395,6 +1397,6 @@ body:has([data-world-stage])
     min-width: 40px;
   }
   .world-scene [data-arena-hud="tower"] > div:last-child {
-    gap: 1px;
+    --control-gap: 1px;
   }
 }
