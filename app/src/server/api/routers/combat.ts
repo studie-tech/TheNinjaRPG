@@ -166,6 +166,7 @@ import type {
   CombatQueryUser,
   CombatQueryVillage,
   CompleteBattle,
+  CypherBossInput,
   ExtraState,
   GroundEffect,
   ProcessedItem,
@@ -268,7 +269,6 @@ import {
   findQuestForInitiateBattle,
   findUserDataForStartArenaBattle,
   findUserDataForStartArenaBattleActor,
-  findWarCypherHuntForInitiateBattle,
   insertBattleForCreateBattle,
   insertBattleHistoryForCreateBattle,
   insertTrainingLogForInitiateBattle,
@@ -288,6 +288,7 @@ import {
   selectBattleHistoryForGetGraph,
   selectBattleHistoryForInitiateBattle,
   selectDistinctBattleHistoryForGetGraph,
+  selectWarCypherHuntForInitiateBattle,
   updateBattleForIAmHere,
   updateBattleForToggleAutoCombat,
   updateBattleForUpdateCombatLoadout,
@@ -2491,13 +2492,7 @@ export const initiateBattle = async (
     /** Camp identity and guardian snapshot used by combat's final strategic mutation phase. */
     warCamp?: WarCamp;
     /** Active Cypher Hunt boss metadata preloaded for persistent HP & race settlement. */
-    cypherBoss?: {
-      huntId: string;
-      warId: string;
-      sideVillageId: string;
-      isAttacker: boolean;
-      isWorldWar?: boolean;
-    };
+    cypherBoss?: CypherBossInput;
     /** Guardian lobby's event; preload political identities and guard its live window at admission. */
     territoryWar?: TerritoryWar;
     /** Caravan or marker fight; escorts are claimed from their caravan's queue. */
@@ -2655,7 +2650,7 @@ export const initiateBattle = async (
     patrolHome,
     bloodrightJutsuIdentities,
     bloodrightJutsus,
-    cypherHuntRow,
+    [cypherHuntRow],
   ] = await Promise.all([
     info.territoryWar ??
       (battleType === "COMBAT" && sector !== undefined
@@ -2752,8 +2747,8 @@ export const initiateBattle = async (
         ])
       : [],
     battleType === "RAID" && info.cypherBoss
-      ? findWarCypherHuntForInitiateBattle(client, info.cypherBoss.huntId)
-      : null,
+      ? selectWarCypherHuntForInitiateBattle(client, info.cypherBoss)
+      : [],
   ]);
 
   if (protectedMinigameTargets.length)
@@ -3911,51 +3906,20 @@ export const initiateBattle = async (
   }
 
   // Handle Cypher Hunt persistent boss HP
-  let cypherBossState:
-    | {
-        huntId: string;
-        warId: string;
-        sideVillageId: string;
-        isAttacker: boolean;
-        isWorldWar?: boolean;
-        initialBossHp: number;
-      }
-    | undefined;
+  let cypherBossState: CompleteBattle["extraState"]["cypherBoss"];
   if (battleType === "RAID" && info.cypherBoss) {
-    const worldWarParticipant = info.cypherBoss.isWorldWar
-      ? cypherHuntRow?.participants?.find(
-          (p) => p.villageId === info.cypherBoss?.sideVillageId,
-        )
-      : undefined;
-    const sideDecrypted = info.cypherBoss.isWorldWar
-      ? worldWarParticipant?.decryptedAt
-      : info.cypherBoss.isAttacker
-        ? cypherHuntRow?.attackerDecryptedAt
-        : cypherHuntRow?.defenderDecryptedAt;
-    const bossCurrent = info.cypherBoss.isWorldWar
-      ? worldWarParticipant?.bossCurrentHealth
-      : info.cypherBoss.isAttacker
-        ? cypherHuntRow?.attackerBossCurrentHealth
-        : cypherHuntRow?.defenderBossCurrentHealth;
-    const bossMax = info.cypherBoss.isWorldWar
-      ? worldWarParticipant?.bossMaxHealth
-      : info.cypherBoss.isAttacker
-        ? cypherHuntRow?.attackerBossMaxHealth
-        : cypherHuntRow?.defenderBossMaxHealth;
     if (
-      !cypherHuntRow ||
+      !cypherHuntRow?.decryptedAt ||
       cypherHuntRow.resolvedAt ||
       cypherHuntRow.endsAt <= new Date() ||
-      !sideDecrypted ||
-      !bossCurrent ||
-      bossCurrent <= 0
+      cypherHuntRow.bossCurrentHealth <= 0
     ) {
       return errorResponse("This Cypher Hunt boss is no longer active");
     }
     const boss = usersState.find((u) => targetIds.includes(u.controllerId) && u.isAi);
     if (boss) {
-      boss.maxHealth = Math.max(boss.maxHealth, bossMax ?? boss.maxHealth);
-      boss.curHealth = Math.min(boss.maxHealth, bossCurrent);
+      boss.maxHealth = Math.max(boss.maxHealth, cypherHuntRow.bossMaxHealth);
+      boss.curHealth = Math.min(boss.maxHealth, cypherHuntRow.bossCurrentHealth);
       boss.maxChakra = boss.maxHealth;
       boss.curChakra = boss.maxHealth;
       boss.maxStamina = boss.maxHealth;

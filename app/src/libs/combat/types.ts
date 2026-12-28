@@ -641,6 +641,12 @@ export type ExtraState = {
   topPlayersLP?: number[];
 };
 
+/** Cypher boss identity supplied before the initiating battle reads its starting HP. */
+export type CypherBossInput = Omit<
+  NonNullable<ExtraState["cypherBoss"]>,
+  "initialBossHp"
+>;
+
 // Create type for battle, which contains information on user current state
 export type CompleteBattle = {
   usersState: BattleUserState[];

@@ -41,7 +41,7 @@ import {
   RAID_CHAT_CONVERSATION_LIKE_PATTERN,
 } from "@/libs/raids";
 import { withoutActivityReservation } from "@/queries/activityReservation";
-import { activeWarAllyWhere } from "@/queries/war";
+import { activeWarAllyWhere, openCypherHunt } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { fetchProfileUser } from "@/server/utils/profileDefinitions";
@@ -606,9 +606,19 @@ export const insertMpvpBattleUserForJoinRaidQueue = (
   client: Pick<DrizzleClient, "execute">,
   teamId: string,
   ctx: { userId: string },
+  cypher?: { huntId: string; sideVillageId: string; maxPlayers: number },
 ) => {
+  const queue = cypher
+    ? sql`q.battleType = 'CYPHER_HUNT'
+      AND q.attackerEntityId = ${cypher.huntId}
+      AND q.defenderEntityId = ${cypher.sideVillageId}
+      AND ${openCypherHunt(cypher.huntId, cypher.sideVillageId)}`
+    : sql`q.battleType = 'RAID_BATTLE'`;
   const slots = sql.join(
-    Array.from({ length: MAX_PARTY_PLAYERS }, (_, slot) => sql`SELECT ${slot} AS slot`),
+    Array.from(
+      { length: Math.max(1, cypher?.maxPlayers ?? MAX_PARTY_PLAYERS) },
+      (_, slot) => sql`SELECT ${slot} AS slot`,
+    ),
     sql` UNION ALL `,
   );
   return client.execute(sql`
@@ -616,7 +626,7 @@ export const insertMpvpBattleUserForJoinRaidQueue = (
     SELECT ${nanoid()}, q.id, ${ctx.userId}, 'ATTACKER', slots.slot
     FROM ${mpvpBattleQueue} q
     CROSS JOIN (${slots}) slots
-    WHERE q.id = ${teamId} AND q.battleType = 'RAID_BATTLE' AND q.battleId IS NULL
+    WHERE q.id = ${teamId} AND q.battleId IS NULL AND ${queue}
       AND slots.slot < q.raidMaxPlayers
       AND NOT EXISTS (
         SELECT 1 FROM ${mpvpBattleUser} m
@@ -631,12 +641,13 @@ export const insertMpvpBattleUserForJoinRaidQueue = (
 export const deleteLeavingRaidQueueMember = (
   client: Pick<DrizzleClient, "execute">,
   memberId: string,
+  battleType: "RAID_BATTLE" | "CYPHER_HUNT" = "RAID_BATTLE",
 ) =>
   client.execute(sql`
     DELETE m FROM ${mpvpBattleUser} m
     INNER JOIN ${mpvpBattleQueue} q ON q.id = m.clanBattleId
     INNER JOIN ${userData} u ON u.userId = m.userId
-    WHERE m.id = ${memberId} AND q.battleType = 'RAID_BATTLE'
+    WHERE m.id = ${memberId} AND q.battleType = ${battleType}
       AND (q.battleId IS NULL OR (
         q.battleId LIKE ${BATTLE_CLAIM_LIKE_PATTERN}
         AND u.status = 'QUEUED' AND u.battleId IS NULL

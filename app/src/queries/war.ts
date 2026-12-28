@@ -87,7 +87,6 @@ import {
   warParticipant,
 } from "@/drizzle/schema";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
-import { BATTLE_CLAIM_LIKE_PATTERN } from "@/libs/raids";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
@@ -2015,16 +2014,6 @@ export const listCypherQueueMembers = (
     .leftJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
     .where(eq(mpvpBattleUser.clanBattleId, teamId));
 
-/** Lookup the user's current Cypher Hunt queue seat and parent lobby. */
-export const findCypherQueueMemberForUser = (
-  client: Pick<DrizzleClient, "query">,
-  userId: string,
-) =>
-  client.query.mpvpBattleUser.findFirst({
-    where: eq(mpvpBattleUser.userId, userId),
-    with: { clanBattle: true },
-  });
-
 /** Atomically transition a ready user in the boss sector to QUEUED with no other reservations. */
 export const updateUserDataToQueuedForCypher = (
   client: Pick<DrizzleClient, "update">,
@@ -2102,59 +2091,6 @@ export const executeCreateCypherQueue = (
         AND mq.defenderEntityId = ${sideVillageId}
         FOR UPDATE
     ) < ${maxConcurrentTeams}
-  `);
-
-/** Claim the first open slot in an unclaimed Cypher Hunt team belonging to the caller's side. */
-export const insertCypherQueueMember = (
-  client: Pick<DrizzleClient, "execute">,
-  teamId: string,
-  huntId: string,
-  sideVillageId: string,
-  userId: string,
-  maxPlayers: number,
-) => {
-  const slots = sql.join(
-    Array.from(
-      { length: Math.max(1, maxPlayers) },
-      (_, slot) => sql`SELECT ${slot} AS slot`,
-    ),
-    sql` UNION ALL `,
-  );
-  return client.execute(sql`
-    INSERT INTO ${mpvpBattleUser} (id, clanBattleId, userId, side, slot)
-    SELECT ${nanoid()}, q.id, ${userId}, 'ATTACKER', slots.slot
-    FROM ${mpvpBattleQueue} q
-    CROSS JOIN (${slots}) slots
-    WHERE q.id = ${teamId}
-      AND q.battleType = 'CYPHER_HUNT'
-      AND q.attackerEntityId = ${huntId}
-      AND q.defenderEntityId = ${sideVillageId}
-      AND q.battleId IS NULL
-      AND ${openCypherHunt(huntId, sideVillageId)}
-      AND slots.slot < q.raidMaxPlayers
-      AND NOT EXISTS (
-        SELECT 1 FROM ${mpvpBattleUser} m
-        WHERE m.clanBattleId = q.id AND m.side = 'ATTACKER' AND m.slot = slots.slot
-      )
-    ORDER BY slots.slot LIMIT 1
-    FOR UPDATE
-  `);
-};
-
-/** Remove a member leaving a Cypher Hunt lobby before their character enters combat. */
-export const deleteLeavingCypherQueueMember = (
-  client: Pick<DrizzleClient, "execute">,
-  memberId: string,
-) =>
-  client.execute(sql`
-    DELETE m FROM ${mpvpBattleUser} m
-    INNER JOIN ${mpvpBattleQueue} q ON q.id = m.clanBattleId
-    INNER JOIN ${userData} u ON u.userId = m.userId
-    WHERE m.id = ${memberId} AND q.battleType = 'CYPHER_HUNT'
-      AND (q.battleId IS NULL OR (
-        q.battleId LIKE ${BATTLE_CLAIM_LIKE_PATTERN}
-        AND u.status = 'QUEUED' AND u.battleId IS NULL
-      ))
   `);
 
 /** List unclaimed Cypher Hunt lobbies for resolved or expired hunts. */

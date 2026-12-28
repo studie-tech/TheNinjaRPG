@@ -83,6 +83,9 @@ import { findQueuedBattleSeat } from "@/queries/queuedActivity";
 import {
   claimBattleQueue,
   deleteEmptyQueueById,
+  deleteLeavingRaidQueueMember,
+  findMpvpBattleUserForLeaveRaidQueue,
+  insertMpvpBattleUserForJoinRaidQueue,
   releaseBattleQueueClaim,
   setQueueBattleId,
   updateMpvpBattleQueueForStartRaidBattle,
@@ -98,7 +101,6 @@ import {
 import {
   approvePendingWarDeclaration,
   clearWarMissionsForWars,
-  deleteLeavingCypherQueueMember,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
@@ -111,7 +113,6 @@ import {
   fetchEndedWars,
   findCypherBattleActor,
   findCypherQueueForStartBattle,
-  findCypherQueueMemberForUser,
   findLedVillageId,
   findObjectiveWarViewer,
   findVillageElderVoteForDeclareVillageWarOrRaid,
@@ -130,7 +131,6 @@ import {
   findWarViewer,
   incrementUnreadNotificationsForVillages,
   insertActionLogForAdminEndWar,
-  insertCypherQueueMember,
   insertGameSettingForSetRules,
   insertNotificationForCancelWarDeclaration,
   insertNotificationForDeclareSectorWar,
@@ -1130,14 +1130,11 @@ export const warRouter = createTRPCRouter({
         }
 
         const seated = await retryOnDeadlock(() =>
-          insertCypherQueueMember(
-            ctx.drizzle,
-            teamId,
-            hunt.id,
-            side,
-            ctx.userId,
-            rules.cypherHuntMaxPlayers,
-          ),
+          insertMpvpBattleUserForJoinRaidQueue(ctx.drizzle, teamId, ctx, {
+            huntId: hunt.id,
+            sideVillageId: side,
+            maxPlayers: rules.cypherHuntMaxPlayers,
+          }),
         );
         if (seated.rowsAffected === 0) {
           const [wake] = await undoAdmission();
@@ -1177,7 +1174,7 @@ export const warRouter = createTRPCRouter({
   leaveCypherQueue: protectedProcedure
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx }) => {
-      const queueEntry = await findCypherQueueMemberForUser(ctx.drizzle, ctx.userId);
+      const queueEntry = await findMpvpBattleUserForLeaveRaidQueue(ctx.drizzle, ctx);
       if (!queueEntry) return errorResponse("You are not in a Cypher Hunt group");
       if (!queueEntry.clanBattle) {
         const [, wake] = await Promise.all([
@@ -1199,7 +1196,7 @@ export const warRouter = createTRPCRouter({
         return errorResponse("Your Cypher Boss battle has already started");
 
       const removed = await retryOnDeadlock(() =>
-        deleteLeavingCypherQueueMember(ctx.drizzle, queueEntry.id),
+        deleteLeavingRaidQueueMember(ctx.drizzle, queueEntry.id, "CYPHER_HUNT"),
       );
       if (removed.rowsAffected !== 1)
         return errorResponse("Your group changed. Refresh and try again.");

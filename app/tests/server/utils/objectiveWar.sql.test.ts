@@ -15,16 +15,18 @@ import {
   warCamp,
   warContribution,
   warCypherHunt,
+  warCypherHuntParticipant,
   warKill,
   warMercenary,
   warParticipant,
 } from "@/drizzle/schema";
 import { updateBattle } from "@/libs/combat/database";
 import type { CombatResult } from "@/libs/combat/types";
+import { selectWarCypherHuntForInitiateBattle } from "@/queries/combat";
+import { insertMpvpBattleUserForJoinRaidQueue } from "@/queries/raids";
 import {
   executeCreateCypherQueue,
   expireWarPoints,
-  insertCypherQueueMember,
   selectWarCombatContributions,
 } from "@/queries/war";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
@@ -132,6 +134,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       questHistory,
       warActionReceipt,
       warCypherHunt,
+      warCypherHuntParticipant,
       warCamp,
       warContribution,
       warAlly,
@@ -959,11 +962,17 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     await db.insert(battle).values(partial);
     const loss = { didWin: 0, friendsLeft: 0, targetsLeft: 1 } as CombatResult;
     expect((await updateBattle(db, loss, "foe", partial, 0))?.battleOver).toBe(true);
-    const afterPartial = (await db.query.warCypherHunt.findFirst({
-      where: eq(warCypherHunt.id, "live-hunt"),
-    }))!;
-    expect(afterPartial.defenderBossCurrentHealth).toBe(320);
-    expect(afterPartial.resolvedAt).toBeNull();
+    const [afterPartial] = await selectWarCypherHuntForInitiateBattle(
+      db,
+      partial.extraState.cypherBoss!,
+    );
+    expect(afterPartial).toEqual({
+      bossCurrentHealth: 320,
+      bossMaxHealth: 1000,
+      decryptedAt: liveStart,
+      endsAt: liveEnd,
+      resolvedAt: null,
+    });
 
     // Finishing blow drops boss to 0 HP, claims 300 damage + 150 healing, and closes the hunt.
     await db
@@ -1040,6 +1049,37 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     ).toMatchObject({ startsAt: new Date(dueAt) });
   });
 
+  it("preloads only the selected World War village's boss and rejects a missing side", async () => {
+    const db = await getTestDatabase();
+    const huntId = "hunt-1";
+    const startsAt = new Date();
+    const endsAt = new Date(Date.now() + 60000);
+    await db.insert(warCypherHunt).values({ id: huntId, warId: "w", startsAt, endsAt });
+    const boss = { huntId, sector: 201, bossId: "boss", bossMaxHealth: 900 };
+    await db.insert(warCypherHuntParticipant).values([
+      { ...boss, villageId: "a", bossCurrentHealth: 500 },
+      { ...boss, villageId: "b", bossCurrentHealth: 200, decryptedAt: startsAt },
+    ]);
+    const load = (sideVillageId: string) =>
+      selectWarCypherHuntForInitiateBattle(db, {
+        huntId,
+        warId: "w",
+        sideVillageId,
+        isAttacker: false,
+        isWorldWar: true,
+      });
+    expect(await load("b")).toEqual([
+      {
+        bossCurrentHealth: 200,
+        bossMaxHealth: 900,
+        decryptedAt: startsAt,
+        endsAt,
+        resolvedAt: null,
+      },
+    ]);
+    expect(await load("c")).toEqual([]);
+  });
+
   it("admits only one simultaneous lobby at the per-side limit", async () => {
     const db = await getTestDatabase();
     await db.insert(warCypherHunt).values({
@@ -1079,8 +1119,10 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     });
     const create = (id: string, side: string) =>
       executeCreateCypherQueue(db, id, "hunt-1", side, 201, 3, 2);
-    const join = (id: string, side: string, userId: string) =>
-      insertCypherQueueMember(db, id, "hunt-1", side, userId, 3);
+    const join = (id: string, sideVillageId: string, userId: string) => {
+      const cypher = { huntId: "hunt-1", sideVillageId, maxPlayers: 3 };
+      return insertMpvpBattleUserForJoinRaidQueue(db, id, { userId }, cypher);
+    };
 
     expect((await create("waiting", "a")).rowsAffected).toBe(1);
     await db
@@ -1103,8 +1145,9 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     });
     const create = (id: string) =>
       executeCreateCypherQueue(db, id, "hunt-1", "a", 201, 3, 2);
+    const cypher = { huntId: "hunt-1", sideVillageId: "a", maxPlayers: 3 };
     const join = (userId: string) =>
-      insertCypherQueueMember(db, "waiting", "hunt-1", "a", userId, 3);
+      insertMpvpBattleUserForJoinRaidQueue(db, "waiting", { userId }, cypher);
     expect((await create("playing")).rowsAffected).toBe(1);
     await db
       .update(mpvpBattleQueue)

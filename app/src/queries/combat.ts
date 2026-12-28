@@ -109,6 +109,7 @@ import {
   war,
   warCamp,
   warCypherHunt,
+  warCypherHuntParticipant,
   warKill,
   warObjective,
   warParticipant,
@@ -122,6 +123,7 @@ import type {
   ActionEffect,
   CombatResult,
   CompleteBattle,
+  CypherBossInput,
   ExtraState,
 } from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
@@ -1020,29 +1022,42 @@ export const listUserItemForInitiateBattle = (
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
 
-/** Build the `warCypherHunt` lookup for `initiateBattle` to preload persistent boss HP. */
-export const findWarCypherHuntForInitiateBattle = (
-  client: Pick<DrizzleClient, "query">,
-  huntId: string,
-) =>
-  client.query.warCypherHunt.findFirst({
-    where: eq(warCypherHunt.id, huntId),
-    columns: {
-      id: true,
-      warId: true,
-      attackerBossCurrentHealth: true,
-      attackerBossMaxHealth: true,
-      defenderBossCurrentHealth: true,
-      defenderBossMaxHealth: true,
-      attackerDecryptedAt: true,
-      defenderDecryptedAt: true,
-      endsAt: true,
-      resolvedAt: true,
-    },
-    with: {
-      participants: true,
-    },
-  });
+/** Preload the starting side's persistent boss HP and the hunt window. */
+export const selectWarCypherHuntForInitiateBattle = (
+  client: Pick<DrizzleClient, "select">,
+  boss: CypherBossInput,
+) => {
+  const timing = { endsAt: warCypherHunt.endsAt, resolvedAt: warCypherHunt.resolvedAt };
+  const hunt = eq(warCypherHunt.id, boss.huntId);
+  if (boss.isWorldWar) {
+    return client
+      .select({
+        ...timing,
+        decryptedAt: warCypherHuntParticipant.decryptedAt,
+        bossCurrentHealth: warCypherHuntParticipant.bossCurrentHealth,
+        bossMaxHealth: warCypherHuntParticipant.bossMaxHealth,
+      })
+      .from(warCypherHunt)
+      .innerJoin(
+        warCypherHuntParticipant,
+        and(
+          eq(warCypherHuntParticipant.huntId, warCypherHunt.id),
+          eq(warCypherHuntParticipant.villageId, boss.sideVillageId),
+        ),
+      )
+      .where(hunt);
+  }
+  const side = boss.isAttacker ? "attacker" : "defender";
+  return client
+    .select({
+      ...timing,
+      decryptedAt: warCypherHunt[`${side}DecryptedAt`],
+      bossCurrentHealth: warCypherHunt[`${side}BossCurrentHealth`],
+      bossMaxHealth: warCypherHunt[`${side}BossMaxHealth`],
+    })
+    .from(warCypherHunt)
+    .where(hunt);
+};
 
 /**
  * Build the `quest` lookup for `initiateBattle`, selecting only
