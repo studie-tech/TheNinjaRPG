@@ -44,7 +44,6 @@ beforeEach(() => {
   vi.spyOn(navigation, "useSearchParams").mockImplementation(() => params as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     forum: testApi.forum,
-    blackmarket: testApi.blackmarket,
     profile: testApi.profile,
     useUtils: testApi.useUtils,
   });

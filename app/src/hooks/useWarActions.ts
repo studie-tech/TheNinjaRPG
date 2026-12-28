@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserData, War } from "@/drizzle/schema";
 import { showMutationToast } from "@/libs/toast";
@@ -45,9 +45,7 @@ export const useAdminEndWar = (
     war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
   const utils = api.useUtils();
   const [showDialog, setShowDialog] = useState(false);
-  useEffect(() => {
-    if (!canAdminEnd) setShowDialog(false);
-  }, [canAdminEnd]);
+  if (!canAdminEnd && showDialog) setShowDialog(false);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });

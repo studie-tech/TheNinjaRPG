@@ -1,9 +1,4 @@
-import {
-  partialMatchKey,
-  type Query,
-  type QueryClient,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import type { UserCache } from "@/deltas/profile";
@@ -65,27 +60,24 @@ export const trackPlayerViewReads = (client: QueryClient) => {
     // Clear departing data above. When access changes a screen's filters,
     // let the mounted screen load its incoming key.
     const role = getContentRole(user);
-    const outgoingThreads = getQueryKey(
-      api.forum.getThreads,
-      { staffView: !canCreateNews(role) },
-      "infinite",
-    );
-    const outgoingOffers = getQueryKey(
-      api.blackmarket.getRyoOffers,
-      { anonymous: canSeeRyoTradeIdentities(role) },
-      "infinite",
-    );
     void client.invalidateQueries({
       predicate: (query) => {
         if (!predicate(query)) return false;
-        if (trpcPathFromKey(query.queryKey) === "bounty.board") {
+        const path = trpcPathFromKey(query.queryKey);
+        if (path === "bounty.board") {
           const status = queryInput<RouterInputs["bounty"]["board"]>(query)?.status;
           return canSeeHiddenBountyInfo(role) || !status || status === "OPEN";
         }
-        return (
-          !partialMatchKey(query.queryKey, outgoingThreads) &&
-          !partialMatchKey(query.queryKey, outgoingOffers)
-        );
+        if (path === "forum.getThreads") {
+          const staffView =
+            queryInput<RouterInputs["forum"]["getThreads"]>(query)?.staffView;
+          return staffView === undefined || staffView === canCreateNews(role);
+        }
+        if (path === "blackmarket.getRyoOffers") {
+          const input = queryInput<RouterInputs["blackmarket"]["getRyoOffers"]>(query);
+          return input?.anonymous === undefined || canSeeRyoTradeIdentities(role);
+        }
+        return true;
       },
     });
   });

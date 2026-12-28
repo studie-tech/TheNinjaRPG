@@ -29,7 +29,6 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: testApi.profile,
     forum: testApi.forum,
-    blackmarket: testApi.blackmarket,
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
 });

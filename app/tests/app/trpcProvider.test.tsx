@@ -64,7 +64,6 @@ const mountProvider = (activeSession: Clerk["session"], children?: React.ReactNo
     createClient: testApi.createClient,
     profile: testApi.profile,
     forum: testApi.forum,
-    blackmarket: testApi.blackmarket,
     meta: testApi.meta,
   });
   let trpc!: TRPCClient<AppRouter>;
@@ -439,6 +438,7 @@ it("clears staff data when a profile read discovers a view switch in another tab
   const folders = testApi.skillTree.getAllFolders;
   const filteredKeys = [
     getQueryKey(auctions, { listingType: "AUCTION" }, "infinite"),
+    getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
     getQueryKey(folders, { includeHidden: true }, "query"),
     getQueryKey(testApi.forum.getContext, undefined, "query"),
     getQueryKey(testApi.forum.getThreads, { boardId: "forum" }, "infinite"),
