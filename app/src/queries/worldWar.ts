@@ -789,6 +789,7 @@ export const insertWorldWarCypherHunt = (
         WHERE existingCypher.warId = ${war.id}
           AND existingCypher.startsAt < ${endsAt}
           AND existingCypher.endsAt > ${startsAt}
+          AND (existingCypher.resolvedAt IS NULL OR existingCypher.resolvedAt > ${startsAt})
       )
   `);
 

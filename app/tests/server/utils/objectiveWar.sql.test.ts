@@ -869,9 +869,9 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(nextCamp).toBeDefined();
     expect([100, 200]).not.toContain(nextCamp!.sector);
 
-    // Open a live Cypher Hunt window centered on now to test PvP encryption, enemy boss healing, and boss HP persistence.
+    // A long hunt can be won with more than a full rotation interval remaining.
     const liveStart = new Date(Date.now() - 60_000);
-    const liveEnd = new Date(Date.now() + 3_540_000);
+    const liveEnd = new Date(liveStart.getTime() + 6 * 3600000);
     await db.insert(warCypherHunt).values({
       id: "live-hunt",
       warId: "w",
@@ -987,6 +987,15 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     const afterWar = await readWar();
     expect(afterWar.attackerWarHealth).toBe(8700);
     expect(afterWar.defenderWarHealth).toBe(9150);
+
+    const dueAt =
+      afterKill.resolvedAt!.getTime() + defaultWarRules.campIntervalHours * 3600000;
+    await syncWarCamps(db, [afterWar], new Date(dueAt - 1));
+    expect(await db.query.warCamp.findMany()).toHaveLength(3);
+    await syncWarCamps(db, [afterWar], new Date(dueAt));
+    expect(
+      await db.query.warCamp.findFirst({ where: eq(warCamp.id, `w:${dueAt}`) }),
+    ).toMatchObject({ startsAt: new Date(dueAt) });
   });
 
   it("admits only one simultaneous lobby at the per-side limit", async () => {

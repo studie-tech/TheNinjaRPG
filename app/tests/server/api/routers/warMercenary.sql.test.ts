@@ -470,6 +470,14 @@ describeWithDatabase("war mercenary contracts", () => {
     trigger.mockClear();
     const started = await kage.startCypherBattle({ teamId });
     expect(started.success, started.message).toBe(true);
+    const { usersState } = (await storedBattle(db, started.battleId))!;
+    expect(usersState.find((user) => user.userId === "merc")).toMatchObject({
+      isMasked: true,
+      username: "Mercenary",
+      avatar: IMG_AVATAR_DEFAULT,
+      avatarLight: IMG_AVATAR_DEFAULT,
+    });
+    expect(usersState.find((user) => user.userId === "kage")!.isMasked).toBeFalsy();
     for (const id of ["kage", "merc"]) {
       expect(trigger.mock.calls.filter(([channel]) => channel === id)).toMatchObject([
         [id, "event", { type: "battle", battleId: started.battleId }],

@@ -427,7 +427,11 @@ export const listLatestWarCypherHuntEnds = (
   client
     .select({
       warId: warCypherHunt.warId,
-      endsAt: sql<Date>`MAX(${warCypherHunt.endsAt})`.mapWith(warCypherHunt.endsAt),
+      // A boss kill closes the hunt early. Delayed expiry cleanup cannot extend it.
+      endsAt:
+        sql<Date>`MAX(LEAST(${warCypherHunt.endsAt}, COALESCE(${warCypherHunt.resolvedAt}, ${warCypherHunt.endsAt})))`.mapWith(
+          warCypherHunt.endsAt,
+        ),
     })
     .from(warCypherHunt)
     .where(inArray(warCypherHunt.warId, warIds))
@@ -456,6 +460,7 @@ const warEventAvailable = (startsAt: Date, endsAt: Date, sectors: number[]) => {
   ) AND NOT EXISTS (
     SELECT 1 FROM ${warCypherHunt} existingCypher
     WHERE ${hunt.startsAt} < ${endsAt} AND ${hunt.endsAt} > ${startsAt}
+      AND (${hunt.resolvedAt} IS NULL OR ${hunt.resolvedAt} > ${startsAt})
       AND (${hunt.warId} = ${war.id}
         OR (${hunt.resolvedAt} IS NULL
           AND (${inArray(hunt.attackerSector, sectors)} OR ${inArray(hunt.defenderSector, sectors)})))

@@ -3643,6 +3643,7 @@ export const initiateBattle = async (
   };
   const processed = await processUsersForBattle(client, {
     ...waveOptions,
+    isCypherRaid: battleType === "RAID" && !!info.cypherBoss,
     users: openingUsers,
     leftSideUserIds: userIds,
     leftSideUserCount,
@@ -4696,6 +4697,7 @@ export const processUsersForBattle = async (
     battleType: BattleType;
     /** PvE-only content is allowed: a War Camp commander fight (content filter only). */
     aiEncounter?: boolean;
+    isCypherRaid?: boolean;
     hide: boolean;
     leftSideUserIds?: string[];
     /** Ordered team boundary, allowing the same AI template on opposing teams. */
@@ -4969,7 +4971,7 @@ export const processUsersForBattle = async (
     }
 
     if (
-      (battleType === "COMBAT" || battleType === "SHRINE_WAR") &&
+      (battleType === "COMBAT" || battleType === "SHRINE_WAR" || info.isCypherRaid) &&
       isWarMercenary(info.wars, user.userId)
     ) {
       user.isMasked = true;
