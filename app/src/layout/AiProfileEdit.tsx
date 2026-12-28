@@ -506,7 +506,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     if (!validateNumberInputs(rootRef.current)) return;
     const parsed = updateAiProfileSchema.safeParse({
       id: aiProfileId,
-      rules,
+      rules: rules.map(({ id: _id, ...rule }) => rule),
       includeDefaultRules: !!includeDefault,
     });
     // Battles skip an action without its jutsu, item or combo steps, so it is not saved.

@@ -312,6 +312,7 @@ describe("controlled companion AI configuration", () => {
 
   it("offers Save on a controlled editor without edits, and again after a save", () => {
     const onSave = vi.fn();
+    mocks.profile.rules[0]!.group = { id: "opening", name: "Opening", note: "" };
     const component = (profile: {
       rules: AiRuleType[];
       includeDefaultRules: boolean;
@@ -322,7 +323,7 @@ describe("controlled companion AI configuration", () => {
     expect(view.queryByText(/Unsaved changes/)).toBeNull();
     expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
     fireEvent.click(saveButton(view));
-    expect(onSave.mock.lastCall?.[0].rules).toHaveLength(6);
+    expect(onSave.mock.lastCall?.[0].rules).toEqual(mocks.profile.rules);
     fireEvent.click(view.getByRole("button", { name: "Add rule" }));
     fireEvent.click(saveButton(view));
     // The owner stores the saved rules, which come back as the profile.

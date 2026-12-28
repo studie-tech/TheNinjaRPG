@@ -1658,6 +1658,11 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
 });
 
 it("shows a rejected save only beside the pet rules until the draft is discarded", async () => {
+  const other = { ...data.pet!, id: "second", name: "Sora" };
+  data.pets = [data.pet!, other];
+  getPet.mockImplementation((input: { petId: string }) =>
+    input.petId === "second" ? { ...data, pet: other } : data,
+  );
   saveAi.mockImplementationOnce(() => ({ success: false, message: "Too injured" }));
   const view = mount();
   await view.findByRole("tab", { name: "Battle" });
@@ -1669,6 +1674,12 @@ it("shows a rejected save only beside the pet rules until the draft is discarded
   expect(view.getAllByText("Too injured")).toHaveLength(1);
   fireEvent.click(battle.getByText("Discard"));
   expect(view.queryByText("Too injured")).toBeNull();
+  for (const name of ["Sora", "Miso"]) {
+    fireEvent.click(view.getByRole("combobox", { name: "Companion" }));
+    fireEvent.click(await view.findByRole("option", { name: new RegExp(name) }));
+    await view.findByRole("img", { name });
+    expect(view.queryAllByText("Too injured")).toHaveLength(0);
+  }
 });
 
 it("discards to confirmed pet rules when a reload fails and keeps later edits on recovery", async () => {

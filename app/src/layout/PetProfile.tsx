@@ -213,6 +213,7 @@ export function PetProfile() {
   useEffect(() => {
     setSelectedPetId(requestedPetId);
     setMessage(null);
+    setSavedAi(null);
   }, [requestedPetId]);
   useEffect(() => {
     if (selectedPetId && data && !data.pets.some((entry) => entry.id === selectedPetId))
@@ -606,6 +607,7 @@ export function PetProfile() {
                 onValueChange={(petId) => {
                   setSelectedPetId(petId);
                   setMessage(null);
+                  setSavedAi(null);
                 }}
               >
                 <SelectTrigger
