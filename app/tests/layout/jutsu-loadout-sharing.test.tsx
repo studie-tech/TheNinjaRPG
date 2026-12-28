@@ -25,10 +25,16 @@ type Props = Omit<
   ComponentProps<typeof JutsuLoadoutSharingDialog>,
   "mode" | "onClose" | "returnFocusRef"
 >;
+const ownedJutsu = (id: string, name: string) => ({
+  id: `inventory-${id}`,
+  jutsuId: id,
+  name,
+  image: `/${id}.webp`,
+});
 const preview = {
   token: "a".repeat(64),
   before: ["old"],
-  owned: [{ jutsuId: "strike", name: "Swift strike", image: "/strike.webp" }],
+  owned: [ownedJutsu("strike", "Swift strike")],
   isActive: true,
   jutsuIds: ["strike"],
   entries: [
@@ -360,11 +366,6 @@ describe("copying another loadout", () => {
     { id: "two", name: "", jutsuIds: ["strike", "locked"] },
     { id: "three", name: "Spare", jutsuIds: [] },
   ];
-  const ownedJutsu = (id: string, name: string) => ({
-    jutsuId: id,
-    name,
-    image: `/${id}.webp`,
-  });
   const openCopy = (overrides: Partial<Props> = {}) => {
     const { view, props, refresh } = setup({ loadouts, ...overrides });
     fireEvent.click(view.getByRole("button", { name: "Copy from loadout" }));
@@ -390,8 +391,12 @@ describe("copying another loadout", () => {
     return { view, props, options, choose, copyButton, refresh };
   };
 
-  it("offers the other loadouts and disables empty ones", async () => {
+  it("focuses the copy picker and disables empty loadouts", async () => {
     const { view, options } = openCopy();
+    await act(async () => flushRadixFocus());
+    expect(document.activeElement).toBe(
+      view.getByRole("combobox", { name: "Copy from" }),
+    );
     expect(view.getByRole("dialog").textContent).toContain(
       "Replace the jutsu saved in PVP and equip the result immediately.",
     );
@@ -570,6 +575,9 @@ describe("copying another loadout", () => {
     const { view, choose, copyButton } = openCopy();
     await choose();
     await waitFor(() => expect(view.getByText("Unavailable jutsu")).toBeDefined());
+    expect(view.getByRole("status", { name: "Preview" }).textContent).toBe(
+      "1 added, 1 removed.",
+    );
     expect(copyButton().disabled).toBe(false);
   });
 
@@ -614,16 +622,7 @@ describe("copying another loadout", () => {
     );
   });
 
-  it("opens with focus on the loadout to copy from", async () => {
-    const { view } = openCopy();
-    await act(async () => flushRadixFocus());
-    expect(document.activeElement).toBe(
-      view.getByRole("combobox", { name: "Copy from" }),
-    );
-  });
-
   it.each([
-    [["old"], ["strike"], "1 added, 1 removed."],
     [["a", "b"], ["b", "a"], "Same jutsu in a new order."],
     [["a", "b"], ["a", "b"], "This loadout already has these jutsu."],
   ])("announces the change from %j to %j", async (before, jutsuIds, summary) => {

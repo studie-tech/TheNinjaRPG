@@ -455,6 +455,13 @@ describe("jutsu mutation projections", () => {
     );
   });
 
+  it("refreshes a relearned jutsu whose cached inventory ID is stale", () => {
+    const owned = [{ ...jutsus[0]!, id: "relearned" }];
+    const preview = { before: [], entries: owned, owned };
+    expect(hasLoadoutOwnershipMismatch(jutsus, preview, {})).toBe(true);
+    expect(hasLoadoutOwnershipMismatch(jutsus, preview, { name: "search" })).toBe(true);
+  });
+
   it("expects newly learned preview jutsu only in full inventories, even without an equip change", () => {
     const preview = { before: [], entries: jutsus, owned: jutsus };
     const rows = [jutsus[0]!];

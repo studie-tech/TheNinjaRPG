@@ -162,7 +162,8 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
     : preview && selectedId === props.activeId
       ? null
       : props.activeId;
-  const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
+  const exportText =
+    mode === "export" && selected ? exportJutsuLoadout(selected.jutsuIds) : "";
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
     entry.name || `Loadout ${props.loadouts.indexOf(entry) + 1}`;
 
@@ -277,7 +278,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                 ? "Export jutsu loadout"
                 : "Import jutsu loadout"}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="wrap-anywhere">
             {isCopy
               ? `Replace the jutsu saved in ${selected ? getLabel(selected) : "your active loadout"} and equip the result immediately. Its name, battle hotkeys and AI rules stay the same.`
               : mode === "export"
@@ -485,7 +486,7 @@ const LoadoutComparison = ({ change }: { change: ImportPreview }) => {
                           {jutsu ? (
                             <ContentImage image={jutsu.image} alt="" className="" />
                           ) : (
-                            <div className="aspect-square rounded-xl bg-muted" />
+                            <div className="bg-muted aspect-square rounded-xl" />
                           )}
                         </div>
                       </div>
@@ -501,7 +502,7 @@ const LoadoutComparison = ({ change }: { change: ImportPreview }) => {
                           <span className="sr-only">{mark}</span>
                         </span>
                       )}
-                      <p className="mt-1 break-words leading-tight">
+                      <p className="mt-1 leading-tight break-words">
                         {jutsu?.name ?? names.get(id) ?? "Unavailable jutsu"}
                       </p>
                     </li>

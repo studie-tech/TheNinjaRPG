@@ -244,21 +244,21 @@ export const getInvalidatedJutsuUserUpdate = (
 
 /** Identify inventories that disagree with either side of the import preview. */
 export const hasLoadoutOwnershipMismatch = (
-  rows: { jutsuId: string }[] | undefined,
+  rows: { id: string; jutsuId: string }[] | undefined,
   preview: {
     before: string[];
     entries: { jutsuId: string }[];
-    owned: { jutsuId: string }[];
+    owned: { id: string; jutsuId: string }[];
   },
   input: UserJutsuFilteringSchema,
 ) => {
   if (!rows) return false;
   const filtered = isFilteredInventory(input);
-  const cached = new Set(rows.map(({ jutsuId }) => jutsuId));
-  const owned = new Set(preview.owned.map(({ jutsuId }) => jutsuId));
-  // Hidden jutsu are omitted from owned, so resolve mismatches by reloading the list.
+  const cached = new Map(rows.map(({ id, jutsuId }) => [jutsuId, id]));
+  const owned = new Map(preview.owned.map(({ id, jutsuId }) => [jutsuId, id]));
+  // Relearning a jutsu changes the inventory ID used by equip and forget actions.
   const differs = (id: string) =>
-    cached.has(id) ? !owned.has(id) : !filtered && owned.has(id);
+    (!filtered || cached.has(id)) && cached.get(id) !== owned.get(id);
   return (
     preview.before.some(differs) ||
     preview.entries.some(({ jutsuId }) => differs(jutsuId))
