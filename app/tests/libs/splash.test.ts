@@ -91,3 +91,42 @@ describe("individual welcome announcements", () => {
     ).toBe(false);
   });
 });
+
+describe("welcome announcement videos", () => {
+  it.each([
+    "https://www.youtube.com/watch?v=FozRfi7-OWc&t=71s",
+    "https://youtu.be/FozRfi7-OWc?si=discard&t=1m11s",
+    "https://m.youtube.com/shorts/FozRfi7-OWc#t=71",
+    "https://www.youtube-nocookie.com/embed/FozRfi7-OWc?start=71&list=discard",
+  ])("strips timestamps and tracking from %s", (videoUrl) => {
+    expect(
+      splashSchema.parse(splashInput({ videoUrl, href: "", linkLabel: "" })).videoUrl,
+    ).toBe("https://www.youtube.com/watch?v=FozRfi7-OWc");
+  });
+
+  it.each([
+    "https://www.youtube.com.evil.test/watch?v=FozRfi7-OWc",
+    "https://user@youtube.com/watch?v=FozRfi7-OWc",
+    "https://youtube.com:8080/watch?v=FozRfi7-OWc",
+    "http://youtu.be/FozRfi7-OWc",
+    "https://youtu.be/short",
+    "https://www.youtube.com/embed/FozRfi7-OWc/other",
+    "<iframe src='https://youtube.com/embed/FozRfi7-OWc'></iframe>",
+  ])("rejects an invalid video %s", (videoUrl) => {
+    expect(splashSchema.safeParse(splashInput({ videoUrl })).success).toBe(false);
+  });
+
+  it("requires a video or game link and a label for every game link", () => {
+    const videoUrl = "https://youtu.be/FozRfi7-OWc";
+    expect(splashSchema.safeParse(splashInput({ href: "" })).success).toBe(false);
+    expect(
+      splashSchema.safeParse(splashInput({ videoUrl, linkLabel: "" })).success,
+    ).toBe(false);
+    expect(
+      splashSchema.safeParse(splashInput({ videoUrl, href: "//evil.test" })).success,
+    ).toBe(false);
+    expect(splashSchema.parse({ ...splashInput(), videoUrl: undefined }).videoUrl).toBe(
+      "",
+    );
+  });
+});

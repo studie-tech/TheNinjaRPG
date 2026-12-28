@@ -200,3 +200,54 @@ it("requires confirmation before deleting and retains the dialog on failure", as
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(view.getByText("Announcement deleted")).toBeTruthy();
 });
+
+it("previews a video on demand and keeps the editor open after playback", async () => {
+  const view = render(<SplashEditorPage />);
+  fireEvent.click(view.getByRole("button", { name: /^Edit$/ }));
+  const input = view.getByLabelText("YouTube video (optional)");
+  fireEvent.change(input, {
+    target: { value: "https://youtu.be/FozRfi7-OWc?t=71s&si=ignore" },
+  });
+  expect(selector.size).toBe("landscape");
+  expect(view.getByText(/Plays from the beginning/)).toBeTruthy();
+  expect(view.getByRole("link", { name: "Play Tower Defense" })).toBeTruthy();
+  expect(document.querySelector("iframe")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: /Play video/ }));
+  const frame = document.querySelector("iframe");
+  expect(frame?.title).toBe("Defend the village");
+  const url = new URL(frame!.src);
+  expect(url.origin).toBe("https://www.youtube-nocookie.com");
+  expect(url.pathname).toBe("/embed/FozRfi7-OWc");
+  expect(url.searchParams.get("start")).toBe("0");
+  expect(url.searchParams.has("si")).toBe(false);
+  expect(
+    view.getByRole("link", { name: "Watch on YouTube" }).getAttribute("href"),
+  ).toBe("https://www.youtube.com/watch?v=FozRfi7-OWc");
+  fireEvent.click(view.getByRole("button", { name: "Close video" }));
+  await waitFor(() => expect(document.querySelector("iframe")).toBeNull());
+  expect(update).not.toHaveBeenCalled();
+  fireEvent.change(view.getByLabelText("Game destination (optional)"), {
+    target: { value: "" },
+  });
+  expect(view.queryByRole("link", { name: "Play Tower Defense" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Save announcement" }));
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0]?.[0]).toMatchObject({
+    data: { href: "", videoUrl: "https://www.youtube.com/watch?v=FozRfi7-OWc" },
+  });
+});
+
+it("removes a video without losing its artwork or game link", async () => {
+  entries = [splashEntry({ videoUrl: "https://www.youtube.com/watch?v=FozRfi7-OWc" })];
+  const view = render(<SplashEditorPage />);
+  fireEvent.click(view.getByRole("button", { name: /^Edit$/ }));
+  expect(view.getByRole("button", { name: /Play video/ })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Remove video" }));
+  expect(view.queryByRole("button", { name: /Play video/ })).toBeNull();
+  expect(selector.size).toBe("portrait");
+  fireEvent.click(view.getByRole("button", { name: "Save announcement" }));
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0]?.[0]).toMatchObject({
+    data: { href: "/towerDefense", image: entries[0]!.image, videoUrl: "" },
+  });
+});

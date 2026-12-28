@@ -1,18 +1,17 @@
 import { IMG_MANUAL_TOWER_UPGRADES } from "@/drizzle/constants";
-import type { SplashAnnouncement } from "@/drizzle/schema";
+import type { SplashEntry } from "@/libs/splash";
 import { splashEditable } from "@/libs/splash";
 import type { SplashInput } from "@/validators/splash";
 
 /** Complete announcement row for publication, review and responsive-layout regressions. */
-export const splashEntry = (
-  overrides: Partial<SplashAnnouncement> = {},
-): SplashAnnouncement => ({
+export const splashEntry = (overrides: Partial<SplashEntry> = {}): SplashEntry => ({
   id: "tower-dispatch",
   topicKey: "tower-defense",
   name: "Defend the village",
   description:
     "Face waves of raiders in Tower Defense. Train in the Guard Hall between runs.",
   image: IMG_MANUAL_TOWER_UPGRADES,
+  videoUrl: "",
   href: "/towerDefense",
   linkLabel: "Play Tower Defense",
   priority: 0,

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, Film, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import type { RefObject } from "react";
 import { useRef, useState } from "react";
@@ -15,7 +15,6 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SPLASH_MAX_VISIBLE } from "@/drizzle/constants";
-import type { SplashAnnouncement } from "@/drizzle/schema";
 import { useSplashMutations } from "@/hooks/useSplash";
 import ContentBox from "@/layout/ContentBox";
 import ContentImageSelector from "@/layout/ContentImageSelector";
@@ -26,11 +25,14 @@ import Modal from "@/layout/Modal";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 import { WelcomeDialog } from "@/layout/WelcomeDialog";
+import type { SplashEntry } from "@/libs/splash";
 import {
   isSplashActive,
+  matchesSplashSearch,
   splashEditable,
   visibleSplashAnnouncements,
 } from "@/libs/splash";
+import { parseSplashVideo } from "@/libs/splashVideo";
 import { canChangeContent } from "@/utils/permissions";
 import { formatDateTimeShort } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
@@ -47,8 +49,8 @@ export function SplashEditorScreen() {
   const query = api.splash.getForEdit.useQuery(undefined, { enabled: allowed });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "enabled" | "disabled">("all");
-  const [editing, setEditing] = useState<{ entry?: SplashAnnouncement }>();
-  const [deleting, setDeleting] = useState<SplashAnnouncement>();
+  const [editing, setEditing] = useState<{ entry?: SplashEntry }>();
+  const [deleting, setDeleting] = useState<SplashEntry>();
   const [sort, setSort] = useState<"priority" | "created" | "edited">("priority");
   const searchRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string>();
@@ -75,10 +77,7 @@ export function SplashEditorScreen() {
   const filtered = entries.filter(
     (entry) =>
       (filter === "all" || entry.enabled === (filter === "enabled")) &&
-      (!term ||
-        [entry.name, entry.description, entry.topicKey, entry.href].some((value) =>
-          value.toLowerCase().includes(term),
-        )),
+      (!term || matchesSplashSearch(entry, term)),
   );
   filtered.sort((a, b) => {
     if (sort === "created") return b.createdAt.getTime() - a.createdAt.getTime();
@@ -161,7 +160,7 @@ export function SplashEditorScreen() {
                 className="pl-9"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Title, text, topic or destination"
+                placeholder="Title, text, topic, destination or video"
               />
             </div>
           </div>
@@ -233,6 +232,12 @@ export function SplashEditorScreen() {
                             : "Scheduled"
                         : "Disabled"}
                     </Badge>
+                    {entry.videoUrl && (
+                      <Badge variant="outline">
+                        <Film aria-hidden className="mr-1 size-3.5" />
+                        YouTube
+                      </Badge>
+                    )}
                     {isSplashActive(entry) && !visibleIds.has(entry.id) && (
                       <Badge variant="outline">Outside limit</Badge>
                     )}
@@ -241,7 +246,9 @@ export function SplashEditorScreen() {
                     {entry.description}
                   </p>
                   <p className="text-muted-foreground text-xs break-all">
-                    {entry.topicKey} · {entry.href}
+                    {[entry.topicKey, entry.href, entry.videoUrl]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
               </div>
@@ -400,7 +407,7 @@ function AnnouncementEditor({
   onClose,
   onSave,
 }: {
-  entry?: SplashAnnouncement;
+  entry?: SplashEntry;
   pending: boolean;
   message?: string;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -417,6 +424,7 @@ function AnnouncementEditor({
           name: "",
           description: "",
           image: "",
+          videoUrl: "",
           href: "/profile",
           linkLabel: "Learn more",
           priority: 0,
@@ -428,6 +436,7 @@ function AnnouncementEditor({
   const values = useWatch({ control: form.control });
   const preview = splashSchema.safeParse(values);
   const errors = form.formState.errors;
+  const video = parseSplashVideo(values.videoUrl?.trim() ?? "");
   return (
     <Modal
       title={entry ? `Edit ${entry.name}` : "Create announcement"}
@@ -452,7 +461,15 @@ function AnnouncementEditor({
       >
         <fieldset disabled={pending} className="space-y-3">
           {(
-            ["name", "topicKey", "description", "image", "href", "linkLabel"] as const
+            [
+              "name",
+              "topicKey",
+              "description",
+              "videoUrl",
+              "image",
+              "href",
+              "linkLabel",
+            ] as const
           ).map((field) => (
             <div key={field}>
               <Label htmlFor={`announcement-${field}`}>
@@ -461,13 +478,56 @@ function AnnouncementEditor({
                     name: "Title",
                     topicKey: "Topic key",
                     description: "Text",
-                    image: "Image URL (optional, game CDN)",
-                    href: "Game destination",
+                    videoUrl: "YouTube video (optional)",
+                    image: video
+                      ? "Video poster (optional, game CDN)"
+                      : "Image URL (optional, game CDN)",
+                    href: video ? "Game destination (optional)" : "Game destination",
                     linkLabel: "Link text",
                   }[field]
                 }
               </Label>
-              {field === "image" ? (
+              {field === "videoUrl" ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="announcement-videoUrl"
+                      className="min-w-0"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      placeholder="Paste a YouTube link"
+                      aria-describedby="announcement-video-hint"
+                      aria-invalid={!!values.videoUrl && !video}
+                      {...form.register(field)}
+                    />
+                    {values.videoUrl && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          form.setValue(field, "", {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          })
+                        }
+                      >
+                        Remove video
+                      </Button>
+                    )}
+                  </div>
+                  <p
+                    id="announcement-video-hint"
+                    className="text-muted-foreground text-sm"
+                    role="status"
+                  >
+                    {video
+                      ? "Plays from the beginning. Clear the game destination to hide the link button."
+                      : values.videoUrl && !errors.videoUrl
+                        ? "Check the YouTube video link."
+                        : "Players choose when to play. Timestamps in shared links are ignored."}
+                  </p>
+                </div>
+              ) : field === "image" ? (
                 <Controller
                   control={form.control}
                   name="image"
@@ -477,11 +537,11 @@ function AnnouncementEditor({
                         label="Announcement image"
                         imageUrl={imageField.value || null}
                         id={imageRelationId}
-                        prompt={`Welcome announcement: ${values.name ?? ""}. ${values.description ?? ""}`}
+                        prompt={`${video ? "Landscape video poster" : "Welcome announcement"}: ${values.name ?? ""}. ${values.description ?? ""}`}
                         allowImageUpload
                         emptyImageLabel="Generate or upload announcement artwork"
                         type="splash"
-                        size="portrait"
+                        size={video ? "landscape" : "portrait"}
                         maxDim={1024}
                         disabled={pending}
                         onUploadComplete={imageField.onChange}
@@ -510,6 +570,7 @@ function AnnouncementEditor({
                 <Input
                   id={`announcement-${field}`}
                   {...form.register(field)}
+                  disabled={field === "linkLabel" && !values.href}
                   readOnly={field === "topicKey" && !!entry}
                 />
               )}

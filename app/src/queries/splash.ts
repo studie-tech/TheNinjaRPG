@@ -1,6 +1,9 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import type { SplashAnnouncement } from "@/drizzle/schema";
 import { actionLog, notification, splashAnnouncement } from "@/drizzle/schema";
+import type { SplashEntry } from "@/libs/splash";
+import { splashVideoLink } from "@/libs/splashVideo";
 import type { DrizzleClient } from "@/server/db";
 import { calculateContentDiff } from "@/utils/diff";
 import type { SplashInput } from "@/validators/splash";
@@ -25,11 +28,16 @@ export const listSplashEntries = (
       desc(splashAnnouncement.priority),
       desc(splashAnnouncement.createdAt),
       splashAnnouncement.id,
-    );
+    )
+    .then((rows) => rows.map(readEntry));
 
 /** Load an individual announcement for authorization and content-review version checks. */
-export const findSplashEntry = (client: DrizzleClient, id: string) =>
-  client.query.splashAnnouncement.findFirst({ where: eq(splashAnnouncement.id, id) });
+export const findSplashEntry = async (client: DrizzleClient, id: string) => {
+  const row = await client.query.splashAnnouncement.findFirst({
+    where: eq(splashAnnouncement.id, id),
+  });
+  return row && readEntry(row);
+};
 
 /** Find a reserved editorial topic, including topics staff have disabled. */
 export const findSplashTopic = (client: DrizzleClient, topicKey: string) =>
@@ -106,8 +114,21 @@ export const findSplashNames = (client: DrizzleClient, names: string[]) =>
     .from(splashAnnouncement)
     .where(inArray(splashAnnouncement.name, names));
 
-const columnValues = (data: SplashInput) => ({
+/** Only the final, canonical video link belongs to the player. Leave other text intact. */
+const readEntry = (row: SplashAnnouncement): SplashEntry => {
+  const link = splashVideoLink.exec(row.description);
+  return {
+    ...row,
+    description: link ? row.description.slice(0, link.index) : row.description,
+    videoUrl: link?.[1] ?? "",
+  };
+};
+
+const columnValues = ({ videoUrl, description, ...data }: SplashInput) => ({
   ...data,
+  description: videoUrl
+    ? `${description}\n\n[Watch on YouTube](${videoUrl})`
+    : description,
   startsAt: data.startsAt ? new Date(data.startsAt) : null,
   endsAt: data.endsAt ? new Date(data.endsAt) : null,
 });

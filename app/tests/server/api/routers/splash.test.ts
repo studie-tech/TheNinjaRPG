@@ -219,6 +219,34 @@ describeWithDatabase("structured welcome announcements", () => {
     ).toEqual([]);
     expect((await editor.setEnabled({ id, enabled: true })).success).toBe(true);
   });
+  it("saves a video through the editor, preserves the full story and removes the link cleanly", async () => {
+    const editor = await callerFor(splashRouter, "splash-editor");
+    const player = await callerFor(splashRouter, "splash-player");
+    const description = "A".repeat(600);
+    const videoUrl = "https://www.youtube.com/watch?v=FozRfi7-OWc";
+    const data = splashInput({
+      description,
+      href: "",
+      linkLabel: "",
+      videoUrl: `${videoUrl}&t=71s`,
+    });
+    const created = await editor.create({ data });
+    expect(created.success).toBe(true);
+    const id = created.message;
+    expect((await player.get()).announcements).toMatchObject([
+      { id, description, videoUrl, href: "", image: data.image },
+    ]);
+    expect(await editor.getForEdit()).toMatchObject([{ id, description, videoUrl }]);
+    const text = "First paragraph.\n\nMore details on the next line.";
+    expect(
+      (await editor.update({ id, data: splashInput({ description: text }) })).success,
+    ).toBe(true);
+    expect((await player.get()).announcements).toMatchObject([
+      { id, description: text, videoUrl: "" },
+    ]);
+    const db = await getTestDatabase();
+    expect((await db.query.splashAnnouncement.findFirst())?.description).toBe(text);
+  });
   it("applies one reviewed entry, preserves its neighbors and outdates edits after disabling", async () => {
     const db = await getTestDatabase();
     await db.insert(splashAnnouncement).values([
@@ -236,11 +264,18 @@ describeWithDatabase("structured welcome announcements", () => {
       category: "CONSISTENCY" as const,
       title: "Clarify the village announcement",
       rationale: "Explain the currently available village activity more clearly.",
-      data: splashInput({ name: "News from Seichi" }),
+      data: splashInput({
+        name: "News from Seichi",
+        videoUrl: "https://www.youtube.com/watch?v=FozRfi7-OWc",
+      }),
     };
     expect((await reviewer.create(draft)).success).toBe(true);
     const pending = await db.query.contentProposal.findFirst();
     expect((await reviewer.approve({ id: pending!.id })).success).toBe(true);
+    const editor = await callerFor(splashRouter, "splash-editor");
+    expect(await editor.getForEdit({ search: "FozRfi7-OWc" })).toMatchObject([
+      { id: "tower-dispatch", videoUrl: draft.data.videoUrl },
+    ]);
     expect(
       (await (await callerFor(splashRouter, "splash-player")).get()).announcements
         .map((entry) => entry.name)
