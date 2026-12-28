@@ -7,14 +7,13 @@ import {
   resetTables,
 } from "../setup/testDatabase";
 
-const listGuideHistory = async (includeUnpublishedGuides: boolean) => {
+const listGuideHistory = async (includeUnreleasedContent: boolean) => {
   const rows = await listActionLogForGetContentChanges(
     await getTestDatabase(),
     { logtype: "guide", limit: 10 },
     null,
-    null,
     0,
-    includeUnpublishedGuides,
+    includeUnreleasedContent,
     false,
   );
   return rows.map((row) => row.relatedId).sort();

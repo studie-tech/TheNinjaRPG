@@ -82,7 +82,6 @@ export const logsRouter = createTRPCRouter({
       const rows = await listActionLogForGetContentChanges(
         ctx.drizzle,
         input,
-        user,
         target,
         skip,
         !!user && canChangeContent(getContentRole(user)),

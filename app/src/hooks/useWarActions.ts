@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import type { UserData, War } from "@/drizzle/schema";
 import { showMutationToast } from "@/libs/toast";
+import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 
 /** Ally-offer handlers for `UserRequestSystem`, sharing one pending flag. */
 export const useAllyOfferActions = () => {
@@ -35,7 +37,12 @@ export const useAllyOfferActions = () => {
 };
 
 /** Administrative war removal; its confirmation dialog stays open if the server refuses. */
-export const useAdminEndWar = (warId: string, canAdminEnd: boolean) => {
+export const useAdminEndWar = (
+  war: Pick<War, "id" | "status">,
+  user: Pick<UserData, "role" | "playsAsPlayer">,
+) => {
+  const canAdminEnd =
+    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
   const utils = api.useUtils();
   const [showDialog, setShowDialog] = useState(false);
   useEffect(() => {
@@ -54,5 +61,11 @@ export const useAdminEndWar = (warId: string, canAdminEnd: boolean) => {
       ]);
     },
   });
-  return { isPending, showDialog, setShowDialog, endWar: () => mutate({ warId }) };
+  return {
+    canAdminEnd,
+    isPending,
+    showDialog: canAdminEnd && showDialog,
+    setShowDialog,
+    endWar: canAdminEnd ? () => mutate({ warId: war.id }) : undefined,
+  };
 };

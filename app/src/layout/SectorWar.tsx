@@ -17,7 +17,6 @@ import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 
 /**
  * Sector War Component
@@ -31,9 +30,7 @@ export const SectorWar: React.FC<{
   const utils = api.useUtils();
 
   // Mutations
-  const canAdminEnd =
-    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
-  const adminEnd = useAdminEndWar(war.id, canAdminEnd);
+  const adminEnd = useAdminEndWar(war, user);
   const { mutate: buildShrine, isPending: isBuilding } =
     api.war.buildShrine.useMutation({
       onSuccess: async (data) => {
@@ -68,7 +65,7 @@ export const SectorWar: React.FC<{
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-2">
           <div className="flex w-full justify-end">
-            {canAdminEnd && (
+            {adminEnd.canAdminEnd && (
               <Button
                 variant="destructive"
                 size="icon"
@@ -166,14 +163,14 @@ export const SectorWar: React.FC<{
       <Modal
         id="sector-admin-end-war"
         title="End Sector War"
-        isOpen={canAdminEnd && adminEnd.showDialog}
+        isOpen={adminEnd.showDialog}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label="End sector war"
         proceed_loading_label="Ending"
         confirmClassName="bg-amber-600 text-white hover:bg-amber-700"
         isLoading={adminEnd.isPending}
         keepOpenOnAccept={true}
-        onAccept={canAdminEnd ? adminEnd.endWar : undefined}
+        onAccept={adminEnd.endWar}
       >
         <div className="space-y-3">
           <p>

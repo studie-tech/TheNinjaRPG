@@ -33,36 +33,20 @@ export function TavernScreen() {
     availTaverns,
     localTavern,
     canAccessGlobal,
-    globalTavernEnabled,
     isLoading: isLoadingTaverns,
   } = useTaverns(userData);
   const tavernIds = useTavernIds(userData);
 
-  // If no tavern defined, set the tavern
-  useEffect(() => {
-    if (userData && !activeTab) {
-      setActiveTab(canAccessGlobal ? "Global" : localTavern);
-    }
-  }, [userData, localTavern, canAccessGlobal]);
-
-  // Redirect to village tavern if global is disabled and user is on Global (only for USER role)
-  useEffect(() => {
-    if (
-      userData &&
-      getContentRole(userData) === "USER" &&
-      !globalTavernEnabled &&
-      activeTab === "Global"
-    ) {
-      setActiveTab(localTavern);
-    }
-  }, [userData, globalTavernEnabled, activeTab, localTavern]);
-
-  // Derived: the selector and the conversation share this fallback.
   const defaultTavern = canAccessGlobal ? "Global" : localTavern;
+  const globalUnavailable = activeTab === "Global" && !canAccessGlobal;
+  useEffect(() => {
+    if (userData && (!activeTab || globalUnavailable)) setActiveTab(defaultTavern);
+  }, [userData, activeTab, globalUnavailable, defaultTavern, setActiveTab]);
+
+  // Keep the saved staff tavern while player view temporarily hides it.
   const lostAccess =
-    !!activeTab &&
-    ((activeTab === "Global" && !canAccessGlobal) ||
-      (userData?.playsAsPlayer && !availTaverns.includes(activeTab)));
+    globalUnavailable ||
+    (!!activeTab && userData?.playsAsPlayer && !availTaverns.includes(activeTab));
   const conversation = !activeTab || lostAccess ? defaultTavern : activeTab;
   const tavernId = tavernIds?.find((tavern) => tavern.title === conversation)?.id;
   const convoProps = {

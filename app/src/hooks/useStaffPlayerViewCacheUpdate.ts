@@ -91,24 +91,24 @@ export const trackPlayerViewReads = (client: QueryClient) => {
   });
 };
 
+/** Read the procedure input from a tRPC query key to match view-dependent requests. */
 const queryInput = <T>(query: Query) =>
   (query.queryKey[1] as { input?: T } | undefined)?.input;
 
+/** Evict inactive queries, clear sensitive active data and return the predicate for refetching. */
 const preparePlayerViewRefresh = (
   client: QueryClient,
   userId: string | null | undefined,
 ) => {
   const cache = client.getQueryCache();
-  // The viewer always sees their own PvP record. Clearing this profile unmounts the AI editor.
-  const ownProfile =
-    userId &&
-    cache.find({
-      queryKey: getQueryKey(api.profile.getPublicUser, { userId }, "query"),
-    });
   const predicate = (query: Query) => {
-    if (query === ownProfile) return false;
     const path = trpcPathFromKey(query.queryKey);
     if (!path) return false;
+    if (path === "profile.getPublicUser") {
+      // The viewer always sees their own PvP record. Clearing this profile unmounts the AI editor.
+      const input = queryInput<RouterInputs["profile"]["getPublicUser"]>(query);
+      return !userId || input?.userId !== userId;
+    }
     if (hiddenCatalogueQueries.has(path))
       return queryInput<{ hidden?: boolean }>(query)?.hidden === true;
     if (path === "skillTree.getAllFolders") {
@@ -191,7 +191,6 @@ const playerViewQueries = new Set([
   "jutsu.getJutsuRelations",
   "jutsu.getReskinParents",
   "linkPromotion.getLinkPromotions",
-  "profile.getPublicUser",
   "quests.allianceBuilding",
   "quests.get",
   "quests.getAll",

@@ -56,7 +56,6 @@ import { showMutationToast } from "@/libs/toast";
 import { canJoinWar, isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import type { ArrayElement } from "@/utils/typeutils";
 import {
@@ -234,9 +233,7 @@ export const VillageWar: React.FC<{
 
   // Mutations
   const allyOffers = useAllyOfferActions();
-  const canAdminEnd =
-    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
-  const adminEnd = useAdminEndWar(war.id, canAdminEnd);
+  const adminEnd = useAdminEndWar(war, user);
 
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
@@ -372,7 +369,7 @@ export const VillageWar: React.FC<{
               )}
             </Button>
           )}
-          {canAdminEnd && (
+          {adminEnd.canAdminEnd && (
             <Button
               variant="destructive"
               size="icon"
@@ -447,14 +444,14 @@ export const VillageWar: React.FC<{
       <Modal
         id="village-admin-end-war"
         title={war.type === "WAR_RAID" ? "End War Raid" : "End Village War"}
-        isOpen={canAdminEnd && adminEnd.showDialog}
+        isOpen={adminEnd.showDialog}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label={war.type === "WAR_RAID" ? "End war raid" : "End village war"}
         proceed_loading_label="Ending"
         confirmClassName="bg-amber-700 text-white hover:bg-amber-800 focus-visible:ring-amber-500"
         isLoading={isAdminEnding}
         keepOpenOnAccept={true}
-        onAccept={canAdminEnd ? adminEnd.endWar : undefined}
+        onAccept={adminEnd.endWar}
         className="max-w-xl border-amber-900/60"
       >
         <div className="space-y-4">
