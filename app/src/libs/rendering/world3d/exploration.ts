@@ -508,7 +508,7 @@ export const createChaseCamera = (
   canvas: HTMLCanvasElement,
   yaw: number,
   wake: () => void,
-  cameraLimit?: (target: Vector3, eye: Vector3, includeCanopy?: boolean) => number,
+  cameraLimit?: (target: Vector3, eye: Vector3, framingProp?: boolean) => number,
   // Home plans can represent a larger estate in the same model-space footprint.
   {
     scale = 1,
@@ -529,6 +529,7 @@ export const createChaseCamera = (
   // Compose dialogue on the live camera while leaving the player's orbit intact.
   let framingSpeaker = 0;
   let distantShot = false;
+  let propTilt = 0;
   const face = new Vector3(),
     eye = new Vector3(),
     aim = new Vector3();
@@ -741,8 +742,10 @@ export const createChaseCamera = (
       const goal = subject ? 1 : 0;
       // A Mission Hall briefing can open from across the village. Cut both ways
       // beyond street range so the camera never flies through the intervening buildings.
-      if (subject)
+      if (subject) {
         distantShot = subject.distanceToSquared(orbit.target) > streetRadius ** 2;
+        propTilt = landmark && !site?.closeUp ? Math.max(0, 1.08 - aspect) * 0.25 : 0;
+      }
       framingSpeaker =
         reducedMotion || distantShot
           ? goal
@@ -904,29 +907,34 @@ export const createChaseCamera = (
             (0.62 * aspect),
         );
         const height = distance * 0.52;
-        eye.setFromCylindricalCoords(distance, yaw + angle, height).add(face);
-        // A roof can hide just the crate while leaving the player in view. Check
-        // both ends of the shot, then try the opposite shoulder or a higher angle.
+        // A wall can hide both shoulders. Try looking back from the other side
+        // of the prop before lifting the camera over the clearest line of sight.
+        let bestClearance = 0;
+        let heading = yaw + angle;
         probe.copy(foot);
-        if (
-          cameraLimit &&
-          (cameraLimit(landmark, eye, true) < 1 || cameraLimit(probe, eye, true) < 1)
-        ) {
-          eye.setFromCylindricalCoords(distance, yaw - angle, height).add(face);
-          const clearance = Math.min(
-            cameraLimit(landmark, eye, true),
-            cameraLimit(probe, eye, true),
-          );
-          if (clearance < 1) {
-            const reach = distance * clearance;
-            eye
-              .setFromCylindricalCoords(
-                reach,
-                yaw - angle,
-                Math.sqrt(distance ** 2 + height ** 2 - reach ** 2),
-              )
-              .add(face);
+        for (let side = 0; side < 4; side++) {
+          const view = yaw + (side % 2 ? -angle : angle) + (side >= 2 ? Math.PI : 0);
+          eye.setFromCylindricalCoords(distance, view, height).add(face);
+          if (!cameraLimit) break;
+          const visible = cameraLimit(landmark, eye, true);
+          if (visible <= bestClearance) continue;
+          const clearance = Math.min(visible, cameraLimit(probe, eye, true));
+          if (clearance > bestClearance) {
+            bestClearance = clearance;
+            heading = view;
           }
+          if (bestClearance === 1) break;
+        }
+        if (cameraLimit && bestClearance < 1) {
+          // A slight offset preserves the heading when every side is blocked.
+          const arm = distance * Math.max(bestClearance, 0.001);
+          eye
+            .setFromCylindricalCoords(
+              arm,
+              heading,
+              Math.sqrt(distance ** 2 + height ** 2 - arm ** 2),
+            )
+            .add(face);
         }
       }
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
@@ -935,6 +943,9 @@ export const createChaseCamera = (
           ? aim.copy(orbit.target).lerp(face, framingSpeaker)
           : orbit.target,
       );
+      // Tilt in camera space so even the overhead view clears the portrait dialogue
+      // without flipping the horizon or moving the eye through an obstacle.
+      if (framingSpeaker && propTilt) camera.rotateX(-framingSpeaker * propTilt);
       camera.updateMatrixWorld(true);
       return (
         framingSpeaker !== goal ||

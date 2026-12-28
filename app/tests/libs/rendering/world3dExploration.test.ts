@@ -265,32 +265,35 @@ it("slides along a wall and releases movement when control is lost", () => {
   expect(walker.point()).toEqual(before);
 });
 
-it("keeps an unattended quest prop and the player above the choices on narrow and wide screens", () => {
-  const canvas = document.createElement("canvas");
-  let width = 390;
-  Object.defineProperties(canvas, {
-    clientWidth: { get: () => width },
-    clientHeight: { value: 840 },
-  });
-  const chase = createChaseCamera(canvas, 0, vi.fn());
-  const player = new Vector3(1, 0, 3.46);
-  const well = new Vector3(-1.24, 0, -1.22);
-  for (width of [390, 840, 1440]) {
-    chase.follow(player, 100, undefined, true, 0, 0, undefined, {
-      root: { position: well },
-      closeUp: false,
+it.each([1, 0.02, 0])(
+  "keeps both subjects clear of the dialogue with %d camera clearance",
+  (clearance) => {
+    const canvas = document.createElement("canvas");
+    let width = 390;
+    Object.defineProperties(canvas, {
+      clientWidth: { get: () => width },
+      clientHeight: { value: 840 },
     });
-    for (const point of [player, well]) {
-      for (const height of [0, 1.8]) {
-        const projected = point.clone().setY(height).project(chase.camera);
-        expect(Math.abs(projected.x)).toBeLessThan(0.9);
-        expect(projected.y).toBeGreaterThan(-0.57);
-        expect(projected.y).toBeLessThan(1);
+    const chase = createChaseCamera(canvas, 0, vi.fn(), () => clearance);
+    const player = new Vector3(1, 0, 3.46);
+    const well = new Vector3(-1.24, 0, -1.22);
+    for (width of [390, 840, 1440]) {
+      chase.follow(player, 100, undefined, true, 0, 0, undefined, {
+        root: { position: well },
+        closeUp: false,
+      });
+      for (const point of [player, well]) {
+        for (const height of [0, 1.8]) {
+          const projected = point.clone().setY(height).project(chase.camera);
+          expect(Math.abs(projected.x)).toBeLessThan(0.9);
+          expect(projected.y).toBeGreaterThan(-0.57);
+          expect(projected.y).toBeLessThan(1);
+        }
       }
     }
-  }
-  chase.dispose();
-});
+    chase.dispose();
+  },
+);
 
 it("frames a small quest animal above the choices on phone and desktop", () => {
   const canvas = document.createElement("canvas");

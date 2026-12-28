@@ -89,7 +89,7 @@ export function villageCast(
         x: at.x,
         y: at.y,
         facing: closeUp ? facingApproach[post.side] : undefined,
-        besideResident: closeUp && post.resident ? true : undefined,
+        besideResident: post.resident ? true : undefined,
         onVisit: post.propOnVisit ? anchor.key : undefined,
       });
     }

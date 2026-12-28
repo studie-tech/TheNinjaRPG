@@ -776,14 +776,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return obstacles;
   };
   const probeTarget = new Vector3();
-  const cameraLimit = (target: Vector3, eye: Vector3, includeCanopy = false) => {
+  const cameraLimit = (target: Vector3, eye: Vector3, framingProp = false) => {
+    // The orbit raycasts the walls, but a dialogue shot places its eye independently.
+    // Reject a blocked shoulder so the shot can switch sides or rise above the prop.
+    if (framingProp && wallTop(target, eye) !== undefined) return 0;
     let fraction = 1;
     for (const entry of sectors.values()) {
       if (overlaps(entry, target, eye))
         fraction = Math.min(
           fraction,
           entry.model.structures.cameraLimit(target, eye),
-          entry.model.scenery.trunks.cameraLimit(target, eye, includeCanopy),
+          entry.model.scenery.trunks.cameraLimit(target, eye, framingProp),
         );
     }
     return fraction;

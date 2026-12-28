@@ -359,7 +359,13 @@ describe("Village encounters", () => {
     const { actors, landmarks } = villageCast(saved);
     expect(actors[0]).toMatchObject({ longitude: 2, latitude: 2, username: "Keeper" });
     expect(landmarks).toEqual([
-      { key: storyActorKey("post:gate"), kind: "gate", x: 2, y: 2 },
+      {
+        key: storyActorKey("post:gate"),
+        kind: "gate",
+        x: 2,
+        y: 2,
+        besideResident: true,
+      },
     ]);
     expect(validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).success).toBe(
       true,

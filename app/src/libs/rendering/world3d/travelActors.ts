@@ -289,9 +289,12 @@ export const createWorldTravelActors = (options: {
         container.add(root);
       }
       if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
-      const offset = site.besideResident ? 0.9 : 0;
-      const x = point.x + prop.x + offset * Math.cos(root.rotation.y);
-      const z = point.z + prop.z - offset * Math.sin(root.rotation.y);
+      // Large props share space with a resident only at staffed posts. Keep
+      // unattended wells on their own tile, clear of lamps on adjacent roads.
+      const offset = site.besideResident && site.facing !== undefined ? 0.9 : 0;
+      const centre = site.kind === "well" && !site.besideResident;
+      const x = point.x + (centre ? 0 : prop.x) + offset * Math.cos(root.rotation.y);
+      const z = point.z + (centre ? 0 : prop.z) - offset * Math.sin(root.rotation.y);
       root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
     }
   };

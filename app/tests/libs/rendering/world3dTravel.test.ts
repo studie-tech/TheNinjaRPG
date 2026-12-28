@@ -324,6 +324,42 @@ it("keeps north on the stick aligned with steering at street and overhead zoom",
   scene.dispose();
 });
 
+it("frames a quest stop above portrait dialogue with a village wall behind the player", async () => {
+  const f = stillMap();
+  Object.defineProperties(f.game.canvas, {
+    clientWidth: { value: 360 },
+    clientHeight: { value: 700 },
+  });
+  f.state.thirdPerson = true;
+  f.state.users = [
+    { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  f.state.landmarks = [{ key: "pile", kind: "firewood", x: 4, y: 3 }];
+  f.state.speaker = { key: "pile", silent: true, since: 0 };
+  const scene = await createWorldTravelScene(f.options);
+  const { model, grid } = scene.sectors.get(724)!;
+  const tile = grid.getHex({ col: 4, row: 4 })!;
+  const { x, z } = worldGroundPoint(tile, tile.width);
+  const y = worldGroundHeight(tile);
+  model.walls.obstacle = wallObstacles({
+    panel: [{ x, z: z - 3, y, angle: 0, span: 16, scaleY: 2 }],
+    pier: [],
+    gate: [],
+    tower: [],
+    footing: [],
+  });
+  for (let time = 1000; time <= 2200; time += 100) f.advance(time);
+  const camera = f.game.setPerspective.mock.lastCall![0] as PerspectiveCamera;
+  const pile = f.game.scene.getObjectByName("village-street-cargo")!;
+  const target = pile.getWorldPosition(new Vector3());
+  expect(camera.position.z).toBeGreaterThan(target.z);
+  const at = target.project(camera);
+  expect(Math.abs(at.x)).toBeLessThan(0.9);
+  expect(at.y).toBeGreaterThan(-0.2);
+  expect(at.y).toBeLessThan(1);
+  scene.dispose();
+});
+
 it("refreshes actor visibility after turning the chase camera before a still map sleeps", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
