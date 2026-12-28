@@ -13,6 +13,7 @@ import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
+import { CypherBossLobby, SectorTravelControl } from "@/layout/WarEventControls";
 import { WarMercenaries } from "@/layout/WarMercenaries";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import {
@@ -37,6 +38,7 @@ export const ObjectiveWarPanel = ({
   onNavigate?: () => void;
 }) => {
   const { data, error, isPending, refetch } = useWarPanelInfo(warId, isFieldView);
+  const actions = useWarPanelActions(warId, data);
   const {
     user,
     timeDiff,
@@ -49,10 +51,7 @@ export const ObjectiveWarPanel = ({
     attackShrine: attack,
     attackCamp: camp,
     decryptCypher,
-    joinCypher,
-    leaveCypher,
-    startCypher,
-  } = useWarPanelActions(warId, data);
+  } = actions;
   const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
     data?.war.combatStartedAt && resolvedRules
@@ -110,8 +109,6 @@ export const ObjectiveWarPanel = ({
   );
   const openCypherHunts = currentCypherHunts.filter((hunt) => !hunt.resolvedAt);
   const activeEventCount = openCamps.length + openCypherHunts.length;
-  const cypherTeams = data.cypherTeams ?? [];
-  const userCypherTeamId = data.userCypherTeamId ?? null;
   return (
     <section
       className="space-y-4 bg-card py-4 text-card-foreground"
@@ -468,9 +465,6 @@ export const ObjectiveWarPanel = ({
               100,
               Math.floor((hunt.enemyProgress / Math.max(1, hunt.target)) * 100),
             );
-            const huntTeams = cypherTeams.filter(
-              (team) => team.attackerEntityId === hunt.id,
-            );
             const ownBossPct = Math.round(
               (hunt.ownBossCurrentHealth / Math.max(1, hunt.ownBossMaxHealth)) * 100,
             );
@@ -593,126 +587,15 @@ export const ObjectiveWarPanel = ({
                           value={ownBossPct}
                         />
                       </div>
-                      <SectorTravelControl
-                        sector={hunt.sector}
-                        userSector={user.sector}
+                      <CypherBossLobby
+                        data={data}
+                        hunt={hunt}
+                        rules={rules}
+                        actions={actions}
+                        now={now}
+                        isClosed={hasEnded || isNotice}
                         onNavigate={onNavigate}
-                      >
-                        {!userCypherTeamId && (
-                          <Button
-                            size="sm"
-                            disabled={
-                              hasEnded ||
-                              isNotice ||
-                              busy ||
-                              user.sector !== hunt.sector ||
-                              hunt.activeTeamCount >= rules.cypherHuntMaxConcurrentTeams
-                            }
-                            onClick={() => joinCypher.mutate({ huntId: hunt.id })}
-                          >
-                            {joinCypher.isPending
-                              ? "Creating group..."
-                              : "Create boss group"}
-                          </Button>
-                        )}
-                      </SectorTravelControl>
-                      {hunt.activeTeamCount > 0 && (
-                        <div className="space-y-2">
-                          <h4 className="text-sm font-medium">
-                            Active boss groups ({hunt.activeTeamCount} /{" "}
-                            {rules.cypherHuntMaxConcurrentTeams})
-                          </h4>
-                          {huntTeams.map((team) => {
-                            const isMember = team.id === userCypherTeamId;
-                            const isFull = team.queue.length >= team.raidMaxPlayers;
-                            const readyAt = secondsFromDate(
-                              rules.cypherHuntLobbySeconds,
-                              team.createdAt,
-                            );
-                            const canStart = isFull || readyAt.getTime() <= now;
-                            return (
-                              <div
-                                key={team.id}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"
-                              >
-                                <div className="space-y-0.5">
-                                  <p className="font-medium">
-                                    Group ({team.queue.length}/{team.raidMaxPlayers}):{" "}
-                                    {team.queue
-                                      .map((m) => m.user?.username ?? "Ninja")
-                                      .join(", ")}
-                                  </p>
-                                  {!canStart && (
-                                    <p className="text-muted-foreground text-xs">
-                                      Ready in{" "}
-                                      <Countdown
-                                        targetDate={readyAt}
-                                        timeDiff={timeDiff}
-                                        onEndShow="now"
-                                      />{" "}
-                                      or when full
-                                    </p>
-                                  )}
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {isMember ? (
-                                    <>
-                                      <Button
-                                        size="sm"
-                                        disabled={
-                                          hasEnded || isNotice || busy || !canStart
-                                        }
-                                        onClick={() =>
-                                          startCypher.mutate({
-                                            teamId: team.id,
-                                            originSocketId:
-                                              pusher?.connection.socket_id,
-                                          })
-                                        }
-                                      >
-                                        {startCypher.isPending
-                                          ? "Starting battle..."
-                                          : "Start battle"}
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={busy}
-                                        onClick={() => leaveCypher.mutate()}
-                                      >
-                                        {leaveCypher.isPending
-                                          ? "Leaving..."
-                                          : "Leave group"}
-                                      </Button>
-                                    </>
-                                  ) : (
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={
-                                        hasEnded ||
-                                        isNotice ||
-                                        busy ||
-                                        isFull ||
-                                        !!userCypherTeamId ||
-                                        user.sector !== hunt.sector
-                                      }
-                                      onClick={() =>
-                                        joinCypher.mutate({
-                                          huntId: hunt.id,
-                                          teamId: team.id,
-                                        })
-                                      }
-                                    >
-                                      Join group
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      />
                     </div>
                   )
                 )}
@@ -845,33 +728,6 @@ export const ObjectiveWarPanel = ({
     </section>
   );
 };
-
-/** Travel link while away from a sector, its actions, and a marker once there. */
-const SectorTravelControl = ({
-  sector,
-  userSector,
-  onNavigate,
-  children,
-}: {
-  sector: number;
-  userSector: number;
-  onNavigate?: () => void;
-  children: ReactNode;
-}) => (
-  <div className="flex flex-wrap items-center gap-2">
-    {userSector !== sector && (
-      <Button asChild variant="outline" size="sm">
-        <Link href={`/travel?sector=${sector}`} onNavigate={onNavigate}>
-          Travel to sector {sector}
-        </Link>
-      </Button>
-    )}
-    {children}
-    {userSector === sector && (
-      <span className="text-muted-foreground text-sm">You are here</span>
-    )}
-  </div>
-);
 
 /** Placeholder for a war list with nothing to show. */
 const EmptyNote = ({ children }: { children: ReactNode }) => (

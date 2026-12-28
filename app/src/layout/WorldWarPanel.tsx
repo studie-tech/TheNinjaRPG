@@ -20,6 +20,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import Table from "@/layout/Table";
+import { CypherBossLobby } from "@/layout/WarEventControls";
 import {
   areWarObjectivesRevealed,
   describeWorldWarDefeat,
@@ -52,6 +53,7 @@ export const WorldWarPanel = ({
     full,
     selected: { error, isPending, refetch },
   } = useWorldWarInfo(warId, showContributions ? "contributions" : "overview");
+  const actions = useWarPanelActions(warId, data);
   const {
     user,
     timeDiff,
@@ -64,10 +66,7 @@ export const WorldWarPanel = ({
     attackShrine,
     attackCamp,
     decryptCypher,
-    joinCypher,
-    leaveCypher,
-    startCypher,
-  } = useWarPanelActions(warId, data);
+  } = actions;
 
   const rules = useMemo(() => resolveWorldWarRules(data?.war.rules), [data?.war.rules]);
 
@@ -835,18 +834,6 @@ export const WorldWarPanel = ({
                   (hunt.ownBossCurrentHealth / Math.max(1, hunt.ownBossMaxHealth)) *
                     100,
                 );
-                const teams = data.cypherTeams.filter(
-                  (t) => t.attackerEntityId === hunt.id,
-                );
-                const ownTeam = teams.find((team) => team.id === data.userCypherTeamId);
-                const readyAt =
-                  ownTeam &&
-                  secondsFromDate(rules.cypherHuntLobbySeconds, ownTeam.createdAt);
-                const waiting =
-                  ownTeam &&
-                  readyAt &&
-                  ownTeam.queue.length < ownTeam.raidMaxPlayers &&
-                  readyAt.getTime() > now;
                 const isSyndicateSide = side === VILLAGE_SYNDICATE_ID;
                 return (
                   <div
@@ -952,96 +939,13 @@ export const WorldWarPanel = ({
                               value={bossHpPct}
                               className="h-2"
                             />
-                            <div className="flex flex-wrap gap-2">
-                              {ownTeam ? (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    disabled={anyPending || waiting}
-                                    onClick={() =>
-                                      startCypher.mutate({
-                                        teamId: ownTeam.id,
-                                        originSocketId: pusher?.connection.socket_id,
-                                      })
-                                    }
-                                  >
-                                    Start Boss Battle
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={anyPending}
-                                    onClick={() => leaveCypher.mutate()}
-                                  >
-                                    Leave Group
-                                  </Button>
-                                  {waiting && readyAt && (
-                                    <span className="text-muted-foreground self-center">
-                                      Ready in{" "}
-                                      <Countdown
-                                        targetDate={readyAt}
-                                        timeDiff={timeDiff}
-                                        onEndShow="now"
-                                      />{" "}
-                                      or when full
-                                    </span>
-                                  )}
-                                </>
-                              ) : (
-                                <Button
-                                  size="sm"
-                                  disabled={
-                                    anyPending ||
-                                    !!data.userCypherTeamId ||
-                                    user.sector !== hunt.sector ||
-                                    hunt.activeTeamCount >=
-                                      rules.cypherHuntMaxConcurrentTeams
-                                  }
-                                  onClick={() => joinCypher.mutate({ huntId: hunt.id })}
-                                >
-                                  Create Boss Group
-                                </Button>
-                              )}
-                            </div>
-                            {hunt.activeTeamCount > 0 && (
-                              <div className="space-y-1">
-                                <p>
-                                  Active boss groups ({hunt.activeTeamCount} /{" "}
-                                  {rules.cypherHuntMaxConcurrentTeams})
-                                </p>
-                                {teams.map((team) => (
-                                  <div
-                                    key={team.id}
-                                    className="bg-popover flex items-center justify-between rounded border px-2 py-1"
-                                  >
-                                    <span>
-                                      Group ({team.queue.length}/{team.raidMaxPlayers}):{" "}
-                                      {team.queue
-                                        .map((m) => m.user?.username ?? "Ninja")
-                                        .join(", ")}
-                                    </span>
-                                    {!data.userCypherTeamId &&
-                                      team.queue.length < team.raidMaxPlayers &&
-                                      user.sector === hunt.sector && (
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          className="h-6 text-xs"
-                                          disabled={anyPending}
-                                          onClick={() =>
-                                            joinCypher.mutate({
-                                              huntId: hunt.id,
-                                              teamId: team.id,
-                                            })
-                                          }
-                                        >
-                                          Join
-                                        </Button>
-                                      )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                            <CypherBossLobby
+                              data={data}
+                              hunt={hunt}
+                              rules={rules}
+                              actions={actions}
+                              now={now}
+                            />
                           </div>
                         )}
                       </div>

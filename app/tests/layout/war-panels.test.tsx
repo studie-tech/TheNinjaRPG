@@ -949,7 +949,7 @@ describe("war field objectives", () => {
         id: "team-1",
         attackerEntityId: "hunt-1",
         raidMaxPlayers: 3,
-        createdAt: new Date(NOW - 65_000),
+        createdAt: new Date(NOW - defaultWarRules.cypherHuntLobbySeconds * 1000),
         queue: [{ user: { username: "Ninja" } }],
       },
     ];
@@ -972,9 +972,18 @@ describe("war field objectives", () => {
     expect(invalidateWars).not.toHaveBeenCalled();
 
     info!.userCypherTeamId = "team-1";
+    timeDiff = 5_000;
     view.rerender(<ObjectiveWarPanel warId="war-1" />);
     expect(view.getByText(/12,500 \/ 20,000/)).toBeDefined();
-    fireEvent.click(view.getByRole("button", { name: "Start battle" }));
+    const startBattle = view.getByRole("button", { name: "Start battle" });
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
+    info!.cypherTeams[0]!.raidMaxPlayers = 1;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(startBattle.hasAttribute("disabled")).toBe(false);
+    info!.cypherTeams[0]!.raidMaxPlayers = 3;
+    timeDiff = 0;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    fireEvent.click(startBattle);
     expect(startCypher.mutate).toHaveBeenCalledWith({
       teamId: "team-1",
       originSocketId: undefined,
@@ -982,6 +991,9 @@ describe("war field objectives", () => {
     await act(() =>
       startCypher.respond({ success: false, message: "Group roster changed" }),
     );
+    info!.war.combatStartedAt = new Date(NOW + 60_000);
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "Leave group" }));
     expect(leaveCypher.mutate).toHaveBeenCalled();
     invalidateObjective.mockClear();

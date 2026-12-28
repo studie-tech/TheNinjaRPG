@@ -599,7 +599,7 @@ describe("WorldWarPanel", () => {
     expect(setCyphers).toHaveBeenCalledWith(undefined, []);
     expect(view.getByText("Syndicate")).toBeDefined();
     expect(view.queryByText(/Ends in/)).toBeNull();
-    expect(view.queryByText("Create Boss Group")).toBeNull();
+    expect(view.queryByText("Create boss group")).toBeNull();
   });
 
   it("explains decryption and limits simultaneous boss groups", () => {
@@ -621,7 +621,7 @@ describe("WorldWarPanel", () => {
         {
           id: "team",
           attackerEntityId: hunt.id,
-          queue: [],
+          queue: [{ user: { username: "Ninja" } }],
           raidMaxPlayers: 3,
           createdAt: new Date(NOW),
         },
@@ -630,17 +630,24 @@ describe("WorldWarPanel", () => {
     info.war.rules.cypherHuntMaxConcurrentTeams = 1;
     view.rerender(<WorldWarPanel warId="ww-1" />);
     expect(
-      view.getByRole("button", { name: "Create Boss Group" }).hasAttribute("disabled"),
+      view.getByRole("button", { name: "Create boss group" }).hasAttribute("disabled"),
     ).toBe(true);
-    expect(view.getByRole("button", { name: "Join" }).hasAttribute("disabled")).toBe(
-      false,
-    );
-    info.cypherTeams = [];
+    expect(
+      view.getByRole("button", { name: "Join group" }).hasAttribute("disabled"),
+    ).toBe(false);
+    info = makeWorldWarInfo({ ...info, userCypherTeamId: "team" });
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    const start = view.getByRole("button", { name: "Start battle" });
+    expect(start.hasAttribute("disabled")).toBe(true);
+    setSystemTime(NOW + info.war.rules.cypherHuntLobbySeconds * 1000);
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(start.hasAttribute("disabled")).toBe(false);
+    info = makeWorldWarInfo({ ...info, userCypherTeamId: null, cypherTeams: [] });
     view.rerender(<WorldWarPanel warId="ww-1" />);
     expect(view.getByText("Active boss groups (1 / 1)")).toBeDefined();
-    expect(view.queryByRole("button", { name: "Join" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Join group" })).toBeNull();
     expect(
-      view.getByRole("button", { name: "Create Boss Group" }).hasAttribute("disabled"),
+      view.getByRole("button", { name: "Create boss group" }).hasAttribute("disabled"),
     ).toBe(true);
   });
 
