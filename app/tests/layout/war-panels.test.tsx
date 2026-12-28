@@ -686,19 +686,7 @@ describe("war field objectives", () => {
     (fixture) => {
       user.villageId = fixture.villageId;
       info!.war.objectiveState!.attackerEspionage = 0;
-      info!.war.warAllies = [
-        {
-          id: "ally-1",
-          warId: "war-1",
-          villageId: "ally",
-          supportVillageId: fixture.side,
-          tokensPaid: 0,
-          acceptedAt: new Date(NOW),
-          joinedAt: new Date(NOW),
-          endedAt: null,
-          activeVillageId: "ally",
-        },
-      ];
+      info!.war.warAllies = [{ villageId: "ally", supportVillageId: fixture.side }];
       const view = mount(<ObjectiveWarPanel warId="war-1" />);
       openTab(view, "Missions");
       expect(

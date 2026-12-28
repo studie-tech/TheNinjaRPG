@@ -275,7 +275,7 @@ describeWithDatabase("war mercenary contracts", () => {
     ).toBe(16);
     expect(
       (await merc.getObjectiveWarInfo({ warId: "w" }))?.war.warMercenaries,
-    ).toHaveLength(1);
+    ).toEqual([{ userId: "merc", sideVillageId: "a" }]);
     await db
       .update(userData)
       .set({

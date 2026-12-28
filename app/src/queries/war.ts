@@ -1866,6 +1866,7 @@ export const findWarForGetObjectiveWarInfo = (
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
+      ...warMissionWarRelations(),
       attackerVillage: { columns: { name: true, sector: true } },
       defenderVillage: { columns: { name: true, sector: true } },
       winnerVillage: { columns: { id: true, name: true } },
@@ -1873,21 +1874,9 @@ export const findWarForGetObjectiveWarInfo = (
         columns: warParticipantColumns,
         extras: { killsToday: worldWarDayKills(day).as("killsToday") },
         with: {
-          village: {
-            columns: {
-              id: true,
-              name: true,
-              sector: true,
-              type: true,
-              villageLogo: true,
-              hexColor: true,
-            },
-          },
+          village: { columns: { id: true, name: true, sector: true, type: true } },
         },
       },
-      warObjectives: true,
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
     },
   });
 
@@ -2287,15 +2276,13 @@ export const findWarForStartWarMission = (
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
+      ...warMissionWarRelations(),
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
       participants: {
         columns: warParticipantColumns,
         with: { village: { columns: { id: true, sector: true, name: true } } },
       },
-      warObjectives: true,
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
     },
   });
 

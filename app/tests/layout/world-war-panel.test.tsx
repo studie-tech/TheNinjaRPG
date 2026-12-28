@@ -56,8 +56,6 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
           name: "Konoki",
           sector: 10,
           type: "VILLAGE",
-          villageLogo: "",
-          hexColor: "#fff",
         },
       },
       {
@@ -73,8 +71,6 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
           name: "Shroud",
           sector: 20,
           type: "VILLAGE",
-          villageLogo: "",
-          hexColor: "#fff",
         },
       },
       {
@@ -90,8 +86,6 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
           name: "Syndicate",
           sector: 484,
           type: "OUTLAW",
-          villageLogo: "",
-          hexColor: "#fff",
         },
       },
     ],
