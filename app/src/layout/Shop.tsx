@@ -58,6 +58,7 @@ import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -84,7 +85,6 @@ import { useInfinitePagination } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
 import {
   canAffordShopPrice,
-  getMaxItemShopPurchaseQuantity,
   getShopDiscounts,
   getShopStackPrice,
   isItemAvailableInStore,
@@ -147,14 +147,13 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   const [requestedStacksize, setStacksize] = useState<number>(1);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
-  const allowance = api.item.getPurchaseAllowance.useQuery(
-    { id: item?.id ?? "" },
-    { enabled: isOpen && !!item, staleTime: 0, refetchInterval: 30_000 },
-  );
-  const maxPurchaseQuantity = Math.min(
-    item?.canStack ? getMaxItemShopPurchaseQuantity(item.stackSize) : 1,
-    allowance.data?.remaining ?? Number.POSITIVE_INFINITY,
-  );
+  const {
+    allowance,
+    maxQuantity: maxPurchaseQuantity,
+    hasBloodlineRoll,
+    rollOdds,
+    canReviewRollOdds,
+  } = useShopPurchaseChecks(item, isOpen);
   const stacksize = Math.min(requestedStacksize, Math.max(1, maxPurchaseQuantity));
   const canPurchaseQuantity =
     !!allowance.data &&
@@ -170,20 +169,6 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   );
 
   const utils = api.useUtils();
-
-  const hasBloodlineRoll = item?.effects.some(
-    (effect) => effect.type === "rollbloodline",
-  );
-  const rollOdds = api.item.getBloodlineRollOdds.useQuery(
-    { id: item?.id ?? "" },
-    { enabled: isOpen && !!hasBloodlineRoll, staleTime: 0 },
-  );
-  const canReviewRollOdds =
-    !hasBloodlineRoll ||
-    (!rollOdds.isFetching &&
-      !rollOdds.isError &&
-      !!rollOdds.data?.length &&
-      rollOdds.data.every((roll) => roll.outcomes.length > 0));
 
   const {
     data: items,

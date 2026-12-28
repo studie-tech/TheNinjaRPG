@@ -8,6 +8,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { SheetTitle } from "@/components/ui/sheet";
 import { EXPRESS_TRIALS_SHURIKEN } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
+import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
 import Confirm from "@/layout/Confirm";
 import ContentImage from "@/layout/ContentImage";
 import ItemWithEffects from "@/layout/ItemWithEffects";
@@ -19,12 +20,7 @@ import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
 import { slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
-import {
-  getMaxItemShopPurchaseQuantity,
-  getShopStackPrice,
-  missingForPrices,
-  shopItemPrices,
-} from "@/libs/shop";
+import { getShopStackPrice, missingForPrices, shopItemPrices } from "@/libs/shop";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
@@ -57,17 +53,14 @@ export function ShopInspector({
   // Set as the purchase is sent, so a second press before the next render cannot buy twice.
   const isPurchaseSent = useRef(false);
 
-  const allowance = api.item.getPurchaseAllowance.useQuery(
-    { id: item.id },
-    { staleTime: 0, refetchInterval: 30_000 },
-  );
-  const hasBloodlineRoll = item.effects.some(
-    (effect) => effect.type === "rollbloodline",
-  );
-  const rollOdds = api.item.getBloodlineRollOdds.useQuery(
-    { id: item.id },
-    { enabled: hasBloodlineRoll, staleTime: 0 },
-  );
+  const {
+    allowance,
+    stackCapacity,
+    maxQuantity,
+    hasBloodlineRoll,
+    rollOdds,
+    canReviewRollOdds,
+  } = useShopPurchaseChecks(item);
   const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: (data, variables, revision) => {
@@ -91,13 +84,6 @@ export function ShopInspector({
     },
   });
 
-  const stackCapacity = item.canStack
-    ? getMaxItemShopPurchaseQuantity(item.stackSize)
-    : 1;
-  const maxQuantity = Math.min(
-    stackCapacity,
-    allowance.data?.remaining ?? Number.POSITIVE_INFINITY,
-  );
   // NumberInput keeps an invalid draft and reports NaN until the player corrects it.
   const isQuantityEntered = Number.isFinite(quantity);
   const quantityLimitMessage =
@@ -116,12 +102,6 @@ export function ShopInspector({
     Number.isInteger(quantity) &&
     quantity >= 1 &&
     quantity <= maxQuantity;
-  const canReviewRollOdds =
-    !hasBloodlineRoll ||
-    (!rollOdds.isFetching &&
-      !rollOdds.isError &&
-      !!rollOdds.data?.length &&
-      rollOdds.data.every((roll) => roll.outcomes.length > 0));
 
   const wallet: Record<ShopCurrency, number> = {
     ryo: userData.money,

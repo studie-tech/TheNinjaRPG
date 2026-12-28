@@ -171,46 +171,20 @@ describe("missingForPrices", () => {
 describe("sortShopItems", () => {
   const items = [
     { item: { name: "Bow", rarity: "RARE", itemType: "WEAPON" }, price: 300 },
-    { item: { name: "Axe", rarity: "LEGENDARY", itemType: "WEAPON" }, price: 900 },
-    { item: { name: "Pill", rarity: "COMMON", itemType: "CONSUMABLE" }, price: 10 },
-    { item: { name: "Coat", rarity: "RARE", itemType: "ARMOR" }, price: 200 },
+    { item: { name: "Axe", rarity: "RARE", itemType: "WEAPON" }, price: 300 },
+    { item: { name: "Sword", rarity: "RARE", itemType: "WEAPON" }, price: 200 },
   ] as const;
   const names = (sorted: readonly { item: { name: string } }[]) =>
     sorted.map((row) => row.item.name);
 
-  it("puts the rarest first, then the cheapest", () => {
-    expect(names(sortShopItems([...items], "rarity"))).toEqual([
-      "Axe",
-      "Coat",
-      "Bow",
-      "Pill",
-    ]);
-  });
-
-  it("sorts by price, name or type", () => {
-    expect(names(sortShopItems([...items], "price"))).toEqual([
-      "Pill",
-      "Coat",
-      "Bow",
-      "Axe",
-    ]);
-    expect(names(sortShopItems([...items], "name"))).toEqual([
-      "Axe",
-      "Bow",
-      "Coat",
-      "Pill",
-    ]);
-    expect(names(sortShopItems([...items], "type"))).toEqual([
-      "Axe",
-      "Bow",
-      "Pill",
-      "Coat",
-    ]);
+  it("breaks rarity ties by price, then name", () => {
+    expect(names(sortShopItems([...items], "rarity"))).toEqual(["Sword", "Axe", "Bow"]);
+    expect(names(sortShopItems([...items], "price"))).toEqual(["Sword", "Axe", "Bow"]);
   });
 
   it("leaves the input order alone", () => {
     const input = [...items];
     sortShopItems(input, "name");
-    expect(names(input)).toEqual(["Bow", "Axe", "Pill", "Coat"]);
+    expect(names(input)).toEqual(["Bow", "Axe", "Sword"]);
   });
 });

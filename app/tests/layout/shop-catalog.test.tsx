@@ -490,6 +490,8 @@ describe("shop catalog", () => {
     const view = renderShop({ defaultType: "OTHER" });
     fireEvent.change(view.getByRole("combobox"), { target: { value: "price" } });
     expect(names(view)).toEqual(["Pill", "Coat", "Bow", "Axe"]);
+    fireEvent.change(view.getByRole("combobox"), { target: { value: "type" } });
+    expect(names(view)).toEqual(["Axe", "Bow", "Pill", "Coat"]);
     fireEvent.change(view.getByRole("combobox"), { target: { value: "name" } });
     expect(names(view)).toEqual(["Axe", "Bow", "Coat", "Pill"]);
     cleanup();
