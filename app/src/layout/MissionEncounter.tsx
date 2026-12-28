@@ -1,5 +1,7 @@
+import "../styles/mission-encounter.css";
+
 import { useAtom, useSetAtom } from "jotai";
-import { ChevronRight, MapPin, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
@@ -424,18 +426,22 @@ function MissionDialogue({
     : reply?.answer ||
       dialogue?.line ||
       (idle ? resident?.greeting : previous?.followUp);
-  const action = offer
-    ? "Draw a random errand"
-    : reward
-      ? "Collect reward"
-      : idle
-        ? "Farewell"
-        : working && step
-          ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
-          : (route?.label ?? "Continue");
+  const action = inspecting
+    ? "Back"
+    : offer
+      ? "Draw a random errand"
+      : reward
+        ? "Collect reward"
+        : idle
+          ? "Farewell"
+          : working && step
+            ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
+            : (route?.label ?? "Continue");
   const primary = () => {
     setError("");
-    if (idle || other) leave();
+    // Give the evidence the full frame and return to the speaker before committing to an action.
+    if (inspecting) ask(undefined);
+    else if (idle || other) leave();
     else if (offer)
       draw.mutate(
         {
@@ -508,7 +514,7 @@ function MissionDialogue({
             onClick={primary}
             disabled={busy || !ready}
           >
-            <ChevronRight size={16} />
+            {inspecting ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
             {busy
               ? "Please wait…"
               : timer
@@ -519,6 +525,7 @@ function MissionDialogue({
           </button>
           {!timer &&
             !other &&
+            !inspecting &&
             dialogue?.questions.map((q, index) => (
               <button
                 key={q.prompt}

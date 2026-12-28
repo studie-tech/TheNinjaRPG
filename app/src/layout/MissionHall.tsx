@@ -1,5 +1,5 @@
 "use client";
-import "../styles/layout-sector.css";
+import "../styles/mission-encounter.css";
 
 import { useAtom } from "jotai";
 import dynamic from "next/dynamic";

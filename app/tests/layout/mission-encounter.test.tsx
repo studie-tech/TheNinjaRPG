@@ -326,6 +326,9 @@ it.each(["default", "sector"] as const)(
     expect(interact).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Inspect stamp" }));
     expect(frame.dialogue?.speaker?.showDetail).toBe(true);
+    expect(view.queryByRole("button", { name: "Intercept" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Back" }));
+    expect(frame.dialogue?.speaker?.showDetail).toBeFalsy();
     fireEvent.click(view.getByRole("button", { name: "Who paid you?" }));
     expect(frame.dialogue?.speaker?.showDetail).toBeFalsy();
     fireEvent.click(view.getByRole("button", { name: "Back" }));

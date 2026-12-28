@@ -1,0 +1,46 @@
+/* Conversation keeps the running map behind its choices and gives input back on exit. */
+.sector-game:has([data-mission-scene]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
+[data-map-root]:has([data-mission-scene]) :is([data-travel-minimap], [data-sector-touch-controls]) {
+  visibility: hidden;
+}
+.mission-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1rem;
+  min-height: 40px;
+  text-align: left;
+  background: linear-gradient(90deg, #09121ee6, #09121e92);
+  border-left: 2px solid #e6c27b77;
+  cursor: pointer;
+}
+.mission-choice:first-child, .mission-choice:hover, .mission-choice:focus-visible {
+  border-color: #ffd489;
+  background: linear-gradient(90deg, #784319ed, #483322ab);
+  color: #fff1cf;
+}
+.mission-choice:disabled { cursor: wait; }
+@keyframes mission-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.mission-viewport {
+  --sector-bottom-nav-space: 0px;
+  --sector-header-height: 0px;
+  & > button:last-child {
+    z-index: 35;
+    border-radius: 50%;
+    padding: 0.8rem;
+    color: #ffe4ad;
+    background: #0e1929;
+    border: 1px solid #cfa86f;
+    opacity: 1;
+  }
+  & [data-content-box], & [data-content-box-inner] {
+    background: transparent;
+    color: white;
+    border: 0;
+  }
+  & [data-travel-minimap] { display: none; }
+}
