@@ -143,6 +143,7 @@ import {
   bulkSellBlockReason,
   bulkSellMessage,
   countHeldInventorySlots,
+  equipCategoryReason,
 } from "@/libs/itemsPage";
 import { getJutsuSlotIncreaseError } from "@/libs/jutsuSlots";
 import { itemBalanceChanges } from "@/libs/kessen/balance";
@@ -4949,20 +4950,21 @@ export const toggleEquipItem = async (
   // same, so no limit or requirement can newly fail.
   const previousSlot = useritem.equipped;
   const isHandMove = doEquip && !!slot && isHandSwap(previousSlot, slot);
+  const info = useritem.item;
 
   // Only check requirements when equipping (not when unequipping)
   if (doEquip && !isHandMove) {
-    if (useritem.item.itemType === "MEAL")
+    if (info.itemType === "MEAL")
       return errorResponse("Meals can be eaten from inventory and cannot be equipped");
-    if (!hasRequiredSkill(useritem.item, user)) {
+    if (!hasRequiredSkill(info, user)) {
       return errorResponse("Activate the required skill to equip this item");
     }
-    if (useritem.item.requiredLevel > user.level) {
+    if (info.requiredLevel > user.level) {
       return errorResponse(
-        `You need to be level ${useritem.item.requiredLevel} to equip this item`,
+        `You need to be level ${info.requiredLevel} to equip this item`,
       );
     }
-    if (useritem.item.bloodlineId && useritem.item.bloodlineId !== user.bloodlineId) {
+    if (info.bloodlineId && info.bloodlineId !== user.bloodlineId) {
       return errorResponse(`This item requires a specific bloodline to equip`);
     }
     if (useritem.craftingFinishedAt && useritem.craftingFinishedAt > new Date()) {
@@ -4974,35 +4976,20 @@ export const toggleEquipItem = async (
     if (isImbuing(useritem)) {
       return errorResponse("Cannot equip item because it is being imbued");
     }
-    if (slot && !isCompatibleEquipSlot(slot, useritem.item.slot)) {
+    if (slot && !isCompatibleEquipSlot(slot, info.slot)) {
       return errorResponse("This item does not fit that slot");
     }
-  }
-  const info = useritem.item;
-  const instances = newUserItems.filter(
-    (ui) => ui.itemId === info.id && ui.equipped !== "NONE",
-  );
-  const instancesEquipped = instances.length;
-  if (doEquip && !isHandMove && instancesEquipped >= info.maxEquips) {
-    return errorResponse(
-      `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
-    );
-  }
-  // Category limits (bloodline / hand armor / accessory) shared with loadout + buyItem
-  if (doEquip && !isHandMove) {
-    const categoryError = canEquipAdditional(
-      info,
-      newUserItems
-        .filter((ui) => ui.equipped !== "NONE" && ui.id !== useritem.id)
-        .map((ui) => ({
-          slot: ui.equipped,
-          itemType: ui.item.itemType,
-          bloodlineId: ui.item.bloodlineId,
-        })),
-    );
-    if (categoryError) {
-      return errorResponse(categoryError);
+    // A worn item moving slots counts toward maxEquips but not its own category limit.
+    const instancesEquipped = newUserItems.filter(
+      (ui) => ui.itemId === info.id && ui.equipped !== "NONE",
+    ).length;
+    if (instancesEquipped >= info.maxEquips) {
+      return errorResponse(
+        `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
+      );
     }
+    const categoryError = equipCategoryReason(useritem, newUserItems);
+    if (categoryError) return errorResponse(categoryError);
   }
   // Determine equipment slot (first empty slots, then any slot)
   const newEquipSlot =

@@ -678,10 +678,9 @@ export const canEquipAdditional = (
 
 /**
  * Equip-limit rules (per-item max + category limits from canEquipAdditional)
- * for the loadout and auto-equip planning paths. toggleEquipItem / buyItem call
- * canEquipAdditional directly and apply maxEquips against live equipped state
- * themselves. Returns an error message if `candidate` cannot be equipped given
- * `current`, otherwise null.
+ * for loadout and auto-equip planning. toggleEquipItem and buyItem use the same
+ * category rules and check maxEquips against live equipped rows. Returns an
+ * error message if `candidate` cannot be equipped given `current`, otherwise null.
  */
 export const checkEquipConstraints = (
   candidate: EquipConstraintInfo,
