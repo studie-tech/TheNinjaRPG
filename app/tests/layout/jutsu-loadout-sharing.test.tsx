@@ -609,23 +609,28 @@ describe("copying another loadout", () => {
     expect(props.onPreview).not.toHaveBeenCalled();
   });
 
-  it("replaces nothing when another device changed the active loadout", async () => {
-    const { view, props, choose, copyButton } = openCopy({
-      onPreview: async () => ({
-        success: true,
-        preview: { ...preview, isActive: false },
-      }),
-    });
-    await choose();
-    await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toContain(
-        "active loadout has changed",
-      ),
-    );
-    expect(view.queryByRole("region", { name: "After" })).toBeNull();
-    expect(copyButton().disabled).toBe(true);
-    expect(props.onReplace).not.toHaveBeenCalled();
-  });
+  it.each(["one", null])(
+    "refreshes a stale active loadout (cached ID %j) without replacing it",
+    async (activeId) => {
+      const { view, props, choose, copyButton } = openCopy({
+        activeId,
+        onPreview: async () => ({
+          success: true,
+          preview: { ...preview, isActive: false },
+        }),
+      });
+      await choose();
+      await waitFor(() =>
+        expect(view.getByRole("alert").textContent).toContain(
+          "active loadout has changed",
+        ),
+      );
+      expect(view.queryByRole("region", { name: "After" })).toBeNull();
+      expect(copyButton().disabled).toBe(true);
+      expect(props.onRefresh).toHaveBeenCalledTimes(1);
+      expect(props.onReplace).not.toHaveBeenCalled();
+    },
+  );
 
   it("copies into the first loadout before one has been selected", async () => {
     const { props, choose, copyButton } = openCopy({ activeId: null });

@@ -54,6 +54,16 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
     {},
     { enabled: props.mode === "copy" || props.mode === "import" },
   );
+  const refreshJutsus = async () => {
+    await Promise.all([
+      utils.jutsu.getLoadouts.invalidate(),
+      utils.jutsu.getUserJutsus.invalidate(),
+    ]);
+  };
+  const refreshSelection = async () => {
+    const [refreshed] = await Promise.all([refreshUser(), refreshJutsus()]);
+    return refreshed;
+  };
   const preview = api.jutsu.previewJutsuLoadout.useMutation();
   const replace = api.jutsu.importJutsuLoadout.useMutation({
     onMutate: prepareUserUpdate,
@@ -63,9 +73,7 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       if (!error && result?.success) return;
       // A lost response may follow a saved replacement, and a refusal means the loadouts
       // changed elsewhere. Do not hold the dialog for the reads.
-      void utils.jutsu.getLoadouts.invalidate();
-      void utils.jutsu.getUserJutsus.invalidate();
-      void utils.profile.getUser.invalidate();
+      void refreshSelection();
     },
   });
 
@@ -78,28 +86,10 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       artError={props.mode === "export" ? undefined : userJutsus.error?.message}
       isLoading={loadouts.isPending}
       loadError={loadouts.error?.message}
-      onRefresh={async () => {
-        // With only empty alternatives, no preview can detect a stale active slot.
-        const [refreshed] = await Promise.all([refreshUser(), loadouts.refetch()]);
-        return refreshed;
-      }}
-      onPreview={async (input) => {
-        const result = await preview.mutateAsync(input);
-        const seemsActive = input.loadoutId === user?.jutsuLoadout;
-        if (result.success && result.preview.isActive !== seemsActive) {
-          // Another session selected a different loadout; show which one is active now.
-          void utils.profile.getUser.invalidate();
-          void utils.jutsu.getLoadouts.invalidate();
-        }
-        return result;
-      }}
+      onRefresh={refreshSelection}
+      onPreview={(input) => preview.mutateAsync(input)}
       onReplace={(input) => replace.mutateAsync(input)}
-      onImported={async () => {
-        await Promise.all([
-          utils.jutsu.getLoadouts.invalidate(),
-          utils.jutsu.getUserJutsus.invalidate(),
-        ]);
-      }}
+      onImported={refreshJutsus}
     />
   ) : null;
 };
@@ -204,10 +194,15 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           text: source ? exportJutsuLoadout(source.jutsuIds) : text,
         };
         const result = await props.onPreview(input);
-        if (!result.success) rejectDraft(result.message);
-        else if (isCopy && !result.preview.isActive)
-          rejectDraft("Your active loadout has changed.");
-        else setPreview({ ...result.preview, input });
+        if (!result.success) return rejectDraft(result.message);
+        // Copy targets the active slot even when the profile has no ID yet.
+        const inactiveCopy = isCopy && !result.preview.isActive;
+        const seemsActive = selectedId === props.activeId;
+        if (inactiveCopy || result.preview.isActive !== seemsActive) {
+          void props.onRefresh();
+        }
+        if (inactiveCopy) return rejectDraft("Your active loadout has changed.");
+        setPreview({ ...result.preview, input });
       }
     } catch (cause) {
       rejectDraft(
