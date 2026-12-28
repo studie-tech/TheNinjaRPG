@@ -24,7 +24,6 @@ export const clanDeltaSchema = z.object({
   id: z.string(),
   bank: z.number().optional(),
   points: z.number().optional(),
-  repTreasury: z.number().optional(),
   ...clanBoostDeltaShape,
 });
 

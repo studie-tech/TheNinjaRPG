@@ -53,7 +53,6 @@ import {
   ELDER_NOMINATION_CUTOFF_DAY,
   ELDER_NOMINATION_DEADLINE_DAY,
   FACTION_MIN_MEMBERS_FOR_STRONGHOLD,
-  FACTION_REPUTATION_TREASURY_LIMIT,
   HIDEOUT_COST,
   KAGE_MAX_ELDERS,
   STRONGHOLD_MEMBER_GRACE_HOURS,
@@ -111,7 +110,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     clanId: u.clanId,
     isOutlaw: u.isOutlaw,
     money: u.money,
-    reputationPoints: u.reputationPoints,
     role: u.role,
     userId: u.userId,
     village: u.village,
@@ -121,14 +119,12 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const groupLabel = userData?.isOutlaw ? "Faction" : "Clan";
 
   // Local state
-  const [donateReps, setDonateReps] = useState("");
   const [selectedNomineeId, setSelectedNomineeId] = useState<string>(
     clanData.elderNominee?.userId ?? "",
   );
   const [isRelocationOpen, setIsRelocationOpen] = useState(false);
   const [isColorModalOpen, setIsColorModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isDonateModalOpen, setIsDonateModalOpen] = useState(false);
   const [isStrongholdUpgradeModalOpen, setIsStrongholdUpgradeModalOpen] =
     useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
@@ -141,7 +137,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const [hasUpgradedToStronghold, setHasUpgradedToStronghold] = useState(false);
   const colorFlight = useSingleFlight();
   const editFlight = useSingleFlight();
-  const donationFlight = useSingleFlight();
   const strongholdUpgradeFlight = useSingleFlight();
   const leaveFlight = useSingleFlight();
   const resignFlight = useSingleFlight();
@@ -261,37 +256,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
         if (data.success) await updateClan(data, snapshot);
       },
     });
-
-  const { mutateAsync: clanDonate, isPending: isDonatingReputation } =
-    api.clan.clanDonate.useMutation({
-      onMutate: prepareBalanceUpdate,
-      onSuccess: (data, _variables, snapshot) => {
-        showMutationToast(data, { hideSuccess: true });
-        if (data.success) {
-          void updateUser(data, { revision: snapshot.user, delta: data.userDelta });
-          void updateClan(data, snapshot.clan);
-        }
-      },
-    });
-
-  const onDonateReputation = async () => {
-    const reputationPoints = Number(donateReps);
-    if (!Number.isSafeInteger(reputationPoints) || reputationPoints <= 0) {
-      return;
-    }
-
-    await donationFlight
-      .run(true, async () => {
-        const data = await clanDonate({ clanId, reputationPoints });
-        if (!data.success) return;
-
-        // The debit and treasury credit have committed. Close the stale repeat path
-        // immediately; a cache failure must never recreate a costly action.
-        setDonateReps("");
-        setIsDonateModalOpen(false);
-      })
-      .catch(ignoreToastedError);
-  };
 
   const {
     mutateAsync: upgradeHideoutToStronghold,
@@ -476,7 +440,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
       hasRequiredRank(member.rank, CLAN_RANK_REQUIREMENT),
   );
   const hadHideout = village.type !== "OUTLAW" && userData.isOutlaw;
-  const hadStronghold = village.type === "STRONGHOLD" || village.wasDowngraded || false;
   // Can we upgrade from hideout to stronghold?
   const hasMembers = clanData.members.length >= FACTION_MIN_MEMBERS_FOR_STRONGHOLD;
   const canCreateStronghold =
@@ -485,23 +448,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     !!village.wasDowngraded &&
     hasMembers &&
     clanData.bank >= STRONGHOLD_REESTABLISH_COST;
-  const canDonateReputation =
-    !hadStronghold && hadHideout && userData.isOutlaw && clanData.repTreasury > 0;
-  const donationCapacity = canDonateReputation
-    ? Math.max(
-        0,
-        Math.min(
-          userData.reputationPoints,
-          FACTION_REPUTATION_TREASURY_LIMIT - clanData.repTreasury,
-        ),
-      )
-    : 0;
-  const donationAmount = Number(donateReps);
-  const isDonationAmountValid =
-    donateReps.trim() !== "" &&
-    Number.isSafeInteger(donationAmount) &&
-    donationAmount > 0 &&
-    donationAmount <= donationCapacity;
 
   // Render
   return (
@@ -873,77 +819,6 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                   </form>
                 </Form>
               </Confirm>
-              {canDonateReputation && (
-                <div className="flex flex-row items-center">
-                  <p>Faction treasury: {clanData.repTreasury} reps</p>
-                  {leaderLike && (
-                    <>
-                      <Button
-                        id="donate-reputation"
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="ml-1 h-8 w-8"
-                        hoverText="Donate reputation points"
-                        disabled={isDonatingReputation || donationCapacity === 0}
-                        aria-busy={isDonatingReputation}
-                        aria-label={
-                          isDonatingReputation ? "Donating" : "Donate reputation points"
-                        }
-                        onClick={() => setIsDonateModalOpen(true)}
-                      >
-                        {isDonatingReputation ? (
-                          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-                        ) : (
-                          <Star className="h-5 w-5" aria-hidden />
-                        )}
-                      </Button>
-                      <Modal
-                        id="donate-reputation"
-                        title="Donate reputation points"
-                        proceed_label="Donate"
-                        proceed_loading_label="Donating"
-                        isOpen={isDonateModalOpen}
-                        setIsOpen={setIsDonateModalOpen}
-                        isLoading={isDonatingReputation}
-                        proceedDisabled={!isDonationAmountValid}
-                        keepOpenOnAccept
-                        onAccept={() => void onDonateReputation()}
-                      >
-                        <p>
-                          Donate reputation points to the faction treasury for faction
-                          customization.
-                        </p>
-                        <p id="reputation-donation-balance" className="text-sm">
-                          You have {userData.reputationPoints.toLocaleString()}{" "}
-                          reputation points available. This faction still needs{" "}
-                          {Math.max(
-                            0,
-                            FACTION_REPUTATION_TREASURY_LIMIT - clanData.repTreasury,
-                          ).toLocaleString()}
-                          .
-                        </p>
-                        <label className="font-medium text-sm" htmlFor="reps">
-                          Reputation points to donate
-                        </label>
-                        <NumberInput
-                          id="reps"
-                          min={1}
-                          max={donationCapacity}
-                          step={1}
-                          inputMode="numeric"
-                          className="mt-2"
-                          placeholder="Reputation points to donate"
-                          value={donateReps}
-                          disabled={isDonatingReputation}
-                          aria-describedby="reputation-donation-balance"
-                          onTextChange={setDonateReps}
-                        />
-                      </Modal>
-                    </>
-                  )}
-                </div>
-              )}
             </div>
           </div>
           {/* Clans and factions share training, Ryo and crafting speed boosts. */}

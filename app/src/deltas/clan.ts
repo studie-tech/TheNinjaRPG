@@ -44,28 +44,6 @@ export const getUnchangedClanUserUpdate = ({ clanId }: { clanId: string }) => ({
 });
 
 /**
- * Debit personal reputation and credit the clan treasury by the whole donated amount.
- * Queued energy work withholds the profile delta; the treasury credit stays known.
- */
-export const getClanDonationUserUpdate = ({
-  user,
-  repsCost,
-  fetchedClanId,
-}: {
-  user: UserQueueState;
-  repsCost: number;
-  fetchedClanId: string;
-}) => ({
-  userDelta: hasEnergyQueue(user)
-    ? undefined
-    : {
-        reputationPoints: -repsCost,
-        clan: { id: fetchedClanId, repTreasury: repsCost },
-      },
-  clanDelta: { id: fetchedClanId, repTreasury: repsCost },
-});
-
-/**
  * Project the saved village color with an expected clan identity. Withhold its reputation
  * debit when the color write affected no rows or energy work is queued.
  */
