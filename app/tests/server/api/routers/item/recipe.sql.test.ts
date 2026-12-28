@@ -326,16 +326,21 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
     expect(await db.query.userCraftingRecipe.findMany()).toHaveLength(2);
   });
-  it("removes tracked scroll history committed while deletion waits for inventory", async () => {
+  it("removes earlier scroll history and suppresses new entries during deletion", async () => {
     const db = await getTestDatabase();
     await db.update(item).set({ trackHistory: true }).where(eq(item.id, "scroll"));
+    expect((await consume("before-deletion")).success).toBe(true);
+    const history = await db.query.itemHistory.findMany();
+    expect(history).toMatchObject([
+      { userId: "hero", itemId: "scroll", kind: "CONSUME" },
+    ]);
+
+    // Give the second scroll a new recipe to unlock while deletion waits for inventory.
+    await db.update(item).set({ requiresRecipe: true }).where(eq(item.id, "free"));
     const deleting = beforeStatements(db, userItem, [
       async () => {
         expect((await consume("delete-recipe")).success).toBe(true);
-        expect(await db.query.itemHistory.findFirst()).toMatchObject({
-          userId: "hero",
-          kind: "CONSUME",
-        });
+        expect(await db.query.itemHistory.findMany()).toEqual(history);
       },
     ]);
     await deleteUser(deleting, "hero");
