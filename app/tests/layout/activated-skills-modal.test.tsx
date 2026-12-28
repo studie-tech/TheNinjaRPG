@@ -191,6 +191,19 @@ it("accounts for activated skills whose details are hidden", async () => {
   ).toBeTruthy();
 });
 
+it("offers a retry instead of showing empty totals when skills fail to load", async () => {
+  let canRead = false;
+  const view = mount([owned("Vampire", 1, 1, utility)], {
+    canReadSkills: () => canRead,
+  });
+  const retry = await view.findByRole("button", { name: "Try again" });
+  expect(view.queryByText("Skills Activated")).toBeNull();
+  expect(view.queryByText("Available SP")).toBeNull();
+  canRead = true;
+  fireEvent.click(retry);
+  expect(await view.findByRole("button", { name: "1 Skills Activated" })).toBeTruthy();
+});
+
 it("explains an empty overview", async () => {
   const { dialog } = await openOverview(mount([]), 0);
   expect(within(dialog).getByText(/You have no activated skills/)).toBeTruthy();
@@ -330,12 +343,20 @@ it("stays open and accepts no second reset while one is pending", async () => {
   expect(onReset).toHaveBeenCalledTimes(1);
 });
 
-it("names the price of a paid reset on the button and in the confirmation", async () => {
+it("requires a fresh confirmation if a free reset becomes paid on focus", async () => {
   reputationPoints = 30;
+  let isFree = true;
   const view = mount([owned("Vampire", 1, 1, utility)], {
-    getResetInfo: async () => noFreeReset,
+    getResetInfo: async () => (isFree ? freeReset : noFreeReset),
   });
   await openOverview(view, 1);
+  fireEvent.click(await view.findByRole("button", { name: /^Reset Skills \(1 free/ }));
+  const free = await view.findByRole("dialog", { name: "Confirm Skill Reset" });
+  expect(within(free).getByText(/Free shared monthly reset/)).toBeTruthy();
+
+  isFree = false;
+  queryClient.getQueryCache().onFocus();
+  await waitFor(() => expect(free.isConnected).toBe(false));
   fireEvent.click(
     await view.findByRole("button", { name: "Reset Skills for 30 Reps" }),
   );

@@ -556,7 +556,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
     catalog.fetchNextPage,
   ]);
 
-  const { data: userSkills } = api.skillTree.getUserSkills.useQuery();
+  const skills = api.skillTree.getUserSkills.useQuery();
 
   const { data: folders } = api.skillTree.getAllFolders.useQuery({
     includeHidden,
@@ -579,10 +579,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
 
   // Skill tree derived data
   const allSkillsData = catalog.data?.pages.flatMap((page) => page.data) ?? [];
-  const ownedSkills = userSkills?.skills ?? [];
-  const activatedSkillCount = userSkills?.activatedSkillCount ?? 0;
   const totalSkillPoints = userData.skillPoints;
-  const usedSkillPoints = userSkills?.usedSkillPoints ?? 0;
 
   // Get selected folder
   const selectedFolder = folders?.find((f) => f.id === selectedFolderId) ?? null;
@@ -625,8 +622,18 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         }
       />
     );
-  if (catalog.isPending || catalog.hasNextPage)
+  if (skills.isError && !skills.data)
+    return (
+      <QueryError
+        message="Unable to load your skills."
+        onRetry={() => void skills.refetch()}
+      />
+    );
+  if (catalog.isPending || catalog.hasNextPage || !skills.data)
     return <Loader explanation="Loading skills" />;
+
+  const userSkills = skills.data;
+  const { activatedSkillCount, usedSkillPoints } = userSkills;
 
   return (
     <>
@@ -636,9 +643,8 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
           ref={overviewButtonRef}
           type="button"
           aria-haspopup="dialog"
-          disabled={!userSkills}
           onClick={() => setIsOverviewOpen(true)}
-          className="relative cursor-pointer rounded-lg border border-green-200 bg-green-50 p-4 text-center transition-all duration-200 hover:border-green-500 hover:shadow-md disabled:cursor-default dark:border-green-800 dark:bg-green-950/30 dark:hover:border-green-500"
+          className="relative cursor-pointer rounded-lg border border-green-200 bg-green-50 p-4 text-center transition-all duration-200 hover:border-green-500 hover:shadow-md dark:border-green-800 dark:bg-green-950/30 dark:hover:border-green-500"
         >
           <List
             aria-hidden
@@ -684,15 +690,13 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       </div>
 
       {/* Activated Skills Overview */}
-      {userSkills && (
-        <ActivatedSkillsModal
-          isOpen={isOverviewOpen}
-          setIsOpen={setIsOverviewOpen}
-          userSkills={userSkills}
-          totalSkillPoints={totalSkillPoints}
-          returnFocusRef={overviewButtonRef}
-        />
-      )}
+      <ActivatedSkillsModal
+        isOpen={isOverviewOpen}
+        setIsOpen={setIsOverviewOpen}
+        userSkills={userSkills}
+        totalSkillPoints={totalSkillPoints}
+        returnFocusRef={overviewButtonRef}
+      />
 
       {/* Folder Modal */}
       <SkillTreeFolderModal
@@ -702,9 +706,9 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         folder={selectedFolder}
         folders={folders ?? []}
         allSkills={allSkillsData}
-        userSkills={ownedSkills}
-        activatedSkillIds={userSkills?.activatedSkillIds ?? []}
-        blockedSkillIds={userSkills?.blockedSkillIds ?? []}
+        userSkills={userSkills.skills}
+        activatedSkillIds={userSkills.activatedSkillIds}
+        blockedSkillIds={userSkills.blockedSkillIds}
         userSkillPoints={totalSkillPoints - usedSkillPoints}
         onPurchaseSkill={(skillId) => purchaseSkill({ skillId })}
         onNavigateToFolder={handleNavigateToFolder}

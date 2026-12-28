@@ -190,7 +190,9 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   const canReset = isCurrent && hasSkills && canAfford && !isPending;
 
   return (
+    // A refetch that changes the price must dismiss any open confirmation.
     <Confirm
+      key={isFree ? "free" : "paid"}
       title="Confirm Skill Reset"
       confirmDisabled={!canReset}
       button={
