@@ -216,6 +216,20 @@ it("restores all URL filter defaults on same-view and same-tag navigation and re
   }
 });
 
+it("clears an inaccessible board on return without dropping other discussion filters", async () => {
+  params.set("board", "staff");
+  window.history.replaceState(null, "", `/forum?${params}`);
+  const view = renderForum();
+  expect(await view.findByRole("link", { name: "Guides across boards" })).toBeTruthy();
+  expect(params.has("board")).toBe(false);
+  expect(requests.at(-1)).toMatchObject({
+    boardId: undefined,
+    author: "reader",
+    tag: "guide",
+    view: "latest",
+  });
+});
+
 it("retains focused controls and unfinished search during debounce, and cancels pending edits on navigation", async () => {
   const view = renderForum();
   await waitFor(() => expect(requests.length).toBe(1));

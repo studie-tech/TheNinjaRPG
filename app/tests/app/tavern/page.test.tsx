@@ -135,11 +135,12 @@ it("shows the open tavern in the staff tavern picker before one is chosen", () =
 it("leaves a tavern picked with staff access once staff play as a regular player", () => {
   storedTavern = "Shroud";
   role = "MODERATOR";
-  const staff = render(<Tavern />);
-  expect(staff.getByRole("heading", { name: "Conversation Shroud" })).toBeDefined();
-  staff.unmount();
-  playsAsPlayer = true;
   const view = render(<Tavern />);
+  const staff = view.getByRole("heading", { name: "Conversation Shroud" });
+  playsAsPlayer = true;
+  view.rerender(<Tavern />);
+  // A reused conversation would keep the previous messages while Global loads.
+  expect(staff.isConnected).toBe(false);
   expect(view.getByRole("heading", { name: "Conversation Global" })).toBeDefined();
   expect(view.queryByRole("combobox")).toBeNull();
 });

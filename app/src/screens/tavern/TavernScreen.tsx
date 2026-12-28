@@ -106,6 +106,7 @@ export function TavernScreen() {
 
   return (
     <Conversation
+      key={conversation}
       {...convoProps}
       convo_title={conversation}
       tavernStyling
