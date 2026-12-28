@@ -150,7 +150,8 @@ export function ShrineScreen() {
   const isSyndicate = sectorOwnerVillageId === VILLAGE_SYNDICATE_ID;
   const isAtWar = !!sectorWar;
   const canShowMpvpOption =
-    !!sectorOwnerVillageId && (isAtWar || (isSyndicate && !userIsOwner));
+    sectorData.canDefendHiddenShrine ||
+    (!!sectorOwnerVillageId && (isAtWar || (isSyndicate && !userIsOwner)));
 
   // Check if user is queued FOR THIS SECTOR - only then show the lobby
   const isUserQueuedForThisSector =
@@ -294,7 +295,13 @@ export function ShrineScreen() {
       {hasNoActiveWars && (
         <ContentBox
           title={`Lvl. ${sectorData.sectorData?.shrineLevel || 1} Shrine`}
-          subtitle={sectorData.sectorData ? "Sector is Claimed" : "Unclaimed Sector"}
+          subtitle={
+            sectorData.canDefendHiddenShrine
+              ? "Shrine under attack"
+              : sectorData.sectorData
+                ? "Sector is Claimed"
+                : "Unclaimed Sector"
+          }
           defaultBackHref={hasResourceSilo ? undefined : "/travel"}
           initialBreak={hasResourceSilo}
           topRightContent={<WarFieldActions />}
@@ -312,7 +319,11 @@ export function ShrineScreen() {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="team" className="mt-4">
-                {userIsOwner ? (
+                {sectorData.canDefendHiddenShrine ? (
+                  <div className="text-muted-foreground mb-4 text-sm">
+                    Join the battle to defend your settlement&apos;s shrine.
+                  </div>
+                ) : userIsOwner ? (
                   <div className="mb-4 text-muted-foreground text-sm">
                     Your village owns this sector. You can join as a defender if an
                     attack party is formed against this shrine.

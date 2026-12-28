@@ -46,6 +46,7 @@ beforeEach(() => {
       village: { name: "Defender" },
     },
     isHome: false,
+    canDefendHiddenShrine: false,
     warData: [
       {
         id: "war",
@@ -185,6 +186,33 @@ describe("shrine page war affiliation", () => {
     ).toBeNull();
     expect(view.queryByRole("button", { name: "Join Attack" })).toBeNull();
     expect(!!view.queryByRole("button", { name: "Defend" })).toBe(side === "defender");
+  });
+
+  it("lets ordinary defenders join attacks on a masked temporary World War shrine", () => {
+    villageId = "defender";
+    sideVillageId = null;
+    sectorData.sectorData = undefined;
+    Object.assign(sectorData.warData![0]!, {
+      type: "WORLD_WAR",
+      combatStartedAt: new Date(Date.now() - 3_600_000),
+      participants: ["attacker", "defender"].map((id) => ({
+        villageId: id,
+        warHealth: 100,
+        espionage: id === "attacker" ? WAR_ESPIONAGE_TARGET : 0,
+      })),
+      objectiveState: null,
+      warObjectives: [],
+    });
+    const view = mount();
+    expect(view.queryByRole("tab", { name: "Team Battle" })).toBeNull();
+    queuedBattle("DEFENDER");
+    sectorData.canDefendHiddenShrine = true;
+    view.rerender(<Shrine />);
+    expect(view.getByRole("tab", { name: "Team Battle" })).toBeDefined();
+    expect(view.queryByText(/World War Shrine/)).toBeNull();
+    expect(view.queryByRole("button", { name: /attack/i })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Defend" }));
+    expect(join).toHaveBeenCalledWith({ shrineBattleId: "party", side: "DEFENDER" });
   });
 
   it("lets a hired attacker create a shrine party", () => {

@@ -50,7 +50,12 @@ import { getServerPusher } from "@/libs/pusher";
 import { createBattleClaimId } from "@/libs/raids";
 import { fetchActiveUserMpvpBattles } from "@/queries/clan";
 import { listUserDataForStartShrineBattle } from "@/queries/combat";
-import { findUserById, queueAwakeUser, wakeQueuedUser } from "@/queries/profile";
+import {
+  fetchActiveShrineLobbies,
+  findUserById,
+  queueAwakeUser,
+  wakeQueuedUser,
+} from "@/queries/profile";
 import {
   claimBattleQueue,
   deleteQueueById,
@@ -175,14 +180,44 @@ export const shrineRouter = createTRPCRouter({
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // The scouting guard of travel.getSectorData, which shares these war fields.
       if (!["AWAKE", "TRAVEL", "QUEUED"].includes(user.status)) {
-        return { sectorData: null, isHome: false, warData: null };
+        return {
+          sectorData: null,
+          isHome: false,
+          warData: null,
+          canDefendHiddenShrine: false,
+        };
       }
       // Crossings can leave a stale query key. Never return another sector's data.
       const [sectorData, home, fetchedWarData] =
         user.sector === input.sector ? requested : await readShrine(user.sector);
       const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
+      // A village alert can arrive before the profile refreshes. Only check for a
+      // matching lobby at the viewer's own hidden shrine, keeping the objective masked.
+      const { villageId, sector } = user;
+      const hasHiddenShrine =
+        !isLeader &&
+        !!villageId &&
+        fetchedWarData.some(
+          (w) =>
+            w.type === "WORLD_WAR" &&
+            isObjectiveWarActive(w) &&
+            !areWarObjectivesRevealed(w, villageId) &&
+            getWarObjectives(w).some(
+              (o) =>
+                o.isTemporary &&
+                o.sector === sector &&
+                o.villageId === villageId &&
+                !o.destroyed,
+            ),
+        );
+      const canDefendHiddenShrine =
+        hasHiddenShrine &&
+        (await fetchActiveShrineLobbies(ctx.drizzle, shrineLobbyFreshAfter())).some(
+          (b) => b.sector === sector && b.defenderEntityId === villageId,
+        );
       return {
         sectorData,
+        canDefendHiddenShrine,
         isHome: !!home,
         warData: withMercenaryParticipation(fetchedWarData).map((w) =>
           maskWarObjectives(w, user.villageId, isLeader, ctx.userId),

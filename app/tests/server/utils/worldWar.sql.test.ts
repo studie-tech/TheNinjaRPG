@@ -15,6 +15,8 @@ import {
   battle,
   clan,
   gameSetting,
+  mpvpBattleQueue,
+  mpvpBattleUser,
   notification,
   sector,
   userData,
@@ -242,6 +244,8 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await resetTables(
       aiProfile,
       battle,
+      mpvpBattleUser,
+      mpvpBattleQueue,
       warCypherHuntParticipant,
       warCypherHunt,
       warCampScore,
@@ -297,6 +301,52 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       sector: local.sector,
     });
     expect(hidden.warData?.[0]?.warObjectives).toEqual([]);
+  });
+
+  it("opens only the local defender lobby while World War objectives are masked", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const saved = (await fetchSettlementWar(db, started.warId))!;
+    const [local, elsewhere] = saved.warObjectives.filter(
+      (o) => o.villageId === "v-konoki",
+    );
+    const viewer = callerForDatabase(shrineRouter, "mod-1", db);
+    const read = () => viewer.getSectorShrine({ sector: local!.sector });
+    await db.update(userData).set({ status: "AWAKE", sector: local!.sector });
+    expect((await read()).canDefendHiddenShrine).toBe(false);
+
+    await db.insert(mpvpBattleQueue).values({
+      id: "party",
+      sector: elsewhere!.sector,
+      battleType: "SHRINE_BATTLE",
+      attackerEntityId: "v-shroud",
+      defenderEntityId: "v-konoki",
+    });
+    await db.insert(mpvpBattleUser).values({
+      id: "attacker",
+      clanBattleId: "party",
+      userId: "kage-shroud",
+      slot: 0,
+      side: "ATTACKER",
+    });
+    expect((await read()).canDefendHiddenShrine).toBe(false);
+    await db.update(mpvpBattleQueue).set({ sector: local!.sector });
+    const underAttack = await read();
+    expect(underAttack.sectorData).toBeUndefined();
+    expect(underAttack.warData?.[0]?.warObjectives).toEqual([]);
+    expect(underAttack.canDefendHiddenShrine).toBe(true);
+    const [lobby] = await viewer.getShrineBattles({ sectorNumber: local!.sector });
+    expect(lobby?.viewerSide).toBe("DEFENDER");
+
+    await db.update(mpvpBattleQueue).set({ defenderEntityId: "f-hideout" });
+    expect((await read()).canDefendHiddenShrine).toBe(false);
+    await db.update(mpvpBattleQueue).set({ defenderEntityId: "v-konoki" });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(eq(warParticipant.villageId, "v-konoki"));
+    expect((await read()).canDefendHiddenShrine).toBe(false);
   });
 
   it("reserves active camps and decrypted boss sectors for living World War participants", async () => {
