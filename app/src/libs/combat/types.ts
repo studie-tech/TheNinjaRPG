@@ -580,6 +580,8 @@ export type ExtraState = {
     isAttacker: boolean;
     isWorldWar?: boolean;
     initialBossHp: number;
+    /** The server can close this exact lobby even if publishing the battle ID fails. */
+    queueClaim?: { teamId: string; claimId: string };
   };
   /** Private event/competitor snapshot frozen at initiation for write-only strategic settlement. */
   territoryWar?: TerritoryBattleState;
@@ -644,7 +646,7 @@ export type ExtraState = {
 /** Cypher boss identity supplied before the initiating battle reads its starting HP. */
 export type CypherBossInput = Omit<
   NonNullable<ExtraState["cypherBoss"]>,
-  "initialBossHp"
+  "initialBossHp" | "queueClaim"
 >;
 
 // Create type for battle, which contains information on user current state

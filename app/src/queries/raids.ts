@@ -749,16 +749,17 @@ export const releaseBattleQueueClaim = (
     .set({ battleId: null })
     .where(and(eq(mpvpBattleQueue.id, teamId), eq(mpvpBattleQueue.battleId, claimId)));
 
-/** Build the battle-ID update for a multiplayer battle queue. */
+/** Publish a battle only while its launcher still owns the queue. */
 export const setQueueBattleId = (
   client: Pick<DrizzleClient, "update">,
   battleId: string,
   teamId: string,
+  claimId: string,
 ) =>
   client
     .update(mpvpBattleQueue)
-    .set({ battleId: battleId })
-    .where(eq(mpvpBattleQueue.id, teamId));
+    .set({ battleId })
+    .where(and(eq(mpvpBattleQueue.id, teamId), eq(mpvpBattleQueue.battleId, claimId)));
 
 /** Build the `raidDamageThreshold` lookup for `claimDamageReward`, using predicates on `id` and `questId`. */
 export const findRaidDamageThresholdForClaimDamageReward = (

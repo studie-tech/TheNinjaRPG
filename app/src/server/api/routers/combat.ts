@@ -3927,6 +3927,7 @@ export const initiateBattle = async (
       cypherBossState = {
         ...info.cypherBoss,
         initialBossHp: boss.curHealth,
+        queueClaim: info.raidQueueClaim,
       };
     }
   }

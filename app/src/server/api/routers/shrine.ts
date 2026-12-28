@@ -1347,7 +1347,12 @@ export const shrineRouter = createTRPCRouter({
 
       if (result.success && result.battleId) {
         // Update with the real battleId (replace our claim placeholder)
-        await setQueueBattleId(ctx.drizzle, result.battleId, input.shrineBattleId);
+        await setQueueBattleId(
+          ctx.drizzle,
+          result.battleId,
+          input.shrineBattleId,
+          claimId,
+        );
 
         // Note: initiateBattle() sets human participants to status="BATTLE".
         // AI defender rows are never claimed or modified — the shared AI row

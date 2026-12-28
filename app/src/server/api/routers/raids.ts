@@ -1154,7 +1154,7 @@ export const raidsRouter = createTRPCRouter({
 
         if (result.success && result.battleId) {
           // Mutation - update with real battle ID
-          await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId);
+          await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId, claimId);
 
           // Pusher - notify sector about team changes (battle started)
           const pusher = getServerPusher();

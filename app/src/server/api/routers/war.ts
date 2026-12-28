@@ -201,7 +201,7 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { raidBattleStarted } from "@/server/utils/push/messages";
 import { notifyWarVillages } from "@/server/utils/push/war";
-import { missingUserMessage } from "@/server/utils/sentry";
+import { logError, missingUserMessage } from "@/server/utils/sentry";
 import {
   closeWarCypherHunts,
   handleWarEnd,
@@ -1317,6 +1317,8 @@ export const warRouter = createTRPCRouter({
           ? rejectWithRecovery(removed)
           : errorResponse(removed);
       };
+      let memberIds: string[];
+      let result: Awaited<ReturnType<typeof initiateBattle>>;
       try {
         const currentMembers = await loadRoster();
         if (
@@ -1340,8 +1342,8 @@ export const warRouter = createTRPCRouter({
           );
         }
 
-        const memberIds = currentMembers.map((m) => m.userId);
-        const result = await initiateBattle(
+        memberIds = currentMembers.map((m) => m.userId);
+        result = await initiateBattle(
           {
             userIds: memberIds,
             cacheUserId: ctx.userId,
@@ -1361,29 +1363,38 @@ export const warRouter = createTRPCRouter({
           },
           "RAID",
         );
-        if (result.success && result.battleId) {
-          await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId);
-          deferPushToUsers(
-            ctx.drizzle,
-            memberIds.filter((id) => id !== ctx.userId),
-            raidBattleStarted(result.battleId),
+        if (!result.success || !result.battleId) {
+          // A contract may have ended between reading the roster and claiming combat.
+          return await releaseGroup(
+            await loadRoster(),
+            result.message || "Failed to start Cypher Boss battle",
           );
-          return {
-            success: true,
-            message: "Cypher Boss battle started",
-            battleId: result.battleId,
-            ...getStartCypherBattleUserUpdate(result),
-          };
         }
-        // A contract may have ended between reading the roster and claiming combat.
-        return await releaseGroup(
-          await loadRoster(),
-          result.message || "Failed to start Cypher Boss battle",
-        );
       } catch (error) {
         await releaseGroup([], "Failed to start Cypher Boss battle");
         throw error;
       }
+
+      // Admission committed. Keep an unpublished claim closed until combat removes it.
+      try {
+        await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId, claimId);
+      } catch (error) {
+        logError(error, "Failed to publish Cypher Boss battle", {
+          battleId: result.battleId,
+          teamId: input.teamId,
+        });
+      }
+      deferPushToUsers(
+        ctx.drizzle,
+        memberIds.filter((id) => id !== ctx.userId),
+        raidBattleStarted(result.battleId),
+      );
+      return {
+        success: true,
+        message: "Cypher Boss battle started",
+        battleId: result.battleId,
+        ...getStartCypherBattleUserUpdate(result),
+      };
     }),
   /** Expose only damage balances still eligible for their single postwar conversion. */
   getWarPointClaims: protectedProcedure.query(({ ctx }) =>

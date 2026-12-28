@@ -1176,6 +1176,21 @@ export const deleteWarQueuesAndSeats = (
     WHERE ${queueMatch}
   `);
 
+/** Close the admitted Cypher group whether or not its launcher published the battle. */
+export const deleteCypherBattleQueueForFinishBattle = (
+  client: Pick<DrizzleClient, "execute">,
+  battleId: string,
+  claim: { teamId: string; claimId: string },
+) =>
+  deleteWarQueuesAndSeats(
+    client,
+    and(
+      eq(mpvpBattleQueue.id, claim.teamId),
+      eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+      inArray(mpvpBattleQueue.battleId, [battleId, claim.claimId]),
+    ),
+  );
+
 /** Build the `war` update for `finishWarSettlement`, setting `settlementPending`, using predicates on `id`. */
 export const updateWarForFinishWarSettlement = (
   client: Pick<DrizzleClient, "update">,

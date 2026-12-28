@@ -139,7 +139,10 @@ import {
   creditVillageDutyVictory,
   releaseVillageDutyPatrol,
 } from "@/queries/villageDuty";
-import { warRaidCombatGuard } from "@/queries/war";
+import {
+  deleteCypherBattleQueueForFinishBattle,
+  warRaidCombatGuard,
+} from "@/queries/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { DrizzleClient } from "@/server/db";
 import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
@@ -395,14 +398,29 @@ export const updateBattle = async (
     if (battleOver) {
       // Only the terminal version claimant pays the copy's owner, even after an hourly roster rotation.
       const dutyReward = villageDutyVictory(newBattle);
+      const cypherClaim = newBattle.extraState.cypherBoss?.queueClaim;
+      const deleteQueueAfterSeats =
+        !cypherClaim && MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType);
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
         ...(finishCypherHunt ? [finishCypherHunt(client)] : []),
         ...(user && other
           ? [insertLogBattleLengthsForFinishBattle(client, newBattle, user, other)]
           : []),
-        // Clean up battle users in parallel - safe since they only read from mpvpBattleQueue
-        ...(MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType)
+        // Remove a Cypher claim and its seats together so stale-claim recovery
+        // cannot reopen a lobby between the two deletions.
+        ...(cypherClaim
+          ? [
+              retryOnDeadlock(() =>
+                deleteCypherBattleQueueForFinishBattle(
+                  client,
+                  newBattle.id,
+                  cypherClaim,
+                ),
+              ),
+            ]
+          : []),
+        ...(deleteQueueAfterSeats
           ? [deleteMpvpBattleUserForFinishBattle(client, newBattle)]
           : []),
         // Purge raid-chat memberships on any raid battle-over (boss kill OR team
@@ -466,7 +484,7 @@ export const updateBattle = async (
 
       // Delete queue entries AFTER the Promise.all to ensure mpvpBattleUser
       // subquery has completed (it references mpvpBattleQueue)
-      if (MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType)) {
+      if (deleteQueueAfterSeats) {
         await deleteMpvpBattleQueueForFinishBattle(client, newBattle);
       }
 
