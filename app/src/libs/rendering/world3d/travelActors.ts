@@ -10,6 +10,7 @@ import {
   MeshLambertMaterial,
   type Object3D,
   OctahedronGeometry,
+  type Vector3,
 } from "three";
 import {
   IMG_AVATAR_DEFAULT,
@@ -123,6 +124,7 @@ export const createWorldTravelActors = (options: {
     marker: boolean,
   ) => number;
   turnTarget?: () => number | undefined;
+  obscuresSpeaker?: (foot: Vector3) => boolean;
   footing?: (id: string) => TravelFooting | undefined;
   standingOffset?: (cell: TravelCell) => Footing | undefined;
   flight?: (delta: number, point: Footing, ground: number) => TravelFlight;
@@ -756,9 +758,7 @@ export const createWorldTravelActors = (options: {
             walking = pose.isMoving && !reducedMotion;
             record.yaw = pose.isMoving
               ? Math.atan2(to.x - from.x, to.z - from.z)
-              : snapshot.speaker?.key === placement.key
-                ? 0.34
-                : characterModelYaw(script.facing ?? 2);
+              : characterModelYaw(script.facing ?? 2);
           }
         }
         // A look around is local to the pose. Never advance travel, footprints
@@ -771,9 +771,19 @@ export const createWorldTravelActors = (options: {
           record.idleTurn = { arc, start: now, from: record.yaw };
           record.turnAt = nextIdleTurn(now);
         }
-        if (own && snapshot.speaker && !walking) {
-          const speaker = records.get(snapshot.speaker.key)?.root.position;
-          if (speaker) record.yaw = Math.atan2(speaker.x - x, speaker.z - z);
+        // Turn both partners toward each other without moving either off their post.
+        if (
+          snapshot.speaker &&
+          !walking &&
+          (own || snapshot.speaker.key === placement.key)
+        ) {
+          const partner = records.get(
+            own ? snapshot.speaker.key : `user:${snapshot.viewer?.userId}`,
+          )?.root.position;
+          if (partner) {
+            record.idleTurn = undefined;
+            record.yaw = Math.atan2(partner.x - x, partner.z - z);
+          }
         }
         const pivot = record.idleTurn;
         if (pivot) {
@@ -878,7 +888,10 @@ export const createWorldTravelActors = (options: {
         const centre = { x, y: battlePin ? y + 2 : y + 1, z };
 
         // An off-camera conversation partner must load before the camera can cut to them.
-        const near = snapshot.speaker?.key === placement.key || options.near(centre, 4);
+        const near =
+          snapshot.speaker?.key === placement.key ||
+          (options.near(centre, 4) &&
+            !(snapshot.speaker && options.obscuresSpeaker?.(record.root.position)));
         const retained = own || near || options.near(centre, 10);
         record.root.visible = near;
         if (air && (own || near)) fullRate = true;

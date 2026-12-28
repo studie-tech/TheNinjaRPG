@@ -464,6 +464,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     },
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     turnTarget: walker.turnTarget,
+    obscuresSpeaker: (foot) => chase?.obscuresSpeaker(foot) ?? false,
     signal: options.signal,
     invalidate: wake,
     point: groundPoint,

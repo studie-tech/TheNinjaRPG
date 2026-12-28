@@ -1,6 +1,7 @@
 import {
   type Camera,
   Group,
+  Line3,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
@@ -530,6 +531,9 @@ export const createChaseCamera = (
   const face = new Vector3(),
     eye = new Vector3(),
     aim = new Vector3();
+  const dialogueSightline = new Line3(eye, face);
+  const chest = new Vector3(),
+    closest = new Vector3();
   const streetFov = 49;
   const streetRadius = 6;
   const mapPitch = Math.atan2(40, 35);
@@ -620,6 +624,13 @@ export const createChaseCamera = (
     yaw: () => orbit.getAzimuthalAngle(),
     clickToMove: () => clickToMove,
     sprintIntensity: () => rush,
+    /** Keep other bodies out of the close-up without changing their world positions. */
+    obscuresSpeaker: (foot: Vector3) => {
+      if (framingSpeaker < 0.8) return false;
+      chest.copy(foot).y += 1.45;
+      dialogueSightline.closestPointToPoint(chest, true, closest);
+      return chest.distanceToSquared(closest) < 0.55 ** 2;
+    },
     // A substantial change in radius can carry the camera through a whole detail tier.
     zoomingOut: () => Math.min(orbit.getDistance(), zoomLimit) > reach * 1.25,
     // Bound the final distance by going via the orbit target. Only actors close
@@ -860,7 +871,9 @@ export const createChaseCamera = (
       camera.position.copy(orbit.target).add(direction);
       if (speaker) {
         face.set(speaker.x, speaker.y + 1.37, speaker.z);
-        eye.set(speaker.x + 0.52, speaker.y + 1.65, speaker.z + 1.95);
+        // Shoot from the listener's side, just off the line between their faces.
+        const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
+        eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
       }
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
       camera.lookAt(

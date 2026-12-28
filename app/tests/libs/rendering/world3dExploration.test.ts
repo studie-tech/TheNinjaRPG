@@ -265,6 +265,31 @@ it("slides along a wall and releases movement when control is lost", () => {
   expect(walker.point()).toEqual(before);
 });
 
+it("frames dialogue from the listener's side and clears the sightline only during the conversation", () => {
+  const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
+  const speaker = new Vector3(68, 0, -28);
+  const listener = new Vector3();
+  for (const offset of [
+    new Vector3(0, 0, -3.46),
+    new Vector3(3, 0, 1.73),
+    new Vector3(-3, 0, 1.73),
+  ]) {
+    listener.copy(speaker).add(offset);
+    chase.follow(listener, 100, undefined, true, 0, 0, speaker);
+    const fromSpeaker = chase.camera.position.clone().sub(speaker).setY(0);
+    expect(fromSpeaker.clone().normalize().dot(offset.normalize())).toBeGreaterThan(
+      0.9,
+    );
+    const blocker = speaker.clone().addScaledVector(fromSpeaker, 0.5);
+    expect(chase.obscuresSpeaker(blocker)).toBeTrue();
+    expect(chase.obscuresSpeaker(listener)).toBeFalse();
+    expect(chase.obscuresSpeaker(speaker.clone().sub(fromSpeaker))).toBeFalse();
+    chase.follow(listener, 200, undefined, true);
+    expect(chase.obscuresSpeaker(blocker)).toBeFalse();
+  }
+  chase.dispose();
+});
+
 it("rises beside a close facade and recovers the orbit when the view clears", () => {
   let gap = 1;
   const chase = createChaseCamera(
