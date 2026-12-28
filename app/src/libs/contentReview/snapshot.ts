@@ -109,6 +109,7 @@ export const buildAuditSnapshot = async (
               topicKey: entry.editable.topicKey,
               enabled: entry.editable.enabled,
               href: entry.editable.href,
+              videoUrl: entry.editable.videoUrl,
               startsAt: entry.editable.startsAt,
               endsAt: entry.editable.endsAt,
             })),

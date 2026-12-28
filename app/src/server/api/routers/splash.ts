@@ -6,6 +6,7 @@ import {
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
 import {
+  matchesSplashSearch,
   nextSplashChangeAt,
   splashEditable,
   visibleSplashAnnouncements,
@@ -59,11 +60,7 @@ export const splashRouter = createTRPCRouter({
         throw serverError("FORBIDDEN", "Only content staff can manage announcements");
       const search = input?.search?.toLowerCase();
       return search
-        ? entries.filter((entry) =>
-            [entry.name, entry.description, entry.topicKey, entry.href].some((value) =>
-              value.toLowerCase().includes(search),
-            ),
-          )
+        ? entries.filter((entry) => matchesSplashSearch(entry, search))
         : entries;
     }),
   create: protectedProcedure

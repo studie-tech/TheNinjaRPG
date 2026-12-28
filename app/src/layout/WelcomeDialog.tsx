@@ -12,11 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { IMG_WELCOME_DISPATCH } from "@/drizzle/constants";
-import type { SplashAnnouncement } from "@/drizzle/schema";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
+import type { SplashEntry } from "@/libs/splash";
 
 export const loadActivityStreakPanel = () => import("@/layout/ActivityStreakPanel");
 const ActivityStreakPanel = dynamic(loadActivityStreakPanel, {
@@ -30,7 +30,7 @@ export function WelcomeDialog({
   onDismissForToday,
   returnFocusRef,
 }: {
-  announcements: readonly SplashAnnouncement[];
+  announcements: readonly SplashEntry[];
   onClose: () => void;
   onDismissForToday: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;

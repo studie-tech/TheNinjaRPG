@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseSplashVideo, splashVideoLink } from "@/libs/splashVideo";
 import { isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
 
 /** Only local game destinations are offered by the welcome board. */
@@ -37,14 +38,45 @@ export const splashSchema = z
       .max(100)
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase words separated by hyphens"),
     name: z.string().trim().min(1).max(100),
-    description: z.string().trim().min(1).max(600),
+    description: z
+      .string()
+      .trim()
+      .min(1)
+      .max(600)
+      .refine(
+        (value) => !splashVideoLink.test(value),
+        "Use the YouTube video field for the video link.",
+      ),
     image,
-    href: destination,
-    linkLabel: z.string().trim().min(1).max(60),
+    videoUrl: z
+      .string()
+      .trim()
+      .max(1000)
+      .transform((value, ctx) => {
+        if (!value) return "";
+        const video = parseSplashVideo(value);
+        if (video) return video.watchUrl;
+        ctx.addIssue({
+          code: "custom",
+          message: "Paste an HTTPS link to a YouTube video.",
+        });
+        return z.NEVER;
+      })
+      .default(""),
+    href: z.union([destination, z.literal("")]),
+    linkLabel: z.string().trim().max(60),
     priority: z.number().int().min(-1000).max(1000),
     enabled: z.boolean(),
     startsAt: z.iso.datetime().nullable().default(null),
     endsAt: z.iso.datetime().nullable().default(null),
+  })
+  .refine((data) => data.href || data.videoUrl, {
+    message: "Add a game destination or a YouTube video.",
+    path: ["href"],
+  })
+  .refine((data) => !data.href || data.linkLabel, {
+    message: "Enter the text for the game link.",
+    path: ["linkLabel"],
   })
   .refine(
     (data) =>
