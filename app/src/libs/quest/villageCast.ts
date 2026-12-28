@@ -1,7 +1,9 @@
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { isWanderTile } from "@/libs/overworldWander";
+import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
+import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import {
   getNeighborCoordinates,
@@ -21,26 +23,6 @@ import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 const facingApproach = [2, 0, 3, 1, 5, 4] as const;
 
 type Resident = NonNullable<VillagePost["resident"]>;
-export const dutyOfficer: Resident = {
-  name: "Mission officer",
-  role: "Village staff",
-  gender: "Male",
-  attributes: [
-    "Topknot",
-    "Gray hair",
-    "Olive skin",
-    "Brown eyes",
-    "Hard features",
-    "Short Goatee",
-  ],
-  clothing: { top: "green", trousers: "gray", footwear: "black" },
-  greeting: "I have a stack of requests from the village. Can you take the next one?",
-};
-
-/** Use the same authored post in the map, the conversation and the staff preview. */
-export function officerPost(anchors: NormalizedSectorMap["anchors"]) {
-  return anchors.find((a) => a.post?.resident?.isDutyOfficer);
-}
 
 /** Stage unfinished work on a private copy. Other players see the published
  * scenery. The staff preview passes just the stop being rehearsed. */
@@ -84,14 +66,16 @@ export function villageCast(
         stepMs: 1,
         facing: side === undefined ? undefined : facingApproach[side],
       },
-      appearance: resolveSpriteAppearance({
-        gender: person.gender,
-        attributes: person.attributes,
-        spriteWardrobe: {
-          clothing: person.clothing,
-          accessories: defaultSpriteAccessories,
-        },
-      }),
+      appearance:
+        resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance ??
+        resolveSpriteAppearance({
+          gender: person.gender,
+          attributes: person.attributes,
+          spriteWardrobe: {
+            clothing: person.clothing,
+            accessories: defaultSpriteAccessories,
+          },
+        }),
     });
   }
   for (const anchor of map.anchors) {

@@ -17,12 +17,8 @@ import {
   pendingScenery,
 } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import {
-  dutyOfficer,
-  officerPost,
-  stagePendingProps,
-  villageCast,
-} from "@/libs/quest/villageCast";
+import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type {
   StoryLandmark,
   TravelActorsSnapshot,

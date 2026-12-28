@@ -5,11 +5,12 @@ import * as client from "@/app/_trpc/client";
 import * as modelHooks from "@/hooks/characterModels";
 import * as ContentBox from "@/layout/ContentBox";
 import SectorPreview, * as preview from "@/layout/SectorPreview";
-import { dutyOfficer } from "@/libs/quest/villageCast";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as terrain from "@/libs/rendering/world3d/sectorPreview";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import { VillageEncounterEditor } from "@/screens/manual/quest/edit/VillageEncounterEditor";
+import { VillagePostEditor } from "@/screens/manual/world/sector-maps/SectorMapEditorScreen";
 import type { VillageEncounter } from "@/validators/encounter";
 import type { ZodQuestFormType } from "@/validators/objectives";
 import { trackerQuest } from "../setup/quest";
@@ -63,6 +64,79 @@ it("retries a failed 3D terrain preview", async () => {
   ]);
   expect(view.container.querySelector("canvas")).not.toBeNull();
   expect(view.queryByText("Error loading the game renderer.")).toBeNull();
+});
+
+it("offers supported AI outfits on demand and preserves both looks through post edits", () => {
+  const portrait = "https://utfs.io/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png";
+  const roster = [
+    { username: "Thief", avatar: portrait },
+    { username: "Bandit", avatar: portrait },
+    {
+      username: "Assassin",
+      avatar: portrait.replace("utfs.io", "uploadthing.b-cdn.net"),
+    },
+    {
+      username: "Unknown",
+      avatar: portrait.replace("utfs.io", "example.com"),
+    },
+  ];
+  const names = vi.fn(() => ({ data: roster }));
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    profile: { getAllAiNames: { useQuery: names } },
+  });
+  const save = vi.fn();
+  const post = { side: 1, resident: dutyOfficer };
+  const view = render(<VillagePostEditor anchor="watch" post={post} save={save} />);
+  const apply = () => {
+    // Bun's FormData constructor cannot collect fields from a DOM form.
+    const original = globalThis.FormData;
+    try {
+      globalThis.FormData = window.FormData;
+      fireEvent.click(view.getByRole("button", { name: "Apply changes" }));
+    } finally {
+      globalThis.FormData = original;
+    }
+  };
+  expect(names).toHaveBeenLastCalledWith(undefined, { enabled: false });
+  fireEvent.change(view.getByLabelText("Name"), { target: { value: "Intruder" } });
+  fireEvent.click(view.getByLabelText("Use AI outfit"));
+  expect(names).toHaveBeenLastCalledWith(undefined, { enabled: true });
+  expect(view.queryByRole("option", { name: "Unknown" })).toBeNull();
+  fireEvent.change(view.getByRole("combobox", { name: "AI outfit" }), {
+    target: { value: portrait },
+  });
+  apply();
+  const resident = { ...dutyOfficer, name: "Intruder", npcPortrait: portrait };
+  expect(save).toHaveBeenLastCalledWith({ side: 1, resident });
+  const reopen = (key: string) =>
+    view.rerender(
+      <VillagePostEditor
+        key={key}
+        anchor="watch"
+        post={{ side: 1, resident }}
+        save={save}
+      />,
+    );
+  reopen("saved");
+  expect(
+    view.getByRole("option", { selected: true, name: "Bandit, Thief" }),
+  ).toBeDefined();
+  expect(view.getByRole("option", { selected: false, name: "Assassin" })).toBeDefined();
+  names.mockReturnValue({ data: [] });
+  reopen("missing");
+  fireEvent.change(view.getByLabelText("Role"), { target: { value: "Thief" } });
+  apply();
+  expect(save).toHaveBeenLastCalledWith({
+    side: 1,
+    resident: { ...resident, role: "Thief" },
+  });
+  fireEvent.click(view.getByLabelText("Use AI outfit"));
+  apply();
+  expect(save).toHaveBeenLastCalledWith({
+    side: 1,
+    resident: { ...dutyOfficer, name: "Intruder", role: "Thief" },
+  });
 });
 
 it("rehearses a close-up only for the selected reply at a resident's post", async () => {

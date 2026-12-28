@@ -14,7 +14,9 @@ import {
   pendingScenery,
 } from "@/libs/quest/encounter";
 import { getReward } from "@/libs/quest/rewards";
-import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
+import { villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { packSectorMap, unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
@@ -505,6 +507,44 @@ describe("Village encounters", () => {
       expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 1 });
       expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 2 });
     }
+  });
+  it("uses the combat outfit for a visiting thief and keeps unknown portraits off the actor", () => {
+    const avatar = "https://utfs.io/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png";
+    const resident = { ...dutyOfficer, name: "Thief", onVisit: true };
+    const visit = (npcPortrait?: string) => {
+      const post = villagePost.parse({
+        side: 1,
+        resident: { ...resident, npcPortrait },
+      });
+      const map = sectorMap(6, 6);
+      map.anchors.push({ key: "watch", x: 2, y: 3, post });
+      const cast = villageCast(unpackSectorMap(packSectorMap(map)));
+      expect(cast.actors).toHaveLength(0);
+      const actor = cast.visitors.get("watch");
+      expect(actor).toMatchObject({
+        username: "Thief",
+        avatar: null,
+        avatarLight: null,
+      });
+      return actor?.spriteAppearance;
+    };
+    const outfit = visit(avatar);
+    expect(outfit?.layers).toContainEqual({
+      slot: "HEAD",
+      profile: "hood",
+      color: "black",
+    });
+    expect(outfit).toEqual(resolveWorldActorAppearance({ isAi: true, avatar }));
+    expect(visit(avatar.replace("utfs.io", "example.com"))).toEqual(visit());
+    expect(visit()).not.toEqual(outfit);
+    for (const npcPortrait of [
+      "data:image/png;base64,abc",
+      `https://utfs.io/${"x".repeat(191)}`,
+    ])
+      expect(
+        villagePost.safeParse({ side: 1, resident: { ...resident, npcPortrait } })
+          .success,
+      ).toBeFalse();
   });
   it("uses the authored officer once and rejects competing appointments", () => {
     const map = sectorMap(6, 6);

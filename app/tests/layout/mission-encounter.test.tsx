@@ -9,7 +9,7 @@ import * as random from "@/hooks/useRandomMission";
 import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import { dutyOfficer } from "@/libs/quest/villageCast";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey } from "@/libs/storyActors";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";

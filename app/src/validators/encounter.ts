@@ -73,6 +73,11 @@ export const villagePost = z.object({
       role: label,
       isDutyOfficer: z.literal(true).optional(),
       onVisit: z.literal(true).optional(),
+      // Local outfit lookup only. The resident keeps a complete custom fallback.
+      npcPortrait: z
+        .url({ protocol: /^https$/ })
+        .max(191)
+        .optional(),
       gender: z.enum(["Male", "Female"]),
       attributes: z.array(z.string().trim().min(1).max(60)).max(15),
       clothing: starterClothingValidator,

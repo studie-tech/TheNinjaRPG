@@ -9,7 +9,7 @@ import {
 } from "@/libs/quest";
 import { atHandIn, getVillageEncounter } from "@/libs/quest/encounter";
 import { getReward } from "@/libs/quest/rewards";
-import { dutyOfficer } from "@/libs/quest/villageCast";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import {
   briefingAnchor,
   encounterProblem,

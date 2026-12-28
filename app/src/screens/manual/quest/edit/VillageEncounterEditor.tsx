@@ -7,7 +7,7 @@ import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
 import { routeScenery } from "@/libs/quest/encounter";
-import { dutyOfficer, officerPost } from "@/libs/quest/villageCast";
+import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";

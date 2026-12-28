@@ -26,7 +26,8 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as wander from "@/libs/overworldWander";
-import { dutyOfficer, villageCast } from "@/libs/quest/villageCast";
+import { villageCast } from "@/libs/quest/villageCast";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
