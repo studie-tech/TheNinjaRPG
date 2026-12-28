@@ -1,5 +1,6 @@
 "use client";
 
+import "../../styles/travel-viewport.css";
 import { useStore } from "jotai";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useContext, useEffect, useRef } from "react";

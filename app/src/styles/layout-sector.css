@@ -3,6 +3,8 @@ html[data-game-layout="sector"] {
   --sector-header-height: calc(max(0.5rem, env(safe-area-inset-top)) + 64px + 0.5rem);
 }
 .sector-game {
+  /* The 44px Chat launcher can occupy either bottom corner. */
+  --sector-chat-space: calc(44px + 1rem);
   min-height: 100dvh;
   color: var(--theme-text);
   background: var(--theme-bg);
@@ -104,38 +106,6 @@ html[data-game-layout="sector"] {
   min-height: 0;
   /* Keep map controls clear of the home indicator and landscape notch. */
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
-.sector-travel {
-  /* The 44px Chat launcher can occupy either bottom corner. */
-  --sector-chat-space: calc(44px + 1rem);
-  --sector-corner-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-chat-space) + 1rem);
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-}
-.sector-travel > [data-content-box] {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  max-width: none;
-  flex-direction: column;
-}
-.sector-travel > [data-content-box] > [data-content-box-header] {
-  flex: none;
-  border: 0;
-  padding: 0;
-}
-.sector-travel > [data-content-box] > [data-content-box-inner] {
-  flex: 1;
-  min-height: 0;
-  border: 0;
-}
-.sector-travel [data-travel-viewport] {
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
 }
 .sector-travel [data-travel-arrival],
 .sector-travel [data-globe-owner] {
@@ -329,35 +299,6 @@ button.minimap-control:hover,
 .sector-game:has(.sector-chat-launcher.left-4 .sector-tool)
   [data-sector-touch-controls] [data-travel-stick] {
   margin-bottom: calc(var(--sector-chat-space) + 0.75rem);
-}
-/* Every sector wrapper must inherit height so the observed scene mount follows it. */
-.sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
-.sector-travel [data-travel-viewport] > div:has(#tutorial-global-map),
-.sector-travel #tutorial-travel-sector,
-.sector-travel #tutorial-global-map {
-  height: 100%;
-}
-/* When actions follow the map, the dock and chat sit beside or below those
-   actions. The map controls then only need their inset from the scene edge. */
-.sector-travel:has(> [data-travel-actions]) {
-  padding-bottom: var(--sector-bottom-nav-space);
-  --sector-chat-space: 0px;
-  --sector-corner-bottom: 1rem;
-  --sector-map-bottom: var(--sector-map-inset);
-
-  & [data-travel-viewport] {
-    --sector-bottom-nav-space: 0px;
-  }
-}
-.sector-travel > [data-travel-actions] {
-  flex: none;
-  max-height: 22dvh;
-  overflow-y: auto;
-  padding-inline: 1rem;
-}
-/* A lone auto-attack notice must also clear the chat launcher above the dock. */
-.sector-travel > [data-travel-actions]:last-child {
-  min-height: calc(44px + 1rem);
 }
 .sector-game:has(.sector-chat-launcher.right-4 .sector-tool) [data-travel-actions] {
   padding-right: calc(44px + 2.5rem);
