@@ -34,6 +34,7 @@ import { comparableTrackers } from "../../../../setup/quest";
 import {
   beforeStatements,
   beforeTransaction,
+  inTransactions,
   oneStatementPerTransaction,
   withoutTransactions,
 } from "../../../../setup/statements";
@@ -619,6 +620,42 @@ describeWithDatabase("clan village membership progression", () => {
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
       ).toMatchObject({ clanId: null, villageId: VILLAGE_SYNDICATE_ID });
+    },
+  );
+
+  it.each(["leaveClan", "kickMember"] as const)(
+    "%s retries the entire departure when stronghold membership sync deadlocks",
+    async (method) => {
+      const db = await getTestDatabase();
+      const syncAttempts: number[] = [];
+      const client = inTransactions(db, (tx, attempt) =>
+        beforeStatements(
+          tx,
+          village,
+          [
+            () => {
+              syncAttempts.push(attempt);
+              if (attempt === 1) throw new Error("Deadlock found (errno 1213)");
+            },
+          ],
+          { when: (values) => "belowMemberMinimumSince" in values },
+        ),
+      );
+      const actorId = method === "kickMember" ? "leader" : userId;
+      const caller = callerForDatabase(clanRouter, actorId, client);
+      const result =
+        method === "kickMember"
+          ? await caller.kickMember({ clanId, memberId: userId })
+          : await caller.leaveClan({ clanId });
+      expect(result.success, result.message).toBe(true);
+      expect(syncAttempts).toEqual([1, 2]);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
+      ).toMatchObject({ clanId: null, villageId: VILLAGE_SYNDICATE_ID });
+      expect(await db.query.actionLog.findMany()).toHaveLength(1);
+      expect(
+        await db.query.village.findFirst({ where: eq(village.id, strongholdId) }),
+      ).toMatchObject({ belowMemberMinimumSince: expect.any(Date) });
     },
   );
 
