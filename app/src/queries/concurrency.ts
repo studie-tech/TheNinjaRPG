@@ -8,6 +8,7 @@ import {
   gt,
   gte,
   isNull,
+  like,
   lt,
   lte,
   ne,
@@ -17,6 +18,7 @@ import {
 } from "drizzle-orm";
 import type { AnyMySqlColumn, MySqlTable } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
+import { RAID_CLAIMING_TIMEOUT_MS } from "@/drizzle/constants";
 import {
   bloodlineRolls,
   mpvpBattleQueue,
@@ -26,6 +28,7 @@ import {
   userData,
   userItem,
 } from "@/drizzle/schema";
+import { BATTLE_CLAIM_LIKE_PATTERN } from "@/libs/raids";
 import type { DrizzleClient } from "@/server/db";
 
 /**
@@ -304,6 +307,16 @@ export const selectMpvpBattleUserForBattleClaimRollbackStatus = (
         gt(territoryWar.endsAt, sql`NOW(3)`),
       ),
     );
+
+/** A start claim left behind by a battle setup that never finished. */
+export const staleBattleClaim = () =>
+  and(
+    like(mpvpBattleQueue.battleId, BATTLE_CLAIM_LIKE_PATTERN),
+    lt(
+      sql`COALESCE(${mpvpBattleQueue.raidClaimedAt}, ${mpvpBattleQueue.createdAt})`,
+      new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS),
+    ),
+  );
 
 /** Build the EXISTS subquery for a user holding a claimed ranked-queue entry. */
 export const selectClaimedRankedQueueEntry = (

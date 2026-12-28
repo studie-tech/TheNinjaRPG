@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   IMG_AVATAR_DEFAULT,
+  RAID_CLAIMING_TIMEOUT_MS,
   SHRINE_BATTLE_LOBBY_SECONDS,
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
@@ -379,7 +380,7 @@ describeWithDatabase("war mercenary contracts", () => {
     const teamId = await queueCypherMercenary(db);
     await db
       .update(mpvpBattleQueue)
-      .set({ battleId: createBattleClaimId("launch") })
+      .set({ battleId: createBattleClaimId("launch"), raidClaimedAt: new Date() })
       .where(eq(mpvpBattleQueue.id, teamId));
     await db.insert(warCypherHunt).values({
       id: "other",
@@ -403,6 +404,60 @@ describeWithDatabase("war mercenary contracts", () => {
     expect(panel?.cypherTeams).toEqual([]);
     expect(panel?.userCypherTeamId).toBeNull();
   });
+
+  it("only lets seated players see and retry a stalled Cypher launch", async () => {
+    const db = await getTestDatabase();
+    const { teamId, kage } = await prepareCypherGroup(db);
+    await insertUsers([{ userId: "ally", username: "Ally", villageId: "a" }]);
+    const ally = callerForDatabase(warRouter, "ally", db);
+    const claim = createBattleClaimId("stalled");
+    await db.update(mpvpBattleQueue).set({
+      battleId: claim,
+      raidClaimedAt: new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS - 1000),
+    });
+    const panel = await kage.getObjectiveWarInfo({ warId: "w", isFieldView: true });
+    expect(panel?.userCypherTeamId).toBe(teamId);
+    expect(panel?.cypherTeams[0]).toMatchObject({ id: teamId });
+    expect(panel?.cypherTeams[0]).not.toHaveProperty("battleId");
+    expect(panel?.cypherTeams[0]).not.toHaveProperty("raidClaimedAt");
+    expect((await ally.getObjectiveWarInfo({ warId: "w" }))?.cypherTeams).toEqual([]);
+    expect((await ally.startCypherBattle({ teamId })).success).toBe(false);
+    expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(claim);
+
+    const retry = await kage.startCypherBattle({ teamId });
+    expect(retry.success, retry.message).toBe(true);
+    expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(retry.battleId);
+  });
+
+  it.each(["another claim", "admission"])(
+    "does not reset a timed-out Cypher claim when %s wins the retry race",
+    async (winner) => {
+      const db = await getTestDatabase();
+      await hireMerc(db, 1);
+      const teamId = await queueCypherMercenary(db);
+      const claim = createBattleClaimId("stalled");
+      const replacement = createBattleClaimId("replacement");
+      await db.update(mpvpBattleQueue).set({ battleId: claim });
+      const raced = beforeStatements(db, mpvpBattleQueue, [
+        () =>
+          winner === "another claim"
+            ? db
+                .update(mpvpBattleQueue)
+                .set({ battleId: replacement, raidClaimedAt: new Date() })
+            : db
+                .update(userData)
+                .set({ status: "BATTLE", battleId: "admitted" })
+                .where(eq(userData.userId, "merc")),
+      ]);
+      const merc = callerForDatabase(warRouter, "merc", raced);
+      const retry = await merc.startCypherBattle({ teamId });
+      expect(retry.success).toBe(false);
+      expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(
+        winner === "another claim" ? replacement : claim,
+      );
+      expect((await merc.getObjectiveWarInfo({ warId: "w" }))?.cypherTeams).toEqual([]);
+    },
+  );
 
   it.each(["full group", "duplicate key"])(
     "keeps an occupied Cypher group when its creator cannot take a seat (%s)",

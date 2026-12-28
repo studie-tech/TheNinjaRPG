@@ -42,12 +42,13 @@ import {
   listGameSettingForFetchWarRules,
   listLatestWarCampEnds,
   listLatestWarCypherHuntEnds,
+  listRecoverableCypherQueuesForHunts,
   listSectorForSyncWarCamps,
-  listUnclaimedCypherQueuesForHunts,
   listVillageSectorsForSyncWarEvents,
   listWarCampAiUserIds,
   listWarCampForSyncWarCamps,
   listWarCypherHuntForSync,
+  releaseStaleCypherClaims,
   updateWarForApplyObjectiveWarDecay,
   upsertWarContributionDeltas,
   wakeWarQueueUsers,
@@ -247,15 +248,16 @@ export const settleObjectiveWarSchedule = async (
   }
 };
 
-/** Delete unclaimed Cypher Hunt lobbies and wake queued players back to AWAKE. */
+/** Release open and abandoned Cypher lobbies without interrupting combat. */
 export const cleanupCypherHuntQueues = async (
   client: DrizzleClient,
   hunts: string | string[],
 ) => {
   const huntIds = typeof hunts === "string" ? [hunts] : hunts;
   if (!huntIds.length) return;
-  const queues = await listUnclaimedCypherQueuesForHunts(client, huntIds);
+  const queues = await listRecoverableCypherQueuesForHunts(client, huntIds);
   if (!queues.length) return;
+  const stalled = queues.filter((queue) => queue.battleId).map((queue) => queue.id);
   const match = cypherHuntQueueMatch(
     huntIds,
     queues.map((q) => q.id),
@@ -264,6 +266,7 @@ export const cleanupCypherHuntQueues = async (
   // matched queues through both operations so a failed wake leaves a retry path.
   await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
+      if (stalled.length) await releaseStaleCypherClaims(tx, stalled);
       await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
       await deleteWarQueuesAndSeats(tx, match);
     }),

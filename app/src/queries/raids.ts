@@ -17,11 +17,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import {
-  MAX_PARTY_PLAYERS,
-  RAID_CLAIMING_TIMEOUT_MS,
-  RAID_MAX_CONCURRENT_TEAMS,
-} from "@/drizzle/constants";
+import { MAX_PARTY_PLAYERS, RAID_MAX_CONCURRENT_TEAMS } from "@/drizzle/constants";
 import {
   conversation,
   mpvpBattleQueue,
@@ -41,6 +37,7 @@ import {
   RAID_CHAT_CONVERSATION_LIKE_PATTERN,
 } from "@/libs/raids";
 import { withoutActivityReservation } from "@/queries/activityReservation";
+import { staleBattleClaim } from "@/queries/concurrency";
 import { activeWarAllyWhere, openCypherHunt } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
@@ -51,16 +48,6 @@ const battleOpenOrClaimed = or(
   isNull(mpvpBattleQueue.battleId),
   like(mpvpBattleQueue.battleId, BATTLE_CLAIM_LIKE_PATTERN),
 );
-
-/** A start claim left behind by a battle setup that never finished. */
-const staleBattleClaim = () =>
-  and(
-    like(mpvpBattleQueue.battleId, BATTLE_CLAIM_LIKE_PATTERN),
-    lt(
-      sql`COALESCE(${mpvpBattleQueue.raidClaimedAt}, ${mpvpBattleQueue.createdAt})`,
-      new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS),
-    ),
-  );
 
 /** Build the `quest` listing for `getCompletedRaids`, including predicates on `questType`, `hidden`, `raidEndsAt`. */
 export const listQuestForGetCompletedRaids = (

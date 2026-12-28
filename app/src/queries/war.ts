@@ -90,7 +90,7 @@ import {
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
-import { insertValuesWhere } from "@/queries/concurrency";
+import { insertValuesWhere, staleBattleClaim } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
 import {
   activeCypherHuntSql,
@@ -505,6 +505,12 @@ export const listVillageSectorsForSyncWarEvents = (
   client: Pick<DrizzleClient, "query">,
 ) => client.query.village.findMany({ columns: { sector: true } });
 
+const recoverableCypherQueue = () =>
+  and(
+    eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+    or(isNull(mpvpBattleQueue.battleId), staleBattleClaim()),
+  );
+
 /** Include closed hunts with stranded lobbies so failed cleanup is retried on the next tick. */
 export const listWarCypherHuntForSync = (
   client: Pick<DrizzleClient, "query" | "select">,
@@ -517,12 +523,7 @@ export const listWarCypherHuntForSync = (
         client
           .select({ huntId: mpvpBattleQueue.attackerEntityId })
           .from(mpvpBattleQueue)
-          .where(
-            and(
-              eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
-              isNull(mpvpBattleQueue.battleId),
-            ),
-          ),
+          .where(recoverableCypherQueue()),
       ),
     ),
   });
@@ -1957,6 +1958,7 @@ export const listCypherQueuesForSide = (
         columns: {
           id: true,
           battleId: true,
+          raidClaimedAt: true,
           attackerEntityId: true,
           createdAt: true,
           raidMaxPlayers: true,
@@ -1964,7 +1966,7 @@ export const listCypherQueuesForSide = (
         with: {
           queue: {
             columns: { userId: true },
-            with: { user: { columns: { username: true } } },
+            with: { user: { columns: { username: true, status: true } } },
             orderBy: [asc(mpvpBattleUser.slot)],
           },
         },
@@ -2088,19 +2090,47 @@ export const executeCreateCypherQueue = (
     ) < ${maxConcurrentTeams}
   `);
 
-/** List unclaimed Cypher Hunt lobbies for resolved or expired hunts. */
-export const listUnclaimedCypherQueuesForHunts = (
+/** List open lobbies and timed-out launches for resolved or expired hunts. */
+export const listRecoverableCypherQueuesForHunts = (
   client: Pick<DrizzleClient, "query">,
   huntIds: string[],
 ) =>
   client.query.mpvpBattleQueue.findMany({
     where: and(
-      eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+      recoverableCypherQueue(),
       inArray(mpvpBattleQueue.attackerEntityId, huntIds),
-      isNull(mpvpBattleQueue.battleId),
     ),
-    columns: { id: true },
+    columns: { id: true, battleId: true },
   });
+
+/** Admission can commit before the launcher publishes the battle ID on the queue. */
+export const releaseStaleCypherClaims = (
+  client: Pick<DrizzleClient, "update" | "select">,
+  queueIds: string[],
+) =>
+  client
+    .update(mpvpBattleQueue)
+    .set({ battleId: null, raidClaimedAt: null })
+    .where(
+      and(
+        inArray(mpvpBattleQueue.id, queueIds),
+        eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+        staleBattleClaim(),
+        notExists(
+          client
+            .select({ id: mpvpBattleUser.id })
+            .from(mpvpBattleUser)
+            .innerJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
+            .where(
+              and(
+                eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id),
+                or(eq(userData.status, "BATTLE"), isNotNull(userData.battleId)),
+              ),
+            )
+            .for("share"),
+        ),
+      ),
+    );
 
 /** Restrict each Cypher Hunt cleanup write to the same unclaimed queues. */
 export const cypherHuntQueueMatch = (huntIds: string[], queueIds: string[]) =>

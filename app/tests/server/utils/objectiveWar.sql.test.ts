@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
+import { RAID_CLAIMING_TIMEOUT_MS } from "@/drizzle/constants";
 import {
   battle,
   mpvpBattleQueue,
@@ -22,6 +23,7 @@ import {
 } from "@/drizzle/schema";
 import { updateBattle } from "@/libs/combat/database";
 import type { CombatResult } from "@/libs/combat/types";
+import { createBattleClaimId } from "@/libs/raids";
 import { selectWarCypherHuntForInitiateBattle } from "@/queries/combat";
 import { insertMpvpBattleUserForJoinRaidQueue } from "@/queries/raids";
 import {
@@ -1211,6 +1213,64 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect((await db.query.mpvpBattleQueue.findMany()).map((q) => q.id)).toEqual([
       "live",
     ]);
+  });
+
+  it("revisits expired hunts when a launch stalls and preserves admitted players", async () => {
+    const db = await getTestDatabase();
+    const past = new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS - 1000);
+    await db.insert(warCypherHunt).values({
+      id: "hunt",
+      warId: "w",
+      startsAt: past,
+      endsAt: new Date(Date.now() - 1000),
+    });
+    const players = ["hero", "hero2"];
+    await db
+      .update(userData)
+      .set({ status: "QUEUED" })
+      .where(eq(userData.userId, "hero"));
+    await db
+      .update(userData)
+      .set({ status: "BATTLE", battleId: "admitted" })
+      .where(eq(userData.userId, "hero2"));
+    await db.insert(mpvpBattleQueue).values(
+      players.map((id) => ({
+        id,
+        battleType: "CYPHER_HUNT" as const,
+        attackerEntityId: "hunt",
+        defenderEntityId: "a",
+        battleId: createBattleClaimId(id),
+        createdAt: past,
+        raidClaimedAt: new Date(),
+      })),
+    );
+    await db.insert(mpvpBattleUser).values(
+      players.map((id) => ({
+        id,
+        clanBattleId: id,
+        userId: id,
+        side: "ATTACKER" as const,
+        slot: 0,
+      })),
+    );
+
+    await syncWarCamps(db, []);
+    expect((await db.query.warCypherHunt.findFirst())?.resolvedAt).toBeInstanceOf(Date);
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(2);
+    await db.update(mpvpBattleQueue).set({ raidClaimedAt: past });
+    await syncWarCamps(db, []);
+    expect((await db.query.mpvpBattleQueue.findMany()).map((q) => q.id)).toEqual([
+      "hero2",
+    ]);
+    expect((await db.query.mpvpBattleUser.findMany()).map((m) => m.userId)).toEqual([
+      "hero2",
+    ]);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
+    ).toMatchObject({ status: "AWAKE", battleId: null });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero2") }),
+    ).toMatchObject({ status: "BATTLE", battleId: "admitted" });
   });
 
   it("commits Cypher queue wake and deletions together while preserving claimed battles", async () => {

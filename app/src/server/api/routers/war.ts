@@ -88,7 +88,6 @@ import {
   insertMpvpBattleUserForJoinRaidQueue,
   releaseBattleQueueClaim,
   setQueueBattleId,
-  updateMpvpBattleQueueForStartRaidBattle,
 } from "@/queries/raids";
 import { fetchRequests } from "@/queries/sparring";
 import {
@@ -150,6 +149,7 @@ import {
   listWarMercenaryForGetMercenaries,
   listWarMercenaryForGetMercenaryOffers,
   listWarMercenaryForInviteMercenary,
+  releaseStaleCypherClaims,
   selectClanMemberCountForVillage,
   selectOpenCypherHunt,
   selectUserDataForCancelWarDeclaration,
@@ -556,9 +556,13 @@ export const warRouter = createTRPCRouter({
       const cypherQueues = side
         ? await listCypherQueuesForSide(ctx.drizzle, openHuntIds, side)
         : [];
-      // Claims and battles occupy a group slot, but only open lobbies expose seats.
-      const cypherTeams = cypherQueues.flatMap(({ battleId, ...team }) =>
-        battleId === null ? [team] : [],
+      // A stalled launch can be retried by its members, but cannot take new seats.
+      const cypherTeams = cypherQueues.filter(
+        (team) =>
+          team.battleId === null ||
+          (isStaleRaidClaim(team) &&
+            team.queue.some((seat) => seat.userId === ctx.userId) &&
+            team.queue.every((seat) => seat.user?.status === "QUEUED")),
       );
       const userCypherTeamId =
         cypherTeams.find((team) =>
@@ -619,7 +623,7 @@ export const warRouter = createTRPCRouter({
           activeTeamCount: cypherQueues.filter((q) => q.attackerEntityId === hunt.id)
             .length,
         })),
-        cypherTeams: cypherTeams.map(({ queue, ...team }) => ({
+        cypherTeams: cypherTeams.map(({ queue, battleId, raidClaimedAt, ...team }) => ({
           ...team,
           queue: queue.map(({ userId, user }) => ({
             user: { username: displayName(userId, user?.username) },
@@ -1225,21 +1229,15 @@ export const warRouter = createTRPCRouter({
       ]);
       if (!user || user.isBanned) return errorResponse("Unable to start battle");
       if (!team) return errorResponse("Group not found");
-
-      if (team.battleId !== null) {
-        if (isStaleRaidClaim(team)) {
-          const cleared = await updateMpvpBattleQueueForStartRaidBattle(
-            ctx.drizzle,
-            input,
-          );
-          if (!cleared.rowsAffected)
-            return errorResponse("Battle already started or being claimed");
-        } else {
-          return errorResponse("Battle already started or being claimed");
-        }
-      }
       if (!team.queue.some((m) => m.userId === ctx.userId))
         return errorResponse("You are not in this group");
+
+      if (
+        team.battleId !== null &&
+        (!isStaleRaidClaim(team) ||
+          !(await releaseStaleCypherClaims(ctx.drizzle, [team.id])).rowsAffected)
+      )
+        return errorResponse("Battle already started or being claimed");
 
       const rejectWithRecovery = async (message: string) => {
         // The group wake count cannot confirm which player recovered.
