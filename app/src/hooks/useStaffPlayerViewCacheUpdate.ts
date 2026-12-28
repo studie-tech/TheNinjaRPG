@@ -5,11 +5,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import type { UserCache } from "@/deltas/profile";
 import { trpcPathFromKey } from "@/libs/queryTelemetry";
 import { isSkillVisible } from "@/libs/skillRequirements";
-import { canCreateNews, getContentRole } from "@/utils/permissions";
+import {
+  canCreateNews,
+  canSeeRyoTradeIdentities,
+  getContentRole,
+} from "@/utils/permissions";
 import { useUserInfo } from "@/utils/UserContext";
 
 /** Reconcile content filtered by the saved player view, including omitted profile relations. */
@@ -50,16 +54,24 @@ export const trackPlayerViewReads = (client: QueryClient) => {
     // Local patches update the baseline, but the switch awaits its own refresh.
     if (!changed || event.action.manual) return;
     const predicate = preparePlayerViewRefresh(client, user.userId);
-    // Named boards switch keys with posting access. Clear the old key above, but let
-    // FancyForumThreads load the new one instead of refetching the departing view.
+    // Named boards and market ledgers switch keys with access. Clear departing
+    // data above and let the mounted screen load its incoming key.
+    const role = getContentRole(user);
     const outgoingThreads = getQueryKey(
       api.forum.getThreads,
-      { staffView: !canCreateNews(getContentRole(user)) },
+      { staffView: !canCreateNews(role) },
+      "infinite",
+    );
+    const outgoingOffers = getQueryKey(
+      api.blackmarket.getRyoOffers,
+      { anonymous: canSeeRyoTradeIdentities(role) },
       "infinite",
     );
     void client.invalidateQueries({
       predicate: (query) =>
-        predicate(query) && !partialMatchKey(query.queryKey, outgoingThreads),
+        predicate(query) &&
+        !partialMatchKey(query.queryKey, outgoingThreads) &&
+        !partialMatchKey(query.queryKey, outgoingOffers),
     });
   });
 };
@@ -78,7 +90,27 @@ const preparePlayerViewRefresh = (
   const predicate = (query: Query) => {
     if (query === ownProfile) return false;
     const path = trpcPathFromKey(query.queryKey);
-    return !!path && (path.startsWith("forum.") || playerViewQueries.has(path));
+    if (!path) return false;
+    if (hiddenCatalogueQueries.has(path)) {
+      return partialMatchKey(query.queryKey, [
+        query.queryKey[0],
+        { input: { hidden: true } },
+      ]);
+    }
+    if (path === "blackmarket.getRyoOffers") {
+      const key = query.queryKey[1] as
+        | { input?: RouterInputs["blackmarket"]["getRyoOffers"] }
+        | undefined;
+      const input = key?.input;
+      return (
+        !input?.activeToggle &&
+        !input?.anonymous &&
+        (input?.audience === "Public" || input?.audience === "Directed")
+      );
+    }
+    if (path.startsWith("forum."))
+      return path !== "forum.personal" && path !== "forum.uploads";
+    return playerViewQueries.has(path);
   };
   for (const query of cache.findAll({ predicate })) {
     if (!query.getObserversCount()) {
@@ -113,28 +145,19 @@ const playerViewQueries = new Set([
   "anbu.getRequests",
   "auction.getAuctionListing",
   "auction.getAuctionListings",
-  "blackmarket.getRyoOffers",
-  "bloodline.getAll",
   "bloodline.getAllNames",
-  "bloodline.getAllReskins",
   "bloodright.catalog",
   "bloodright.get",
   "bounty.board",
   "comments.getForumComments",
   "comments.getReportComments",
   "coop.quest.overview",
-  "data.getBloodlineEffectsBalanceStatistics",
-  "data.getItemEffectsBalanceStatistics",
-  "data.getJutsuEffectsBalanceStatistics",
   "data.getSkillTreeBalanceStatistics",
   "data.getSkillTreeEffectsBalanceStatistics",
-  "item.getAll",
   "item.getAllNames",
   "item.getEvolutions",
   "item.getItemRelations",
-  "jutsu.getAll",
   "jutsu.getAllNames",
-  "jutsu.getAllReskins",
   "jutsu.getEvolutions",
   "jutsu.getJutsuRelations",
   "jutsu.getReskinParents",
@@ -161,4 +184,16 @@ const playerViewQueries = new Set([
   "travel.getSectorData",
   "villageMission.get",
   "war.getElderVotes",
+]);
+
+/** Public catalogue pages are identical in both views unless the request asks for hidden rows. */
+const hiddenCatalogueQueries = new Set([
+  "bloodline.getAll",
+  "bloodline.getAllReskins",
+  "data.getBloodlineEffectsBalanceStatistics",
+  "data.getItemEffectsBalanceStatistics",
+  "data.getJutsuEffectsBalanceStatistics",
+  "item.getAll",
+  "jutsu.getAll",
+  "jutsu.getAllReskins",
 ]);

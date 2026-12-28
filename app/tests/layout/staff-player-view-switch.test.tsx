@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import * as toast from "@/libs/toast";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -22,6 +23,8 @@ beforeEach(() => {
   refreshUser = vi.fn(async () => true);
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: testApi.profile,
+    forum: testApi.forum,
+    blackmarket: testApi.blackmarket,
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   mockUserContextValue({
@@ -80,17 +83,10 @@ for (const initialView of [false, true]) {
       ["quests", "getAll"],
       ["skillTree", "getAll"],
       ["bloodright", "get"],
-      ["jutsu", "getAll"],
-      ["item", "getAll"],
       ["sageMode", "getAll"],
       ["data", "getSkillTreeBalanceStatistics"],
       ["data", "getSkillTreeEffectsBalanceStatistics"],
-      ["data", "getItemEffectsBalanceStatistics"],
-      ["data", "getJutsuEffectsBalanceStatistics"],
-      ["data", "getBloodlineEffectsBalanceStatistics"],
       ["bloodright", "catalog"],
-      ["bloodline", "getAllReskins"],
-      ["jutsu", "getAllReskins"],
       ["jutsu", "getReskinParents"],
       ["ai", "getAiRelations"],
       ["item", "getItemRelations"],
@@ -104,9 +100,76 @@ for (const initialView of [false, true]) {
     expect(refreshed(["profile", "getUser"])).toBe(false);
     expect(refreshed(["profile", "getDashboard"])).toBe(false);
     expect(refreshed(["comments", "getUserConversations"])).toBe(false);
+    expect(refreshed(["forum", "personal"])).toBe(false);
+    expect(refreshed(["forum", "uploads"])).toBe(false);
     expect(refreshed(["data", "getAiEffectsBalanceStatistics"])).toBe(false);
   });
 }
+
+it("keeps public catalogue pages and only evicts requests for hidden content", async () => {
+  const catalogueKeys = (filter: { hidden?: boolean }) => {
+    const page = { ...filter, limit: 10 };
+    const effects = { ...filter, effect: ["damage"] };
+    return [
+      getQueryKey(testApi.item.getAll, page, "infinite"),
+      getQueryKey(testApi.jutsu.getAll, { ...filter, limit: 100 }, "infinite"),
+      getQueryKey(testApi.bloodline.getAll, { ...filter, limit: 500 }, "query"),
+      getQueryKey(testApi.bloodline.getAll, page, "infinite"),
+      getQueryKey(testApi.jutsu.getAllReskins, page, "infinite"),
+      getQueryKey(testApi.bloodline.getAllReskins, page, "infinite"),
+      getQueryKey(testApi.data.getItemEffectsBalanceStatistics, effects, "query"),
+      getQueryKey(testApi.data.getJutsuEffectsBalanceStatistics, effects, "query"),
+      getQueryKey(testApi.data.getBloodlineEffectsBalanceStatistics, effects, "query"),
+    ];
+  };
+  const publicKeys = [...catalogueKeys({}), ...catalogueKeys({ hidden: false })];
+  const hiddenKeys = catalogueKeys({ hidden: true });
+  for (const key of [...publicKeys, ...hiddenKeys]) queryClient.setQueryData(key, []);
+  const view = mount();
+  fireEvent.click(view.getByRole("switch", { name: "Play as a regular player" }));
+  await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  for (const key of publicKeys)
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+  for (const key of hiddenKeys) expect(queryClient.getQueryState(key)).toBeUndefined();
+});
+
+it("clears the outgoing named ledger without fetching it again after a profile read", async () => {
+  trackPlayerViewReads(queryClient);
+  const readProfile = (playsAsPlayer: boolean) =>
+    queryClient.fetchQuery({
+      queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+      queryFn: async () => ({
+        userData: { userId: "viewer", role: "MODERATOR", playsAsPlayer },
+      }),
+    });
+  await readProfile(false);
+  const offers = testApi.blackmarket.getRyoOffers;
+  const named = getQueryKey(
+    offers,
+    { audience: "Public", anonymous: false },
+    "infinite",
+  );
+  const unaffected = [
+    getQueryKey(offers, { audience: "Directed", anonymous: true }, "infinite"),
+    getQueryKey(offers, { audience: "Public", activeToggle: true }, "infinite"),
+    getQueryKey(offers, { audience: "All" }, "infinite"),
+    getQueryKey(offers, {}, "infinite"),
+  ];
+  for (const key of [named, ...unaffected]) queryClient.setQueryData(key, []);
+  const queryFn = vi.fn(async () => []);
+  const observer = new QueryObserver(queryClient, {
+    queryKey: named,
+    queryFn,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  await readProfile(true);
+  unsubscribe();
+  expect(queryClient.getQueryData(named)).toBeUndefined();
+  expect(queryFn).not.toHaveBeenCalled();
+  for (const key of unaffected)
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+});
 
 it("evicts inactive queries filtered by player view and preserves the conversation inbox", async () => {
   const filteredKeys = [
@@ -115,8 +178,7 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),
     getQueryKey(testApi.auction.getAuctionListing, { auctionId: "lot" }, "query"),
     getQueryKey(testApi.auction.getAuctionListings, {}, "infinite"),
-    getQueryKey(testApi.blackmarket.getRyoOffers, {}, "infinite"),
-    getQueryKey(testApi.bloodline.getAll, { limit: 500, hidden: true }, "infinite"),
+    getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
     getQueryKey(testApi.bloodline.getAllNames, undefined, "query"),
     getQueryKey(testApi.bounty.board, {}, "infinite"),
     getQueryKey(testApi.comments.getReportComments, { id: "ban" }, "infinite"),
@@ -124,9 +186,7 @@ it("evicts inactive queries filtered by player view and preserves the conversati
     getQueryKey(testApi.forum.administration, { query: "", reviewPage: 0 }, "query"),
     getQueryKey(testApi.forum.getThreads, { boardId: "staff" }, "infinite"),
     getQueryKey(testApi.comments.getForumComments, { thread_id: "staff" }, "query"),
-    getQueryKey(testApi.item.getAll, { limit: 10, hidden: true }, "infinite"),
     getQueryKey(testApi.item.getAllNames, undefined, "query"),
-    getQueryKey(testApi.jutsu.getAll, { limit: 100, hidden: true }, "infinite"),
     getQueryKey(testApi.jutsu.getAllNames, undefined, "query"),
     getQueryKey(testApi.linkPromotion.getLinkPromotions, {}, "infinite"),
     getQueryKey(testApi.logs.getContentChanges, { logtype: "clan" }, "infinite"),
