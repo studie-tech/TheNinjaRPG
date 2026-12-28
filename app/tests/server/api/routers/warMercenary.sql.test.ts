@@ -648,14 +648,16 @@ describeWithDatabase("war mercenary contracts", () => {
         .startCypherBattle({ teamId })
         .finally(() => report.mockRestore());
       expect(started.success, started.message).toBe(true);
-      const raid = (await storedBattle(db, started.battleId))!;
-      const claim = raid.extraState.cypherBoss!.queueClaim!;
+      const raid = await storedBattle(db, started.battleId);
+      const claim = raid?.extraState.cypherBoss?.queueClaim;
+      if (!raid || !claim) throw new Error("Missing Cypher battle claim");
       expect(claim.teamId).toBe(teamId);
       expect(isBattleClaimId(claim.claimId)).toBe(true);
       expect(JSON.stringify(started)).not.toContain(claim.claimId);
       const queue = await db.query.mpvpBattleQueue.findFirst();
+      if (!queue) throw new Error("Missing Cypher group");
       if (publication === "failed") {
-        expect(queue?.battleId).toBe(claim.claimId);
+        expect(queue.battleId).toBe(claim.claimId);
         await db.update(mpvpBattleQueue).set({
           raidClaimedAt: new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS - 1000),
         });
@@ -672,9 +674,7 @@ describeWithDatabase("war mercenary contracts", () => {
           message: "This group is full or no longer available",
         });
       } else {
-        expect(queue?.battleId).toBe(
-          publication === "replaced" ? replacement : raid.id,
-        );
+        expect(queue.battleId).toBe(publication === "replaced" ? replacement : raid.id);
       }
 
       for (const player of raid.usersState) if (!player.isAi) player.curHealth = 0;
