@@ -288,9 +288,15 @@ beforeEach(() => {
       }) as never,
   );
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockImplementation(
-    () =>
+    (select) =>
       ({
-        data: { userId: "u-1", sector: viewerSector, villageId: viewerVillageId },
+        data: select({
+          userId: "u-1",
+          sector: viewerSector,
+          villageId: viewerVillageId,
+          activeWars: [{ id: profileWarId, type: "WORLD_WAR" }],
+        } as NonNullable<UserWithRelations>),
+        refreshUser,
         pusher: undefined,
         updateUser: vi.fn(),
         prepareUserUpdate: vi.fn(),
@@ -606,6 +612,8 @@ describe("WorldWarPanel", () => {
 
     info = makeWorldWarInfo({ viewerParticipant: eliminated });
     view.rerender(<WorldWarPanel warId="ww-1" />);
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
     expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
     expect(view.queryByRole("tab", { name: /Shrines|Missions/ })).toBeNull();
     expect(view.queryByText(/Start espionage/)).toBeNull();
@@ -632,10 +640,19 @@ describe("WorldWarPanel", () => {
       },
     });
     const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
     expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
     expect(view.getByRole("alert").textContent).toContain(
       "Your settlement has been eliminated from this World War",
     );
     expect(view.getByRole("alert").textContent).toContain("Level 1 for 3 days");
+  });
+
+  it("keeps a profile that already omits the eliminated settlement's war", () => {
+    profileWarId = "ww-2";
+    viewerVillageId = VILLAGE_SYNDICATE_ID;
+    info = makeWorldWarInfo({ viewerParticipant: info.war.participants[2] });
+    render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(refreshUser).not.toHaveBeenCalled();
   });
 });

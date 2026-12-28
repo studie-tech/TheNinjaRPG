@@ -38,7 +38,7 @@ import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
   // State
-  const { userData, sectorVillage, timeDiff } = useRequireInVillage();
+  const { userData, sectorVillage, timeDiff, access } = useRequireInVillage();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   // Newly unlocked systems, and a chapter waiting at the Academy, are marked "New".
   const newSystems = useNewSystemBadges();
@@ -50,7 +50,7 @@ export function VillageOverviewScreen() {
   // Background refetches keep showing the loaded village; only the first load shows a loader.
   const { data } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
-    { enabled: !!sectorVillage },
+    { enabled: access && !!sectorVillage },
   );
 
   // tRPC utility
@@ -103,7 +103,7 @@ export function VillageOverviewScreen() {
 
   // Loading states
   if (!userData) return <Loader explanation="Loading userdata" />;
-  if (!villageData) return <Loader explanation="Loading village" />;
+  if (!access || !villageData) return <Loader explanation="Loading village" />;
 
   const canLeave = hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
   const latestRejoinBan = Object.values(userData.villageRejoinBans ?? {})

@@ -41,7 +41,7 @@ import {
 } from "@/drizzle/constants";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useGameMenu } from "@/hooks/useGameMenu";
-import { useSectorVillage } from "@/hooks/useSectorVillage";
+import { selectVillageAccess, useSectorVillage } from "@/hooks/useSectorVillage";
 import AvatarImage from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
 import { FighterEffects } from "@/layout/FighterEffects";
@@ -404,7 +404,7 @@ export const StatusLink: React.FC<{
 
 /** Open the residence from the sectors where its page admits the player. */
 const HomeShortcut: React.FC = () => {
-  const { data: userData } = useUserDataSelector(selectHomeAccess);
+  const { data: userData } = useUserDataSelector(selectVillageAccess);
   const { sectorVillage } = useSectorVillage(userData);
   if (!userData) return null;
   if (!userData.isOutlaw && !canAccessStructure(userData, "/home", sectorVillage))
@@ -942,14 +942,6 @@ const selectLevel = (user: ProfileUser) => {
 const selectStanding = (user: ProfileUser) => ({
   status: user.status,
   villageName: user.village?.name,
-});
-
-/** Where the player stands and whose homes they may enter there. */
-const selectHomeAccess = (user: ProfileUser) => ({
-  sector: user.sector,
-  isOutlaw: user.isOutlaw,
-  villageId: user.villageId,
-  village: user.village,
 });
 
 const selectMoney = (user: ProfileUser) => user.money;

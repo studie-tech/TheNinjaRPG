@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
@@ -14,6 +14,7 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
   const {
     data: user,
     pusher,
+    refreshUser,
     updateUser,
     prepareUserUpdate,
     timeDiff,
@@ -21,6 +22,9 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
     userId: u.userId,
     sector: u.sector,
     villageId: u.villageId,
+    isWorldWarParticipant: u.activeWars?.some(
+      (war) => war.id === warId && war.type === "WORLD_WAR",
+    ),
   }));
   const router = useNavigationRouter();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
@@ -34,6 +38,19 @@ export const useWarPanelActions = (warId: string, isFieldView: boolean) => {
           : false,
     },
   );
+  // Elimination clears missions and caps structures while the other settlements keep fighting.
+  const wasEliminated =
+    user?.isWorldWarParticipant &&
+    info.data?.war.status === "ACTIVE" &&
+    !info.data.war.endedAt &&
+    !!info.data.viewerParticipant?.eliminatedAt;
+  const refreshedWarId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wasEliminated || refreshedWarId.current === warId) return;
+    refreshedWarId.current = warId;
+    void refreshUser();
+  }, [wasEliminated, warId, refreshUser]);
+
   const onError = (error: { message: string }) =>
     setFeedback({ success: false, message: error.message });
   const onMutate = () => {

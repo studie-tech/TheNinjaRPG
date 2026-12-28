@@ -341,31 +341,25 @@ describe("World War participation, diplomacy overrides, and structure level caps
     expect(isAutoAttackTarget(viewer, alliedTarget, [], 1)).toBe(false);
     expect(isAutoAttackTarget(viewer, alliedTarget, [ww], 1)).toBe(true);
 
-    // Building allyAccess is granted without World War, and denied when World War forces ENEMY
+    // Both the village overview and its allied buildings respect World War hostilities.
     const alliedSectorVillage = {
       id: "v-2",
       sector: 200,
       type: "VILLAGE" as const,
-      structures: [{ route: "/ramenshop", allyAccess: 1 }],
+      structures: [{ route: "/ramenshop" as const, allyAccess: 1 }],
       relationshipA: permanentAllies,
       relationshipB: [],
-    } as never;
+    };
     const baseUser = {
       userId: "u-1",
       villageId: "v-1",
       village: { sector: 100 },
-      activeWars: [] as unknown[],
     };
-    expect(
-      canAccessStructure(baseUser as never, "/ramenshop", alliedSectorVillage),
-    ).toBe(true);
-    expect(
-      canAccessStructure(
-        { ...baseUser, activeWars: [ww] } as never,
-        "/ramenshop",
-        alliedSectorVillage,
-      ),
-    ).toBe(false);
+    const rival = { ...baseUser, activeWars: [ww] };
+    for (const route of [undefined, "/ramenshop"] as const) {
+      expect(canAccessStructure(baseUser, route, alliedSectorVillage)).toBe(true);
+      expect(canAccessStructure(rival, route, alliedSectorVillage)).toBe(false);
+    }
 
     // War allies cannot join a World War
     const joinCheck = canJoinWar(

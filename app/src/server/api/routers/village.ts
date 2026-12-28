@@ -73,15 +73,11 @@ import { withWorldWarFreeze } from "@/server/utils/worldWarFreeze";
 import { canAlly, canEnemy, canSurrender, findRelationship } from "@/utils/alliance";
 import { isKage } from "@/utils/kage";
 import { canAdministrateWars, canSwapVillage } from "@/utils/permissions";
-import {
-  calcRamenPrice,
-  getRamenHealPercentage,
-  isRamenBlockedByWorldWar,
-  ramenOptions,
-} from "@/utils/ramen";
+import { calcRamenPrice, getRamenHealPercentage, ramenOptions } from "@/utils/ramen";
 import {
   canAccessStructure,
   getOwnSectorVillage,
+  isWorldWarRival,
   sortVillageStructures,
 } from "@/utils/village";
 import { idSchema } from "@/validators/misc";
@@ -214,7 +210,7 @@ export const villageRouter = createTRPCRouter({
         sectorVillage &&
         (user.isOutlaw
           ? !canAccessStructure(user, "/ramenshop", sectorVillage)
-          : isRamenBlockedByWorldWar(user, sectorVillage.id))
+          : isWorldWarRival(user, sectorVillage.id))
       ) {
         return errorResponse("This is not a safe area for you to eat ramen");
       }

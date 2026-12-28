@@ -14,7 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { useMemo } from "react";
-import { useSectorVillage } from "@/hooks/useSectorVillage";
+import { selectVillageAccess, useSectorVillage } from "@/hooks/useSectorVillage";
 import Image from "@/layout/Image";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
@@ -26,14 +26,12 @@ import type { NavBarDropdownLink } from "@/libs/menus";
 import { findVillageUserRelationship } from "@/utils/alliance";
 import { usePublicPathname } from "@/utils/routing";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
+import { isWorldWarRival } from "@/utils/village";
 
 /** Build game navigation from the current player state, public route and notifications. */
 export const useGameMenu = () => {
   const { data: userData } = useUserDataSelector((user) => ({
-    sector: user.sector,
-    villageId: user.villageId,
-    village: user.village,
-    isOutlaw: user.isOutlaw,
+    ...selectVillageAccess(user),
     status: user.status,
     autoWakeUp: user.autoWakeUp,
     chatMuted: user.chatMuted,
@@ -175,7 +173,9 @@ export const useGameMenu = () => {
   const ownSector = userData?.sector === userData?.village?.sector;
   const isAllied =
     !!sector &&
-    findVillageUserRelationship(sector, userData?.villageId)?.status === "ALLY";
+    !!userData &&
+    findVillageUserRelationship(sector, userData.villageId)?.status === "ALLY" &&
+    !isWorldWarRival(userData, sector.id);
   // Position matters only when it changes the structure offered by the menu.
   const { data: arrival } = useUserDataSelector((user) => ({
     canVisit:

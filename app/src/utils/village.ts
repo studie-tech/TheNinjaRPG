@@ -97,28 +97,41 @@ export const getOwnSectorVillage = (
   return village as SectorVillage;
 };
 
+type VillageVisitor = Pick<NonNullable<UserWithRelations>, "villageId"> & {
+  userId?: string;
+  village?: { sector: number } | null;
+  activeWars?: Parameters<typeof getWarRelationship>[0];
+};
+
+/** Living World War opponents cannot visit each other, even with a permanent alliance. */
+export const isWorldWarRival = (user: VillageVisitor, villageId: string) =>
+  getWarRelationship(
+    user.activeWars?.filter(
+      (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
+    ) ?? [],
+    { userId: user.userId ?? "", villageId: user.villageId },
+    { userId: "", villageId },
+  ) === "ENEMY";
+
 /**
- * Checks if a user can access a specific structure in a village.
+ * Checks if a user can access a village or a specific structure.
  * @param userData - The user data.
- * @param structureName - The name of the structure to check access for.
+ * @param structureRoute - The requested structure, or none for the village itself.
  * @param sectorVillage - The sector village data, including relationships and structures.
  * @returns A boolean indicating whether the user can access the structure.
  */
 export const canAccessStructure = (
-  userData: Pick<NonNullable<UserWithRelations>, "villageId"> & {
-    userId?: string;
-    village?: { sector: number } | null;
-    activeWars?: Parameters<typeof getWarRelationship>[0];
-  },
+  userData: VillageVisitor,
   structureRoute?: StructureRoute,
   sectorVillage?: StructureAccessVillage | null,
 ) => {
-  if (!structureRoute) return true;
-  if (!sectorVillage) return false;
-  const structure = sectorVillage.structures.find((s) => s.route === structureRoute);
-  if (!structure) return false;
+  if (!sectorVillage) return !structureRoute;
+  const structure =
+    structureRoute && sectorVillage.structures.find((s) => s.route === structureRoute);
+  if (structureRoute && !structure) return false;
   const ownVillage = userData.village?.sector === sectorVillage.sector;
   if (ownVillage || sectorVillage.type === "SAFEZONE") return true;
+  if (!structure) return !isWorldWarRival(userData, sectorVillage.id);
   const warRelation = getWarRelationship(
     userData.activeWars ?? [],
     { userId: userData.userId ?? "", villageId: userData.villageId },
@@ -158,6 +171,8 @@ export const structureAccessDeniedMessage = (
       ? `The ${place} is in ${home.name}. Travel there first.`
       : `You are outside ${home.name}. Travel there first.`;
   }
+  if (!structureRoute)
+    return `${sectorVillage.name} is closed to your village during the World War.`;
   if (!hereStructure) {
     return travelHome && home.id !== sectorVillage.id
       ? `${sectorVillage.name} has no ${place ?? "such building"}. Travel to ${home.name} to use yours.`

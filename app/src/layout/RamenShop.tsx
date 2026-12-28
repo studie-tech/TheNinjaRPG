@@ -17,15 +17,12 @@ import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { RamenOption } from "@/utils/ramen";
-import {
-  calcRamenPrice,
-  getRamenHealPercentage,
-  isRamenBlockedByWorldWar,
-} from "@/utils/ramen";
+import { calcRamenPrice, getRamenHealPercentage } from "@/utils/ramen";
 import { useAwake } from "@/utils/routing";
 import { formatAmount } from "@/utils/string";
 import { useRequiredUserData } from "@/utils/UserContext";
 import type { BoostStructure } from "@/utils/village";
+import { isWorldWarRival } from "@/utils/village";
 
 interface RamenShopProps {
   initialBreak?: boolean;
@@ -80,7 +77,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (userData.isBanned) return <BanInfo />;
   if (isLoading) return <Loader explanation="Loading ramen shop" />;
-  if (sectorVillage && isRamenBlockedByWorldWar(userData, sectorVillage.id)) {
+  if (sectorVillage && isWorldWarRival(userData, sectorVillage.id)) {
     return (
       <p id="tutorial-ramen-menu" role="status" className="p-3 text-center text-sm">
         You cannot buy ramen in an enemy village during a World War. Leave this sector
