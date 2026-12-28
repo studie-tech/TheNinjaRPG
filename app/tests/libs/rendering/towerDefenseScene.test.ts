@@ -16,6 +16,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   AMBIENT_FRAME_RATE,
@@ -40,7 +41,7 @@ import * as actors from "@/libs/rendering/world3d/towerDefenseActors";
 import * as models from "@/libs/rendering/world3d/towerDefenseModels";
 import * as overlays from "@/libs/rendering/world3d/towerDefenseOverlay";
 import * as terrain from "@/libs/rendering/world3d/towerDefenseTerrain";
-import { TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
+import { TD_HERO_ZONE, TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
 import { applyAction, createRun, stepRun } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 import { installMatchMedia } from "../../setup/browserGlobals";
@@ -118,11 +119,15 @@ const fixture = (width = 800, height = 600, hasClones = true) => {
   });
   let active = true,
     paused = false;
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  const controls = new OrbitControls(camera, canvas);
+  cleanups.push(() => controls.dispose());
   const game = {
     scene,
     camera,
     canvas,
-    controls: { enabled: true, target: new Vector3() },
+    controls,
     lighting: {
       sun: new DirectionalLight(),
       ambient: new HemisphereLight(),
@@ -902,6 +907,80 @@ describe("native tower defence controller", () => {
     expect(f.listeners.size).toBe(1);
     f.frame(1000);
     expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+  });
+
+  it("zooms around the defender and keeps taps and detail aligned with the visible field", async () => {
+    const f = fixture();
+    const instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose);
+    f.state.hero.x = TD_HERO_ZONE;
+    f.frame(100);
+    const { camera } = f.game;
+    const hero = new Vector3(TD_HERO_ZONE * terrain.TOWER_DEFENSE_UNIT, 0, 0);
+    const x = hero.clone().project(camera).x;
+    const pixels = heroPixels(camera, 800);
+    const wheel = (deltaY: number) =>
+      f.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+    wheel(-2000);
+    f.frame(150);
+    expect(camera.zoom).toBe(3);
+    expect(hero.project(camera).x).toBeCloseTo(x, 6);
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(pixels * camera.zoom);
+    const point = new Vector3(3, 0, -1.5).project(camera);
+    f.canvas.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        clientX: (point.x + 1) * 400,
+        clientY: (1 - point.y) * 300,
+      }),
+    );
+    expect(f.options.onTap.mock.calls[0]?.[0].x).toBeCloseTo(2, 6);
+    expect(f.options.onTap.mock.calls[0]?.[0].y).toBeCloseTo(1, 6);
+    f.canvas.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    instance.setPaused(true);
+    wheel(2000);
+    expect(camera.zoom).toBe(3);
+    instance.setPaused(false);
+    wheel(2000);
+    f.frame(200);
+    expect(camera.zoom).toBe(1);
+    expect(f.game.controls.target.length()).toBe(0);
+  });
+
+  it("reserves pinches and cancelled touches for camera control without spending a blink", async () => {
+    const f = fixture(375, 812);
+    const instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose);
+    f.view.mode = "blink";
+    f.frame(100);
+    const touch = (type: string, pointerId: number, x: number) =>
+      f.canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: "touch",
+          pointerId,
+          isPrimary: pointerId === 1,
+          clientX: x,
+          clientY: 300,
+        }),
+      );
+    touch("pointerdown", 1, 100);
+    touch("pointerdown", 2, 200);
+    touch("pointermove", 2, 290);
+    touch("pointerup", 2, 290);
+    touch("pointerup", 1, 100);
+    f.frame(150);
+    expect(f.game.camera.zoom).toBeGreaterThan(1);
+    touch("pointerdown", 1, 100);
+    touch("pointermove", 1, 130);
+    touch("pointerup", 1, 100);
+    touch("pointerdown", 1, 100);
+    touch("pointercancel", 1, 100);
+    touch("pointerup", 1, 100);
+    touch("pointerdown", 1, 100);
+    expect(f.options.onTap).not.toHaveBeenCalled();
+    touch("pointerup", 1, 102);
+    expect(f.options.onTap).toHaveBeenCalledTimes(1);
   });
 
   it("keeps rendering through the last key of a long fitted fall", async () => {

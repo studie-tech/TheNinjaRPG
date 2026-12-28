@@ -41,6 +41,7 @@ import {
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedWalkSource } from "@/libs/rendering/world3d/fittedWalkCrowd";
+import { mapTapRadius } from "@/libs/rendering/world3d/mapControls";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   lightOutdoorScene,
@@ -119,11 +120,17 @@ export const createTowerDefenseScene = async (options: {
       surface: "tower-defense",
       height: () => Math.max(1, options.mount.clientHeight),
     });
-  game.controls.enabled = false;
+  const { controls, camera } = game;
+  // Keep the approach lanes fixed. OrbitControls handles wheel and two-finger zoom.
+  controls.enableRotate = false;
+  controls.enablePan = false;
+  controls.minZoom = 1;
+  controls.maxZoom = 3;
+  controls.zoomSpeed = 1.8;
   game.scene.fog = null;
   game.canvas.setAttribute(
     "aria-label",
-    "Shuriken Siege battlefield. Select an enemy, aim, blink or place a trap.",
+    "Shuriken Siege battlefield. Select an enemy, aim, blink or place a trap. Scroll or pinch to zoom.",
   );
   const motion = matchMedia("(prefers-reduced-motion: reduce)"),
     effects = createWorldTowerDefenseEffects(),
@@ -159,6 +166,12 @@ export const createTowerDefenseScene = async (options: {
     if (!signal.aborted)
       reportRendererFailure(error, { surface: "tower-defense", phase: "init" });
   };
+  const pointerEvents = [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+  ] as const;
   const dispose = () => {
     if (signal.aborted) return;
     owner.abort();
@@ -169,9 +182,9 @@ export const createTowerDefenseScene = async (options: {
     clones?.dispose();
     effects.dispose();
     meters.dispose();
+    for (const type of pointerEvents) game.canvas.removeEventListener(type, onPointer);
     overlay?.dispose();
     feedback?.dispose();
-    game.canvas.removeEventListener("pointerdown", onPointer);
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
@@ -180,8 +193,8 @@ export const createTowerDefenseScene = async (options: {
     const p = terrain.point(x, y, above).project(game.camera);
     return p.set(((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2, p.z);
   };
-  const onPointer = (event: PointerEvent) => {
-    if (event.button !== 0 || !terrain || !actors) return;
+  const tap = (event: PointerEvent) => {
+    if (!controls.enabled || !terrain || !actors) return;
     const state = options.getView().state;
     if (!state || !game.rayAt(event).ray.intersectPlane(groundPlane, target)) return;
     const point = {
@@ -211,6 +224,28 @@ export const createTowerDefenseScene = async (options: {
       }
     }
     options.onTap(point, { enemyId, lootId });
+  };
+  // A second finger can turn a tap into a pinch. Never spend a trap or blink
+  // until a single touch ends, but keep mouse targeting immediate.
+  let touch: PointerEvent | undefined;
+  const onPointer = (event: PointerEvent) => {
+    if (event.type === "pointerdown") {
+      if (event.pointerType === "touch")
+        touch = event.isPrimary && controls.enabled ? event : undefined;
+      else if (event.button === 0) tap(event);
+      return;
+    }
+    if (!touch || touch.pointerId !== event.pointerId) return;
+    if (
+      event.type === "pointercancel" ||
+      Math.hypot(event.clientX - touch.clientX, event.clientY - touch.clientY) >=
+        mapTapRadius(false)
+    )
+      touch = undefined;
+    else if (event.type === "pointerup") {
+      touch = undefined;
+      tap(event);
+    }
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   try {
@@ -375,7 +410,7 @@ export const createTowerDefenseScene = async (options: {
         cueHero("spellcast", now);
     };
     let meterIds = new Set<number>();
-    game.canvas.addEventListener("pointerdown", onPointer);
+    for (const type of pointerEvents) game.canvas.addEventListener(type, onPointer);
     wake = startMinigameFrames({
       game,
       signal,
@@ -398,17 +433,25 @@ export const createTowerDefenseScene = async (options: {
         const reduced = motion.matches || !game.visualEffects.spriteAnimations;
         const spanX = arenaWidth(width, height),
           spanY = (spanX * height) / width;
-        game.camera.left = -spanX / 2;
-        game.camera.right = spanX / 2;
-        game.camera.top = spanY / 2;
-        game.camera.bottom = -spanY / 2;
-        game.camera.position.copy(cameraOffset);
-        game.camera.lookAt(0, 0, 0);
-        game.controls.target.set(0, 0, 0);
-        game.camera.zoom = 1;
-        game.camera.updateProjectionMatrix();
-        game.camera.updateMatrixWorld(true);
-        pixelsPerMetre = width / spanX;
+        if (state) {
+          const smoothing = 1 - Math.exp(-delta * 18),
+            snap = Math.hypot(state.hero.x - heroX, state.hero.y - heroY) > 3;
+          heroX += (state.hero.x - heroX) * (snap ? 1 : smoothing);
+          heroY += (state.hero.y - heroY) * (snap ? 1 : smoothing);
+          heroRoot.position.copy(world.point(heroX, heroY));
+        }
+        camera.left = -spanX / 2;
+        camera.right = spanX / 2;
+        camera.top = spanY / 2;
+        camera.bottom = -spanY / 2;
+        // Zoom about the defender. Blinking keeps the same screen displacement
+        // at every magnification and zooming out restores the whole spawn circle.
+        controls.target.copy(heroRoot.position).multiplyScalar(1 - 1 / camera.zoom);
+        camera.position.copy(cameraOffset).add(controls.target);
+        camera.lookAt(controls.target);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        pixelsPerMetre = (width * camera.zoom) / spanX;
         const modelPixels = pixelsPerMetre * game.modelPixelRatio * actorProjection,
           heroPixels = 2.7 * modelPixels;
         const detail = characterModelDetail(heroPixels, heroDetail, game.detail.models);
@@ -421,11 +464,6 @@ export const createTowerDefenseScene = async (options: {
           game.renderNow(frame);
           return;
         }
-        const smoothing = 1 - Math.exp(-delta * 18),
-          snap = Math.hypot(state.hero.x - heroX, state.hero.y - heroY) > 3;
-        heroX += (state.hero.x - heroX) * (snap ? 1 : smoothing);
-        heroY += (state.hero.y - heroY) * (snap ? 1 : smoothing);
-        heroRoot.position.copy(world.point(heroX, heroY));
         const liveIds = crowd.sync(state, delta, now, reduced);
         const frameTick = state.tick + Math.min(1, view.pending / TD_TICK_SECONDS);
         ghosts?.render(
@@ -606,7 +644,14 @@ export const createTowerDefenseScene = async (options: {
         }
       },
     });
-    return { dispose, setPaused: game.setPaused };
+    return {
+      dispose,
+      setPaused: (paused: boolean) => {
+        if (paused) touch = undefined;
+        controls.enabled = !paused;
+        game.setPaused(paused);
+      },
+    };
   } catch (error) {
     dispose();
     throw error;
