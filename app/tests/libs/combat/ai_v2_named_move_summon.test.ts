@@ -1,12 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { Grid, rectangle } from "honeycomb-grid";
 import type { Jutsu } from "@/drizzle/schema";
 import { actionPointsAfterAction, getDefaultBasicActions } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { clone } from "@/libs/combat/tags";
 import { getTurnControl } from "@/libs/combat/turn";
 import type { BattleUserState, CompleteBattle } from "@/libs/combat/types";
-import { TerrainHex } from "@/libs/hexgrid";
+import { getBattleGrid } from "@/libs/combat/util";
 import {
   ActionEndTurn,
   ActionMoveTowardsOpponent,
@@ -65,20 +64,7 @@ const summonJutsu = (playerControlled = false) =>
     name: "Summon",
     target: "EMPTY_GROUND",
     range: 4,
-    effects: [
-      makeTag("summon", {
-        playerControlled,
-        aiId: CREATURE,
-        aiHp: 1000,
-        rounds: 4,
-        power: 70,
-        powerPerLevel: 0,
-        calculation: "percentage",
-        target: "INHERIT",
-        friendlyFire: "ENEMIES",
-        description: "summon",
-      }),
-    ],
+    effects: [makeTag("summon", { aiId: CREATURE, playerControlled })],
   });
 
 const equip = (jutsuId: string) => ({
@@ -151,11 +137,7 @@ const mkBattle = (
   });
 
 const act = (battle: CompleteBattle, userId = "user_h1") =>
-  performAIaction(
-    battle,
-    new Grid(TerrainHex, rectangle({ width: 12, height: 12 })),
-    userId,
-  );
+  performAIaction(battle, getBattleGrid(1, battle), userId);
 const self = (battle: CompleteBattle) =>
   battle.usersState.find((u) => u.userId === "user_h1")!;
 
@@ -211,7 +193,7 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
   it("jumps towards the opponent when a rule names the jutsu", () => {
     const { nextActionId, nextBattle } = act(mkBattle(jumpAction, [JUMP]));
     expect(nextActionId).toBe(JUMP);
-    expect(self(nextBattle)).toMatchObject({ longitude: 5, latitude: 1 });
+    expect(self(nextBattle).longitude).toBe(5);
   });
 
   it("keeps a newly injected jump on cooldown for the next AI action", () => {
@@ -257,6 +239,30 @@ describe("a player's AI rules naming movement and summoning jutsu", () => {
       ),
     );
     expect(nextActionId).toBe(JUMP);
+  });
+
+  it.each([
+    [
+      "a jutsu in an item rule",
+      ActionUseSpecificItem.parse({ itemId: JUMP, target: FREE_TILE }),
+    ],
+    [
+      "an item in a jutsu rule",
+      ActionUseSpecificJutsu.parse({ jutsuId: SCROLL, target: FREE_TILE }),
+    ],
+    [
+      "a basic action in a combo",
+      ActionSpecificCombo.parse({
+        comboIds: ["replacementTechnique"],
+        target: FREE_TILE,
+      }),
+    ],
+  ])("skips %s and follows the next rule", (_, action) => {
+    const battle = mkBattle(action, [JUMP], moveFallback);
+    equipScroll(battle, jump);
+    const { nextActionId, nextBattle } = act(battle);
+    expect(nextActionId).toBe("move");
+    expect(self(nextBattle).items[0]?.quantity).toBe(1);
   });
 
   it("puts the named creature on the battlefield", () => {

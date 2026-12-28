@@ -200,7 +200,8 @@ export const performAIaction = (
     );
     let availActions = eligibleActions;
     let namedActions = eligibleActions;
-    if (usesPlayerAiRules(user)) {
+    const hasPlayerRules = usesPlayerAiRules(user);
+    if (hasPlayerRules) {
       // Player searches and random picks leave jumps and summons to named rules.
       availActions = eligibleActions.filter(
         (action) =>
@@ -230,6 +231,14 @@ export const performAIaction = (
         );
       });
     }
+    // Player rules must match the picker. Combos accept either jutsu or items,
+    // while authored NPC profiles resolve actions by ID alone.
+    const findNamedAction = (id: string, type?: "jutsu" | "item") =>
+      namedActions.find((action) => {
+        if (action.id !== id) return false;
+        if (!hasPlayerRules) return true;
+        return type ? action.type === type : action.type !== "basic";
+      });
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.
     const availBasicActions = eligibleActions.filter(
@@ -639,11 +648,9 @@ export const performAIaction = (
             }
           }
         } else if (rule.action.type === "use_specific_jutsu") {
-          const { jutsuId } = rule.action;
-          nextAction = aimAction(namedActions.find((a) => a.id === jutsuId));
+          nextAction = aimAction(findNamedAction(rule.action.jutsuId, "jutsu"));
         } else if (rule.action.type === "use_specific_item") {
-          const { itemId } = rule.action;
-          nextAction = aimAction(namedActions.find((a) => a.id === itemId));
+          nextAction = aimAction(findNamedAction(rule.action.itemId, "item"));
         } else if (rule.action.type === "use_basic_action") {
           const { actionId } = rule.action;
           const basic = availBasicActions.find((a) => a.id === actionId);
@@ -676,7 +683,7 @@ export const performAIaction = (
           const userActions = user.usedActions.map((a) => a.id);
           const nextId = getNextComboId(rule.action.comboIds, userActions);
           if (nextId) {
-            nextAction = aimAction(namedActions.find((a) => a.id === nextId));
+            nextAction = aimAction(findNamedAction(nextId));
           }
         } else if (rule.action.type === "end_turn") {
           // An auto-combat human about to idle on drained pools meditates back
