@@ -2566,10 +2566,7 @@ export const itemRouter = createTRPCRouter({
         return {
           success: true,
           message: result.message,
-          equipmentChanges: getInventoryEquipmentChanges(
-            useritems,
-            result.newUserItems,
-          ),
+          equipmentChanges: result.equipmentChanges,
         };
       }
       // Else return the result from toggling
@@ -4928,6 +4925,7 @@ export const toggleEquipItem = async (
   // Definitions & Guard
   if (!useritem) return errorResponse("User item not found");
   if (useritem.storedAtHome) return errorResponse("Fetch at home first");
+  if (slot === "NONE") return errorResponse("This item does not fit that slot");
   const doEquip = slot ? useritem.equipped !== slot : useritem.equipped === "NONE";
 
   // A weapon that changes hands trades places with the one there: what is worn stays the
@@ -5010,7 +5008,6 @@ export const toggleEquipItem = async (
   }
   // Response info
   let message = "";
-  const changes = [useritem];
   // Mutate
   if (doEquip && newEquipSlot) {
     const userItemInSlot = newUserItems.find(
@@ -5020,20 +5017,19 @@ export const toggleEquipItem = async (
     useritem.equipped = newEquipSlot;
     if (userItemInSlot) {
       userItemInSlot.equipped = isHandMove ? previousSlot : "NONE";
-      changes.push(userItemInSlot);
     }
     message = `Equipped ${info.name}`;
   } else {
     useritem.equipped = "NONE";
     message = `Unequipped ${info.name}`;
   }
-  // Return information
+  const equipmentChanges = getInventoryEquipmentChanges(useritems, newUserItems);
   return {
     success: true,
     message,
-    // Swap both rows together so hunting cannot preload two items in the same slot.
-    write: updateUserItemForToggleEquipItem(client, changes, user),
-    expectedRowsAffected: changes.length,
+    equipmentChanges,
+    write: updateUserItemForToggleEquipItem(client, equipmentChanges, user),
+    expectedRowsAffected: equipmentChanges.length,
     newUserItems,
   };
 };
@@ -5244,6 +5240,7 @@ export const splitItemStack = async (
       quantity: currentUserItem.quantity,
       equipped: currentUserItem.equipped,
       storedAtHome: currentUserItem.storedAtHome,
+      isFavorite: currentUserItem.isFavorite,
     },
   );
   if (updateResult.rowsAffected !== 1) {

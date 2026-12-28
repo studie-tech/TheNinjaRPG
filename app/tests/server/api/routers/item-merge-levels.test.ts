@@ -160,6 +160,43 @@ describeWithDatabase("consumable merges across ownership levels", () => {
     ]);
   });
 
+  it.each(["split", "merge"] as const)(
+    "preserves a star saved just before a %s claim",
+    async (action) => {
+      stubRateLimitTransport();
+      const shared = { userId: "merge-user", itemId: "consumable", quantity: 3 };
+      await insertUserItems([
+        { ...shared, id: "a" },
+        { ...shared, id: "b" },
+      ]);
+      const db = await getTestDatabase();
+      const other = await callerFor(itemRouter, "merge-user");
+      const star = async () => {
+        const result = await other.setFavorite({ userItemId: "b", isFavorite: true });
+        expect(result.success).toBe(true);
+      };
+      // A merge runs stale-claim recovery before claiming the loaded stacks.
+      const raced = beforeStatements(
+        db,
+        userItem,
+        action === "merge" ? [() => {}, star] : [star],
+        {
+          when: (values) => "quantity" in values,
+        },
+      );
+      const api = callerForDatabase(itemRouter, "merge-user", raced);
+      const result =
+        action === "merge"
+          ? await api.mergeStacks({ itemId: "consumable" })
+          : await api.splitStack({ userItemId: "b", quantityToKeep: 1 });
+      expect(result.success).toBe(false);
+      expect(await db.select().from(userItem).orderBy(userItem.id)).toMatchObject([
+        { id: "a", quantity: 3, isFavorite: false },
+        { id: "b", quantity: 3, isFavorite: true },
+      ]);
+    },
+  );
+
   it("withholds no-op merge metadata after recovering a stale claim", async () => {
     await insertUserItems([
       {

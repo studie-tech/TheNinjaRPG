@@ -2475,16 +2475,25 @@ const findUserItemsWithVariants = <
     },
   });
 
-/**
- * Build the `userItem` update for `toggleEquipItem`, setting `equipped` and
- * `updatedAt`, using predicates on `id`, `userId`, `quantity`.
- */
+/** Swap equipment only while every source row and destination slot still match the plan. */
 export const updateUserItemForToggleEquipItem = (
   client: Pick<DrizzleClient, "update">,
-  changes: { id: string; equipped: import("@/drizzle/schema").ItemSlot }[],
+  changes: { id: string; equipped: ItemSlot; beforeEquipped: ItemSlot }[],
   user: { userId: string },
-) =>
-  client
+) => {
+  const changedRows = inArray(
+    userItem.id,
+    changes.map((change) => change.id),
+  );
+  const destinations = changes
+    .map((change) => change.equipped)
+    .filter((slot) => slot !== "NONE");
+  const owned = and(eq(userItem.userId, user.userId), gt(userItem.quantity, 0));
+  const matches = inArray(
+    sql`(${userItem.id}, ${userItem.equipped})`,
+    changes.map(({ id, beforeEquipped }) => sql`(${id}, ${beforeEquipped})`),
+  );
+  return client
     .update(userItem)
     .set({
       equipped: sql`CASE ${userItem.id} ${sql.join(
@@ -2495,15 +2504,21 @@ export const updateUserItemForToggleEquipItem = (
     })
     .where(
       and(
-        inArray(
-          userItem.id,
-          changes.map((change) => change.id),
-        ),
-        eq(userItem.userId, user.userId),
-        gt(userItem.quantity, 0),
+        changedRows,
+        owned,
+        // Materialize the whole swap before either row moves. Counting destination
+        // occupants also catches a concurrent equip into an empty slot.
+        sql`EXISTS (
+          SELECT 1 FROM (
+            SELECT COUNT(*) AS total, SUM(${matches}) AS matched FROM ${userItem}
+            WHERE ${and(owned, or(changedRows, inArray(userItem.equipped, destinations)))}
+          ) AS gear
+          WHERE gear.total = ${changes.length} AND gear.matched = gear.total
+        )`,
         hasNoHuntingBattle(user.userId),
       ),
     );
+};
 
 /** Build the `userItem` lookup for `splitItemStack`, using predicates on `id`, `userId`, `quantity`. */
 export const findUserItemForSplitItemStack = (
@@ -2520,16 +2535,18 @@ export const findUserItemForSplitItemStack = (
     with: { item: true, imbuements: true },
   });
 
-/**
- * Build the `userItem` update for `splitItemStack`, setting `quantity`, including
- * predicates on `id`, `userId`, `quantity`.
- */
+/** Claim the split quantity only while the favorite flag inherited by both halves still matches. */
 export const updateUserItemForSplitItemStack = (
   client: Pick<DrizzleClient, "update">,
   quantityToKeep: number,
   userItemId: string,
   userId: string,
-  currentUserItem: { quantity: number; equipped: "NONE"; storedAtHome: false | true },
+  currentUserItem: {
+    quantity: number;
+    equipped: "NONE";
+    storedAtHome: boolean;
+    isFavorite: boolean;
+  },
 ) =>
   client
     .update(userItem)
@@ -2539,6 +2556,7 @@ export const updateUserItemForSplitItemStack = (
         eq(userItem.id, userItemId),
         eq(userItem.userId, userId),
         eq(userItem.quantity, currentUserItem.quantity),
+        eq(userItem.isFavorite, currentUserItem.isFavorite),
         isNull(userItem.fortification),
         gt(userItem.quantity, 0),
         eq(userItem.isInAuction, false),
@@ -3152,10 +3170,10 @@ export const executeConsumedForConsumeMeal = (
         AND ${userRaidBuff.userId} = ${user.userId}
     `);
 
-/** Match the loaded inventory bucket, quantity and receipt before claiming or publishing a merge. */
+/** Match the loaded inventory bucket, quantity, receipt and star before claiming or publishing a merge. */
 const mergeStackRowGuard = (
   userId: string,
-  item: Pick<UserItemMergeBucketRow, "id" | "equipped" | "storedAtHome" | "receivedAt">,
+  item: UserItemMergeBucketRow,
   quantity: number,
 ) =>
   and(
@@ -3165,6 +3183,7 @@ const mergeStackRowGuard = (
     eq(userItem.isInAuction, false),
     eq(userItem.quantity, quantity),
     eq(userItem.receivedAt, item.receivedAt),
+    eq(userItem.isFavorite, item.isFavorite),
     eq(userItem.equipped, item.equipped),
     eq(userItem.storedAtHome, item.storedAtHome),
   );

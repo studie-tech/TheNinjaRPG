@@ -255,6 +255,63 @@ describeWithDatabase("bulk item equipment", () => {
     });
   });
 
+  const swap = { userItemId: "worn-left", slot: "HAND_2" } as const;
+  const replace = { userItemId: "spare", slot: "HAND_1" } as const;
+
+  it.each([
+    {
+      action: "swapping after a replacement",
+      first: replace,
+      stale: swap,
+      right: "HAND_2",
+      expected: { "worn-left": "NONE", "worn-right": "HAND_2", spare: "HAND_1" },
+    },
+    {
+      action: "replacing after a swap",
+      first: swap,
+      stale: replace,
+      right: "HAND_2",
+      expected: { "worn-left": "HAND_2", "worn-right": "HAND_1", spare: "NONE" },
+    },
+    {
+      action: "moving into a hand just filled",
+      first: { userItemId: "spare", slot: "HAND_2" },
+      stale: swap,
+      right: "NONE",
+      expected: { "worn-left": "HAND_1", "worn-right": "NONE", spare: "HAND_2" },
+    },
+  ] as const)(
+    "rejects the entire stale write when $action",
+    async ({ first, stale, right, expected }) => {
+      await insertItems([
+        { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+        { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+        { id: "spare", name: "Spare", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+      ]);
+      await insertUserItems([
+        { id: "worn-left", userId, itemId: "left", equipped: "HAND_1" },
+        { id: "worn-right", userId, itemId: "right", equipped: right },
+        { id: "spare", userId, itemId: "spare" },
+      ]);
+      const other = await callerFor(itemRouter, userId);
+      const changed = beforeStatements(await getTestDatabase(), userItem, [
+        async () => expect((await other.toggleEquip(first)).success).toBe(true),
+      ]);
+      const api = callerForDatabase(itemRouter, userId, changed);
+      const result = await api.toggleEquip(stale);
+      expect(await slots()).toMatchObject(expected);
+      expect(result.success).toBe(false);
+      expect(result).not.toHaveProperty("equipmentChanges");
+    },
+  );
+
+  it("rejects NONE as a destination for an unequipped item", async () => {
+    const api = await callerFor(itemRouter, userId);
+    expect(
+      (await api.toggleEquip({ userItemId: "spare-boots", slot: "NONE" })).success,
+    ).toBe(false);
+  });
+
   it("does not equip a hidden item", async () => {
     await insertUserItems([{ id: "spare-cape", userId, itemId: "cape" }]);
     const api = await callerFor(itemRouter, userId);

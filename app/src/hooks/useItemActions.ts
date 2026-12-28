@@ -16,6 +16,7 @@ import {
   finishItemConsumeRequest,
   getItemConsumeErrorMessage,
 } from "@/libs/itemConsumption";
+import { isKessenPackId } from "@/libs/kessen/packs";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { useRequiredUserInfo, useUserDataSelector } from "@/utils/UserContext";
@@ -57,10 +58,11 @@ export const useItemActions = ({
   };
 
   const { mutate: merge, isPending: isMerging } = api.item.mergeStacks.useMutation({
-    onMutate: () => ({
+    onMutate: ({ itemId }) => ({
       inventory: prepareInventoryUpdate(),
       user: prepareUserUpdate(),
-      itemType: useritem?.item.itemType,
+      // Backpack shortcuts merge by item id without opening a stack.
+      itemType: isKessenPackId(itemId) ? "CONSUMABLE" : useritem?.item.itemType,
     }),
     onSuccess: async (data, _input, snapshot) => {
       showMutationToast(data, { hideSuccess: true });
