@@ -195,16 +195,24 @@ export const WorldWarPanel = ({
   const sortedParticipants = useMemo(
     () =>
       [...participants].sort((a, b) => {
-        const aAlive = !a.eliminatedAt && a.warHealth > 0 ? 1 : 0;
-        const bAlive = !b.eliminatedAt && b.warHealth > 0 ? 1 : 0;
-        if (aAlive !== bAlive) return bAlive - aAlive;
+        // A simultaneous wipe can leave a zero-HP winner or shared placements.
+        const winnerDiff =
+          Number(b.villageId === w?.winnerVillageId) -
+          Number(a.villageId === w?.winnerVillageId);
+        if (winnerDiff) return winnerDiff;
+        if (a.placement != null || b.placement != null) {
+          return (
+            (a.placement ?? 0) - (b.placement ?? 0) ||
+            a.village.name.localeCompare(b.village.name)
+          );
+        }
         if (b.warHealth !== a.warHealth) return b.warHealth - a.warHealth;
         const killsDiff =
           (dailyKills[b.villageId] ?? 0) - (dailyKills[a.villageId] ?? 0);
         if (killsDiff !== 0) return killsDiff;
         return a.village.name.localeCompare(b.village.name);
       }),
-    [participants, dailyKills],
+    [participants, dailyKills, w?.winnerVillageId],
   );
 
   const side = w && user ? getWarSide(w, user.villageId, user.userId) : null;
@@ -240,9 +248,12 @@ export const WorldWarPanel = ({
     ) : null;
   }
 
-  const isEliminated = !side && !!data.viewerParticipant;
+  const isViewerEliminated =
+    !!data.viewerParticipant?.eliminatedAt &&
+    w.winnerVillageId !== data.viewerParticipant.villageId;
   const livingParticipants = getLivingWorldWarParticipants(w);
   const viewerRank =
+    data.viewerParticipant?.placement ??
     sortedParticipants.findIndex((p) => p.villageId === user.villageId) + 1;
   const now = Date.now() - timeDiff;
   const isActive = isObjectiveWarActive(w, new Date(now));
@@ -287,7 +298,7 @@ export const WorldWarPanel = ({
 
   return (
     <div className="space-y-4">
-      {isEliminated && (
+      {isViewerEliminated && (
         <Alert variant="destructive">
           <ShieldAlert className="h-4 w-4" aria-hidden />
           <AlertDescription>
@@ -309,34 +320,41 @@ export const WorldWarPanel = ({
           </AlertDescription>
         </Alert>
       )}
+      {w.status === "DRAW" && (
+        <Alert>
+          <AlertDescription>The World War ended in a draw.</AlertDescription>
+        </Alert>
+      )}
 
       {/* Top status strip */}
-      <div className="grid grid-cols-1 gap-2 rounded-lg border bg-popover p-3 text-xs sm:grid-cols-3">
-        <div>
-          <p className="text-muted-foreground">Surviving Settlements</p>
-          <p className="font-semibold text-sm">
-            {livingParticipants.length} / {participants.length} alive
-          </p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Next UTC Daily Reset</p>
-          <p className="font-semibold text-sm">
-            {data.nextResetAt && !w.endedAt ? (
-              <Countdown
-                targetDate={data.nextResetAt}
-                timeDiff={timeDiff}
-                onEndShow="Resetting..."
-              />
-            ) : (
-              "Ended"
-            )}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            {data.isPartialFirstDay
-              ? `Grace day: -${rules.dailyDecay.toLocaleString()} HP to all`
-              : `-${rules.dailyDecay.toLocaleString()} HP (≥${rules.dailyKillQuota} kills) · -${rules.dailyInactivityDecay.toLocaleString()} HP (<${rules.dailyKillQuota} kills)`}
-          </p>
-        </div>
+      <div
+        className={`bg-popover grid gap-2 rounded-lg border p-3 text-xs ${isActive ? "sm:grid-cols-3" : ""}`}
+      >
+        {isActive && (
+          <>
+            <div>
+              <p className="text-muted-foreground">Surviving Settlements</p>
+              <p className="text-sm font-semibold">
+                {livingParticipants.length} / {participants.length} alive
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Next UTC Daily Reset</p>
+              <p className="text-sm font-semibold">
+                <Countdown
+                  targetDate={data.nextResetAt}
+                  timeDiff={timeDiff}
+                  onEndShow="Resetting..."
+                />
+              </p>
+              <p className="text-muted-foreground text-[11px]">
+                {data.isPartialFirstDay
+                  ? `Grace day: -${rules.dailyDecay.toLocaleString()} HP to all`
+                  : `-${rules.dailyDecay.toLocaleString()} HP (≥${rules.dailyKillQuota} kills) · -${rules.dailyInactivityDecay.toLocaleString()} HP (<${rules.dailyKillQuota} kills)`}
+              </p>
+            </div>
+          </>
+        )}
         <div>
           <p className="text-muted-foreground">Your Status</p>
           {data.viewerParticipant && viewerRank > 0 && (
@@ -345,7 +363,7 @@ export const WorldWarPanel = ({
               {data.viewerParticipant.warHealthMax.toLocaleString()} HP
             </p>
           )}
-          {side ? (
+          {isActive && side && (
             <>
               <p className="font-semibold text-sm">
                 Kills today: {ownKillsToday} / {rules.dailyKillQuota}
@@ -364,7 +382,8 @@ export const WorldWarPanel = ({
                 />
               </div>
             </>
-          ) : (
+          )}
+          {isViewerEliminated && (
             <p className="font-semibold text-destructive text-sm">Eliminated</p>
           )}
         </div>
@@ -373,22 +392,27 @@ export const WorldWarPanel = ({
       {feedback && <FeedbackAlert feedback={feedback} />}
 
       <Tabs
-        defaultValue={isFieldView && side ? "shrines" : "standings"}
+        key={isActive ? "active" : "ended"}
+        defaultValue={isActive && isFieldView && side ? "shrines" : "standings"}
         className="space-y-3"
       >
         <TabsList className="flex w-full flex-wrap">
           <TabsTrigger value="standings" className="flex-1">
-            Standings ({livingParticipants.length})
+            Standings ({isActive ? livingParticipants.length : participants.length})
           </TabsTrigger>
-          <TabsTrigger value="shrines" className="flex-1">
-            Shrines ({objectives.filter((o) => !o.destroyed).length})
-          </TabsTrigger>
-          <TabsTrigger value="missions" className="flex-1">
-            Missions
-          </TabsTrigger>
-          <TabsTrigger value="events" className="flex-1">
-            Events ({activeEventCount})
-          </TabsTrigger>
+          {isActive && (
+            <>
+              <TabsTrigger value="shrines" className="flex-1">
+                Shrines ({objectives.filter((o) => !o.destroyed).length})
+              </TabsTrigger>
+              <TabsTrigger value="missions" className="flex-1">
+                Missions
+              </TabsTrigger>
+              <TabsTrigger value="events" className="flex-1">
+                Events ({activeEventCount})
+              </TabsTrigger>
+            </>
+          )}
           {!isFieldView && (
             <TabsTrigger value="contributions" className="flex-1">
               Contributions
@@ -400,7 +424,8 @@ export const WorldWarPanel = ({
         <TabsContent value="standings" className="space-y-2">
           <div className="max-h-96 space-y-2 overflow-y-auto">
             {sortedParticipants.map((p, idx) => {
-              const alive = !p.eliminatedAt && p.warHealth > 0;
+              const isWinner = p.villageId === w.winnerVillageId;
+              const isEliminated = !isWinner && !!p.eliminatedAt;
               const killsToday = dailyKills[p.villageId] ?? 0;
               const quotaMet = killsToday >= rules.dailyKillQuota;
               const hpPct = Math.round(
@@ -412,12 +437,12 @@ export const WorldWarPanel = ({
                   key={p.id}
                   className={`rounded-lg border p-3 ${
                     isViewer ? "border-primary bg-primary/5" : "bg-popover"
-                  } ${!alive ? "opacity-60" : ""}`}
+                  } ${isEliminated ? "opacity-60" : ""}`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-muted-foreground text-xs">
-                        #{idx + 1}
+                        #{p.placement ?? idx + 1}
                       </span>
                       <span className="font-semibold text-sm">{p.village.name}</span>
                       <Badge variant="outline" className="text-[10px]">
@@ -426,14 +451,14 @@ export const WorldWarPanel = ({
                           : p.village.type}
                       </Badge>
                       {isViewer && <Badge className="text-[10px]">You</Badge>}
-                      {w.winnerVillageId === p.villageId && (
+                      {isWinner && (
                         <Badge className="bg-amber-500 text-[10px] text-black">
                           Winner
                         </Badge>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      {alive ? (
+                      {isActive && livingIds.has(p.villageId) && (
                         <>
                           <span>
                             Kills: <strong>{killsToday}</strong> /{" "}
@@ -456,7 +481,8 @@ export const WorldWarPanel = ({
                             </Badge>
                           )}
                         </>
-                      ) : (
+                      )}
+                      {isEliminated && (
                         <Badge variant="destructive" className="text-[10px]">
                           <Skull className="mr-1 h-3 w-3" aria-hidden />
                           Eliminated

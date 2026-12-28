@@ -194,6 +194,30 @@ let viewerVillageId: string;
 let viewerSector: number;
 let timeDiff: number;
 
+const settleWorldWar = (winnerVillageId: string | null, winnerHealth = 0) => {
+  const participants = info.war.participants.map((p) => {
+    const won = p.villageId === winnerVillageId;
+    return {
+      ...p,
+      warHealth: won ? winnerHealth : 0,
+      eliminatedAt: won ? null : (p.eliminatedAt ?? new Date(NOW)),
+      placement: p.eliminatedAt ? 3 : won || !winnerVillageId ? 1 : 2,
+    };
+  });
+  info = makeWorldWarInfo({
+    war: {
+      ...info.war,
+      participants,
+      endedAt: new Date(NOW),
+      status: winnerVillageId ? "COMPLETED" : "DRAW",
+      winnerVillageId,
+      winnerVillage: participants.find((p) => p.villageId === winnerVillageId)?.village,
+    },
+    dailyKills: { ...info.dailyKills, [VILLAGE_SYNDICATE_ID]: 30 },
+    viewerParticipant: participants.find((p) => p.villageId === viewerVillageId),
+  });
+};
+
 beforeEach(() => {
   installBrowserGlobals();
   vi.clearAllMocks();
@@ -287,6 +311,50 @@ describe("WorldWarPanel", () => {
     expect(view.getByText(/War Camp · Sector 300/)).toBeDefined();
     expect(view.getByText("15 pts")).toBeDefined();
     expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
+  });
+
+  it("ranks a zero-HP tie-break winner first without a defeat penalty", () => {
+    viewerVillageId = "v-2";
+    settleWorldWar(viewerVillageId);
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByRole("alert").textContent).toContain("Shroud won the World War");
+    expect(view.getByText("#1 · 0 / 20,000 HP")).toBeDefined();
+    expect(view.getByText("Winner")).toBeDefined();
+    expect(view.getAllByText("Eliminated")).toHaveLength(2);
+    expect(
+      view.getAllByRole("progressbar").map((el) => el.getAttribute("aria-label")),
+    ).toEqual(["Shroud townhall HP", "Konoki townhall HP", "Syndicate townhall HP"]);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Contributions" }), {
+      button: 0,
+    });
+    expect(view.getByText("Combat Record")).toBeDefined();
+  });
+
+  it("keeps shared placements and recorded penalties in a draw", () => {
+    viewerVillageId = "v-2";
+    settleWorldWar(null);
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByText(/ended in a draw/)).toBeDefined();
+    expect(view.getByText(/Your settlement has been eliminated/)).toBeDefined();
+    expect(view.queryByText("Winner")).toBeNull();
+    expect(view.getByText("#1 · 0 / 20,000 HP")).toBeDefined();
+    expect(view.getAllByText("#1")).toHaveLength(2);
+    expect(view.getByText("#3")).toBeDefined();
+  });
+
+  it("returns an open field view to standings and removes daily goals and travel when the war ends", () => {
+    viewerSector = 10;
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByRole("link", { name: "Travel to Sector 202" })).toBeDefined();
+    settleWorldWar(viewerVillageId, 500);
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
+    expect(view.getAllByRole("tab")).toHaveLength(1);
+    expect(view.queryByRole("link")).toBeNull();
+    expect(
+      view.queryByText(/Next UTC Daily Reset|Kills today|Quota Met|Low Kills/),
+    ).toBeNull();
+    expect(view.queryByText(/HP \(≥/)).toBeNull();
   });
 
   it("uses server time to remove expired events and their actions", () => {
