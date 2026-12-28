@@ -83,6 +83,16 @@ export const isWalkableCoordinate = (
   return !!getSectorTile(map, coordinate);
 };
 
+/** Compass labels use the saved side indices returned by getNeighborCoordinates. */
+export const sectorNeighborDirections = [
+  "North",
+  "South",
+  "Northwest",
+  "Northeast",
+  "Southwest",
+  "Southeast",
+] as const;
+
 /**
  * The six hex neighbours under the flat-top odd-q stagger convention (even
  * columns shift the diagonal pair up, odd columns down). May return

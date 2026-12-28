@@ -214,6 +214,7 @@ export const createWorldTravelActors = (options: {
       z: -1.22,
     },
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
+    blossomBasket: { cargo: "blossomBasket", scale: 0.76, yaw: 0, x: 0, z: 0 },
     cat: { cargo: "cat", scale: 1.15, yaw: 0, x: 0, z: 0 },
     iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
     koiPond: { cargo: "koiPond", scale: 1, yaw: 0, x: 0, z: 0 },

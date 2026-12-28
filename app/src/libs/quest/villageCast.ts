@@ -10,7 +10,7 @@ import {
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyActorUser } from "@/libs/storyActors";
-import type { VillagePost } from "@/validators/encounter";
+import { type VillagePost, villageScenery } from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
 // Indexed like getNeighborCoordinates. The resident looks back toward the approach.
@@ -79,11 +79,7 @@ export function villageCast(
     const role = `post:${anchor.key}`;
     if (post.resident) place(role, at, post.resident, post.side);
     if (post.prop) {
-      const closeUp =
-        post.prop === "cat" ||
-        post.prop === "iceCarving" ||
-        post.prop === "koiPond" ||
-        post.prop === "cornerChair";
+      const { closeUp } = villageScenery[post.prop];
       landmarks.push({
         key: storyActorKey(role),
         kind: post.prop,

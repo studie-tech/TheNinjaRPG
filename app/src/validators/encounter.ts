@@ -5,6 +5,7 @@ import {
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
 
 const label = z.string().trim().min(1).max(100);
@@ -15,22 +16,24 @@ const conversation = z.object({
   questions: z.array(z.object({ prompt: label, answer: line })).max(9),
 });
 
+/** Small pieces face the approach for a close-up. Larger scenery keeps its street orientation. */
+export const villageScenery = {
+  blossomBasket: { label: "Blossom basket", closeUp: true },
+  cat: { label: "Cat", closeUp: true },
+  cornerChair: { label: "Corner chair", closeUp: true },
+  firewood: { label: "Firewood", closeUp: false },
+  gate: { label: "Gate", closeUp: false },
+  iceCarving: { label: "Ice carving", closeUp: true },
+  koiPond: { label: "Koi pond", closeUp: true },
+  overturnedCart: { label: "Overturned cart", closeUp: false },
+  crates: { label: "Supply crates", closeUp: false },
+  well: { label: "Well", closeUp: false },
+};
+
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z.object({
   side: z.int().min(0).max(5),
-  prop: z
-    .enum([
-      "gate",
-      "well",
-      "crates",
-      "firewood",
-      "overturnedCart",
-      "cat",
-      "iceCarving",
-      "koiPond",
-      "cornerChair",
-    ])
-    .optional(),
+  prop: z.enum(objectKeys(villageScenery)).optional(),
   propOnVisit: z.literal(true).optional(),
   resident: z
     .object({

@@ -66,6 +66,7 @@ import {
 } from "@/libs/sector-map/types";
 import {
   getSectorTile,
+  sectorNeighborDirections,
   validateNormalizedSectorMap,
 } from "@/libs/sector-map/validation";
 import { cn } from "@/libs/shadui";
@@ -73,7 +74,7 @@ import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { characterColors } from "@/validators/characterSprites";
-import { type VillagePost, villagePost } from "@/validators/encounter";
+import { type VillagePost, villagePost, villageScenery } from "@/validators/encounter";
 import { defaultStarterClothing } from "@/validators/spriteWardrobe";
 
 /** Staff workspace for editing the playable sector and its saved revisions. */
@@ -1552,28 +1553,22 @@ function VillagePostEditor({
       <label>
         Position
         <select className={field} name="side" defaultValue={post?.side ?? 1}>
-          {["South", "North", "Southwest", "Southeast", "Northwest", "Northeast"].map(
-            (direction, i) => (
-              <option key={direction} value={i}>
-                {direction}
-              </option>
-            ),
-          )}
+          {sectorNeighborDirections.map((direction, i) => (
+            <option key={direction} value={i}>
+              {direction}
+            </option>
+          ))}
         </select>
       </label>
       <label>
         Scenery
         <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
           <option value="">None</option>
-          <option value="cat">Cat</option>
-          <option value="cornerChair">Corner chair</option>
-          <option value="firewood">Firewood</option>
-          <option value="gate">Gate</option>
-          <option value="iceCarving">Ice carving</option>
-          <option value="koiPond">Koi pond</option>
-          <option value="overturnedCart">Overturned cart</option>
-          <option value="crates">Supply crates</option>
-          <option value="well">Well</option>
+          {Object.entries(villageScenery).map(([key, { label }]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="flex items-center gap-2">

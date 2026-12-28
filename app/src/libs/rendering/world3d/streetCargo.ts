@@ -17,6 +17,7 @@ export type StreetCargo = {
     | "cat"
     | "iceCarving"
     | "koiPond"
+    | "blossomBasket"
     | "cornerChair";
   x: number;
   y: number;
@@ -34,6 +35,7 @@ export const cargoHalfWidth = {
   cat: 0.32,
   iceCarving: 0.36,
   koiPond: 0.35,
+  blossomBasket: 0.36,
   cornerChair: 0.35,
 };
 export const cargoHalfDepth = 0.38;
@@ -92,6 +94,7 @@ export const createStreetCargo = (
       else if (kind === "cat") sittingCat(face);
       else if (kind === "iceCarving") iceCarving(face);
       else if (kind === "koiPond") koiPond(face);
+      else if (kind === "blossomBasket") blossomBasket(face);
       else if (kind === "cornerChair") cornerChair(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
@@ -409,6 +412,144 @@ const plank = (
   face(colour, [a, t, d], [b, t, d], [b, t, c], [a, t, c]);
   for (const x of [a, b]) face(colour, [x, y, c], [x, y, d], [x, t, d], [x, t, c]);
   if (y > 0) face(colour, [a, y, d], [b, y, d], [b, y, c], [a, y, c]);
+};
+
+const blossomBasket = (face: Face) => {
+  const reed: RGB = [176, 79, 19],
+    honey: RGB = [246, 147, 42],
+    indigo: RGB = [12, 14, 73],
+    green: RGB = [27, 85, 24],
+    leaf: RGB = [88, 156, 35],
+    gold: RGB = [255, 166, 6];
+  // Alternate which upright passes over each course of willow.
+  const rim = (i: number, y: number, r: number): Point => [
+    r * Math.sin((i * Math.PI) / 8),
+    y,
+    r * 0.75 * Math.cos((i * Math.PI) / 8),
+  ];
+  for (let i = 0; i < 16; i++) {
+    const band = (colour: RGB, y: number, r: number, h: number, t: number) =>
+      face(colour, rim(i, y, r), rim(i + 1, y, r), rim(i + 1, h, t), rim(i, h, t));
+    band(bark, 0, 0.224, 0.025, 0.237);
+    for (let row = 0; row < 5; row++) {
+      const y = 0.025 + row * 0.043,
+        r = 0.237 + row * 0.016;
+      band((i + row) % 2 ? reed : cut, y, r, y + 0.043, r + 0.016);
+      if ((i + row) % 2) continue;
+      face(
+        straw,
+        rim(i - 0.14, y, r + 0.002),
+        rim(i + 0.14, y, r + 0.002),
+        rim(i + 0.14, y + 0.043, r + 0.018),
+        rim(i - 0.14, y + 0.043, r + 0.018),
+      );
+    }
+    band(bark, 0.24, 0.317, 0.253, 0.335);
+    band(honey, 0.253, 0.335, 0.28, 0.335);
+    band(straw, 0.28, 0.335, 0.291, 0.302);
+    band(green, 0.291, 0.302, 0.363, 0.19);
+    face(green, rim(i, 0.363, 0.19), rim(i + 1, 0.363, 0.19), [0, 0.413, 0]);
+  }
+  // Bow the split cane behind the flowers and bind the grip in indigo.
+  let last: Point[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const angle = (i * Math.PI) / 14,
+      grip = i >= 6 && i <= 8;
+    const next = Array.from({ length: 6 }, (_, j): Point => {
+      const a = (j * Math.PI) / 3,
+        r = grip ? 0.027 : 0.02,
+        edge = r * Math.cos(a);
+      return [
+        (0.312 + edge) * Math.cos(angle),
+        0.264 + (0.41 + edge) * Math.sin(angle),
+        -0.084 * Math.sin(angle) + r * Math.sin(a),
+      ];
+    });
+    joinRings(face, i === 7 || i === 8 ? indigo : straw, last, next, false);
+    last = next;
+  }
+  for (const s of [-1, 1]) {
+    face(
+      indigo,
+      [s * 0.167, 0.294, 0.237],
+      [0, 0.302, 0.268],
+      [0.039, 0.08, 0.248],
+      [s * 0.128, 0.175, 0.242],
+      "hem",
+    );
+    // Fold each leaf along its midrib and let the sprigs spill over the lip.
+    for (const [x, y, z, dx, dy, dz] of [
+      [0.126, 0.35, 0.166, 0.105, -0.17, 0.089],
+      [0.2, 0.35, 0.14, 0.136, -0.141, 0.054],
+      [0.14, 0.35, 0.193, -0.065, -0.193, 0.097],
+      [0.108, 0.33, -0.08, 0.154, 0.169, -0.078],
+      [0.162, 0.33, -0.12, 0.172, 0.085, 0.06],
+    ] as const) {
+      const base: Point = [s * x, y, z],
+        ridge: Point = [s * (x + dx / 2), y + dy / 2 + 0.03, z + dz / 2 + 0.04],
+        tip: Point = [s * (x + dx), y + dy, z + dz];
+      for (const side of [-1, 1]) {
+        const edge: Point = [
+          ridge[0] + s * side * dy * 0.25,
+          ridge[1] - side * dx * 0.25 - 0.017,
+          ridge[2] - 0.022,
+        ];
+        face(side > 0 ? green : leaf, ridge, base, edge, tip);
+      }
+    }
+  }
+
+  // Cup the five split-tipped petals around a raised golden centre.
+  const pink: RGB = [255, 34, 96],
+    blush: RGB = [255, 103, 158],
+    pearl: RGB = [255, 202, 217],
+    rose: RGB = [189, 5, 37];
+  const point = new Vector3();
+  for (const [x, y, z, radius, yaw, tilt, turn, colour] of [
+    [-0.148, 0.421, -0.034, 0.115, -0.27, 0.56, 0.31, blush],
+    [0.026, 0.455, -0.03, 0.112, 0.21, 0.64, -0.23, pink],
+    [0.195, 0.408, 0.007, 0.102, 0.77, 0.63, 0.32, blush],
+    [-0.231, 0.356, 0.178, 0.109, -0.53, 0.44, 0.52, pink],
+    [-0.084, 0.394, 0.181, 0.112, 0.08, 0.71, 0.07, pearl],
+    [0.078, 0.386, 0.192, 0.105, 0.47, 0.52, -0.46, blush],
+    [0.241, 0.358, 0.187, 0.119, 0.72, 0.32, -0.17, pearl],
+    [0.008, 0.287, 0.282, 0.095, 0.29, 0.18, 0.48, pink],
+    [0.19, 0.006, 0.299, 0.076, 0, Math.PI / 2, 0.28, blush],
+  ] as const) {
+    const bloom = new Matrix4()
+      .makeRotationY(yaw)
+      .multiply(new Matrix4().makeRotationX(-tilt))
+      .setPosition(x, y, z);
+    for (let i = 0; i < 5; i++) {
+      const angle = turn + (i * Math.PI * 2) / 5,
+        dx = Math.sin(angle),
+        dy = Math.cos(angle);
+      const p = (r: number, w: number, h: number): Point => {
+        point
+          .set(dx * r + dy * w, dy * r - dx * w, h)
+          .multiplyScalar(radius)
+          .applyMatrix4(bloom);
+        return [point.x, point.y, point.z];
+      };
+      for (const s of [-1, 1]) {
+        const fold = p(0.38, 0, 0.02),
+          edge = p(0.55, s * 0.34, 0.12);
+        face(colour === pearl ? blush : rose, [x, y, z], fold, edge);
+        face(
+          s > 0 ? colour : colour === pink ? blush : pearl,
+          fold,
+          edge,
+          p(0.93, s * 0.21, 0.19),
+          p(0.81, 0, 0.13),
+        );
+      }
+      const a = p(0.178, -0.129, 0.051),
+        b = p(0.178, 0.129, 0.051);
+      face(gold, a, b, p(0, 0, 0.29));
+      // Only flowers in the basket have a stalk.
+      if (y > radius) face(green, a, b, [x * 0.6, 0.318, z * 0.56]);
+    }
+  }
 };
 
 const cornerChair = (face: Face) => {

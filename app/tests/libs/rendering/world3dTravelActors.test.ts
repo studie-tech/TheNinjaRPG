@@ -53,6 +53,7 @@ import {
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 import { insideTravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { sectorNeighborDirections } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { villagePost } from "@/validators/encounter";
@@ -255,6 +256,7 @@ it("places a visiting cat on the ground facing the player and removes it on depa
 it.each([
   ["iceCarving", 0, 2, true],
   ["koiPond", 1, 0, undefined],
+  ["blossomBasket", 1, 0, true],
   ["cornerChair", 1, 0, true],
 ] as const)(
   "frames the full %s above the dialogue choices",
@@ -340,6 +342,9 @@ it("faces each idle resident toward the approach on either column stagger", () =
       map.anchors.push({ key: "gate", x, y: 3, post });
       const actor = villageCast(map).actors[0]!;
       const at = point(actor.longitude, actor.latitude);
+      const pole = at.z < approach.z ? "North" : "South";
+      const eastWest = at.x === approach.x ? "" : at.x < approach.x ? "west" : "east";
+      expect(sectorNeighborDirections[side]).toBe(`${pole}${eastWest}` as const);
       const yaw = animations.characterModelYaw(actor.npcWalk?.facing ?? 2);
       expect(
         Math.cos(yaw - Math.atan2(approach.x - at.x, approach.z - at.z)),
