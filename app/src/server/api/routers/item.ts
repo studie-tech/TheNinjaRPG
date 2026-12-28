@@ -3837,40 +3837,63 @@ export const itemRouter = createTRPCRouter({
       );
       // Each debit commits independently. Only a known CAS miss permits compensation.
       const rejected = kitDebits.find((result) => result.status === "rejected");
-      const kitConsumeResults = kitDebits.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
+      const consumedKits = kitDebits.flatMap((result) =>
+        result.status === "fulfilled" && result.value ? [result.value] : [],
       );
-      if (!rejected && kitConsumeResults.some((result) => result === false)) {
-        await Promise.all([
-          ...itemsNeedingRepair.map((useritem) =>
-            restoreUserItemDurability(
-              ctx.drizzle,
-              useritem.durability,
-              useritem.id,
-              ctx.userId,
-              useritem.item.maxDurability,
+      const changed = kitDebits.some(
+        (result) => result.status === "fulfilled" && result.value === false,
+      );
+      if (!rejected && changed) {
+        const [restores, refunds] = await Promise.all([
+          Promise.allSettled(
+            itemsNeedingRepair.map((useritem) =>
+              restoreUserItemDurability(
+                ctx.drizzle,
+                useritem.durability,
+                useritem.id,
+                ctx.userId,
+                useritem.item.maxDurability,
+              ),
             ),
           ),
-          ...kitConsumeResults.flatMap((result) =>
-            result
-              ? [
-                  refundUserItemQuantityAtomically({
-                    client: ctx.drizzle,
-                    // Admission may have captured the decremented stack. Refund separately
-                    // so settlement cannot overwrite it or recreate an occupied equipped slot.
-                    itemSnapshot: {
-                      ...result.repairKitRow,
-                      id: nanoid(),
-                      equipped: "NONE",
-                      createdAt: new Date(),
-                      updatedAt: new Date(),
-                    },
-                    quantity: result.quantityConsumed,
-                  }),
-                ]
-              : [],
+          Promise.allSettled(
+            consumedKits.map(({ repairKitRow, quantityConsumed }) =>
+              refundUserItemQuantityAtomically({
+                client: ctx.drizzle,
+                // Admission may have captured the decremented stack. Refund separately
+                // so settlement cannot overwrite it or recreate an occupied equipped slot.
+                itemSnapshot: {
+                  ...repairKitRow,
+                  id: nanoid(),
+                  equipped: "NONE",
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                },
+                quantity: quantityConsumed,
+              }),
+            ),
           ),
         ]);
+        const failure = [...restores, ...refunds].find(
+          (result) => result.status === "rejected",
+        );
+        if (failure) {
+          // A rejected refund leaves the debit confirmed and the refund outcome unknown.
+          await recordItemHistory(
+            ctx.drizzle,
+            consumedKits.flatMap(({ repairKitRow, quantityConsumed }, index) =>
+              refunds[index]?.status === "rejected"
+                ? stackHistory(
+                    repairKitRow,
+                    "CONSUME",
+                    quantityConsumed,
+                    "Repair all (refund unconfirmed)",
+                  )
+                : [],
+            ),
+          );
+          throw failure.reason;
+        }
         return actionReadinessResponse(
           errorResponse(
             "Could not consume repair kits — inventory changed, please try again",
@@ -3882,15 +3905,8 @@ export const itemRouter = createTRPCRouter({
 
       await recordItemHistory(
         ctx.drizzle,
-        kitConsumeResults.flatMap((result) =>
-          result
-            ? stackHistory(
-                result.repairKitRow,
-                "CONSUME",
-                result.quantityConsumed,
-                "Repair all",
-              )
-            : [],
+        consumedKits.flatMap(({ repairKitRow, quantityConsumed }) =>
+          stackHistory(repairKitRow, "CONSUME", quantityConsumed, "Repair all"),
         ),
       );
       if (rejected) throw rejected.reason;
@@ -3902,16 +3918,10 @@ export const itemRouter = createTRPCRouter({
               before: row,
               durability: row.item.maxDurability,
             })),
-            ...kitConsumeResults.flatMap((result) =>
-              result
-                ? [
-                    {
-                      before: result.repairKitRow,
-                      quantity: result.repairKitRow.quantity - result.quantityConsumed,
-                    },
-                  ]
-                : [],
-            ),
+            ...consumedKits.map(({ repairKitRow, quantityConsumed }) => ({
+              before: repairKitRow,
+              quantity: repairKitRow.quantity - quantityConsumed,
+            })),
           ]),
           message: `Repaired ${itemsNeedingRepair.length} item${itemsNeedingRepair.length !== 1 ? "s" : ""} using ${kitsUsedSummary}`,
         },

@@ -6,18 +6,12 @@ import { item, itemHistory, quest, storeUserIdAlias, userData } from "@/drizzle/
 import type { DrizzleClient } from "@/server/db";
 import { addDays } from "@/utils/time";
 
-/** Existing transactions serialize with deletion through the inventory or account rows. */
-export const insertItemHistory = (
-  client: Pick<DrizzleClient, "insert">,
-  rows: ItemHistory[],
-) => client.insert(itemHistory).values(rows);
-
 /**
  * Under InnoDB REPEATABLE READ, INSERT ... SELECT holds shared next-key locks
  * on missing aliases until commit, so retirement waits for earlier inserts before
  * cleanup. Later inserts omit retired owners and unlink retired counterparties.
  */
-export const insertStandaloneItemHistory = (
+export const insertItemHistory = (
   client: Pick<DrizzleClient, "insert">,
   rows: Omit<ItemHistory, "createdAt">[],
 ) => {

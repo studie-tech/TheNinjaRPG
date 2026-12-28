@@ -110,6 +110,30 @@ describeWithDatabase("staff item history", () => {
       { userId: "buyer", otherUserId: "staff", quantity: 3 },
     ]);
   });
+  it("guards transactional purchases and trades after owner cleanup", async () => {
+    const db = await getTestDatabase();
+    await retireStoreUserId(db, "seller");
+    await deleteRowsForUser(db, itemHistory, "seller");
+    await db.transaction((tx) =>
+      recordItemHistory(
+        tx,
+        [
+          { itemId, userId: "seller", kind: "PURCHASE", quantity: 1 },
+          {
+            itemId,
+            userId: "buyer",
+            otherUserId: "seller",
+            kind: "TRADE",
+            quantity: 2,
+          },
+        ],
+        true,
+      ),
+    );
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: "buyer", otherUserId: null, kind: "TRADE", quantity: 2 },
+    ]);
+  });
   it("expires old rows and detaches a deleted counterparty without losing the seller's event", async () => {
     const db = await getTestDatabase();
     await deleteExpiredItemHistory(db, 10);

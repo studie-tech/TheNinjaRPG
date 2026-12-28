@@ -27,6 +27,7 @@ describeWithDatabase("repair kit consumption history", () => {
     await insertItems([
       { id: "armor", itemType: "ARMOR", maxDurability: 100 },
       { ...kit, id: "small", effects: [RepairTag.parse({ power: 30 })] },
+      { ...kit, id: "medium", effects: [RepairTag.parse({ power: 40 })] },
       { ...kit, id: "large", effects: [RepairTag.parse({ power: 50 })] },
     ]);
     await insertUserItems([
@@ -52,7 +53,7 @@ describeWithDatabase("repair kit consumption history", () => {
     ]);
   });
 
-  it("omits refunded kits when a stack changes before its debit", async () => {
+  const changeSecondKitBeforeDebit = async () => {
     const db = await getTestDatabase();
     const client = beforeStatements(
       db,
@@ -60,6 +61,37 @@ describeWithDatabase("repair kit consumption history", () => {
       [() => db.update(userItem).set({ quantity: 3 }).where(eq(userItem.id, "second"))],
       { when: (set) => "quantity" in set },
     );
+    return { db, client };
+  };
+
+  it("records only the committed debit whose refund throws", async () => {
+    await insertUserItems([{ id: "extra", userId, itemId: "medium", quantity: 1 }]);
+    const { db, client } = await changeSecondKitBeforeDebit();
+    const failedRefund = failStatements(client, userItem, 1, {
+      operations: ["insert"],
+    });
+    await expect(
+      callerForDatabase(itemRouter, userId, failedRefund).useRepairAll(),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(
+      await db.query.userItem.findFirst({ where: eq(userItem.itemId, "small") }),
+    ).toBeUndefined();
+    expect(
+      await db.query.userItem.findFirst({ where: eq(userItem.itemId, "medium") }),
+    ).toMatchObject({ quantity: 1 });
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      {
+        kind: "CONSUME",
+        itemId: "small",
+        referenceId: "first",
+        quantity: 1,
+        detail: "Repair all (refund unconfirmed)",
+      },
+    ]);
+  });
+
+  it("omits refunded kits when a stack changes before its debit", async () => {
+    const { db, client } = await changeSecondKitBeforeDebit();
     expect(
       (await callerForDatabase(itemRouter, userId, client).useRepairAll()).success,
     ).toBe(false);
