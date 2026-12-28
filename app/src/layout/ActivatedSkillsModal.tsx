@@ -65,7 +65,11 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
             Close
           </Button>
           {activatedSkillCount > 0 && (
-            <ResetSkillsButton skillReset={skillReset} variant="outline" />
+            <ResetSkillsButton
+              skillReset={skillReset}
+              variant="outline"
+              className="max-sm:min-w-full"
+            />
           )}
         </>
       }
@@ -125,7 +129,7 @@ const SkillPath: React.FC<SkillPathGroup> = ({ name, skills }) => {
                 <Badge variant="secondary">Tier {skill.tier}</Badge>
                 <Badge variant="outline">{skill.costSkillPoints} SP</Badge>
               </div>
-              <div className="text-muted-foreground mt-1 text-sm">
+              <div data-reading-text className="text-muted-foreground mt-1 text-sm">
                 {parseHtml(skill.description)}
               </div>
             </div>

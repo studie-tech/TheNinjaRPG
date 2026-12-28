@@ -9,10 +9,8 @@ import {
 
 describe("freeResetNote", () => {
   it("counts the remaining shared allowance", () => {
-    expect(freeResetNote(false, 2)).toBe("2 free resets remaining");
-    expect(freeResetNote(false, 1, "free shared resets")).toBe(
-      "1 free shared resets remaining",
-    );
+    expect(freeResetNote(false, 2)).toBe("2 free resets left");
+    expect(freeResetNote(false, 1)).toBe("1 free reset left");
   });
 
   it("checks staff first, since staff resets do not consume the allowance", () => {

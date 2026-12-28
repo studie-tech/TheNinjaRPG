@@ -9,12 +9,10 @@ import { getUtcMonthKey } from "@/utils/time";
  * allowance, so staff see that instead of the count; a free reset with nothing remaining
  * can only be a staff reset.
  */
-export const freeResetNote = (
-  isStaff: boolean,
-  remaining: number,
-  allowance = "free resets",
-) =>
-  isStaff || remaining === 0 ? "Free for staff" : `${remaining} ${allowance} remaining`;
+export const freeResetNote = (isStaff: boolean, remaining: number) =>
+  isStaff || remaining === 0
+    ? "Free for staff"
+    : `${remaining} free ${remaining === 1 ? "reset" : "resets"} left`;
 
 /**
  * Get the free reset amount for a user

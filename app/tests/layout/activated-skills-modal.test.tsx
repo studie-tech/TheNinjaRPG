@@ -141,7 +141,9 @@ const mount = (
 };
 
 const openOverview = async (view: ReturnType<typeof mount>, count: number) => {
-  const tile = await view.findByRole("button", { name: `${count} Skills Activated` });
+  const tile = await view.findByRole("button", {
+    name: `${count} ${count === 1 ? "Skill" : "Skills"} Activated`,
+  });
   tile.focus();
   fireEvent.click(tile);
   return { tile, dialog: await view.findByRole("dialog") };
@@ -172,7 +174,9 @@ it("lists only activated skills by path and tier with what they do", async () =>
     { path: "Combat Utility", skills: ["Vampire", "Vampire II"] },
     { path: "Other skills", skills: ["Loose Skill"] },
   ]);
-  expect(overview.getByText("About Vampire II")).toBeTruthy();
+  expect(
+    overview.getByText("About Vampire II").closest("[data-reading-text]"),
+  ).toBeTruthy();
   expect(overview.queryByText("Sleeping Skill")).toBeNull();
   expect(overview.queryByText(/details are not shown/)).toBeNull();
 });
@@ -197,11 +201,11 @@ it("offers a retry instead of showing empty totals when skills fail to load", as
     canReadSkills: () => canRead,
   });
   const retry = await view.findByRole("button", { name: "Try again" });
-  expect(view.queryByText("Skills Activated")).toBeNull();
+  expect(view.queryByText(/Skills? Activated/)).toBeNull();
   expect(view.queryByText("Available SP")).toBeNull();
   canRead = true;
   fireEvent.click(retry);
-  expect(await view.findByRole("button", { name: "1 Skills Activated" })).toBeTruthy();
+  expect(await view.findByRole("button", { name: "1 Skill Activated" })).toBeTruthy();
 });
 
 it("explains an empty overview", async () => {
@@ -218,7 +222,9 @@ it("returns focus to the counter after closing", async () => {
 });
 
 const confirmReset = async (view: ReturnType<typeof mount>) => {
-  fireEvent.click(await view.findByRole("button", { name: /^Reset Skills \(1 free/ }));
+  fireEvent.click(
+    await view.findByRole("button", { name: "Reset Skills (1 free reset left)" }),
+  );
   const confirmation = await view.findByRole("dialog", { name: "Confirm Skill Reset" });
   expect(
     within(confirmation).getByText(/removes all special skill unlocks/),
@@ -352,7 +358,9 @@ it("requires a fresh confirmation if a free reset becomes paid on focus", async 
   await openOverview(view, 1);
   fireEvent.click(await view.findByRole("button", { name: /^Reset Skills \(1 free/ }));
   const free = await view.findByRole("dialog", { name: "Confirm Skill Reset" });
-  expect(within(free).getByText(/Free shared monthly reset/)).toBeTruthy();
+  expect(
+    within(free).getByText(/free monthly reset shared with Bloodright/),
+  ).toBeTruthy();
 
   isFree = false;
   queryClient.getQueryCache().onFocus();

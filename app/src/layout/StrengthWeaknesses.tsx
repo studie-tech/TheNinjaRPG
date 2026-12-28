@@ -654,7 +654,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
             {activatedSkillCount}
           </span>{" "}
           <span className="block text-green-700 text-sm dark:text-green-300">
-            Skills Activated
+            {activatedSkillCount === 1 ? "Skill" : "Skills"} Activated
           </span>
         </button>
 

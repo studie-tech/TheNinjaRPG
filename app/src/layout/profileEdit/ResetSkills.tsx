@@ -10,6 +10,7 @@ import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
+import { cn } from "@/libs/shadui";
 import { SKILL_RESET_WARNING } from "@/libs/skillRequirements";
 import { freeResetNote } from "@/libs/skillReset";
 import { isStaffMember } from "@/utils/permissions";
@@ -34,8 +35,8 @@ export const ResetSkills: React.FC = () => {
         <div className="mb-4 rounded-lg bg-slate-100 p-4 dark:bg-slate-800">
           <div className="space-y-2 text-center">
             <p className="text-muted-foreground text-sm">
-              You have used {resetInfo.freeResetsUsed} shared Skills / Bloodright resets
-              this month.
+              You have used {resetInfo.freeResetsUsed} shared Skills / Bloodright{" "}
+              {resetInfo.freeResetsUsed === 1 ? "reset" : "resets"} this month.
               {resetInfo.freeResetsRemaining === 0 &&
                 " You must wait for monthly reset or pay reputation points."}
             </p>
@@ -201,7 +202,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
         <Button
           id="reset-skills"
           type="submit"
-          className={className}
+          className={cn("h-auto min-h-9 text-balance whitespace-normal", className)}
           disabled={!canReset}
           variant={isCurrent && hasSkills && !canAfford ? "destructive" : variant}
         >
@@ -215,7 +216,6 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
             `Reset Skills (${freeResetNote(
               isStaffMember(userData),
               resetInfo?.freeResetsRemaining ?? 0,
-              "free shared resets",
             )})`
           ) : canAffordPaid ? (
             `Reset Skills for ${COST_SKILL_RESET} Reps`
@@ -233,7 +233,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
       {isFree
         ? isStaffMember(userData)
           ? " (Free for staff member)"
-          : " (Free shared monthly reset)"
+          : ". This uses a free monthly reset shared with Bloodright"
         : ` for ${COST_SKILL_RESET} reputation points`}
       . {SKILL_RESET_WARNING} This action cannot be undone. Are you sure you want to
       continue?
