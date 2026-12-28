@@ -792,7 +792,7 @@ export const applyEffects = (
   // These modify lifesteal_hp/absorb_hp/vampRatio values set by lifesteal/absorb/vamp effects
   healAdjustmentEffects.sort(sortEffects).forEach(resolve);
 
-  // Resolve Curse after activation, Clear, and seals; conversion effects resume when it ends.
+  // Resolve Curse after activation, Clear, and seals to determine who cannot Absorb or Vamp.
   const curseHolders = new Set(
     newUsersEffects
       .filter(
@@ -1483,7 +1483,6 @@ const applyConsequence = (
     if (
       c.lifesteal_hp !== undefined &&
       c.lifesteal_hp >= 0 &&
-      !curseHolders.has(user.userId) &&
       target.curHealth > 0 &&
       user.curHealth > 0
     ) {
