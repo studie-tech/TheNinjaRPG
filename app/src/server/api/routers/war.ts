@@ -145,7 +145,6 @@ import {
   listWarCypherHuntForGetObjectiveWarInfo,
   listWarCypherHuntForNotices,
   listWarForFetchActiveWars,
-  listWarKillForGetObjectiveWarInfo,
   listWarKillForGetWarKills,
   listWarMercenaryForGetMercenaries,
   listWarMercenaryForGetMercenaryOffers,
@@ -158,6 +157,7 @@ import {
   selectVillageForGetObjectiveWarInfo,
   selectVillageForGetVillageMemberCount,
   selectWarCampForGetWarCampNotices,
+  selectWarCombatContributions,
   selectWarContributionForGetObjectiveWarInfo,
   selectWarContributionForGetWarPointClaims,
   selectWarKillForGetWarKillStats,
@@ -500,7 +500,7 @@ export const warRouter = createTRPCRouter({
         contributions,
         completedQuests,
         ownVillage,
-        kills,
+        combatContributions,
         mercenaryHistory,
         mercenaryWarId,
         dailyKillsRows,
@@ -515,7 +515,7 @@ export const warRouter = createTRPCRouter({
           : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
         listQuestHistoryForGetObjectiveWarInfo(ctx.drizzle, ctx),
         selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
-        input.isFieldView ? [] : listWarKillForGetObjectiveWarInfo(ctx.drizzle, input),
+        input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
         listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
         selectWarKillsByVillage(ctx.drizzle, input.warId, {
@@ -568,35 +568,18 @@ export const warRouter = createTRPCRouter({
         (!worldWar || user.villageId !== VILLAGE_SYNDICATE_ID) &&
         isLeader;
       const maskedIds = getMaskedMercenaryIds(mercenaryHistory, ctx.userId);
-      const isMasked = (id: string) => maskedIds.has(id);
       const displayName = (id: string, name: string | null | undefined) =>
-        isMasked(id) ? "Mercenary" : (name ?? "Unknown ninja");
-      const combatContributions = new Map<
-        string,
-        {
-          userId: string;
-          username: string;
-          isMasked: boolean;
-          kills: number;
-          losses: number;
-        }
-      >();
-      for (const kill of kills) {
-        for (const participant of [
-          { userId: kill.killerId, user: kill.killer, result: "kills" as const },
-          { userId: kill.victimId, user: kill.victim, result: "losses" as const },
-        ]) {
-          const contribution = combatContributions.get(participant.userId) ?? {
-            userId: participant.userId,
-            username: displayName(participant.userId, participant.user?.username),
-            isMasked: isMasked(participant.userId),
-            kills: 0,
-            losses: 0,
-          };
-          contribution[participant.result] += 1;
-          combatContributions.set(participant.userId, contribution);
-        }
-      }
+        maskedIds.has(id) ? "Mercenary" : (name ?? "Unknown ninja");
+      const maskContribution = <T extends { userId: string; username: string | null }>({
+        userId,
+        username,
+        ...row
+      }: T) => ({
+        ...row,
+        userId: maskedIds.has(userId) ? null : userId,
+        username: displayName(userId, username),
+        isMasked: maskedIds.has(userId),
+      });
       const dailyKills = Object.fromEntries(
         dailyKillsRows.map((row) => [row.villageId, row.kills]),
       );
@@ -644,17 +627,9 @@ export const warRouter = createTRPCRouter({
         isPartialFirstDay,
         nextResetAt,
         viewerParticipant,
-        contributions: contributions.map((row) => ({
-          ...row,
-          userId: isMasked(row.userId) ? null : row.userId,
-          username: displayName(row.userId, row.username),
-          isMasked: isMasked(row.userId),
-        })),
-        combatContributions: [...combatContributions.values()]
-          .map((row) => ({
-            ...row,
-            userId: row.isMasked ? null : row.userId,
-          }))
+        contributions: contributions.map(maskContribution),
+        combatContributions: combatContributions
+          .map(maskContribution)
           .sort(
             (a, b) =>
               b.kills - a.kills ||

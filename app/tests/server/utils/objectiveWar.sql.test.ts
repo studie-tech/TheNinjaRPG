@@ -25,6 +25,7 @@ import {
   executeCreateCypherQueue,
   expireWarPoints,
   insertCypherQueueMember,
+  selectWarCombatContributions,
 } from "@/queries/war";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { warRouter } from "@/server/api/routers/war";
@@ -202,6 +203,39 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       }),
     ).toBe(false);
     expect(await db.query.warKill.findMany()).toHaveLength(1);
+  });
+  it("returns one combat record per player across both roles, including missing accounts", async () => {
+    const db = await getTestDatabase();
+    const kill = {
+      warId: "w",
+      killerId: "hero",
+      victimId: "foe",
+      killerVillageId: "a",
+      victimVillageId: "b",
+    };
+    await db.insert(warKill).values([
+      { ...kill, id: "first" },
+      { ...kill, id: "second" },
+      { ...kill, id: "third", victimId: "removed" },
+      {
+        ...kill,
+        id: "counter",
+        killerId: "foe",
+        victimId: "hero",
+        killerVillageId: "b",
+        victimVillageId: "a",
+      },
+      { ...kill, id: "elsewhere", warId: "other" },
+    ]);
+    expect(await selectWarCombatContributions(db, { warId: "w" })).toHaveLength(3);
+    const info = await callerForDatabase(warRouter, "hero", db).getObjectiveWarInfo({
+      warId: "w",
+    });
+    expect(info?.combatContributions).toMatchObject([
+      { userId: "hero", kills: 3, losses: 1 },
+      { userId: "foe", kills: 1, losses: 2 },
+      { userId: "removed", username: "Unknown ninja", kills: 0, losses: 1 },
+    ]);
   });
   it("deduplicates replay and credits enemy damage separately from actual recovery", async () => {
     const db = await getTestDatabase();

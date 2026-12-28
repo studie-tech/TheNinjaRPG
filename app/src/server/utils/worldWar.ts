@@ -82,11 +82,11 @@ import {
   listLivingWarCampScores,
   listUnclaimedQueuesForWarCleanup,
   lockActiveWarsForWorldWarCancellation,
+  lockActiveWorldWar,
   rejectPendingWarDeclarationVotes,
   resolveWarCampsForCancelledWars,
   resolveWarCypherHuntsForCancelledWars,
   resolveWorldWarCypherHuntWinner,
-  selectActiveWorldWarForUpdate,
   selectAllLivingWarParticipantsForUpdate,
   selectAllVillagesForUpdate,
   selectWarKillsByVillage,
@@ -327,7 +327,7 @@ export const adminEndWorldWar = async (
   // Elimination penalties already delivered to settlements retain their original expiry.
   return retryOnDeadlock(() =>
     client.transaction(async (tx) => {
-      const [locked] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
+      const [locked] = await lockActiveWorldWar(tx, activeWar.id, "update");
       if (!locked) return false;
       const queues = await listUnclaimedQueuesForWarCleanup(tx, {
         warIds: [activeWar.id],
@@ -398,7 +398,13 @@ export const applyWorldWarAction = async (
     client.transaction(async (tx) => {
       if (action.claim && !(await action.claim(tx))) return null;
 
-      const [warRow] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
+      // Disjoint actions can share the war lock. Cypher progress joins War in its
+      // update, so take the exclusive lock up front to avoid a lock upgrade.
+      const [warRow] = await lockActiveWorldWar(
+        tx,
+        activeWar.id,
+        action.cypherHuntId ? "update" : "share",
+      );
       if (!warRow || !warRow.combatStartedAt || warRow.combatStartedAt > new Date()) {
         throw rejected;
       }
@@ -724,7 +730,7 @@ export const resolveWorldWarCamp = async (client: DrizzleClient, camp: WarCamp) 
       const claimed = await claimWorldWarCampResolution(tx, camp.id);
       if (claimed.rowsAffected === 0) return { newlyZeroVillageIds: [] as string[] };
 
-      const [warRow] = await selectActiveWorldWarForUpdate(tx, camp.warId);
+      const [warRow] = await lockActiveWorldWar(tx, camp.warId, "update");
       if (!warRow) return { newlyZeroVillageIds: [] as string[] };
       const rules = resolveWorldWarRules(warRow.rules);
       const living = await selectAllLivingWarParticipantsForUpdate(tx, camp.warId);
@@ -849,14 +855,6 @@ export const applyWorldWarDailyReset = async (
     new Date(activeWar.combatStartedAt).getTime() > previousMidnight.getTime();
   const receiptId = `world-war-reset:${activeWar.id}:${getUtcDayKey(resetAt)}`;
 
-  const killRows = isPartialFirstDay
-    ? []
-    : await selectWarKillsByVillage(client, activeWar.id, {
-        start: previousMidnight,
-        end: resetAt,
-      });
-  const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
-
   // The receipt insert and the health and reset-time updates must commit together
   // so a retry can neither skip a day nor charge a second drain.
   const outcome = await retryOnDeadlock(() =>
@@ -868,7 +866,7 @@ export const applyWorldWarDailyReset = async (
       );
       if (receipt.rowsAffected === 0) return null;
 
-      const [warRow] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
+      const [warRow] = await lockActiveWorldWar(tx, activeWar.id, "update");
       if (
         !warRow ||
         warRow.lastTokenReductionAt.getTime() !== previousResetAt.getTime()
@@ -879,6 +877,15 @@ export const applyWorldWarDailyReset = async (
       const living = await selectAllLivingWarParticipantsForUpdate(tx, activeWar.id);
       if (living.length < 2) return null;
 
+      // Establish the read snapshot only after the war lock has waited for
+      // pre-midnight kills to commit.
+      const killRows = isPartialFirstDay
+        ? []
+        : await selectWarKillsByVillage(tx, activeWar.id, {
+            start: previousMidnight,
+            end: resetAt,
+          });
+      const killsByVillage = new Map(killRows.map((r) => [r.villageId, r.kills]));
       const updates = living.map((p) => {
         const kills = killsByVillage.get(p.villageId) ?? 0;
         const drain = isPartialFirstDay

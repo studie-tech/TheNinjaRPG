@@ -2227,22 +2227,35 @@ export const selectVillageForGetObjectiveWarInfo = (
     .leftJoin(clan, eq(clan.id, userData.clanId))
     .where(eq(userData.userId, ctx.userId));
 
-/**
- * Build the `warKill` listing for `getObjectiveWarInfo`, selecting row fields
- * `killerId` and `victimId`, using predicates on `warId`.
- */
-export const listWarKillForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "query">,
+/** Group each side of the combat record before joining names, including deleted players. */
+export const selectWarCombatContributions = (
+  client: Pick<DrizzleClient, "select">,
   input: { warId: string },
-) =>
-  client.query.warKill.findMany({
-    columns: { killerId: true, victimId: true },
-    where: eq(warKill.warId, input.warId),
-    with: {
-      killer: { columns: { username: true } },
-      victim: { columns: { username: true } },
-    },
-  });
+) => {
+  const counts = (role: "killer" | "victim") => {
+    const userId = role === "killer" ? warKill.killerId : warKill.victimId;
+    return client
+      .select({
+        userId,
+        kills: (role === "killer" ? count() : sql<number>`0`).as("kills"),
+        losses: (role === "victim" ? count() : sql<number>`0`).as("losses"),
+      })
+      .from(warKill)
+      .where(eq(warKill.warId, input.warId))
+      .groupBy(userId);
+  };
+  const records = counts("killer").unionAll(counts("victim")).as("records");
+  return client
+    .select({
+      userId: records.userId,
+      username: userData.username,
+      kills: sql<number>`SUM(${records.kills})`.mapWith(Number),
+      losses: sql<number>`SUM(${records.losses})`.mapWith(Number),
+    })
+    .from(records)
+    .leftJoin(userData, eq(userData.userId, records.userId))
+    .groupBy(records.userId, userData.username);
+};
 
 /** Build the `warMercenary` listing of every contract a war ever accepted, selecting `userId`. */
 export const listAcceptedWarMercenaries = (

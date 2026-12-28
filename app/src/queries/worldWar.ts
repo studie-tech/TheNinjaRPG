@@ -496,10 +496,11 @@ export const selectWarObjectiveForUpdate = (
     .where(and(eq(warObjective.warId, warId), eq(warObjective.sector, sectorNum)))
     .for("update");
 
-/** Lock the War row to verify it is still ACTIVE and unended. */
-export const selectActiveWorldWarForUpdate = (
+/** Hold the active war open while locking the rows affected by a strategic action. */
+export const lockActiveWorldWar = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
+  strength: "share" | "update",
 ) =>
   client
     .select({
@@ -519,7 +520,7 @@ export const selectActiveWorldWarForUpdate = (
         isNull(war.endedAt),
       ),
     )
-    .for("update");
+    .for(strength);
 
 /** Verify the acting player is a live, unbanned human member of the acting settlement. */
 const findEligibleWorldWarActor = (

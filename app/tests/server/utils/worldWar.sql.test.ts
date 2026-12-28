@@ -76,9 +76,11 @@ import {
   insertUsers,
 } from "../../setup/factories";
 import {
+  aroundStatements,
   beforeStatements,
   failStatements,
   inTransactions,
+  pollUntil,
 } from "../../setup/statements";
 import {
   callerForDatabase,
@@ -1075,6 +1077,56 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
   });
 
+  it("counts a pre-midnight quota kill that commits while the reset waits for the war", async () => {
+    const db = await seedWorld();
+    const resetAt = periodStart("daily", new Date());
+    const start = new Date(resetAt.getTime() - 24 * 3600_000);
+    const started = await startWorldWar(db, "owner-1", start);
+    if (!started.success) throw new Error(started.message);
+    const active = (await fetchSettlementWar(db, started.warId))!;
+    const kill = {
+      warId: active.id,
+      killerId: "kage-konoki",
+      victimId: "kage-shroud",
+      killerVillageId: "v-konoki",
+      victimVillageId: "v-shroud",
+      killedAt: new Date(resetAt.getTime() - 1),
+    };
+    await db.insert(warKill).values(
+      Array.from({ length: defaultWorldWarRules.dailyKillQuota - 1 }, (_, idx) => ({
+        ...kill,
+        id: `kill-${idx}`,
+      })),
+    );
+    let reset: Promise<void> | undefined;
+    let waited = false;
+    const racing = inTransactions(db, (tx) =>
+      aroundStatements(tx, warKill, async (run) => {
+        const inserted = await run();
+        reset = applyWorldWarDailyReset(db, active, start, resetAt);
+        waited = await lockWaitObserved({ table: "War", requestedMode: "X" });
+        return inserted;
+      }),
+    );
+    const applied = await applyWorldWarAction(racing, active, {
+      id: "last-attack",
+      userId: kill.killerId,
+      sideVillageId: kill.killerVillageId,
+      targetVillageId: kill.victimVillageId,
+      damage: 5,
+      kills: [{ ...kill, id: "quota" }],
+    });
+    await reset;
+    expect(applied).toBe(true);
+    expect(waited).toBe(true);
+    const actor = await db.query.warParticipant.findFirst({
+      where: eq(warParticipant.villageId, kill.killerVillageId),
+    });
+    expect(actor?.warHealth).toBe(
+      defaultWorldWarRules.townhallHp - defaultWorldWarRules.dailyDecay,
+    );
+  });
+
   it("applies first-day grace 400 drain, full-day 10-kill quota (400 vs 3000), immediate level-1 elimination, and 2x victory settlement", async () => {
     const db = await seedWorld();
     const firstReset = periodStart("daily", new Date());
@@ -1201,6 +1253,55 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(regenBoost?.value).toBe(WAR_WINNING_BOOST_REGEN_PERC * 2);
     expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
   });
+
+  it.each(["disjoint", "same target", "Cypher"])(
+    "holds the required locks during concurrent attacks (%s)",
+    async (scenario) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      const active = (await fetchSettlementWar(db, started.warId))!;
+      let other: Promise<boolean> | undefined;
+      let observed = false;
+      const racing = inTransactions(db, (tx) =>
+        beforeStatements(tx, warActionReceipt, [
+          async () => {
+            other = applyWorldWarAction(db, active, {
+              id: "other",
+              userId: "leader-hideout",
+              sideVillageId: "f-hideout",
+              targetVillageId:
+                scenario === "same target" ? "v-shroud" : VILLAGE_SYNDICATE_ID,
+              damage: 10,
+              ...(scenario === "Cypher" && { cypherHuntId: "hunt", cypherProgress: 1 }),
+            });
+            // A disjoint attack can commit before this one writes its receipt.
+            // A shared target or a Cypher update must wait for the corresponding lock.
+            observed =
+              scenario === "disjoint"
+                ? await pollUntil(
+                    async () => !!(await db.query.warActionReceipt.findFirst()),
+                    { intervalMs: 10 },
+                  )
+                : await lockWaitObserved({
+                    table: scenario === "Cypher" ? "War" : "WarParticipant",
+                    requestedMode: "X",
+                  });
+          },
+        ]),
+      );
+      const applied = await applyWorldWarAction(racing, active, {
+        id: "first",
+        userId: "kage-konoki",
+        sideVillageId: "v-konoki",
+        targetVillageId: "v-shroud",
+        damage: 5,
+      });
+      expect(await other).toBe(true);
+      expect(applied).toBe(true);
+      expect(observed).toBe(true);
+    },
+  );
 
   it("checks actor eligibility under participant locks and records the action once", async () => {
     const db = await seedWorld();
