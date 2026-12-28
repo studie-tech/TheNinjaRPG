@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
   Bone,
+  Box3,
   BoxGeometry,
   Group,
   IncrementStencilOp,
@@ -25,6 +26,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as wander from "@/libs/overworldWander";
+import { villageCast } from "@/libs/quest/villageCast";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
@@ -51,6 +53,7 @@ import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
+import { villagePost } from "@/validators/encounter";
 import { deferred } from "../../setup/deferred";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 
@@ -195,6 +198,40 @@ const fixture = (
   };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("keeps firewood on its post and releases the woodpile when the post or scene leaves", () => {
+  const { actors, snapshot, controller } = fixture(false, () => 1.5);
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({ side: 1, prop: "firewood" });
+  map.anchors.push({ key: "yard", x: 2, y: 3, post });
+  const { landmarks } = villageCast(map);
+  const site = landmarks[0]!;
+  expect(site).toMatchObject({ kind: "firewood", x: 2, y: 2 });
+  actors.sync({ ...snapshot, landmarks });
+  const pile = actors.container.getObjectByName("village-street-cargo");
+  if (!(pile instanceof Mesh)) throw new Error("Missing firewood");
+  const target = actors.landmarkPosition(site.key)!;
+  expect(pile.getWorldPosition(new Vector3())).toEqual(target);
+  const bounds = new Box3().setFromObject(pile);
+  expect(bounds.min.y).toBeCloseTo(1.5);
+  expect(bounds.max.y).toBeGreaterThan(2);
+  const geometry = vi.spyOn(pile.geometry, "dispose");
+  const material = vi.spyOn(pile.material, "dispose");
+  const x = target.x;
+  actors.sync({ ...snapshot, landmarks: [{ ...site, x: site.x + 1 }] });
+  expect(pile.getWorldPosition(new Vector3()).x).toBeCloseTo(x + 3);
+  expect(actors.landmarkPosition(site.key)).toBe(target);
+  actors.sync(snapshot);
+  expect(actors.landmarkPosition(site.key)).toBeUndefined();
+  expect(geometry).toHaveBeenCalledTimes(1);
+  expect(material).toHaveBeenCalledTimes(1);
+  actors.sync({ ...snapshot, landmarks });
+  const replacement = actors.container.getObjectByName("village-street-cargo");
+  if (!(replacement instanceof Mesh)) throw new Error("Missing replacement firewood");
+  const dispose = vi.spyOn(replacement.geometry, "dispose");
+  controller.abort();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
 
 it("shares reachable tiles across a roaming group and retains each walk through fresh presence packets", () => {
   const f = fixture();

@@ -60,6 +60,7 @@ import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import scenery from "@/libs/rendering/world3d/scenery.json";
+import { createStreetCargo } from "@/libs/rendering/world3d/streetCargo";
 import {
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
@@ -213,7 +214,31 @@ export const createWorldTravelActors = (options: {
       z: -1.22,
     },
     crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
+    firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
   } as const;
+  const mountLandmark = (root: Group, kind: StoryLandmark["kind"]) => {
+    const prop = sceneryByKind[kind];
+    root.scale.setScalar(prop.scale);
+    root.rotation.y = prop.yaw;
+    if ("cargo" in prop) {
+      // The landmark root owns the transform and camera target for this single bundle.
+      return createStreetCargo(root, [
+        { kind: prop.cargo, x: 0, y: 0, z: 0, yaw: 0, cloth: "leaf" },
+      ]).dispose;
+    }
+    const lease = acquireModelMedia(scenery.models[prop.model].media);
+    void lease.resource
+      .then(({ scene }) => {
+        if (!root.parent) return;
+        root.add(scene.clone());
+        options.invalidate();
+      })
+      .catch((error) => {
+        if (root.parent)
+          reportRendererFailure(error, { surface: "travel", phase: "init" });
+      });
+    return lease.release;
+  };
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
   const landmarks = new Map<
     string,
@@ -235,28 +260,13 @@ export const createWorldTravelActors = (options: {
       const prop = sceneryByKind[site.kind];
       let root = landmarks.get(site.key)?.root;
       if (!root) {
-        const source = scenery.models[prop.model];
-        const lease = acquireModelMedia(source.media);
-        const anchor = new Group();
-        anchor.scale.setScalar(prop.scale);
-        anchor.rotation.y = prop.yaw;
+        root = new Group();
         landmarks.set(site.key, {
           kind: site.kind,
-          root: anchor,
-          release: () => lease.release(),
+          root,
+          release: mountLandmark(root, site.kind),
         });
-        container.add(anchor);
-        root = anchor;
-        void lease.resource
-          .then(({ scene }) => {
-            if (!anchor.parent) return;
-            anchor.add(scene.clone());
-            options.invalidate();
-          })
-          .catch((error) => {
-            if (anchor.parent)
-              reportRendererFailure(error, { surface: "travel", phase: "init" });
-          });
+        container.add(root);
       }
       const x = point.x + prop.x;
       const z = point.z + prop.z;
