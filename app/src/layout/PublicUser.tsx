@@ -289,6 +289,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
   const canChange = !!userData && canClearUserNindo({ role: viewerRole });
   const canForceAwake = !!userData && canUnstuckVillage(viewerRole);
+  const canAwardXp = !!userData && canAwardExperience({ role: viewerRole });
   const canSeeSecrets = userData && canSeeSecretData(viewerRole);
   const enableReports = showReports && canSeeSecrets;
   const enablePaypal = showTransactions && canSeeSecrets;
@@ -302,6 +303,20 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
     showCombatLogs &&
     userData &&
     (userData.userId === userId || canViewOtherUsersBattleLogs(viewerRole));
+
+  useEffect(() => {
+    if (!canChange) {
+      setAvatarUpdateTarget(null);
+      setClearNindoTarget(null);
+    }
+    if (!canForceAwake) {
+      setShowForceAwakeModal(false);
+      setForceAwakeTarget(null);
+      setForceAwakeReason("");
+    }
+    if (viewerRole === "USER") setShowEditModal(false);
+    if (!canAwardXp) setShowExperienceAwardModal(false);
+  }, [canChange, canForceAwake, canAwardXp, viewerRole]);
 
   // Two-level filtering
   const state = useFiltering();
@@ -1093,7 +1108,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
 
-            {userData && canAwardExperience({ role: viewerRole }) && (
+            {canAwardXp && (
               <>
                 <TooltipProvider>
                   <Tooltip>

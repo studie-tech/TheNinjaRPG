@@ -234,7 +234,9 @@ export const VillageWar: React.FC<{
 
   // Mutations
   const allyOffers = useAllyOfferActions();
-  const adminEnd = useAdminEndWar(war.id);
+  const canAdminEnd =
+    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
+  const adminEnd = useAdminEndWar(war.id, canAdminEnd);
 
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
@@ -262,8 +264,6 @@ export const VillageWar: React.FC<{
       },
     });
 
-  const canAdminEnd =
-    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
   const isAdminEnding = adminEnd.isPending;
   const competingVillageWarMutation =
     allyOffers.isPending || isCreatingOffer || isAdminEnding;

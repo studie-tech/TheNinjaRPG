@@ -58,7 +58,7 @@ export function ForumManagementScreen() {
     canResumeModeration:
       u.playsAsPlayer && !u.isBanned && !u.isSilenced && canModerate(u.role),
   }));
-  const [tab, setTab] = useState("review");
+  const [selectedTab, setSelectedTab] = useState("review");
   const [query, setQuery] = useState("");
   const [reviewPage, setReviewPage] = useState(0);
   const debouncedQuery = useDebouncedValue(query);
@@ -66,6 +66,26 @@ export function ForumManagementScreen() {
     { query: debouncedQuery, reviewPage },
     { enabled: !!user, placeholderData: (previous) => previous },
   );
+  const canManage = data.data?.canManage;
+  const canModerateBoards =
+    canManage || data.data?.boards.some((board) => board.permissions.moderate);
+  const tabs = [
+    { key: "review", label: "Approvals", icon: ClipboardCheck },
+    ...(canManage
+      ? [
+          { key: "structure", label: "Boards", icon: FolderTree },
+          { key: "staff", label: "Staff", icon: Users },
+        ]
+      : []),
+    ...(canModerateBoards
+      ? [{ key: "restrictions", label: "Restrictions", icon: Ban }]
+      : []),
+    { key: "logs", label: "Audit log", icon: ScrollText },
+    ...(canModerateBoards
+      ? [{ key: "analytics", label: "Analytics", icon: BarChart3 }]
+      : []),
+  ];
+  const tab = tabs.some(({ key }) => key === selectedTab) ? selectedTab : "review";
   const utils = api.useUtils();
   const refresh = async () => {
     await Promise.all([
@@ -117,24 +137,7 @@ export function ForumManagementScreen() {
             aria-label="Staff tools"
             className="@container mb-4 flex gap-2 border-b pb-3"
           >
-            {[
-              { key: "review", label: "Approvals", icon: ClipboardCheck },
-              ...(data.data.canManage
-                ? [
-                    { key: "structure", label: "Boards", icon: FolderTree },
-                    { key: "staff", label: "Staff", icon: Users },
-                  ]
-                : []),
-              ...(data.data.canManage ||
-              data.data.boards.some((b) => b.permissions.moderate)
-                ? [{ key: "restrictions", label: "Restrictions", icon: Ban }]
-                : []),
-              { key: "logs", label: "Audit log", icon: ScrollText },
-              ...(data.data.canManage ||
-              data.data.boards.some((b) => b.permissions.moderate)
-                ? [{ key: "analytics", label: "Analytics", icon: BarChart3 }]
-                : []),
-            ].map(({ key, label, icon: Icon }) => (
+            {tabs.map(({ key, label, icon: Icon }) => (
               <Button
                 key={key}
                 variant={tab === key ? "default" : "outline"}
@@ -143,7 +146,7 @@ export function ForumManagementScreen() {
                 aria-label={label}
                 hoverText={label}
                 aria-pressed={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => setSelectedTab(key)}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="hidden @min-[42rem]:inline">{label}</span>

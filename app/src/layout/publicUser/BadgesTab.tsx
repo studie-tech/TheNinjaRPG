@@ -137,6 +137,14 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
     setRemovedAssignments(new Set());
   }, [userId, username]);
 
+  useEffect(() => {
+    if (canModify) return;
+    setAssignment(null);
+    setRemoval(null);
+    setPopoverOpen(false);
+    setStatisticsBadge(null);
+  }, [canModify]);
+
   const openBadgeAssignment = (badgeId: string) => {
     if (assignmentFlight.current() || removalFlight.current()) return;
     const selectedBadge = allBadges?.find((entry) => entry.id === badgeId);

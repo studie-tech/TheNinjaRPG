@@ -30,6 +30,7 @@ let holdSave: boolean;
 let finishSave: (() => void) | undefined;
 let reviewPosts: NonNullable<RouterOutputs["forum"]["administration"]>["posts"];
 let reviewRequests: { path: string; input: unknown }[];
+let canManage: boolean;
 let canModerate: boolean;
 let hasMoreReviews: boolean;
 
@@ -42,6 +43,7 @@ beforeEach(() => {
   finishSave = undefined;
   reviewPosts = [];
   reviewRequests = [];
+  canManage = true;
   canModerate = true;
   hasMoreReviews = false;
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -97,10 +99,11 @@ function renderWorkspace(hasAccess: boolean) {
         ({ op }) =>
           observable((observer) => {
             let data: unknown = [];
+            if (op.path === "forum.analytics") data = null;
             if (op.path === "forum.administration" && !hasAccess) data = null;
             else if (op.path === "forum.administration")
               data = {
-                canManage: true,
+                canManage,
                 boards: hasLocations
                   ? [
                       {
@@ -189,6 +192,26 @@ it("keeps individual forum access available in player view", async () => {
   const view = await renderManagement("Approvals");
   expect(view.queryByRole("link", { name: "Staff tools" })).toBeNull();
 });
+
+it.each(["Boards", "Staff", "Restrictions", "Analytics"])(
+  "returns to approvals when a refreshed grant no longer allows %s",
+  async (name) => {
+    const view = await renderManagement(name);
+    expect(view.getByRole("button", { name, pressed: true })).toBeTruthy();
+    canManage = false;
+    canModerate = false;
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    expect(
+      await view.findByRole("button", { name: "Approvals", pressed: true }),
+    ).toBeTruthy();
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(
+      view.getByText("No content awaiting approval or recovery on this page."),
+    ).toBeTruthy();
+  },
+);
 
 it("explains a missing player and applies selection and clearing without a second confirmation", async () => {
   const view = await renderManagement();

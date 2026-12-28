@@ -208,4 +208,8 @@ it("closes staff-only clan battle deletion in player view", () => {
   view.rerender(<ClanBattles clanId="home" canCreate={false} />);
   expect(view.queryByRole("dialog")).toBeNull();
   expect(view.queryByRole("button", { name: "Delete battle" })).toBeNull();
+  actor.playsAsPlayer = false;
+  view.rerender(<ClanBattles clanId="home" canCreate={false} />);
+  expect(view.getByRole("button", { name: "Delete battle" })).toBeTruthy();
+  expect(view.queryByRole("dialog")).toBeNull();
 });

@@ -31,7 +31,9 @@ export const SectorWar: React.FC<{
   const utils = api.useUtils();
 
   // Mutations
-  const adminEnd = useAdminEndWar(war.id);
+  const canAdminEnd =
+    war.status === "ACTIVE" && canAdministrateWars(getContentRole(user));
+  const adminEnd = useAdminEndWar(war.id, canAdminEnd);
   const { mutate: buildShrine, isPending: isBuilding } =
     api.war.buildShrine.useMutation({
       onSuccess: async (data) => {
@@ -51,7 +53,6 @@ export const SectorWar: React.FC<{
   if (war.status !== "ACTIVE") return null;
 
   // Derived
-  const canAdminEnd = canAdministrateWars(getContentRole(user));
   const isFaction = !!user.village && isFactionVillage(user.village);
   const canBuildShrine =
     isKage &&

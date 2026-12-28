@@ -710,6 +710,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const canAbandon =
     !isAbandoned && !props.compact && !!questStartedAt && !abandonBlocked;
 
+  useEffect(() => {
+    if (!canAbandon) setAbandonDialogIdentity(null);
+  }, [canAbandon]);
+
   const abandonCurrentQuest = async () => {
     if (!canAbandon || abandonFlight.current() || !questStartedAt) return;
 

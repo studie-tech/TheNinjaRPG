@@ -639,6 +639,9 @@ describe("objective war townhall health", () => {
       view.rerender(card(true));
       expect(view.queryByRole("dialog")).toBeNull();
       expect(view.queryByRole("button", { name })).toBeNull();
+      view.rerender(card(false));
+      expect(view.getByRole("button", { name })).toBeTruthy();
+      expect(view.queryByRole("dialog")).toBeNull();
     },
   );
 

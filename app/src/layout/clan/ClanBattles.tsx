@@ -75,6 +75,9 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
   const [isChallengeModalOpen, setIsChallengeModalOpen] = useState(false);
   const [deletingBattleId, setDeletingBattleId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  useEffect(() => {
+    if (!canDeleteBattle) setDeletingBattleId(null);
+  }, [canDeleteBattle]);
   // Hide successful deletions while a refetch can still expose its cached rows.
   const [deletedBattleIds, setDeletedBattleIds] = useState<Set<string>>(
     () => new Set(),

@@ -65,8 +65,8 @@ const renderEntry = (
   const view = render(entry());
   return {
     ...view,
-    enterPlayerView: () => {
-      data.playsAsPlayer = true;
+    setPlayerView: (enabled: boolean) => {
+      data.playsAsPlayer = enabled;
       view.rerender(entry());
     },
   };
@@ -164,10 +164,13 @@ describe("logbook abandon control", () => {
     expect(lockedReason()).toBeNull();
     fireEvent.click(abandonButton() as HTMLElement);
     expect(screen.getByRole("button", { name: "Abandon quest" })).toBeTruthy();
-    staffView.enterPlayerView();
+    staffView.setPlayerView(true);
     expect(screen.queryByRole("button", { name: "Abandon quest" })).toBeNull();
     expect(abandonButton()).toBeNull();
     expect(lockedReason()).toBeTruthy();
+    staffView.setPlayerView(false);
+    expect(abandonButton()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abandon quest" })).toBeNull();
   });
 
   it("hides the control in the compact panel and without a recorded start", () => {

@@ -129,12 +129,14 @@ it.each(["Add", "Remove"])(
       );
     }
     expect(view.getByRole("dialog", { name: `${action} badge` })).toBeTruthy();
-    mockUserContextValue({ data: { role: "OWNER", playsAsPlayer: true } });
-    view.rerender(
-      <BadgesTab userId="target" username="Target" currentBadges={currentBadges} />,
-    );
-    expect(view.queryByRole("dialog")).toBeNull();
-    expect(view.getByAltText("Old Badge")).toBeTruthy();
+    for (const playsAsPlayer of [true, false]) {
+      mockUserContextValue({ data: { role: "OWNER", playsAsPlayer } });
+      view.rerender(
+        <BadgesTab userId="target" username="Target" currentBadges={currentBadges} />,
+      );
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(view.getByAltText("Old Badge")).toBeTruthy();
+    }
   },
 );
 

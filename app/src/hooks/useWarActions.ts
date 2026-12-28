@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { showMutationToast } from "@/libs/toast";
 
@@ -35,9 +35,12 @@ export const useAllyOfferActions = () => {
 };
 
 /** Administrative war removal; its confirmation dialog stays open if the server refuses. */
-export const useAdminEndWar = (warId: string) => {
+export const useAdminEndWar = (warId: string, canAdminEnd: boolean) => {
   const utils = api.useUtils();
   const [showDialog, setShowDialog] = useState(false);
+  useEffect(() => {
+    if (!canAdminEnd) setShowDialog(false);
+  }, [canAdminEnd]);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
