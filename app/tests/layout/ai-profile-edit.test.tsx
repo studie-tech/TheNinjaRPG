@@ -163,10 +163,7 @@ const usable = (name: string, target = "OPPONENT", range = 3, method = "SINGLE")
 });
 
 /** The rule rows that open an editor, in list order. */
-const rows = (view: View) =>
-  view
-    .getAllByRole("button")
-    .filter((button) => /^\d+Rule \d+: /.test(button.textContent ?? ""));
+const rows = (view: View) => view.queryAllByRole("button", { name: /^Rule \d+:/ });
 /** Choose an entry from a rule's menu. */
 const ruleMenu = (view: View, number: number, entry: string) => {
   fireEvent.click(view.getByRole("button", { name: `Rule ${number} actions` }));
@@ -258,6 +255,7 @@ describe("controlled companion AI configuration", () => {
     // A running save keeps both its buttons and the rules out of reach.
     const bar = view.getByRole("region", { name: "Save rules" });
     expect(within(bar).getAllByRole("button").every(isDisabled)).toBe(true);
+    expect(saveButton(view).getAttribute("aria-busy")).toBe("true");
     expect(view.queryByRole("button", { name: "Add rule" })).toBeNull();
     view.rerender(component(false, true));
     expect(isDisabled(saveButton(view))).toBe(true);
@@ -1003,11 +1001,15 @@ describe("a player's rules for a jutsu loadout", () => {
         "1 rule names jutsu or items you don't have equipped. Battles skip that rule, and a combo never gets past a missing step, until they're equipped again.",
       ),
     ).toBeDefined();
-    expect(rows(view)[0]?.textContent).toBe(
-      "1Rule 1: AlwaysUse Fire Ball on a random opponent not equipped",
-    );
+    expect(
+      view.getByRole("button", {
+        name: /^Rule 1:\s*Always\s*Use Fire Ball on a random opponent not equipped$/,
+      }),
+    ).toBeTruthy();
     // Only that rule carries the tag.
-    expect(rows(view)[1]?.textContent).toBe("2Rule 2: AlwaysEnd my turn");
+    expect(
+      view.getByRole("button", { name: /^Rule 2:\s*Always\s*End my turn$/ }),
+    ).toBeTruthy();
   });
 
   it("tells the caller while the Default or Custom choice switches", () => {

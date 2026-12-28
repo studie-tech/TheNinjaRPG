@@ -1,4 +1,5 @@
 import { act } from "@testing-library/react";
+import { swapProperty } from "./browserGlobals";
 
 /**
  * Stand in for IntersectionObserver. An observer whose bottom margin reaches past the page
@@ -9,7 +10,6 @@ import { act } from "@testing-library/react";
 export const installLayoutObserver = (
   isInView: (target: Element) => boolean = () => true,
 ) => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
   let reports: { owner: object; report: () => void }[] = [];
   class LayoutObserver {
     constructor(
@@ -37,16 +37,8 @@ export const installLayoutObserver = (
       reports = reports.filter(({ owner }) => owner !== this);
     }
   }
-  Object.defineProperty(globalThis, "IntersectionObserver", {
-    configurable: true,
-    writable: true,
-    value: LayoutObserver,
-  });
   return {
     recheck: () => act(() => reports.forEach(({ report }) => report())),
-    restore: () => {
-      if (original) Object.defineProperty(globalThis, "IntersectionObserver", original);
-      else Reflect.deleteProperty(globalThis, "IntersectionObserver");
-    },
+    restore: swapProperty(globalThis, "IntersectionObserver", LayoutObserver),
   };
 };

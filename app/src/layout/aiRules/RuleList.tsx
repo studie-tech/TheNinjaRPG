@@ -33,49 +33,38 @@ export const RuleList: React.FC<RuleListProps> = (props) => {
       // The header or a notice above already sets the list apart.
       className="flex flex-col [&>li:first-child]:border-t-0 [&>li:first-child>:first-child]:border-t-0"
     >
-      {segments(rules).flatMap((segment) =>
-        segment.group ? (
-          <li
-            key={`group-${segment.group.id}-${segment.occurrence}`}
-            className="flex flex-col"
-          >
+      {segments(rules).flatMap((segment) => {
+        const { group, start } = segment;
+        const renderRows = () =>
+          segment.rules.map((rule, offset) => (
+            <RuleRow key={rule.id} {...props} rule={rule} index={start + offset} />
+          ));
+        if (!group) return renderRows();
+        const isCollapsed = props.collapsedGroups.includes(group.id);
+        return (
+          <li key={`group-${group.id}-${segment.occurrence}`} className="flex flex-col">
             <GroupHeading
-              group={segment.group}
+              group={group}
               canEdit={props.canEdit}
-              isCollapsed={props.collapsedGroups.includes(segment.group.id)}
+              isCollapsed={isCollapsed}
               isContinued={segment.occurrence > 0}
-              numbers={[segment.start + 1, segment.start + segment.rules.length]}
+              numbers={[start + 1, start + segment.rules.length]}
               onToggle={props.onToggleGroup}
               onChange={props.onChangeGroup}
               onUngroup={props.onUngroup}
             />
-            <ol
-              aria-label={segment.group.name.trim() || "Unnamed group"}
-              hidden={props.collapsedGroups.includes(segment.group.id)}
-              // A line beside the group's rules shows where the group ends.
-              className="border-primary/50 mb-2 ml-4 border-l-2 dark:border-amber-200/50"
-            >
-              {segment.rules.map((rule, offset) => (
-                <RuleRow
-                  key={rule.id}
-                  {...props}
-                  rule={rule}
-                  index={segment.start + offset}
-                />
-              ))}
-            </ol>
+            {!isCollapsed && (
+              <ol
+                aria-label={group.name.trim() || "Unnamed group"}
+                // A line beside the group's rules shows where the group ends.
+                className="border-primary/50 mb-2 ml-4 border-l-2 dark:border-amber-200/50"
+              >
+                {renderRows()}
+              </ol>
+            )}
           </li>
-        ) : (
-          segment.rules.map((rule, offset) => (
-            <RuleRow
-              key={rule.id}
-              {...props}
-              rule={rule}
-              index={segment.start + offset}
-            />
-          ))
-        ),
-      )}
+        );
+      })}
     </ol>
   );
 };

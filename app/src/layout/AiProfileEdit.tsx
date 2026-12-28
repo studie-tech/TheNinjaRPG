@@ -147,6 +147,8 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   // those stay a player's rules for staff too.
   const isOwnRules = props.maxCustomRules !== undefined;
   const editsAsStaff = canChangeContent(userData?.role ?? "USER") && !isOwnRules;
+  // A player's own rules always end with the fallback rules, as in battle.
+  const requiresFallback = !editsAsStaff && !isControlled;
   const canChangeDefault =
     canChangeDefaultAiProfile(userData?.role ?? "USER") && !isOwnRules;
 
@@ -271,14 +273,10 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     const source = await utils.ai.getAiProfile.fetch({ id }).catch(() => null);
     setCopyingId(null);
     if (!source) return;
-    const copied = normalizeAiRuleRounds(structuredClone(source.rules));
-    if (includeDefault || (!editsAsStaff && !isControlled)) {
-      enforceExtraRules(copied, getBackupRules());
-    }
     setPendingCopy({
       draft,
       profile: from,
-      rules: copied.map((rule) => ({ ...rule, id: nanoid() })),
+      rules: prepareDraftRules(source.rules, requiresFallback || !!includeDefault),
       name,
     });
   };
@@ -286,14 +284,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   /** Restore the current profile on a switch, a confirmed change or an explicit discard. */
   const hydrate = (discard = false) => {
     if (!profile) return;
-    const copyRules = normalizeAiRuleRounds(structuredClone(profile.rules));
-    // A player's own rules always end with the fallback rules, as in battle.
-    const includes = profile.includeDefaultRules || (!editsAsStaff && !isControlled);
-    if (includes) enforceExtraRules(copyRules, getBackupRules());
-    const key = draftKey(copyRules, includes);
+    const includes = requiresFallback || profile.includeDefaultRules;
+    const draft = prepareDraftRules(profile.rules, includes);
+    const key = draftKey(draft, includes);
     // A companion reload can echo a confirmed save after the next edit has started.
     if (isControlled && !discard && key === savedDraft) return;
-    setRules(copyRules.map((rule) => ({ ...rule, id: nanoid() })));
+    setRules(draft);
     setIncludeDefault(includes);
     setSavedDraft(key);
     setActiveElement("");
@@ -881,15 +877,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                 <Button
                   className="min-h-[44px]"
                   tabIndex={isFloating ? -1 : undefined}
+                  loading={isSaving}
                   // Copied rules that are still loading would land in the draft after it is saved.
                   disabled={!canEdit || copyingId !== null || hasNoRules}
                   onClick={() => save(isFloating)}
                 >
-                  {isSaving ? (
-                    <Loader size={16} noPadding />
-                  ) : (
-                    (props.configuration?.saveLabel ?? "Save rules")
-                  )}
+                  {props.configuration?.saveLabel ?? "Save rules"}
                 </Button>
               </>
             )}
@@ -921,6 +914,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       </Modal>
     </ContentBox>
   );
+};
+
+/** Give loaded or copied rules fresh editor identities, including any required fallbacks. */
+const prepareDraftRules = (source: AiRuleType[], includeDefault: boolean) => {
+  const rules = normalizeAiRuleRounds(source);
+  if (includeDefault) enforceExtraRules(rules, getBackupRules());
+  return rules.map((rule) => ({ ...rule, id: nanoid() }));
 };
 
 /**
