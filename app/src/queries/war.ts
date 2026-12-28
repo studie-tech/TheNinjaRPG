@@ -1603,12 +1603,27 @@ export const listWarForFetchWarCampEntry = (
                   eq(warCypherHunt.defenderSector, destination),
                   isNotNull(warCypherHunt.defenderDecryptedAt),
                 ),
+                inArray(
+                  warCypherHunt.id,
+                  client
+                    .select({ huntId: warCypherHuntParticipant.huntId })
+                    .from(warCypherHuntParticipant)
+                    .where(
+                      and(
+                        eq(warCypherHuntParticipant.sector, destination),
+                        isNotNull(warCypherHuntParticipant.decryptedAt),
+                      ),
+                    ),
+                ),
               ),
             ),
           ),
       ),
     ),
     with: {
+      participants: {
+        columns: { villageId: true, warHealth: true, eliminatedAt: true },
+      },
       warAllies: { where: activeWarAllyWhere() },
       warMercenaries: { where: activeWarMercenaryWhere() },
     },
@@ -1892,7 +1907,7 @@ export const findWarForCypherHunt = (
     },
   });
 
-/** List open Cypher Hunt group lobbies for one side of a hunt, including member profiles. */
+/** Load open lobbies for one side with only the fields needed to mask and display seats. */
 export const listCypherQueuesForSide = (
   client: Pick<DrizzleClient, "query">,
   huntIds: string[],
@@ -1907,19 +1922,16 @@ export const listCypherQueuesForSide = (
           eq(mpvpBattleQueue.defenderEntityId, sideVillageId),
           isNull(mpvpBattleQueue.battleId),
         ),
+        columns: {
+          id: true,
+          attackerEntityId: true,
+          createdAt: true,
+          raidMaxPlayers: true,
+        },
         with: {
           queue: {
-            with: {
-              user: {
-                columns: {
-                  userId: true,
-                  username: true,
-                  avatar: true,
-                  level: true,
-                  rank: true,
-                },
-              },
-            },
+            columns: { userId: true },
+            with: { user: { columns: { username: true } } },
             orderBy: [asc(mpvpBattleUser.slot)],
           },
         },
@@ -1938,6 +1950,23 @@ export const findCypherQueueForStartBattle = (
     ),
     with: { queue: { orderBy: [asc(mpvpBattleUser.slot)] } },
   });
+
+/** Revalidate every seat after the group claim has closed admission to new members. */
+export const listCypherQueueMembers = (
+  client: Pick<DrizzleClient, "select">,
+  teamId: string,
+  warId: string,
+  side: string,
+) =>
+  client
+    .select({
+      id: mpvpBattleUser.id,
+      userId: mpvpBattleUser.userId,
+      isEligible: sql`IF(${warMembershipGuard(warId, side)}, 1, 0)`.mapWith(Number),
+    })
+    .from(mpvpBattleUser)
+    .leftJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
+    .where(eq(mpvpBattleUser.clanBattleId, teamId));
 
 /** Lookup the user's current Cypher Hunt queue seat and parent lobby. */
 export const findCypherQueueMemberForUser = (
@@ -2278,7 +2307,7 @@ export const updateUserDataForStartWarMission = (
         eq(userData.isBanned, false),
         sql`EXISTS (SELECT 1 FROM War currentWar WHERE currentWar.id = ${activeWar.id}
               AND ${objectiveWarActiveSql("currentWar")}
-              AND ${warMissionMembershipGuard(activeWar.id, side, ctx.userId)})`,
+              AND ${warMembershipGuard(activeWar.id, side, ctx.userId)})`,
       ),
     );
 
@@ -2354,7 +2383,7 @@ export const updateUserDataForClaim = (
         eq(userData.sector, attempt.sector),
         sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.id')) = ${attempt.id}`,
         sql`SYSDATE(3) >= ${new Date(attempt.endsAt)}`,
-        warMissionMembershipGuard(activeWar.id, attempt.sideVillageId, ctx.userId),
+        warMembershipGuard(activeWar.id, attempt.sideVillageId, ctx.userId),
       ),
     );
 
@@ -2920,16 +2949,19 @@ const objectiveWarActiveSql = (table: WarTableName = "War") =>
   sql`(${objectiveWarOpenSql(table)} AND ${sql.identifier(table)}.combatStartedAt <= SYSDATE(3))`;
 
 /** An accepted contract in another open war excludes the user from every other war. */
-const notExclusiveMercenaryElsewhere = (userId: string, warId: string | SQLWrapper) =>
+const notExclusiveMercenaryElsewhere = (
+  userId: string | SQLWrapper,
+  warId: string | SQLWrapper,
+) =>
   sql`NOT EXISTS (SELECT 1 FROM WarMercenary exclusiveMerc INNER JOIN War exclusiveWar ON exclusiveWar.id = exclusiveMerc.warId
       WHERE exclusiveMerc.userId = ${userId} AND exclusiveMerc.warId != ${warId} AND exclusiveMerc.acceptedAt IS NOT NULL AND exclusiveMerc.endedAt IS NULL
       AND ${objectiveWarOpenSql("exclusiveWar")})`;
 
-/** Recheck live affiliation when a mission is claimed, including a racing resignation or elimination. */
-export const warMissionMembershipGuard = (
+/** Recheck the player's side on mission and Cypher claims, including racing dismissals and eliminations. */
+export const warMembershipGuard = (
   warId: string,
   side: string,
-  userId: string,
+  userId: string | SQLWrapper = userData.userId,
 ) => sql`
   ${notExclusiveMercenaryElsewhere(userId, warId)}
   AND NOT EXISTS (SELECT 1 FROM WarParticipant eliminatedWp WHERE eliminatedWp.warId = ${warId} AND eliminatedWp.villageId = ${side} AND (eliminatedWp.eliminatedAt IS NOT NULL OR eliminatedWp.warHealth <= 0))

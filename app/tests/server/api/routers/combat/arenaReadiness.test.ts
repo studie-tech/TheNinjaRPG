@@ -23,6 +23,10 @@ import {
   userQueue,
   userVote,
   village,
+  villageAlliance,
+  villageStructure,
+  war,
+  warParticipant,
 } from "@/drizzle/schema";
 import {
   ARENA_WAKE_CONFIRMATION_REQUIRED,
@@ -41,6 +45,7 @@ import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { statSchema } from "@/validators/combat";
 import { SimpleObjective } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
+import { defaultWorldWarRules, resolveWarRules } from "@/validators/war";
 import { withAfterTasks } from "../../../../setup/after";
 import { storedBattle } from "../../../../setup/battles";
 import { deferred } from "../../../../setup/deferred";
@@ -109,6 +114,10 @@ describeWithDatabase("arena readiness reads", () => {
       jutsu,
       userVote,
       userData,
+      villageAlliance,
+      villageStructure,
+      warParticipant,
+      war,
       village,
     );
     const client = await getTestDatabase();
@@ -984,6 +993,53 @@ describeWithDatabase("arena readiness reads", () => {
       expect(await client.query.battle.findMany()).toEqual([]);
     });
   }
+
+  it("blocks permanent ally arena access during a World War and restores it afterward", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(village)
+      .values({ id: "home", name: "Home", sector: 1, kageId: "" });
+    await db
+      .update(userData)
+      .set({ villageId: "home", isOutlaw: false })
+      .where(eq(userData.userId, userId));
+    await db
+      .insert(villageAlliance)
+      .values({ id: "ally", villageIdA: "home", villageIdB: "arena", status: "ALLY" });
+    await db.insert(villageStructure).values({
+      id: "building",
+      villageId: "arena",
+      route: "/battlearena",
+      allyAccess: 1,
+      name: "Arena",
+      image: "",
+    });
+    await db.insert(war).values({
+      id: "world",
+      type: "WORLD_WAR",
+      status: "ACTIVE",
+      attackerVillageId: "",
+      defenderVillageId: "",
+      combatStartedAt: new Date(Date.now() - 60000),
+      rules: resolveWarRules(defaultWorldWarRules),
+    });
+    await db.insert(warParticipant).values(
+      ["home", "arena"].map((villageId) => ({
+        id: villageId,
+        warId: "world",
+        villageId,
+        warHealth: 100,
+        warHealthMax: 100,
+      })),
+    );
+    expect(await launch(db)).toMatchObject({
+      success: false,
+      message: "Must be in your allied village to go to arena",
+    });
+    expect(await db.query.battle.findMany()).toEqual([]);
+    await db.update(war).set({ status: "COMPLETED", endedAt: new Date() });
+    expect((await launch(db)).success).toBe(true);
+  });
 
   it("starts training against an eligible arena template", async () => {
     const client = await getTestDatabase();

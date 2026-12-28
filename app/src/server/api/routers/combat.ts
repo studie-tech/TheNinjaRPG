@@ -381,7 +381,7 @@ import { getKageEligibility } from "@/utils/kage";
 import { fedItemLoadouts, fedJutsuLoadouts } from "@/utils/paypal";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { getResourceSiloWindow, regenTicksSince, secondsFromNow } from "@/utils/time";
-import { canAccessStructure } from "@/utils/village";
+import { canAccessStructure, type StructureAccessVillage } from "@/utils/village";
 import type { BaseServerResponse } from "@/validators/base";
 import {
   type AssignableUserStats,
@@ -1391,9 +1391,6 @@ export const combatRouter = createTRPCRouter({
       if (!input.stats && user.dailyArenaFights >= BATTLE_ARENA_DAILY_LIMIT) {
         return errorResponse("Daily arena limit reached");
       }
-      if (!(user.isOutlaw || canAccessStructure(user, "/battlearena", sectorVillage))) {
-        return errorResponse("Must be in your allied village to go to arena");
-      }
       // Determine battle background
       if (selectedAI) {
         return await initiateBattle(
@@ -1404,6 +1401,7 @@ export const combatRouter = createTRPCRouter({
             client: ctx.drizzle,
             actionUserId: ctx.userId,
             preventAutoWake: input.preventAutoWake,
+            arenaVillage: sectorVillage,
             returnBattle: true,
             requiresUserRefresh,
             originSocketId: input.originSocketId,
@@ -2436,6 +2434,8 @@ export const initiateBattle = async (
     returnBattle?: boolean;
     /** Explicit actor eligible for recovery, prepared from the existing participant preload. */
     actionUserId?: string;
+    /** Check arena access against the active wars loaded with the combatants. */
+    arenaVillage?: StructureAccessVillage;
     /** Refuse an arena start if its client has yet to confirm waking. */
     preventAutoWake?: boolean;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
@@ -2960,6 +2960,20 @@ export const initiateBattle = async (
     return errorResponse(
       "This protector has stood down or changed villages. Try again.",
     );
+
+  if (info.arenaVillage) {
+    const actor = fetchedUsers.find((user) => user.userId === info.actionUserId);
+    if (
+      !actor ||
+      (!actor.isOutlaw &&
+        !canAccessStructure(
+          { ...actor, activeWars },
+          "/battlearena",
+          info.arenaVillage,
+        ))
+    )
+      return errorResponse("Must be in your allied village to go to arena");
+  }
 
   // Arena selection overlaps readiness, so recheck its rules on the fresh combat
   // participants. Shared AI templates are excluded from the final player claim.

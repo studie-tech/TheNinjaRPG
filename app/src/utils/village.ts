@@ -108,7 +108,7 @@ export const canAccessStructure = (
   userData: Pick<NonNullable<UserWithRelations>, "villageId"> & {
     userId?: string;
     village?: { sector: number } | null;
-    activeWars?: NonNullable<UserWithRelations>["activeWars"];
+    activeWars?: Parameters<typeof getWarRelationship>[0];
   },
   structureRoute?: StructureRoute,
   sectorVillage?: StructureAccessVillage | null,

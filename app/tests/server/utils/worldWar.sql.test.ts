@@ -46,6 +46,7 @@ import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
+import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import {
   adminEndWorldWar,
   applyWorldWarAction,
@@ -259,6 +260,48 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       userData,
       village,
     );
+  });
+
+  it("reserves active camps and decrypted boss sectors for living World War participants", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const window = {
+      warId: started.warId,
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    };
+    await db
+      .insert(warCamp)
+      .values({ ...window, id: "camp", sector: 109, guardianId: "guardian" });
+    await db.insert(warCypherHunt).values({ ...window, id: "hunt" });
+    await db.insert(warCypherHuntParticipant).values({
+      huntId: "hunt",
+      villageId: "v-konoki",
+      sector: 110,
+      bossId: "cypher-boss",
+      bossCurrentHealth: 1000,
+      bossMaxHealth: 1000,
+    });
+    const enter = (villageId: string, destination: number) =>
+      canEnterWarCampSector(
+        db,
+        { userId: "traveler", villageId, sector: 10 },
+        destination,
+      );
+    expect(await enter("v-horizon", 110)).toBe(true);
+    await db.update(warCypherHuntParticipant).set({ decryptedAt: new Date() });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(eq(warParticipant.villageId, "v-shroud"));
+    for (const destination of [109, 110]) {
+      expect(await enter("v-horizon", destination)).toBe(false);
+      expect(await enter("v-shroud", destination)).toBe(false);
+      expect(await enter("v-konoki", destination)).toBe(true);
+    }
+    await db.update(warCypherHunt).set({ resolvedAt: new Date() });
+    expect(await enter("v-horizon", 110)).toBe(true);
   });
 
   it("rolls back admin cancellation when the audit insert fails", async () => {

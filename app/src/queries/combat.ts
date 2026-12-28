@@ -146,6 +146,7 @@ import {
   activeWarMercenaryWhere,
   extendWarParticipantSql,
   liftBracketImmunitySql,
+  warMembershipGuard,
   warRaidCombatGuard,
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
@@ -525,7 +526,7 @@ export const updateUserDataForBattleArenaHeal = (
 
 /**
  * Build the actor lookup for `startArenaBattle`: the stored columns its guards read and
- * the home village fields `canAccessStructure` and `settleBattleGuardMembership` need.
+ * the home village type needed by `settleBattleGuardMembership`.
  * initiateBattle reads and settles the full participant itself.
  */
 export const findUserDataForStartArenaBattleActor = (
@@ -544,7 +545,7 @@ export const findUserDataForStartArenaBattleActor = (
       defaultAutoCombat: true,
       status: true,
     },
-    with: { village: { columns: { sector: true, type: true } } },
+    with: { village: { columns: { type: true } } },
     where: eq(userData.userId, userId),
   });
 
@@ -1215,13 +1216,17 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal after preload must reject entry and its side effects for every participant. */
-const matchBattleHealth = (
+/** A heal or lost Cypher membership after preload must reject the entire group's entry. */
+const matchBattleParticipants = (
   expectedRows: number,
   snapshots: Pick<UserData, "userId" | "curHealth">[],
+  cypherBoss?: { warId: string; sideVillageId: string },
 ) => {
   if (!snapshots[0] || snapshots.length !== expectedRows) return sql`false`;
-  if (expectedRows === 1) return eq(userData.curHealth, snapshots[0].curHealth);
+  const membership =
+    cypherBoss && warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId);
+  if (expectedRows === 1)
+    return and(eq(userData.curHealth, snapshots[0].curHealth), membership);
 
   const matches = or(
     ...snapshots.map(({ userId, curHealth }) =>
@@ -1231,7 +1236,7 @@ const matchBattleHealth = (
   // COUNT forces MySQL to materialize the self-read before the UPDATE. Lock the
   // matching rows so a heal cannot commit between that check and battle entry.
   return sql`(SELECT matched FROM (
-    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${matches} FOR UPDATE
+    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${and(matches, membership)} FOR UPDATE
   ) AS battleHealth) = ${expectedRows}`;
 };
 
@@ -1268,6 +1273,7 @@ export const updateUserDataForCreateBattle = (
     clanBattle?: undefined | { queueId: string; battleId: string };
     quickEntryIds?: string[];
     raidQueueClaim?: { teamId: string; claimId: string };
+    cypherBoss?: { warId: string; sideVillageId: string };
     questBattleSource?: { questId: undefined | string } | undefined;
     caravan?: CaravanBattleState;
   },
@@ -1399,7 +1405,7 @@ export const updateUserDataForCreateBattle = (
               ),
             )
           : undefined,
-        matchBattleHealth(
+        matchBattleParticipants(
           allParticipantIds.length,
           fetchedUsers
             .filter((user) => allParticipantIds.includes(user.userId))
@@ -1411,6 +1417,7 @@ export const updateUserDataForCreateBattle = (
                     ({ original }) => original.userId === user.userId,
                   )?.original ?? user);
             }),
+          info.cypherBoss,
         ),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive

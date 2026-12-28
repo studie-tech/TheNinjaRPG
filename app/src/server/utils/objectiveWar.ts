@@ -1,6 +1,8 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import {
+  mpvpBattleQueue,
+  mpvpBattleUser,
   sector,
   userData,
   type War,
@@ -18,6 +20,7 @@ import {
   selectCypherHuntSectors,
   selectWarCampSector,
 } from "@/libs/objectiveWar";
+import { deleteEmptyQueueById, releaseBattleQueueClaim } from "@/queries/raids";
 import {
   cypherHuntQueueMatch,
   deleteMpvpBattleQueueForFinishWarSettlement,
@@ -297,6 +300,33 @@ export const cleanupCypherHuntQueues = async (
       );
       await executeRowsForFinishWarSettlement6(tx, match);
       await deleteMpvpBattleQueueForFinishWarSettlement(tx, match);
+    }),
+  );
+};
+
+/** Remove ineligible seats without disturbing teammates or a replacement group's claim. */
+export const releaseInvalidCypherSeats = async (
+  client: DrizzleClient,
+  teamId: string,
+  claimId: string,
+  seatIds: string[],
+) => {
+  const match = and(
+    eq(mpvpBattleQueue.id, teamId),
+    eq(mpvpBattleQueue.battleId, claimId),
+    inArray(mpvpBattleUser.id, seatIds),
+  );
+  // MySQL cannot wake players and delete their seats in one statement. Keep the
+  // group claimed until both writes commit so valid teammates can retry together.
+  await retryOnDeadlock(() =>
+    client.transaction(async (tx) => {
+      await executeRowsForFinishWarSettlement5(
+        tx,
+        and(match, isNull(userData.battleId)),
+      );
+      await executeRowsForFinishWarSettlement6(tx, match);
+      const released = await releaseBattleQueueClaim(tx, teamId, claimId);
+      if (released.rowsAffected) await deleteEmptyQueueById(tx, teamId);
     }),
   );
 };

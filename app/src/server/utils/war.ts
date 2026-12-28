@@ -270,8 +270,8 @@ export const resumePendingWarSettlements = async (client: DrizzleClient) => {
   await Promise.all(pending.map((endedWar) => finishWarSettlement(client, endedWar)));
 };
 
-// Include previously resolved hunts so a retried settlement also retries failed lobby cleanup.
-const closeWarCypherHunts = async (
+/** Close a war's hunts and release waiting groups, including any left by a failed cleanup. */
+export const closeWarCypherHunts = async (
   client: DrizzleClient,
   warId: string,
   endedAt: Date,

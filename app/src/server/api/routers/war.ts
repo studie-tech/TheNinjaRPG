@@ -83,7 +83,6 @@ import {
   claimBattleQueue,
   deleteEmptyQueueById,
   deleteUnclaimedBattleQueue,
-  listQueueMembers,
   releaseBattleQueueClaim,
   setQueueBattleId,
   updateMpvpBattleQueueForStartRaidBattle,
@@ -135,6 +134,7 @@ import {
   insertNotificationForDeclareVillageWarOrRaid,
   insertVillageElderVoteForDeclareVillageWarOrRaid,
   listAcceptedWarMercenaries,
+  listCypherQueueMembers,
   listCypherQueuesForSide,
   listQuestForGetObjectiveWarInfo,
   listQuestHistoryForGetObjectiveWarInfo,
@@ -193,12 +193,14 @@ import {
   applyObjectiveWarAction,
   cleanupCypherHuntQueues,
   fetchWarRules,
+  releaseInvalidCypherSeats,
 } from "@/server/utils/objectiveWar";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { raidBattleStarted } from "@/server/utils/push/messages";
 import { notifyWarVillages } from "@/server/utils/push/war";
 import {
+  closeWarCypherHunts,
   handleWarEnd,
   notifyWarDeclarationInitiator,
   startClaimedWarDeclaration,
@@ -625,7 +627,12 @@ export const warRouter = createTRPCRouter({
           : [],
         camps,
         cypherHunts,
-        cypherTeams,
+        cypherTeams: cypherTeams.map(({ queue, ...team }) => ({
+          ...team,
+          queue: queue.map(({ userId, user }) => ({
+            user: { username: displayName(userId, user?.username) },
+          })),
+        })),
         canDecrypt,
         userCypherTeamId,
         dailyKills,
@@ -1366,25 +1373,49 @@ export const warRouter = createTRPCRouter({
       if (claimResult.rowsAffected === 0)
         return errorResponse("Battle was already started by another player");
 
-      const currentMembers = await listQueueMembers(ctx.drizzle, input.teamId);
-      if (
-        currentMembers.length === 0 ||
-        currentMembers.length > team.raidMaxPlayers ||
-        !currentMembers.some((m) => m.userId === ctx.userId)
-      ) {
+      const loadRoster = () =>
+        listCypherQueueMembers(ctx.drizzle, input.teamId, activeWar.id, sideVillageId);
+      const releaseGroup = async (
+        members: Awaited<ReturnType<typeof loadRoster>>,
+        message: string,
+      ) => {
+        const invalidSeats = members.filter((m) => !m.isEligible).map((m) => m.id);
+        if (invalidSeats.length) {
+          await releaseInvalidCypherSeats(
+            ctx.drizzle,
+            input.teamId,
+            claimId,
+            invalidSeats,
+          );
+          return errorResponse(
+            "Players who no longer represent this side were removed. Refresh and try again.",
+          );
+        }
         await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
-        return errorResponse("The group roster changed. Refresh and try again.");
-      }
-      if (
-        Date.now() < lobbyReadyAt.getTime() - LOBBY_BUFFER_MS &&
-        currentMembers.length < team.raidMaxPlayers
-      ) {
-        await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
-        return errorResponse("Wait for the lobby timer or a full group");
-      }
-
-      const memberIds = currentMembers.map((m) => m.userId);
+        return errorResponse(message);
+      };
       try {
+        const currentMembers = await loadRoster();
+        if (
+          currentMembers.length === 0 ||
+          currentMembers.length > team.raidMaxPlayers ||
+          !currentMembers.some((m) => m.userId === ctx.userId) ||
+          currentMembers.some((m) => !m.isEligible)
+        ) {
+          return await releaseGroup(
+            currentMembers,
+            "The group roster changed. Refresh and try again.",
+          );
+        }
+        if (
+          Date.now() < lobbyReadyAt.getTime() - LOBBY_BUFFER_MS &&
+          currentMembers.length < team.raidMaxPlayers
+        ) {
+          await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
+          return errorResponse("Wait for the lobby timer or a full group");
+        }
+
+        const memberIds = currentMembers.map((m) => m.userId);
         const result = await initiateBattle(
           {
             userIds: memberIds,
@@ -1428,8 +1459,11 @@ export const warRouter = createTRPCRouter({
             ...getStartCypherBattleUserUpdate(result),
           };
         }
-        await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
-        return errorResponse(result.message || "Failed to start Cypher Boss battle");
+        // A contract may have ended between reading the roster and claiming combat.
+        return await releaseGroup(
+          await loadRoster(),
+          result.message || "Failed to start Cypher Boss battle",
+        );
       } catch (error) {
         await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
         throw error;
@@ -1561,13 +1595,15 @@ export const warRouter = createTRPCRouter({
       if (!canAdministrateWars(user.role)) {
         return errorResponse("You are not authorized to end wars");
       }
-      // End war; close its contracts and missions as settlement does, since nothing
-      // can reach them once the war row is gone.
+      const endedAt = new Date();
+      // Keep the war available for a retry if releasing waiting players fails.
+      if (activeWar.rules)
+        await closeWarCypherHunts(ctx.drizzle, activeWar.id, endedAt);
       await Promise.all([
         deleteWarForAdminEndWar(ctx.drizzle, input),
         deleteWarKillForAdminEndWar(ctx.drizzle, input),
         deleteWarAllyForAdminEndWar(ctx.drizzle, input),
-        updateWarMercenaryForFinishWarSettlement(ctx.drizzle, new Date(), activeWar),
+        updateWarMercenaryForFinishWarSettlement(ctx.drizzle, endedAt, activeWar),
         updateUserDataForFinishWarSettlement(ctx.drizzle, activeWar),
         insertActionLogForAdminEndWar(ctx.drizzle, ctx, activeWar, input),
       ]);
