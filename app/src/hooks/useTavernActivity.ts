@@ -8,6 +8,7 @@ import { addConversationMention, retainTavernActivity } from "@/deltas/chat";
 import { MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useTaverns } from "@/hooks/useTaverns";
 import {
+  chatMentionsAtom,
   chatTavernActivityAtom,
   chatViewedConversationsAtom,
   isTavernMuted,
@@ -59,10 +60,17 @@ export const useTavernActivity = (
   useEffect(() => {
     // Keep counts during lookup, then discard taverns the player can no longer open.
     if (available === undefined) return;
-    store.set(chatTavernActivityAtom, (current) =>
-      retainTavernActivity(current, available ? available.split(",") : []),
-    );
-  }, [available, store]);
+    const ids = available ? available.split(",") : [];
+    const retainAvailable = (current: Record<string, number>) =>
+      retainTavernActivity(current, ids);
+    store.set(chatTavernActivityAtom, retainAvailable);
+
+    // Account pings can still arrive from taverns hidden in player view.
+    if (!userData?.playsAsPlayer) return;
+    const pruneMentions = () => store.set(chatMentionsAtom, retainAvailable);
+    pruneMentions();
+    return store.sub(chatMentionsAtom, pruneMentions);
+  }, [available, store, userData?.playsAsPlayer]);
 
   useEffect(() => {
     if (!pusher || !userId || !followed) return;
