@@ -51,6 +51,7 @@ import {
   getLivingWorldWarParticipants,
   getWarObjectives,
   getWarSide,
+  getWorldWarShrinePool,
   isObjectiveWarActive,
   isWarObjectiveLeader,
   isWorldWar,
@@ -58,7 +59,6 @@ import {
   maskCypherHuntForViewer,
   maskWarObjectives,
   maskWorldWarCypherHuntForViewer,
-  selectWorldWarObjectives,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
 import { getServerPusher } from "@/libs/pusher";
@@ -230,14 +230,14 @@ import {
   getContentRole,
 } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { DAY_S, periodStart, secondsFromDate, secondsFromNow } from "@/utils/time";
-import { userDeltaResponseSchema } from "@/validators/userCache";
 import {
-  resolveWarRules,
-  resolveWorldWarRules,
-  warRulesSchema,
-  worldWarRulesSchema,
-} from "@/validators/war";
+  nextUtcDayAt,
+  periodStart,
+  secondsFromDate,
+  secondsFromNow,
+} from "@/utils/time";
+import { userDeltaResponseSchema } from "@/validators/userCache";
+import { resolveWarRules, warRulesSchema, worldWarRulesSchema } from "@/validators/war";
 
 const declareVillageWarSchema = z.object({
   targetVillageId: z.string(),
@@ -460,25 +460,17 @@ export const warRouter = createTRPCRouter({
         sector: v.sector,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const villageSectors = villages.map((v) => v.sector);
-    const previewObjectives = selectWorldWarObjectives(
+    const { shrinesPerSide } = getWorldWarShrinePool(
       allSectors,
-      eligibleVillages,
-      villageSectors,
-      resolveWorldWarRules(rules),
-      () => 0,
+      villages.map((v) => v.sector),
+      eligibleVillages.length,
     );
-    const shrinesPerSide =
-      eligibleVillages.length > 0
-        ? Math.floor(previewObjectives.length / eligibleVillages.length)
-        : 0;
-    const temporaryShrineCount = previewObjectives.filter((o) => o.isTemporary).length;
     return {
       activeWorldWarId: activeWars.find((w) => w.type === "WORLD_WAR")?.id ?? null,
       activeWarCount: activeWars.filter((w) => w.type !== "WORLD_WAR").length,
       eligibleVillages,
       shrinesPerSide,
-      temporaryShrineCount,
+      temporaryShrineCount: shrinesPerSide * eligibleVillages.length,
       rules,
     };
   }),
@@ -498,7 +490,7 @@ export const warRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const now = new Date();
       const dayStart = periodStart("daily", now);
-      const nextResetAt = new Date(dayStart.getTime() + DAY_S * 1000);
+      const nextResetAt = nextUtcDayAt(now);
       const [
         activeWar,
         user,
@@ -1016,19 +1008,12 @@ export const warRouter = createTRPCRouter({
         selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
-      const activeWar = hunt?.war;
-      const now = new Date();
-      if (
-        !hunt ||
-        !activeWar?.rules ||
-        hunt.resolvedAt ||
-        hunt.startsAt > now ||
-        hunt.endsAt <= now ||
-        !isObjectiveWarActive(activeWar, now)
-      )
+      if (!hunt || !isActiveCypherHunt(hunt))
         return errorResponse("This Cypher Hunt is no longer active");
+      const activeWar = hunt.war;
       const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
-      if (isWorldWar(activeWar)) {
+      const worldWar = isWorldWar(activeWar);
+      if (worldWar) {
         if (!side || user.villageId !== side) {
           return errorResponse("Only living World War participants can decrypt");
         }
@@ -1042,55 +1027,39 @@ export const warRouter = createTRPCRouter({
             "Only your village's Kage/Elders or faction Leader/Co-Leaders can decrypt",
           );
         }
-        const participantHunt = hunt.participants.find((p) => p.villageId === side);
-        if (!participantHunt)
-          return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
-        if (participantHunt.decryptedAt)
-          return errorResponse("This Cypher Hunt location has already been decrypted");
-        const rules = resolveWarRules(activeWar.rules);
-        if (participantHunt.progress < rules.cypherHuntTarget)
-          return errorResponse(
-            `Encryption must reach ${rules.cypherHuntTarget} points before decrypting`,
-          );
-        const saved = await retryOnDeadlock(() =>
-          executeDecryptWorldWarCypherHunt(ctx.drizzle, hunt.id, activeWar.id, side),
-        );
-        if (!saved.rowsAffected)
-          return errorResponse("This Cypher Hunt changed before decryption completed");
-        return {
-          success: true,
-          message: `Cypher decrypted! Travel to Sector ${participantHunt.sector} to challenge the boss.`,
-          sector: participantHunt.sector,
-        };
-      }
-      if (
+      } else if (
         !side ||
         user.villageId !== side ||
         !isWarObjectiveLeader(user, ownVillage[0], ownVillage[0])
       )
         return errorResponse("Only your village's Kage or an Elder can decrypt");
-      const isAttacker = side === activeWar.attackerVillageId;
-      const progress = isAttacker ? hunt.attackerProgress : hunt.defenderProgress;
-      const alreadyDecrypted = isAttacker
-        ? hunt.attackerDecryptedAt
-        : hunt.defenderDecryptedAt;
-      if (alreadyDecrypted)
+
+      const huntSide = getCypherHuntSide(hunt, side);
+      if (!huntSide)
+        return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
+      if (huntSide.decryptedAt)
         return errorResponse("This Cypher Hunt location has already been decrypted");
       const rules = resolveWarRules(activeWar.rules);
-      if (progress < rules.cypherHuntTarget)
+      if (huntSide.progress < rules.cypherHuntTarget)
         return errorResponse(
           `Encryption must reach ${rules.cypherHuntTarget} points before decrypting`,
         );
       const saved = await retryOnDeadlock(() =>
-        executeRowsForDecryptCypherHunt(ctx.drizzle, hunt.id, activeWar.id, isAttacker),
+        worldWar
+          ? executeDecryptWorldWarCypherHunt(ctx.drizzle, hunt.id, activeWar.id, side)
+          : executeRowsForDecryptCypherHunt(
+              ctx.drizzle,
+              hunt.id,
+              activeWar.id,
+              side === activeWar.attackerVillageId,
+            ),
       );
       if (!saved.rowsAffected)
         return errorResponse("This Cypher Hunt changed before decryption completed");
-      const revealedSector = isAttacker ? hunt.attackerSector : hunt.defenderSector;
       return {
         success: true,
-        message: `Cypher decrypted! Travel to Sector ${revealedSector} to challenge the boss.`,
-        sector: revealedSector,
+        message: `Cypher decrypted! Travel to Sector ${huntSide.sector} to challenge the boss.`,
+        sector: huntSide.sector,
       };
     }),
   /** A claimed lobby still holds its players while combat starts. */
@@ -1109,44 +1078,22 @@ export const warRouter = createTRPCRouter({
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
       ]);
-      const activeWar = hunt?.war;
-      const now = new Date();
-      if (
-        !hunt ||
-        !activeWar?.rules ||
-        hunt.resolvedAt ||
-        hunt.startsAt > now ||
-        hunt.endsAt <= now ||
-        !isObjectiveWarActive(activeWar, now)
-      )
+      if (!hunt || !isActiveCypherHunt(hunt))
         return errorResponse("This Cypher Hunt is closed");
+      const activeWar = hunt.war;
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
       if (!side)
         return errorResponse("Only active war participants can fight the boss");
-      let decryptedAt: Date | null;
-      let bossHp: number;
-      let targetSector: number;
-      if (isWorldWar(activeWar)) {
-        const participantHunt = hunt.participants.find((p) => p.villageId === side);
-        if (!participantHunt)
-          return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
-        decryptedAt = participantHunt.decryptedAt;
-        bossHp = participantHunt.bossCurrentHealth;
-        targetSector = participantHunt.sector;
-      } else {
-        const isAttacker = side === activeWar.attackerVillageId;
-        decryptedAt = isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt;
-        bossHp = isAttacker
-          ? hunt.attackerBossCurrentHealth
-          : hunt.defenderBossCurrentHealth;
-        targetSector = isAttacker ? hunt.attackerSector : hunt.defenderSector;
-      }
+      const huntSide = getCypherHuntSide(hunt, side);
+      if (!huntSide)
+        return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
+      const { decryptedAt, bossCurrentHealth, sector: targetSector } = huntSide;
       if (!decryptedAt)
         return errorResponse("Your side must decrypt the Cypher location first");
-      if (bossHp <= 0)
+      if (bossCurrentHealth <= 0)
         return errorResponse("This Cypher Boss has already been defeated");
       if (user.isBanned || user.status !== "AWAKE" || user.sector !== targetSector)
         return errorResponse(
@@ -1324,18 +1271,8 @@ export const warRouter = createTRPCRouter({
         return rejectWithRecovery("This Cypher Hunt has ended");
       };
       const hunt = await findWarCypherHuntById(ctx.drizzle, team.attackerEntityId);
-      const activeWar = hunt?.war;
-      const now = new Date();
-      if (
-        !hunt ||
-        !activeWar?.rules ||
-        hunt.resolvedAt ||
-        hunt.startsAt > now ||
-        hunt.endsAt <= now ||
-        !isObjectiveWarActive(activeWar, now)
-      ) {
-        return closeGroup();
-      }
+      if (!hunt || !isActiveCypherHunt(hunt)) return closeGroup();
+      const activeWar = hunt.war;
 
       const rules = resolveWarRules(activeWar.rules);
       const lobbyReadyAt = secondsFromDate(
@@ -1351,37 +1288,9 @@ export const warRouter = createTRPCRouter({
 
       const sideVillageId = team.defenderEntityId;
       const worldWar = isWorldWar(activeWar);
-      let isAttacker = false;
-      let decryptedAt: Date | null;
-      let bossId: string;
-      let bossHp: number;
-      let targetSector: number;
-      if (worldWar) {
-        const isLiving = getLivingWorldWarParticipants(activeWar).some(
-          (p) => p.villageId === sideVillageId,
-        );
-        const participantHunt = hunt.participants.find(
-          (p) => p.villageId === sideVillageId,
-        );
-        if (!isLiving || !participantHunt)
-          return errorResponse("Invalid Cypher Hunt group side");
-        decryptedAt = participantHunt.decryptedAt;
-        bossId = participantHunt.bossId;
-        bossHp = participantHunt.bossCurrentHealth;
-        targetSector = participantHunt.sector;
-      } else {
-        isAttacker = sideVillageId === activeWar.attackerVillageId;
-        const isDefender = sideVillageId === activeWar.defenderVillageId;
-        if (!isAttacker && !isDefender)
-          return errorResponse("Invalid Cypher Hunt group side");
-        decryptedAt = isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt;
-        bossId = isAttacker ? hunt.attackerBossId : hunt.defenderBossId;
-        bossHp = isAttacker
-          ? hunt.attackerBossCurrentHealth
-          : hunt.defenderBossCurrentHealth;
-        targetSector = isAttacker ? hunt.attackerSector : hunt.defenderSector;
-      }
-      if (!decryptedAt || bossHp <= 0) {
+      const huntSide = getCypherHuntSide(hunt, sideVillageId);
+      if (!huntSide) return errorResponse("Invalid Cypher Hunt group side");
+      if (!huntSide.decryptedAt || huntSide.bossCurrentHealth <= 0) {
         await cleanupCypherHuntQueues(ctx.drizzle, hunt.id);
         return errorResponse("This Cypher Boss is no longer available");
       }
@@ -1454,13 +1363,13 @@ export const warRouter = createTRPCRouter({
             cacheUserId: ctx.userId,
             originSocketId: input.originSocketId,
             client: ctx.drizzle,
-            targetIds: [bossId],
-            sector: targetSector,
+            targetIds: [huntSide.bossId],
+            sector: huntSide.sector,
             cypherBoss: {
               huntId: hunt.id,
               warId: activeWar.id,
               sideVillageId,
-              isAttacker,
+              isAttacker: !worldWar && sideVillageId === activeWar.attackerVillageId,
               isWorldWar: worldWar,
             },
             raidQueueClaim: { teamId: input.teamId, claimId },
@@ -2917,6 +2826,35 @@ export type FetchActiveWarsReturnType = War & {
     };
   })[];
   warObjectives?: WarObjective[];
+};
+
+type CypherHunt = NonNullable<Awaited<ReturnType<typeof findWarCypherHuntById>>>;
+
+const isActiveCypherHunt = (hunt: CypherHunt, now = new Date()) =>
+  !!hunt.war?.rules &&
+  !hunt.resolvedAt &&
+  hunt.startsAt <= now &&
+  hunt.endsAt > now &&
+  isObjectiveWarActive(hunt.war, now);
+
+/** Resolve a living settlement's hunt or one of the two named war sides. */
+const getCypherHuntSide = (hunt: CypherHunt, sideVillageId: string) => {
+  const activeWar = hunt.war;
+  if (isWorldWar(activeWar)) {
+    if (!getWarSide(activeWar, sideVillageId)) return;
+    return hunt.participants.find((p) => p.villageId === sideVillageId);
+  }
+  const isAttacker = sideVillageId === activeWar.attackerVillageId;
+  if (!isAttacker && sideVillageId !== activeWar.defenderVillageId) return;
+  return {
+    progress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
+    decryptedAt: isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt,
+    sector: isAttacker ? hunt.attackerSector : hunt.defenderSector,
+    bossId: isAttacker ? hunt.attackerBossId : hunt.defenderBossId,
+    bossCurrentHealth: isAttacker
+      ? hunt.attackerBossCurrentHealth
+      : hunt.defenderBossCurrentHealth,
+  };
 };
 
 /** Accepted contracts keep identities private after dismissal, except from the viewer. */

@@ -429,52 +429,59 @@ export const selectWarObjectives = (
   }));
 };
 
-/**
- * Assign temporary World War shrines to every participating village, faction, and Syndicate.
- * Every settlement receives `WORLD_WAR_SHRINES_PER_SIDE` distinct unclaimed, non-reserved,
- * non-home map sectors as temporary war-only shrines so normal owned shrines are unaffected.
- */
+/** Preview and assignment split unclaimed, non-reserved sectors evenly across settlements. */
+export const getWorldWarShrinePool = (
+  sectors: Pick<SectorType, "sector">[],
+  allVillageSectors: Iterable<number>,
+  participantCount: number,
+) => {
+  const excluded = new Set([
+    ...MAP_RESERVED_SECTORS,
+    ...allVillageSectors,
+    ...sectors.map((s) => s.sector),
+  ]);
+  const pool: number[] = [];
+  for (let sector = 0; sector < MAP_TOTAL_SECTORS; sector++) {
+    if (!excluded.has(sector)) pool.push(sector);
+  }
+  const shrinesPerSide =
+    participantCount === 0
+      ? 0
+      : Math.min(
+          WORLD_WAR_SHRINES_PER_SIDE,
+          Math.floor(pool.length / participantCount),
+        );
+  return { pool, shrinesPerSide };
+};
+
+/** Assign distinct temporary World War shrines without affecting normal owned shrines. */
 export const selectWorldWarObjectives = (
-  sectors: Pick<SectorType, "sector" | "villageId" | "shrineLevel">[],
-  participants: Pick<Village, "id" | "sector">[],
+  sectors: Pick<SectorType, "sector">[],
+  participants: Pick<Village, "id">[],
   allVillageSectors: Iterable<number>,
   rules: Pick<WarRules, "shrineHp">,
   random = Math.random,
 ): WarObjectiveState[] => {
-  if (participants.length === 0) return [];
-  const claimedSectors = new Set(sectors.map((s) => s.sector));
-  const reserved = new Set<number>([...MAP_RESERVED_SECTORS, ...allVillageSectors]);
-
-  const unclaimedPool: number[] = [];
-  for (let s = 0; s < MAP_TOTAL_SECTORS; s++) {
-    if (!reserved.has(s) && !claimedSectors.has(s)) {
-      unclaimedPool.push(s);
-    }
-  }
-  const shuffledUnclaimed = shuffle(unclaimedPool, (n) => Math.floor(random() * n));
-  const targetCount = Math.min(
-    WORLD_WAR_SHRINES_PER_SIDE,
-    Math.floor(shuffledUnclaimed.length / participants.length),
+  const { pool, shrinesPerSide } = getWorldWarShrinePool(
+    sectors,
+    allVillageSectors,
+    participants.length,
   );
-
-  let poolCursor = 0;
-  const objectives: WarObjectiveState[] = [];
-  for (const participant of participants) {
-    for (let i = 0; i < targetCount && poolCursor < shuffledUnclaimed.length; i++) {
-      const tempSector = shuffledUnclaimed[poolCursor++];
-      if (tempSector === undefined) break;
-      objectives.push({
-        sector: tempSector,
-        villageId: participant.id,
+  if (!shrinesPerSide) return [];
+  const shuffled = shuffle(pool, (n) => Math.floor(random() * n));
+  return participants.flatMap(({ id }, index) =>
+    shuffled
+      .slice(index * shrinesPerSide, (index + 1) * shrinesPerSide)
+      .map((sector) => ({
+        sector,
+        villageId: id,
         hp: rules.shrineHp,
         maxHp: rules.shrineHp,
         isReserve: false,
         isTemporary: true,
         destroyed: false,
-      });
-    }
-  }
-  return objectives;
+      })),
+  );
 };
 
 /**

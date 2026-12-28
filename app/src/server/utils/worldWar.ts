@@ -58,7 +58,6 @@ import {
   clearEliminatedParticipantUserState,
   closeWarAlliesForCancelledWars,
   closeWarMercenariesForCancelledWars,
-  damageWorldWarParticipant,
   damageWorldWarParticipantsExcept,
   deductWorldWarCypherBossHp,
   deleteWarCampScoresByCampIds,
@@ -113,7 +112,13 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { notifyWarVillages } from "@/server/utils/push/war";
 import { logError } from "@/server/utils/sentry";
 import { getRandomElement } from "@/utils/array";
-import { DAY_S, periodStart, secondsFromDate } from "@/utils/time";
+import {
+  DAY_S,
+  getUtcDayKey,
+  nextUtcDayAt,
+  periodStart,
+  secondsFromDate,
+} from "@/utils/time";
 import {
   defaultWorldWarRules,
   resolveWorldWarRules,
@@ -507,23 +512,25 @@ export const applyWorldWarAction = async (
             lockedObjective.hp <= action.shrineDamage,
         );
 
-      // Compute clamped HP deltas per affected target participant.
-      let pvpDamageApplied = 0;
-      let objectiveDamageApplied = 0;
+      // A defeated player and the destroyed shrine may belong to the same village.
+      const healthUpdates = [];
       const newlyZeroVillageIds: string[] = [];
-
-      if (targetParticipant && action.damage && action.damage > 0) {
-        pvpDamageApplied = Math.min(targetParticipant.warHealth, action.damage);
+      let totalDamageApplied = 0;
+      for (const participant of lockedParticipants) {
+        const { villageId, warHealth } = participant;
+        const pvpDamage =
+          participant === targetParticipant ? Math.max(0, action.damage ?? 0) : 0;
+        const shrineDamage =
+          willDestroy && participant === objectiveOwnerParticipant
+            ? rules.objectiveDamage
+            : 0;
+        const damage = Math.min(warHealth, pvpDamage + shrineDamage);
+        if (damage <= 0) continue;
+        const newHealth = warHealth - damage;
+        healthUpdates.push({ villageId, newHealth });
+        totalDamageApplied += damage;
+        if (newHealth === 0) newlyZeroVillageIds.push(villageId);
       }
-      if (willDestroy && objectiveOwnerParticipant) {
-        const remainingAfterPvp =
-          objectiveOwnerParticipant.villageId === targetParticipant?.villageId
-            ? Math.max(0, objectiveOwnerParticipant.warHealth - pvpDamageApplied)
-            : objectiveOwnerParticipant.warHealth;
-        objectiveDamageApplied = Math.min(remainingAfterPvp, rules.objectiveDamage);
-      }
-
-      const totalDamageApplied = pvpDamageApplied + objectiveDamageApplied;
       const clampedRecovery = Math.min(
         actingParticipant.warHealthMax - actingParticipant.warHealth,
         action.recovery ?? 0,
@@ -555,6 +562,7 @@ export const applyWorldWarAction = async (
         },
       ]);
 
+      await updateWorldWarParticipantsHealthBatch(tx, activeWar.id, healthUpdates);
       if (clampedRecovery > 0 || (action.espionage ?? 0) > 0) {
         await updateActingWorldWarParticipant(
           tx,
@@ -565,18 +573,6 @@ export const applyWorldWarAction = async (
         );
       }
 
-      if (targetParticipant && pvpDamageApplied > 0) {
-        await damageWorldWarParticipant(
-          tx,
-          activeWar.id,
-          targetParticipant.villageId,
-          pvpDamageApplied,
-        );
-        if (targetParticipant.warHealth - pvpDamageApplied <= 0) {
-          newlyZeroVillageIds.push(targetParticipant.villageId);
-        }
-      }
-
       if (lockedObjective && appliedShrineDamage > 0) {
         await updateWorldWarObjectiveHp(
           tx,
@@ -585,23 +581,6 @@ export const applyWorldWarAction = async (
           appliedShrineDamage,
           willDestroy,
         );
-        if (willDestroy && objectiveOwnerParticipant && objectiveDamageApplied > 0) {
-          await damageWorldWarParticipant(
-            tx,
-            activeWar.id,
-            objectiveOwnerParticipant.villageId,
-            objectiveDamageApplied,
-          );
-          const remaining =
-            objectiveOwnerParticipant.villageId === targetParticipant?.villageId
-              ? objectiveOwnerParticipant.warHealth -
-                pvpDamageApplied -
-                objectiveDamageApplied
-              : objectiveOwnerParticipant.warHealth - objectiveDamageApplied;
-          if (remaining <= 0) {
-            newlyZeroVillageIds.push(objectiveOwnerParticipant.villageId);
-          }
-        }
       }
 
       if (action.camp) {
@@ -635,7 +614,7 @@ export const applyWorldWarAction = async (
         await insertWarKillForApplyObjectiveWarAction(tx, { kills: action.kills });
       }
 
-      return { newlyZeroVillageIds: [...new Set(newlyZeroVillageIds)] };
+      return { newlyZeroVillageIds };
     }),
   ).catch((error: unknown) => {
     if (error === rejected) return null;
@@ -883,7 +862,7 @@ export const applyWorldWarDailyReset = async (
   const previousMidnight = new Date(resetAt.getTime() - DAY_S * 1000);
   const isPartialFirstDay =
     new Date(activeWar.combatStartedAt).getTime() > previousMidnight.getTime();
-  const receiptId = `world-war-reset:${activeWar.id}:${resetAt.toISOString().slice(0, 10)}`;
+  const receiptId = `world-war-reset:${activeWar.id}:${getUtcDayKey(resetAt)}`;
 
   const killRows = isPartialFirstDay
     ? []
@@ -1007,12 +986,12 @@ export const settleWorldWarSchedule = async (
     .filter((c) => c.endsAt.getTime() <= cutoff)
     .map((camp) => ({ at: camp.endsAt, camp }));
 
-  // Enumerate every UTC 00:00 boundary strictly after lastTokenReductionAt and <= now.
-  const startMidnight = periodStart("daily", activeWar.lastTokenReductionAt).getTime();
-  for (let at = startMidnight + DAY_S * 1000; at <= cutoff; at += DAY_S * 1000) {
-    if (at > activeWar.lastTokenReductionAt.getTime()) {
-      events.push({ at: new Date(at) });
-    }
+  for (
+    let at = nextUtcDayAt(activeWar.lastTokenReductionAt);
+    at <= now;
+    at = nextUtcDayAt(at)
+  ) {
+    events.push({ at });
   }
   events.sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -1154,8 +1133,7 @@ export const handleWorldWarEnd = async (
     current.status === "ACTIVE" &&
     !current.endedAt &&
     current.combatStartedAt &&
-    Date.now() >=
-      periodStart("daily", current.lastTokenReductionAt).getTime() + DAY_S * 1000
+    Date.now() >= nextUtcDayAt(current.lastTokenReductionAt).getTime()
   ) {
     await settleWorldWarSchedule(client, current);
     current = ((await fetchSettlementWar(client, current.id)) ??

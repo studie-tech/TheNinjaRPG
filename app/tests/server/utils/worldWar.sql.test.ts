@@ -58,9 +58,11 @@ import {
   fetchWorldWarRules,
   handleWorldWarEnd,
   resolveWorldWarCamp,
+  settleWorldWarSchedule,
   spawnWorldWarCypherHunt,
   startWorldWar,
 } from "@/server/utils/worldWar";
+import { getUtcDayKey, periodStart } from "@/utils/time";
 import { defaultWarRules, defaultWorldWarRules } from "@/validators/war";
 import { makeCompleteBattle, makeUser } from "../../setup/combat";
 import { cypherRaid } from "../../setup/cypherBoss";
@@ -366,6 +368,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       bossId: "cypher-boss",
       bossCurrentHealth: 1000,
       bossMaxHealth: 1000,
+      progress: defaultWorldWarRules.cypherHuntTarget,
     });
     await insertDefaultAiProfile();
     await db.insert(warCypherHunt).values([
@@ -393,7 +396,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         destination,
       );
     expect(await enter("v-horizon", 110)).toBe(true);
-    await db.update(warCypherHuntParticipant).set({ decryptedAt: new Date() });
+    const kage = callerForDatabase(warRouter, "kage-konoki", db);
+    expect(await kage.decryptCypherHunt({ huntId: "hunt" })).toMatchObject({
+      success: true,
+      sector: 110,
+    });
+    expect((await kage.decryptCypherHunt({ huntId: "hunt" })).success).toBe(false);
     await db
       .update(warParticipant)
       .set({ warHealth: 0 })
@@ -563,7 +571,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await fetchWorldWarRules(db)).townhallHp).toBe(22_000);
     expect((await fetchWorldWarRules(db)).objectiveDamage).toBe(750);
 
-    // Trigger World War
+    const preview = await ownerCaller.getWorldWarPreview();
     const started = await ownerCaller.triggerWorldWar();
     expect(started.success).toBe(true);
     expect(started.warId).toBeDefined();
@@ -599,6 +607,10 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       where: eq(warObjective.warId, started.warId!),
     });
     expect(objectives).toHaveLength(4 * WORLD_WAR_SHRINES_PER_SIDE);
+    expect(preview).toMatchObject({
+      shrinesPerSide: WORLD_WAR_SHRINES_PER_SIDE,
+      temporaryShrineCount: objectives.length,
+    });
     expect(objectives.every((o) => o.isTemporary)).toBe(true);
     expect(
       objectives.filter((o) => o.villageId === "v-konoki" && o.isTemporary),
@@ -867,15 +879,22 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
 
   it("applies first-day grace 400 drain, full-day 10-kill quota (400 vs 3000), immediate level-1 elimination, and 2x victory settlement", async () => {
     const db = await seedWorld();
-    const started = await startWorldWar(db, "owner-1");
+    const firstReset = periodStart("daily", new Date());
+    const started = await startWorldWar(
+      db,
+      "owner-1",
+      new Date(firstReset.getTime() - 6 * 3600_000),
+    );
     expect(started.success).toBe(true);
     const warId = started.warId!;
 
     const ww = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
 
     // 1) Partial first UTC day: combatStartedAt is 6 hours before resetAt -> everyone takes 400 grace drain
-    const firstReset = new Date(ww.combatStartedAt!.getTime() + 6 * 3600_000);
-    await applyWorldWarDailyReset(db, ww, ww.lastTokenReductionAt, firstReset);
+    await settleWorldWarSchedule(db, ww, firstReset);
+    expect(await db.query.warActionReceipt.findFirst()).toMatchObject({
+      id: `world-war-reset:${warId}:${getUtcDayKey(firstReset)}`,
+    });
     const afterFirst = await db.query.warParticipant.findMany({
       where: eq(warParticipant.warId, warId),
     });
@@ -1036,6 +1055,55 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(duplicate).toBe(false);
     expect(await db.query.userData.findFirst({ where: actor })).toMatchObject({
       dailyWarMissions: 0,
+    });
+  });
+
+  it("clamps combined PvP and shrine damage once per village and credits only lost HP", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const ww = (await fetchSettlementWar(db, started.warId))!;
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 1000, espionage: WAR_ESPIONAGE_TARGET });
+    const attack = (villageId: string) =>
+      applyWorldWarAction(db, ww, {
+        id: `attack-${villageId}`,
+        userId: "kage-konoki",
+        sideVillageId: "v-konoki",
+        targetVillageId: "v-shroud",
+        damage: 200,
+        recovery: 100,
+        objectiveSector: ww.warObjectives.find((o) => o.villageId === villageId)!
+          .sector,
+        shrineDamage: defaultWorldWarRules.shrineHp,
+      });
+    const split = await recordQueries(() => attack("f-hideout"));
+    expect(split.result).toBe(true);
+    expect(
+      split.statements.filter((query) =>
+        /UPDATE .WarParticipant.\s+SET .*CASE/i.test(query),
+      ),
+    ).toHaveLength(1);
+    expect(await attack("f-hideout")).toBe(false);
+    expect(await attack("v-shroud")).toBe(true);
+
+    const participants = await db.query.warParticipant.findMany();
+    const byId = new Map(participants.map((p) => [p.villageId, p]));
+    expect(byId.get("v-konoki")?.warHealth).toBe(1200);
+    expect(byId.get("f-hideout")?.warHealth).toBe(
+      1000 - defaultWorldWarRules.objectiveDamage,
+    );
+    expect(byId.get("v-shroud")?.warHealth).toBe(0);
+    expect(byId.get("v-shroud")?.eliminatedAt).toBeInstanceOf(Date);
+    const receipts = await db.query.warActionReceipt.findMany();
+    expect(Object.fromEntries(receipts.map((r) => [r.id, r.damage]))).toEqual({
+      "attack-f-hideout": 200 + defaultWorldWarRules.objectiveDamage,
+      "attack-v-shroud": 800,
+    });
+    expect(await db.query.warContribution.findFirst()).toMatchObject({
+      damage: 1000 + defaultWorldWarRules.objectiveDamage,
+      recovery: 200,
     });
   });
 

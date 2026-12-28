@@ -132,7 +132,7 @@ export const selectAllVillagesForUpdate = (client: Pick<DrizzleClient, "select">
 /** List all claimed sectors so temporary World War shrines avoid normal owned sectors. */
 export const listAllSectorsForWorldWar = (client: Pick<DrizzleClient, "query">) =>
   client.query.sector.findMany({
-    columns: { sector: true, villageId: true, shrineLevel: true },
+    columns: { sector: true },
   });
 
 /** Preview cancellations or lock the same active wars while starting a World War. */
@@ -621,22 +621,6 @@ export const updateActingWorldWarParticipant = (
       and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, villageId)),
     );
 
-/** Apply clamped townhall damage to a targeted World War participant. */
-export const damageWorldWarParticipant = (
-  client: Pick<DrizzleClient, "update">,
-  warId: string,
-  villageId: string,
-  damage: number,
-) =>
-  client
-    .update(warParticipant)
-    .set({
-      warHealth: sql`GREATEST(${warParticipant.warHealth} - ${damage}, 0)`,
-    })
-    .where(
-      and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, villageId)),
-    );
-
 /** Deduct shrine HP on a World War objective and mark destroyed when HP reaches 0. */
 export const updateWorldWarObjectiveHp = (
   client: Pick<DrizzleClient, "update">,
@@ -999,7 +983,7 @@ export const selectAllLivingWarParticipantsForUpdate = (
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 
-/** Apply computed reset HP values across all living participants in a single batched UPDATE. */
+/** Apply health values calculated from locked participants in one update. */
 export const updateWorldWarParticipantsHealthBatch = (
   client: Pick<DrizzleClient, "execute">,
   warId: string,
