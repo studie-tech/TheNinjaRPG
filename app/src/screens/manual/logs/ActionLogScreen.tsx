@@ -85,6 +85,7 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
   const owner = useUserDataSelector((u) => u.role).data === "OWNER";
   const [economy, setEconomy] = useState(false);
   const subjectId = params.get("staff") ?? "";
+  const showEconomy = owner && economy && !subjectId;
   // Legacy investigation links open the selection control instead of an empty page.
   const [isPickerOpen, setIsPickerOpen] = useState(params.get("view") === "staff");
   const filters = useStaffAuditFiltering();
@@ -102,13 +103,14 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
     else next.set("staff", value);
     const query = next.toString();
     router.push(`/manual/logs${query ? `?${query}` : ""}`, { scroll: false });
+    setEconomy(false);
     setIsPickerOpen(false);
   };
   return (
     <ContentBox
-      title={owner && economy && !subjectId ? "Economy" : "Content Log"}
+      title={showEconomy ? "Economy" : "Content Log"}
       subtitle={
-        owner && economy && !subjectId
+        showEconomy
           ? "Currency balances and daily changes"
           : subject
             ? `Staff investigation · ${subject.username}`
@@ -177,12 +179,12 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
           {subject ? (
             <StaffAuditFiltering state={filters} />
           ) : (
-            !economy && <ActionLogFiltering state={state} />
+            !showEconomy && <ActionLogFiltering state={state} />
           )}
         </div>
       }
     >
-      {owner && economy && !subjectId ? (
+      {showEconomy ? (
         <EconomyPanel />
       ) : isLoadingSubject ? (
         <Loader explanation="Loading staff selection" />
@@ -204,21 +206,46 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
   );
 }
 
+/** Fetch daily counters on demand and display one UTC day of source rows at a time. */
 function EconomyPanel() {
   const [history, setHistory] = useState(false);
-  const { data, isError, refetch } = api.logs.economy.useQuery(
+  const [selectedDay, setSelectedDay] = useState("");
+  const { data, isPending, isError, isFetching, refetch } = api.logs.economy.useQuery(
     { history },
     { retry: false, staleTime: 60000 },
   );
-  if (isError)
+  if (isPending) return <Loader explanation="Reading currency totals" />;
+  if (data === null)
     return (
-      <div className="p-4">
-        Could not load counters. <Button onClick={() => void refetch()}>Retry</Button>{" "}
-        <Button onClick={() => setHistory(false)}>Balances</Button>
+      <p role="alert" className="p-3">
+        Only the owner can view economy data.
+      </p>
+    );
+  if (isError || !data?.stock)
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 p-3">
+        Could not load counters.
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={isFetching}
+          onClick={() => void refetch()}
+        >
+          Retry
+        </Button>
+        {history && (
+          <Button size="sm" onClick={() => setHistory(false)}>
+            Balances
+          </Button>
+        )}
       </div>
     );
-  if (!data?.stock) return <Loader explanation="Reading currency totals" />;
   const stock = data.stock;
+  const sources = data.rows.filter(
+    (row) => !["Opening", "Escrow"].includes(row.source),
+  );
+  const dates = [...new Set(sources.map((row) => row.day))].sort().reverse();
+  const day = dates.includes(selectedDay) ? selectedDay : dates[0];
   return (
     <div className="@container space-y-3 p-3">
       <p>Balances across {stock.accounts.toLocaleString()} player characters</p>
@@ -252,98 +279,129 @@ function EconomyPanel() {
         <Button onClick={() => setHistory(true)}>View daily changes · 28 days</Button>
       ) : (
         <>
-          <p>
-            {data.days.length} / 28 complete intervals. Snapshots run near midnight.
-            Missing counters, other spending, deleted accounts and timing differences
-            can affect the gap.
-          </p>
-          {(["reps", "silver"] as const).map((key) => {
-            const gross = data.days.reduce((n, d) => n + d[key].gross, 0),
-              missing = data.days.reduce((n, d) => n + Math.abs(d[key].unexplained), 0);
-            return (
-              <div key={key}>
-                <details>
-                  <summary className="cursor-pointer font-semibold">
-                    {key === "reps" ? "Reputation" : "Silver"} ·{" "}
-                    {gross
-                      ? ((100 * missing) / gross).toFixed(2) + "% unexplained"
-                      : "No measured flows"}
-                  </summary>
-                  <div className="max-h-64 overflow-auto">
-                    <table className="w-full text-right text-sm">
-                      <thead>
-                        <tr>
-                          {["Day (UTC)", "Change", "Recorded", "Gap"].map((h) => (
-                            <th key={h}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.days.map((d) => (
-                          <tr key={d.day} className="border-t">
-                            <td>{d.day}</td>
-                            <td>{d[key].delta.toLocaleString()}</td>
-                            <td>{d[key].net.toLocaleString()}</td>
-                            <td>{d[key].unexplained.toLocaleString()}</td>
+          {data.days.length === 0 ? (
+            <p>
+              No complete intervals yet. Each comparison needs two consecutive daily
+              snapshots.
+            </p>
+          ) : (
+            <>
+              <p>
+                {data.days.length} / 28 complete intervals. Snapshots run near midnight.
+                Missing counters, other spending, deleted accounts and timing
+                differences can affect the gap.
+              </p>
+              {(["reps", "silver"] as const).map((key) => {
+                const gross = data.days.reduce((n, d) => n + d[key].gross, 0);
+                const missing = data.days.reduce(
+                  (n, d) => n + Math.abs(d[key].unexplained),
+                  0,
+                );
+                return (
+                  <details key={key}>
+                    <summary className="cursor-pointer font-semibold">
+                      {key === "reps" ? "Reputation" : "Silver"} ·{" "}
+                      {gross
+                        ? `${((100 * missing) / gross).toFixed(2)}% unexplained`
+                        : missing
+                          ? `${missing.toLocaleString()} unexplained (no recorded flows)`
+                          : "No measured flows"}
+                    </summary>
+                    <div className="max-h-64 overflow-auto">
+                      <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
+                        <thead className="bg-popover sticky top-0">
+                          <tr>
+                            {["Day (UTC)", "Change", "Recorded", "Gap"].map((h) => (
+                              <th className="p-1" key={h}>
+                                {h}
+                              </th>
+                            ))}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>{" "}
-              </div>
-            );
-          })}
-          <h4 className="font-bold">Daily sources and fees</h4>
-          <p>
-            Distinct characters per row, grouped by current level and age on the day.
-            Today is partial. Transfers show volume only.
-          </p>
-          <div className="max-h-80 overflow-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  {[
-                    "Day",
-                    "Source",
-                    "Level",
-                    "Age",
-                    "Users",
-                    "Events",
-                    "Reps",
-                    "Silver",
-                  ].map((name) => (
-                    <th key={name}>{name}</th>
+                        </thead>
+                        <tbody>
+                          {data.days.map((d) => (
+                            <tr key={d.day} className="border-t">
+                              <td className="p-1">{d.day}</td>
+                              <td className="p-1">{d[key].delta.toLocaleString()}</td>
+                              <td className="p-1">{d[key].net.toLocaleString()}</td>
+                              <td className="p-1">
+                                {d[key].unexplained.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                );
+              })}
+            </>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold">Daily sources and fees</h4>
+            {day && (
+              <Select value={day} onValueChange={setSelectedDay}>
+                <SelectTrigger aria-label="Source day (UTC)" className="w-auto gap-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {dates.map((date) => (
+                    <SelectItem key={date} value={date}>
+                      {date} UTC
+                    </SelectItem>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows
-                  .filter((r) => !["Opening", "Escrow"].includes(r.source))
-                  .map((r) => (
-                    <tr
-                      key={[r.day, r.source, r.level, r.age].join("-")}
-                      className="border-t"
-                    >
-                      {[
-                        r.day,
-                        r.source,
-                        r.level,
-                        r.age,
-                        r.accounts,
-                        r.events,
-                        r.reps,
-                        r.silver,
-                      ].map((x, i) => (
-                        <td key={i} className="p-1">
-                          {x}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+                </SelectContent>
+              </Select>
+            )}
           </div>
+          {day ? (
+            <>
+              <p>
+                Distinct characters per row, grouped by current level and age on the
+                day. Today is partial. Transfers show volume only.
+              </p>
+              <div key={day} className="max-h-80 overflow-auto">
+                <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
+                  <thead className="bg-popover sticky top-0 z-10">
+                    <tr>
+                      <th className="bg-popover sticky left-0 p-1 text-left">Source</th>
+                      <th className="p-1 text-left">Level</th>
+                      <th className="p-1 text-left">Age</th>
+                      <th className="p-1">Users</th>
+                      <th className="p-1">Events</th>
+                      <th className="p-1">Reps</th>
+                      <th className="p-1">Silver</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sources
+                      .filter((row) => row.day === day)
+                      .map((row) => (
+                        <tr
+                          key={[row.source, row.level, row.age].join("-")}
+                          className="border-t"
+                        >
+                          <th
+                            scope="row"
+                            className="bg-popover sticky left-0 p-1 text-left font-normal"
+                          >
+                            {row.source}
+                          </th>
+                          <td className="p-1 text-left">{row.level}</td>
+                          <td className="p-1 text-left">{row.age}</td>
+                          <td className="p-1">{row.accounts.toLocaleString()}</td>
+                          <td className="p-1">{row.events.toLocaleString()}</td>
+                          <td className="p-1">{row.reps.toLocaleString()}</td>
+                          <td className="p-1">{row.silver.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p>No sources or fees recorded in this period.</p>
+          )}
         </>
       )}
     </div>

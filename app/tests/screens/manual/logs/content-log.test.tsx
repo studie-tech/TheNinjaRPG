@@ -18,6 +18,8 @@ import { mockUserContextValue } from "../../../setup/userContext";
 let role: UserRole | undefined;
 let params: URLSearchParams;
 const contentQuery = vi.fn();
+const economy = vi.fn();
+const stock = { accounts: 42, reps: 60, escrow: 2, silver: 80 };
 const subjects = vi.fn();
 const events = vi.fn();
 const push = vi.fn();
@@ -66,6 +68,7 @@ beforeEach(() => {
       ],
     },
   });
+  economy.mockReset().mockReturnValue({ data: { stock, rows: [], days: [] } });
   subjects.mockReset().mockReturnValue({
     data: [
       { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
@@ -79,7 +82,10 @@ beforeEach(() => {
     refetch: vi.fn(),
   });
   Object.assign(vi.spyOn(client, "api" as never), {
-    logs: { getContentChanges: { useInfiniteQuery: contentQuery } },
+    logs: {
+      getContentChanges: { useInfiniteQuery: contentQuery },
+      economy: { useQuery: economy },
+    },
     staffAudit: {
       getSubjects: { useQuery: subjects },
       getEvents: { useInfiniteQuery: events },
@@ -122,6 +128,10 @@ it.each(UserRoles.filter((value) => value !== "USER"))(
     role = viewerRole;
     const view = render(<ActionLogScreen />);
     expect(view.getByRole("button", { name: "Select staff member" })).toBeTruthy();
+    expect(!!view.queryByRole("button", { name: "Economy" })).toBe(
+      viewerRole === "OWNER",
+    );
+    expect(economy).not.toHaveBeenCalled();
     expect(contentQuery).toHaveBeenCalled();
     expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
     expect(events).not.toHaveBeenCalled();
@@ -131,6 +141,8 @@ it.each(UserRoles.filter((value) => value !== "USER"))(
 
 it("selects only non-USER staff from the header and keeps one header mounted across views", async () => {
   const view = render(<ActionLogScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  expect(view.queryByRole("button", { name: "Filter" })).toBeNull();
   const search = view.getByRole("button", { name: "Select staff member" });
   fireEvent.click(search);
   expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
@@ -159,6 +171,7 @@ it("selects only non-USER staff from the header and keeps one header mounted acr
   view.rerender(<ActionLogScreen />);
   expect(view.getByText("Content changes rows")).toBeTruthy();
   expect(view.getByRole("button", { name: "Select staff member" })).toBe(search);
+  expect(view.getByRole("button", { name: "Filter" })).toBeTruthy();
   // Browser forward restores the selected staff identity from the URL.
   params.set("staff", "staff");
   view.rerender(<ActionLogScreen />);
@@ -223,4 +236,63 @@ it("opens staff selection for legacy investigation links", () => {
   });
   expect(() => LegacyAudit()).toThrow("/manual/logs?view=staff");
   expect(redirect).toHaveBeenCalledWith("/manual/logs?view=staff");
+});
+
+it("distinguishes a denied economy query from loading and lets the owner retry errors", () => {
+  const refetch = vi.fn();
+  economy.mockReturnValue({ isError: true, refetch });
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  expect(view.queryByRole("button", { name: "Balances" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+  economy.mockReturnValue({ data: null });
+  view.rerender(<ActionLogScreen />);
+  expect(view.getByRole("alert").textContent).toContain("Only the owner");
+  role = "CODER";
+  view.rerender(<ActionLogScreen />);
+  expect(view.getByRole("button", { name: "Filter" })).toBeTruthy();
+});
+
+it("shows missing snapshots and empty sources without empty tables", () => {
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
+  expect(view.getByText(/No complete intervals/)).toBeTruthy();
+  expect(view.getByText(/No sources or fees/)).toBeTruthy();
+  expect(view.queryByRole("table", { hidden: true })).toBeNull();
+});
+
+it("shows unrecorded balance changes and only mounts sources for the selected UTC day", () => {
+  const row = {
+    level: "1–10",
+    age: "30+ days",
+    accounts: 2,
+    events: 3,
+    reps: 0,
+    silver: 1200,
+  };
+  const rows = [
+    { ...row, day: "2026-03-01", source: "Votes" },
+    { ...row, day: "2026-03-02", source: "Quests" },
+    { ...row, day: "2026-03-03", source: "Opening" },
+  ];
+  const days = [
+    {
+      day: "2026-03-01",
+      reps: { gross: 0, net: 0, delta: -74, unexplained: -74 },
+      silver: { gross: 1200, net: 1200, delta: 1200, unexplained: 0 },
+    },
+  ];
+  economy.mockReturnValue({ data: { stock, rows, days } });
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Economy" }));
+  fireEvent.click(view.getByRole("button", { name: /View daily changes/ }));
+  expect(view.getByText(/74 unexplained/)).toBeTruthy();
+  expect(view.getByText("Quests")).toBeTruthy();
+  expect(view.queryByText("Votes")).toBeNull();
+  fireEvent.click(view.getByRole("combobox", { name: "Source day (UTC)" }));
+  fireEvent.click(view.getByRole("option", { name: "2026-03-01 UTC" }));
+  expect(view.getByText("Votes")).toBeTruthy();
+  expect(view.queryByText("Quests")).toBeNull();
 });
