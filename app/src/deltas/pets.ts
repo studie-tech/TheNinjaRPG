@@ -287,6 +287,8 @@ export const getSavedPetSettingsUpdate = (
   recovered: boolean,
 ) => ({
   userPatch: recovered ? {} : { updatedAt: getNextUserSnapshotAt(user.updatedAt, now) },
+  // The guarded write advances the pet even when recovery withholds the settings.
+  recoveredPetRevision: recovered ? pet.revision + 1 : undefined,
   petSettingsUpdate: recovered
     ? undefined
     : {

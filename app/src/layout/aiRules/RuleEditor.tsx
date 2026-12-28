@@ -523,7 +523,9 @@ const ActionFields: React.FC<RuleEditorProps> = ({
   const choices = usedBy(action);
   const misaimed =
     target && !effect
-      ? choices.flatMap((used) => (used && !suits(target, used) ? [used.name] : []))
+      ? choices.flatMap((used) =>
+          used && !suits(target, used) ? [used.name.trim()] : [],
+        )
       : [];
   if (target && misaimed.length === 0 && !offeredTargets.some((o) => o === target))
     misaimed.push("this action");
@@ -1018,7 +1020,9 @@ const aimedFor = (action: ZodAllAiAction, used: readonly (Usable | undefined)[])
   if (used.every((entry) => suits(action.target, entry))) return action;
   const usual = new Set(used.map((entry) => entry && usualTarget(entry)));
   const [target] = usual;
-  return target && usual.size === 1 ? withTarget(action, target) : action;
+  return target && usual.size === 1 && used.every((entry) => suits(target, entry))
+    ? withTarget(action, target)
+    : action;
 };
 
 /** A saved jutsu or item the fighter owns but has not equipped, or the fallback when unknown. */

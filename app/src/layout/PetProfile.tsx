@@ -359,13 +359,13 @@ export function PetProfile() {
     onError: failMutation,
   });
   const updateAi = api.pets.updateAiConfig.useMutation({
-    onMutate: () => ({ ...prepareSettingsUpdate(), revision: pet?.revision ?? 0 }),
+    onMutate: prepareSettingsUpdate,
     onSuccess: async (result, variables, context) => {
       const { petId } = variables;
-      if (result.success && petId) {
+      const revision =
+        result.petSettingsUpdate?.revision ?? result.recoveredPetRevision;
+      if (result.success && petId && revision !== undefined) {
         const profile = petAiProfileSchema.parse(variables);
-        // Recovery can omit the settings delta. A successful write still advances the pet.
-        const revision = result.petSettingsUpdate?.revision ?? context.revision + 1;
         setConfirmedRules((previous) => ({
           ...previous,
           [petId]: { revision, profile },

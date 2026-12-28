@@ -2127,6 +2127,7 @@ describe("aiming a chosen jutsu", () => {
           },
           { jutsuId: "potion", jutsu: usable("Potion", "CHARACTER", 0) },
           { jutsuId: "everyone", jutsu: usable("Everyone", "CHARACTER", 0, "ALL") },
+          { jutsuId: "sweep", jutsu: usable("Sweep", "EMPTY_GROUND", 0, "ALL") },
         ],
       },
     );
@@ -2164,6 +2165,7 @@ describe("aiming a chosen jutsu", () => {
     ["Mend", "A random ally (can be me)", "Slash", "CLOSEST_OPPONENT"],
     ["Jump", "The free tile closest to an opponent", "Burst", "CLOSEST_OPPONENT"],
     ["Jump", "The free tile closest to me", "Everyone", "CLOSEST_OPPONENT"],
+    ["Jump", "The free tile closest to me", "Sweep", "EMPTY_GROUND_CLOSEST_TO_SELF"],
   ])("from %s at %s, aims %s at %s", (first, chosen, next, target) => {
     const { view, choice } = pick(first);
     choose(view, "Target", chosen);
@@ -2217,7 +2219,7 @@ it("says when a chosen target does not suit the jutsu", () => {
   });
   const view = mount(
     {},
-    { jutsus: [{ jutsuId: "guard", jutsu: usable("Guard", "SELF") }] },
+    { jutsus: [{ jutsuId: "guard", jutsu: usable("Guard ", "SELF") }] },
   );
   fireEvent.click(rows(view)[0]!);
   expect(view.queryByText(/does not suit/)).toBeNull();
@@ -2397,6 +2399,7 @@ describe("a combo's one target", () => {
       {
         jutsus: [
           jutsu("jump", "EMPTY_GROUND"),
+          { jutsuId: "sweep", jutsu: usable("sweep", "EMPTY_GROUND", 0, "ALL") },
           jutsu("fire", "OTHER_USER"),
           jutsu("water", "OPPONENT"),
           jutsu("guard", "SELF"),
@@ -2417,6 +2420,8 @@ describe("a combo's one target", () => {
     [["jump"], "EMPTY_GROUND_CLOSEST_TO_SELF", "quake", "EMPTY_GROUND_CLOSEST_TO_SELF"],
     [["fire"], "SELF", "water", "CLOSEST_OPPONENT"],
     [["fire"], "BARRIER_BETWEEN", "water", "CLOSEST_OPPONENT"],
+    // Both steps suggest a free tile, but a zero-range pattern cannot reach one.
+    [["sweep"], "RANDOM_OPPONENT", "jump", "RANDOM_OPPONENT"],
     // Steps for different targets leave the one the player has.
     [["fire"], "CLOSEST_OPPONENT", "mend", "CLOSEST_OPPONENT"],
     [["quake"], "CLOSEST_OPPONENT", "guard", "CLOSEST_OPPONENT"],

@@ -241,7 +241,11 @@ beforeEach(() => {
     return { success: true, message: "Abilities saved" };
   });
   feed = vi.fn(() => ({ success: true, message: "Fed" }));
-  saveAi = vi.fn(() => ({ success: true, message: "Rules saved" }));
+  saveAi = vi.fn(() => ({
+    success: true,
+    message: "Rules saved",
+    recoveredPetRevision: 1,
+  }));
   getPet = vi.fn(() => data);
   getGenerationStatus = vi.fn(() => petGenerationStatus(data.pets));
   getUser = vi.fn(() => ({ userData: owner }));
@@ -1682,7 +1686,7 @@ it("shows a rejected save only beside the pet rules until the draft is discarded
   }
 });
 
-it("discards to confirmed pet rules when a reload fails and keeps later edits on recovery", async () => {
+it("discards to confirmed pet rules after a stale read and a failed reload", async () => {
   const view = mount();
   await view.findByRole("tab", { name: "Battle" });
   selectTab(view, "Battle");
@@ -1690,6 +1694,15 @@ it("discards to confirmed pet rules when a reload fails and keeps later edits on
   const add = () => fireEvent.click(battle.getByText("Add rule"));
   const ruleCount = () => battle.queryAllByText(/^Rule \d+:/).length;
   add();
+  saveAi.mockImplementationOnce(() => {
+    // The editor held revision 0. A read of revision 1 arrives before the save response.
+    const stale = { ...data.pet!, revision: 1 };
+    queryClient.setQueryData(
+      getQueryKey(testApi.pets.getPet, { petId: stale.id }, "query"),
+      { ...data, pet: stale, pets: [stale] },
+    );
+    return { success: true, message: "Rules saved", recoveredPetRevision: 2 };
+  });
   getPet.mockImplementationOnce(() => {
     throw new Error("Connection lost");
   });
@@ -1701,7 +1714,7 @@ it("discards to confirmed pet rules when a reload fails and keeps later edits on
   expect(ruleCount()).toBe(1);
 
   add();
-  const pet = { ...data.pet!, revision: 1, aiRules: saveAi.mock.calls[0]![0].rules };
+  const pet = { ...data.pet!, revision: 2, aiRules: saveAi.mock.calls[0]![0].rules };
   data = { ...data, pet, pets: [pet] };
   await act(async () => {
     await queryClient.invalidateQueries();

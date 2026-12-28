@@ -463,6 +463,32 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     },
   );
 
+  it("confirms the saved AI revision when recovery withholds the settings update", async () => {
+    const database = await getTestDatabase();
+    await readyPet(database, { revision: 1, includeDefaultRules: true });
+    await database
+      .update(userData)
+      .set({ status: "ASLEEP", autoWakeUp: true })
+      .where(eq(userData.userId, userId));
+    const result = await callerForDatabase(petsRouter, userId, database).updateAiConfig(
+      {
+        petId,
+        rules: [],
+        includeDefaultRules: false,
+      },
+    );
+    expect(result).toMatchObject({
+      success: true,
+      actionNotice: AUTO_WAKE_MESSAGE,
+      recoveredPetRevision: 2,
+    });
+    expect(result.petSettingsUpdate).toBeUndefined();
+    expect(await readPet(database)).toMatchObject({
+      revision: 2,
+      includeDefaultRules: false,
+    });
+  });
+
   it("does not recover or change a companion after the wake preference changes before commit", async () => {
     const database = await getTestDatabase();
     await readyPet(database);

@@ -165,6 +165,7 @@ const generatePetAppearanceSchema = petSelectionSchema.extend({
 
 /** Settings responses expose a fixed public allowlist, never a database pet row. */
 const petSettingsResponseSchema = userDeltaResponseSchema.extend({
+  recoveredPetRevision: z.number().optional(),
   petSettingsUpdate: z
     .object({
       id: z.string(),
