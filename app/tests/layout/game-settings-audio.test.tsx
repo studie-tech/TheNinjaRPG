@@ -4,6 +4,7 @@ import * as client from "@/app/_trpc/client";
 import { MUSIC_HALLOWEEN_THEME, MUSIC_WELCOME_TO_SEICHI } from "@/drizzle/constants";
 import * as audioHook from "@/hooks/useAudio";
 import * as iframeHook from "@/hooks/useIframeMute";
+import { useMinigameSounds } from "@/hooks/useMinigameSounds";
 import { useGameSettings } from "@/layout/GameSettings";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import * as audioPreferences from "@/libs/audioPreferences";
@@ -277,6 +278,11 @@ describe("shared SFX preference action", () => {
   beforeEach(() => {
     updatePreferences.mockClear();
     Object.assign(vi.spyOn(client, "api" as never), {
+      misc: {
+        getAllGameAssetNames: {
+          useQuery: () => ({ data: [{ id: "steel", url: "throw.mp3" }] }),
+        },
+      },
       profile: {
         updatePreferences: { useMutation: () => ({ mutate: updatePreferences }) },
       },
@@ -294,6 +300,28 @@ describe("shared SFX preference action", () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <GlobalAudioProvider>{children}</GlobalAudioProvider>
   );
+
+  it("plays available minigame cues at the shared volume and honors mute", () => {
+    const play = vi.spyOn(audioUtils, "playPreloadedAudio");
+    const cues = { throw: "steel", hit: "missing" };
+    const view = renderHook(
+      () => ({
+        game: useMinigameSounds(cues, null),
+        settings: useGameSettings(),
+      }),
+      { wrapper },
+    );
+    act(() => {
+      view.result.current.settings.setSfxVolume(0.5);
+      view.result.current.game.setSfxEnabled(true);
+    });
+    view.result.current.game.playSound("throw", 0.4);
+    expect(play).toHaveBeenCalledWith("throw.mp3", 0.2);
+    view.result.current.game.playSound("hit", 0.4);
+    act(() => view.result.current.settings.setSfxEnabled(false));
+    view.result.current.game.playSound("throw", 0.4);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
 
   it("keeps signed-out SFX changes local and restores them on remount", () => {
     const updateUser = vi.fn(async () => undefined);
@@ -447,6 +475,7 @@ describe("shared SFX preference action", () => {
       act(() => view.result.current.setSfxEnabled(true));
       expect(view.result.current.sfxOn).toBe(true);
       expect(audioPreferences.getAudioPreference("sfxOn", false)).toBe(true);
+      expect(sessionStorage.getItem("dev:gameSfxOn")).toBe("true");
       act(() => {
         void view.result.current.setMusicEnabled(true);
       });
@@ -460,6 +489,7 @@ describe("shared SFX preference action", () => {
         audioPreferences.setLocalAudioPreference(key, false);
         localStorage.removeItem(key);
       });
+      sessionStorage.removeItem("dev:gameSfxOn");
     }
   });
 });

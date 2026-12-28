@@ -6,6 +6,7 @@ import {
   CS_SFX,
   HOME_FURNITURE_STARTERS,
   SAGE_MODE_ACTIVATION_JUTSU_ID,
+  SB_SFX,
   TD_SFX,
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
@@ -43,7 +44,11 @@ describe("reserved content", () => {
   });
 
   it("protects every minigame sound cue from its source map", () => {
-    for (const id of [...Object.values(TD_SFX), ...Object.values(CS_SFX)]) {
+    for (const id of [
+      ...Object.values(TD_SFX),
+      ...Object.values(CS_SFX),
+      ...Object.values(SB_SFX),
+    ]) {
       expect(reservedContentDeletionError("asset", id)).toContain("reserved content");
     }
   });

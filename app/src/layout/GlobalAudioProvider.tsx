@@ -23,8 +23,13 @@ import { getBackgroundMusicSrc } from "@/libs/music";
 import { audioSession, platform } from "@/libs/native";
 import { getRandomElement } from "@/utils/array";
 import { createSerialQueue } from "@/utils/async";
-import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
-import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
+import {
+  playPreloadedAudio,
+  preloadAudioBuffers,
+  savedSfxVolume,
+  unlockAudioPlayback,
+} from "@/utils/audio";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 import { combatThemeHeldAtom } from "@/utils/UserContext";
 
 /**
@@ -112,12 +117,6 @@ export const GlobalAudioProvider: React.FC<{
 
   const getInitialButtonSfxState = (): boolean => {
     return getAudioPreference("buttonSfxOn", userData?.buttonSfxOn);
-  };
-
-  const getInitialSfxVolumeState = (): number => {
-    const saved = safeLocalStorageGetItem("sfxVolume");
-    if (saved !== null) return JSON.parse(saved) as number;
-    return 0.8;
   };
 
   // Post-mount effects load the saved values
@@ -277,7 +276,7 @@ export const GlobalAudioProvider: React.FC<{
 
   useEffect(() => {
     if (!isClient) return;
-    setSfxVolume(getInitialSfxVolumeState());
+    setSfxVolume(savedSfxVolume());
     void preloadAudioBuffers([...BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL]);
   }, [isClient]);
 
@@ -301,6 +300,7 @@ export const GlobalAudioProvider: React.FC<{
   };
 
   const setCombatSfxEnabled = (enabled: boolean) => {
+    if (enabled) unlockAudioPlayback();
     if (!setLocalAudioPreference("sfxOn", enabled))
       safeLocalStorageSetItem("sfxOn", JSON.stringify(enabled));
     setSfxOn(enabled);

@@ -26,6 +26,7 @@ import {
   ID_SFX_TRANSFORMATION_SURGE,
   ONBOARDING_DAILY_QUEST_IDS,
   SAGE_MODE_ACTIVATION_JUTSU_ID,
+  SB_SFX,
   TD_SFX,
   TERR_BOT_ID,
   TRAINING_ARENA_DUMMY_ID,
@@ -76,6 +77,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
       ID_SFX_TRANSFORMATION_BURST,
       ...Object.values(TD_SFX),
       ...Object.values(CS_SFX),
+      ...Object.values(SB_SFX),
       // Character creation and masked identities select these character designs by ID.
       "body",
       "head-hard",

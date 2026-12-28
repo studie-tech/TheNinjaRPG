@@ -2,16 +2,16 @@
 
 import { ScrollText, Trophy } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useContext, useEffect, useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { TD_SFX, type TdSfx } from "@/drizzle/constants";
+import { TD_SFX } from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
+import { useMinigameSounds } from "@/hooks/useMinigameSounds";
 import { useTowerDefenseRun } from "@/hooks/useTowerDefenseRun";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { WorldStageContext } from "@/hooks/useWorldStage";
 import ContentBox from "@/layout/ContentBox";
-import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { MinigameRun } from "@/layout/MinigameRun";
@@ -27,7 +27,6 @@ import {
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { TD_GAME_NAME } from "@/libs/towerDefense/landing";
-import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the towerDefense screen independently of its route adapter. */
@@ -65,25 +64,7 @@ export function TowerDefenseScreen() {
   const progress = api.towerDefense.getProgress.useQuery(undefined, {
     enabled: !!userId,
   });
-  const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
-    ids: Object.values(TD_SFX),
-  });
-  const { sfxOn, setSfxEnabled } = useGameSettings(user);
-  const sounds = useMemo(() => {
-    const urls = new Map<TdSfx, string>();
-    for (const [cue, id] of Object.entries(TD_SFX) as [TdSfx, string][]) {
-      const url = assets?.find((asset) => asset.id === id)?.url;
-      if (url) urls.set(cue, url);
-    }
-    return urls;
-  }, [assets]);
-  useEffect(() => {
-    if (sfxOn && sounds.size > 0) void preloadAudioBuffers([...sounds.values()]);
-  }, [sfxOn, sounds]);
-  const playSound = (cue: TdSfx, volume: number) => {
-    const url = sounds.get(cue);
-    if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
-  };
+  const { sfxOn, setSfxEnabled, playSound } = useMinigameSounds(TD_SFX, user);
   const appearance = useMemo(
     () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],

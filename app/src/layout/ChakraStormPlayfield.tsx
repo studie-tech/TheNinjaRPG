@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -91,9 +92,13 @@ export const ChakraStormPlayfield = (props: {
   const { playSound } = props;
   // Milestones the simulation has no event for carry their own fanfare.
   const { announcement } = run;
-  useEffect(() => {
+  // Changing volume or unmuting must not replay an announcement already on screen.
+  const announce = useEffectEvent(() => {
     if (announcement?.sound) playSound(announcement.sound, 0.75);
-  }, [announcement, playSound]);
+  });
+  useEffect(() => {
+    announce();
+  }, [announcement]);
   const onPick = useCallback(
     (index: number) => {
       playSound("airy", 0.4);
