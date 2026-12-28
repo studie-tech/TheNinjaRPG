@@ -83,7 +83,6 @@ export function ShopInspector({
         void allowance.refetch();
       }
     },
-    onError: (error) => setPurchaseError(error.message),
     onSettled: () => {
       isPurchaseSent.current = false;
     },
@@ -164,18 +163,21 @@ export function ShopInspector({
       : !isQuantityEntered
         ? "Buy"
         : (shortfall ?? `Buy for ${costText}`);
-  const allowanceError = allowance.isError && (
+  const purchaseCheckError = (message: string, retry: () => unknown) => (
     <p role="alert" className="text-sm">
-      Could not load purchase limits.{" "}
+      {message}{" "}
       <Button
         variant="link"
         className="h-auto p-0 pointer-coarse:min-h-[44px]"
-        onClick={() => void allowance.refetch()}
+        onClick={() => void retry()}
       >
         Retry
       </Button>
     </p>
   );
+  const allowanceError =
+    allowance.isError &&
+    purchaseCheckError("Could not load purchase limits.", allowance.refetch);
 
   return (
     // A lesson pointing at Buy lights the whole item where the screen has room, else what
@@ -368,6 +370,17 @@ export function ShopInspector({
               </p>
             )}
             {allowanceError}
+            {!canReviewRollOdds &&
+              (rollOdds.isFetching ? (
+                <Loader explanation="Loading your possible bloodlines" />
+              ) : (
+                purchaseCheckError(
+                  rollOdds.isError || !rollOdds.data?.length
+                    ? "Could not load bloodline odds."
+                    : "No bloodlines are currently available for this roll.",
+                  rollOdds.refetch,
+                )
+              ))}
             {confirmLimitMessage && (
               <p role="alert" className="text-destructive text-sm">
                 {confirmLimitMessage}

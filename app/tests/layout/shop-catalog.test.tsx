@@ -363,6 +363,45 @@ describe("shop catalog", () => {
     expect(buy.disabled).toBe(false);
   });
 
+  it("lets the player retry unavailable bloodline odds inside the confirmation", () => {
+    pageItems = [
+      item({ name: "Roll", cost: 300, effects: [{ type: "rollbloodline" }] }),
+    ];
+    const outcomes = [{ id: "a", name: "Storm", chance: 100 }];
+    const roll = { rank: "A", successChance: 100, outcomes };
+    const odds = { data: [roll], isError: false, refetch: vi.fn() };
+    vi.spyOn(client.api.item.getBloodlineRollOdds, "useQuery").mockImplementation(
+      () => odds as never,
+    );
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Roll/ }));
+    fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
+    const dialog = within(view.getByRole("dialog", { name: "" }));
+    const buy = dialog.getByRole<HTMLButtonElement>("button", {
+      name: "Buy for 300 ryo",
+    });
+    expect(dialog.queryByText("Storm")).toBeNull();
+    odds.isError = true;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(buy.disabled).toBe(true);
+    expect(dialog.getByRole("alert").textContent).toContain(
+      "Could not load bloodline odds.",
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(odds.refetch).toHaveBeenCalledTimes(1);
+    odds.isError = false;
+    roll.outcomes = [];
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(buy.disabled).toBe(true);
+    expect(dialog.getByRole("alert").textContent).toContain(
+      "No bloodlines are currently available",
+    );
+    roll.outcomes = outcomes;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    expect(dialog.queryByRole("alert")).toBeNull();
+    expect(buy.disabled).toBe(false);
+  });
+
   it("shows a shortfall if the balance drops during confirmation", () => {
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
@@ -568,6 +607,8 @@ describe("shop catalog", () => {
       const isMobile = vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(mobile);
       const view = renderResponsiveShop();
       const finish = startBowPurchase(view, mobile);
+      // Transport failures must still reach the provider after the layout unmounts.
+      expect(purchaseOptions).not.toHaveProperty("onError");
       isMobile.mockReturnValue(!mobile);
       view.rerender(<Shop userData={user} defaultType="WEAPON" />);
       const refusal = { success: false, message: "Inventory is full" };

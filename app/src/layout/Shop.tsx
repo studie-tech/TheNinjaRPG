@@ -299,7 +299,6 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
           void utils.item.getPurchaseAllowances.invalidate(snapshots.allowanceKey);
       }
     },
-    onError: (error) => setPurchaseError(error.message),
   });
 
   // Kessen goods keep their listed prices: discounts would undercut the packs' ryo sink.
