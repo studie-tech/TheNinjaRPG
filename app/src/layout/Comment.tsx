@@ -31,6 +31,7 @@ import {
   canDeleteComment,
   canSeeSecretData,
   getBanOrSilenceRestriction,
+  getContentRole,
 } from "@/utils/permissions";
 import { splitQuotedReply } from "@/utils/richText";
 import { stripHtmlPreview } from "@/utils/string";
@@ -77,6 +78,8 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
   const staffRole = useStaffRole() ?? "USER";
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
+    // Floating chat stays in the player view even when opened over a staff page.
+    role: props.compact ? getContentRole(u) : staffRole,
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
   }));
@@ -131,10 +134,7 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
         action={
           !isBanOrSilenceRestricted &&
           userData &&
-          canDeleteComment(
-            { userId: userData.userId, role: staffRole },
-            props.comment.userId,
-          ) && (
+          canDeleteComment(userData, props.comment.userId) && (
             <DeleteCommentConfirm
               comment={props.comment}
               author={props.user.username}

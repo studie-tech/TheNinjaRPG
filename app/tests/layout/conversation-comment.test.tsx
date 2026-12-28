@@ -350,6 +350,9 @@ describe("match announcement", () => {
     expect(chat.queryByRole("button", { name: "Delete comment" })).toBeNull();
     chat.unmount();
     path.mockReturnValue("/support/ticket/1");
+    const panel = render(notice(true));
+    expect(panel.queryByRole("button", { name: "Delete comment" })).toBeNull();
+    panel.unmount();
     expect(
       render(notice()).getByRole("button", { name: "Delete comment" }),
     ).toBeTruthy();
@@ -1169,6 +1172,30 @@ describe("compact message reactions", () => {
 });
 
 describe("restricted comment actions", () => {
+  it.each([true, false])(
+    "uses the player view for floating chat even on staff pages (playsAsPlayer: %p)",
+    (playsAsPlayer) => {
+      vi.spyOn(routing, "usePublicPathname").mockReturnValue("/manual");
+      mockUserContextValue({
+        data: { userId: "mod", role: "MODERATOR", playsAsPlayer },
+      } as never);
+      vi.spyOn(Confirm, "default").mockImplementation(() => (
+        <button type="button" aria-label="Delete message" />
+      ));
+      vi.spyOn(ModerationSummary, "ModerationSummary").mockImplementation(
+        ({ trigger }) => <>{trigger}</>,
+      );
+      const view = render(
+        <CommentOnConversation comment={comment} user={user} compact>
+          {comment.content}
+        </CommentOnConversation>,
+      );
+      for (const name of ["Delete message", "Moderation summary"]) {
+        expect(!!view.queryByRole("button", { name })).toBe(!playsAsPlayer);
+      }
+    },
+  );
+
   it.each([false, true])(
     "hides reaction, edit and delete controls for banned users while keeping quote available (compact: %p)",
     (compact) => {

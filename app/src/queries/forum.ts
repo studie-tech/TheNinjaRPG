@@ -72,6 +72,7 @@ export const findForumActor = (db: Client, id: string) =>
       userId: true,
       role: true,
       playsAsPlayer: true,
+      avatar: true,
       isBanned: true,
       isSilenced: true,
       level: true,

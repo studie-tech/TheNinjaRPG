@@ -26,9 +26,9 @@ import {
   callRedditNews,
   callTwitterNews,
 } from "@/libs/socials";
+import { findUserDataForPostAsSender } from "@/queries/comments";
 import * as q from "@/queries/forum";
 import { fetchPoll, fetchUserVote, listPollForGetPolls } from "@/queries/poll";
-import { fetchUser } from "@/queries/profile";
 import { pollRouter } from "@/server/api/routers/poll";
 import {
   baseServerResponse,
@@ -37,10 +37,12 @@ import {
   protectedProcedure,
   publicProcedure,
   ratelimitMiddleware,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { announcement, isPushEnabled, sendPushToUsers } from "@/server/utils/push";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { processMentions } from "@/utils/chat";
 import { checkForBadWords, moderateUserText } from "@/utils/profanity";
 import { htmlToPlainText } from "@/utils/sanitize";
@@ -357,13 +359,18 @@ export const forumRouter = createTRPCRouter({
     )
     .output(baseServerResponse.extend({ threadId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const [context, user, sender, titleCheck, moderated] = await Promise.all([
+      const [context, sender, titleCheck, moderated] = await Promise.all([
         getForumContext(ctx.drizzle, ctx.userId),
-        fetchUser(ctx.drizzle, ctx.userId),
-        input.senderId ? fetchUser(ctx.drizzle, input.senderId) : null,
+        input.senderId
+          ? findUserDataForPostAsSender(ctx.drizzle, input.senderId)
+          : null,
         checkForBadWords(input.title),
         moderateUserText(input.content),
       ]);
+      const user = context.actor;
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (input.senderId && !sender)
+        throw serverError("NOT_FOUND", missingUserMessage(input.senderId));
       const board = context.boards.find((b) => b.id === input.board_id);
       if (!board?.permissions.create)
         return errorResponse("You cannot create topics in this board");
