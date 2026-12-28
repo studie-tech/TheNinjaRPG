@@ -88,6 +88,7 @@ let purchaseResult: PurchaseResult;
 let remaining: number | null = null;
 let isAllowanceError = false;
 const refetchAllowance = vi.fn();
+const invalidateAllowance = vi.fn();
 let period = "DAILY";
 let hasNextPage = false;
 let isFetchNextPageError = false;
@@ -169,7 +170,7 @@ beforeEach(() => {
     useUtils: () => ({
       item: {
         getUserItems: { invalidate: vi.fn() },
-        getPurchaseAllowance: { invalidate: vi.fn() },
+        getPurchaseAllowance: { invalidate: invalidateAllowance },
       },
       home: { getUserHome: { invalidate: vi.fn() } },
     }),
@@ -588,6 +589,7 @@ describe("shop catalog", () => {
       stack: 1,
       villageId: "village",
     });
+    expect(invalidateAllowance).not.toHaveBeenCalled();
     expect(view.queryByRole("region", { name: "Bow" })).toBeNull();
   });
 
@@ -604,6 +606,7 @@ describe("shop catalog", () => {
   });
 
   it("keeps a new selection when a purchase from the previous catalog succeeds", async () => {
+    remaining = 1;
     const view = renderShop();
     const finish = startBowPurchase(view);
     pageItems = catalog.filter((row) => row.id !== "bow");
@@ -611,6 +614,7 @@ describe("shop catalog", () => {
     await act(flushRadixFocus);
     fireEvent.click(view.getByRole("button", { name: /Axe/ }));
     finish(purchaseResult);
+    expect(invalidateAllowance).toHaveBeenCalledWith({ id: "bow" });
     expect(view.getByRole("region", { name: "Axe" })).toBeTruthy();
   });
 
@@ -649,6 +653,7 @@ describe("shop catalog", () => {
     expect(
       within(view.getByRole("dialog", { name: "" })).getByRole("alert").textContent,
     ).toBe("Inventory is full");
+    expect(refetchAllowance).toHaveBeenCalledTimes(1);
     // The message stays beside the controls, so no toast repeats it.
     expect(toast.showMutationToast).toHaveBeenCalledWith(purchaseResult, {
       hideError: true,

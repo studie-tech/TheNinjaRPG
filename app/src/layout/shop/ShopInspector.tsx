@@ -75,7 +75,9 @@ export function ShopInspector({
       if (data.success) {
         void updateUser(data.userPatch, { revision, delta: data.userDelta });
         void utils.item.getUserItems.invalidate();
-        void utils.item.getPurchaseAllowance.invalidate();
+        if (allowance.data?.limit != null) {
+          void utils.item.getPurchaseAllowance.invalidate({ id: variables.itemId });
+        }
         if (item.itemType === "FURNITURE") void utils.home.getUserHome.invalidate();
         onPurchased(variables.itemId);
       } else {
