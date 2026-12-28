@@ -1155,6 +1155,44 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await attempts()).toEqual(["later"]);
   });
 
+  it("settles only the attack's defeats until the last survivor wins", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const active = (await fetchSettlementWar(db, started.warId))!;
+    const defeat = (targetVillageId: string) =>
+      applyWorldWarAction(db, active, {
+        id: `attack-${targetVillageId}`,
+        userId: "kage-konoki",
+        sideVillageId: "v-konoki",
+        targetVillageId,
+        damage: defaultWorldWarRules.townhallHp,
+      });
+
+    // A concurrent hit has committed its damage but hasn't delivered its penalty.
+    const pending = eq(warParticipant.villageId, "f-hideout");
+    await db.update(warParticipant).set({ warHealth: 0 }).where(pending);
+    expect(await defeat("v-shroud")).toBe(true);
+    const ongoing = (await fetchSettlementWar(db, active.id))!;
+    expect(ongoing.status).toBe("ACTIVE");
+    expect(ongoing.participants.find((p) => p.villageId === "v-shroud")).toMatchObject({
+      placement: 3,
+      penaltyAppliedAt: expect.any(Date),
+    });
+    expect(ongoing.participants.find((p) => p.villageId === "f-hideout")).toMatchObject(
+      {
+        placement: null,
+        penaltyAppliedAt: null,
+      },
+    );
+
+    expect(await defeat(VILLAGE_SYNDICATE_ID)).toBe(true);
+    expect(await db.query.warParticipant.findFirst({ where: pending })).toMatchObject({
+      placement: 2,
+      penaltyAppliedAt: expect.any(Date),
+    });
+  });
+
   it("eliminates disbanded factions and retains their placement in completed standings", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");

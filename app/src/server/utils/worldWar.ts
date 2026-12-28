@@ -1056,43 +1056,14 @@ export const processWorldWarEliminationsAndCheckEnd = async (
 ) => {
   const saved = await fetchSettlementWar(client, warId);
   if (saved?.type !== "WORLD_WAR" || saved.status !== "ACTIVE") return;
-  const participants = saved.participants;
-  const living = getLivingWorldWarParticipants(saved);
-  if (
-    living.length <= 1 ||
-    participants.some((p) => !p.village && !p.penaltyAppliedAt)
-  ) {
-    await handleWorldWarEnd(saved, client, { endedAt: at });
-    return;
-  }
-  const rules = resolveWorldWarRules(saved.rules);
-  const toEliminate = participants.filter(
-    (p) =>
-      candidateVillageIds.includes(p.villageId) &&
-      p.warHealth <= 0 &&
-      !p.penaltyAppliedAt,
-  );
-  const placement = living.length + toEliminate.length;
-  await Promise.all(
-    toEliminate.map((p) =>
-      eliminateWorldWarParticipant(
-        client,
-        warId,
-        p.villageId,
-        rules,
-        at,
-        placement,
-        p.village?.name,
-      ),
-    ),
-  );
+  await handleWorldWarEnd(saved, client, { endedAt: at, candidateVillageIds });
 };
 
 /** Close a World War when <= 1 survivor remains and deliver 2x victory rewards via durable receipts. */
 export const handleWorldWarEnd = async (
   activeWar: FetchActiveWarsReturnType,
   client: DrizzleClient,
-  options: { endedAt?: Date } = {},
+  options: { endedAt?: Date; candidateVillageIds?: string[] } = {},
 ): Promise<FetchActiveWarsReturnType> => {
   let current = activeWar;
   // Settle an elimination at its event time without replaying later resets.
@@ -1120,28 +1091,35 @@ export const handleWorldWarEnd = async (
   const living = getLivingWorldWarParticipants(current).filter((p) => p.village);
   const endedAt = options.endedAt ?? new Date();
 
-  if (living.length >= 2) {
-    const defeated = participants.filter(
-      (p) => (!p.village || p.warHealth <= 0) && !p.penaltyAppliedAt,
-    );
-    if (defeated.length > 0) {
-      const placement = living.length + defeated.length;
-      await Promise.all(
-        defeated.map((p) =>
-          eliminateWorldWarParticipant(
-            client,
-            current.id,
-            p.villageId,
-            rules,
-            endedAt,
-            placement,
-            p.village?.name,
-          ),
+  const unpenalized = participants.filter((p) => !p.penaltyAppliedAt);
+  const eliminate = (losers: typeof participants, placement: number) =>
+    Promise.all(
+      losers.map((p) =>
+        eliminateWorldWarParticipant(
+          client,
+          current.id,
+          p.villageId,
+          rules,
+          endedAt,
+          placement,
+          p.village?.name,
         ),
-      );
-      if (defeated.some((p) => !p.village)) {
-        return (await fetchSettlementWar(client, current.id)) ?? current;
-      }
+      ),
+    );
+
+  if (living.length >= 2) {
+    // Concurrent attacks settle their own defeats. A disbandment requires a full sweep.
+    const hasDisbandedFaction = unpenalized.some((p) => !p.village);
+    const candidates = hasDisbandedFaction ? undefined : options.candidateVillageIds;
+    const defeated = unpenalized.filter(
+      (p) =>
+        (!p.village || p.warHealth <= 0) &&
+        (!candidates || candidates.includes(p.villageId)),
+    );
+    if (!defeated.length) return current;
+    await eliminate(defeated, living.length + defeated.length);
+    if (hasDisbandedFaction) {
+      return (await fetchSettlementWar(client, current.id)) ?? current;
     }
     return current;
   }
@@ -1152,23 +1130,8 @@ export const handleWorldWarEnd = async (
     participants.find((p) => p.villageId === current.winnerVillageId && p.village);
   const winnerId = winner?.villageId ?? null;
 
-  // Eliminate any remaining non-winning participants that haven't received their defeat penalty yet.
-  const unpenalizedLosers = participants.filter(
-    (p) => p.villageId !== winnerId && !p.penaltyAppliedAt,
-  );
-  await Promise.all(
-    unpenalizedLosers.map((p) =>
-      eliminateWorldWarParticipant(
-        client,
-        current.id,
-        p.villageId,
-        rules,
-        endedAt,
-        winnerId ? 2 : 1,
-        p.village?.name,
-      ),
-    ),
-  );
+  const losers = unpenalized.filter((p) => p.villageId !== winnerId);
+  await eliminate(losers, winnerId ? 2 : 1);
 
   const isDraw = !winnerId;
   const status: "COMPLETED" | "DRAW" = isDraw ? "DRAW" : "COMPLETED";
