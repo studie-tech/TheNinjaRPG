@@ -691,10 +691,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             </div>
           )}
           <p className="text-muted-foreground max-w-prose text-sm">
-            Each time the AI acts, it goes down the list and uses the first rule that
-            matches and that it can carry out.
+            The AI uses the first matching rule it can carry out.
             {props.loadoutSlot &&
-              " Kage seats, patrols and auto combat use this loadout. Switching also equips its jutsu."}
+              " Kage seats, patrols and auto combat use this loadout. Switching also equips its jutsu. For jumps and summons, name the jutsu or item in a rule or combo and aim at a free tile. Your AI skips summons in Kage title fights."}
           </p>
           <p role="status" className="text-sm empty:hidden">
             {copyingName ? `Copying the rules of ${copyingName}…` : ""}
