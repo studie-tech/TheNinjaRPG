@@ -22,6 +22,7 @@ import {
   resolveWarRules,
   type WarObjectiveState,
   type WarRules,
+  type WorldWarRules,
 } from "@/validators/war";
 
 /** Shared enabled-state label for staff settings and player-facing rules. */
@@ -106,6 +107,13 @@ export type WarParticipantLike = Pick<
 
 /** Whether a war is an N-sided Free-For-All World War. */
 export const isWorldWar = (w: Pick<War, "type">) => w.type === "WORLD_WAR";
+
+/** Describe the cap imposed at elimination, even when a player reads it after expiry. */
+export const describeWorldWarDefeat = ({
+  defeatPenaltyLevelCap,
+  defeatPenaltyDays,
+}: WorldWarRules) =>
+  `Structures were capped at Level ${defeatPenaltyLevelCap} for ${defeatPenaltyDays} day${defeatPenaltyDays === 1 ? "" : "s"}.`;
 
 /**
  * Settlements eligible to join a World War: all warring villages, all Hideouts and

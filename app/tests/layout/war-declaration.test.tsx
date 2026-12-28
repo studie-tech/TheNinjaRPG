@@ -5,13 +5,17 @@ import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import {
+  VILLAGE_LEAVE_REQUIRED_RANK,
   WAR_DAILY_TOKEN_DECAY_PERCENT_BASE,
   WAR_DAILY_TOKEN_DECAY_PERCENT_DAY_5,
   WAR_DAILY_TOKEN_DECAY_PERCENT_DAY_8,
+  WAR_FUNDS_COST,
   WAR_PURCHASE_SHRINE_TOKEN_COST,
 } from "@/drizzle/constants";
 import type { Village, VillageAlliance, VillageStructure } from "@/drizzle/schema";
 import * as map from "@/hooks/map";
+import * as guidance from "@/hooks/useStoryGuidance";
+import { AllianceHall } from "@/layout/AllianceHall";
 import * as building from "@/layout/Building";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Image from "@/layout/Image";
@@ -20,6 +24,7 @@ import * as panel from "@/layout/ObjectiveWarPanel";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/routers/war";
+import { VillageOverviewScreen } from "@/screens/village/VillageOverviewScreen";
 import * as UserContext from "@/utils/UserContext";
 import { defaultWarRules } from "@/validators/war";
 import {
@@ -234,6 +239,87 @@ describe("war room participation", () => {
     expect(view.getByText("No active wars")).toBeDefined();
     expect(view.queryByText("Join a village first")).toBeNull();
     expect(view.queryByRole("button", { name: "Ended" })).toBeNull();
+  });
+});
+
+describe("World War village restrictions", () => {
+  beforeEach(() => {
+    user = { ...user, activeWars: [], activeWorldWarId: "world" };
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ children, topRightContent }) => (
+        <>
+          {topRightContent}
+          {children}
+        </>
+      ),
+    );
+  });
+
+  it("blocks sending and accepting requests but keeps other diplomacy available", () => {
+    const home = { ...own, kageId: user.userId, tokens: WAR_FUNDS_COST };
+    user = { ...user, village: home };
+    const data = {
+      villages: [home, target, allied, { ...target, id: "neutral", name: "Neutral" }],
+      relationships: [
+        { villageIdA: own.id, villageIdB: target.id, status: "ENEMY" },
+        { villageIdA: own.id, villageIdB: allied.id, status: "ALLY" },
+      ],
+      requests: [
+        {
+          receiverId: user.userId,
+          senderId: "rival",
+          sender: { username: "Rival", rank: "JONIN", level: 50 },
+          type: "SURRENDER",
+          status: "PENDING",
+          createdAt: new Date(),
+        },
+      ],
+    };
+    Object.assign(client.api.village, {
+      getAlliances: { useQuery: () => ({ data }) },
+      acceptRequest: mutation(),
+      rejectRequest: mutation(),
+      cancelRequest: mutation(),
+      createRequest: mutation(),
+    });
+    const hall = () => (
+      <AppRouterContext.Provider value={testRouter("alliance")}>
+        <AllianceHall user={user} navTabs={null} />
+      </AppRouterContext.Provider>
+    );
+    const view = render(hall());
+    const disabled = (name: string) =>
+      view.getByRole("button", { name }).hasAttribute("disabled");
+    const requests = ["Request Alliance", "Request Surrender", "Accept"];
+    expect(view.getByRole("status").textContent).toContain("World War");
+    for (const name of requests) expect(disabled(name)).toBe(true);
+    for (const name of ["Leave Alliance", "Declare Enemy", "Reject"])
+      expect(disabled(name)).toBe(false);
+    user = { ...user, activeWorldWarId: undefined };
+    view.rerender(hall());
+    for (const name of requests) expect(disabled(name)).toBe(false);
+  });
+
+  it("withholds the leave confirmation until the World War ends", () => {
+    user = { ...user, rank: VILLAGE_LEAVE_REQUIRED_RANK };
+    vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+      () => ({ userData: user, sectorVillage: own, access: true }) as never,
+    );
+    vi.spyOn(UserContext, "useRequiredUserInfo").mockReturnValue({} as never);
+    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
+    vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
+    Object.assign(client.api, { kage: { upsertNotice: mutation() } });
+    const villageData = { ...own, structures: [], tokens: 0 };
+    Object.assign(client.api.village, {
+      get: { useQuery: () => ({ data: { villageData } }) },
+      leaveVillage: mutation(),
+    });
+    const view = render(<VillageOverviewScreen />);
+    expect(view.getByRole("status").textContent).toContain("cannot leave");
+    expect(view.queryByRole("button", { name: "Leave village" })).toBeNull();
+    user = { ...user, activeWorldWarId: undefined };
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.getByRole("button", { name: "Leave village" })).toBeDefined();
   });
 });
 

@@ -21,6 +21,7 @@ import type {
 import { userData, war } from "@/drizzle/schema";
 import type { CompleteBattle } from "@/libs/combat/types";
 import {
+  describeWorldWarDefeat,
   getLivingWorldWarParticipants,
   isWorldWarEligibleVillage,
   selectWorldWarCypherHuntSectors,
@@ -988,7 +989,7 @@ export const settleWorldWarSchedule = async (
   }
 };
 
-/** Idempotently eliminate a defeated or disbanded World War participant, applying its level-1 cap and cooldown immediately. */
+/** Idempotently eliminate a defeated or disbanded World War participant, applying its structure cap and cooldown immediately. */
 export const eliminateWorldWarParticipant = async (
   client: DrizzleClient,
   warId: string,
@@ -1036,7 +1037,7 @@ export const eliminateWorldWarParticipant = async (
       await announceWorldWar(
         client,
         [villageId],
-        `${villageName} has been eliminated from the World War! Their buildings are reduced to level ${rules.defeatPenaltyLevelCap} for ${rules.defeatPenaltyDays} days.`,
+        `${villageName} has been eliminated from the World War! ${describeWorldWarDefeat(rules)}`,
       );
     }
   } catch (error) {

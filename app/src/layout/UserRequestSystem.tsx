@@ -21,6 +21,7 @@ interface UserRequestSystemProps {
   userId: string;
   isLoading: boolean;
   onAccept: (props: { id: string }) => void;
+  isAcceptDisabled?: boolean;
   onReject: (props: { id: string }) => void;
   onCancel: (props: { id: string }) => void;
   /** When true, show accept/reject for pending requests not sent by this user (e.g. kage moderating) */
@@ -115,7 +116,11 @@ const ChallengeActionsBox: React.FC<ChallengeActionsBoxProps> = (props) => {
     } else {
       return (
         <div className="grid grid-cols-2 gap-1">
-          <Button id="accept" onClick={() => onAccept({ id: challenge.id })}>
+          <Button
+            id="accept"
+            disabled={props.isAcceptDisabled}
+            onClick={() => onAccept({ id: challenge.id })}
+          >
             <Check className="mr-2 h-5 w-5" />
             Accept
           </Button>

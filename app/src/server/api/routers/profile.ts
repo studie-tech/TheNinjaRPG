@@ -3530,8 +3530,13 @@ const fetchUpdatedUserOnce = async (
         );
   }
 
-  // Filter and attach active raids
   if (user && includeNotifications) {
+    // Membership and diplomacy restrictions outlast a settlement's participation in activeWars.
+    const worldWar = allActiveWars.find(
+      (w) => w.type === "WORLD_WAR" && w.status === "ACTIVE",
+    );
+    if (worldWar)
+      (user as NonNullable<UserWithRelations>).activeWorldWarId = worldWar.id;
     (user as NonNullable<UserWithRelations>).activeRaids = listVillageRaids(
       user,
       activeRaids,
@@ -4438,6 +4443,7 @@ export type UserWithRelations =
         previousCompletes?: number;
       }[];
       votes?: UserVote | null;
+      activeWorldWarId?: string;
       activeWars?: {
         status: string;
         id: string;

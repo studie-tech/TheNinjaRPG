@@ -105,7 +105,10 @@ export function VillageOverviewScreen() {
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (!access || !villageData) return <Loader explanation="Loading village" />;
 
-  const canLeave = hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
+  const showLeaveOption =
+    !userData.isOutlaw &&
+    ownSector &&
+    hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
   const latestRejoinBan = Object.values(userData.villageRejoinBans ?? {})
     .map((expiresAt) => new Date(expiresAt))
     .filter((expiresAt) => expiresAt.getTime() > Date.now() - timeDiff)
@@ -166,7 +169,7 @@ export function VillageOverviewScreen() {
               </VillageStat>
             </div>
 
-            {!userData.isOutlaw && canLeave && ownSector && (
+            {showLeaveOption && !userData.activeWorldWarId && (
               <Confirm
                 title="Leave Village"
                 proceed_label="Submit"
@@ -196,6 +199,11 @@ export function VillageOverviewScreen() {
           </div>
         }
       >
+        {showLeaveOption && userData.activeWorldWarId && (
+          <p role="status" className="text-muted-foreground mb-4 text-sm">
+            You cannot leave your village during a World War.
+          </p>
+        )}
         {userData.isOutlaw &&
           userData.villagePenaltyWaivers === 2 &&
           userData.villageKickReason && (

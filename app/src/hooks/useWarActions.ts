@@ -52,8 +52,8 @@ export const useAdminEndWar = (
 /** The ordinary and World War dialogs share settlement refreshes but have different permissions. */
 export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
   const utils = api.useUtils();
-  const { data: isParticipant, refreshUser } = useUserDataSelector((user) =>
-    user.activeWars?.some((war) => war.id === warId && war.type === "WORLD_WAR"),
+  const { data: isActiveWorldWar, refreshUser } = useUserDataSelector(
+    (user) => user.activeWorldWarId === warId,
   );
   const [showDialog, setShowDialog] = useState(false);
   if (!canAdminEnd && showDialog) setShowDialog(false);
@@ -64,15 +64,15 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
     refreshedWarId.current = warId;
     setShowDialog(false);
     await Promise.all([
-      // The war lists omit profile changes such as settlement rewards and structure caps.
-      isParticipant && refreshUser(),
+      // The profile also holds the membership lock for eliminated settlements.
+      isActiveWorldWar && refreshUser(),
       utils.war.getActiveWars.invalidate(),
       utils.war.getRaidOptions.invalidate(),
       utils.war.getEndedWars.invalidate(),
       utils.war.getAllyOffers.invalidate(),
       utils.war.getWorldWarPreview.invalidate(),
     ]);
-  }, [utils, warId, isParticipant, refreshUser]);
+  }, [utils, warId, isActiveWorldWar, refreshUser]);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });

@@ -21,6 +21,7 @@ import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
 import {
   areWarObjectivesRevealed,
+  describeWorldWarDefeat,
   getLivingWorldWarParticipants,
   getWarEspionage,
   getWarObjectives,
@@ -199,9 +200,8 @@ export const WorldWarPanel = ({
         <Alert variant="destructive">
           <ShieldAlert className="h-4 w-4" aria-hidden />
           <AlertDescription>
-            Your settlement has been eliminated from this World War. Structures are
-            treated as Level {rules.defeatPenaltyLevelCap} for {rules.defeatPenaltyDays}{" "}
-            days. You are viewing standings read-only.
+            Your settlement has been eliminated from this World War.{" "}
+            {describeWorldWarDefeat(rules)} You are viewing standings read-only.
           </AlertDescription>
         </Alert>
       )}

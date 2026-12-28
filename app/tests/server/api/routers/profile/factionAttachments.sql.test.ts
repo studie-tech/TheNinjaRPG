@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from "bun:test";
+import { eq } from "drizzle-orm";
 import {
   mpvpBattleQueue,
   quest,
@@ -6,6 +7,7 @@ import {
   userData,
   village,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import { fetchUpdatedUser, type UserWithRelations } from "@/routers/profile";
 import { RaidObjective } from "@/validators/objectives";
@@ -57,7 +59,15 @@ const fetchProfile = async (userId: string) =>
 
 describeWithDatabase("profile faction attachments", () => {
   beforeEach(async () => {
-    await resetTables(mpvpBattleQueue, quest, sector, userData, village, war);
+    await resetTables(
+      mpvpBattleQueue,
+      quest,
+      sector,
+      userData,
+      village,
+      war,
+      warParticipant,
+    );
     const db = await getTestDatabase();
     await db.insert(village).values(
       ["home", "foe", "other"].map((id, index) => ({
@@ -126,6 +136,27 @@ describeWithDatabase("profile faction attachments", () => {
     const wanderer = await fetchProfile("wanderer");
     expect(wanderer?.activeWars).toBeUndefined();
     expect(wanderer?.shrineBattles).toBeUndefined();
+  });
+
+  it("keeps the World War lock after elimination without restoring participation", async () => {
+    const db = await getTestDatabase();
+    await db.insert(war).values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+    await db.insert(warParticipant).values({
+      id: "eliminated",
+      warId: "world",
+      villageId: "home",
+      warHealth: 0,
+      warHealthMax: 100,
+      eliminatedAt: new Date(),
+    });
+    const member = await fetchProfile("member");
+    expect(member?.activeWorldWarId).toBe("world");
+    expect(member?.activeWars).toEqual([]);
+    await db
+      .update(war)
+      .set({ status: "DRAW", endedAt: new Date() })
+      .where(eq(war.id, "world"));
+    expect((await fetchProfile("member"))?.activeWorldWarId).toBeUndefined();
   });
 
   it("lists open raids plus exclusive raids in owned or shrine-defeated sectors", async () => {

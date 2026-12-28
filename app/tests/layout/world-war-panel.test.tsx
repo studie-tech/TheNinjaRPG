@@ -282,7 +282,7 @@ beforeEach(() => {
     (select) =>
       ({
         data: select({
-          activeWars: [{ id: profileWarId, type: "WORLD_WAR" }],
+          activeWorldWarId: profileWarId,
         } as NonNullable<UserWithRelations>),
         refreshUser,
       }) as never,
@@ -465,10 +465,15 @@ describe("WorldWarPanel", () => {
 
   it("keeps shared placements and recorded penalties in a draw", () => {
     viewerVillageId = "v-2";
+    info.war.rules.defeatPenaltyDays = 1;
+    info.war.rules.defeatPenaltyLevelCap = 4;
     settleWorldWar(null);
+    setSystemTime(NOW + 2 * 86_400_000);
     const view = render(<WorldWarPanel warId="ww-1" />);
     expect(view.getByText(/ended in a draw/)).toBeDefined();
-    expect(view.getByText(/Your settlement has been eliminated/)).toBeDefined();
+    expect(view.getByText(/Your settlement has been eliminated/).textContent).toContain(
+      "Structures were capped at Level 4 for 1 day.",
+    );
     expect(view.queryByText("Winner")).toBeNull();
     expect(view.getByText("#1 · 0 / 20,000 HP")).toBeDefined();
     expect(view.getAllByText("#1")).toHaveLength(2);
