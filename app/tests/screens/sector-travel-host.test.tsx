@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import * as dynamic from "next/dynamic";
 import { createRef, useContext, useEffect, useState } from "react";
@@ -28,6 +29,7 @@ import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { getGameLayout } from "@/libs/gameLayouts";
 import { getMainNavbarLinks } from "@/libs/menus";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
 import {
   TravelNavigationContext,
@@ -953,6 +955,23 @@ describe("responsive sector menus", () => {
     expect(wheel.isConnected).toBe(false);
     expect(push).toHaveBeenCalledWith("/travel");
     expect(view.getByRole("status").textContent).toBe("bank");
+  });
+
+  it("keeps menu shortcuts out of village conversations and restores them on exit", () => {
+    const input = props();
+    const store = getDefaultStore();
+    store.set(missionEncounterAtom, "interact");
+    try {
+      const view = render(<SectorGameLayout {...input} />);
+      fireEvent.keyDown(document.body, { key: "m" });
+      fireEvent.keyDown(document.body, { key: "r" });
+      expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
+      expect(view.queryByRole("dialog")).toBeNull();
+    } finally {
+      act(() => store.set(missionEncounterAtom, null));
+    }
+    fireEvent.keyDown(document.body, { key: "m" });
+    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
   });
 
   it("opens the twelve game links before personalized pins and leaves typing alone", async () => {
