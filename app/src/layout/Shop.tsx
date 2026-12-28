@@ -58,6 +58,7 @@ import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useShopPurchaseCacheUpdate } from "@/hooks/useShopPurchaseCacheUpdate";
 import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
@@ -97,7 +98,6 @@ import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 import { humanizeConstant } from "@/utils/string";
-import { useUserInfo } from "@/utils/UserContext";
 import type { KessenFaction } from "@/validators/itemCard";
 
 // The Kessen card face and its stylesheet load only when the Card Master shows a card.
@@ -128,7 +128,6 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
 
-  const { prepareUserUpdate, updateUser } = useUserInfo();
   // The Card Master stall sits under its own heading: one line of copy, card wording and
   // text no smaller than the stall's 12 px body size.
   const cardStall = !!props.cardStall;
@@ -169,6 +168,10 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   );
 
   const utils = api.useUtils();
+  const { preparePurchaseUpdate, updatePurchase } = useShopPurchaseCacheUpdate(
+    item,
+    "all",
+  );
 
   const {
     data: items,
@@ -247,8 +250,8 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   });
 
   const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
-    onMutate: () => ({
-      revision: prepareUserUpdate(),
+    onMutate: (variables) => ({
+      purchase: preparePurchaseUpdate(variables),
       hub: hubCache.prepareHubUpdate(),
       allowanceKey: stallAllowanceKey,
     }),
@@ -256,27 +259,21 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       // Crossing the phone breakpoint unmounts both the dialog and the catalog feedback.
       if (data.success && catalogRef.current) saveFeedback.report(data);
       else showMutationToast(data, { hideError: !!catalogRef.current });
-      const revision = snapshots?.revision;
       if (data.success) {
         setItemConfirmOpen(false);
-        void updateUser(data.userPatch, { revision, delta: data.userDelta });
-        if (cardStall && snapshots) {
+        updatePurchase(data, snapshots.purchase);
+        if (cardStall) {
           void hubCache.creditHubGrants(
             [{ itemId: variables.itemId, quantity: variables.stack }],
             snapshots.hub,
           );
         }
-        void utils.item.getUserItems.invalidate();
-        void utils.item.getPurchaseAllowance.invalidate();
-        if (snapshots?.allowanceKey.ids.length) {
+        if (snapshots.allowanceKey.ids.length) {
           utils.item.getPurchaseAllowances.setData(snapshots.allowanceKey, (current) =>
             current
               ? getPurchasedAllowances(current, variables.itemId, variables.stack)
               : current,
           );
-        }
-        if (item?.itemType === "FURNITURE") {
-          void utils.home.getUserHome.invalidate();
         }
         if (isItemBuyStep && variables.itemId === TUTORIAL_ITEM_ID) {
           void completeTutorialAction("buyItem");
@@ -284,7 +281,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       } else {
         setPurchaseError(data.message);
         void allowance.refetch();
-        if (snapshots?.allowanceKey.ids.length)
+        if (snapshots.allowanceKey.ids.length)
           void utils.item.getPurchaseAllowances.invalidate(snapshots.allowanceKey);
       }
     },

@@ -33,9 +33,10 @@ let restoreDialog: () => void;
 const noOptions = { useQuery: () => ({ data: undefined }) };
 
 type Purchase = { itemId: string; stack: number; villageId?: string | null };
-type PurchaseResult = { success: boolean; message: string };
+type PurchaseResult = client.RouterOutputs["item"]["buy"];
 type PurchaseOptions = {
-  onSuccess: (result: PurchaseResult, input: Purchase, revision: unknown) => void;
+  onMutate: (input: Purchase) => unknown;
+  onSuccess: (result: PurchaseResult, input: Purchase, snapshot: unknown) => void;
   onSettled?: () => void;
 };
 
@@ -86,6 +87,8 @@ let remaining: number | null = null;
 let isAllowanceError = false;
 const refetchAllowance = vi.fn();
 const invalidateAllowance = vi.fn();
+const invalidateItems = vi.fn();
+const updateUser = vi.fn();
 let period = "DAILY";
 let hasNextPage = false;
 let isFetchNextPageError = false;
@@ -101,7 +104,8 @@ const catalogQuery = vi.fn((_input: Record<string, unknown>, _options?: unknown)
 const completeTutorialAction = vi.fn(async () => {});
 const itemDetails = vi.fn((_props: ItemWithEffects.ItemWithEffectsProps) => null);
 const purchase = vi.fn((input: Purchase) => {
-  purchaseOptions.onSuccess(purchaseResult, input, undefined);
+  const snapshot = purchaseOptions.onMutate(input);
+  purchaseOptions.onSuccess(purchaseResult, input, snapshot);
   purchaseOptions.onSettled?.();
 });
 
@@ -147,8 +151,9 @@ const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
   buy();
   const options = purchaseOptions;
   const [input] = purchase.mock.calls[0]!;
+  const snapshot = options.onMutate(input);
   return (result: PurchaseResult) => {
-    act(() => options.onSuccess(result, input, undefined));
+    act(() => options.onSuccess(result, input, snapshot));
   };
 };
 
@@ -167,7 +172,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       item: {
-        getUserItems: { invalidate: vi.fn() },
+        getUserItems: { invalidate: invalidateItems },
         getPurchaseAllowance: { invalidate: invalidateAllowance },
       },
       home: { getUserHome: { invalidate: vi.fn() } },
@@ -223,8 +228,8 @@ beforeEach(() => {
     },
   });
   mockUserContextValue({
-    prepareUserUpdate: vi.fn(),
-    updateUser: vi.fn(),
+    prepareUserUpdate: () => 17,
+    updateUser,
   } as never);
   vi.spyOn(routing, "useAwake").mockReturnValue(true);
   vi.spyOn(routing, "usePublicPathname").mockReturnValue("/itemshop");
@@ -535,6 +540,7 @@ describe("shop catalog", () => {
   });
 
   it("asks for confirmation, then buys and closes the item", async () => {
+    purchaseResult = { ...purchaseResult, userDelta: { money: -300 } };
     const view = renderShop();
     fireEvent.click(view.getByRole("button", { name: /Bow/ }));
     fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" }));
@@ -548,6 +554,11 @@ describe("shop catalog", () => {
       stack: 1,
       villageId: "village",
     });
+    expect(updateUser).toHaveBeenCalledWith(undefined, {
+      revision: 17,
+      delta: { money: -300 },
+    });
+    expect(invalidateItems).toHaveBeenCalledTimes(1);
     expect(invalidateAllowance).not.toHaveBeenCalled();
     expect(view.queryByRole("region", { name: "Bow" })).toBeNull();
   });

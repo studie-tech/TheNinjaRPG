@@ -8,6 +8,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { SheetTitle } from "@/components/ui/sheet";
 import { EXPRESS_TRIALS_SHURIKEN } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
+import { useShopPurchaseCacheUpdate } from "@/hooks/useShopPurchaseCacheUpdate";
 import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
 import Confirm from "@/layout/Confirm";
 import ContentImage from "@/layout/ContentImage";
@@ -24,7 +25,6 @@ import { getShopStackPrice, missingForPrices, shopItemPrices } from "@/libs/shop
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
-import { useUserInfo } from "@/utils/UserContext";
 
 /**
  * Everything about one item for sale, laid out like the backpack's inspector: art and rarity,
@@ -43,8 +43,6 @@ export function ShopInspector({
   onClose,
   onPurchased,
 }: ShopInspectorProps) {
-  const { prepareUserUpdate, updateUser } = useUserInfo();
-  const utils = api.useUtils();
   const [quantity, setQuantity] = useState(
     isStarterPurchase && item.canStack ? EXPRESS_TRIALS_SHURIKEN : 1,
   );
@@ -61,18 +59,17 @@ export function ShopInspector({
     rollOdds,
     canReviewRollOdds,
   } = useShopPurchaseChecks(item);
+  const { preparePurchaseUpdate, updatePurchase } = useShopPurchaseCacheUpdate(
+    item,
+    allowance.data?.limit != null ? "item" : "none",
+  );
   const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: (data, variables, revision) => {
+    onMutate: preparePurchaseUpdate,
+    onSuccess: (data, variables, snapshot) => {
       // A catalog refresh or a rotation can unmount the inline error before the reply.
       showMutationToast(data, { hideError: !!inspectorRef.current });
       if (data.success) {
-        void updateUser(data.userPatch, { revision, delta: data.userDelta });
-        void utils.item.getUserItems.invalidate();
-        if (allowance.data?.limit != null) {
-          void utils.item.getPurchaseAllowance.invalidate({ id: variables.itemId });
-        }
-        if (item.itemType === "FURNITURE") void utils.home.getUserHome.invalidate();
+        updatePurchase(data, snapshot);
         onPurchased(variables.itemId);
       } else {
         setPurchaseError(data.message);
