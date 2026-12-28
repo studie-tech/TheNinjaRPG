@@ -109,6 +109,53 @@ const frozenIdleFrame = -1;
 const idleTurnMs = 640;
 const nextIdleTurn = (now: number) => now + 5000 + Math.random() * 6000;
 
+const landmarkModels = {
+  gate: "woodland.torii-cf278a6d6e",
+  well: "oasis.well-7d1fa9ae55",
+  crates: "camp.crates-wide",
+} as const;
+
+const usesLandmarkModel = (
+  kind: StoryLandmark["kind"],
+): kind is keyof typeof landmarkModels => kind in landmarkModels;
+
+// Hand-built props face their approach at life size unless they need extra
+// room in a close-up or share the tile with a resident.
+const landmarkPlacement: Partial<
+  Record<
+    StoryLandmark["kind"],
+    {
+      scale: number;
+      yaw?: number;
+      x?: number;
+      z?: number;
+    }
+  >
+> = {
+  gate: { scale: 0.86, yaw: 0.1, x: -0.58, z: -1.52 },
+  well: { scale: 0.78, yaw: 0.48, x: -1.24, z: -1.22 },
+  crates: { scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
+  blossomBasket: { scale: 0.84 },
+  taggedBasket: { scale: 0.84 },
+  cat: { scale: 1.08 },
+  fieldComputer: { scale: 0.86 },
+  mapStand: { scale: 0.92 },
+  surveyDraft: { scale: 0.92 },
+  noticeBoard: { scale: 0.8 },
+  guardBoard: { scale: 0.8 },
+  watchLamp: { scale: 0.84 },
+  coldLamp: { scale: 0.84 },
+  oilFlask: { scale: 1.16 },
+  gingerCat: { scale: 1.08 },
+  chewedRail: { scale: 0.91 },
+  packGoat: { scale: 0.8 },
+  iceCarving: { scale: 0.88 },
+  cornerChair: { scale: 0.78 },
+  firewood: { scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
+  // Keep the wheel beside the resident's shoulder when approached from the south.
+  overturnedCart: { scale: 1.38, yaw: -0.03, x: 0.06, z: 1.11 },
+};
+
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
@@ -197,67 +244,17 @@ export const createWorldTravelActors = (options: {
     unload(record);
     record.root.removeFromParent();
   };
-  // Keep the approach clear while placing each prop beside its resident.
-  const sceneryByKind = {
-    gate: {
-      model: "woodland.torii-cf278a6d6e",
-      scale: 0.86,
-      yaw: 0.1,
-      x: -0.58,
-      z: -1.52,
-    },
-    well: {
-      model: "oasis.well-7d1fa9ae55",
-      scale: 0.78,
-      yaw: 0.48,
-      x: -1.24,
-      z: -1.22,
-    },
-    crates: { model: "camp.crates-wide", scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
-    blossomBasket: { cargo: "blossomBasket", scale: 0.84, yaw: 0, x: 0, z: 0 },
-    taggedBasket: { cargo: "taggedBasket", scale: 0.84, yaw: 0, x: 0, z: 0 },
-    cat: { cargo: "cat", scale: 1.08, yaw: 0, x: 0, z: 0 },
-    fieldComputer: { cargo: "fieldComputer", scale: 0.86, yaw: 0, x: 0, z: 0 },
-    inkCase: { cargo: "inkCase", scale: 1, yaw: 0, x: 0, z: 0 },
-    ledgerPacket: { cargo: "ledgerPacket", scale: 1, yaw: 0, x: 0, z: 0 },
-    mapStand: { cargo: "mapStand", scale: 0.92, yaw: 0, x: 0, z: 0 },
-    surveyDraft: { cargo: "surveyDraft", scale: 0.92, yaw: 0, x: 0, z: 0 },
-    noticeBoard: { cargo: "noticeBoard", scale: 0.8, yaw: 0, x: 0, z: 0 },
-    guardBoard: { cargo: "guardBoard", scale: 0.8, yaw: 0, x: 0, z: 0 },
-    watchLamp: { cargo: "watchLamp", scale: 0.84, yaw: 0, x: 0, z: 0 },
-    coldLamp: { cargo: "coldLamp", scale: 0.84, yaw: 0, x: 0, z: 0 },
-    oilFlask: { cargo: "oilFlask", scale: 1.16, yaw: 0, x: 0, z: 0 },
-    gingerCat: { cargo: "gingerCat", scale: 1.08, yaw: 0, x: 0, z: 0 },
-    chewedRail: { cargo: "chewedRail", scale: 0.91, yaw: 0, x: 0, z: 0 },
-    packGoat: { cargo: "packGoat", scale: 0.8, yaw: 0, x: 0, z: 0 },
-    crestedPenguin: { cargo: "crestedPenguin", scale: 1, yaw: 0, x: 0, z: 0 },
-    penguin: { cargo: "penguin", scale: 1, yaw: 0, x: 0, z: 0 },
-    iceCarving: { cargo: "iceCarving", scale: 0.88, yaw: 0, x: 0, z: 0 },
-    koiPond: { cargo: "koiPond", scale: 1, yaw: 0, x: 0, z: 0 },
-    shrineFalls: { cargo: "shrineFalls", scale: 1, yaw: 0, x: 0, z: 0 },
-    satchelFalls: { cargo: "satchelFalls", scale: 1, yaw: 0, x: 0, z: 0 },
-    cornerChair: { cargo: "cornerChair", scale: 0.78, yaw: 0, x: 0, z: 0 },
-    firewood: { cargo: "firewood", scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
-    // Keep the wheel beside the resident's shoulder when approached from the south.
-    overturnedCart: {
-      cargo: "overturnedCart",
-      scale: 1.38,
-      yaw: -0.03,
-      x: 0.06,
-      z: 1.11,
-    },
-  } as const;
   const mountLandmark = (root: Group, kind: StoryLandmark["kind"]) => {
-    const prop = sceneryByKind[kind];
-    root.scale.setScalar(prop.scale);
-    root.rotation.y = prop.yaw;
-    if ("cargo" in prop) {
+    const prop = landmarkPlacement[kind];
+    root.scale.setScalar(prop?.scale ?? 1);
+    root.rotation.y = prop?.yaw ?? 0;
+    if (!usesLandmarkModel(kind)) {
       // The landmark root owns the transform and camera target for the whole prop.
       return createStreetCargo(root, [
-        { kind: prop.cargo, x: 0, y: 0, z: 0, yaw: 0, cloth: "leaf" },
+        { kind, x: 0, y: 0, z: 0, yaw: 0, cloth: "leaf" },
       ]).dispose;
     }
-    const lease = acquireModelMedia(scenery.models[prop.model].media);
+    const lease = acquireModelMedia(scenery.models[landmarkModels[kind]].media);
     void lease.resource
       .then(({ scene }) => {
         if (!root.parent) return;
@@ -288,7 +285,7 @@ export const createWorldTravelActors = (options: {
     for (const site of next.landmarks) {
       const point = options.point(next.sector, site.x, site.y);
       if (!point) continue;
-      const prop = sceneryByKind[site.kind];
+      const prop = landmarkPlacement[site.kind];
       let root = landmarks.get(site.key)?.root;
       if (!root) {
         root = new Group();
@@ -305,8 +302,10 @@ export const createWorldTravelActors = (options: {
       // unattended wells on their own tile, clear of lamps on adjacent roads.
       const offset = site.besideResident && site.facing !== undefined ? 0.9 : 0;
       const centre = site.kind === "well" && !site.besideResident;
-      const x = point.x + (centre ? 0 : prop.x) + offset * Math.cos(root.rotation.y);
-      const z = point.z + (centre ? 0 : prop.z) - offset * Math.sin(root.rotation.y);
+      const x =
+        point.x + (centre ? 0 : (prop?.x ?? 0)) + offset * Math.cos(root.rotation.y);
+      const z =
+        point.z + (centre ? 0 : (prop?.z ?? 0)) - offset * Math.sin(root.rotation.y);
       root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
     }
   };

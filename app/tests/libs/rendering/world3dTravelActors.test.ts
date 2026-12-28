@@ -261,6 +261,8 @@ it.each([
   ["guardBoard", 0, 2, true],
   ["watchLamp", 1, 0, true],
   ["coldLamp", 0, 2, true],
+  ["roadBell", 0, 2, undefined],
+  ["boundBell", 1, 0, undefined],
   ["oilFlask", 1, 0, true],
   ["gingerCat", 1, 0, true],
   ["chewedRail", 1, 0, true],

@@ -8,35 +8,7 @@ import {
 } from "@/libs/rendering/world3d/streetBatch";
 
 export type StreetCargo = {
-  kind:
-    | "cart"
-    | "overturnedCart"
-    | "firewood"
-    | "supplies"
-    | "lantern"
-    | "watchLamp"
-    | "coldLamp"
-    | "oilFlask"
-    | "cat"
-    | "gingerCat"
-    | "chewedRail"
-    | "packGoat"
-    | "penguin"
-    | "crestedPenguin"
-    | "iceCarving"
-    | "koiPond"
-    | "shrineFalls"
-    | "satchelFalls"
-    | "blossomBasket"
-    | "taggedBasket"
-    | "fieldComputer"
-    | "inkCase"
-    | "ledgerPacket"
-    | "mapStand"
-    | "surveyDraft"
-    | "noticeBoard"
-    | "guardBoard"
-    | "cornerChair";
+  kind: keyof typeof cargoHalfWidth;
   x: number;
   y: number;
   z: number;
@@ -52,6 +24,8 @@ export const cargoHalfWidth = {
   lantern: 0.18,
   watchLamp: 0.4,
   coldLamp: 0.4,
+  roadBell: 0.34,
+  boundBell: 0.34,
   oilFlask: 0.34,
   cat: 0.32,
   gingerCat: 0.32,
@@ -132,6 +106,8 @@ export const createStreetCargo = (
       const face = wall(0, 1, 0, fabric);
       if (kind === "lantern" || kind === "watchLamp" || kind === "coldLamp")
         lantern(face, kind);
+      else if (kind === "roadBell" || kind === "boundBell")
+        roadBell(face, kind === "boundBell");
       else if (kind === "oilFlask") {
         oilFlask(face, 0.03, 0, 1);
         spareWicks(face);
@@ -159,6 +135,8 @@ export const createStreetCargo = (
       else if (kind === "cart" || kind === "overturnedCart")
         handcart(face, fabric, kind === "overturnedCart");
       else {
+        // A new cargo kind needs its own geometry before it can appear on a map.
+        kind satisfies "supplies";
         const stacked = Math.floor(x * 13 + z * 7) % 2 === 0;
         parcel(face, stacked ? 0 : -0.17, 0, 0.7, 0.54, 0.61, fabric);
         if (stacked) parcel(face, -0.1, 0.54, 0.36, 0.3, 0.41, straw);
@@ -954,6 +932,151 @@ const lantern = (face: Face, kind: "lantern" | "watchLamp" | "coldLamp") => {
       p(0, 0.669, 0),
     );
   }
+};
+
+/** The cloth catches the striker against the right side of the bell. */
+const roadBell = (face: Face, bound: boolean) => {
+  const bronze: RGB = [147, 59, 5],
+    shine: RGB = [255, 204, 69],
+    patina: RGB = [13, 53, 45],
+    pewter: RGB = [53, 48, 42];
+  // Iron shoes and pinned crossbeam joints on a pair of broad wooden feet.
+  for (const s of [-1, 1]) {
+    const x = s * 0.238;
+    plank(face, bark, x, 0, 0, 0.101, 0.058, 0.304);
+    plank(face, timber, x, 0.058, 0, 0.071, 0.585, 0.083);
+    plank(face, iron, x, 0.049, 0, 0.084, 0.073, 0.097);
+    plank(face, brass, x, 0.108, 0, 0.086, 0.009, 0.099);
+    plank(face, iron, x, 0.54, 0, 0.081, 0.088, 0.12);
+    for (const y of [0.075, 0.583]) {
+      const z = y < 0.1 ? 0.05 : 0.061;
+      face(
+        brass,
+        [x - 0.017, y, z],
+        [x, y + 0.017, z],
+        [x + 0.017, y, z],
+        [x, y - 0.017, z],
+      );
+    }
+    // A diagonal knee brace meets the underside of the beam.
+    const brace: Face = (colour, a, b, c, d) => {
+      const skew = ([x, y, z]: Point): Point => [s * (0.232 - x), y + x, z];
+      face(colour, skew(a), skew(b), skew(c), d && skew(d));
+    };
+    plank(brace, bark, 0.067, 0.41, 0, 0.127, 0.057, 0.053);
+  }
+  plank(face, bark, 0, 0.547, 0, 0.657, 0.073, 0.111);
+  plank(face, cut, 0, 0.62, 0, 0.661, 0.009, 0.113);
+  plank(face, iron, 0, 0.537, 0, 0.064, 0.096, 0.122);
+  plank(face, bronze, 0, 0.519, 0, 0.069, 0.021, 0.063);
+  // Follow the hollow profile from the throat down to the lip and back up the outside.
+  const turn = (
+    x: number,
+    n: number,
+    levels: [height: number, radius: number, colour: RGB, center?: number][],
+  ) => {
+    let last: Point[] = [];
+    for (const [y, r, colour, center = x] of levels) {
+      const next = Array.from({ length: n }, (_, i): Point => {
+        const a = (2 * Math.PI * i) / n;
+        return [center + r * Math.sin(a), y, r * Math.cos(a)];
+      });
+      joinRings(face, colour, last, next, !r);
+      last = next;
+    }
+  };
+  turn(0, 16, [
+    [0.45, 0.013, rope],
+    [0.432, 0.073, rope],
+    [0.31, 0.128, bark],
+    [0.27, 0.153, bronze],
+    [0.27, 0.172, shine],
+    [0.284, 0.172, brass],
+    [0.294, 0.165, shine],
+    [0.319, 0.139, bronze],
+    [0.328, 0.136, patina],
+    [0.342, 0.134, shine],
+    [0.421, 0.114, brass],
+    [0.433, 0.116, bronze],
+    [0.441, 0.113, shine],
+    [0.481, 0.081, brass],
+    [0.495, 0.035, shine],
+    [0.503, 0.038, bronze],
+    [0.525, 0.024, brass],
+    [0.529, 0, brass],
+  ]);
+  // A row of raised lozenges catches the light on the skirt.
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const p = (u: number, y: number, r: number): Point => [
+      r * Math.sin(a) + u * Math.cos(a),
+      y,
+      r * Math.cos(a) - u * Math.sin(a),
+    ];
+    for (const s of [-1, 1])
+      face(
+        s === 1 ? bronze : shine,
+        p(0, 0.349, 0.134),
+        p(s * 0.025, 0.381, 0.124),
+        p(0, 0.415, 0.118),
+      );
+  }
+  // The rod swings from a fixed pivot. Its weighted pull always hangs vertically.
+  const x = bound ? 0.124 : 0,
+    y = bound ? 0.19 : 0.16;
+  turn(x, 8, [
+    [y - 0.14, 0.011, rope],
+    [y - 0.132, 0.026, rope],
+    [y - 0.11, 0.027, straw],
+    [y - 0.099, 0.014, timber],
+    [y - 0.042, 0.012, straw],
+    [y - 0.038, 0.025, bronze],
+    [y - 0.015, 0.044, iron],
+    [y + 0.015, 0.044, pewter],
+    [y + 0.04, 0.024, iron],
+    [y + 0.043, 0.013, brass],
+    [0.44, 0.013, iron, 0],
+  ]);
+  for (let i = 0; i < 3; i++) {
+    const h = y - 0.096 + i * 0.017;
+    face(
+      timber,
+      [x - 0.012, h, 0.013],
+      [x + 0.012, h + 0.01, 0.013],
+      [x + 0.012, h + 0.015, 0.013],
+      [x - 0.012, h + 0.005, 0.013],
+    );
+  }
+  if (!bound) return;
+  // A wide blue wrap traps the weight. The two tails fall clear of the pull cord.
+  const blue: RGB = [3, 47, 247],
+    dark: RGB = [2, 10, 108],
+    sky: RGB = [18, 132, 255];
+  const band = (h: number): Point[] => [
+    [0.076, h - 0.01, 0],
+    [0.11, h - 0.006, 0.05],
+    [0.264, h, 0.056],
+    [0.285, h, 0.038],
+    [0.285, h, -0.038],
+    [0.264, h, -0.056],
+    [0.11, h - 0.006, -0.05],
+  ];
+  joinRings(face, dark, band(0.174), band(0.184), false);
+  joinRings(face, blue, band(0.184), band(0.215), false);
+  joinRings(face, sky, band(0.215), band(0.222), false);
+  const knot: Point = [0.229, 0.202, 0.093];
+  face(blue, knot, [0.185, 0.155, 0.112], [0.166, 0.076, 0.123], [0.203, 0.1, 0.122]);
+  face(dark, knot, [0.203, 0.1, 0.122], [0.231, 0.064, 0.131]);
+  face(sky, knot, [0.285, 0.191, 0.082], [0.339, 0.137, 0.056], [0.299, 0.137, 0.087]);
+  face(blue, knot, [0.299, 0.137, 0.087], [0.306, 0.095, 0.092]);
+  plank(face, blue, 0.224, 0.17, 0.076, 0.071, 0.069, 0.046);
+  face(
+    sky,
+    [0.189, 0.175, 0.101],
+    [0.208, 0.17, 0.101],
+    [0.254, 0.234, 0.101],
+    [0.239, 0.239, 0.101],
+  );
 };
 
 /** A glazed oil flask with a brass foot, drop inlay, loop handle and sealed stopper. */

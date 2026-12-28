@@ -45,6 +45,8 @@ export const villageScenery = {
   oilFlask: { label: "Oil flask", closeUp: true },
   coldLamp: { label: "Unlit watch lamp", closeUp: true },
   watchLamp: { label: "Lit watch lamp", closeUp: true },
+  roadBell: { label: "Roadside bell", closeUp: true },
+  boundBell: { label: "Bound roadside bell", closeUp: true },
   well: { label: "Well", closeUp: false },
 };
 
