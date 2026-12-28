@@ -93,6 +93,10 @@ import {
   factionEditSchema,
 } from "@/validators/clan";
 
+// Full-row actions share the surrounding text's line height and column edges.
+const overviewActionClassName =
+  "flex h-auto w-full justify-between gap-2 p-0 text-left font-normal text-[length:inherit] leading-6 whitespace-normal hover:bg-primary/10 focus-visible:bg-primary/10";
+
 interface ClanInfoProps {
   clanData: NonNullable<ClanRouter["get"]>;
   defaultBackHref?: string;
@@ -697,7 +701,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
           />
         </div>
         <div>
-          <div className="grid grid-cols-1 gap-x-4 pt-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-4 text-sm leading-6 sm:grid-cols-2 sm:text-base">
             <div>
               {!userData?.isOutlaw && <p>Village: {clanData.village.name}</p>}
               <p>
@@ -759,11 +763,11 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               )}
             </div>
             <div>
-              <p className="px-1">PvP Activity: {clanData.pvpActivity}</p>
+              <p>PvP Activity: {clanData.pvpActivity}</p>
               {leaderLike && userData.clanId === clanId ? (
                 <ClanPointConversion clanId={clanId} points={clanData.points} />
               ) : (
-                <p className="px-1 py-1">Points: {clanData.points.toLocaleString()}</p>
+                <p>Points: {clanData.points.toLocaleString()}</p>
               )}
               <Confirm
                 title={`Donate to ${groupLabel.toLowerCase()}`}
@@ -771,7 +775,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                 button={
                   <Button
                     variant="ghost"
-                    className="hover:bg-primary/10 focus-visible:bg-primary/10 h-auto min-h-8 w-full justify-between gap-2 px-1 py-1 text-left font-normal whitespace-normal text-[length:inherit]"
+                    className={overviewActionClassName}
                     disabled={isDepositing}
                   >
                     <span>Bank: {clanData.bank.toLocaleString()}</span>
@@ -820,9 +824,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                 </Form>
               </Confirm>
             </div>
-          </div>
-          {/* Clans and factions share training, Ryo and crafting speed boosts. */}
-          <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+            {/* Clans and factions share training, Ryo and crafting speed boosts. */}
             {ClanBoostTypes.filter(
               (boostType) =>
                 !userData.isOutlaw || !CLAN_BOOST_CONFIG[boostType].villageOnly,
@@ -1250,7 +1252,7 @@ const BoostRow: React.FC<BoostRowProps> = ({
       button={
         <Button
           variant="ghost"
-          className="hover:bg-primary/10 focus-visible:bg-primary/10 h-auto min-h-8 w-full justify-between gap-2 px-1 py-1 text-left font-normal whitespace-normal text-[length:inherit]"
+          className={overviewActionClassName}
           disabled={isPending}
         >
           <span>
@@ -1283,7 +1285,7 @@ const BoostRow: React.FC<BoostRowProps> = ({
       )}
     </Confirm>
   ) : (
-    <p className="px-1 py-1">
+    <p>
       {label}: {currentBoost}%
     </p>
   );
@@ -1331,7 +1333,7 @@ function ClanPointConversion({ clanId, points }: { clanId: string; points: numbe
     <>
       <Button
         variant="ghost"
-        className="hover:bg-primary/10 focus-visible:bg-primary/10 h-auto min-h-8 w-full justify-between gap-2 px-1 py-1 text-left font-normal whitespace-normal text-[length:inherit]"
+        className={overviewActionClassName}
         aria-label={`Points: ${points.toLocaleString()}. Convert points to ryo`}
         hoverText="Convert points to ryo"
         disabled={points < 1}
