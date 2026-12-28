@@ -13,6 +13,9 @@ import { storyActorKey, storyActorUser } from "@/libs/storyActors";
 import type { VillagePost } from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
+// Indexed like getNeighborCoordinates. The resident looks back toward the approach.
+const facingApproach = [2, 0, 3, 1, 5, 4] as const;
+
 type Resident = NonNullable<VillagePost["resident"]>;
 export const dutyOfficer: Resident = {
   name: "Mission officer",
@@ -43,7 +46,7 @@ export function villageCast(
 ) {
   const actors: SectorUser[] = [];
   const landmarks: StoryLandmark[] = [];
-  function place(id: string, at: SectorCoordinate, person: Resident) {
+  function place(id: string, at: SectorCoordinate, person: Resident, side?: number) {
     actors.push(
       storyActorUser({
         id,
@@ -51,7 +54,12 @@ export function villageCast(
         name: person.name,
         sector: map.sector,
         interaction: id === "officer" ? "AMBIENT" : "FRIENDLY",
-        walk: { tiles: [at], startAt: 0, stepMs: 1 },
+        walk: {
+          tiles: [at],
+          startAt: 0,
+          stepMs: 1,
+          facing: side === undefined ? undefined : facingApproach[side],
+        },
         appearance: resolveSpriteAppearance({
           gender: person.gender,
           attributes: person.attributes,
@@ -69,7 +77,7 @@ export function villageCast(
     const at = getNeighborCoordinates(anchor)[post.side];
     if (!at) continue;
     const role = `post:${anchor.key}`;
-    if (post.resident) place(role, at, post.resident);
+    if (post.resident) place(role, at, post.resident, post.side);
     if (post.prop)
       landmarks.push({ key: storyActorKey(role), kind: post.prop, x: at.x, y: at.y });
   }

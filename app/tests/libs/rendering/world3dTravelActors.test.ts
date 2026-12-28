@@ -40,7 +40,7 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
-import { WORLD_WATER_DROP } from "@/libs/rendering/world3d/terrain";
+import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import * as field from "@/libs/rendering/world3d/travelRig";
@@ -232,6 +232,28 @@ it("keeps firewood on its post and releases the woodpile when the post or scene 
   const dispose = vi.spyOn(replacement.geometry, "dispose");
   controller.abort();
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("faces each idle resident toward the approach on either column stagger", () => {
+  const tiles = createHexGrid(40, 6, 6, { x: 0, y: 0 }).toArray();
+  const point = (x: number, y: number) => {
+    const tile = tiles.find((t) => t.col === x && t.row === y)!;
+    return worldGroundPoint(tile, tile.width);
+  };
+  for (const x of [2, 3]) {
+    const approach = point(x, 3);
+    for (let side = 0; side < 6; side++) {
+      const map = sectorMap(6, 6);
+      const post = villagePost.parse({ side, resident: dutyOfficer });
+      map.anchors.push({ key: "gate", x, y: 3, post });
+      const actor = villageCast(map).actors[0]!;
+      const at = point(actor.longitude, actor.latitude);
+      const yaw = animations.characterModelYaw(actor.npcWalk?.facing ?? 2);
+      expect(
+        Math.cos(yaw - Math.atan2(approach.x - at.x, approach.z - at.z)),
+      ).toBeCloseTo(1);
+    }
+  }
 });
 
 it("grounds the overturned cart and spilled parcel behind their resident on the same hex", () => {
