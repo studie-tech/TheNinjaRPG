@@ -93,7 +93,7 @@ import {
   type SectorFooting,
   type TravelCell,
 } from "@/libs/sector-map/footing";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
@@ -645,6 +645,15 @@ export const createWorldTravelActors = (options: {
         working.y === viewer.row
           ? working.timer?.id
           : undefined;
+      const quarry = snapshot.quarry;
+      const subject =
+        quarry &&
+        viewer &&
+        !speaker &&
+        quarry.approach.x === viewer.col &&
+        quarry.approach.y === viewer.row
+          ? quarry.target
+          : undefined;
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
@@ -686,20 +695,29 @@ export const createWorldTravelActors = (options: {
           user &&
           !user.npcWander &&
           !user.npcWalk &&
-          (workId
-            ? record.clearedWork !== workId
+          (workId || (subject && !user.isNpc)
+            ? record.clearedView !== (workId ?? subject)
             : Math.hypot(viewer.x - offset.x, viewer.z - offset.z) < 0.72)
         ) {
-          // A harvest centres the worker and the source on the same tile. Leave the
-          // reach clear once per attempt, even if a crowded tile has no open slot.
-          record.clearedWork = workId;
+          // Keep the worker's reach or the hunter's line of sight clear. Try once
+          // per approach, even if every suitable place on a crowded tile is taken.
+          record.clearedView = workId ?? subject;
+          const target =
+            subject && !workId && !user.isNpc
+              ? options.point(sector, subject.x, subject.y)
+              : undefined;
+          const direction = target
+            ? { x: target.x - base.x, z: target.z - base.z }
+            : workId
+              ? resourceOffset
+              : undefined;
           const next = spaceBesideViewer(
             viewer,
             offset,
             record,
             records,
             options.blocked,
-            !!workId,
+            direction,
           );
           if (next) {
             offset = next;
@@ -1433,19 +1451,19 @@ const spaceBesideViewer = (
   actor: Actor,
   records: Map<string, Actor>,
   blocked?: (from: SectorFooting, to: Footing) => boolean,
-  harvesting = false,
+  direction?: Footing,
 ) => {
   const tile = actor.placement.tile;
   const from = { ...viewer, ...offset };
-  const angle = harvesting
-    ? Math.atan2(-resourceOffset.z, -resourceOffset.x)
+  const angle = direction
+    ? Math.atan2(-direction.z, -direction.x)
     : Math.atan2(offset.z - viewer.z, offset.x - viewer.x);
-  const radius = harvesting ? 1.56 : 0.94;
-  for (const turn of harvesting ? [0, 2, -2, 1, -1] : [0, 1, -1, 2, -2, 3, -3, 4]) {
+  const radius = direction ? 1.56 : 0.94;
+  for (const turn of direction ? [0, 2, -2, 1, -1] : [0, 1, -1, 2, -2, 3, -3, 4]) {
     const yaw = angle + (turn * Math.PI) / 4;
     const target = {
-      x: (harvesting ? 0 : viewer.x) + Math.cos(yaw) * radius,
-      z: (harvesting ? 0 : viewer.z) + Math.sin(yaw) * radius,
+      x: (direction ? 0 : viewer.x) + Math.cos(yaw) * radius,
+      z: (direction ? 0 : viewer.z) + Math.sin(yaw) * radius,
     };
     if (!insideTravelCell(target) || blocked?.(from, target)) continue;
     let occupied = false;
@@ -1476,7 +1494,7 @@ type Actor = {
   placed?: boolean;
   precise?: boolean;
   steppingAside?: boolean;
-  clearedWork?: string;
+  clearedView?: string | SectorCoordinate;
   edge?: { startedAt: number; x: number; z: number };
   pending?: { controller: AbortController; detail?: CharacterModelDetail };
   modelSignature?: string;

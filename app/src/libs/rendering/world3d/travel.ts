@@ -1007,6 +1007,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.bracketFilter,
           snapshot.unmarkedObjectiveIds,
           snapshot.resources,
+          snapshot.quarry,
           snapshot.speaker,
           effects.wildlife,
           entry.model.grid,

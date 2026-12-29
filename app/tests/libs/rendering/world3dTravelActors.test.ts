@@ -3336,6 +3336,42 @@ it("keeps a shared harvest clear without moving bystanders with exact positions"
   f.actors.dispose();
 });
 
+it("keeps a tile-only bystander clear of the line from hunter to quarry", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(true, undefined, (id) =>
+    id === "viewer" ? viewer : id === "standing" ? { ...viewer, x: 0.4 } : undefined,
+  );
+  for (const userId of ["other", "standing"])
+    f.snapshot.users.push({ ...f.snapshot.users[0]!, userId });
+  const scene = { ...f.snapshot, thirdPerson: true };
+  f.actors.sync(scene);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const at = (id: string) => f.actors.records.get(`user:${id}`)!.root.position;
+  let now = 1000;
+  for (const x of [3, 1]) {
+    f.actors.sync({
+      ...scene,
+      quarry: {
+        track: { x: 2, y: 1 },
+        approach: { x: 2, y: 2 },
+        target: { x, y: 2 },
+      },
+    });
+    for (let i = 0; i < 30; i++) {
+      now += 20;
+      f.update(now);
+    }
+    expect(at("viewer").x).toBeCloseTo(6);
+    expect(at("standing").x).toBeCloseTo(6.4);
+    expect((at("other").x - 6) * (x - 2)).toBeLessThan(0.001);
+    expect(at("viewer").distanceTo(at("other"))).toBeGreaterThan(1.4);
+    expect(insideTravelCell({ x: at("other").x - 6, z: at("other").z + 6 })).toBeTrue();
+  }
+  f.actors.dispose();
+});
+
 it("advances the local stride during both steering and routed travel with idle animations disabled", async () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
   const f = fixture(true, undefined, () => viewer);

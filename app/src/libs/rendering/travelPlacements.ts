@@ -13,6 +13,7 @@ import { getActiveObjectives } from "@/libs/quest";
 import { hasFieldNotes } from "@/libs/quest/residentStory";
 import { hasRequiredRank } from "@/libs/rank";
 import { standingOffset } from "@/libs/rendering/terrainElevation";
+import type { SectorCoordinate } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
@@ -277,6 +278,12 @@ export type StoryLandmark = {
   y: number;
 };
 export type TravelActorsSnapshot = {
+  /** A hunter who stops at a fresh sign or the approach can see the creature ahead. */
+  quarry?: {
+    track: SectorCoordinate;
+    approach: SectorCoordinate;
+    target: SectorCoordinate;
+  };
   resources?: readonly ResourceSite[];
   landmarks?: readonly StoryLandmark[];
   grid: Grid<TerrainHex>;
