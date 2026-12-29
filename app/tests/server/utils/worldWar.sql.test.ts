@@ -2200,7 +2200,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
 
       await syncWarCamps(db, await listActiveWarsWithRules(db), now);
       const bosses = await db.query.warCypherHuntParticipant.findMany();
-      expect(bosses.map((p) => p.villageId).sort()).toEqual(entrants.sort());
+      expect(bosses.map((p) => p.villageId).sort()).toEqual([...entrants].sort());
       expect(await db.query.warCypherHunt.findMany()).toHaveLength(
         entrants.length ? 1 : 0,
       );
