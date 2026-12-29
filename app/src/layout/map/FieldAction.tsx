@@ -1,5 +1,11 @@
 import { Footprints, Leaf, Pickaxe, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { type FieldSite, useGathering } from "@/hooks/useGathering";
 import Countdown from "@/layout/Countdown";
 import { formatSecondsToTimeDisplay } from "@/utils/time";
@@ -17,7 +23,7 @@ export function FieldAction({
   moving: () => boolean;
 }) {
   const { near, timeDiff, interact, pending, issue } = useGathering(sector, sites);
-  if (!near) return null;
+  if (!near) return <LocalResources sites={sites} walk={walk} />;
   const { site, at } = near;
   const { timer, appearance } = site;
   const mine = appearance.kind === "ore" || appearance.kind === "crystal";
@@ -89,5 +95,75 @@ export function FieldAction({
         </p>
       )}
     </div>
+  );
+}
+
+/** A short route list also works on maps with no minimap or a collapsed compass. */
+function LocalResources({
+  sites,
+  walk,
+}: {
+  sites: FieldSite[];
+  walk: (point: { x: number; y: number }) => void;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="world-glass pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow"
+          aria-label="Find resources in this sector"
+        >
+          <Leaf aria-hidden className="size-5 text-lime-300" />
+          <span className="font-semibold">Resources</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="top"
+        collisionPadding={10}
+        data-map-hud=""
+        className="world-glass world-preview z-[70] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-primary font-serif text-lg font-bold">In this sector</h2>
+          <PopoverClose
+            aria-label="Close resources"
+            className="grid size-10 place-items-center rounded-full"
+          >
+            <X className="size-5" />
+          </PopoverClose>
+        </div>
+        <ul className="divide-y divide-amber-100/20">
+          {sites.map(({ questId, appearance, x, y }) => {
+            const Icon =
+              appearance.kind === "ore" || appearance.kind === "crystal"
+                ? Pickaxe
+                : Leaf;
+            return (
+              <li key={questId}>
+                <PopoverClose
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-sm p-2 text-left hover:bg-amber-100/10"
+                  onClick={() => walk({ x, y })}
+                >
+                  <Icon
+                    style={{ color: appearance.accent }}
+                    className="size-5 shrink-0"
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{appearance.name}</span>
+                    <span className="text-sm text-amber-100/80">
+                      {x}, {y}
+                    </span>
+                  </span>
+                  <Footprints className="size-4" aria-hidden /> Walk
+                </PopoverClose>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
