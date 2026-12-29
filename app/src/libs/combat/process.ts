@@ -42,6 +42,7 @@ import { repayDiffuseDamage } from "./diffuse";
 import { refreshMasteries, resetMasteriesToBase } from "./mastery";
 import { areBattleAllies } from "./participants";
 import { applyEnemySkillEffectsToTargets } from "./skillEffects";
+import { findSummonSource } from "./summon";
 import {
   absorb,
   adjustAggro,
@@ -890,9 +891,7 @@ const applyGroundEffects = ({
     // tile taken by the earlier one. Both move to the nearest empty tile.
     const spawnSource =
       e.type === "summon" && "aiId" in e
-        ? (newUsersState.find(
-            (user) => user.controllerId === e.aiId && user.isSummonTemplate,
-          ) ?? newUsersState.find((user) => user.controllerId === e.aiId))
+        ? findSummonSource(newUsersState, e.aiId)
         : e.type === "clone"
           ? newUsersState.find((user) => user.userId === e.creatorId)
           : undefined;

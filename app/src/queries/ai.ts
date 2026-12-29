@@ -6,8 +6,6 @@ import type { z } from "zod";
 import {
   aiProfile,
   aiTransformation,
-  item,
-  jutsu,
   jutsuLoadout,
   quest,
   userData,
@@ -166,26 +164,6 @@ export const executeRowsForToggleAiProfile = (
     WHERE ${userData.userId} = ${userId} AND ${userData.jutsuLoadout} = ${loadoutId}
   `,
   );
-
-/** Check the effects of jutsu named by a player's rules. */
-export const listJutsuForUpdateAiProfile = (
-  client: Pick<DrizzleClient, "query">,
-  ids: string[],
-) =>
-  client.query.jutsu.findMany({
-    columns: { name: true, hidden: true, effects: true },
-    where: inArray(jutsu.id, ids),
-  });
-
-/** Check the effects of items named by a player's rules. */
-export const listItemForUpdateAiProfile = (
-  client: Pick<DrizzleClient, "query">,
-  ids: string[],
-) =>
-  client.query.item.findMany({
-    columns: { name: true, hidden: true, effects: true },
-    where: inArray(item.id, ids),
-  });
 
 /**
  * Build the `aiProfile` update for `updateAiProfile`, setting `rules` and

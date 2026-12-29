@@ -50,10 +50,12 @@ import {
   resolvePuppetCreator,
 } from "@/libs/combat/puppet";
 import {
+  findSummonSource,
   insertStandInAfterCaster,
   shouldPilotSummon,
   summonCastBlockedReason,
   summonsAllowedInBattle,
+  usesPlayerAiRules,
 } from "@/libs/combat/summon";
 import type { CombatAction } from "@/libs/combat/types";
 import {
@@ -1273,6 +1275,7 @@ export const clone = (
     effect.creatorId = newAi.userId;
     newAi.username = `${user.username} clone`;
     newAi.isOriginal = false;
+    if (usesPlayerAiRules(user)) newAi.isPlayerRuleClone = true;
     newAi.isPiloted = undefined; // a clone is AI-driven, never piloted
     newAi.sageModeId = null;
     newAi.sageModeActivated = false;
@@ -2936,10 +2939,7 @@ export const summon = (
       // processUsersForBattle loads AI templates with controllerId = their DB
       // userId (=== effect.aiId) and a fresh nanoid as their in-battle userId.
       // effect.aiId always names the template, so a re-cast resolves it again.
-      // A dungeon enemy can share the source ID after spending its loadout.
-      const ai =
-        usersState.find((u) => u.controllerId === effect.aiId && u.isSummonTemplate) ??
-        usersState.find((u) => u.controllerId === effect.aiId);
+      const ai = findSummonSource(usersState, effect.aiId);
       // Cap backstop. The router refuses a blocked cast before any pools are
       // spent, so a human never reaches this; it still guards AI casts and any
       // other path that reaches applyEffects directly.
@@ -2962,6 +2962,8 @@ export const summon = (
         newAi.isPiloted = wantsPilot;
         // AI exhibition rules also control summons that would normally accept player actions.
         if (battle.extraState?.tournamentAiOnly) newAi.isAutoCombat = true;
+        // A piloted summon follows its master: on auto combat nobody is at the controls.
+        if (wantsPilot && user.isAutoCombat) newAi.isAutoCombat = true;
         // Remember which creature this is: controllerId is about to be rebound
         // to the summoner, so this is the only surviving link to the template.
         newAi.summonSourceId = effect.aiId;

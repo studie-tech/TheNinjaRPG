@@ -455,7 +455,7 @@ ${trainingIntervals}
   - **Attribute Management:** Adjust physical traits for AI avatar creation. Choose up to ${MAX_ATTRIBUTES} traits.
   - **Reset Stats:** Redistribute all stats for ${COST_RESET_STATS} rep.
   - **Re-Roll Elements:** Reroll elemental proficiencies at Chunin (do not use if already possessing two or more bloodline elements).
-  - **Combat Preferences:** Customize AI rules for AFK Kage seat battles (advanced; note limitations with movement and summon jutsus).
+  - **Combat Preferences:** Customize AI rules for Kage seats, patrols and auto combat. For jumps and summons, name the jutsu or item in a rule or combo and aim at a free tile. Player AI skips summons in Kage title fights.
 - **Web Icon (Profile Page):**  
   - Access rewards for promoting the game (campaigns may be temporary).
 - **Jutsu Menu:**  

@@ -20,8 +20,6 @@ import {
   insertAiProfileForToggleAiProfile,
   listAiForBossFight,
   listAiTransformations,
-  listItemForUpdateAiProfile,
-  listJutsuForUpdateAiProfile,
   listQuestForGetAiRelations,
   saveAiTransformation,
   setUserAiProfile,
@@ -134,30 +132,6 @@ export const aiRouter = createTRPCRouter({
             : AI_PROFILE_MAX_RULES;
         if (input.rules.length > maxRules) {
           return errorResponse(`Maximum of ${maxRules} rules allowed`);
-        }
-      }
-      if (profile.userId === user.userId) {
-        const jutsuIds = input.rules.flatMap(({ action }) =>
-          "jutsuId" in action ? [action.jutsuId] : [],
-        );
-        const itemIds = input.rules.flatMap(({ action }) =>
-          "itemId" in action ? [action.itemId] : [],
-        );
-        const [jutsus, items] = await Promise.all([
-          jutsuIds.length ? listJutsuForUpdateAiProfile(ctx.drizzle, jutsuIds) : [],
-          itemIds.length ? listItemForUpdateAiProfile(ctx.drizzle, itemIds) : [],
-        ]);
-        const blocked = [...jutsus, ...items].filter((entry) =>
-          entry.effects.some((e) => e.type === "move" || e.type === "summon"),
-        );
-        if (blocked.length > 0) {
-          const role = getContentRole(user);
-          const names = blocked
-            .filter((entry) => canViewContentDefinition(entry, role))
-            .map((entry) => entry.name)
-            .join(", ");
-          const message = "AI rules cannot use jutsu or items that move or summon";
-          return errorResponse(names ? `${message}: ${names}` : message);
         }
       }
       // Update

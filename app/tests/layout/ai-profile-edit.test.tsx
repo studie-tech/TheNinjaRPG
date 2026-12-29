@@ -760,6 +760,12 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(onDefault.queryByRole("button", { name: "Add rule" })).toBeNull();
   });
 
+  it("explains how to name jumps and summons on a player loadout", () => {
+    const view = player({ loadoutSlot: <span>Loadout</span> });
+    expect(view.getByText(/name the jutsu or item in a rule or combo/)).toBeTruthy();
+    expect(view.getByText(/Your AI skips summons in Kage title fights/)).toBeTruthy();
+  });
+
   it("counts custom rules without the fallback rules and stops adding at the limit", () => {
     const view = player();
     expect(view.getByText("1 of 2 rules")).toBeDefined();

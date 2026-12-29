@@ -223,6 +223,8 @@ export type CombatUserFields = {
   cosmeticSlots?: SpriteUser["cosmeticSlots"];
   /** An AI-controlled village defender uses player loadout and action requirements. */
   isVillageDutyCopy?: true;
+  /** A clone keeps the player's AI restrictions even if its caster expires first. */
+  isPlayerRuleClone?: true;
   /** Equipped healing-stack references retained across combat action eligibility filtering. */
   preparedHealingStacks?: PreparedHealingStack[];
   /** Replacement ownership captured before battle usage and loadout gates filter jutsu. */

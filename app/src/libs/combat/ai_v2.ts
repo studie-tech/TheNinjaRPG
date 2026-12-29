@@ -25,7 +25,13 @@ import {
   type BattleReplayAction,
   captureBattleReplayAction,
 } from "@/libs/combat/replay";
-import { hasLiveSummon, isSummonActionCastable } from "@/libs/combat/summon";
+import {
+  findSummonSource,
+  hasLiveSummon,
+  isSummonActionCastable,
+  summonActionBlockedReason,
+  usesPlayerAiRules,
+} from "@/libs/combat/summon";
 import type {
   ActionEffect,
   CombatAction,
@@ -40,6 +46,8 @@ import {
   getBarriersBetween,
   getEffectiveCurPool,
   getEffectiveMaxPool,
+  isUserImmobilized,
+  isUserSummonPrevented,
 } from "@/libs/combat/util";
 import type { Point2D, TerrainHex, UserLocation } from "@/libs/hexgrid";
 import { findHex, PathCalculator } from "@/libs/hexgrid";
@@ -169,9 +177,10 @@ export const performAIaction = (
     const activePuppet = resolvePuppetController(nextBattle, user.userId);
     // Is it a user or an AI
     const isUser = user.userId.includes("user_");
-    // Possible actions
+    // Action discovery adds injected jutsu to the actor. Use the battle that
+    // executes the action so its cooldown is recorded on the same jutsu.
     const affordableActions = availableUserActions(
-      nextBattle,
+      returnBattle,
       user.userId,
       true,
       true,
@@ -185,28 +194,50 @@ export const performAIaction = (
       if (puppetActionBlockedReason(action, user, nextBattle)) return false;
       return true;
     });
-    // Player profiles may not move or summon through jutsu, items or effect searches.
-    const allActions = affordableActions.filter((action) => {
-      if (isUser && action.id !== "move") {
-        if (
-          action.effects.some((e) => "type" in e && e.type === "move") ||
-          action.effects.some((e) => "type" in e && e.type === "summon")
-        ) {
+    // Check AP once per candidate. The end_turn fallback also considers actions
+    // that cost more AP than the actor has left.
+    const eligibleActions = affordableActions.filter(
+      (action) => actionPointsAfterAction(user, nextBattle, action).canAct,
+    );
+    let availActions = eligibleActions;
+    let namedActions = eligibleActions;
+    const hasPlayerRules = usesPlayerAiRules(user);
+    if (hasPlayerRules) {
+      // Player searches and random picks leave jumps and summons to named rules.
+      availActions = eligibleActions.filter(
+        (action) =>
+          action.id === "move" ||
+          !action.effects.some((e) => e.type === "move" || e.type === "summon"),
+      );
+      // availableUserActions filters blocked jumps and summons on jutsu. Named items
+      // need the same checks before the AI spends the player's resources.
+      const isImmobilized = isUserImmobilized(user.userId, nextBattle.usersEffects);
+      const skipSummons =
+        nextBattle.battleType === "KAGE_PVP" ||
+        isUserSummonPrevented(user.userId, nextBattle.usersEffects);
+      namedActions = eligibleActions.filter((action) => {
+        if (isImmobilized && action.effects.some((e) => e.type === "move"))
           return false;
-        }
-      }
-      return true;
-    });
-    const canActWith = (action: CombatAction) =>
-      actionPointsAfterAction(user, nextBattle, action).canAct;
-    const availActions = allActions.filter(canActWith);
+        if (!action.effects.some((e) => e.type === "summon")) return true;
+        return (
+          !skipSummons &&
+          !summonActionBlockedReason(action, user, nextBattle.usersState)
+        );
+      });
+    }
+    // Player rules must match the picker. Combos accept either jutsu or items,
+    // while authored NPC profiles resolve actions by ID alone.
+    const findNamedAction = (id: string, type?: "jutsu" | "item") =>
+      namedActions.find((action) => {
+        if (action.id !== id) return false;
+        if (!hasPlayerRules) return true;
+        return type ? action.type === type : action.type !== "basic";
+      });
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.
-    const availBasicActions = affordableActions.filter(
+    const availBasicActions = eligibleActions.filter(
       (action) =>
-        action.type === "basic" &&
-        AI_BASIC_ACTION_IDS.some((id) => id === action.id) &&
-        canActWith(action),
+        action.type === "basic" && AI_BASIC_ACTION_IDS.some((id) => id === action.id),
     );
     // User hex
     const origin = findHex(grid, user);
@@ -362,7 +393,7 @@ export const performAIaction = (
       (!!activePuppet ||
         user.isAutoCombat ||
         user.basicAttackJutsuId ||
-        allActions?.find((a) => !nonEffectActions.includes(a.id)))
+        affordableActions.find((a) => !nonEffectActions.includes(a.id)))
     ) {
       aiProfile.rules.push({
         conditions: [],
@@ -491,6 +522,27 @@ export const performAIaction = (
       return undefined;
     };
 
+    // A large summon can relocate anywhere on the field. Failed rules leave the
+    // board unchanged, so each footprint needs at most one search per decision.
+    let summonFitsByRadius: boolean[] | undefined;
+    const canSpawnSummon = (aiId: string) => {
+      const { usersState, groundEffects } = nextBattle;
+      const source = findSummonSource(usersState, aiId);
+      if (!source) return false;
+      const radius = combatFootprintRadius(source);
+      if (!radius) return true;
+      const cached = summonFitsByRadius?.[radius];
+      if (cached !== undefined) return cached;
+      const spawn = { ...source, userId: undefined };
+      summonFitsByRadius ??= [];
+      summonFitsByRadius[radius] = grid
+        .toArray()
+        .some(({ col, row }) =>
+          canPlaceCombatant(spawn, col, row, usersState, groundEffects, nextBattle),
+        );
+      return summonFitsByRadius[radius];
+    };
+
     // Go through rules
     for (const rule of aiProfile?.rules ?? []) {
       /** ************************ */
@@ -579,8 +631,17 @@ export const performAIaction = (
         };
         // Aim a selected action at the rule's target, when both exist
         const aimAction = (action?: CombatAction) => {
+          if (!action) return undefined;
+          const isPlayerJutsuOrItem = hasPlayerRules && action.type !== "basic";
+          if (
+            isPlayerJutsuOrItem &&
+            action.effects.some(
+              (tag) => tag.type === "summon" && !canSpawnSummon(tag.aiId),
+            )
+          )
+            return undefined;
           const target = getTarget(rule.action, action);
-          if (!action || !target) return undefined;
+          if (!target) return undefined;
           const fighter =
             "userId" in target
               ? nextBattle.usersState.find((entry) => entry.userId === target.userId)
@@ -591,11 +652,18 @@ export const performAIaction = (
                   (a, b) => grid.distance(origin, a) - grid.distance(origin, b),
                 )[0]
               : undefined;
-          return {
-            action,
-            long: tile?.col ?? target.longitude,
-            lat: tile?.row ?? target.latitude,
-          };
+          const long = tile?.col ?? target.longitude;
+          const lat = tile?.row ?? target.latitude;
+          // Jumps with damage or buffs can still be useful on the caster's tile.
+          if (
+            isPlayerJutsuOrItem &&
+            long === user.longitude &&
+            lat === user.latitude &&
+            action.effects.some((tag) => tag.type === "move") &&
+            action.effects.every((tag) => tag.type === "move" || tag.type === "visual")
+          )
+            return undefined;
+          return { action, long, lat };
         };
         // Go through different actions
         if (rule.action.type === "move_towards_opponent") {
@@ -611,17 +679,9 @@ export const performAIaction = (
             }
           }
         } else if (rule.action.type === "use_specific_jutsu") {
-          nextAction = aimAction(
-            availActions.find(
-              (a) => "jutsuId" in rule.action && a.id === rule.action.jutsuId,
-            ),
-          );
+          nextAction = aimAction(findNamedAction(rule.action.jutsuId, "jutsu"));
         } else if (rule.action.type === "use_specific_item") {
-          nextAction = aimAction(
-            availActions.find(
-              (a) => "itemId" in rule.action && a.id === rule.action.itemId,
-            ),
-          );
+          nextAction = aimAction(findNamedAction(rule.action.itemId, "item"));
         } else if (rule.action.type === "use_basic_action") {
           const { actionId } = rule.action;
           const basic = availBasicActions.find((a) => a.id === actionId);
@@ -654,7 +714,7 @@ export const performAIaction = (
           const userActions = user.usedActions.map((a) => a.id);
           const nextId = getNextComboId(rule.action.comboIds, userActions);
           if (nextId) {
-            nextAction = aimAction(availActions.find((a) => a.id === nextId));
+            nextAction = aimAction(findNamedAction(nextId));
           }
         } else if (rule.action.type === "end_turn") {
           // An auto-combat human about to idle on drained pools meditates back
