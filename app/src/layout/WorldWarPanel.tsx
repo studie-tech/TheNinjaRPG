@@ -18,6 +18,7 @@ import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import Pagination from "@/layout/Pagination";
 import { QueryError } from "@/layout/QueryError";
 import Table from "@/layout/Table";
 import { CypherBossLobby } from "@/layout/WarEventControls";
@@ -44,6 +45,7 @@ export const WorldWarPanel = ({
   onNavigate?: () => void;
 }) => {
   const [shrineQuery, setShrineQuery] = useState("");
+  const [shrinePage, setShrinePage] = useState(0);
   const [shrineFilter, setShrineFilter] = useState<"all" | "enemy" | "own" | "intact">(
     "enemy",
   );
@@ -133,7 +135,7 @@ export const WorldWarPanel = ({
   );
   const filteredObjectives = useMemo(() => {
     const q = shrineQuery.trim().toLowerCase();
-    return objectives.filter((obj) => {
+    const matches = objectives.filter((obj) => {
       if (shrineFilter === "enemy" && (obj.villageId === side || obj.destroyed))
         return false;
       if (shrineFilter === "own" && obj.villageId !== side) return false;
@@ -142,7 +144,18 @@ export const WorldWarPanel = ({
       const ownerName = (villageNames.get(obj.villageId) ?? "").toLowerCase();
       return ownerName.includes(q) || String(obj.sector).includes(q);
     });
-  }, [objectives, shrineFilter, shrineQuery, side, villageNames]);
+    // Keep the attack action on the first page without disturbing other sectors' order.
+    return matches.sort(
+      (a, b) => Number(b.sector === user?.sector) - Number(a.sector === user?.sector),
+    );
+  }, [objectives, shrineFilter, shrineQuery, side, villageNames, user?.sector]);
+  const pageSize = 12;
+  const pages = Math.max(1, Math.ceil(filteredObjectives.length / pageSize));
+  const currentPage = Math.min(shrinePage, pages - 1);
+  const pageObjectives = filteredObjectives.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
+  );
 
   if (data === undefined && isPending)
     return <Loader explanation="Loading World War details..." />;
@@ -453,7 +466,10 @@ export const WorldWarPanel = ({
                   />
                   <Input
                     value={shrineQuery}
-                    onChange={(e) => setShrineQuery(e.target.value)}
+                    onChange={(e) => {
+                      setShrineQuery(e.target.value);
+                      setShrinePage(0);
+                    }}
                     placeholder="Filter by settlement or sector..."
                     className="pl-8"
                   />
@@ -471,7 +487,10 @@ export const WorldWarPanel = ({
                       key={key}
                       size="sm"
                       variant={shrineFilter === key ? "default" : "outline"}
-                      onClick={() => setShrineFilter(key)}
+                      onClick={() => {
+                        setShrineFilter(key);
+                        setShrinePage(0);
+                      }}
                     >
                       {label}
                     </Button>
@@ -484,8 +503,11 @@ export const WorldWarPanel = ({
                   No shrines match the current filter.
                 </p>
               ) : (
-                <div className="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                  {filteredObjectives.map((obj) => {
+                <div
+                  key={`${shrineFilter}-${shrineQuery}-${currentPage}`}
+                  className="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
+                >
+                  {pageObjectives.map((obj) => {
                     const ownerName = villageNames.get(obj.villageId) ?? "Unknown";
                     const isEnemy = !!side && obj.villageId !== side;
                     const atSector = user.sector === obj.sector;
@@ -569,6 +591,14 @@ export const WorldWarPanel = ({
                     );
                   })}
                 </div>
+              )}
+              {pages > 1 && (
+                <Pagination
+                  current={currentPage}
+                  total={pages}
+                  setPage={setShrinePage}
+                  className="my-0"
+                />
               )}
             </>
           )}

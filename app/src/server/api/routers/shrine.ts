@@ -105,7 +105,7 @@ import { fetchAlliances, fetchSector, findVillageBySector } from "@/queries/vill
 import { listVillageDutyRoster } from "@/queries/villageDuty";
 import { initiateBattle, initiateVillageDutyBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
-import { fetchActiveWars } from "@/routers/war";
+import { fetchActiveWars, fetchActiveWarsForShrine } from "@/routers/war";
 import {
   createTRPCRouter,
   errorResponse,
@@ -756,7 +756,7 @@ export const shrineRouter = createTRPCRouter({
           includeNotifications: true,
         }),
         findSectorWithVillage(ctx.drizzle, input.sectorNumber),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input.sectorNumber),
         fetchAlliances(ctx.drizzle),
         findVillageBySector(ctx.drizzle, input.sectorNumber),
         // Check if user is already in any active battle queue

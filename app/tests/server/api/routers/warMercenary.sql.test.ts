@@ -405,6 +405,11 @@ describeWithDatabase("war mercenary contracts", () => {
     expect(panel?.cypherHunts.find((h) => h.id === "other")?.activeTeamCount).toBe(0);
     expect(panel?.cypherTeams).toEqual([]);
     expect(panel?.userCypherTeamId).toBeNull();
+    await db
+      .update(userData)
+      .set({ status: "AWAKE" })
+      .where(eq(userData.userId, "merc"));
+    expect(await merc.getCypherQueue()).toBeNull();
   });
 
   it("only lets seated players see and retry a stalled Cypher launch", async () => {
@@ -657,6 +662,9 @@ describeWithDatabase("war mercenary contracts", () => {
       expect(JSON.stringify(started)).not.toContain(claim.claimId);
       const queue = await db.query.mpvpBattleQueue.findFirst();
       if (!queue) throw new Error("Missing Cypher group");
+      const seat = await recordQueries(() => kage.getCypherQueue());
+      expect(seat.statements).toHaveLength(1);
+      expect(seat.result).toBeNull();
       if (publication === "failed") {
         expect(queue.battleId).toBe(claim.claimId);
         await db.update(mpvpBattleQueue).set({

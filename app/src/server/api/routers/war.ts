@@ -1048,10 +1048,14 @@ export const warRouter = createTRPCRouter({
         sector: huntSide.sector,
       };
     }),
-  /** Seats persist through combat, but only open and claimed lobbies are queued. */
+  /** Battle admission can succeed even when writing the battle ID to the lobby fails. */
   getCypherQueue: protectedProcedure.query(async ({ ctx }) => {
-    const seat = await findQueuedBattleSeat(ctx.drizzle, ctx.userId);
-    if (seat?.clanBattle?.battleType !== "CYPHER_HUNT") return null;
+    const seat = await findQueuedBattleSeat(ctx.drizzle, ctx.userId, true);
+    if (
+      seat?.user?.status !== "QUEUED" ||
+      seat.clanBattle?.battleType !== "CYPHER_HUNT"
+    )
+      return null;
     const { battleId } = seat.clanBattle;
     return battleId === null || isBattleClaimId(battleId) ? seat.clanBattleId : null;
   }),
@@ -2768,6 +2772,7 @@ export const warRouter = createTRPCRouter({
  * @param villageId - Optional village participation filter
  * @param userId - With villageId, filter by the player's effective allegiance instead
  * @param isSummary - Skip World War objectives and participant shrine settings on the list read
+ * @param shrineSector - Limit the initial objective relation to the shrine being attacked
  * @returns The active wars
  */
 export const fetchActiveWars = async (
@@ -2775,11 +2780,13 @@ export const fetchActiveWars = async (
   villageId?: string,
   userId?: string,
   isSummary = false,
+  shrineSector?: number,
 ) => {
   // Include pending settlements so ended wars can finish their strategic writes.
   let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(
     client,
     isSummary,
+    shrineSector,
   );
   // Settle before filtering so expired appointments no longer exclude other wars.
   activeWars = await Promise.all(
@@ -2803,6 +2810,10 @@ export const fetchActiveWars = async (
 
   return activeWars;
 };
+
+/** Scope the initial objective read to one shrine while keeping all sides and defender settings. */
+export const fetchActiveWarsForShrine = (client: DrizzleClient, sector: number) =>
+  fetchActiveWars(client, undefined, undefined, false, sector);
 
 export type FetchActiveWarsReturnType = War & {
   warAllies: (WarAlly & { village: Village })[];

@@ -460,6 +460,42 @@ describe("WorldWarPanel", () => {
     expect(view.queryByText("Syndicate")).toBeNull();
   });
 
+  it("pages shrine cards after filtering and keeps the local attack on the first page", () => {
+    const enemy = info.war.warObjectives[2]!;
+    const targets = Array.from({ length: 290 }, (_, i) => ({
+      ...enemy,
+      id: `target-${i}`,
+      sector: i + 1,
+    }));
+    info.war.warObjectives = targets;
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByRole("tab", { name: "Shrines (290)" })).toBeDefined();
+    expect(view.getAllByRole("progressbar", { name: /shrine HP/ })).toHaveLength(12);
+    expect(view.getByRole("button", { name: "Attack Shrine" })).toBeDefined();
+    expect(view.queryByText("Sector 290")).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Next" }));
+    expect(view.queryByText("Sector 1")).toBeNull();
+    expect(view.getByRole("link", { name: "Travel to Sector 12" })).toBeDefined();
+    const search = view.getByRole("textbox");
+    fireEvent.change(search, { target: { value: "290" } });
+    expect(view.getByRole("link", { name: "Travel to Sector 290" })).toBeDefined();
+    expect(view.queryByRole("navigation")).toBeNull();
+    fireEvent.change(search, { target: { value: "shroud" } });
+    expect(view.getByText("Sector 1")).toBeDefined();
+    fireEvent.click(view.getByRole("button", { name: "Next" }));
+    fireEvent.click(view.getByRole("button", { name: "All" }));
+    expect(view.getByText("Sector 1")).toBeDefined();
+
+    fireEvent.click(view.getByRole("button", { name: "Next" }));
+    info = makeWorldWarInfo({
+      war: { ...info.war, warObjectives: targets.slice(0, 3) },
+    });
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getAllByRole("progressbar", { name: /shrine HP/ })).toHaveLength(3);
+    expect(view.queryByRole("navigation")).toBeNull();
+  });
+
   it("shows a settlement's camp score below the top six", () => {
     const rival = info.war.participants[1]!;
     for (let i = 1; i <= 5; i++) {

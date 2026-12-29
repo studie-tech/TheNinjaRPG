@@ -11,12 +11,14 @@ import type { DrizzleClient } from "@/server/db";
 export const findQueuedBattleSeat = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
+  includeUserStatus = false,
 ) =>
   client.query.mpvpBattleUser.findFirst({
     columns: { clanBattleId: true },
     where: eq(mpvpBattleUser.userId, userId),
     with: {
       clanBattle: { columns: { battleType: true, sector: true, battleId: true } },
+      user: includeUserStatus ? { columns: { status: true } } : undefined,
     },
   });
 

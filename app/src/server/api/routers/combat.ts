@@ -324,7 +324,7 @@ import {
   listVillageDutyVisitors,
   releaseVillageDutyPatrol,
 } from "@/queries/villageDuty";
-import { fetchActiveWars } from "@/routers/war";
+import { fetchActiveWarsForShrine } from "@/routers/war";
 import {
   fetchUserItemsWithVariants,
   selectItemLoadout,
@@ -2092,10 +2092,9 @@ export const combatRouter = createTRPCRouter({
     )
     .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      // Get information (use fetchActiveWars to get village relations with sectors)
       const [stored, activeWars, sectorData, shrineAis, isHome] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input.sector),
         findSectorWithVillage(ctx.drizzle, input.sector),
         listUserDataForStartShrineBattle(ctx.drizzle),
         fetchVillageDutyHome(ctx.drizzle, input.sector),

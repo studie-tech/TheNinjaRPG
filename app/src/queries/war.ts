@@ -85,6 +85,7 @@ import {
   warCypherHuntParticipant,
   warKill,
   warMercenary,
+  warObjective,
   warParticipant,
 } from "@/drizzle/schema";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
@@ -2844,10 +2845,11 @@ export const findVillageForVoteOnWarDeclaration2 = (
 export const listWarForFetchActiveWars = (
   client: Pick<DrizzleClient, "query">,
   isSummary = false,
+  shrineSector?: number,
 ) =>
   client.query.war.findMany({
     where: or(eq(war.status, "ACTIVE"), eq(war.settlementPending, true)),
-    with: activeWarRelations(isSummary),
+    with: activeWarRelations(isSummary, shrineSector),
   });
 
 /** Build the count of non-AI clan members belonging to a village. */
@@ -3052,7 +3054,7 @@ const warSummaryRelations = () =>
   }) as const;
 
 /** A schedule refresh can return a still-active war used to choose shrine defenders. */
-const settlementWarRelations = () =>
+const settlementWarRelations = (shrineSector?: number) =>
   ({
     ...warVillageRelations(),
     participants: {
@@ -3061,11 +3063,14 @@ const settlementWarRelations = () =>
         village: { columns: { name: true, sector: true, shrineSettings: true } },
       },
     },
-    warObjectives: true,
+    warObjectives: {
+      where:
+        shrineSector === undefined ? undefined : eq(warObjective.sector, shrineSector),
+    },
   }) as const;
 
 /** Active reads also resolve each player's mercenary allegiance. */
-const activeWarRelations = (isSummary = false) => ({
-  ...(isSummary ? warSummaryRelations() : settlementWarRelations()),
+const activeWarRelations = (isSummary = false, shrineSector?: number) => ({
+  ...(isSummary ? warSummaryRelations() : settlementWarRelations(shrineSector)),
   warMercenaries: { where: activeWarMercenaryWhere() },
 });

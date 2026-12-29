@@ -67,7 +67,11 @@ import { kageRouter } from "@/server/api/routers/kage";
 import { questsRouter } from "@/server/api/routers/quests";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
-import { fetchActiveWars, warRouter } from "@/server/api/routers/war";
+import {
+  fetchActiveWars,
+  fetchActiveWarsForShrine,
+  warRouter,
+} from "@/server/api/routers/war";
 import { warehouseRouter } from "@/server/api/routers/warehouse";
 import * as gameSettings from "@/server/utils/caches/gameSettings";
 import { syncWarCamps } from "@/server/utils/objectiveWar";
@@ -343,6 +347,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
 
     const local = saved.warObjectives[0]!;
     const elsewhere = saved.warObjectives[1]!;
+    const attack = await recordQueries(() =>
+      fetchActiveWarsForShrine(db, local.sector),
+    );
+    expect(attack.statements).toHaveLength(1);
+    expect(attack.result[0]?.warObjectives).toEqual([local]);
+    expect(attack.result[0]?.participants).toEqual(saved.participants);
     await db.update(userData).set({ status: "AWAKE", sector: local.sector });
     const [mapWar] = await listWarForGetSectorData(db);
     expect(mapWar).not.toHaveProperty("warObjectives");
