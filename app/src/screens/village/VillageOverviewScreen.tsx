@@ -74,22 +74,27 @@ export function VillageOverviewScreen() {
     userData?.isOutlaw && data?.villageData
       ? { ...data.villageData, tokens: userData.clan?.points || 0 }
       : data?.villageData;
-  // The profile can see a remote settlement without a war panel open. The winner's
-  // Town Hall bonus may arrive in a separate delivery after the token payout.
+  // The profile can see a leadership change, payout or delayed Town Hall bonus first.
   const home = userData?.village;
-  const profileEnd =
-    access && home && home.id === villageData?.id
-      ? home.lastWarEndedAt?.getTime()
-      : undefined;
+  const profileLeader = home?.leaderUpdatedAt.getTime() ?? 0;
+  const profileEnd = home?.lastWarEndedAt?.getTime();
+  const profileBonus = townHallVictoryUntil(home?.structures);
   const villageEnd = villageData?.lastWarEndedAt?.getTime() ?? 0;
-  const needsSettlement = !!profileEnd && profileEnd > villageEnd;
   const needsBonus =
     profileEnd === villageEnd &&
-    townHallVictoryUntil(home?.structures) >
+    profileBonus >
       Math.max(structureTime.getTime(), townHallVictoryUntil(villageData?.structures));
+  const needsRefresh =
+    access &&
+    !!villageData &&
+    home?.id === villageData.id &&
+    (profileLeader > villageData.leaderUpdatedAt.getTime() ||
+      (profileEnd ?? 0) > villageEnd ||
+      needsBonus);
   useEffect(() => {
-    if (needsSettlement || needsBonus) void refetch({ cancelRefetch: false });
-  }, [needsSettlement, needsBonus, refetch]);
+    // Replace any read started before this profile revision, once per revision.
+    if (needsRefresh) void refetch();
+  }, [needsRefresh, home?.id, profileLeader, profileEnd, profileBonus, refetch]);
 
   const ownSector = userData?.village?.sector === sectorVillage?.sector;
   const notice = villageData?.notice?.content ?? "No notice at this point";
@@ -153,7 +158,7 @@ export function VillageOverviewScreen() {
       ? {
           village: villageData,
           clanId: userData.clanId,
-          isStale: isStale || needsSettlement || needsBonus,
+          isStale: isStale || needsRefresh,
         }
       : undefined;
 
