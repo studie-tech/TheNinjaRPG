@@ -1227,9 +1227,12 @@ export const getNewTrackers = (
               "deliverItemIds" in objective &&
               objective.deliverItemIds
             ) {
-              // Verify user carries these items
+              // A profile pass can precede the arrival check without an inventory
+              // snapshot. Only the pass with an inventory can report missing items.
+              const inventory = user.useritems;
+              if (!inventory) return;
               const check = objective.deliverItemIds.every((id) =>
-                user.useritems?.some((ui) => ui.itemId === id && isCarriedUserItem(ui)),
+                inventory.some((ui) => ui.itemId === id && isCarriedUserItem(ui)),
               );
               if (!check) {
                 notifications.push(

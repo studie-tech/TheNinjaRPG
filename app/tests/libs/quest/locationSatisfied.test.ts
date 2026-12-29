@@ -127,7 +127,7 @@ const makeLegacyLocationUser = () => {
       task: "deliver_item",
       ...location,
       deliverItemIds: ["delivered-item"],
-      item_name: "Delivered item",
+      item_name: "Sealed letter",
     },
     {
       id: "defeat",
@@ -200,6 +200,33 @@ describe("getNewTrackers — legacy location compatibility", () => {
     expect(goals.find(({ id }) => id === "dialog")?.selectedNextObjectiveId).toBe(
       "move",
     );
+  });
+
+  it("defers delivery notices until the arrival check has an inventory", () => {
+    const user = makeLegacyLocationUser();
+    const profile = getNewTrackers({ ...user, useritems: undefined }, [
+      { task: "any" },
+    ]);
+    expect(profile.notifications.some((n) => n.includes("Sealed letter"))).toBe(false);
+    expect(profile.consequences.some((c) => c.type === "remove_item")).toBe(false);
+
+    const arrive = (useritems: typeof user.useritems) =>
+      getNewTrackers(
+        { ...user, useritems, questData: structuredClone(profile.trackers) },
+        [{ task: "deliver_item" }],
+      );
+    const present = arrive(user.useritems);
+    expect(present.notifications).toEqual([
+      "Delivered Sealed letter for Quest legacy-location-quest.",
+    ]);
+    expect(present.consequences.filter((c) => c.type === "remove_item")).toEqual([
+      { type: "remove_item", ids: ["delivered-item"] },
+    ]);
+    const absent = arrive([]);
+    expect(absent.notifications).toEqual([
+      "You don't have Sealed letter to deliver for Quest legacy-location-quest.",
+    ]);
+    expect(absent.consequences.some((c) => c.type === "remove_item")).toBe(false);
   });
 
   it("keeps coordinate behavior for an unsupported legacy placement field", () => {
