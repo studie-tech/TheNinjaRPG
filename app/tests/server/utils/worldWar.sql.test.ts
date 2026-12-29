@@ -881,7 +881,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       { userId: "zz-00000", unread: 2, ids },
       { userId: "zz-00001", unread: 0, ids: [] },
       { userId: cursor, unread: 2, ids },
-      { userId: lastId, unread: 1, ids: [ids[0]] },
+      { userId: lastId, unread: 1, ids: ids.slice(0, 1) },
     ]);
   }, 30_000);
 
