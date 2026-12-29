@@ -307,6 +307,39 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.className).toContain("pointer-events-none");
   });
 
+  it("keeps the dock beside an unhinted puzzle without lighting up the field", async () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    getDefaultStore().set(guidedLessonAtom, {
+      id: "puzzle",
+      step: { id: "unassisted", title: "Tinman Defense Drill" },
+    });
+    const view = render(
+      <>
+        <div id="tutorial-combat-field" />
+        <div id="tutorial-combat-action-basicAttack" />
+        {assistantElement()}
+      </>,
+    );
+    const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]");
+    const field = document.getElementById("tutorial-combat-field");
+    const action = document.getElementById("tutorial-combat-action-basicAttack");
+    if (!dock || !field || !action) throw new Error("Missing puzzle controls");
+    dock.getBoundingClientRect = () => new DOMRect(12, 510, 420, 200);
+    field.getBoundingClientRect = () => new DOMRect(380, 40, 560, 470);
+    action.getBoundingClientRect = () => new DOMRect(350, 520, 80, 90);
+    act(() => window.dispatchEvent(new Event("resize")));
+    await waitFor(() =>
+      expect(
+        document.documentElement.style.getPropertyValue("--activity-dock-width"),
+      ).toBe("322px"),
+    );
+    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    view.unmount();
+    expect(
+      document.documentElement.style.getPropertyValue("--activity-dock-width"),
+    ).toBe("");
+  });
+
   it("labels History beside the button on a narrow battlefield", () => {
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
     const width = window.innerWidth;

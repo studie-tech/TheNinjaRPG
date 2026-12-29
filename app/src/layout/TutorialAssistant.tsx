@@ -1946,11 +1946,12 @@ const PlayerTutorialAssistant: React.FC<
  */
 const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) => {
   const pathname = usePublicPathname();
-  // Keyed by the step's id and target, so a re-registered step with fresh footer
-  // handlers keeps its placement.
+  // With hints off the puzzle still needs room for its actions, but no spotlight.
+  const fieldOnly = pathname === "/combat" && !step.blocking && !step.target;
+  const selector = fieldOnly ? "#tutorial-combat-field" : step.target;
   const placedTarget = React.useMemo(
-    () => (step.target ? { id: step.id, selector: step.target } : null),
-    [step.id, step.target],
+    () => (selector ? { id: step.id, selector } : null),
+    [step.id, selector],
   );
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({
@@ -1960,7 +1961,8 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         findGuidedTarget(target.selector) ??
         findCombatActionsTab(target.selector.slice(1)),
       revealOnly: true,
-      includeTimeline: step.marks?.some((m) => m.selector === COMBAT_TIMELINE_SELECTOR),
+      includeTimeline:
+        fieldOnly || step.marks?.some((m) => m.selector === COMBAT_TIMELINE_SELECTOR),
       pathname,
     });
   // A blocking step takes the keyboard focus, so its answers are one Tab away.
@@ -1971,7 +1973,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
       ?.querySelector<HTMLElement>("[data-guided-footer] button:not(:disabled)")
       ?.focus({ preventScroll: true });
   }, [step.id, step.blocking]);
-  const box = highlight?.stepId === step.id ? highlight : null;
+  const box = step.target && highlight?.stepId === step.id ? highlight : null;
   const marks = useGuidedMarks(step);
   const { ringNudge, showTarget } = useRingNudge(step.id);
   return (
