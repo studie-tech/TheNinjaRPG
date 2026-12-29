@@ -25,6 +25,7 @@ import type { DrizzleClient } from "@/server/db";
 import * as processor from "@/server/utils/accountDeletion/process";
 import * as cleanerUtils from "@/server/utils/cleaner";
 import * as diamondBloodline from "@/server/utils/diamondBloodline";
+import * as metaProcessor from "@/server/utils/metaDeletion/process";
 import * as federalStatus from "@/server/utils/purchases/federalStatus";
 import * as ryoOffers from "@/server/utils/ryoOffers";
 import { acceptWarAllyOffer } from "@/server/utils/warAlly";
@@ -97,6 +98,7 @@ const addOffer = (db: DrizzleClient, offerId = offer.offerId) =>
 
 /** Stubs the cleaner work that no test here exercises; callers stub the hourly lock and deletions. */
 const stubCleanerCollaborators = () => {
+  vi.spyOn(metaProcessor, "processMetaDeletions").mockResolvedValue(undefined);
   vi.spyOn(cleanerUtils, "deleteCleanupCandidates").mockResolvedValue(undefined);
   vi.spyOn(gamesettings, "lockWithDailyTimer").mockResolvedValue({
     isNewDay: false,
@@ -291,6 +293,7 @@ describe("hourly cleaner maintenance", () => {
   it("skips deletion cleanup with the rest of hourly maintenance", async () => {
     expect((await GET(request())).status).toBe(200);
     expect(mocks.process).not.toHaveBeenCalled();
+    expect(metaProcessor.processMetaDeletions).not.toHaveBeenCalled();
     expect(mocks.execute).not.toHaveBeenCalled();
   });
   it("processes due deletions as part of the hourly cleanup", async () => {
@@ -298,6 +301,7 @@ describe("hourly cleaner maintenance", () => {
     expect((await GET(request())).status).toBe(200);
     expect(mocks.execute).toHaveBeenCalled();
     expect(mocks.process).toHaveBeenCalledTimes(1);
+    expect(metaProcessor.processMetaDeletions).toHaveBeenCalledTimes(1);
     expect(travel.completeExpiredGlobalTravel).toHaveBeenCalledTimes(1);
     expect(mocks.reset).not.toHaveBeenCalled();
   });

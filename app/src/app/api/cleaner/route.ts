@@ -58,6 +58,7 @@ import {
 } from "@/server/utils/cleaner";
 import { authenticateCronRequest } from "@/server/utils/cron";
 import { revertLapsedDiamondBloodlines } from "@/server/utils/diamondBloodline";
+import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { reconcileFederalStatuses } from "@/server/utils/purchases/federalStatus";
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
@@ -289,6 +290,8 @@ export async function GET(request: Request) {
     await cleanupContentProposals(drizzleDB).catch((cause: unknown) => {
       console.error("Content review cleanup failed", cause);
     });
+
+    await processMetaDeletions();
 
     // A sanction tombstone exists only to enforce its sanction; drop it once that ends.
     await removeExpiredSanctionTombstones(drizzleDB);

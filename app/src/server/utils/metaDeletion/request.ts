@@ -1,0 +1,50 @@
+import { createHmac } from "node:crypto";
+import { z } from "zod";
+import { constantTimeEquals } from "@/server/utils/constantTime";
+import { getIpHashSecret } from "@/server/utils/ipHash";
+import { encryptToken } from "@/server/utils/tokenEncryption";
+
+const payloadSchema = z.object({
+  algorithm: z.literal("HMAC-SHA256"),
+  user_id: z.string().regex(/^[1-9]\d{0,31}$/),
+  issued_at: z.number().int().positive(),
+});
+
+/** Meta signs the encoded payload, including any fields this app does not consume. */
+export const verifyMetaDeletion = (signed: string, secret: string) => {
+  const [signature, body, ...extra] = signed.split(".");
+  if (!secret || !signature || !body || extra.length || !/^[\w-]+$/.test(body))
+    return null;
+  const expected = createHmac("sha256", secret).update(body).digest("base64url");
+  if (!constantTimeEquals(signature, expected)) return null;
+
+  try {
+    const data = payloadSchema.parse(
+      JSON.parse(Buffer.from(body, "base64url").toString("utf8")),
+    );
+    // Bound replays even after receipt expiry. Allow delayed delivery and modest clock skew.
+    const age = Date.now() / 1000 - data.issued_at;
+    if (age < -300 || age > 7 * 86400) return null;
+    return data;
+  } catch {
+    return null;
+  }
+};
+
+// Separate the queue key from the Facebook app secret so rotating that secret
+// cannot strand accepted work. Bind each encrypted ID to its receipt.
+export const metaQueueKey = (code: string) =>
+  createHmac("sha256", getIpHashSecret())
+    .update(`meta-deletion:queue:${code}`)
+    .digest();
+
+export const prepareMetaDeletion = (data: z.infer<typeof payloadSchema>) => {
+  const code = createHmac("sha256", getIpHashSecret())
+    .update(`meta-deletion:receipt:${data.issued_at}:${data.user_id}`)
+    .digest("hex");
+  return {
+    code,
+    encryptedId: encryptToken(data.user_id, metaQueueKey(code)),
+    issuedAt: new Date(data.issued_at * 1000),
+  };
+};

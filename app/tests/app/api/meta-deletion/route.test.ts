@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { createHmac } from "node:crypto";
+import * as sentry from "@sentry/nextjs";
+import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
+import { SITE_URL } from "@/drizzle/constants";
+import { metaDeletion, sanctionTombstone } from "@/drizzle/schema";
+import { env } from "@/env/server.mjs";
+import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
+import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
+import { afterTasks } from "../../../setup/after";
+import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
+import {
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../../setup/testDatabase";
+
+const secret = "test-app-secret";
+const id = "12345678901234567";
+const now = Math.floor(Date.now() / 1000);
+const url = "https://untrusted.example/api/webhooks/meta/data-deletion";
+const sign = (changes: Record<string, unknown> = {}) => {
+  const body = Buffer.from(
+    JSON.stringify({
+      user_id: id,
+      algorithm: "HMAC-SHA256",
+      issued_at: now,
+      ...changes,
+    }),
+  ).toString("base64url");
+  return `${createHmac("sha256", secret).update(body).digest("base64url")}.${body}`;
+};
+const request = (value = sign()) =>
+  new Request(url, {
+    method: "POST",
+    body: new URLSearchParams({ signed_request: value }),
+  });
+const original = {
+  FACEBOOK_APP_SECRET: env.FACEBOOK_APP_SECRET,
+  CLERK_SECRET_KEY: env.CLERK_SECRET_KEY,
+};
+beforeEach(() => {
+  env.FACEBOOK_APP_SECRET = secret;
+  env.CLERK_SECRET_KEY = "test-clerk-key";
+});
+afterEach(() => {
+  Object.assign(env, original);
+  resetServerModuleStubs();
+  vi.restoreAllMocks();
+});
+
+describe("Meta callback authentication", () => {
+  it("fails closed without configuration and does not trust a request URL", async () => {
+    env.FACEBOOK_APP_SECRET = undefined;
+    expect((await POST(request())).status).toBe(503);
+    expect((await GET(new Request(`${url}?code=invalid`))).status).toBe(404);
+  });
+  it("rejects malformed, tampered, stale and wrongly scoped requests before storage", async () => {
+    const insert = vi.fn();
+    stubDatabase({ insert });
+    for (const signed of [
+      "bad",
+      `${sign()}x`,
+      `${sign()}.extra`,
+      sign({ algorithm: "SHA256" }),
+      sign({ issued_at: now + 600 }),
+      sign({ issued_at: now - 8 * 86400 }),
+      sign({ user_id: 123 }),
+      sign({ user_id: "not-an-id" }),
+    ]) {
+      expect((await POST(request(signed))).status).toBe(401);
+    }
+    const form = new FormData();
+    form.append("signed_request", sign());
+    form.append("signed_request", sign());
+    expect((await POST(new Request(url, { method: "POST", body: form }))).status).toBe(
+      400,
+    );
+    expect(insert).not.toHaveBeenCalled();
+  });
+  it("does not acknowledge or schedule an unsaved request", async () => {
+    stubDatabase({
+      insert: () => {
+        throw new Error(id);
+      },
+    });
+    const tasks: Array<() => unknown> = [];
+    const response = await afterTasks.run(tasks, () => POST(request()));
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain(id);
+    expect(tasks).toHaveLength(0);
+  });
+});
+
+describeWithDatabase("durable Meta requests", () => {
+  beforeEach(async () => {
+    await getTestDatabase();
+    await resetTables(metaDeletion, sanctionTombstone);
+    vi.spyOn(sentry, "captureException").mockReturnValue("test");
+  });
+  const accept = async () => {
+    const tasks: Array<() => unknown> = [];
+    const response = await afterTasks.run(tasks, () => POST(request()));
+    expect(response.status).toBe(200);
+    const data = (await response.json()) as { url: string; confirmation_code: string };
+    expect(data.confirmation_code).toMatch(/^[a-f0-9]{64}$/);
+    expect(data.url).toBe(
+      `${SITE_URL}/api/webhooks/meta/data-deletion?code=${data.confirmation_code}`,
+    );
+    expect(data.url).not.toContain(id);
+    return {
+      link: new Request(data.url),
+      run: async () => {
+        for (const task of tasks) await task();
+      },
+    };
+  };
+  it("deduplicates concurrent deliveries, removes only the target hash and discards the queued ID", async () => {
+    const db = await getTestDatabase();
+    const other = hashSanctionIdentifier("oauth", `discord:${id}`);
+    await db.insert(sanctionTombstone).values({
+      userId: "user_prior",
+      sourceId: "mod",
+      sanction: "BAN",
+      sanctionEndsAt: new Date(),
+      accountHashes: [other, hashSanctionIdentifier("oauth", `facebook:${id}`)],
+    });
+    const lookup = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json([]));
+    const a = await accept();
+    const b = await accept();
+    expect(b.link.url).toBe(a.link.url);
+    const pending = await GET(a.link);
+    expect(pending.headers.get("cache-control")).toContain("no-store");
+    expect(await pending.text()).toContain("Received");
+    const rows = await db.select().from(metaDeletion);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.encryptedId).toBeTruthy();
+    expect(JSON.stringify(rows)).not.toContain(id);
+    await Promise.all([a.run(), b.run()]);
+    await (await accept()).run();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(await (await GET(a.link)).text()).toContain("Complete.");
+    expect((await db.select().from(metaDeletion))[0]?.encryptedId).toBeNull();
+    expect((await db.select().from(sanctionTombstone))[0]?.accountHashes).toEqual([
+      other,
+    ]);
+    await db.update(metaDeletion).set({ completedAt: new Date(0) });
+    await processMetaDeletions();
+    expect((await GET(a.link)).status).toBe(404);
+  });
+  it("retries a failed lookup through the cleaner without claiming success", async () => {
+    const db = await getTestDatabase();
+    const lookup = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(Response.json([]));
+    const a = await accept();
+    await a.run();
+    await processMetaDeletions();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(await (await GET(a.link)).text()).toContain("Received");
+    await db.update(metaDeletion).set({ nextAttemptAt: new Date(0) });
+    await processMetaDeletions();
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(await (await GET(a.link)).text()).toContain("Complete.");
+  });
+});

@@ -1,0 +1,129 @@
+import { z } from "zod";
+import { env } from "@/env/server.mjs";
+import { normalizeClerkProvider } from "@/server/utils/clerk";
+
+// The SDK's user list lacks provider_user_id filtering. The raw account also
+// includes created_at, needed to protect a subsequent Facebook authorization.
+const userSchema = z.object({
+  id: z.string().regex(/^user_[A-Za-z0-9]+$/),
+  created_at: z.number(),
+  updated_at: z.number(),
+  first_name: z.string().nullable(),
+  last_name: z.string().nullable(),
+  has_image: z.boolean(),
+  image_url: z.string(),
+  email_addresses: z.array(
+    z.object({
+      verification: z.object({ strategy: z.string().nullish() }).nullish(),
+      linked_to: z.array(z.object({ id: z.string() })),
+    }),
+  ),
+  external_accounts: z.array(
+    z.object({
+      id: z.string(),
+      external_account_id: z.string().nullish(),
+      provider: z.string(),
+      provider_user_id: z.string(),
+      created_at: z.number().int().positive(),
+      first_name: z.string().nullish(),
+      last_name: z.string().nullish(),
+      image_url: z.string().nullish(),
+    }),
+  ),
+});
+
+const clerkRequest = async (
+  path: string,
+  method = "GET",
+  body?: Record<string, null>,
+) => {
+  if (!env.CLERK_SECRET_KEY) throw new Error("Clerk is not configured");
+  const response = await fetch(`https://api.clerk.com/v1/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Clerk request failed");
+  return response;
+};
+
+const lookup = async (id: string) => {
+  const query = new URLSearchParams({
+    provider: "oauth_facebook",
+    provider_user_id: id,
+    limit: "2",
+  });
+  const result = await clerkRequest(`users?${query}`);
+  const [user] = z
+    .array(userSchema)
+    .max(1)
+    .parse(await result.json());
+  if (!user) return null;
+  const matches = user.external_accounts.filter(
+    (a) =>
+      normalizeClerkProvider(a.provider) === "facebook" && a.provider_user_id === id,
+  );
+  const account = matches[0];
+  if (!account || matches.length !== 1) throw new Error("Unexpected Clerk match");
+  return { user, account };
+};
+
+/** Remove Facebook-sourced fields before unlinking so a retry can still find the owner.
+ * The game character, independently verified addresses and other providers stay intact.
+ */
+export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
+  const match = await lookup(id);
+  if (!match) return;
+  const { user, account } = match;
+  // Meta timestamps have second precision, Clerk timestamps have milliseconds.
+  if (Math.floor(account.created_at / 1000) > issuedAt.getTime() / 1000) return;
+  const externalId = account.external_account_id ?? account.id;
+  if (!/^eac_[A-Za-z0-9]+$/.test(externalId))
+    throw new Error("Missing external account ID");
+
+  // A Facebook-verified address can be the required primary login. It needs
+  // separate ownership verification before removal, never whole-account deletion.
+  if (
+    user.email_addresses.some(
+      (e) =>
+        e.verification?.strategy === "oauth_facebook" ||
+        e.verification?.strategy === "from_oauth_facebook" ||
+        (e.verification?.strategy !== "email_code" &&
+          e.verification?.strategy !== "email_link" &&
+          e.linked_to.some((l) => l.id === account.id || l.id === externalId)),
+    )
+  ) {
+    return "review" as const;
+  }
+
+  const path = `users/${user.id}`;
+  // Clerk can rehost a social signup photo under a different URL. Only infer
+  // that origin on an untouched, single-provider signup.
+  const signupPhoto =
+    user.external_accounts.length === 1 &&
+    !!account.image_url &&
+    user.created_at === account.created_at &&
+    user.updated_at === user.created_at;
+  if (user.has_image && (user.image_url === account.image_url || signupPhoto)) {
+    await clerkRequest(`${path}/profile_image`, "DELETE");
+  }
+  const names: Record<string, null> = {};
+  if (user.first_name && user.first_name === account.first_name)
+    names.first_name = null;
+  if (user.last_name && user.last_name === account.last_name) names.last_name = null;
+  if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
+  await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
+  const remaining = await lookup(id);
+  if (
+    remaining &&
+    Math.floor(remaining.account.created_at / 1000) <= issuedAt.getTime() / 1000
+  ) {
+    throw new Error("Facebook connection still present");
+  }
+};

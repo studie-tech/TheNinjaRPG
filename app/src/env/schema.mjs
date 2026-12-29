@@ -65,6 +65,7 @@ export const serverSchema = z.object({
   DISCORD_RANK_ROLE_IDS: z.string().optional(),
   // Key for the stored OAuth tokens: 32 bytes as base64 or 64 hex characters
   DISCORD_TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  FACEBOOK_APP_SECRET: z.string().optional(),
   FACEBOOK_PAGE_ID: z.string().optional(),
   META_CAPI_ENABLED: z.enum(["true", "false"]).optional(),
   META_CAPI_ACCESS_TOKEN: z.string().optional(),
@@ -209,6 +210,7 @@ export const serverEnv = {
   DISCORD_VILLAGE_ROLE_IDS: process.env.DISCORD_VILLAGE_ROLE_IDS,
   DISCORD_RANK_ROLE_IDS: process.env.DISCORD_RANK_ROLE_IDS,
   DISCORD_TOKEN_ENCRYPTION_KEY: process.env.DISCORD_TOKEN_ENCRYPTION_KEY,
+  FACEBOOK_APP_SECRET: process.env.FACEBOOK_APP_SECRET,
   FACEBOOK_PAGE_ID: process.env.FACEBOOK_PAGE_ID,
   META_CAPI_ENABLED: /** @type {"true" | "false" | undefined} */ (process.env.META_CAPI_ENABLED),
   META_CAPI_ACCESS_TOKEN: process.env.META_CAPI_ACCESS_TOKEN,
