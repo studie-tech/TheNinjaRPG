@@ -385,26 +385,83 @@ describe("World War village restrictions", () => {
     for (const name of requests) expect(disabled(name)).toBe(false);
   });
 
-  it("withholds the leave confirmation until the World War ends", () => {
-    user = { ...user, rank: VILLAGE_LEAVE_REQUIRED_RANK };
+  const trainingGrounds = {
+    ...structures[1]!,
+    villageId: own.id,
+    level: 3,
+    maxLevel: 10,
+    showInVillagePage: true,
+    allyAccess: 1,
+  };
+  const setupOverview = (
+    sectorVillage: Village,
+    buildings: VillageStructure[] = [],
+    timeDiff = 0,
+  ) => {
+    const villageData = {
+      ...sectorVillage,
+      tokens: 1_000_000,
+      populationCount: 0,
+      structureMaintenanceDue: 0,
+      structures: buildings,
+    };
+    vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
+      (select) => ({ data: select(user) }) as never,
+    );
     vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
-      () => ({ userData: user, sectorVillage: own, access: true }) as never,
+      () => ({ userData: user, sectorVillage, access: true, timeDiff }) as never,
     );
     vi.spyOn(UserContext, "useRequiredUserInfo").mockReturnValue({} as never);
     vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
     vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
-    Object.assign(client.api, { kage: { upsertNotice: mutation() } });
-    const villageData = { ...own, structures: [], tokens: 0 };
+    const upgrade = mutation();
+    const invalidate = vi.fn(async () => {});
+    Object.assign(client.api, {
+      kage: { upgradeStructure: upgrade, upsertNotice: mutation() },
+      useUtils: () => ({ village: { get: { invalidate } } }),
+    });
+    const query = { data: { villageData }, dataUpdatedAt: Date.now(), isStale: false };
+    const useQuery = vi.fn(() => query);
     Object.assign(client.api.village, {
-      get: { useQuery: () => ({ data: { villageData } }) },
+      get: { useQuery },
       leaveVillage: mutation(),
     });
+    return { villageData, query, useQuery, upgrade, invalidate };
+  };
+
+  it("withholds the leave confirmation until the World War ends", () => {
+    user = { ...user, rank: VILLAGE_LEAVE_REQUIRED_RANK };
+    setupOverview(own);
     const view = render(<VillageOverviewScreen />);
     expect(view.getByRole("status").textContent).toContain("cannot leave");
     expect(view.queryByRole("button", { name: "Leave village" })).toBeNull();
     user = { ...user, activeWorldWarId: undefined };
     view.rerender(<VillageOverviewScreen />);
     expect(view.getByRole("button", { name: "Leave village" })).toBeDefined();
+  });
+
+  it("lets a visiting Kage use allied buildings without offering upgrades", () => {
+    user = { ...user, village: { ...own, kageId: user.userId } };
+    setupOverview({ ...allied, kageId: "ally" }, [
+      { ...trainingGrounds, villageId: allied.id },
+    ]);
+    const view = render(<VillageOverviewScreen />);
+    expect(view.getByRole("link", { name: "Training Grounds" })).toBeDefined();
+    expect(view.queryByRole("button", { name: "Upgrade Training Grounds" })).toBeNull();
+  });
+
+  it("keeps the maintenance link available while the village refreshes", () => {
+    const { query, villageData } = setupOverview({ ...own, kageId: user.userId }, [
+      trainingGrounds,
+    ]);
+    villageData.structureMaintenanceDue = 100;
+    query.isStale = true;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Pay maintenance to upgrade Training Grounds";
+    expect(view.getByRole("link", { name }).getAttribute("href")).toBe(
+      "/townhall#Village%20Mission",
+    );
+    expect(view.queryByRole("button", { name: "Upgrade Training Grounds" })).toBeNull();
   });
 
   it("withholds stale upgrade quotes and shows when a capped bonus takes effect", () => {
@@ -414,40 +471,27 @@ describe("World War village restrictions", () => {
       villageId: own.id,
       level: 1,
       maxLevel: 5,
+      showInVillagePage: true,
       structureDiscountPerLvl: 2,
       temporaryLevelCap: 1,
       temporaryLevelBonusExpiresAt: expiresAt,
     };
-    const villageData = {
-      ...own,
-      kageId: user.userId,
-      tokens: 1_000_000,
-      populationCount: 0,
-      structures: [hall],
-    };
-    user = { ...user, village: villageData };
-    vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
-      (select) => ({ data: select(user) }) as never,
-    );
-    let isStale = true;
-    Object.assign(client.api, { kage: { upgradeStructure: mutation() } });
-    Object.assign(client.api.village, {
-      get: { useQuery: () => ({ data: { villageData }, isStale }) },
-    });
-    const Building = building.default;
-    const tile = (structure = hall) => (
-      <Building village={villageData} structure={structure} showUpgrade />
-    );
-    const view = render(tile());
+    const { query, useQuery } = setupOverview({ ...own, kageId: user.userId }, [hall]);
+    query.isStale = true;
+    const view = render(<VillageOverviewScreen />);
     const name = "Upgrade Town Hall";
     expect(view.queryByRole("button", { name })).toBeNull();
-    isStale = false;
-    view.rerender(tile());
+    expect(useQuery).toHaveBeenCalledTimes(1);
+    query.isStale = false;
+    view.rerender(<VillageOverviewScreen />);
     fireEvent.click(view.getByRole("button", { name }));
     const dialog = view.getByRole("dialog");
     expect(dialog.textContent).toContain(expiresAt.toLocaleString());
     expect(dialog.textContent).toContain("+2% Structure Discount");
-    view.rerender(tile({ ...hall, temporaryLevelBonusExpiresAt: new Date(0) }));
+    query.data.villageData.structures = [
+      { ...hall, temporaryLevelBonusExpiresAt: new Date(0) },
+    ];
+    view.rerender(<VillageOverviewScreen />);
     expect(dialog.textContent).toContain("Next level provides");
   });
 
@@ -465,54 +509,24 @@ describe("World War village restrictions", () => {
         temporaryLevelBonus: 6,
         temporaryLevelBonusExpiresAt: new Date(now.getTime() + 60_000),
       };
-      const target = {
-        ...structures[1]!,
-        villageId: own.id,
-        level: 3,
-        maxLevel: 10,
-        showInVillagePage: true,
-      };
-      const villageData = {
-        ...own,
-        kageId: user.userId,
-        tokens: 1_000_000,
-        populationCount: 0,
-        structures: [hall, target],
-      };
-      user = { ...user, village: villageData };
-      vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
-        (select) => ({ data: select(user) }) as never,
+      const { upgrade, invalidate, villageData } = setupOverview(
+        { ...own, kageId: user.userId },
+        [hall, trainingGrounds],
+        timeDiff,
       );
-      vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
-        () => ({ userData: user, sectorVillage: own, access: true, timeDiff }) as never,
-      );
-      vi.spyOn(UserContext, "useRequiredUserInfo").mockReturnValue({} as never);
-      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
-      vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
-      const upgrade = mutation();
-      const invalidate = vi.fn(async () => {});
-      Object.assign(client.api, {
-        kage: { upgradeStructure: upgrade, upsertNotice: mutation() },
-        useUtils: () => ({ village: { get: { invalidate } } }),
-      });
-      const query = { data: { villageData }, dataUpdatedAt: Date.now() };
-      Object.assign(client.api.village, {
-        get: { useQuery: () => query },
-        leaveVillage: mutation(),
-      });
       const view = render(<VillageOverviewScreen />);
       const open = () => {
         fireEvent.click(view.getByRole("button", { name: "Upgrade Training Grounds" }));
         return view.getByRole("dialog");
       };
-      const quoted = calcStructureUpgrade(target, villageData, now).total;
+      const quoted = calcStructureUpgrade(trainingGrounds, villageData, now).total;
       expect(open().textContent).toContain(`total of ${quoted}`);
       act(() => vi.advanceTimersByTime(61_000));
       expect(view.queryByRole("dialog")).toBeNull();
       expect(upgrade.mutate).not.toHaveBeenCalled();
       expect(invalidate).not.toHaveBeenCalled();
       const fresh = calcStructureUpgrade(
-        target,
+        trainingGrounds,
         villageData,
         hall.temporaryLevelBonusExpiresAt,
       ).total;

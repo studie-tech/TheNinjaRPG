@@ -50,7 +50,7 @@ export function VillageOverviewScreen() {
 
   // Queries
   // Background refetches keep showing the loaded village; only the first load shows a loader.
-  const { data, dataUpdatedAt } = api.village.get.useQuery(
+  const { data, dataUpdatedAt, isStale } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
     { enabled: access && !!sectorVillage },
   );
@@ -130,6 +130,10 @@ export function VillageOverviewScreen() {
     .filter((s) => s.hasPage !== 0)
     .filter((s) => s.showInVillagePage)
     .filter((s) => ownSector || s.allyAccess);
+  const upgrade =
+    isKage && userData.villageId === villageData.id
+      ? { village: villageData, clanId: userData.clanId, isStale }
+      : undefined;
 
   return (
     <>
@@ -261,11 +265,10 @@ export function VillageOverviewScreen() {
               )}
               <Building
                 structure={structure}
-                village={villageData}
+                upgrade={upgrade}
                 now={structureTime}
                 eager={index < 3}
                 showBar
-                showUpgrade
               />
             </div>
           ))}

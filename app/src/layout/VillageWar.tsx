@@ -845,7 +845,7 @@ const WarSideTownHall: React.FC<{
         </div>
       )}
       <div className="w-full max-w-[160px]">
-        <Building structure={structure} village={village} showBar={false} />
+        <Building structure={structure} showBar={false} />
       </div>
     </div>
   );

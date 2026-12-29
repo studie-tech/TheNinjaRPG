@@ -37,15 +37,10 @@ import {
 
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
-  const { structure, village, showBar, showUpgrade, now } = props;
+  const { structure, upgrade, showBar, now } = props;
 
   // State
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
-    userId: u.userId,
-    clanId: u.clanId,
-    role: getContentRole(u),
-    kageId: u.village?.kageId,
-  }));
+  const { data: role } = useRequiredUserDataSelector(getContentRole);
 
   // Calculate effective level (includes war victory bonus)
   const effectiveLevel = getEffectiveStructureLevel(structure, now);
@@ -83,15 +78,8 @@ const Building: React.FC<BuildingProps> = (props) => {
             {structureRewardEntries(structure, now)}
           </PopoverContent>
         </Popover>
-        {userData && userData.kageId === userData.userId && showUpgrade && (
-          <UpgradeButton
-            structure={structure}
-            village={village}
-            clanId={userData.clanId}
-            now={now}
-          />
-        )}
-        {userData && canAdministrateWars(userData.role) && (
+        {upgrade && <UpgradeButton structure={structure} now={now} {...upgrade} />}
+        {role && canAdministrateWars(role) && (
           <RestoreStructureButton
             structureId={structure.id}
             structureName={structure.name}
@@ -194,21 +182,15 @@ const UpgradeButton = ({
   structure,
   village,
   clanId,
+  isStale,
   now,
-}: {
+}: StructureUpgrade & {
   structure: VillageStructure;
-  village: Village;
-  clanId: string | null;
   now?: Date;
 }) => {
   const utils = api.useUtils();
-  const { data: clanPoints } = useRequiredUserDataSelector((u) => ({
-    points: u.clan?.points ?? 0,
-  }));
   // Faction villages spend their clan's points, like kage.upgradeStructure
   const usesClanPoints = isFactionVillage(village);
-
-  const { data, isStale } = api.village.get.useQuery({ id: structure.villageId }, {});
 
   const { mutate: purchase, isPending: isPurchasing } =
     api.kage.upgradeStructure.useMutation({
@@ -224,24 +206,13 @@ const UpgradeButton = ({
     });
 
   const fundsLabel = usesClanPoints ? "clan points" : "village tokens";
-  const currentFunds = usesClanPoints
-    ? (clanPoints?.points ?? 0)
-    : (data?.villageData.tokens ?? 0);
-  const { cost, tax, discount, total } = calcStructureUpgrade(
-    structure,
-    {
-      ...village,
-      structures: data?.villageData.structures || [],
-    },
-    now,
-  );
-  const canAfford =
-    total <= currentFunds && (data?.villageData.structureMaintenanceDue ?? 0) === 0;
+  const { cost, tax, discount, total } = calcStructureUpgrade(structure, village, now);
+  const canAfford = total <= village.tokens && village.structureMaintenanceDue === 0;
   const canLevel = structure.level < structure.maxLevel && structure.level !== 0;
 
   return (
     <div className="inline-flex shrink-0 items-center">
-      {(data?.villageData.structureMaintenanceDue ?? 0) > 0 && canLevel && (
+      {village.structureMaintenanceDue > 0 && canLevel && (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -294,7 +265,7 @@ const UpgradeButton = ({
             level).
           </p>
           <p>
-            You currently have {currentFunds} {fundsLabel}.
+            You currently have {village.tokens} {fundsLabel}.
           </p>
           {(() => {
             const bonuses = STRUCTURE_BONUSES.filter(
@@ -419,12 +390,17 @@ const computeBonusValue = (bonus: StructureBonus, perLvl: number, level: number)
 
 interface BuildingProps {
   structure: VillageStructure;
-  village: Village;
+  upgrade?: StructureUpgrade;
   now?: Date;
   showBar?: boolean;
-  showUpgrade?: boolean;
   /** Load the first visible row immediately; other tiles load as they approach the viewport. */
   eager?: boolean;
+}
+
+interface StructureUpgrade {
+  village: Village & { structures: VillageStructure[] };
+  clanId: string | null;
+  isStale: boolean;
 }
 
 interface StructureBonus {
