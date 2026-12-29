@@ -307,16 +307,28 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.className).toContain("pointer-events-none");
   });
 
-  it("keeps the dock beside an unhinted puzzle without lighting up the field", async () => {
+  it.each([false, true])("fits the dock with hints %s", async (guided) => {
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
     getDefaultStore().set(guidedLessonAtom, {
       id: "puzzle",
-      step: { id: "unassisted", title: "Tinman Defense Drill" },
+      step: {
+        id: "puzzle-step",
+        title: "Tinman Defense Drill",
+        target: guided ? "#tutorial-combat-action-basicAttack" : undefined,
+      },
     });
     const view = render(
       <>
         <div id="tutorial-combat-field" />
         <div id="tutorial-combat-action-basicAttack" />
+        <div data-spotlight-panel>
+          <div
+            data-combat-timeline
+            ref={(el) => {
+              if (el) el.getBoundingClientRect = () => new DOMRect(330, 615, 660, 120);
+            }}
+          />
+        </div>
         {assistantElement()}
       </>,
     );
@@ -331,9 +343,9 @@ describe("TutorialAssistant highlight activation", () => {
     await waitFor(() =>
       expect(
         document.documentElement.style.getPropertyValue("--activity-dock-width"),
-      ).toBe("322px"),
+      ).toBe("302px"),
     );
-    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    if (!guided) expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
     view.unmount();
     expect(
       document.documentElement.style.getPropertyValue("--activity-dock-width"),

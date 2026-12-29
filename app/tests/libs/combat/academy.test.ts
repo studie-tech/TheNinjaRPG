@@ -268,6 +268,20 @@ describe("Academy practice", () => {
     expect(statuses(play(practice("Tinman"), "clear", 3)).foe).toEqual([]);
   });
 
+  it("shows when Heal Prevent begins blocking Lemu's recovery", () => {
+    const sealed = play(practice("Nanu"), "seal", 3);
+    const foe = (battle: CompleteBattle) =>
+      lessonConditions(maskBattle(battle, "player"), "player", "foe").foe;
+    expect(foe(sealed)).toEqual(["Heal Prevent next round"]);
+    const early = nextRound(play(play(sealed, "basicAttack", 3), "wait", 2));
+    expect(early.usersState[1]?.curHealth).toBe(18);
+    expect(foe(early)).toEqual(["Heal Prevent · 3 rounds"]);
+    const hit = play(early, "basicAttack", 3);
+    const remaining = hit.usersState[1]?.curHealth;
+    expect(remaining).toBeLessThan(18);
+    expect(nextRound(play(hit, "wait", 2)).usersState[1]?.curHealth).toBe(remaining);
+  });
+
   it("distinguishes a delayed stance from an immediate attack boost", () => {
     const playerEffects = (battle: CompleteBattle) =>
       lessonConditions(maskBattle(battle, "player"), "player", "foe").player;
@@ -564,6 +578,9 @@ describe("Academy practice", () => {
     expect(replay.usersState[1]?.longitude).toBe(4);
     const closed = play(replay, "move", 3);
     expect(closed.extraState.lessonProgress?.step).toBe(0);
+    expect(closed.extraState.lessonProgress?.feedback).toBeUndefined();
+    const waited = nextRound(play(structuredClone(closed), "wait", 3));
+    expect(waited.extraState.lessonProgress?.feedback).toBeUndefined();
     expect(
       calcBattleResult(play(play(closed, "clear", 4), "basicAttack", 4), "player")
         ?.outcome,

@@ -74,7 +74,6 @@ import {
 import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
-  COMBAT_TIMELINE_SELECTOR,
   type GuidedLessonMark,
   type GuidedLessonStep,
   guidedLessonAtom,
@@ -1961,8 +1960,8 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         findGuidedTarget(target.selector) ??
         findCombatActionsTab(target.selector.slice(1)),
       revealOnly: true,
-      includeTimeline:
-        fieldOnly || step.marks?.some((m) => m.selector === COMBAT_TIMELINE_SELECTOR),
+      // Toggling hints must leave the same space for reviewing earlier turns.
+      includeTimeline: true,
       pathname,
     });
   // A blocking step takes the keyboard focus, so its answers are one Tab away.
@@ -3580,7 +3579,7 @@ const getAssistantPanelRect = (): DOMRect | null => {
 
 /**
  * Sizes the dock for a fight so it covers neither the field nor the action tiles under it.
- * A marked timeline can narrow the dock to a side rail. Otherwise it can become a
+ * An inline timeline can narrow the dock to a side rail. Otherwise it can become a
  * strip along the foot, which the placement scrolls the fight clear of. A screen too short
  * for the strip keeps its own width, on the side the action tiles leave free.
  * Measured from the dock's fixed edge, so resizing it never changes the answer.
@@ -3626,7 +3625,7 @@ const fitActivityDockBesideField = (includeTimeline: boolean) => {
   return true;
 };
 
-/** Keep the action tiles and any marked inline timeline clear of the lesson dock. */
+/** Keep the action tiles and any inline lesson timeline clear of the lesson dock. */
 const withCombatActions = (target: DOMRect, includeTimeline = false): ScreenEdges =>
   [
     ...document.querySelectorAll(

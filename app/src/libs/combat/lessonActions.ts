@@ -102,7 +102,12 @@ const borrowed: Record<
     () => [hit(), tag("wound", 20), tag("damage", 2, 3, { calculation: "static" })],
   ],
   drain: ["Pool Drain", "OTHER_USER", () => [tag("drain", 3)]],
-  seal: ["Heal Prevent", "OTHER_USER", () => [tag("healprevent", 100)]],
+  // Prevention only applies to effects created after the casting round.
+  seal: [
+    "Heal Prevent",
+    "OTHER_USER",
+    () => [tag("healprevent", 100, 3, { instant: false })],
+  ],
   guard: ["Heavy Guard", "SELF", () => [tag("decreasedamagetaken", 30)]],
   strike: ["Reckless Strike", "OTHER_USER", () => [hit(), tag("recoil", 80, 1, self)]],
 };
@@ -280,6 +285,8 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
         ? "The field missed. Target the tile under the rival."
         : plan.tip;
     case "move":
+      // Closing a replay gap is part of the current step. Keep its specific hint.
+      return expected === "move" ? plan.goal : undefined;
     case "replacementTechnique":
       return `Check the distance to your rival. ${plan.goal}`;
     case "cleanse":
@@ -289,7 +296,8 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
     case "bind":
       return "Inspect Stun Prevent before spending AP on control.";
     case "wait":
-      return "Your rival gets a turn. Check your remaining rounds.";
+      // Lemu has already replied by the time the player sees the next hint.
+      return undefined;
     case "tonic":
       return "Your only tonic is spent. Leave the lesson and retry to restore your supply.";
     default:

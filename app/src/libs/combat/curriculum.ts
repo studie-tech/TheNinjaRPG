@@ -595,7 +595,11 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
     ],
     ["strike", "pierce", "cleanse"],
-    { replayApproach: true },
+    {
+      replayApproach: true,
+      practiceTip:
+        "Check for Reflect and Absorb before you punch. Reckless Strike adds its own recoil, even without the mirror.",
+    },
   ),
   Interruption: puzzle(
     "Wait Out the Guard",
@@ -696,7 +700,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "The Final Examination",
     "Cross the gap, survive the return hit and strip the late guard before finishing.",
     "Use Replacement Technique to close. Defend while the rival changes tactics. Clear the new guard, then close with a basic strike.",
-    "Get beside me and protect yourself from the reply. I change my defense when I attack. Can you remove it and land a clean hit?",
+    "Reach me in one leap and prepare your defense. I change mine when I attack. Can you remove it and finish with an ordinary punch?",
     [
       [
         "replacementTechnique",
@@ -704,7 +708,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "defensiveStance",
-        "You’re in reach now, and so am I. Prepare a guard against my reply. Save Clear until I actually have a benefit to lose.",
+        "You’re in reach now, and so am I. Use Defensive Stance now. Your Guard starts next round, so expect this hit at full strength. Save Clear for my defense.",
       ],
       [
         "wait",
@@ -778,5 +782,5 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Raccoon:
     "The tonic helped you survive the opening exchange. Heal Prevent blocked Lemu’s recovery before your counterattack.",
   Adaptation:
-    "You closed the gap, defended against the reply and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
+    "You closed the gap in one leap, took Defensive Stance and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
 };

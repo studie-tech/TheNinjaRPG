@@ -25,7 +25,8 @@ export const battleActionGrid = ({
         labels: false,
       }
     : {
-        grid: "grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]",
+        // Eight labeled actions plus gaps fit the classic center column at default scale.
+        grid: "grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]",
         aspect: undefined,
         labels: true,
       };
