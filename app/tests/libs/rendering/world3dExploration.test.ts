@@ -432,6 +432,37 @@ it("keeps a distant speaker visible beyond a wall without retesting a still conv
   chase.dispose();
 });
 
+it("keeps the waystation window out of a speaker shot when the other shoulder hits a wall", () => {
+  const obstacle = wallObstacles({
+    panel: [{ x: -1.5, z: 0, y: 0, angle: Math.PI / 2, span: 16, scaleY: 2 }],
+    pier: [],
+    gate: [],
+    tower: [],
+    footing: [],
+  });
+  const speaker = new Vector3();
+  const listener = new Vector3(-30, 0, -8.66);
+  const root = new Mesh(new BoxGeometry(1.7, 2.08, 0.95), new MeshBasicMaterial());
+  root.position.set(0.64, 1.04, -1.11);
+  root.rotation.y = Math.PI / 3;
+  const chase = createChaseCamera(
+    document.createElement("canvas"),
+    0,
+    vi.fn(),
+    (from, eye) => (obstacle(from, eye, speaker) === undefined ? 1 : 0),
+  );
+  chase.follow(listener, 100, undefined, true, 0, 0, speaker, { root, closeUp: true });
+  const eye = chase.camera.position;
+  expect(obstacle(speaker, eye, speaker)).toBeUndefined();
+  expect(eye.z).toBeGreaterThan(0);
+  const face = new Vector3(0, 1.37, 0).project(chase.camera);
+  expect(face.x).toBeCloseTo(0);
+  expect(face.y).toBeCloseTo(0);
+  root.geometry.dispose();
+  root.material.dispose();
+  chase.dispose();
+});
+
 it("rises beside a close facade and recovers the orbit when the view clears", () => {
   let gap = 1;
   const chase = createChaseCamera(

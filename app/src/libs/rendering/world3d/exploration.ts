@@ -1,4 +1,5 @@
 import {
+  Box3,
   type Camera,
   Group,
   Line3,
@@ -6,7 +7,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MOUSE,
-  type Object3D,
+  Object3D,
   Path,
   PerspectiveCamera,
   Raycaster,
@@ -529,6 +530,7 @@ export const createChaseCamera = (
   // Compose dialogue on the live camera while leaving the player's orbit intact.
   let framingSpeaker = 0;
   let speakerYaw: number | undefined;
+  let speakerProp: Object3D | undefined;
   let distantShot = false;
   let propTilt = 0;
   const face = new Vector3(),
@@ -879,9 +881,13 @@ export const createChaseCamera = (
           ? 0
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
-      const landmark = site?.root.position;
+      const landmark = speaker ? undefined : site?.root.position;
+      const prop = speaker && site?.root instanceof Object3D ? site.root : undefined;
       const subject = speaker ?? landmark;
-      if (!speaker) speakerYaw = undefined;
+      if (!speaker) {
+        speakerYaw = undefined;
+        speakerProp = undefined;
+      }
       const goal = subject ? 1 : 0;
       // A Mission Hall briefing can open from across the village. Cut both ways
       // beyond street range so the camera never flies through the intervening buildings.
@@ -1030,18 +1036,29 @@ export const createChaseCamera = (
         // open shoulder on the listener's side once while both positions hold.
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         probe.set(speaker.x, speaker.y + 1.37, speaker.z);
-        if (speakerYaw !== yaw || !face.equals(probe)) {
+        if (speakerYaw !== yaw || !face.equals(probe) || speakerProp !== prop) {
           speakerYaw = yaw;
+          speakerProp = prop;
           face.copy(probe);
-          eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
-          if (cameraLimit && cameraLimit(face, eye, true) < 1) {
-            for (const turn of [-0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
-              probe.setFromCylindricalCoords(2.02, yaw + turn, 1.65).add(speaker);
-              if (cameraLimit(face, probe, true) === 1) {
-                eye.copy(probe);
-                break;
-              }
+          // A staffed desk or shutter shares the actor's key but has its own bounds.
+          const bounds = prop && new Box3().setFromObject(prop).expandByScalar(0.06);
+          let openShoulder = false;
+          for (const turn of [
+            0.26, -0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22, 1.45, -1.45,
+          ]) {
+            probe.setFromCylindricalCoords(2.02, yaw + turn, 1.65).add(speaker);
+            if (turn === 0.26) eye.copy(probe);
+            if (cameraLimit && cameraLimit(face, probe, true) < 1) continue;
+            if (!openShoulder) eye.copy(probe);
+            openShoulder = true;
+            if (bounds) {
+              ray.set(face, sight.subVectors(probe, face).normalize());
+              const hit = ray.ray.intersectBox(bounds, closest);
+              if (hit && hit.distanceToSquared(face) < probe.distanceToSquared(face))
+                continue;
             }
+            eye.copy(probe);
+            break;
           }
         }
       } else if (landmark && site?.closeUp) {

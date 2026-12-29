@@ -1157,16 +1157,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               // Aim at the post while the model loads so detail selection uses
               // the dialogue distance even for a remote Mission Hall briefing.
               speaker?.root.position,
-              speaker
-                ? undefined
-                : (site ??
-                    (work &&
-                    work.site.x === snapshot.col &&
-                    work.site.y === snapshot.row &&
-                    !routing &&
-                    !driving
-                      ? work
-                      : undefined)),
+              site ??
+                (!speaker &&
+                work &&
+                work.site.x === snapshot.col &&
+                work.site.y === snapshot.row &&
+                !routing &&
+                !driving
+                  ? work
+                  : undefined),
             ) || switchedView;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();
