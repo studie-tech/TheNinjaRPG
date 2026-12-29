@@ -1522,6 +1522,34 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
   });
 
+  it("spares the last village at midnight when its only rival has disbanded", async () => {
+    const db = await seedWorld();
+    const midnight = periodStart("daily", new Date());
+    const started = await startWorldWar(
+      db,
+      "owner-1",
+      new Date(midnight.getTime() - 3600_000),
+    );
+    if (!started.success) throw new Error(started.message);
+    await db.update(warParticipant).set({ warHealth: 0 });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 100 })
+      .where(eq(warParticipant.villageId, "v-konoki"));
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 200 })
+      .where(eq(warParticipant.villageId, "f-hideout"));
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+
+    const saved = (await fetchSettlementWar(db, started.warId))!;
+    const ended = await handleWorldWarEnd(saved, db);
+    expect(ended).toMatchObject({ status: "COMPLETED", winnerVillageId: "v-konoki" });
+    expect(ended.participants?.find((p) => p.villageId === "v-konoki")?.warHealth).toBe(
+      100,
+    );
+  });
+
   it.each(["sole survivor", "tie-break winner"])(
     "settles a draw if the disbanded faction is the %s",
     async (outcome) => {
@@ -2169,14 +2197,17 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await insert()).rowsAffected).toBe(1);
   });
 
-  const seedCypherRaid = async (startedAt?: Date) => {
+  const seedCypherRaid = async (
+    startedAt?: Date,
+    sideVillageId = VILLAGE_SYNDICATE_ID,
+  ) => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1", startedAt);
     if (!started.success) throw new Error(started.message);
     const boss = {
       huntId: "hunt",
       warId: started.warId,
-      sideVillageId: VILLAGE_SYNDICATE_ID,
+      sideVillageId,
       isAttacker: false,
       isWorldWar: true,
       initialBossHp: 1000,
@@ -2399,6 +2430,36 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
   });
 
+  it.each(["attacker", "rival"])(
+    "excludes a disbanded %s from a lethal Cypher hit",
+    async (role) => {
+      const attackerDisbanded = role === "attacker";
+      const { db, boss } = await seedCypherRaid(
+        undefined,
+        attackerDisbanded ? "f-hideout" : VILLAGE_SYNDICATE_ID,
+      );
+      const userId = attackerDisbanded ? "leader-hideout" : "outlaw-1";
+      const raid = cypherRaid("late", userId, boss, boss.initialBossHp);
+      await db.insert(battle).values(raid);
+      await db.delete(village).where(eq(village.id, "f-hideout"));
+
+      const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+      expect((await updateBattle(db, win, userId, raid, 0))?.battleOver).toBe(true);
+      expect(await db.query.warActionReceipt.findMany()).toHaveLength(
+        attackerDisbanded ? 0 : 1,
+      );
+      expect((await db.query.warCypherHunt.findFirst())?.winnerVillageId).toBe(
+        attackerDisbanded ? null : boss.sideVillageId,
+      );
+      const { townhallHp, cypherHuntDamage } = defaultWorldWarRules;
+      for (const { villageId, warHealth } of await db.select().from(warParticipant)) {
+        const isHit =
+          !attackerDisbanded && (villageId === "v-konoki" || villageId === "v-shroud");
+        expect(warHealth).toBe(isHit ? townhallHp - cypherHuntDamage : townhallHp);
+      }
+    },
+  );
+
   it("applies partial Cypher boss damage once and skips receipts for expired raids", async () => {
     const { db, boss } = await seedCypherRaid();
     const settle = async (id: string) => {
@@ -2433,7 +2494,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await db.query.battle.findMany()).toEqual([]);
   });
 
-  it("resolves only a unique positive camp score, including wins committed while the claim waits", async () => {
+  it("awards the highest unique positive camp score among surviving villages, including late commits", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -2457,12 +2518,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await resolveWorldWarCamp(db, camp("empty"));
     await resolveWorldWarCamp(db, camp("tie"));
 
+    await db
+      .insert(warCampScore)
+      .values({ campId: last.id, villageId: "f-hideout", score: 5 });
+    await db.delete(village).where(eq(village.id, "f-hideout"));
     const { resolution, waited } = await db.transaction(async (tx) => {
       await tx.select().from(warCamp).where(eq(warCamp.id, last.id)).for("share");
       await tx.insert(warCampScore).values({
         campId: last.id,
         villageId: "v-shroud",
-        score: 1,
+        score: 3,
       });
       const resolution = recordQueries(() => resolveWorldWarCamp(db, last));
       const waited = await lockWaitObserved({ table: "WarCamp", requestedMode: "X" });
@@ -2476,7 +2541,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const { townhallHp, campDamage } = defaultWorldWarRules;
     for (const { villageId, warHealth } of await db.select().from(warParticipant)) {
       expect(warHealth).toBe(
-        villageId === "v-shroud" ? townhallHp : townhallHp - campDamage,
+        villageId === "v-shroud" || villageId === "f-hideout"
+          ? townhallHp
+          : townhallHp - campDamage,
       );
     }
   });

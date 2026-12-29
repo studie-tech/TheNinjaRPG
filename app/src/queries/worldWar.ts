@@ -12,7 +12,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   notExists,
   or,
   sql,
@@ -518,6 +517,15 @@ export const selectWarParticipantsForUpdate = (
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 
+/** Check for disbandment without extending the outer FOR UPDATE to Village. */
+const villageExists = (
+  client: Pick<DrizzleClient, "select">,
+  villageId: typeof warObjective.villageId | typeof warParticipant.villageId,
+) =>
+  exists(
+    client.select({ id: village.id }).from(village).where(eq(village.id, villageId)),
+  );
+
 /** A shrine's owner can disband between the battle snapshot and settlement. */
 export const selectWarObjectiveForUpdate = (
   client: Pick<DrizzleClient, "select">,
@@ -531,12 +539,7 @@ export const selectWarObjectiveForUpdate = (
       and(
         eq(warObjective.warId, warId),
         eq(warObjective.sector, sectorNum),
-        exists(
-          client
-            .select({ id: village.id })
-            .from(village)
-            .where(eq(village.id, warObjective.villageId)),
-        ),
+        villageExists(client, warObjective.villageId),
       ),
     )
     .for("update");
@@ -744,26 +747,6 @@ export const claimWorldWarCampResolution = (
       ),
     );
 
-/** Deduct townhall HP from every living World War participant except the winning settlement. */
-export const damageWorldWarParticipantsExcept = (
-  client: Pick<DrizzleClient, "update">,
-  warId: string,
-  winnerVillageId: string,
-  damage: number,
-) =>
-  client
-    .update(warParticipant)
-    .set({
-      warHealth: sql`GREATEST(${warParticipant.warHealth} - ${damage}, 0)`,
-    })
-    .where(
-      and(
-        eq(warParticipant.warId, warId),
-        ne(warParticipant.villageId, winnerVillageId),
-        livingWorldWarParticipantWhere(),
-      ),
-    );
-
 /** Bulk insert per-participant Cypher Hunt rows for a newly created World War hunt. */
 export const insertWorldWarCypherHuntParticipants = (
   client: Pick<DrizzleClient, "insert">,
@@ -917,7 +900,10 @@ const participantCampScore = (client: Pick<DrizzleClient, "select">, campId: str
       ),
     );
 
-/** Lock living settlements in village ID order, including unscored damage targets. */
+/**
+ * Lock surviving settlements in village ID order, including unscored rivals.
+ * Events can run before settlement clears the HP of disbanded factions.
+ */
 export const selectAllLivingWarParticipantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
@@ -933,7 +919,13 @@ export const selectAllLivingWarParticipantsForUpdate = (
         : {}),
     })
     .from(warParticipant)
-    .where(and(eq(warParticipant.warId, warId), livingWorldWarParticipantWhere()))
+    .where(
+      and(
+        eq(warParticipant.warId, warId),
+        livingWorldWarParticipantWhere(),
+        villageExists(client, warParticipant.villageId),
+      ),
+    )
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 

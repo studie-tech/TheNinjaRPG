@@ -64,7 +64,6 @@ import {
   clearEliminatedParticipantUserState,
   closeWarAlliesForCancelledWars,
   closeWarMercenariesForCancelledWars,
-  damageWorldWarParticipantsExcept,
   deductWorldWarCypherBossHp,
   deleteWarCampsByWarId,
   deleteWarCypherHuntsByWarId,
@@ -652,6 +651,24 @@ export const applyWorldWarAction = async (
   return true;
 };
 
+/** Apply event damage and identify defeats from the same locked roster. */
+const damageWorldWarRivals = async (
+  tx: DrizzleClient,
+  warId: string,
+  living: Pick<WarParticipant, "villageId" | "warHealth">[],
+  winnerVillageId: string,
+  damage: number,
+) => {
+  const updates = living
+    .filter((p) => p.villageId !== winnerVillageId)
+    .map(({ villageId, warHealth }) => ({
+      villageId,
+      newHealth: Math.max(0, warHealth - damage),
+    }));
+  await updateWorldWarParticipantsHealthBatch(tx, warId, updates);
+  return updates.filter((u) => u.newHealth === 0).map((u) => u.villageId);
+};
+
 /** Resolve the locked World War hunt inside the terminal battle claim. */
 export const applyWorldWarCypherBossBattleResult = async (
   tx: DrizzleClient,
@@ -681,11 +698,16 @@ export const applyWorldWarCypherBossBattleResult = async (
 
   const rules = resolveWorldWarRules(row.rules);
   const willKill = row.bossCurrentHealth <= totalDamage;
-  // The last rival's HP can reach zero before settlement closes the war.
+  // The attacker can disband or its last rival can fall before the raid ends.
   const living = willKill
     ? await selectAllLivingWarParticipantsForUpdate(tx, cypherBoss.warId)
     : [];
-  if (willKill && living.length < 2) return null;
+  if (
+    willKill &&
+    (living.length < 2 || !living.some((p) => p.villageId === cypherBoss.sideVillageId))
+  ) {
+    return null;
+  }
 
   // Personal war points stay capped at 1x cypherHuntDamage rather than multiplying by rival count.
   const creditDamage = willKill ? rules.cypherHuntDamage : 0;
@@ -734,19 +756,13 @@ export const applyWorldWarCypherBossBattleResult = async (
         0,
       );
     }
-    await damageWorldWarParticipantsExcept(
+    newlyZeroVillageIds = await damageWorldWarRivals(
       tx,
       cypherBoss.warId,
+      living,
       cypherBoss.sideVillageId,
       rules.cypherHuntDamage,
     );
-    newlyZeroVillageIds = living
-      .filter(
-        (p) =>
-          p.villageId !== cypherBoss.sideVillageId &&
-          p.warHealth - rules.cypherHuntDamage <= 0,
-      )
-      .map((p) => p.villageId);
   }
   return {
     captured: willKill,
@@ -760,45 +776,38 @@ export const applyWorldWarCypherBossBattleResult = async (
 export const resolveWorldWarCamp = async (client: DrizzleClient, camp: WarCamp) => {
   // Keep the claim, winner selection and damage together. Elimination needs the
   // pre-hit health of exactly the living sides that took damage.
-  const outcome = await retryOnDeadlock(() =>
+  const newlyZeroVillageIds = await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
       const claimed = await claimWorldWarCampResolution(tx, camp.id);
-      if (claimed.rowsAffected === 0) return { newlyZeroVillageIds: [] as string[] };
+      if (claimed.rowsAffected === 0) return [];
 
       const [warRow] = await lockActiveWorldWar(tx, camp.warId, "update");
-      if (!warRow) return { newlyZeroVillageIds: [] as string[] };
+      if (!warRow) return [];
       const rules = resolveWorldWarRules(warRow.rules);
       const living = await selectAllLivingWarParticipantsForUpdate(tx, camp.warId, {
         campId: camp.id,
       });
-      if (living.length < 2) return { newlyZeroVillageIds: [] as string[] };
+      if (living.length < 2) return [];
 
       const highScore = Math.max(...living.map((p) => p.score ?? 0));
       const [top, tied] = living.filter((p) => p.score === highScore);
-      if (!top || tied || highScore <= 0) {
-        return { newlyZeroVillageIds: [] as string[] };
-      }
+      if (!top || tied || highScore <= 0) return [];
 
-      await damageWorldWarParticipantsExcept(
+      return damageWorldWarRivals(
         tx,
         camp.warId,
+        living,
         top.villageId,
         rules.campDamage,
       );
-      const newlyZeroVillageIds = living
-        .filter(
-          (p) => p.villageId !== top.villageId && p.warHealth - rules.campDamage <= 0,
-        )
-        .map((p) => p.villageId);
-      return { newlyZeroVillageIds };
     }),
   );
 
-  if (outcome.newlyZeroVillageIds.length > 0) {
+  if (newlyZeroVillageIds.length > 0) {
     await processWorldWarEliminationsAndCheckEnd(
       client,
       camp.warId,
-      outcome.newlyZeroVillageIds,
+      newlyZeroVillageIds,
       camp.endsAt,
     );
   }
