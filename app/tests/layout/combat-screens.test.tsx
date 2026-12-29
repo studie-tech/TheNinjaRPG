@@ -564,6 +564,20 @@ describe("combat lobby", () => {
     ).toBe(false);
   });
 
+  it("confirms a press that lands after the fight has started", async () => {
+    const message = "The fight has already started. You are marked as present.";
+    state.ready.mockResolvedValueOnce({ success: true, message });
+    const { view } = mount({
+      battle: makeBattle({}, true),
+      result: null,
+      isPending: false,
+    });
+    fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith({ success: true, message }),
+    );
+  });
+
   it("saves a loadout choice while holding readiness", async () => {
     const battle = makeBattle({}, true);
     let settle!: (response: Response) => void;

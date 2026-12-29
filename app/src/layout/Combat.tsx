@@ -46,6 +46,7 @@ import {
   getActionSelectionId,
 } from "@/libs/combat/actions";
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
+import { findAwayDefender } from "@/libs/combat/awayTakeover";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { isLiveDisplayEffect } from "@/libs/combat/fighterEffects";
@@ -774,6 +775,16 @@ const Combat: React.FC<CombatProps> = (props) => {
           if ((check1 && check2) || changedActor || puppetPhaseExpired) {
             battleRef.current.roundStartAt = new Date();
             void utils.combat.getBattle.invalidate();
+          } else if (
+            isFighter &&
+            findAwayDefender(battleRef.current, Date.now() - timeDiff)
+          ) {
+            // The server starts the away player's AI on this read; join one already running.
+            void utils.combat.getBattle.invalidate(
+              { battleId: battleRef.current.id },
+              undefined,
+              { cancelRefetch: false },
+            );
           }
         }
       }

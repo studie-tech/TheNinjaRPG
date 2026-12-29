@@ -100,6 +100,13 @@ import {
   performBattleAction,
 } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
+import {
+  defendAwayPlayer,
+  findAwayDefender,
+  findMissedAwayTurn,
+  isDefendedWhileAway,
+  setAutoCombat,
+} from "@/libs/combat/awayTakeover";
 import { withBossForms } from "@/libs/combat/bossFight";
 import { compactBattleCatalogs } from "@/libs/combat/catalog";
 import {
@@ -482,6 +489,9 @@ export const combatRouter = createTRPCRouter({
         const activeUser = userBattle.usersState.find((u) => u.userId === actId);
         const hadActivity = userBattle.updatedAt > userBattle.roundStartAt;
 
+        // An attacked player who never showed up is defended by their AI
+        const awayDefense = defendAwayPlayer(userBattle, Date.now());
+
         // Update the battle to the correct activeUserId & round. Default to current user
         const fetchedVersion = userBattle.version;
         const fetchedUpdatedAt = userBattle.updatedAt;
@@ -505,7 +515,13 @@ export const combatRouter = createTRPCRouter({
             color: "red",
           }),
         );
-        if (changedActor || changedController || freedPuppets.length > 0 || spawnedWave)
+        if (
+          changedActor ||
+          changedController ||
+          freedPuppets.length > 0 ||
+          spawnedWave ||
+          awayDefense
+        )
           userBattle.version = userBattle.version + 1;
         advanceEncounterWave(userBattle, !!dungeonBattleOutcome(userBattle));
 
@@ -590,8 +606,31 @@ export const combatRouter = createTRPCRouter({
             actionId: "wait",
           });
         }
+        const defended =
+          awayDefense?.takenOver ?? (result ? null : awayDefense?.missed);
+        if (defended) {
+          // One history entry per version: effects that ran out in the same read share it.
+          const notice = awayDefense?.takenOver
+            ? `${defended.username} has not moved, so their AI takes over.`
+            : `${defended.username}'s turn ran out, so it starts again.`;
+          if (history[0]) {
+            history[0].description = `${history[0].description.trim()} ${notice}`;
+            history[0].actionId = "takeover";
+            history[0].userId = defended.userId;
+          } else
+            history.push({
+              battleRound: actionRound,
+              appliedEffects: [],
+              replay: replay.record(settledBattle, fetchedVersion),
+              description: notice,
+              battleVersion: fetchedVersion,
+              actionId: "takeover",
+              userId: defended.userId,
+            });
+        }
 
         const shouldSave =
+          !!awayDefense ||
           result ||
           progressRound ||
           changedActor ||
@@ -900,6 +939,22 @@ export const combatRouter = createTRPCRouter({
       // Create the grid for the battle
       const grid = getBattleGrid(1, battle);
 
+      // An away player's turn must not time out here: getBattle records their defense first
+      const now = Date.now();
+      const awayDefender = findAwayDefender(battle, now);
+      const isBackInTime =
+        awayDefender?.userId === suid &&
+        input.actionId !== undefined &&
+        now < battle.roundStartAt.getTime() + COMBAT_SECONDS * 1000;
+      if ((awayDefender && !isBackInTime) || findMissedAwayTurn(battle, now)) {
+        return {
+          updateClient: true,
+          ...(input.actionId !== undefined && {
+            notification: "Battle state changed. Choose your action again.",
+          }),
+        };
+      }
+
       // Instantiate new state variables
       const history: Parameters<typeof createAction>[2] = [];
 
@@ -1041,6 +1096,8 @@ export const combatRouter = createTRPCRouter({
             actionPerformed = true;
             actionEffects.push(...newState.actionEffects);
             battleDescriptions.push(action.battleDescription);
+            const player = newBattle.usersState.find((u) => u.userId === suid);
+            if (player) player.isPresent = true;
           } catch (error) {
             let notification = "Unknown Error";
             if (error instanceof Error) notification = error.message;
@@ -1830,6 +1887,7 @@ export const combatRouter = createTRPCRouter({
         usersState[0].direction = originalDirection;
         // Keep initiating-team reward eligibility across loadout reconstruction.
         usersState[0].isAggressor = user.isAggressor;
+        usersState[0].isPresent = true;
         // A jutsu-only switch does not reconstruct items filtered out of combat.
         if (!itemChanged && user.preparedHealingStacks)
           usersState[0].preparedHealingStacks = user.preparedHealingStacks;
@@ -1930,7 +1988,24 @@ export const combatRouter = createTRPCRouter({
         // Guard
         if (!userBattle) return errorResponse("You are not in a battle");
         if (!user) return errorResponse("You are not in this battle");
-        if (new Date() > userBattle.roundStartAt) return { success: true, message: "" };
+        if (new Date() > userBattle.roundStartAt) {
+          // A press that lands after the countdown still shows the player is there
+          if (isDefendedWhileAway(userBattle, user)) {
+            user.isPresent = true;
+            userBattle.version = userBattle.version + 1;
+            const saved = await updateBattleForIAmHere(ctx.drizzle, userBattle, input);
+            if (saved.rowsAffected === 0) {
+              userBattle = await fetchBattle(ctx.drizzle, input.battleId);
+              continue;
+            }
+            announceLobbyChange(userBattle);
+            return {
+              success: true,
+              message: "The fight has already started. You are marked as present.",
+            };
+          }
+          return { success: true, message: "" };
+        }
 
         // Check if user is already marked as here
         if (user.iAmHere)
@@ -2073,8 +2148,9 @@ export const combatRouter = createTRPCRouter({
 
         // Check if user is already in the requested state. Nothing to guard
         // with a version here — the battle already reads the way the player
-        // asked for, so their choice is safe to remember.
-        if (!!user.isAutoCombat === input.enabled) {
+        // asked for, so their choice is safe to remember. Confirming an AI that took
+        // over while they were away turns it into their own choice, items included.
+        if (!!user.isAutoCombat === input.enabled && !user.isAwayTakeover) {
           const userPatch = await rememberPreference(userBattle.battleType);
           return {
             success: true,
@@ -2102,15 +2178,10 @@ export const combatRouter = createTRPCRouter({
           }
         }
 
-        // Pre-Mutate. Piloted summons follow their master: while the master is
-        // on auto combat the action panel is hidden, so a piloted summon would
-        // otherwise have no driver at all and stall its turns to the timer.
-        user.isAutoCombat = input.enabled;
-        userBattle.usersState.forEach((u) => {
-          if (u.isSummon && u.isPiloted && u.controllerId === ctx.userId) {
-            u.isAutoCombat = input.enabled;
-          }
-        });
+        // Pre-Mutate. Choosing who fights shows the player is there, so their AI does
+        // not take over for them again.
+        setAutoCombat(userBattle, user, input.enabled);
+        user.isPresent = true;
         // Protection uses updatedAt to decide whether the active actor already
         // ticked their effects. A handover changes control without taking a turn.
         if (!userBattle.extraState.protection) userBattle.updatedAt = new Date();

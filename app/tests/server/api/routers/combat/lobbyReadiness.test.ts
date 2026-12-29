@@ -60,6 +60,27 @@ describe("combat lobby readiness retries", () => {
     },
   );
 
+  it("keeps a late press through a concurrent update without restarting the turn", async () => {
+    const lobby = makeLobby((state, attempt) => {
+      if (attempt > 1) return false;
+      state.saved!.version++;
+      return true;
+    });
+    const turnStart = new Date(Date.now() - 1_000);
+    const [player, opponent] = lobby.saved!.usersState;
+    Object.assign(lobby.saved!, { battleType: "COMBAT", roundStartAt: turnStart });
+    Object.assign(player!, { isAi: false, direction: "right", isAggressor: false });
+    Object.assign(opponent!, { isAi: false, direction: "left", isAggressor: true });
+    expect((await lobby.ready()).success).toBe(true);
+    expect(lobby.write).toHaveBeenCalledTimes(2);
+    expect(lobby.saved!.usersState[0]).toMatchObject({
+      isPresent: true,
+      iAmHere: false,
+    });
+    expect(lobby.saved!.roundStartAt).toEqual(turnStart);
+    expect(Pusher.prototype.trigger).toHaveBeenCalledTimes(1);
+  });
+
   it("stops after three conflicts without broadcasting an unsaved readiness change", async () => {
     const lobby = makeLobby((state) => {
       state.saved!.version++;

@@ -187,6 +187,8 @@ export const performAIaction = (
       true,
     ).filter((action) => {
       const costs = calcPoolCost(action, nextBattle.usersEffects, user);
+      // A player who is away did not choose to spend consumables or gear durability.
+      if (user.isAwayTakeover && action.type === "item") return false;
       if (user.curHealth < costs.hpCost) return false;
       if (user.curChakra < costs.cpCost) return false;
       if (user.curStamina < costs.spCost) return false;

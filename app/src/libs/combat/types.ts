@@ -336,6 +336,18 @@ export type CombatUserFields = {
    * strictly a turn-routing / UI signal.
    */
   isAutoCombat?: boolean;
+  /**
+   * True while auto combat was started for this player because they were attacked and never
+   * showed up. Their AI then leaves items alone; taking control back clears it.
+   */
+  isAwayTakeover?: boolean;
+  /**
+   * The player did something in this battle: acted, changed their loadout or chose who
+   * fights. Unlike iAmHere it neither starts the battle early nor locks the lobby.
+   */
+  isPresent?: boolean;
+  /** Restarts of this away player's unused turn, counted within one round. */
+  awayTurnRestarts?: { round: number; count: number };
   /** Transient: true only for the hidden clone-source summon template. Set at
    *  load, cleared on spawn/clone. Server-internal — not in publicState. */
   isSummonTemplate?: boolean;

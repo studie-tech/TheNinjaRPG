@@ -26,7 +26,11 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import ActionTimer from "@/layout/ActionTimer";
-import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
+import {
+  AutoCombatBadge,
+  AutoCombatControl,
+  AwayTakeoverNotice,
+} from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -222,6 +226,7 @@ export function CombatScreen() {
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
+  const isAwayTakeover = !!sessionBattleUser?.isAwayTakeover;
   const arenaOpponentId = battle?.usersState.find(
     (u) => u.userId !== userId && !u.isSummon && u.isAi,
   )?.controllerId;
@@ -698,13 +703,21 @@ export function CombatScreen() {
           />
         </div>
       );
-      return battle.extraState.protection && !resultShown ? (
+      return (
         <>
-          <ProtectionStatus live={battle} />
+          {battle.extraState.protection && !resultShown && (
+            <ProtectionStatus live={battle} />
+          )}
           {timer}
+          {isAwayTakeover && canToggleAutoCombat && !resultShown && (
+            <AwayTakeoverNotice
+              isPending={isTogglingAutoCombat}
+              onDisable={() =>
+                toggleAutoCombat({ battleId: battle.id, enabled: false })
+              }
+            />
+          )}
         </>
-      ) : (
-        timer
       );
     },
     [
@@ -720,6 +733,10 @@ export function CombatScreen() {
       config,
       userData,
       renderAutoControl,
+      isAwayTakeover,
+      canToggleAutoCombat,
+      isTogglingAutoCombat,
+      toggleAutoCombat,
     ],
   );
 

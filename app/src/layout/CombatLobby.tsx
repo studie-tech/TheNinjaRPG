@@ -14,6 +14,7 @@ import Image from "@/layout/Image";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import Link from "@/layout/Link";
+import { isDefendedWhileAway } from "@/libs/combat/awayTakeover";
 import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
@@ -101,7 +102,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
           }
         } else {
           showMutationToast({
-            success: false,
+            success: data.success && !!data.message,
             message:
               data.message ||
               "The combat lobby has expired. Refresh to see the current battle.",
@@ -348,6 +349,13 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                 </Button>
               </fieldset>
             )}
+            {battleSessionUser &&
+              !hasSettledReady &&
+              isDefendedWhileAway(battle, battleSessionUser) && (
+                <p className="mt-2 text-xs text-white/80">
+                  If you stay idle on your turn, your AI defends you.
+                </p>
+              )}
             {battleSessionUser && activePendingLoadout && (
               <p className="sr-only" role="status" aria-live="polite">
                 Saving

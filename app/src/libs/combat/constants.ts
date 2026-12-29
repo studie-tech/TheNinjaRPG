@@ -84,6 +84,10 @@ export const INITIATIVE_PVP_STREAK_BONUSES = [
   0.02, 0.015, 0.01, 0.005, 0.0025,
 ] as const;
 export const COMBAT_LOBBY_SECONDS = 15;
+/** Idle seconds on their turn before the AI takes over for an attacked player who never showed up. */
+export const AWAY_TAKEOVER_SECONDS = 30;
+/** How often per round an away player's turn restarts when nobody had the battle open to run it. */
+export const AWAY_TURN_RESTARTS = 3;
 
 /** Effect animations every battle lists for its field, ahead of its effects' own. */
 export const BATTLE_TEXTURE_ASSET_IDS = [
@@ -184,12 +188,15 @@ export const publicState = [
   "gender",
   "iAmHere",
   "initiative",
+  "isAggressor",
   "isAi",
   "isSkillTreeImmune",
   "preventPuppet",
   "isMasked",
   "isPiloted",
   "isAutoCombat",
+  "isAwayTakeover",
+  "isPresent",
   "isSummon",
   "isOriginal",
   "latitude",

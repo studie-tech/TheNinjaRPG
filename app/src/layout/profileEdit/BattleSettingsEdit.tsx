@@ -297,7 +297,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
           <SettingsToggle
             touchTarget
             label="PvP and shrine wars"
-            description="Use your loadout’s AI rules for attacks and defense."
+            description="Use your loadout’s AI rules for attacks and defense. When off, your AI still defends you if another player attacks you while you are away, without using items."
             checked={pvpAutoCombat}
             onCheckedChange={setPvpAutoCombat}
           />
