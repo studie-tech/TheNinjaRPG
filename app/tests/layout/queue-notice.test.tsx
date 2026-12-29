@@ -265,6 +265,42 @@ describe("queue notice", () => {
     </>
   );
 
+  it("applies the confirmed wake when a shrine lobby closes during a join", async () => {
+    status = "ASLEEP";
+    Object.assign(client.api, { shrine: testApi.shrine, useUtils: testApi.useUtils });
+    const result: RouterOutputs["shrine"]["joinShrineBattle"] = {
+      success: false,
+      message: "This shrine battle is no longer available.",
+      userRecovery: { userId: "player", activity: { status: "AWAKE" } },
+    };
+    const cache = new QueryClient();
+    const trpc = fakeTrpcClient((path) => {
+      if (path === "shrine.joinShrineBattle") return result;
+      if (path === "shrine.getShrineBattles")
+        return [
+          { id: "party", queue: [], createdAt: new Date(), viewerSide: "ATTACKER" },
+        ];
+      throw new Error(`Unexpected request to ${path}`);
+    });
+    const view = render(
+      <TrpcTestProviders client={trpc} queryClient={cache}>
+        {shrinePage()}
+      </TrpcTestProviders>,
+    );
+    try {
+      const join = await view.findByRole("button", { name: "Join Attack" });
+      await act(async () => fireEvent.click(join));
+      expect(toast.showMutationToast).toHaveBeenCalledWith(result, {
+        hideSuccess: true,
+      });
+      expect(updateUser).toHaveBeenCalledWith(result, { revision: 7 });
+      expect(refreshUser).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
+      cache.clear();
+    }
+  });
+
   it.each([
     ["AWAKE", "open"],
     ["AWAKE", "remounted"],

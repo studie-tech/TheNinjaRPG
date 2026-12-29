@@ -62,13 +62,13 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     { refetchInterval: 5000, refetchIntervalInBackground: false },
   );
 
-  /** Reconcile confirmed changes and every exit, including a refused leave. */
+  /** Apply committed recovery even when admission fails, and reconcile every exit. */
   const applyLobbyResult = async (
     data: UserDeltaResponse,
     revision: number | undefined,
     alwaysReconcile = false,
   ) => {
-    if (alwaysReconcile || data.success || data.userPatch)
+    if (alwaysReconcile || data.success || data.userPatch || data.userRecovery)
       await updateUser(data, { revision });
     showMutationToast(data, { hideSuccess: true });
     if (data.success) {
