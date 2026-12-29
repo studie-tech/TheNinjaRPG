@@ -33,6 +33,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
+import { isFactionVillage } from "@/libs/war";
 import { prettyNumber } from "@/utils/string";
 import { formatDateTimeShort } from "@/utils/time";
 import { useRequireInVillage } from "@/utils/UserContext";
@@ -51,7 +52,15 @@ export function VillageOverviewScreen() {
 
   // Queries
   // Background refetches keep showing the loaded village; only the first load shows a loader.
-  const { data, dataUpdatedAt, isStale, refetch } = api.village.get.useQuery(
+  const {
+    data,
+    dataUpdatedAt,
+    isStale,
+    isFetchedAfterMount,
+    isSuccess,
+    isFetching,
+    refetch,
+  } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
     { enabled: access && !!sectorVillage },
   );
@@ -87,21 +96,38 @@ export function VillageOverviewScreen() {
     profileEnd === villageEnd &&
     profileBonus >
       Math.max(structureTime.getTime(), townHallVictoryUntil(villageData?.structures));
+  const isHome = access && !!villageData && home?.id === villageData.id;
   const needsRefresh =
-    access &&
-    !!villageData &&
-    home?.id === villageData.id &&
+    isHome &&
     (profileLeader > villageData.leaderUpdatedAt.getTime() ||
       (profileEnd ?? 0) > villageEnd ||
       needsBonus);
+  // Faction succession preserves the lockout timestamp. Either snapshot can be
+  // ahead, so check the leader once and trust the confirmed village response.
+  const checkFactionLeader =
+    isHome &&
+    isFactionVillage(villageData) &&
+    profileLeader === villageData.leaderUpdatedAt.getTime() &&
+    home.kageId !== villageData.kageId;
+  const shouldRefresh = needsRefresh || checkFactionLeader;
   useEffect(() => {
     // Replace any read started before this profile revision, once per revision.
-    if (needsRefresh) void refetch();
-  }, [needsRefresh, home?.id, profileLeader, profileEnd, profileBonus, refetch]);
+    if (shouldRefresh) void refetch();
+  }, [
+    shouldRefresh,
+    home?.id,
+    home?.kageId,
+    profileLeader,
+    profileEnd,
+    profileBonus,
+    refetch,
+  ]);
 
   const ownSector = userData?.village?.sector === sectorVillage?.sector;
   const notice = villageData?.notice?.content ?? "No notice at this point";
-  const isKage = villageData?.kageId === userData?.userId;
+  const isKage =
+    (!checkFactionLeader || (isFetchedAfterMount && isSuccess && !isFetching)) &&
+    villageData?.kageId === userData?.userId;
   const title = villageData
     ? `${villageData.name}`
     : userData?.isOutlaw

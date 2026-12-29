@@ -424,6 +424,9 @@ describe("World War village restrictions", () => {
       data: { villageData },
       dataUpdatedAt: Date.now(),
       isStale: false,
+      isFetchedAfterMount: false,
+      isFetching: false,
+      isSuccess: true,
       refetch: vi.fn(),
     };
     const useQuery = vi.fn(() => query);
@@ -476,6 +479,66 @@ describe("World War village restrictions", () => {
     expect(view.queryByRole("button", { name })).toBeNull();
     expect(query.refetch).toHaveBeenCalledTimes(1);
     query.data.villageData = successor;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.getByRole("button", { name })).toBeDefined();
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  const setupStronghold = () => {
+    const overview = setupOverview({ ...own, type: "STRONGHOLD", kageId: "previous" }, [
+      trainingGrounds,
+    ]);
+    user = {
+      ...user,
+      isOutlaw: true,
+      clanId: "clan",
+      clan: { id: "clan", points: 1_000_000 } as typeof user.clan,
+      village: overview.villageData,
+      activeWorldWarId: undefined,
+    };
+    return { ...overview, successor: { ...overview.villageData, kageId: user.userId } };
+  };
+
+  it("updates Stronghold upgrades on promotion and demotion without a tenure change", () => {
+    const { query, villageData, successor } = setupStronghold();
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+
+    user = { ...user, village: successor };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+    query.data.villageData = successor;
+    query.isFetchedAfterMount = true;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(view.getByRole("dialog").textContent).toContain("clan points");
+
+    user = { ...user, village: villageData };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+    query.isFetching = true;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    query.data.villageData = villageData;
+    query.isFetching = false;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("trusts a confirmed Stronghold leader when the profile is behind", () => {
+    const { query, successor } = setupStronghold();
+    query.data.villageData = successor;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    query.isFetchedAfterMount = true;
+    query.isSuccess = false;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    query.isSuccess = true;
     view.rerender(<VillageOverviewScreen />);
     expect(view.getByRole("button", { name })).toBeDefined();
     expect(query.refetch).toHaveBeenCalledTimes(1);
