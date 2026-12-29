@@ -30,7 +30,9 @@ import { defaultWorldWarRules, worldWarRulesSchema } from "@/validators/war";
 /** Edit Battle Config rules for future World Wars; active World Wars keep their frozen snapshot. */
 export const WorldWarRulesForm = () => {
   const [message, setMessage] = useState("");
-  const { data, isPending, isFetching, refetch } = api.war.getWorldWarRules.useQuery();
+  // The form submits every field. Stale objective damage would override the inherited value.
+  const { data, isPending, fetchStatus, isError, refetch } =
+    api.war.getWorldWarRules.useQuery(undefined, { refetchOnMount: "always" });
   const utils = api.useUtils();
   const form = useForm<
     z.input<typeof worldWarRulesSchema>,
@@ -62,14 +64,12 @@ export const WorldWarRulesForm = () => {
         Rules are frozen when a World War is triggered. Active World Wars retain their
         saved rules.
       </p>
-      {isPending ? (
+      {isPending || fetchStatus !== "idle" ? (
         <Loader explanation="Loading World War settings" />
-      ) : !data ? (
+      ) : isError || !data ? (
         <div role="alert" className="space-y-2">
           <p>Could not load World War settings.</p>
-          <Button onClick={() => void refetch()} disabled={isFetching}>
-            Try again
-          </Button>
+          <Button onClick={() => void refetch()}>Try again</Button>
         </div>
       ) : (
         <Form {...form}>

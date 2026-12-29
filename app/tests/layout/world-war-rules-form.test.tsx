@@ -18,6 +18,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -94,7 +95,7 @@ beforeEach(() => {
     }),
     war: {
       getWorldWarRules: {
-        useQuery: () => ({ data: rules, isPending, isFetching: false, refetch }),
+        useQuery: () => ({ data: rules, isPending, fetchStatus: "idle", refetch }),
       },
       setWorldWarRules: {
         useMutation: (options: { onSuccess: typeof onSaveSuccess }) => {
@@ -141,6 +142,56 @@ afterEach(async () => {
 });
 
 describe("WorldWarRulesForm", () => {
+  it("waits for current rules on reopen so a quota edit preserves a peer's changes", async () => {
+    Object.assign(client.api.war, { getWorldWarRules: testApi.war.getWorldWarRules });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    });
+    const pending = deferred<WorldWarRules>();
+    const updated = {
+      ...defaultWorldWarRules,
+      objectiveDamage: 600,
+      townhallHp: 24000,
+    };
+    const readRules = vi
+      .fn(async () => updated)
+      .mockResolvedValueOnce({ ...defaultWorldWarRules, objectiveDamage: 750 })
+      .mockReturnValueOnce(pending.promise);
+    const trpcClient = fakeTrpcClient(readRules);
+    const openTab = () =>
+      render(
+        <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+          <WorldWarRulesForm />
+        </TrpcTestProviders>,
+      );
+    const tab = openTab();
+    await tab.findByDisplayValue("750");
+    tab.unmount();
+
+    const reopened = openTab();
+    try {
+      expect(readRules).toHaveBeenCalledTimes(2);
+      expect(reopened.queryByRole("spinbutton")).toBeNull();
+      pending.reject(new Error("Connection lost"));
+      await reopened.findByRole("alert");
+      expect(reopened.queryByRole("spinbutton")).toBeNull();
+      fireEvent.click(reopened.getByRole("button", { name: "Try again" }));
+      const quota = await reopened.findByRole("spinbutton", {
+        name: "Daily PvP kill quota",
+      });
+      fireEvent.input(quota, { target: { value: "12" } });
+      fireEvent.click(
+        reopened.getByRole("button", { name: "Save World War settings" }),
+      );
+      await waitFor(() =>
+        expect(save).toHaveBeenCalledWith({ ...updated, dailyKillQuota: 12 }),
+      );
+    } finally {
+      reopened.unmount();
+      queryClient.clear();
+    }
+  });
+
   it("loads, retries on error, and saves updated World War Battle Config rules", async () => {
     const view = render(<WorldWarRulesForm />);
     expect(view.getByText("Loading World War settings")).toBeDefined();

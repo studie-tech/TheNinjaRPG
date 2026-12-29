@@ -54,6 +54,7 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
   // Query for shrine battles
   const {
     data: shrineBattles,
+    dataUpdatedAt,
     isLoading,
     isSuccess,
     isFetchedAfterMount,
@@ -121,7 +122,7 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     userId,
     sectorNumber,
     lobbyId: queuedBattle?.id,
-    confirmed: isSuccess && isFetchedAfterMount,
+    confirmedAt: isSuccess && isFetchedAfterMount ? dataUpdatedAt : null,
     isExiting: isLeaving || isInitiating,
   });
 

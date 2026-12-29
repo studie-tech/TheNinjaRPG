@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
@@ -313,6 +320,7 @@ describe("queue notice", () => {
       let lobbyId: string | undefined = activity.lobbyId;
       let isSuccess = true;
       let isFetchedAfterMount = true;
+      let dataUpdatedAt = 1;
       const mutation = { useMutation: () => ({ mutate: vi.fn() }) };
       Object.assign(client.api.shrine, {
         challengeShrine: mutation,
@@ -322,6 +330,7 @@ describe("queue notice", () => {
           useQuery: () => ({
             isSuccess,
             isFetchedAfterMount,
+            dataUpdatedAt,
             data: lobbyId ? [{ id: lobbyId, queue: [{ userId: "player" }] }] : [],
           }),
         },
@@ -349,8 +358,10 @@ describe("queue notice", () => {
           activity = { kind: "SHRINE", lobbyId: "replacement", sector: 7 };
         });
       isSuccess = true;
+      dataUpdatedAt++;
       view.rerender(shrinePage());
       await Promise.resolve();
+      dataUpdatedAt++;
       view.rerender(shrinePage());
       expect(refreshUser).toHaveBeenCalledTimes(1);
       expect(
@@ -363,6 +374,7 @@ describe("queue notice", () => {
       }
       expect(refreshActivity).toHaveBeenCalledTimes(1);
       lobbyId = "replacement";
+      dataUpdatedAt++;
       view.rerender(shrinePage());
       fireEvent.click(view.getByRole("button", { name: "Leave queue" }));
       fireEvent.click(view.getByRole("button", { name: "Leave" }));
@@ -372,12 +384,13 @@ describe("queue notice", () => {
       ]);
       status = "AWAKE";
       lobbyId = undefined;
+      dataUpdatedAt++;
       view.rerender(shrinePage());
       expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );
 
-  it("keeps a shrine seat across focus and reconnect until Team confirms its loss", async () => {
+  it("keeps a shrine seat across reconnect and retries a failed refresh on the next Team read", async () => {
     Object.assign(client.api, {
       raids: testApi.raids,
       shrine: testApi.shrine,
@@ -396,6 +409,7 @@ describe("queue notice", () => {
     const writeProfile = () =>
       cache.setQueryData(profileKey, { userData: { userId: "player", status } });
     writeProfile();
+    refreshUser.mockResolvedValueOnce(false);
     refreshUser.mockImplementationOnce(async () => {
       status = "AWAKE";
       writeProfile();
@@ -432,15 +446,21 @@ describe("queue notice", () => {
       });
       view.rerender(page(true));
       // The lobby's next foreground poll confirms the party has disappeared.
-      await act(async () =>
-        cache.refetchQueries({
-          queryKey: getQueryKey(testApi.shrine.getShrineBattles),
-        }),
-      );
+      const readTeam = () =>
+        act(async () =>
+          cache.refetchQueries({
+            queryKey: getQueryKey(testApi.shrine.getShrineBattles),
+          }),
+        );
+      await readTeam();
       await view.findByRole("button", { name: "Create Shrine Attack Party" });
+      view.rerender(page(true));
       expect(refreshUser).toHaveBeenCalledTimes(1);
+      expect(view.getByRole("region", { name: "Queue status" })).toBeDefined();
+      await readTeam();
+      await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(2));
       expect(readActivity).toHaveBeenCalledTimes(1);
-      expect(readLobby).toHaveBeenCalledTimes(2);
+      expect(readLobby).toHaveBeenCalledTimes(3);
       view.rerender(page(true));
       expect(view.queryByRole("region", { name: "Queue status" })).toBeNull();
     } finally {
@@ -460,7 +480,7 @@ describe("queue notice", () => {
       useShrineQueueSeat({
         userId: "player",
         sectorNumber: 7,
-        confirmed: true,
+        confirmedAt: 1,
         isExiting: false,
       }),
     );

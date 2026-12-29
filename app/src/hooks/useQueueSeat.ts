@@ -10,6 +10,7 @@ export const useRefreshQueueSeat = () => {
     const success = await refreshUser();
     if (success && utils.profile.getUser.getData()?.userData?.status === "QUEUED")
       void utils.raids.getQueuedActivity.invalidate();
+    return success;
   }, [refreshUser, utils]);
 };
 
@@ -18,13 +19,13 @@ export const useShrineQueueSeat = ({
   userId,
   sectorNumber,
   lobbyId,
-  confirmed,
+  confirmedAt,
   isExiting,
 }: {
   userId: string;
   sectorNumber: number;
   lobbyId?: string;
-  confirmed: boolean;
+  confirmedAt: number | null;
   isExiting: boolean;
 }) => {
   const utils = api.useUtils();
@@ -33,25 +34,29 @@ export const useShrineQueueSeat = ({
     userId: string;
     sectorNumber: number;
     lobbyId?: string;
+    confirmedAt: number;
   } | null>(null);
   useEffect(() => {
-    if (!confirmed || isExiting) return;
+    if (confirmedAt === null || isExiting) return;
     const previous = observed.current;
-    observed.current = { userId, sectorNumber, lobbyId };
+    let previousLobbyId: string | undefined;
     if (previous?.userId === userId && previous.sectorNumber === sectorNumber) {
-      if (!previous.lobbyId || previous.lobbyId === lobbyId) return;
+      if (previous.confirmedAt === confirmedAt || previous.lobbyId === lobbyId) return;
+      previousLobbyId = previous.lobbyId;
     } else {
       // The queue notice keeps the seat while Solo Battle unmounts the team lobby.
       const seat = utils.raids.getQueuedActivity.getData();
-      if (
-        seat?.kind !== "SHRINE" ||
-        seat.sector !== sectorNumber ||
-        seat.lobbyId === lobbyId
-      )
-        return;
+      if (seat?.kind === "SHRINE" && seat.sector === sectorNumber)
+        previousLobbyId = seat.lobbyId;
     }
+    const current = { userId, sectorNumber, lobbyId, confirmedAt };
+    observed.current = current;
+    if (!previousLobbyId || previousLobbyId === lobbyId) return;
     const user = utils.profile.getUser.getData()?.userData;
     if (user?.userId !== userId || user.status !== "QUEUED") return;
-    void refreshSeat();
-  }, [userId, sectorNumber, lobbyId, confirmed, isExiting, utils, refreshSeat]);
+    void refreshSeat().then((success) => {
+      // Only this observation can retry on a later poll. A new seat supersedes it.
+      if (!success) current.lobbyId = previousLobbyId;
+    });
+  }, [userId, sectorNumber, lobbyId, confirmedAt, isExiting, utils, refreshSeat]);
 };
