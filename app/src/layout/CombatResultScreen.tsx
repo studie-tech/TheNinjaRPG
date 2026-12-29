@@ -244,7 +244,6 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             <CombatRewards
               result={result}
               isOutlaw={!!userData?.isOutlaw}
-              isQuest={battleType === "QUEST"}
               countsForPvpKillQuests={
                 !!battleType && WIN_TRACKER_TASKS[battleType] === "pvp_kills"
               }

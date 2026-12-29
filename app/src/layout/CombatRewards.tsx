@@ -19,13 +19,11 @@ export function CombatRewards({
   result,
   isOutlaw,
   showPvpEnergy,
-  isQuest,
   countsForPvpKillQuests = true,
 }: {
   result: CombatResult;
   isOutlaw: boolean;
   showPvpEnergy: boolean;
-  isQuest: boolean;
   /** False when this battle type does not advance `pvp_kills` quest objectives. */
   countsForPvpKillQuests?: boolean;
 }) {
@@ -76,8 +74,7 @@ export function CombatRewards({
     result.seichiSilver > 0 ||
     result.bountiesClaimed.length ||
     droppedItems.length ||
-    showPvpEnergy ||
-    isQuest
+    showPvpEnergy
   );
   // Hunting already has its own receipt summary; retain any additional combat rewards.
   if (result.hunting && !hasRewards) return null;
@@ -145,15 +142,11 @@ export function CombatRewards({
           Bounty claimed: <strong>{formatAmount(bounty.amountRyo)} Ryo</strong>
         </p>
       ))}
-      <ReceivedItems
-        title="Looted"
-        items={droppedItems.map((drop) => ({ ...drop, quantity: 1 }))}
-      />
-      {isQuest && (
-        <p className="text-muted-foreground text-sm sm:col-span-2">
-          Quest Energy is restored when you claim the completed quest's rewards.
+      {droppedItems.map((drop) => (
+        <p key={drop.itemId}>
+          Looted: <strong>{drop.name}</strong>
         </p>
-      )}
+      ))}
       {!hasRewards && <p>No battle rewards.</p>}
     </RewardSummary>
   );

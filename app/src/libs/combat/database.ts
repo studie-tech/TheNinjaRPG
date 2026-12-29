@@ -7,6 +7,7 @@ import {
   BALANCE_EXCLUSION_IDS,
   ENERGY_PVP_LOSS_REWARD,
   ENERGY_PVP_WIN_REWARD,
+  ENERGY_QUEST_REWARDS,
   ITEM_XP_TO_LEVEL,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MPVP_QUEUE_BATTLE_TYPES,
@@ -1747,6 +1748,23 @@ export const updateUser = async (
       },
     );
     updatedQuestIds.push(...questIdsUpdated);
+    // Only the quest that started the fight can explain its own completion reward.
+    const sourceId = curBattle.extraState.questBattleSource?.questId;
+    if (
+      curBattle.battleType === "QUEST" &&
+      result.outcome === "Won" &&
+      sourceId &&
+      questIdsUpdated.includes(sourceId)
+    ) {
+      const source = hydratedUser.userQuests.find(
+        (entry) => entry.questId === sourceId,
+      );
+      const energy = source && ENERGY_QUEST_REWARDS[source.quest.questType];
+      if (energy)
+        result.notifications.push(
+          `When you complete this quest, claiming its rewards restores up to ${energy} Energy.`,
+        );
+    }
     // The battle omits unrelated achievement definitions, but owns their preloaded progress.
     const updatedQuestData = filterQuestTrackersForDbPersist(
       trackers,

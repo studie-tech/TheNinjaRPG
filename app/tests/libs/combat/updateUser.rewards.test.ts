@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { captureCombatCacheSnapshot } from "@/deltas/combat";
 import type { BattleType } from "@/drizzle/constants";
-import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
+import {
+  ENERGY_QUEST_REWARDS,
+  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+} from "@/drizzle/constants";
 import { battle, item, jutsu, userData, userItem, userJutsu } from "@/drizzle/schema";
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -22,6 +25,7 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../setup/factories";
+import { trackerQuest, trackerUser } from "../../setup/quest";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -120,6 +124,63 @@ describeWithDatabase("combat player settlement rewards", () => {
       const [won, lost] = trackers.mock.calls.map(([, tasks]) => tasks);
       expect(won).toContainEqual({ task, increment: 1 });
       expect(lost?.some((entry) => entry.task === task)).toBe(false);
+    },
+  );
+
+  it.each([
+    ["mission", "Won", true],
+    ["mission", "Lost", false],
+    ["special", "Won", false],
+    ["special", "Lost", false],
+  ] as const)(
+    "shows the source quest’s Energy guidance on a %s %s",
+    async (type, outcome, offers) => {
+      const state = scenario("QUEST");
+      const objective = {
+        id: "duel",
+        task: "start_battle",
+        opponentAIs: [{ ids: ["foe"], number: 1, quantity: 1 }],
+        nextObjectiveId: "won",
+        failObjectiveId: "lost",
+      };
+      const run = trackerQuest(
+        "source",
+        [
+          objective,
+          { id: "won", task: "win_quest" },
+          { id: "lost", task: "fail_quest" },
+        ],
+        type,
+        { consecutiveObjectives: true },
+      );
+      const owner = trackerUser(
+        [run],
+        [
+          {
+            id: run.id,
+            startAt: new Date(),
+            goals: [{ id: objective.id, done: false }],
+          },
+        ],
+      );
+      state.extraState.questBattleSource = {
+        questId: run.id,
+        objectiveId: objective.id,
+      };
+      state.extraState.userQuests = { player: owner.userQuests ?? [] };
+      state.extraState.questData = { player: owner.questData ?? [] };
+      const { result } = await settle(state, {
+        outcome,
+        didWin: Number(outcome === "Won"),
+      });
+      const lines = result.notifications.filter((n) => n.includes("Energy"));
+      expect(lines).toEqual(
+        offers
+          ? [
+              `When you complete this quest, claiming its rewards restores up to ${ENERGY_QUEST_REWARDS.mission} Energy.`,
+            ]
+          : [],
+      );
     },
   );
 

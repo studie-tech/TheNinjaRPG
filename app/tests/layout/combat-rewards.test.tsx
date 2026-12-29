@@ -76,12 +76,7 @@ it("preserves ordinary rewards, mastery names, signed territory changes, bountie
     ],
   });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={true}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={true} />,
   );
   const summary = view.getByRole("region", { name: "Combat rewards" });
   for (const reward of [
@@ -128,7 +123,6 @@ it("keeps small stat gains readable instead of rounding them to zero", () => {
       result={combatResult({ offence: 0.04, defence: 0.4 })}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
   const text = view.getByRole("region", { name: "Combat rewards" }).textContent;
@@ -149,7 +143,6 @@ it("preserves losses and outlaw notoriety while hiding nonpositive stat gains", 
       })}
       isOutlaw={true}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
   const text = view.getByRole("region", { name: "Combat rewards" }).textContent;
@@ -164,53 +157,26 @@ it("preserves losses and outlaw notoriety while hiding nonpositive stat gains", 
     expect(text).not.toContain(hidden);
 });
 
-it("keeps quest and eligible PvP Energy explanations tied to their battle context", () => {
+it("keeps the PvP Energy explanation tied to the eligible battle", () => {
   const result = combatResult({ energyReward: 8 });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={true}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={true} />,
   );
   expect(view.container.textContent).toContain(
     "PvP Energy reward: 8 (restored up to capacity)",
   );
   view.rerender(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={true}
-    />,
-  );
-  expect(view.container.textContent).not.toContain("PvP Energy reward");
-  expect(view.container.textContent).toContain(
-    "Quest Energy is restored when you claim the completed quest's rewards.",
-  );
-  view.rerender(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />,
   );
   expect(view.container.textContent).toContain("No battle rewards.");
-  expect(view.container.textContent).not.toContain("Quest Energy");
+  expect(view.container.textContent).not.toContain("Energy");
 });
 
 it("explains weekly kills that do not advance PvP kill quests", () => {
   const note = "not for PvP kill quests or village missions";
   const result = combatResult({ pvpExperience: 3, weeklyPvpKills: 1 });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />,
   );
   expect(view.container.textContent).toContain("Weekly PvP kills: +1");
   expect(view.container.textContent).not.toContain(note);
@@ -219,7 +185,6 @@ it("explains weekly kills that do not advance PvP kill quests", () => {
       result={result}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
       countsForPvpKillQuests={false}
     />,
   );
@@ -230,7 +195,6 @@ it("explains weekly kills that do not advance PvP kill quests", () => {
       result={{ ...result, weeklyPvpKills: 0 }}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
       countsForPvpKillQuests={false}
     />,
   );
@@ -249,12 +213,7 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   const view = render(
     <>
       <HuntingRewards receipt={receipt} />
-      <CombatRewards
-        result={result}
-        isOutlaw={false}
-        showPvpEnergy={false}
-        isQuest={false}
-      />
+      <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />
     </>,
   );
   const summary = view.getByRole("region", { name: "Hunting result" });
@@ -273,7 +232,6 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
         result={{ ...result, money: 5 }}
         isOutlaw={false}
         showPvpEnergy={false}
-        isQuest={false}
       />
     </>,
   );
