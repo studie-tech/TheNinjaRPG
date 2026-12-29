@@ -135,6 +135,7 @@ export const villageEncounter = z.object({
       conversation.extend({
         objectiveId: z.string().min(1).max(191),
         pendingProp: scenery.optional(),
+        opponentName: label.optional(),
         anchor,
         label,
         action: label,
@@ -264,6 +265,9 @@ export function encounterProblem(quest: {
   )
     return "Use visible travel, pickup or battle objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
   for (const o of stops) {
+    const step = encounter.steps.find((s) => s.objectiveId === o.id);
+    if (step?.opponentName && o.task !== "defeat_opponents")
+      return "Only a battle can name an opponent.";
     if (o.task === "defeat_opponents") {
       const roster = o.opponentAIs;
       if (
@@ -279,7 +283,11 @@ export function encounterProblem(quest: {
           QUEST_MAX_ATTACKERS
       )
         return `Choose 1–${QUEST_MAX_ATTACKERS} opponents for each battle.`;
-      const step = encounter.steps.find((s) => s.objectiveId === o.id);
+      if (
+        step?.opponentName &&
+        (roster.length !== 1 || roster[0]?.number !== 1 || roster[0].ids.length !== 1)
+      )
+        return "A battle name requires exactly one opponent.";
       if (step?.seconds || step?.followUp)
         return "Battle actions start combat immediately. Put the outcome on the battle objective.";
     }

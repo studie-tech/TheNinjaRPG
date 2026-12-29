@@ -4,12 +4,14 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
   quest,
   questHistory,
   sectorMap,
   userData,
 } from "@/drizzle/schema";
+import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import { questsRouter } from "@/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
@@ -39,6 +41,7 @@ describeWithDatabase("village battle admission", () => {
   beforeEach(async () => {
     await resetTables(
       battleHistory,
+      battleAction,
       battle,
       aiProfile,
       questHistory,
@@ -94,6 +97,7 @@ describeWithDatabase("village battle admission", () => {
                 label: "Visit",
                 seconds: 0,
                 action: "Fight",
+                opponentName: "Gate guard",
                 followUp: "",
               },
             ],
@@ -126,6 +130,10 @@ describeWithDatabase("village battle admission", () => {
     expect(results.filter((result) => result.success)).toHaveLength(1);
     const saved = await storedBattle(db);
     expect(saved?.extraState.questBattleSource).toEqual(source);
+    const guard = { username: "Gate guard", controllerId: "escort" };
+    expect(saved?.usersState.find((u) => u.isAi)).toMatchObject(guard);
+    const replay = rebuildBattleReplay(await db.query.battleAction.findMany());
+    expect(replay?.[0]?.usersState.find((u) => u.isAi)).toMatchObject(guard);
     expect(results).toContainEqual(
       expect.objectContaining({ success: true, battleId: saved?.id }),
     );

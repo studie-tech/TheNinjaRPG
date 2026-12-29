@@ -3476,6 +3476,24 @@ export const initiateBattle = async (
     fetchedUsers.some((u) => u.userId === id),
   ).length;
 
+  // Only rename the opening form of the cloned defender. The shared AI and its ID still own the
+  // loadout and quest credit, while combat and replay use the same local name.
+  const source = info.questBattleSource;
+  if (
+    source &&
+    battleType === "QUEST" &&
+    !info.creatorTrial &&
+    info.targetIds.length === 1
+  ) {
+    const opponent = users[leftSideUserCount];
+    const encounter = users[0]?.userQuests.find((q) => q.questId === source.questId)
+      ?.quest?.content.encounter;
+    const name = encounter?.steps.find(
+      (s) => s.objectiveId === source.objectiveId,
+    )?.opponentName;
+    if (opponent?.isAi && name) opponent.username = name;
+  }
+
   // Check if the villageData is in a pvp enabled zone
   const sectorData = villages.find((v) => v.sector === sector);
 

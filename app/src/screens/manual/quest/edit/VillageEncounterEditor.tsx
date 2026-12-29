@@ -353,6 +353,19 @@ export function VillageEncounterEditor({
                     </select>
                   </label>
                 )}
+                {(battle || step.opponentName) && (
+                  <label>
+                    Single opponent’s name in battle
+                    <input
+                      className={field}
+                      placeholder="Use the AI’s name"
+                      value={step.opponentName ?? ""}
+                      onChange={(e) =>
+                        update({ opponentName: e.target.value || undefined })
+                      }
+                    />
+                  </label>
+                )}
                 <label>
                   Map and travel prompt
                   <input
