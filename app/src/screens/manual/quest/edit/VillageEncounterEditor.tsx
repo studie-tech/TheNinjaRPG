@@ -904,7 +904,7 @@ export function PostDialogueEditor({
     refetchOnWindowFocus: "always",
   });
   if (quest.questType === "special" || scene?.meeting?.reader)
-    return <SpecialReader scene={scene} disabled={disabled} change={change} />;
+    return <PrivateReader scene={scene} disabled={disabled} change={change} />;
   if (quest.questType === "event" || scene?.meeting)
     return <EventMeeting scene={scene} disabled={disabled} change={change} />;
   const starter = quest.questType === "starter";
@@ -1321,6 +1321,11 @@ function EventMeeting({
           </select>
         </label>
         {error && <p role="alert">Could not load map characters.</p>}
+        {!meeting && (
+          <Button disabled={disabled} onClick={() => change(newReader())}>
+            Add private speaker
+          </Button>
+        )}
         {meeting && (
           <>
             <label className="block">
@@ -1408,8 +1413,29 @@ function ReaderDetails({
   );
 }
 
+function newReader(): PostDialogue {
+  return {
+    topics: [],
+    meeting: {
+      label: "Visit the speaker",
+      sector: 1,
+      longitude: 10,
+      latitude: 10,
+      reader: {
+        side: 0,
+        resident: {
+          ...dutyOfficer,
+          name: "Guide",
+          role: "Guide",
+          greeting: "What have you learned?",
+        },
+      },
+    },
+  };
+}
+
 /** A private reader belongs to the current attempt, at the same post between encounters. */
-function SpecialReader({
+function PrivateReader({
   scene,
   disabled,
   change,
@@ -1430,30 +1456,7 @@ function SpecialReader({
           Let players answer in the Logbook or visit a private speaker between fights.
         </p>
         {!meeting || !reader ? (
-          <Button
-            onClick={() =>
-              change({
-                topics: [],
-                meeting: {
-                  label: "Visit the speaker",
-                  sector: 1,
-                  longitude: 10,
-                  latitude: 10,
-                  reader: {
-                    side: 0,
-                    resident: {
-                      ...dutyOfficer,
-                      name: "Guide",
-                      role: "Guide",
-                      greeting: "What have you learned?",
-                    },
-                  },
-                },
-              })
-            }
-          >
-            Add speaker
-          </Button>
+          <Button onClick={() => change(newReader())}>Add speaker</Button>
         ) : (
           <>
             <label className="block">

@@ -228,6 +228,7 @@ describe("event conversations at a friendly placement", () => {
       { teamEnabled: true },
       { consecutiveObjectives: false },
       { questType: "starter" as const },
+      { questType: "special" as const },
       { content: { ...current.content, objectives: [] } },
     ])
       expect(encounterProblem({ ...current, ...tweak })).toContain("solo");
@@ -239,7 +240,7 @@ describe("event conversations at a friendly placement", () => {
   });
 });
 
-describe("private readers for item-started quests", () => {
+describe("private readers for item-started quests and events", () => {
   const visit = {
     topics: [],
     meeting: {
@@ -306,8 +307,12 @@ describe("private readers for item-started quests", () => {
         meeting: { ...visit.meeting, placementId: "duplicate" },
       }).success,
     ).toBe(false);
-    expect(encounterProblem({ ...attempts[0]!.quest, questType: "event" })).toContain(
-      "Special",
+    const event = { ...attempts[0]!.quest, questType: "event" as const };
+    expect(encounterProblem(event)).toBeUndefined();
+    expect(encounterProblem({ ...event, teamEnabled: true })).toContain("solo");
+    expect(encounterProblem({ ...event, consecutiveObjectives: false })).toContain(
+      "solo",
     );
+    expect(encounterProblem({ ...event, questType: "starter" })).toContain("solo");
   });
 });

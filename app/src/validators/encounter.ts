@@ -378,7 +378,8 @@ export function encounterProblem(quest: {
       visit.briefing ||
       visit.ending ||
       visit.topics.length ||
-      quest.questType !== (visit.meeting.reader ? "special" : "event") ||
+      (quest.questType !== "event" &&
+        !(quest.questType === "special" && visit.meeting.reader)) ||
       quest.teamEnabled ||
       !quest.consecutiveObjectives ||
       !objectives.some(

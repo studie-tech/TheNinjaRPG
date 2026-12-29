@@ -471,6 +471,37 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   expect(checkbox()).toBeNull();
 });
 
+it("offers an event's private speaker as an alternative to an existing character", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    overworldAi: { getAllPlacementNames: { useQuery: () => ({ data: [] }) } },
+    profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const change = vi.fn();
+  const entry = (postDialogue?: PostDialogue) => {
+    const quest = trackerQuest("event", [{ id: "open", task: "dialog" }], "event", {
+      consecutiveObjectives: true,
+      content: { postDialogue },
+    }) as unknown as ZodQuestFormType;
+    return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
+  };
+  const view = render(entry());
+  expect(view.getByLabelText("Stationary character")).toBeTruthy();
+  fireEvent.click(view.getByText("Add private speaker"));
+  const scene = change.mock.calls[0]?.[0];
+  expect(scene.meeting?.reader?.resident.name).toBe("Guide");
+  expect(scene.meeting?.placementId).toBeUndefined();
+  view.rerender(entry(scene));
+  expect(view.queryByLabelText("Stationary character")).toBeNull();
+  fireEvent.change(view.getByLabelText(/Reader name/), {
+    target: { value: "Sentinel" },
+  });
+  expect(change.mock.calls.at(-1)?.[0].meeting.reader.resident.name).toBe("Sentinel");
+  fireEvent.click(view.getByText("Remove speaker"));
+  expect(change).toHaveBeenLastCalledWith();
+});
+
 it("offers only local greetings for story quests", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },
