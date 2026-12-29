@@ -10,6 +10,7 @@ import {
   canSeeRyoTradeIdentities,
   getContentRole,
 } from "@/utils/permissions";
+import { prepareQueryUpdate } from "@/utils/queryCache";
 import { useUserInfo } from "@/utils/UserContext";
 
 /** Reconcile content filtered by the saved player view, including omitted profile relations. */
@@ -144,8 +145,20 @@ const preparePlayerViewRefresh = (
       cache.remove(query);
       continue;
     }
-    // Keep an open editor mounted while its row refreshes, unless the skill can disappear.
+    // Keep an open editor mounted while its row refreshes if it stays visible.
     const path = trpcPathFromKey(query.queryKey);
+    if (path === "anbu.get") {
+      const key = getQueryKey(api.profile.getUser, undefined, "query");
+      const viewer = client.getQueryData<UserCache>(key)?.userData;
+      const squad = query.state.data as RouterOutputs["anbu"]["get"] | undefined;
+      if (
+        viewer?.villageId &&
+        viewer.userId === userId &&
+        viewer.villageId === squad?.villageId &&
+        prepareQueryUpdate(client, key) !== undefined
+      )
+        continue;
+    }
     if (path === "quests.get" && query.state.data) continue;
     if (path === "skillTree.get") {
       const skill = query.state.data as RouterOutputs["skillTree"]["get"] | undefined;

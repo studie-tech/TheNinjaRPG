@@ -437,6 +437,7 @@ it("clears staff data when a profile read discovers a view switch in another tab
   const auctions = testApi.auction.getAuctionListings;
   const folders = testApi.skillTree.getAllFolders;
   const filteredKeys = [
+    getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),
     getQueryKey(auctions, { listingType: "AUCTION" }, "infinite"),
     getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
     getQueryKey(folders, { includeHidden: true }, "query"),
@@ -470,13 +471,20 @@ it("clears staff data when a profile read discovers a view switch in another tab
     queryClient.fetchQuery({
       queryKey: profile,
       staleTime: 0,
-      queryFn: async () => ({ userData: { userId: "staff", playsAsPlayer } }),
+      queryFn: async () => ({
+        userData: { userId: "staff", villageId: "home", playsAsPlayer },
+      }),
     });
   const result = deferred<{ name: string }>();
   const load = vi.fn(() => result.promise);
   const observe = (
     queryKey: readonly unknown[],
-    initialData: { name: string; hidden?: boolean; folder?: { hidden: boolean } },
+    initialData: {
+      name: string;
+      hidden?: boolean;
+      folder?: { hidden: boolean };
+      villageId?: string;
+    },
   ) => {
     const observer = new QueryObserver(queryClient, {
       queryKey,
@@ -497,6 +505,10 @@ it("clears staff data when a profile read discovers a view switch in another tab
     { name: "equipped jutsu" },
   );
   const editors = [
+    observe(getQueryKey(testApi.anbu.get, { id: "squad" }, "query"), {
+      name: "editing",
+      villageId: "home",
+    }),
     observe(getQueryKey(testApi.quests.get, { id: "quest" }, "query"), {
       name: "editing",
     }),
@@ -507,6 +519,10 @@ it("clears staff data when a profile read discovers a view switch in another tab
   ];
   const observers = [
     ...filteredKeys.map((key) => observe(key, { name: "staff" })),
+    observe(getQueryKey(testApi.anbu.get, { id: "other" }, "query"), {
+      name: "staff",
+      villageId: "away",
+    }),
     observe(getQueryKey(testApi.skillTree.get, { id: "hidden" }, "query"), {
       name: "staff",
       hidden: false,
