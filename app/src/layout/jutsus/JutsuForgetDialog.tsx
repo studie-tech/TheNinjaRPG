@@ -1,0 +1,41 @@
+"use client";
+
+import { Trash2 } from "lucide-react";
+import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { JutsuActions } from "@/hooks/useJutsuActions";
+import Confirm from "@/layout/Confirm";
+import { CardActionButton } from "@/layout/items/CardAction";
+
+/** Forgets the opened jutsu for good, after asking. */
+export function JutsuForgetDialog({
+  userJutsu: { id, level, jutsu },
+  forget,
+  isDisabled,
+}: {
+  userJutsu: UserJutsuWithRelations;
+  forget: JutsuActions["forget"];
+  isDisabled: boolean;
+}) {
+  return (
+    <Confirm
+      title="Forget Jutsu"
+      triggerLabel={`Forget ${jutsu.name}`}
+      triggerAsChild
+      disabled={isDisabled}
+      button={<CardActionButton icon={Trash2} label="Forget" />}
+      tone="destructive"
+      proceed_label="Forget jutsu"
+      proceed_loading_label="Forgetting"
+      isLoading={forget.isPending}
+      onAccept={(event) => {
+        event.preventDefault();
+        forget.mutate({ id });
+      }}
+    >
+      <p>
+        Forget {jutsu.name} and lose its {level} {level === 1 ? "level" : "levels"} of
+        training? This cannot be undone.
+      </p>
+    </Confirm>
+  );
+}

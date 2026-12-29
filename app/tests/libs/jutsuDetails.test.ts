@@ -1,0 +1,147 @@
+import { describe, expect, it } from "bun:test";
+import { getJutsuElements, getJutsuTransferAllowance } from "@/libs/jutsu";
+import {
+  getJutsuDetailRows,
+  getJutsuEffectTexts,
+  getJutsuFacts,
+  getJutsuKind,
+} from "@/libs/jutsuDetails";
+import { makeJutsu, makeTag } from "../setup/combat";
+
+const NAMES = { isOutlaw: false, evolutions: [] };
+const rowsOf = (...args: Parameters<typeof getJutsuDetailRows>) =>
+  Object.fromEntries(
+    getJutsuDetailRows(...args).map(({ label, value }) => [label, value]),
+  );
+
+describe("what kind of jutsu it is", () => {
+  it("names each element once, the classification first", () => {
+    const jutsu = makeJutsu({
+      elementClassification: "Wind",
+      effects: [
+        makeTag("damage", { elements: ["Fire", "Wind"] }),
+        makeTag("pierce", { elements: ["None"] }),
+      ],
+    });
+    expect(getJutsuElements(jutsu)).toEqual(["Wind", "Fire"]);
+    expect(getJutsuKind({ ...jutsu, statClassification: "Ninjutsu" })).toBe(
+      "Wind, Fire Ninjutsu",
+    );
+  });
+
+  it("falls back to bloodline or general without a class", () => {
+    const jutsu = makeJutsu({ statClassification: "None", effects: [] });
+    expect(getJutsuKind({ ...jutsu, jutsuType: "BLOODLINE" })).toBe("Bloodline");
+    expect(getJutsuKind({ ...jutsu, jutsuType: "NORMAL" })).toBe("General");
+  });
+});
+
+it("says how a jutsu is used, with a range only where it leaves the player", () => {
+  const jutsu = makeJutsu({
+    actionCostPerc: 60,
+    cooldown: 1,
+    range: 4,
+    target: "OTHER_USER",
+  });
+  expect(getJutsuFacts(jutsu).map(({ value }) => value)).toEqual([
+    "60 AP",
+    "1 round",
+    "4",
+    "Other player",
+  ]);
+  expect(getJutsuFacts({ ...jutsu, target: "SELF" })[2]?.value).toBe("Self");
+});
+
+describe("everything else about a jutsu", () => {
+  it("leaves out what does not apply", () => {
+    const rows = rowsOf(
+      makeJutsu({
+        jutsuType: "SPECIAL",
+        requiredRank: "CHUNIN",
+        requiredStrength: 500,
+      }),
+      NAMES,
+    );
+    expect(rows).toMatchObject({ "Jutsu type": "Special", "Needs rank": "Chunin" });
+    for (const label of [
+      "Weapon",
+      "Needs bloodline",
+      "Needs activated skill",
+      "Chakra cost per level",
+      "Evolves into",
+      // Only checked when evolving into a jutsu.
+      "Strength to evolve",
+    ])
+      expect(rows).not.toHaveProperty(label);
+  });
+
+  it("names requirements, evolutions and how costs fall", () => {
+    const jutsu = makeJutsu({
+      jutsuWeapon: "FIST_WEAPON",
+      bloodlineId: "blood",
+      requiredSkillId: "skill",
+      requiredNinjutsuMastery: 1500,
+      requiredStrength: 500,
+      parentJutsuId: "parent",
+      chakraCostReducePerLvl: 0.5,
+      battleUsageType: "BOTH",
+      method: "AOE_LINE_SHOOT",
+    });
+    expect(
+      rowsOf(jutsu, { isOutlaw: false, bloodline: "Uchiha", evolutions: ["A", "B"] }),
+    ).toMatchObject({
+      Weapon: "Fist weapon",
+      "Battle type": "PVP & PVE",
+      Method: "Area: line",
+      "Needs bloodline": "Uchiha",
+      // Its name is not loaded; an id says nothing to a player.
+      "Needs activated skill": "Not known",
+      "Needs Ninjutsu Mastery": (1500).toLocaleString(),
+      "Strength to evolve": "500",
+      "Chakra cost per level": "\u22120.5",
+      Evolved: "From another jutsu",
+      "Evolves into": "A, B",
+    });
+  });
+
+  it("explains each effect at the level, with the viewer's element and its timing", () => {
+    const jutsu = makeJutsu({
+      target: "OPPONENT",
+      effects: [
+        makeTag("elementaldamage", { power: 10, powerPerLevel: 1 }),
+        makeTag("stun", { power: 100, rounds: 1, instant: true }),
+        makeTag("visual", {}),
+      ],
+    });
+    const [damage, stun, ...others] = getJutsuEffectTexts(jutsu, 5, "Water");
+    expect(others).toEqual([]);
+    expect(damage?.title).toContain("15");
+    expect(damage?.text).toContain("Yours is Water");
+    expect(damage?.text).toContain("+1 per level");
+    expect(damage?.text).not.toContain("Acts at once");
+    expect(stun?.text).toContain("Acts at once");
+  });
+});
+
+describe("the free transfers of a player", () => {
+  const log = (day: number, change = "Used free transfer.") => ({
+    changes: [change],
+    createdAt: new Date(Date.UTC(2026, 0, day)),
+  });
+
+  it("counts only free ones and returns with the oldest", () => {
+    const logs = [log(9), log(1, "Paid 20 reputation"), log(4)];
+    expect(getJutsuTransferAllowance(logs, "NONE")).toMatchObject({
+      used: 2,
+      returnsAt: new Date(Date.UTC(2026, 0, 24)),
+    });
+    expect(logs.map(({ createdAt }) => createdAt.getUTCDate())).toEqual([9, 1, 4]);
+  });
+
+  it("waits for nothing while none is used", () => {
+    expect(getJutsuTransferAllowance([], "NONE")).toMatchObject({
+      used: 0,
+      returnsAt: null,
+    });
+  });
+});

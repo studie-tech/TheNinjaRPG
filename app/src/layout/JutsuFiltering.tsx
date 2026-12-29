@@ -12,7 +12,10 @@ import {
 import {
   buildFilter,
   ContentFiltering,
+  ContentFilteringFields,
   type ContentFilteringOptions,
+  countActiveFilters,
+  countExclusions,
   defineFilteringSchema,
   hiddenVisibilityField,
   useContentEditContext,
@@ -183,7 +186,6 @@ interface JutsuFilteringProps {
   state: JutsuFilteringState;
   fixedBloodline?: string | null;
   disabled?: boolean;
-  compact?: boolean;
 }
 
 export const useFiltering = (
@@ -212,7 +214,6 @@ const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
       state={props.state.cf}
       context={context}
       disabled={props.disabled}
-      buttonSize={props.compact ? "icon" : undefined}
     />
   );
 };
@@ -244,6 +245,25 @@ export const JutsuStatQuickFilters: React.FC<{ state: JutsuFilteringState }> = (
     </div>
   );
 };
+
+/** Every jutsu filter and exclusion, for the jutsu window's own filter window. */
+export const JutsuFilterFields: React.FC<{ state: JutsuFilteringState }> = ({
+  state,
+}) => {
+  const context = useContentEditContext();
+  return (
+    <ContentFilteringFields
+      schema={makeJutsuFilteringSchema()}
+      state={state.cf}
+      context={context}
+    />
+  );
+};
+
+/** How many jutsu filters and exclusions are set, as far as this viewer sees them. */
+export const useJutsuFilterCount = (state: JutsuFilteringState) =>
+  countActiveFilters(makeJutsuFilteringSchema(), state.cf, useContentEditContext()) +
+  countExclusions(state.cf);
 
 export const getFilter = (state: JutsuFilteringState) =>
   buildFilter(state.cf, makeJutsuFilteringSchema());

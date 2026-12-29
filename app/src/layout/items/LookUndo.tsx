@@ -7,8 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ItemSlot } from "@/drizzle/constants";
 import { useCosmetics } from "@/hooks/useCosmetics";
-import { isNarrowPage } from "@/layout/items/controls";
-import { DARK_SURFACE } from "@/layout/items/ItemCard";
+import { DARK_SURFACE, isNarrowPage } from "@/layout/items/controls";
 import { cn } from "@/libs/shadui";
 
 /**

@@ -49,3 +49,29 @@ export const WINDOW_FOOT =
 /** In a phone's sheet the head with name and close button stays at its top edge. */
 export const SHEET_HEAD =
   "in-data-[item-sheet]:bg-card in-data-[item-sheet]:sticky in-data-[item-sheet]:-top-[16px] in-data-[item-sheet]:z-20 in-data-[item-sheet]:-mx-[16px] in-data-[item-sheet]:-mt-[16px] in-data-[item-sheet]:px-[16px] in-data-[item-sheet]:pt-[16px] in-data-[item-sheet]:pb-[8px]";
+
+/**
+ * The dark surface of hover summaries and window frames: the theme's primary colour
+ * darkened, with light text, so every styling keeps a warm or cool tone of its own. Quieter
+ * text and fills on it are shares of white. Browsers without color-mix show the first
+ * colour alone.
+ */
+export const DARK_SURFACE =
+  "border-white/10 bg-[color-mix(in_oklab,black_70%,hsl(var(--primary)))] text-[#f6ead6]";
+
+/** The name of a window's group of choices. */
+export const GROUP_TITLE =
+  "mt-[14px] mb-[8px] font-bold text-scaled-13/16 text-muted-foreground";
+
+/** What a group's choices lie on, as in the page's mode switch. */
+export const TRAY = "rounded-[12px] bg-muted p-[2px]";
+
+/** One choice; chosen or not, its border, type and size are the same, so none moves. */
+export const CHOICE =
+  "flex h-[40px] min-w-0 cursor-pointer items-center rounded-[10px] border-2 font-semibold text-scaled-13 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-[44px]";
+
+/** A chosen one: raised off the tray under a strong border. */
+export const RAISED = "border-ring bg-card text-foreground shadow-sm";
+
+/** One that is not chosen. */
+export const FLAT = "border-transparent text-muted-foreground hover:text-foreground";

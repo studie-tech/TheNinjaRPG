@@ -92,6 +92,7 @@ import {
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { canFavoriteJutsu, useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate";
 import { useMasteryTrainingQueue } from "@/hooks/useMasteryTrainingQueue";
@@ -318,10 +319,6 @@ export function TrainingScreen() {
     </Tabs>
   );
 }
-
-// Favorites live on the ranked loadout, whose cleanup drops jutsu ranked cannot use
-const isRankedFavoritable = (j: Jutsu) =>
-  !j.requiredSkillId && j.battleUsageType !== "PVE" && !j.villageId;
 
 interface TrainingProps {
   userData: NonNullable<UserWithRelations>;
@@ -1458,9 +1455,6 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   const [clientNow, setClientNow] = useState(() => Date.now());
   const serverNow = clientNow - timeDiff;
 
-  // tRPC useUtils
-  const utils = api.useUtils();
-
   // Two-level filtering
   const [initialRanks] = useState(() => availableRanks(userData.rank));
   const state = useFiltering(initialRanks);
@@ -1473,9 +1467,12 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
     state.setRank(availableRanks(userData.rank));
   }, [userData.rank, state.setRank]);
 
-  // Favorites are shared with the ranked loadout builder (same stored list & star)
-  const { data: rankedLoadout, isError: isLoadoutUnavailable } =
-    api.pvpRank.getRankedLoadout.useQuery(undefined);
+  const {
+    favoriteJutsuIds,
+    toggleFavorite,
+    isSaving: isSavingFavorite,
+    isError: isFavoritesUnavailable,
+  } = useFavoriteJutsu();
   // Ownership and queue data also determine the catalogue's opening priority.
   const {
     data: userJutsus,
@@ -1500,11 +1497,11 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   } | null>(null);
   useEffect(() => {
     if (listPriorities !== null) return;
-    if (!rankedLoadout && !isLoadoutUnavailable) return;
+    if (!favoriteJutsuIds && !isFavoritesUnavailable) return;
     if (!userJutsus && !isOwnershipUnavailable) return;
     if (!trainingQueue && !isQueueUnavailable) return;
     setListPriorities({
-      favoriteIds: rankedLoadout?.loadout.favoriteJutsuIds ?? [],
+      favoriteIds: favoriteJutsuIds ?? [],
       trainingIds: [
         ...(userJutsus ?? [])
           .filter((owned) => isJutsuInTraining(owned, Date.now() - timeDiff))
@@ -1514,8 +1511,8 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
     });
   }, [
     listPriorities,
-    rankedLoadout,
-    isLoadoutUnavailable,
+    favoriteJutsuIds,
+    isFavoritesUnavailable,
     userJutsus,
     isOwnershipUnavailable,
     trainingQueue,
@@ -1629,24 +1626,6 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   // Mutation loading
   const isPending = isStartingTrain || isStoppingTrain || isCancellingQueued;
 
-  const favoriteJutsuIds = rankedLoadout?.loadout.favoriteJutsuIds ?? [];
-  const { mutate: saveFavorites, isPending: isSavingFavorite } =
-    api.pvpRank.updateRankedLoadout.useMutation({
-      onSuccess: async (data) => {
-        if (!data.success) showMutationToast(data);
-        await utils.pvpRank.getRankedLoadout.invalidate();
-      },
-    });
-  const toggleFavorite = (jutsuId: string) => {
-    if (!rankedLoadout || isSavingFavorite) return;
-    saveFavorites({
-      ...rankedLoadout.loadout,
-      favoriteJutsuIds: favoriteJutsuIds.includes(jutsuId)
-        ? favoriteJutsuIds.filter((id) => id !== jutsuId)
-        : [...favoriteJutsuIds, jutsuId],
-    });
-  };
-
   // Selecting a jutsu restyles every tile of the grid and mounts or unmounts the confirm
   // modal; as a transition, that render does not block the tap's next paint.
   const setJutsuConfirmOpen: Dispatch<SetStateAction<boolean>> = (open) => {
@@ -1659,7 +1638,6 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   };
 
   // Memoized so the tiles keep their identity while the confirm dialog's level count changes
-  const storedFavoriteIds = rankedLoadout?.loadout.favoriteJutsuIds;
   const jutsuPages = jutsus?.pages;
   const { alljutsus, userJutsuCounts } = useMemo(
     () =>
@@ -1669,7 +1647,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
         trainingQueue,
         userData,
         userItems,
-        favoriteJutsuIds: storedFavoriteIds,
+        favoriteJutsuIds,
         tutorialJutsu,
         isJutsuPickStep,
         serverNow,
@@ -1680,7 +1658,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
       trainingQueue,
       userData,
       userItems,
-      storedFavoriteIds,
+      favoriteJutsuIds,
       tutorialJutsu,
       isJutsuPickStep,
       serverNow,
@@ -1930,12 +1908,12 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
                     </div>
                   </div>
                 )}
-                {!isPending && isRankedFavoritable(jutsu) && (
+                {!isPending && canFavoriteJutsu(jutsu) && (
                   <Button
                     variant="outline"
                     size="sm"
                     className="mb-3 flex items-center gap-2"
-                    disabled={!rankedLoadout || isSavingFavorite}
+                    disabled={!favoriteJutsuIds || isSavingFavorite}
                     onClick={() => toggleFavorite(jutsu.id)}
                   >
                     {isSavingFavorite ? (
@@ -1946,9 +1924,9 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
                     ) : (
                       <>
                         <Star
-                          className={`h-4 w-4 ${favoriteJutsuIds.includes(jutsu.id) ? "fill-yellow-400 text-yellow-400" : "text-gray-400"}`}
+                          className={`h-4 w-4 ${favoriteJutsuIds?.includes(jutsu.id) ? "fill-yellow-400 text-yellow-400" : "text-gray-400"}`}
                         />
-                        {favoriteJutsuIds.includes(jutsu.id)
+                        {favoriteJutsuIds?.includes(jutsu.id)
                           ? "Unfavorite"
                           : "Favorite"}
                       </>

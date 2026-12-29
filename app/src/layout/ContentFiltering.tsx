@@ -671,7 +671,7 @@ const ExcludedItemsList: React.FC<{
 
 /**
  * Generic filtering UI.
- * Renders controls based on the provided schema and updates the given state maps.
+ * A button with the number of filters in use that opens the schema's fields.
  */
 export const ContentFiltering = <
   F extends readonly AnyFieldConfig[],
@@ -703,22 +703,86 @@ export const ContentFiltering = <
   popoverClassName?: string;
   disabled?: boolean;
 }) => {
-  // Local UI state
   const [filterOpen, setFilterOpen] = useState(false);
+
+  useEffect(() => {
+    if (disabled) setFilterOpen(false);
+  }, [disabled]);
+
+  return (
+    <Popover
+      modal
+      open={disabled ? false : filterOpen}
+      onOpenChange={(nextOpen) => {
+        if (!disabled) setFilterOpen(nextOpen);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          id={triggerButtonId}
+          size={buttonSize}
+          variant={buttonVariant}
+          className={cn(
+            triggerLabel && "gap-2 pointer-coarse:h-[44px]",
+            triggerClassName,
+          )}
+          count={countActiveFilters(schema, state, context)}
+          hoverText={triggerLabel ?? "Filter"}
+          aria-label={triggerLabel ?? "Filter"}
+          disabled={disabled}
+        >
+          <Filter
+            className={triggerLabel ? "h-4 w-4" : "h-6 w-6 hover:text-orange-500"}
+          />
+          {triggerLabel}
+        </Button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        className={cn(
+          popoverClassName ?? "w-96 max-w-[calc(100vw-2rem)]",
+          "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto",
+        )}
+      >
+        <ContentFilteringFields
+          schema={schema}
+          state={state}
+          context={context}
+          disabled={disabled}
+          resetButtonId={`${triggerButtonId}-reset`}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+/** Every field and exclusion of a schema, for a popover or a window of a page's own. */
+export const ContentFilteringFields = <
+  F extends readonly AnyFieldConfig[],
+  E extends readonly ExclusionCategoryConfig<string>[] | undefined =
+    | readonly ExclusionCategoryConfig<string>[]
+    | undefined,
+>({
+  schema,
+  state,
+  context,
+  disabled = false,
+  resetButtonId,
+}: {
+  schema: FilteringSchema<F, E>;
+  state: ContentFilteringState<F, E>;
+  context?: unknown;
+  disabled?: boolean;
+  /** Id of the reset button; left out where the surrounding window has its own. */
+  resetButtonId?: string;
+}) => {
   const [showExclusionPopover, setShowExclusionPopover] = useState(false);
   const [exclusionCategoryKey, setExclusionCategoryKey] = useState<string>(
     schema.exclusions?.[0]?.key ?? "",
   );
   const [tempExclusions, setTempExclusions] = useState<string[]>([]);
 
-  useEffect(() => {
-    if (disabled) setFilterOpen(false);
-  }, [disabled]);
-
-  // Apply visibleIf guards at render-time
-  const fieldsToRender = schema.fields.filter((f) =>
-    f.visibleIf ? f.visibleIf(context) : true,
-  );
+  const fieldsToRender = getVisibleFields(schema, context);
 
   // Determine which dynamic data sources are needed by the currently visible fields
   const needsDataSource = useMemo(() => {
@@ -776,200 +840,148 @@ export const ContentFiltering = <
       : finalOpts;
   };
 
-  // Compute # of active filters for the badge on the trigger button
-  const computeCount = () => {
-    let total = 0;
-    for (const field of fieldsToRender) {
-      const id = field.id as keyof ContentFilteringState<F, E>["values"] & string;
-      const val = state.values[id];
-      if ("countActive" in field && field.countActive) {
-        total += (field.countActive as (v: unknown) => number)(val);
-        continue;
-      }
-      if (isFieldEmpty(field, val)) continue;
-      total += field.type === "multi-select" ? (val as unknown[]).length : 1;
-    }
-    return total;
-  };
-
-  const totalFilters = computeCount();
-  const totalExclusions = Object.values(
-    state.excluded as Record<string, string[]>,
-  ).reduce((sum, items) => sum + items.length, 0);
+  const totalFilters = countActiveFilters(schema, state, context);
+  const totalExclusions = countExclusions(state);
 
   const getExclusionCategory = (key: string | undefined) =>
     schema.exclusions?.find((e) => e.key === key);
 
   return (
-    <Popover
-      modal
-      open={disabled ? false : filterOpen}
-      onOpenChange={(nextOpen) => {
-        if (!disabled) setFilterOpen(nextOpen);
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          id={triggerButtonId}
-          size={buttonSize}
-          variant={buttonVariant}
-          className={cn(
-            triggerLabel && "gap-2 pointer-coarse:h-[44px]",
-            triggerClassName,
-          )}
-          count={totalFilters}
-          hoverText={triggerLabel ?? "Filter"}
-          aria-label={triggerLabel ?? "Filter"}
-          disabled={disabled}
-        >
-          <Filter
-            className={triggerLabel ? "h-4 w-4" : "h-6 w-6 hover:text-orange-500"}
-          />
-          {triggerLabel}
-        </Button>
-      </PopoverTrigger>
+    <>
+      <div className="grid grid-cols-1 gap-1 gap-x-3 sm:grid-cols-2">
+        {fieldsToRender.map((field) => {
+          const id = field.id as keyof ContentFilteringState<F, E>["values"] & string;
+          const value = state.values[id];
+          const setter = state.setters[id] as (v: unknown) => void;
+          const options = resolveOptions(field);
 
-      <PopoverContent
-        className={cn(
-          popoverClassName ?? "w-96 max-w-[calc(100vw-2rem)]",
-          "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto",
-        )}
-      >
-        <div className="grid grid-cols-1 gap-1 gap-x-3 sm:grid-cols-2">
-          {fieldsToRender.map((field) => {
-            const id = field.id as keyof ContentFilteringState<F, E>["values"] & string;
-            const value = state.values[id];
-            const setter = state.setters[id] as (v: unknown) => void;
-            const options = resolveOptions(field);
+          switch (field.type) {
+            case "text":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "sm:col-span-2" : ""}
+                >
+                  <Label>{field.label}</Label>
+                  <Input
+                    aria-label={field.label}
+                    value={(value as string) ?? ""}
+                    disabled={disabled}
+                    placeholder={field.label}
+                    onChange={(e) => setter(e.target.value)}
+                  />
+                </div>
+              );
+            case "date":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "sm:col-span-2" : ""}
+                >
+                  <Label>{field.label}</Label>
+                  <Input
+                    aria-label={field.label}
+                    type="date"
+                    disabled={disabled}
+                    value={(value as string) ?? ""}
+                    onChange={(e) => setter(e.target.value)}
+                  />
+                </div>
+              );
+            case "number":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "sm:col-span-2" : ""}
+                >
+                  <Label>{field.label}</Label>
+                  <NumberInput
+                    aria-label={field.label}
+                    disabled={disabled}
+                    value={(value as number | undefined) ?? ""}
+                    placeholder={field.label}
+                    optional
+                    onOptionalValueChange={setter}
+                    step="any"
+                    min={field.min ?? 0}
+                    max={field.max}
+                  />
+                </div>
+              );
+            case "single-select":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "sm:col-span-2" : ""}
+                >
+                  <FilterSelect
+                    key={field.id}
+                    label={field.label}
+                    value={value as string}
+                    onValueChange={(v) => setter(v)}
+                    options={options}
+                    includeNone={"includeNone" in field ? field.includeNone : true}
+                    noneOption={"noneOption" in field ? field.noneOption : undefined}
+                    disabled={disabled}
+                  />
+                </div>
+              );
+            case "multi-select":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "sm:col-span-2" : ""}
+                >
+                  <Label>{field.label}</Label>
+                  <MultiSelect
+                    selected={(value as string[]) ?? []}
+                    options={options}
+                    onChange={setter as React.Dispatch<React.SetStateAction<string[]>>}
+                    disabled={disabled}
+                  />
+                </div>
+              );
+            case "tri-state":
+              return (
+                <div
+                  key={field.id}
+                  className={field.doubleWidth ? "mt-1 sm:col-span-2" : "mt-1"}
+                >
+                  <Label>{field.label}</Label>
+                  <TriStateToggle
+                    verticalLayout
+                    id={`toggle-${field.id}`}
+                    value={value as boolean | undefined}
+                    setShowActive={(v) => setter(v)}
+                    disabled={disabled}
+                    labelActive={
+                      "triStateLabels" in field
+                        ? field.triStateLabels?.labelActive
+                        : undefined
+                    }
+                    labelInactive={
+                      "triStateLabels" in field
+                        ? field.triStateLabels?.labelInactive
+                        : undefined
+                    }
+                    labelAll={
+                      "triStateLabels" in field
+                        ? field.triStateLabels?.labelAll
+                        : undefined
+                    }
+                  />
+                </div>
+              );
+            default:
+              return null;
+          }
+        })}
+      </div>
 
-            switch (field.type) {
-              case "text":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "sm:col-span-2" : ""}
-                  >
-                    <Label>{field.label}</Label>
-                    <Input
-                      aria-label={field.label}
-                      value={(value as string) ?? ""}
-                      disabled={disabled}
-                      placeholder={field.label}
-                      onChange={(e) => setter(e.target.value)}
-                    />
-                  </div>
-                );
-              case "date":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "sm:col-span-2" : ""}
-                  >
-                    <Label>{field.label}</Label>
-                    <Input
-                      aria-label={field.label}
-                      type="date"
-                      disabled={disabled}
-                      value={(value as string) ?? ""}
-                      onChange={(e) => setter(e.target.value)}
-                    />
-                  </div>
-                );
-              case "number":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "sm:col-span-2" : ""}
-                  >
-                    <Label>{field.label}</Label>
-                    <NumberInput
-                      aria-label={field.label}
-                      disabled={disabled}
-                      value={(value as number | undefined) ?? ""}
-                      placeholder={field.label}
-                      optional
-                      onOptionalValueChange={setter}
-                      step="any"
-                      min={field.min ?? 0}
-                      max={field.max}
-                    />
-                  </div>
-                );
-              case "single-select":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "sm:col-span-2" : ""}
-                  >
-                    <FilterSelect
-                      key={field.id}
-                      label={field.label}
-                      value={value as string}
-                      onValueChange={(v) => setter(v)}
-                      options={options}
-                      includeNone={"includeNone" in field ? field.includeNone : true}
-                      noneOption={"noneOption" in field ? field.noneOption : undefined}
-                      disabled={disabled}
-                    />
-                  </div>
-                );
-              case "multi-select":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "sm:col-span-2" : ""}
-                  >
-                    <Label>{field.label}</Label>
-                    <MultiSelect
-                      selected={(value as string[]) ?? []}
-                      options={options}
-                      onChange={
-                        setter as React.Dispatch<React.SetStateAction<string[]>>
-                      }
-                      disabled={disabled}
-                    />
-                  </div>
-                );
-              case "tri-state":
-                return (
-                  <div
-                    key={field.id}
-                    className={field.doubleWidth ? "mt-1 sm:col-span-2" : "mt-1"}
-                  >
-                    <Label>{field.label}</Label>
-                    <TriStateToggle
-                      verticalLayout
-                      id={`toggle-${field.id}`}
-                      value={value as boolean | undefined}
-                      setShowActive={(v) => setter(v)}
-                      disabled={disabled}
-                      labelActive={
-                        "triStateLabels" in field
-                          ? field.triStateLabels?.labelActive
-                          : undefined
-                      }
-                      labelInactive={
-                        "triStateLabels" in field
-                          ? field.triStateLabels?.labelInactive
-                          : undefined
-                      }
-                      labelAll={
-                        "triStateLabels" in field
-                          ? field.triStateLabels?.labelAll
-                          : undefined
-                      }
-                    />
-                  </div>
-                );
-              default:
-                return null;
-            }
-          })}
-        </div>
-
+      {resetButtonId && (
         <div className="mt-2 flex justify-end">
           <Button
-            id={`${triggerButtonId}-reset`}
+            id={resetButtonId}
             variant="outline"
             size="sm"
             onClick={state.reset}
@@ -978,111 +990,162 @@ export const ContentFiltering = <
             Reset filters
           </Button>
         </div>
+      )}
 
-        {schema.exclusions && schema.exclusions.length > 0 && (
-          <div className="mt-3 border-gray-300 border-t p-2">
-            <div className="flex items-center justify-between">
-              <Label>Exclusions</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowExclusionPopover(true)}
+      {schema.exclusions && schema.exclusions.length > 0 && (
+        <div className="mt-3 border-gray-300 border-t p-2">
+          <div className="flex items-center justify-between">
+            <Label>Exclusions</Label>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowExclusionPopover(true)}
+              disabled={disabled}
+            >
+              + Add Exclusion
+            </Button>
+          </div>
+
+          {schema.exclusions.map((cat) => (
+            <ExcludedItemsList
+              key={cat.key}
+              title={`Excluded ${cat.label}`}
+              items={(state.excluded as Record<string, string[]>)[cat.key] ?? []}
+              onRemove={(item) => {
+                const setter = (
+                  state.setExcluded as Record<
+                    string,
+                    React.Dispatch<React.SetStateAction<string[]>>
+                  >
+                )[cat.key];
+                if (setter) setter((prev) => prev.filter((x) => x !== item));
+              }}
+              disabled={disabled}
+            />
+          ))}
+
+          {showExclusionPopover && (
+            <div className="mt-2 rounded border p-2">
+              <Label>Pick Category</Label>
+              <Select
                 disabled={disabled}
-              >
-                + Add Exclusion
-              </Button>
-            </div>
-
-            {schema.exclusions.map((cat) => (
-              <ExcludedItemsList
-                key={cat.key}
-                title={`Excluded ${cat.label}`}
-                items={(state.excluded as Record<string, string[]>)[cat.key] ?? []}
-                onRemove={(item) => {
-                  const setter = (
-                    state.setExcluded as Record<
-                      string,
-                      React.Dispatch<React.SetStateAction<string[]>>
-                    >
-                  )[cat.key];
-                  if (setter) setter((prev) => prev.filter((x) => x !== item));
+                onValueChange={(val) => {
+                  setExclusionCategoryKey(val);
+                  setTempExclusions([]);
                 }}
+                defaultValue={exclusionCategoryKey}
+              >
+                <SelectTrigger disabled={disabled}>
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {schema.exclusions.map((cat) => (
+                    <SelectItem key={cat.key} value={cat.key}>
+                      {cat.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Label className="mt-2">Exclude Items</Label>
+              <MultiSelect
+                selected={tempExclusions}
+                options={(
+                  getExclusionCategory(exclusionCategoryKey)?.options ?? []
+                ).map((val) => ({
+                  value: val,
+                  label: val,
+                }))}
+                onChange={setTempExclusions}
                 disabled={disabled}
               />
-            ))}
 
-            {showExclusionPopover && (
-              <div className="mt-2 rounded border p-2">
-                <Label>Pick Category</Label>
-                <Select
-                  disabled={disabled}
-                  onValueChange={(val) => {
-                    setExclusionCategoryKey(val);
+              <div className="mt-3 flex gap-2">
+                <Button
+                  onClick={() => {
+                    const apply = (
+                      state.setExcluded as Record<
+                        string,
+                        React.Dispatch<React.SetStateAction<string[]>>
+                      >
+                    )[exclusionCategoryKey];
+                    const newExclusions = [...new Set(tempExclusions)];
+                    if (exclusionCategoryKey && apply) {
+                      apply(newExclusions);
+                    }
                     setTempExclusions([]);
+                    setShowExclusionPopover(false);
                   }}
-                  defaultValue={exclusionCategoryKey}
-                >
-                  <SelectTrigger disabled={disabled}>
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {schema.exclusions.map((cat) => (
-                      <SelectItem key={cat.key} value={cat.key}>
-                        {cat.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Label className="mt-2">Exclude Items</Label>
-                <MultiSelect
-                  selected={tempExclusions}
-                  options={(
-                    getExclusionCategory(exclusionCategoryKey)?.options ?? []
-                  ).map((val) => ({
-                    value: val,
-                    label: val,
-                  }))}
-                  onChange={setTempExclusions}
                   disabled={disabled}
-                />
-
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    onClick={() => {
-                      const apply = (
-                        state.setExcluded as Record<
-                          string,
-                          React.Dispatch<React.SetStateAction<string[]>>
-                        >
-                      )[exclusionCategoryKey];
-                      const newExclusions = [...new Set(tempExclusions)];
-                      if (exclusionCategoryKey && apply) {
-                        apply(newExclusions);
-                      }
-                      setTempExclusions([]);
-                      setShowExclusionPopover(false);
-                    }}
-                    disabled={disabled}
-                  >
-                    Confirm
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={disabled}
-                    onClick={() => setShowExclusionPopover(false)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
+                >
+                  Confirm
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={disabled}
+                  onClick={() => setShowExclusionPopover(false)}
+                >
+                  Cancel
+                </Button>
               </div>
-            )}
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 };
+
+/** The fields this viewer sees, by their `visibleIf` guards. */
+const getVisibleFields = <
+  F extends readonly AnyFieldConfig[],
+  E extends readonly ExclusionCategoryConfig<string>[] | undefined =
+    | readonly ExclusionCategoryConfig<string>[]
+    | undefined,
+>(
+  schema: FilteringSchema<F, E>,
+  context?: unknown,
+) =>
+  schema.fields.filter((field) => (field.visibleIf ? field.visibleIf(context) : true));
+
+/** How many filters are set, for the badge of the control that opens them. */
+export const countActiveFilters = <
+  F extends readonly AnyFieldConfig[],
+  E extends readonly ExclusionCategoryConfig<string>[] | undefined =
+    | readonly ExclusionCategoryConfig<string>[]
+    | undefined,
+>(
+  schema: FilteringSchema<F, E>,
+  state: ContentFilteringState<F, E>,
+  context?: unknown,
+) => {
+  let total = 0;
+  for (const field of getVisibleFields(schema, context)) {
+    const id = field.id as keyof ContentFilteringState<F, E>["values"] & string;
+    const val = state.values[id];
+    if ("countActive" in field && field.countActive) {
+      total += (field.countActive as (v: unknown) => number)(val);
+      continue;
+    }
+    if (isFieldEmpty(field, val)) continue;
+    total += field.type === "multi-select" ? (val as unknown[]).length : 1;
+  }
+  return total;
+};
+
+/** How many entries are excluded over all categories. */
+export const countExclusions = <
+  F extends readonly AnyFieldConfig[],
+  E extends readonly ExclusionCategoryConfig<string>[] | undefined =
+    | readonly ExclusionCategoryConfig<string>[]
+    | undefined,
+>(
+  state: ContentFilteringState<F, E>,
+) =>
+  Object.values(state.excluded as Record<string, string[]>).reduce(
+    (sum, items) => sum + items.length,
+    0,
+  );
 
 /** Read by `visibleIf`/`filterOptions` of fields reserved for content editors. */
 export type ContentEditContext = { canEdit: boolean };

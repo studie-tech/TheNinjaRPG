@@ -12,7 +12,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ItemRarity } from "@/drizzle/constants";
-import { WINDOW, WINDOW_BODY, WINDOW_FOOT } from "@/layout/items/controls";
+import {
+  CHOICE,
+  FLAT,
+  GROUP_TITLE,
+  RAISED,
+  TRAY,
+  WINDOW,
+  WINDOW_BODY,
+  WINDOW_FOOT,
+} from "@/layout/items/controls";
 import {
   rarityFrameClass,
   rarityLabel,
@@ -203,18 +212,3 @@ export function FilterWindow<S extends string, K extends string>({
     </Dialog>
   );
 }
-
-const GROUP_TITLE =
-  "mt-[14px] mb-[8px] font-bold text-scaled-13/16 text-muted-foreground";
-
-/** What a group's choices lie on, as in the page's mode switch. */
-const TRAY = "rounded-[12px] bg-muted p-[2px]";
-
-/** One choice; chosen or not, its border, type and size are the same, so none moves. */
-const CHOICE =
-  "flex h-[40px] min-w-0 cursor-pointer items-center rounded-[10px] border-2 font-semibold text-scaled-13 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-[44px]";
-
-/** A chosen one: raised off the tray under a strong border. */
-const RAISED = "border-ring bg-card text-foreground shadow-sm";
-
-const FLAT = "border-transparent text-muted-foreground hover:text-foreground";

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import {
   getArrangedJutsus,
   getArrangedLoadoutUserUpdate,
-  getEquippedJutsuProfilePatch,
   getJutsusWithEquipped,
 } from "@/deltas/jutsu";
 import {
@@ -59,35 +58,6 @@ it("applies confirmed equip membership against its server baseline without repla
   ).toBeUndefined();
   expect(getEquippedJutsuLoadouts(rows, undefined)).toBeUndefined();
   expect(rows[0]?.jutsuIds).toEqual(["a"]);
-});
-
-it("reconciles profile equipment only for the confirmed active loadout and membership baseline", () => {
-  const user = {
-    jutsuLoadout: "one",
-    loadout: { jutsuIds: ["a"] },
-    jutsus: [{ jutsuId: "a" }],
-  } as Parameters<typeof getEquippedJutsuProfilePatch>[0];
-  const change = {
-    equipped: true,
-    jutsuId: "b",
-    loadout: { id: "one", jutsuIds: ["a"] },
-  };
-  expect(getEquippedJutsuProfilePatch(user, change)).toEqual({
-    loadout: { jutsuIds: ["a", "b"] },
-    jutsus: [{ jutsuId: "a" }, { jutsuId: "b" }],
-  });
-  expect(
-    getEquippedJutsuProfilePatch({ ...user, jutsuLoadout: "other" }, change),
-  ).toBeUndefined();
-  expect(
-    getEquippedJutsuProfilePatch(user, {
-      ...change,
-      loadout: { id: "one", jutsuIds: [] },
-    }),
-  ).toBeUndefined();
-  expect(
-    getEquippedJutsuProfilePatch(user, { ...change, loadout: undefined }),
-  ).toBeUndefined();
 });
 
 it("keeps the saved order bound to its requested loadout and recovers missing destinations", () => {

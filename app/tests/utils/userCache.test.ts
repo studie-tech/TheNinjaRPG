@@ -1,7 +1,7 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
-  getEquippedJutsuProfilePatch,
+  getArrangedLoadoutUserUpdate,
   getForgottenJutsuProfilePatch,
   getSelectJutsuLoadoutUserUpdate,
   getUnequipAllJutsuUserUpdate,
@@ -131,13 +131,14 @@ describe("user cache updates", () => {
     // Any confirmed profile change reconciles a warning against actual equipment.
     await updateUserCache(test.client, key, { money: 99 });
     expect(notifications()).not.toContainEqual(NO_JUTSU_EQUIPPED_NOTIFICATION);
-    for (const equipped of [true, false]) {
-      await updateUserCache(test.client, key, (user) =>
-        getEquippedJutsuProfilePatch(user, {
-          equipped,
-          jutsuId: "manual-equip",
-          loadout: { id: "main", jutsuIds: equipped ? [] : ["manual-equip"] },
-        }),
+    for (const jutsuIds of [["manual-equip"], []]) {
+      await updateUserCache(
+        test.client,
+        key,
+        getArrangedLoadoutUserUpdate({
+          jutsuIds,
+          equippedJutsuIds: ["auto-equipped", ...jutsuIds],
+        }).userPatch,
       );
       expect(notifications()).not.toContainEqual(NO_JUTSU_EQUIPPED_NOTIFICATION);
     }

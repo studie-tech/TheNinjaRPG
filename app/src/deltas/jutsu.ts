@@ -204,35 +204,19 @@ const isFilteredInventory = (input: UserJutsuFilteringSchema) =>
     ([key, value]) => key !== "includeEquipped" && value !== undefined,
   );
 
-/** Apply a committed equip flag; filtered unequips need a read to resolve list membership. */
-export const getEquippedJutsus = <
-  T extends { id: string; jutsuId: string; equipped: boolean },
->(
-  rows: T[],
-  userJutsuId: string,
-  change: { equipped: boolean; jutsuId: string } | undefined,
-  input: UserJutsuFilteringSchema,
-): T[] | undefined => {
-  if (
-    !change ||
-    !rows.some((row) => row.id === userJutsuId && row.jutsuId === change.jutsuId)
-  )
-    return;
-  // includeEquipped admits rows that need not match the other filters.
-  if (!change.equipped && input.includeEquipped && isFilteredInventory(input)) return;
-  return rows.map((row) =>
-    row.id === userJutsuId ? { ...row, equipped: change.equipped } : row,
-  );
-};
-
-/** Remove a confirmed forgotten jutsu; a row missing from the loaded list refetches. */
+/**
+ * Remove a confirmed forgotten jutsu. A filtered list may never have held it, but a full one
+ * without the row is not the inventory the server changed and is read again.
+ */
 export const getForgottenJutsus = <T extends { id: string }>(
   rows: T[],
   userJutsuId: string,
-): T[] | undefined =>
-  rows.some((row) => row.id === userJutsuId)
-    ? rows.filter((row) => row.id !== userJutsuId)
-    : undefined;
+  input: UserJutsuFilteringSchema,
+): T[] | undefined => {
+  if (rows.some((row) => row.id === userJutsuId))
+    return rows.filter((row) => row.id !== userJutsuId);
+  return isFilteredInventory(input) ? rows : undefined;
+};
 
 /** Remove confirmed forgotten equipment from the profile so its warning follows actual equips, independently of saved loadout IDs. */
 export const getForgottenJutsuProfilePatch = (
@@ -353,26 +337,29 @@ export const getUnequippedJutsus = <T extends { equipped: boolean }>(
   return rows.map((row) => (row.equipped ? { ...row, equipped: false } : row));
 };
 
-/** Move confirmed transferred levels between loaded baselines; any mismatch refetches. */
+/**
+ * Move confirmed transferred levels between loaded baselines; any mismatch refetches. A
+ * filtered list may hold only one of the two jutsu, or none.
+ */
 export const getTransferredJutsus = <T extends { id: string; level: number }>(
   rows: T[],
   transfer: JutsuLevelTransfer | undefined,
+  input: UserJutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    !transfer ||
-    !rows.some(
-      (row) => row.id === transfer.fromUserJutsuId && row.level === transfer.fromLevel,
-    ) ||
-    !rows.some(
-      (row) => row.id === transfer.toUserJutsuId && row.level === transfer.toLevel,
-    )
-  )
+  if (!transfer) return;
+  const { fromUserJutsuId, fromLevel, toUserJutsuId, toLevel, levels } = transfer;
+  const isFiltered = isFilteredInventory(input);
+  const isUnknown = (id: string, level: number) => {
+    const row = rows.find((entry) => entry.id === id);
+    return row ? row.level !== level : !isFiltered;
+  };
+  if (isUnknown(fromUserJutsuId, fromLevel) || isUnknown(toUserJutsuId, toLevel))
     return;
   return rows.map((row) =>
-    row.id === transfer.fromUserJutsuId
-      ? { ...row, level: transfer.fromLevel - transfer.levels }
-      : row.id === transfer.toUserJutsuId
-        ? { ...row, level: transfer.toLevel + transfer.levels }
+    row.id === fromUserJutsuId
+      ? { ...row, level: fromLevel - levels }
+      : row.id === toUserJutsuId
+        ? { ...row, level: toLevel + levels }
         : row,
   );
 };
@@ -388,28 +375,6 @@ export const getEquippedJutsuUserPatch = (
       : jutsuIds.filter((id) => id !== change.jutsuId),
   },
 });
-
-/** Keep profile equipment on the confirmed active loadout and baseline; changed selections refetch. */
-export const getEquippedJutsuProfilePatch = (
-  user: Pick<NonNullable<UserWithRelations>, "jutsuLoadout" | "loadout" | "jutsus">,
-  change: RouterOutputs["jutsu"]["toggleEquip"]["data"],
-) => {
-  if (
-    !user.jutsus ||
-    !change?.loadout ||
-    user.jutsuLoadout !== change.loadout.id ||
-    JSON.stringify(user.loadout?.jutsuIds) !== JSON.stringify(change.loadout.jutsuIds)
-  )
-    return;
-  return {
-    ...getEquippedJutsuUserPatch(user.loadout?.jutsuIds ?? [], change),
-    jutsus: change.equipped
-      ? [...new Set([...user.jutsus.map((row) => row.jutsuId), change.jutsuId])].map(
-          (jutsuId) => ({ jutsuId }),
-        )
-      : user.jutsus.filter((row) => row.jutsuId !== change.jutsuId),
-  };
-};
 
 /** Confirmed single-level training with no waiting jobs; timestamps also identify its sidebar timer. */
 export type JutsuTrainingUpdate = {
