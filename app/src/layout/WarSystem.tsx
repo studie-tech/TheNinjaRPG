@@ -66,10 +66,9 @@ export const WarRoom: React.FC<{
   const villages = villageData?.villages;
   const userVillage = villages?.find((v) => v.id === user.villageId);
   // The profile and alliance list refresh independently when a war ends.
-  const exhaustionEndsAt = Math.max(
-    profileVillage?.warExhaustionEndedAt?.getTime() ?? 0,
-    userVillage?.warExhaustionEndedAt?.getTime() ?? 0,
-  );
+  const profileExhaustion = profileVillage?.warExhaustionEndedAt?.getTime() ?? 0;
+  const allianceExhaustion = userVillage?.warExhaustionEndedAt?.getTime() ?? 0;
+  const exhaustionEndsAt = Math.max(profileExhaustion, allianceExhaustion);
   useRefreshAt([exhaustionEndsAt], () => undefined, timeDiff);
   const now = Date.now() - timeDiff;
   const relationships = villageData?.relationships || [];
