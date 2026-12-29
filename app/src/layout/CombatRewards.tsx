@@ -192,11 +192,15 @@ export function CombatNotices({ notices }: { notices: string[] }) {
 /** Reuse the combat summary for persisted hunting receipts, including failed encounters. */
 export function HuntingRewards({
   receipt,
-  materialArt,
+  inBattleResult = false,
 }: {
   receipt: HuntingReceipt;
-  materialArt?: Record<string, DroppedItem["art"]>;
+  inBattleResult?: boolean;
 }) {
+  const rank = getHuntingRank(receipt.totalExperience);
+  const promoted =
+    inBattleResult &&
+    rank !== getHuntingRank(receipt.totalExperience - receipt.experience);
   return (
     <RewardSummary
       title={`${receipt.outcome === "Won" ? "Victory Settled" : receipt.outcome} · ${receipt.contractName}`}
@@ -212,10 +216,17 @@ export function HuntingRewards({
             }))}
           />
           <p>
-            +{receipt.experience.toLocaleString()} hunting experience ·{" "}
-            {getHuntingRank(receipt.totalExperience)}
+            +{receipt.experience.toLocaleString()} hunting experience · {rank}
           </p>
-          <p>{receipt.remaining} successful hunts remaining</p>
+          <p>
+            {receipt.remaining} successful {receipt.remaining === 1 ? "hunt" : "hunts"}{" "}
+            remaining
+          </p>
+          {promoted && (
+            <p className="font-semibold sm:col-span-2">
+              New hunting rank. Check Profile → Achievements.
+            </p>
+          )}
           {receipt.cooldownUntil && (
             <p className="sm:col-span-2">
               Contract cooldown until {new Date(receipt.cooldownUntil).toLocaleString()}

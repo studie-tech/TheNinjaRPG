@@ -71,8 +71,12 @@ export function HuntingBoard({
     : null;
   const now = data?.serverTime.getTime() ?? Date.now();
   const preparing = !!session?.readyAt && session.readyAt.getTime() > now;
-  const receipt = session?.lastResult ?? victory;
-  const experience = user?.huntingExperience ?? receipt?.totalExperience ?? 0;
+  // A cached session can still show the previous battle while the board refreshes.
+  const receipt = victory ?? session?.lastResult;
+  const experience = Math.max(
+    victory?.totalExperience ?? 0,
+    user?.huntingExperience ?? receipt?.totalExperience ?? 0,
+  );
   const rankProgress = getHuntingRankProgress(experience);
   const creatureById = new Map(data?.creatures.map((ai) => [ai.userId, ai]));
   const materialNameById = new Map(data?.materials.map((m) => [m.id, m.name]));
@@ -144,7 +148,7 @@ export function HuntingBoard({
           <p>Select the Hunter occupation to accept contracts.</p>
         )}
         {!sessionOnly && receipt && (
-          <BoardReceipt key={receipt.battleId} receipt={receipt} board={data} />
+          <HuntingRewards receipt={receipt} inBattleResult={!!victory} />
         )}
         {session && (
           <div className="space-y-3 rounded border bg-muted/30 p-4">

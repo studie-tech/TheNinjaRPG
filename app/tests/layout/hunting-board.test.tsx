@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
 import { HuntingArrival } from "@/layout/HuntingArrival";
@@ -52,7 +53,6 @@ let user: {
 };
 let currentSession: typeof session | null;
 let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
-let materialArt: RouterOutputs["hunting"]["getBoard"]["materialArt"];
 let boardProgress: { contractId: string; used: number; cooldownUntil: Date | null }[];
 let respond: (result: UserDeltaResponse) => Promise<void>;
 const updateUser = vi.fn(async () => undefined);
@@ -184,6 +184,33 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("keeps a new rank on the battle result when the board still has an older receipt", () => {
+  const victory = {
+    battleId: "current",
+    outcome: "Won" as const,
+    contractName: "Latest hunt",
+    experience: 70,
+    totalExperience: HUNTING_REQUIRED_EXP["C RANK"],
+    remaining: 9,
+    cooldownUntil: null,
+    materials: [],
+  };
+  const lastResult = {
+    ...victory,
+    battleId: "earlier",
+    contractName: "Earlier hunt",
+    totalExperience: victory.totalExperience - victory.experience,
+  };
+  boardSession = { ...session, lastResult };
+  const view = render(<HuntingBoard victory={victory} />);
+  expect(view.getByText("Victory Settled · Latest hunt")).toBeTruthy();
+  expect(view.getByText("C RANK", { selector: "strong" })).toBeTruthy();
+  expect(view.getAllByText(/Profile → Achievements/)).toHaveLength(1);
+  view.rerender(<HuntingBoard />);
+  expect(view.getByText("Victory Settled · Earlier hunt")).toBeTruthy();
+  expect(view.queryByText(/Profile → Achievements/)).toBeNull();
 });
 
 it.each([false, true])(

@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "bun:test";
-import { cleanup, render, within } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
 import type { CombatResult, DroppedItem } from "@/libs/combat/types";
@@ -234,7 +235,7 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
     "Bonus Boar tusk",
   ]);
   expect(summary.textContent).toContain("+250 hunting experience");
-  expect(summary.textContent).toContain("1 successful hunts remaining");
+  expect(summary.textContent).toContain("1 successful hunt remaining");
   expect(view.queryByRole("region", { name: "Combat rewards" })).toBeNull();
   view.rerender(
     <>
@@ -251,15 +252,38 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   );
 });
 
+it.each(["C RANK", "B RANK", "A RANK", "S RANK"] as const)(
+  "points to Achievements only at the battle that earns %s",
+  (rank) => {
+    const totalExperience = HUNTING_REQUIRED_EXP[rank];
+    const receipt = { ...huntingReceipt(), totalExperience, remaining: 9 };
+    const view = render(<HuntingRewards receipt={receipt} inBattleResult />);
+    expect(view.getAllByText(/Profile → Achievements/)).toHaveLength(1);
+    expect(view.container.textContent).toContain("9 successful hunts remaining");
+    view.rerender(<HuntingRewards receipt={receipt} />);
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
+    view.rerender(
+      <HuntingRewards
+        receipt={{ ...receipt, totalExperience: totalExperience + receipt.experience }}
+        inBattleResult
+      />,
+    );
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
+  },
+);
+
 it.each(["Lost", "Fled", "Draw"] as const)(
   "retains hunting recovery guidance for %s",
   (outcome) => {
-    const view = render(<HuntingRewards receipt={{ ...huntingReceipt(), outcome }} />);
+    const view = render(
+      <HuntingRewards receipt={{ ...huntingReceipt(), outcome }} inBattleResult />,
+    );
     expect(view.container.textContent).toContain(`${outcome} · Forest Boar Hunt`);
     expect(view.container.textContent).toContain(
       "No completion rewards. Your hunt allowance and preparation are preserved;",
     );
-    expect(view.queryByRole("list")).toBeNull();
+    expect(view.container.textContent).not.toContain("Guaranteed");
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
   },
 );
 
