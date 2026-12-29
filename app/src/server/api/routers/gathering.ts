@@ -10,7 +10,7 @@ import {
   resourcePockets,
   resourceProfile,
 } from "@/libs/fieldResources";
-import { getGatheringItemDrops } from "@/libs/gathering";
+import { getGatheringItemDrops, getGatheringRank } from "@/libs/gathering";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
 import {
@@ -68,6 +68,7 @@ type FieldWorkResult =
       timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
       experience?: number;
       money?: number;
+      promotedTo?: ReturnType<typeof getGatheringRank>;
     });
 
 const changed = "This resource has changed. Check the map and try again.";
@@ -458,10 +459,16 @@ export const gatheringRouter = createTRPCRouter({
       const quantities = new Map<string, number>();
       for (const row of paid)
         quantities.set(row.name, (quantities.get(row.name) ?? 0) + row.quantity);
+      // The collection guard binds the starting XP to this exact paid harvest.
+      const rank = getGatheringRank(
+        user.gatheringExperience + rewards.reward_gathering_experience,
+      );
       return {
         success: true as const,
         message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
         experience: rewards.reward_gathering_experience,
+        promotedTo:
+          rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
         money: rewards.reward_money,
       };
     }),

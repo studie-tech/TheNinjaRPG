@@ -5,6 +5,7 @@ import { getFieldTimerUpdate } from "@/deltas/gathering";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { showMutationToast } from "@/libs/toast";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 type Sites = RouterOutputs["gathering"]["sources"];
@@ -44,13 +45,18 @@ export const useGathering = (sector: number, sites: Sites) => {
     onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
-      if (result?.success && paid)
+      if (result?.success && paid) {
+        const collection = `${result.message} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`;
         showMutationToast({
           success: true,
           // On phones only the description is visible.
           title: "Collected",
-          message: `${result.message} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`,
+          message: result.promotedTo
+            ? `${collection}. You reached ${capitalizeFirstLetter(result.promotedTo)} in Gathering. Check Profile → Achievements.`
+            : collection,
+          duration: result.promotedTo ? 10000 : undefined,
         });
+      }
       const reconcileSite =
         snapshot &&
         source.updateCache(

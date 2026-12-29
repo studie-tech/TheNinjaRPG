@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
 import {
+  badge,
   item,
   quest,
   questHistory,
   sectorMap,
+  userBadge,
   userData,
   userItem,
 } from "@/drizzle/schema";
@@ -19,7 +22,7 @@ import {
   getSectorTileType,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
-import { CollectItem } from "@/validators/objectives";
+import { CollectItem, SimpleObjective } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
 import { sectorMap as makeMap } from "../../../setup/sectorMap";
@@ -45,7 +48,16 @@ const map = makeMap(12, 12, undefined, {
 
 describeWithDatabase("personal gathering", () => {
   beforeEach(async () => {
-    await resetTables(userItem, item, questHistory, quest, userData, sectorMap);
+    await resetTables(
+      userItem,
+      item,
+      questHistory,
+      quest,
+      userData,
+      sectorMap,
+      userBadge,
+      badge,
+    );
     invalidatePublishedMapCache();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     const db = await getTestDatabase();
@@ -239,6 +251,74 @@ describeWithDatabase("personal gathering", () => {
       false,
     );
     expect(await db.query.questHistory.findMany()).toHaveLength(0);
+  });
+  it("crosses the gathering threshold once and keeps the badge on its own achievement claim", async () => {
+    const db = await getTestDatabase();
+    const threshold = GATHERING_REQUIRED_EXP["C RANK"];
+    const achievement = "gatherer";
+    await db
+      .update(userData)
+      .set({ gatheringExperience: threshold - 500, tutorialOn: false })
+      .where(eq(userData.userId, userId));
+    await db
+      .insert(badge)
+      .values({
+        id: achievement,
+        name: "Gatherer",
+        description: "C rank",
+        image: "https://example.com/gatherer.webp",
+      });
+    await insertQuests([
+      {
+        id: achievement,
+        name: "C Rank Gatherer",
+        questType: "achievement",
+        hidden: false,
+        content: {
+          objectives: [
+            SimpleObjective.parse({
+              id: "rank",
+              task: "gathering_experience",
+              value: threshold,
+            }),
+          ],
+          reward: QuestReward.parse({
+            reward_badges: [achievement],
+            reward_prestige: 30000,
+          }),
+        },
+      },
+    ]);
+    const { caller, timer, finish } = await setup();
+    const claim = () => caller.quests.checkRewards({ questId: achievement });
+    await claim();
+    expect(await db.query.userBadge.findMany()).toHaveLength(0);
+    setSystemTime(new Date(timer.deadline));
+    const paid = await caller.gathering.work(finish);
+    expect(paid).toMatchObject({
+      success: true,
+      promotedTo: "C RANK",
+      experience: 500,
+    });
+    expect(await db.query.userBadge.findMany()).toHaveLength(0);
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      gatheringExperience: threshold,
+      villagePrestige: 0,
+    });
+    await Promise.all([claim(), claim()]);
+    await claim();
+    expect(await db.query.userBadge.findMany()).toMatchObject([
+      { userId, badgeId: achievement },
+    ]);
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      gatheringExperience: threshold,
+      villagePrestige: 30000,
+    });
+    expect(
+      await db.query.questHistory.findMany({
+        where: eq(questHistory.questId, achievement),
+      }),
+    ).toMatchObject([{ completed: 1, previousCompletes: 1 }]);
   });
   it("holds work across refreshes and pays both parts of the collection once across tabs", async () => {
     const { db, caller, site, timer, finish } = await setup();
