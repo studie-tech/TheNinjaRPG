@@ -482,6 +482,7 @@ describe("world combat", () => {
         ),
       );
       expect(getDefaultStore().get(combatHeldResultAtom)).toBe(4);
+      expect(view.getByText("Finished!")).toBeTruthy();
       expect(view.queryByText("Quest update chain")).toBeNull();
       expect(state.updateUser).not.toHaveBeenCalled();
       await act(async () => getDefaultStore().set(combatHeldResultAtom, undefined));

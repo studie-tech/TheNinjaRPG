@@ -10,11 +10,12 @@ import { availableUserActions, performBattleAction } from "@/libs/combat/actions
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { dmgConfig } from "@/libs/combat/constants";
 import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
+import { currentLessonProgress } from "@/libs/combat/lessonActions";
 import { lessonConditions } from "@/libs/combat/lessonGuidance";
 import { maskBattle } from "@/libs/combat/masking";
 import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
-import { hasNoAvailableActions } from "@/libs/combat/turn";
+import { alignBattle, hasNoAvailableActions } from "@/libs/combat/turn";
 import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
 import type { BattleUserState, CompleteBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
@@ -88,6 +89,18 @@ function play(
   }).newBattle;
 }
 
+/** Let Lemu reply so delayed effects activate and expire at real round boundaries. */
+function nextRound(battle: CompleteBattle) {
+  alignBattle(battle, [battle.round], "player");
+  let current = battle;
+  for (let i = 0; current.activeUserId === "foe" && i < 10; i++) {
+    current = performAIaction(current, getBattleGrid(20, current), "foe").nextBattle;
+    alignBattle(current, [current.round], "player");
+  }
+  expect(current.activeUserId).toBe("player");
+  return current;
+}
+
 describe("Academy practice", () => {
   it("uses the practice outfit from the opening frame through the first move", () => {
     const base = resolveSpriteAppearance({
@@ -144,7 +157,9 @@ describe("Academy practice", () => {
         const [me, foe] = battle.usersState;
         if (!me || !foe) throw new Error("Missing practice pair");
 
-        if (me.actionPoints === 0) {
+        if (me.actionPoints === 0 && key === "Timing") {
+          battle = nextRound(battle);
+        } else if (me.actionPoints === 0) {
           battle.round++;
           me.actionPoints = 100;
         }
@@ -246,6 +261,32 @@ describe("Academy practice", () => {
     expect(playerEffects(play(practice("Instant"), "flash", 2))).toEqual([
       "Attack boost · 1 round",
     ]);
+  });
+
+  it("accepts a boosted punch when spending all AP ended the setup turn", () => {
+    let battle = play(practice("Timing"), "offensiveStance", 2);
+    for (let i = 0; i < 8; i++) battle = play(battle, "move", i % 2 === 0 ? 1 : 2);
+    expect(battle.usersState[0]?.actionPoints).toBe(0);
+    const ready = nextRound(battle);
+    expect(currentLessonProgress(maskBattle(ready, "player"), "player")?.step).toBe(2);
+    expect(calcBattleResult(play(ready, "basicAttack", 3), "player")?.outcome).toBe(
+      "Won",
+    );
+  });
+
+  it("requires a live attack boost and lets the student set up another strike after expiry", () => {
+    const stance = play(practice("Timing"), "offensiveStance", 2);
+    const ready = nextRound(play(stance, "wait", 2));
+    const late = nextRound(play(ready, "wait", 2));
+    expect(currentLessonProgress(maskBattle(late, "player"), "player")?.step).toBe(0);
+    const miss = play(late, "basicAttack", 3);
+    expect(calcBattleResult(miss, "player")).toBeNull();
+    const retry = play(miss, "offensiveStance", 2);
+    const last = nextRound(play(retry, "wait", 2));
+    expect(last.round).toBe(4);
+    expect(calcBattleResult(play(last, "basicAttack", 3), "player")?.outcome).toBe(
+      "Won",
+    );
   });
 
   it("does not award a knockout that skipped the lesson or exceeded its limit", () => {

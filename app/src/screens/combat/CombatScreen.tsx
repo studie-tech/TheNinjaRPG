@@ -684,7 +684,7 @@ export function CombatScreen() {
         >
           <ActionTimer
             world={worldBattle}
-            isFinished={resultShown}
+            isFinished={!!battleState.result}
             action={actions.find((a) => getActionSelectionId(a) === actionId)}
             user={{
               userId: controlledActorId,

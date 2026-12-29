@@ -12,7 +12,13 @@ import {
   type LessonMove,
   type LessonPlan,
 } from "./curriculum";
-import type { CombatAction, CompleteBattle, ReturnedUserState } from "./types";
+import type {
+  CombatAction,
+  CompleteBattle,
+  ReturnedBattle,
+  ReturnedUserState,
+} from "./types";
+import { hasActiveEffectOfType } from "./util";
 
 export const LESSON_CHAKRA_COST = 10;
 
@@ -175,6 +181,31 @@ export function lessonActions(
 export const lessonJumpDistance = (lesson: CombatLesson) =>
   lesson === "Crossing" ? 2 : 1;
 
+/** Keep the instructor and scorer on the same step when a one-round boost expires. */
+export function currentLessonProgress(
+  battle: CompleteBattle | ReturnedBattle,
+  playerId: string,
+) {
+  const { combatLesson, lessonProgress } = battle.extraState;
+  if (combatLesson !== "Timing" || !lessonProgress) return lessonProgress;
+  const expected = curriculum.Timing.steps[lessonProgress.step]?.[0];
+  const boosted = hasActiveEffectOfType(
+    playerId,
+    battle.usersEffects,
+    "increasedamagegiven",
+  );
+  // Spending the last AP can end the turn without pressing End Turn.
+  if (expected === "wait" && boosted) return { step: lessonProgress.step + 1 };
+  if (expected === "basicAttack" && !boosted) {
+    return {
+      step: 0,
+      feedback:
+        "Your boost wore off. Take Offensive Stance again, then strike on your next turn.",
+    };
+  }
+  return lessonProgress;
+}
+
 /** Record only resolved actions. Aim and position matter even when the action itself was legal. */
 export function recordLessonMove(
   battle: CompleteBattle,
@@ -192,7 +223,7 @@ export function recordLessonMove(
     player.basicActions.push({ id: action.id, lastUsedRound: battle.round });
   }
   const plan = curriculum[lesson];
-  const step = battle.extraState.lessonProgress?.step ?? 0;
+  const step = currentLessonProgress(battle, actorId)?.step ?? 0;
   const expected = plan.steps[step]?.[0];
   const distance = oddQHexDistance(x, y, foe.longitude, foe.latitude);
   const valid =

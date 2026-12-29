@@ -9,7 +9,7 @@ import {
 } from "@/layout/tutorial/guidedLesson";
 import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
-import { lessonJumpDistance } from "@/libs/combat/lessonActions";
+import { currentLessonProgress, lessonJumpDistance } from "@/libs/combat/lessonActions";
 import { lessonConditions } from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
@@ -31,7 +31,7 @@ export function useCombatLesson(
     const foe = battle.usersState.find((u) => u.isAi);
     if (!player || !foe) return;
     const plan = curriculum[lesson];
-    const progress = battle.extraState.lessonProgress;
+    const progress = currentLessonProgress(battle, userId);
     const index = progress?.step ?? 0;
     const observing = battle.activeUserId !== userId;
     const guided = plan.chapter === "Genin" || hint === battle.id;
@@ -42,7 +42,11 @@ export function useCombatLesson(
       foe.latitude,
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
-    const desired = actions.find((a) => a.id === expected);
+    const needsRetry =
+      lesson === "Timing" &&
+      battle.round >= plan.rounds &&
+      (expected === "offensiveStance" || expected === "wait");
+    const desired = actions.find((a) => a.id === (needsRetry ? "flee" : expected));
     const shortJump =
       desired?.id === "replacementTechnique" &&
       distance > desired.range + lessonJumpDistance(lesson);
@@ -79,6 +83,8 @@ export function useCombatLesson(
         return "Watch my move. Check your health and the timeline before replying.";
       if (guided && shortJump)
         return "You’re too far away to land the jump. Move one step toward me and check your range.";
+      if (needsRetry)
+        return "There’s no round left to activate your stance. Leave the lesson and try again.";
       if (progress?.feedback) return progress.feedback;
       if (!guided) return plan.challenge ?? plan.goal;
       if (closing)
