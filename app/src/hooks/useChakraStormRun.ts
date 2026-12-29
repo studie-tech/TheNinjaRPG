@@ -42,6 +42,7 @@ import {
   csSeconds,
   stepCs,
 } from "@/libs/chakraStorm/sim";
+import type { DailyDutyReward } from "@/libs/dailyDutyExperience";
 import { showMutationToast } from "@/libs/toast";
 import { useUserInfo } from "@/utils/UserContext";
 import type { QuestChallengeRequest } from "@/validators/questChallenge";
@@ -71,12 +72,7 @@ export interface ChakraStormOutcome extends CsRunResult {
   claim: "local" | "pending" | "paid" | "failed";
   message?: string;
   retryable?: boolean;
-  dailyReward?: {
-    ryo: number;
-    prestige: number;
-    villageTokens: number;
-    experience: number;
-  };
+  dailyReward?: DailyDutyReward;
   /** The quest objective this run was a challenge for. */
   challenge?: QuestChallengeRequest;
 }
@@ -254,7 +250,13 @@ export const useChakraStormRun = (userId: string | undefined) => {
             intel: result.intelEarned ?? 0,
             isBest: !!result.record,
             unlocked: result.unlocked,
-            dailyReward: result.dailyReward,
+            // The nominal reward lists tokens even when the scout has no village.
+            dailyReward: result.dailyReward
+              ? {
+                  ...result.dailyReward,
+                  villageTokens: result.userDelta?.village?.tokens ?? 0,
+                }
+              : undefined,
             message: result.message,
             retryable: !result.permanent,
           }

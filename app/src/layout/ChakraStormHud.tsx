@@ -48,6 +48,7 @@ import {
 } from "@/libs/chakraStorm/content";
 import type { CsUnlockGoal } from "@/libs/chakraStorm/progress";
 import type { CsDraftOption } from "@/libs/chakraStorm/sim";
+import { describeDailyDutyReward } from "@/libs/dailyDutyExperience";
 import { cn } from "@/libs/shadui";
 
 /** Passive arts share one gold accent; jutsu carry their element's colour. */
@@ -830,10 +831,11 @@ export const ChakraStormResults = (props: {
         {outcome.dailyReward && (
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-amber-400/70 bg-amber-500/10 p-2 text-base font-bold">
             <ScrollText className="h-5 w-5 shrink-0 text-amber-600" />
-            Daily report delivered: +{outcome.dailyReward.ryo.toLocaleString()} ryo, +
-            {outcome.dailyReward.prestige} prestige
-            {outcome.dailyReward.experience > 0 &&
-              `, +${outcome.dailyReward.experience.toLocaleString()} experience`}
+            Daily report delivered:{" "}
+            {describeDailyDutyReward(
+              outcome.dailyReward,
+              outcome.dailyReward.villageTokens > 0,
+            )}
           </div>
         )}
         {opened && (

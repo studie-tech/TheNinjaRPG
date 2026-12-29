@@ -20,8 +20,9 @@ import {
   pickSpriteUser,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
+import { dailyDutyReward } from "@/libs/dailyDutyExperience";
 import { findQuestChallenge } from "@/libs/quest/challenge";
-import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
+import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the chakraStorm screen independently of its route adapter. */
@@ -35,6 +36,7 @@ export function ChakraStormScreen() {
   } = useUserDataSelector((profile) => ({
     userId: profile.userId,
     level: profile.level,
+    rank: profile.rank,
     villageId: profile.villageId,
     chakraStormDutyAt: profile.chakraStormDutyAt,
     ...pickSpriteUser(profile),
@@ -102,7 +104,7 @@ export function ChakraStormScreen() {
           daily={
             user
               ? {
-                  reward: tdDailyReward(user.level),
+                  reward: dailyDutyReward(user.rank, user.level),
                   done: tdDailyDutyDone(
                     user.chakraStormDutyAt,
                     new Date(Date.now() - timeDiff),

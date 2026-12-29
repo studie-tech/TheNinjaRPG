@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import type { ChakraStormOutcome } from "@/hooks/useChakraStormRun";
 import { ChakraStormResults } from "@/layout/ChakraStormHud";
+import { dailyDutyReward } from "@/libs/dailyDutyExperience";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 beforeEach(() => installBrowserGlobals());
@@ -92,4 +93,27 @@ it("shows the intel of a paid run", () => {
   expect(view.getByText(/1,730/)).toBeTruthy();
   expect(view.getByText("Scouting complete: report delivered!")).toBeTruthy();
   expect(view.queryByText("Intel and region progress not confirmed")).toBeNull();
+});
+
+it("shows the scouting report’s village credit and Genin experience together", () => {
+  const view = show(
+    outcome({ claim: "paid", dailyReward: dailyDutyReward("GENIN", 16) }),
+  );
+  const report = view.getByText(/Daily report delivered/);
+  expect(report.textContent).toContain("+4,000 ryo");
+  expect(report.textContent).toContain("+800 experience");
+  expect(report.textContent).toContain("+200 tokens for your village");
+});
+
+it("omits unpaid rewards when there is no village or duty XP", () => {
+  const view = show(
+    outcome({
+      claim: "paid",
+      dailyReward: { ...dailyDutyReward("CHUNIN", 30), villageTokens: 0 },
+    }),
+  );
+  const report = view.getByText(/Daily report delivered/);
+  expect(report.textContent).toContain("+150 prestige");
+  expect(report.textContent).not.toContain("tokens");
+  expect(report.textContent).not.toContain("experience");
 });
