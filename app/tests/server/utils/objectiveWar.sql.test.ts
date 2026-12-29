@@ -1209,9 +1209,10 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(1);
   });
 
-  it("rejects late Cypher seats and lobbies for an eliminated side while two others survive", async () => {
+  it("admits Cypher seats and lobbies only for a living side with a surviving rival", async () => {
     const db = await getTestDatabase();
     await db.update(war).set({ type: "WORLD_WAR" });
+    await db.insert(village).values({ id: "c", name: "c", sector: 300, kageId: "kc" });
     await db.insert(warParticipant).values(
       ["a", "b", "c"].map((villageId) => ({
         id: villageId,
@@ -1243,6 +1244,8 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect((await create("late", "a")).rowsAffected).toBe(0);
     expect((await create("rival", "b")).rowsAffected).toBe(1);
     expect((await join("rival", "b", "foe")).rowsAffected).toBe(1);
+    await db.delete(village).where(eq(village.id, "c"));
+    expect((await create("last", "b")).rowsAffected).toBe(0);
   });
 
   it("counts fighting teams and rejects late lobby and seat writes for closed hunts", async () => {

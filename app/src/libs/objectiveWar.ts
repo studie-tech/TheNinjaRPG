@@ -128,10 +128,13 @@ export const isWorldWarEligibleVillage = (
     (v.type === "VILLAGE" && v.allianceSystem) ||
     FACTION_VILLAGE_TYPES.includes(v.type as (typeof FACTION_VILLAGE_TYPES)[number]));
 
-/** Zero health ends participation even before elimination is recorded. */
+/** A null village marks a disbanded faction. Combat snapshots omit the relation. */
 export const isLivingWorldWarParticipant = (
   participant: Pick<WarParticipant, "warHealth" | "eliminatedAt">,
-) => !participant.eliminatedAt && participant.warHealth > 0;
+) =>
+  !participant.eliminatedAt &&
+  participant.warHealth > 0 &&
+  (!("village" in participant) || participant.village !== null);
 
 /** Keep the caller’s participant fields and order when selecting surviving settlements. */
 export const getLivingWorldWarParticipants = <
@@ -150,10 +153,7 @@ export const getWarObjectives = (
 ): WarObjectiveState[] => {
   if (activeWar.type === "WORLD_WAR") {
     const livingIds = new Set(
-      getLivingWorldWarParticipants(activeWar)
-        // A null village marks a disbanded faction. Combat snapshots omit the relation.
-        .filter((p) => !("village" in p) || p.village !== null)
-        .map((p) => p.villageId),
+      getLivingWorldWarParticipants(activeWar).map((p) => p.villageId),
     );
     return (activeWar.warObjectives ?? []).filter((o) => livingIds.has(o.villageId));
   }

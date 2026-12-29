@@ -52,6 +52,7 @@ import { getAttackerRole, getTradeBlock } from "@/libs/caravan";
 import { updateBattle } from "@/libs/combat/database";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import type { CombatResult } from "@/libs/combat/types";
+import { isObjectiveWarActive } from "@/libs/objectiveWar";
 import { Pusher } from "@/libs/pusher";
 import { deleteWarKillForRemoveFromClan2 } from "@/queries/clan";
 import { fetchBattleEssentials } from "@/queries/combat";
@@ -2260,6 +2261,30 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     return { db, boss };
   };
+
+  it("closes Cypher admission when the last rival disbands before settlement", async () => {
+    const { db, boss } = await seedCypherRaid();
+    const { warId, huntId } = boss;
+    const player = callerForDatabase(warRouter, "outlaw-1", db);
+    await db
+      .update(userData)
+      .set({ sector: 110 })
+      .where(eq(userData.userId, "outlaw-1"));
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(inArray(warParticipant.villageId, ["v-shroud", "v-konoki"]));
+    expect(await player.getWarCypherNotices()).toHaveLength(1);
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+
+    const panel = await player.getObjectiveWarInfo({ warId });
+    expect(isObjectiveWarActive(panel!.war)).toBe(false);
+    expect(await player.getWarCypherNotices()).toEqual([]);
+    expect(await player.joinCypherQueue({ huntId })).toMatchObject({
+      success: false,
+      message: "This Cypher Hunt is closed",
+    });
+  });
 
   it("admits a Cypher group while other readers hold the war and hunt open", async () => {
     const { db, boss } = await seedCypherRaid();

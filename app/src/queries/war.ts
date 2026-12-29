@@ -1932,12 +1932,20 @@ export const listWarCypherHuntForGetObjectiveWarInfo = (
 
 /** Load the Cypher Hunt and the sides eligible to act on it. */
 export const findWarCypherHuntById = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   huntId: string,
 ) =>
   client.query.warCypherHunt.findFirst({
     where: eq(warCypherHunt.id, huntId),
-    with: { participants: true, war: { with: warSideRelations() } },
+    with: {
+      participants: true,
+      war: {
+        with: {
+          ...warSideRelations(),
+          participants: worldWarEventParticipants(client),
+        },
+      },
+    },
   });
 
 /** Load one side’s groups for the concurrent limit, including claims and battles. */
@@ -2044,7 +2052,7 @@ export const openCypherHunt = (
   WHERE ${warCypherHunt.id} = ${huntId}
     AND ${activeCypherHuntSql()}
     AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
-    AND ${objectiveWarCombatGuard()}
+    AND ${objectiveWarCombatGuard("cypher")}
     ${
       sideVillageId === undefined
         ? sql``
@@ -2214,7 +2222,7 @@ export const listWarCypherHuntForNotices = (
       and(
         isNull(war.endedAt),
         notExclusiveMercenaryElsewhere(ctx.userId, war.id),
-        objectiveWarActiveSql(),
+        objectiveWarActiveSql("War", "cypher"),
         activeCypherHuntSql(),
         or(
           eq(war.attackerVillageId, userData.villageId),
@@ -2929,6 +2937,14 @@ export const listActiveWarsWithRules = (client: Pick<DrizzleClient, "query">) =>
     where: and(eq(war.status, "ACTIVE"), isNotNull(war.rules)),
   });
 
+/** Event placement and Cypher admission can precede the next disbandment sweep. */
+const worldWarEventParticipants = (client: Pick<DrizzleClient, "select">) =>
+  ({
+    where: (participant: Pick<typeof warParticipant, "villageId">) =>
+      villageExists(client, participant.villageId),
+    columns: { villageId: true, warHealth: true, eliminatedAt: true },
+  }) as const;
+
 /** Place due events using the settlements and shrine locations left after replay. */
 export const listWorldWarsForEventPlacement = (
   client: Pick<DrizzleClient, "query" | "select">,
@@ -2938,10 +2954,7 @@ export const listWorldWarsForEventPlacement = (
     where: and(activeWorldWarWhere(), inArray(war.id, warIds)),
     columns: { id: true },
     with: {
-      participants: {
-        where: (participant) => villageExists(client, participant.villageId),
-        columns: { villageId: true, warHealth: true, eliminatedAt: true },
-      },
+      participants: worldWarEventParticipants(client),
       warObjectives: { columns: { sector: true, destroyed: true } },
     },
   });
@@ -3013,9 +3026,17 @@ const objectiveWarDeadlineSql = (table: WarTableName) => {
 };
 
 /** SQL twin of `isObjectiveWarOpen`. World Wars have no durationDays cap and stay open while >=2 participants live. */
-const objectiveWarOpenSql = (table: WarTableName = "War") => {
+const objectiveWarOpenSql = (table: WarTableName = "War", event?: "cypher") => {
   const w = sql.identifier(table);
-  return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND ((${w}.type = 'WORLD_WAR' AND (SELECT COUNT(*) FROM WarParticipant wp WHERE wp.warId = ${w}.id AND wp.eliminatedAt IS NULL AND wp.warHealth > 0) >= 2) OR (${w}.type != 'WORLD_WAR' AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})))`;
+  // Only Cypher needs a live village check here. Mercenary acceptance updates
+  // Village and MySQL forbids reading its target in a subquery (1093).
+  const settlements =
+    event === "cypher" ? sql`INNER JOIN Village v ON v.id = wp.villageId` : sql``;
+  return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND (
+    (${w}.type = 'WORLD_WAR' AND (
+      SELECT COUNT(*) FROM WarParticipant wp ${settlements}
+      WHERE wp.warId = ${w}.id AND wp.eliminatedAt IS NULL AND wp.warHealth > 0
+    ) >= 2) OR (${w}.type != 'WORLD_WAR' AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})))`;
 };
 
 /** Suppress invitations once a war meets its health, treasury or deadline end condition. */
@@ -3048,8 +3069,8 @@ export const warInvitationOpenWhere = (client: Pick<DrizzleClient, "select">) =>
   );
 
 /** SQL twin of `isObjectiveWarActive`. */
-const objectiveWarActiveSql = (table: WarTableName = "War") =>
-  sql`(${objectiveWarOpenSql(table)} AND ${sql.identifier(table)}.combatStartedAt <= SYSDATE(3))`;
+const objectiveWarActiveSql = (table: WarTableName = "War", event?: "cypher") =>
+  sql`(${objectiveWarOpenSql(table, event)} AND ${sql.identifier(table)}.combatStartedAt <= SYSDATE(3))`;
 
 /** An accepted contract in another open war excludes the user from every other war. */
 const notExclusiveMercenaryElsewhere = (
@@ -3074,8 +3095,8 @@ export const warMembershipGuard = (
      AND ${warMercenary.sideVillageId} = ${side} AND ${activeWarMercenaryWhere()}))`;
 
 /** Reevaluate the deadline after row-lock waits rather than using the battle snapshot. */
-const objectiveWarCombatGuard = () =>
-  sql`(${war.rules} IS NULL OR ${objectiveWarActiveSql()})`;
+const objectiveWarCombatGuard = (event?: "cypher") =>
+  sql`(${war.rules} IS NULL OR ${objectiveWarActiveSql("War", event)})`;
 
 /** Two-sided war cards show both target structures. World War winners only need a label. */
 const warVillageRelations = () =>

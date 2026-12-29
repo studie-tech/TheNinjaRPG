@@ -127,7 +127,7 @@ export const WorldWarPanel = ({
   const side = w && user ? getWarSide(w, user.villageId, user.userId) : null;
   const objectives = useMemo(() => (w ? getWarObjectives(w) : []), [w]);
   const livingParticipants = useMemo(
-    () => (w ? getLivingWorldWarParticipants(w).filter((p) => !!p.village) : []),
+    () => (w ? getLivingWorldWarParticipants(w) : []),
     [w],
   );
   const livingIds = useMemo(
