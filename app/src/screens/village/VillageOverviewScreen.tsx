@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import { showMutationToast } from "@/libs/toast";
 import { prettyNumber } from "@/utils/string";
 import { formatDateTimeShort } from "@/utils/time";
 import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
+import type { ProfileVillageStructure } from "@/utils/village";
 
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
@@ -50,7 +51,7 @@ export function VillageOverviewScreen() {
 
   // Queries
   // Background refetches keep showing the loaded village; only the first load shows a loader.
-  const { data, dataUpdatedAt, isStale } = api.village.get.useQuery(
+  const { data, dataUpdatedAt, isStale, refetch } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
     { enabled: access && !!sectorVillage },
   );
@@ -73,6 +74,23 @@ export function VillageOverviewScreen() {
     userData?.isOutlaw && data?.villageData
       ? { ...data.villageData, tokens: userData.clan?.points || 0 }
       : data?.villageData;
+  // The profile can see a remote settlement without a war panel open. The winner's
+  // Town Hall bonus may arrive in a separate delivery after the token payout.
+  const home = userData?.village;
+  const profileEnd =
+    access && home && home.id === villageData?.id
+      ? home.lastWarEndedAt?.getTime()
+      : undefined;
+  const villageEnd = villageData?.lastWarEndedAt?.getTime() ?? 0;
+  const needsSettlement = !!profileEnd && profileEnd > villageEnd;
+  const needsBonus =
+    profileEnd === villageEnd &&
+    townHallVictoryUntil(home?.structures) >
+      Math.max(structureTime.getTime(), townHallVictoryUntil(villageData?.structures));
+  useEffect(() => {
+    if (needsSettlement || needsBonus) void refetch({ cancelRefetch: false });
+  }, [needsSettlement, needsBonus, refetch]);
+
   const ownSector = userData?.village?.sector === sectorVillage?.sector;
   const notice = villageData?.notice?.content ?? "No notice at this point";
   const isKage = villageData?.kageId === userData?.userId;
@@ -132,7 +150,11 @@ export function VillageOverviewScreen() {
     .filter((s) => ownSector || s.allyAccess);
   const upgrade =
     isKage && userData.villageId === villageData.id
-      ? { village: villageData, clanId: userData.clanId, isStale }
+      ? {
+          village: villageData,
+          clanId: userData.clanId,
+          isStale: isStale || needsSettlement || needsBonus,
+        }
       : undefined;
 
   return (
@@ -323,6 +345,12 @@ const VillageStat: React.FC<VillageStatProps> = ({
     </PopoverContent>
   </Popover>
 );
+
+/** Compare victory discounts without counting the expiry of a defeat penalty. */
+const townHallVictoryUntil = (structures?: ProfileVillageStructure[]) =>
+  structures
+    ?.find((s) => s.name === "Town Hall" && s.temporaryLevelBonus > 0)
+    ?.temporaryLevelBonusExpiresAt?.getTime() ?? 0;
 
 interface VillageStatProps {
   icon: LucideIcon;

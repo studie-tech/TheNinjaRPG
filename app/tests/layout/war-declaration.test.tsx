@@ -420,7 +420,12 @@ describe("World War village restrictions", () => {
       kage: { upgradeStructure: upgrade, upsertNotice: mutation() },
       useUtils: () => ({ village: { get: { invalidate } } }),
     });
-    const query = { data: { villageData }, dataUpdatedAt: Date.now(), isStale: false };
+    const query = {
+      data: { villageData },
+      dataUpdatedAt: Date.now(),
+      isStale: false,
+      refetch: vi.fn(),
+    };
     const useQuery = vi.fn(() => query);
     Object.assign(client.api.village, {
       get: { useQuery },
@@ -441,13 +446,66 @@ describe("World War village restrictions", () => {
   });
 
   it("lets a visiting Kage use allied buildings without offering upgrades", () => {
-    user = { ...user, village: { ...own, kageId: user.userId } };
-    setupOverview({ ...allied, kageId: "ally" }, [
+    user = {
+      ...user,
+      village: { ...own, kageId: user.userId, lastWarEndedAt: new Date() },
+    };
+    const { query } = setupOverview({ ...allied, kageId: "ally" }, [
       { ...trainingGrounds, villageId: allied.id },
     ]);
     const view = render(<VillageOverviewScreen />);
     expect(view.getByRole("link", { name: "Training Grounds" })).toBeDefined();
     expect(view.queryByRole("button", { name: "Upgrade Training Grounds" })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+  });
+
+  it("refreshes remote war winnings and a delayed Town Hall discount once each", () => {
+    const hall = {
+      ...structures[2]!,
+      level: 2,
+      temporaryLevelBonus: 0,
+      structureDiscountPerLvl: 2,
+    };
+    const { query, villageData } = setupOverview({ ...own, kageId: user.userId }, [
+      hall,
+      trainingGrounds,
+    ]);
+    const winnings = { ...villageData, lastWarEndedAt: new Date() };
+    villageData.tokens = 0;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+    user = { ...user, village: winnings };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    query.data.villageData = winnings;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+
+    const boostedHall = {
+      ...hall,
+      temporaryLevelBonus: 6,
+      temporaryLevelBonusExpiresAt: new Date(Date.now() + 60_000),
+    };
+    const boosted = { ...winnings, structures: [boostedHall, trainingGrounds] };
+    user = { ...user, village: boosted };
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("button", { name })).toBeNull();
+    // A failed background read leaves the previous village stale until focus or reconnect.
+    query.isStale = true;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+    query.isStale = false;
+    query.data.villageData = boosted;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    const { total } = calcStructureUpgrade(trainingGrounds, boosted);
+    expect(view.getByRole("dialog").textContent).toContain(`total of ${total}`);
+    expect(query.refetch).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the maintenance link available while the village refreshes", () => {
