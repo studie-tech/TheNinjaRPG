@@ -511,7 +511,10 @@ describe("WorldWarPanel", () => {
     fireEvent.click(view.getByRole("button", { name: "Next" }));
     expect(view.queryByText("Sector 1")).toBeNull();
     expect(view.getByRole("link", { name: "Travel to Sector 12" })).toBeDefined();
-    const search = view.getByRole("textbox");
+    const search = view.getByRole("textbox", {
+      name: "Filter shrines by settlement or sector",
+    });
+    expect(view.getByRole("button", { name: "Enemy", pressed: true })).toBeDefined();
     fireEvent.change(search, { target: { value: "290" } });
     expect(view.getByRole("link", { name: "Travel to Sector 290" })).toBeDefined();
     expect(view.queryByRole("navigation")).toBeNull();
@@ -519,6 +522,8 @@ describe("WorldWarPanel", () => {
     expect(view.getByText("Sector 1")).toBeDefined();
     fireEvent.click(view.getByRole("button", { name: "Next" }));
     fireEvent.click(view.getByRole("button", { name: "All" }));
+    expect(view.getByRole("button", { name: "All", pressed: true })).toBeDefined();
+    expect(view.getByRole("button", { name: "Enemy", pressed: false })).toBeDefined();
     expect(view.getByText("Sector 1")).toBeDefined();
 
     fireEvent.click(view.getByRole("button", { name: "Next" }));
@@ -528,6 +533,57 @@ describe("WorldWarPanel", () => {
     view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
     expect(view.getAllByRole("progressbar", { name: /shrine HP/ })).toHaveLength(3);
     expect(view.queryByRole("navigation")).toBeNull();
+  });
+
+  it("distinguishes hidden shrines from an empty list after espionage", () => {
+    info.war.warObjectives = [];
+    info.war.participants[0]!.espionage = 0;
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByText("Objective shrines are hidden")).toBeDefined();
+    info = makeWorldWarInfo();
+    info.war.warObjectives = [];
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByText("No objective shrines are available.")).toBeDefined();
+    expect(view.queryByText(/Reach .* espionage/)).toBeNull();
+  });
+
+  it("stops directing players to destroyed shrines and keeps cancellation available", () => {
+    info = makeWorldWarInfo({
+      missions: [
+        {
+          questId: "mission",
+          name: "Mission",
+          objective: { task: "sabotage", id: "obj", value: 10, durationSeconds: 60 },
+        },
+      ],
+    });
+    info.war.warObjectives[2]!.destroyed = true;
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.getByText(/No intact enemy shrines/)).toBeDefined();
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    expect(view.getByText(/No intact enemy shrines/)).toBeDefined();
+    expect(view.queryByText(/Travel to an intact enemy shrine/)).toBeNull();
+    expect(view.getByRole("button", { name: "Start" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+
+    info = makeWorldWarInfo({
+      ...info,
+      attempt: {
+        id: "attempt",
+        warId: "ww-1",
+        task: "sabotage",
+        sector: viewerSector,
+        endsAt: new Date(NOW - 3000).toISOString(),
+      },
+    });
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(
+      view.getByRole("button", { name: "Complete" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(view.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("shows a settlement's camp score below the top six", () => {

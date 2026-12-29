@@ -34,7 +34,8 @@ const announce = vi.fn();
 let user: UserWithRelations;
 let currentStep: ReturnType<typeof tutorial.useTutorialStep>["currentStep"];
 const updateUser = vi.fn(async (patch: unknown, _options?: unknown) => {
-  if (user && typeof patch === "object" && patch) Object.assign(user, patch);
+  if (user && patch)
+    Object.assign(user, typeof patch === "function" ? patch(user) : patch);
   return true;
 });
 const refreshUser = vi.fn(async () => true);
@@ -55,6 +56,7 @@ beforeEach(() => {
     tutorialOn: false,
     tutorialStep: 0,
     travelFinishAt: null,
+    warMission: { id: "mission", sector: 1 },
     userQuests: [],
     questData: [],
   } as unknown as NonNullable<UserWithRelations>;
@@ -235,6 +237,7 @@ describe("travel session ownership", () => {
       status: "TRAVEL",
     });
     expect(updateUser.mock.calls[0]?.[0]).not.toHaveProperty("sector");
+    expect(user?.warMission?.id).toBe("mission");
     await act(async () => pending.resolve(admission()));
     await waitFor(() => expect(test.result.current.isStartingTravel).toBe(false));
     expect(user).toMatchObject({
@@ -242,6 +245,7 @@ describe("travel session ownership", () => {
       longitude: 2,
       latitude: 2,
       status: "TRAVEL",
+      warMission: null,
     });
     expect(test.result.current.isGlobal).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
@@ -254,6 +258,7 @@ describe("travel session ownership", () => {
     await waitFor(() => expect(announce).toHaveBeenCalled());
     await waitFor(() => expect(test.result.current.isStartingTravel).toBe(false));
     expect(user).toMatchObject({ status: "AWAKE", travelFinishAt: null, sector: 1 });
+    expect(user?.warMission?.id).toBe("mission");
     expect(completeTutorialAction).not.toHaveBeenCalled();
   });
 

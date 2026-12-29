@@ -5,6 +5,14 @@ import { getPublicQuestUser } from "@/libs/quest/projection";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 
+/** Clear only a departed sector's war mission, preserving any newer attempt at the destination. */
+export const getTravelPositionPatch =
+  <T extends { sector: number }>(position: T) =>
+  (current: Pick<UserData, "sector" | "warMission">) =>
+    current.sector !== position.sector && current.warMission?.sector === current.sector
+      ? { ...position, warMission: null }
+      : position;
+
 /** Project confirmed robbery credits and faction counters when no live stealth roll can change the actor. */
 export const getRobPlayerUserUpdate = ({
   user,

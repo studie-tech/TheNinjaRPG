@@ -126,6 +126,10 @@ export const WorldWarPanel = ({
 
   const side = w && user ? getWarSide(w, user.villageId, user.userId) : null;
   const objectives = useMemo(() => (w ? getWarObjectives(w) : []), [w]);
+  const intactEnemyShrines = useMemo(
+    () => objectives.filter((o) => o.villageId !== side && !o.destroyed),
+    [objectives, side],
+  );
   const livingParticipants = useMemo(
     () => (w ? getLivingWorldWarParticipants(w) : []),
     [w],
@@ -134,11 +138,10 @@ export const WorldWarPanel = ({
     () => new Set(livingParticipants.map((p) => p.villageId)),
     [livingParticipants],
   );
+  const candidates = shrineFilter === "enemy" ? intactEnemyShrines : objectives;
   const filteredObjectives = useMemo(() => {
     const q = shrineQuery.trim().toLowerCase();
-    const matches = objectives.filter((obj) => {
-      if (shrineFilter === "enemy" && (obj.villageId === side || obj.destroyed))
-        return false;
+    const matches = candidates.filter((obj) => {
       if (shrineFilter === "own" && obj.villageId !== side) return false;
       if (shrineFilter === "intact" && obj.destroyed) return false;
       if (!q) return true;
@@ -149,7 +152,7 @@ export const WorldWarPanel = ({
     return matches.sort(
       (a, b) => Number(b.sector === user?.sector) - Number(a.sector === user?.sector),
     );
-  }, [objectives, shrineFilter, shrineQuery, side, villageNames, user?.sector]);
+  }, [candidates, shrineFilter, shrineQuery, side, villageNames, user?.sector]);
   const pageSize = 12;
   const pages = Math.max(1, Math.ceil(filteredObjectives.length / pageSize));
   const currentPage = Math.min(shrinePage, pages - 1);
@@ -200,10 +203,15 @@ export const WorldWarPanel = ({
     (p) => p.villageId !== side,
   );
   const atMissionSector = revealed
-    ? objectives.some(
-        (o) => o.villageId !== side && !o.destroyed && o.sector === user.sector,
-      )
+    ? intactEnemyShrines.some((o) => o.sector === user.sector)
     : livingEnemyParticipants.some((p) => p.village.sector === user.sector);
+  const noSabotageMessage =
+    revealed && !intactEnemyShrines.length
+      ? "No intact enemy shrines are available for sabotage."
+      : null;
+  const hasLostSabotageTarget =
+    activeAttempt?.task === "sabotage" &&
+    !intactEnemyShrines.some((o) => o.sector === activeAttempt.sector);
   const ownKillsToday = side ? (dailyKills[side] ?? 0) : 0;
 
   return (
@@ -440,12 +448,18 @@ export const WorldWarPanel = ({
                 className="text-muted-foreground mx-auto mb-2 h-6 w-6"
                 aria-hidden
               />
-              <p className="font-medium">Objective shrines are hidden</p>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Reach {WAR_ESPIONAGE_TARGET} espionage ({espionage}/
-                {WAR_ESPIONAGE_TARGET}) via PvP kills or espionage missions in any
-                living enemy home sector to reveal all World War shrines.
+              <p className="font-medium">
+                {revealed
+                  ? "No objective shrines are available."
+                  : "Objective shrines are hidden"}
               </p>
+              {!revealed && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Reach {WAR_ESPIONAGE_TARGET} espionage ({espionage}/
+                  {WAR_ESPIONAGE_TARGET}) via PvP kills or espionage missions in any
+                  living enemy home sector to reveal all World War shrines.
+                </p>
+              )}
             </div>
           ) : (
             <>
@@ -462,6 +476,7 @@ export const WorldWarPanel = ({
                     aria-hidden
                   />
                   <Input
+                    aria-label="Filter shrines by settlement or sector"
                     value={shrineQuery}
                     onChange={(e) => {
                       setShrineQuery(e.target.value);
@@ -484,6 +499,7 @@ export const WorldWarPanel = ({
                       key={key}
                       size="sm"
                       variant={shrineFilter === key ? "default" : "outline"}
+                      aria-pressed={shrineFilter === key}
                       onClick={() => {
                         setShrineFilter(key);
                         setShrinePage(0);
@@ -497,7 +513,9 @@ export const WorldWarPanel = ({
 
               {filteredObjectives.length === 0 ? (
                 <p className="text-muted-foreground py-4 text-center text-sm">
-                  No shrines match the current filter.
+                  {shrineFilter === "enemy" && noSabotageMessage
+                    ? noSabotageMessage
+                    : "No shrines match the current filter."}
                 </p>
               ) : (
                 <div
@@ -611,7 +629,9 @@ export const WorldWarPanel = ({
                     Active {activeAttempt.task} mission (Sector {activeAttempt.sector})
                   </p>
                   <p className="text-muted-foreground text-xs">
-                    {attemptReady ? (
+                    {hasLostSabotageTarget ? (
+                      "This shrine is no longer available. Cancel the mission."
+                    ) : attemptReady ? (
                       "Ready to complete!"
                     ) : (
                       <>
@@ -628,7 +648,7 @@ export const WorldWarPanel = ({
                 <div className="flex gap-2">
                   <Button
                     size="sm"
-                    disabled={!attemptReady || anyPending}
+                    disabled={hasLostSabotageTarget || !attemptReady || anyPending}
                     onClick={() =>
                       finishMission.mutate({ attemptId: activeAttempt.id })
                     }
@@ -652,11 +672,15 @@ export const WorldWarPanel = ({
 
           {side && (
             <>
-              {revealed && !atMissionSector && data.missions.length > 0 && (
-                <p className="text-muted-foreground text-xs">
-                  Travel to an intact enemy shrine in the Shrines tab to start sabotage.
-                </p>
-              )}
+              {revealed &&
+                !data.attempt &&
+                !atMissionSector &&
+                data.missions.length > 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    {noSabotageMessage ??
+                      "Travel to an intact enemy shrine in the Shrines tab to start sabotage."}
+                  </p>
+                )}
               {!revealed && livingEnemyParticipants.length > 0 && (
                 <div className="bg-popover space-y-1.5 rounded-lg border p-3">
                   <p className="text-xs font-medium">
