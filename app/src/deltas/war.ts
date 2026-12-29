@@ -1,5 +1,22 @@
+import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserData } from "@/drizzle/schema";
 import type { UserDeltaResponse } from "@/validators/userCache";
+
+/** Replace only the displayed war's attempt after a confirmed start or cancellation. */
+export const getWarMissionPanelUpdate = (
+  current: RouterOutputs["war"]["getObjectiveWarInfo"],
+  { warId, attemptId }: { warId: string; attemptId?: string },
+  attempt: UserData["warMission"],
+) => {
+  if (current?.war.id !== warId || current.attempt?.id !== attemptId) return;
+  if (
+    attempt
+      ? current.attempt || attempt.warId !== warId
+      : current.attempt?.warId !== warId
+  )
+    return;
+  return { ...current, attempt };
+};
 
 /** Publish the exact guarded war-mission attempt so its countdown starts immediately. */
 export const getStartWarMissionUserUpdate = (attempt: UserData["warMission"]) => ({

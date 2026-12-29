@@ -9,7 +9,8 @@ import {
 } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as renderView } from "@testing-library/react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import {
   VILLAGE_SYNDICATE_ID,
@@ -198,6 +199,14 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+let cache: QueryClient;
+const render = (ui: ReactNode) =>
+  renderView(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={cache}>{children}</QueryClientProvider>
+    ),
+  });
+
 let info: ReturnType<typeof makeWorldWarInfo>;
 let isRemoved: boolean;
 const invalidateActive = vi.fn();
@@ -248,6 +257,9 @@ beforeEach(() => {
   profileWarId = "ww-1";
   isRemoved = false;
   info = makeWorldWarInfo();
+  cache = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
   const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
@@ -268,6 +280,7 @@ beforeEach(() => {
     }),
     war: {
       getObjectiveWarInfo: {
+        _def: () => ({ path: ["war", "getObjectiveWarInfo"] }),
         useQuery: vi.fn(() => ({
           data: isRemoved ? null : info,
           error: null,
@@ -326,6 +339,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  cache.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -373,9 +387,6 @@ describe("WorldWarCard", () => {
 
   it("polls only the visible tab and observes settlement on Contributions", async () => {
     vi.useRealTimers();
-    const cache = new QueryClient({
-      defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-    });
     const read = vi.fn(async () => info);
     Object.assign(client.api.war.getObjectiveWarInfo, {
       useQuery: (input: { isFieldView?: boolean }, options: object) =>
@@ -386,11 +397,7 @@ describe("WorldWarCard", () => {
         .getQueryCache()
         .findAll({ type: "active" })
         .map((q) => q.queryKey);
-    const view = render(
-      <QueryClientProvider client={cache}>
-        <WorldWarCard war={info.war} user={user} />
-      </QueryClientProvider>,
-    );
+    const view = render(<WorldWarCard war={info.war} user={user} />);
     const contributions = await view.findByRole("tab", { name: "Contributions" });
     expect(activeKeys()).toEqual([[{ warId: "ww-1", isFieldView: true }]]);
     expect(read).toHaveBeenCalledTimes(1);
@@ -408,7 +415,6 @@ describe("WorldWarCard", () => {
     expect(view.getByText("Winner")).toBeDefined();
     expect(activeKeys()).toEqual([[{ warId: "ww-1", isFieldView: true }]]);
     view.unmount();
-    cache.clear();
   });
 
   it("loads historical standings only on expansion without refreshing the war room", () => {

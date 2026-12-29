@@ -38,7 +38,7 @@ export const ObjectiveWarPanel = ({
   onNavigate?: () => void;
 }) => {
   const { data, error, isPending, refetch } = useWarPanelInfo(warId, isFieldView);
-  const actions = useWarPanelActions(warId, data);
+  const actions = useWarPanelActions(warId, data, isFieldView);
   const {
     user,
     timeDiff,

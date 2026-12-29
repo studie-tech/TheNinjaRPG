@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as navigation from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -56,7 +58,8 @@ const invalidateWars = vi.fn(async () => {});
 const invalidateClaims = vi.fn(async () => {});
 const invalidateCyphers = vi.fn(async () => {});
 const invalidateUser = vi.fn(async () => {});
-const updateUser = vi.fn(async (_patch: unknown) => {});
+const updateUser = vi.fn(async (_patch: unknown) => true);
+let cache: QueryClient;
 const router = testRouter("war-panels");
 const NOW = Date.UTC(2026, 9, 1, 12);
 let timeDiff: number;
@@ -165,7 +168,9 @@ const makeInfo = (): ObjectiveInfo => ({
 });
 
 const RouterProvider = ({ children }: { children: ReactNode }) => (
-  <AppRouterContext.Provider value={router}>{children}</AppRouterContext.Provider>
+  <QueryClientProvider client={cache}>
+    <AppRouterContext.Provider value={router}>{children}</AppRouterContext.Provider>
+  </QueryClientProvider>
 );
 /** Renders under the app router; `rerender` keeps the provider, so the tree stays mounted. */
 const mount = (children: ReactNode) => render(children, { wrapper: RouterProvider });
@@ -224,6 +229,7 @@ beforeEach(() => {
     sector: 20,
   } as NonNullable<UserWithRelations>;
   info = makeInfo();
+  cache = new QueryClient();
   objectiveError = null;
   claimError = null;
   isPending = false;
@@ -260,6 +266,7 @@ beforeEach(() => {
       acceptMercenary: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       leaveMercenary: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       getObjectiveWarInfo: {
+        _def: () => ({ path: ["war", "getObjectiveWarInfo"] }),
         useQuery: vi.fn(
           (_input: unknown, options: { refetchInterval: PollInterval }) => {
             pollInterval = options.refetchInterval;
@@ -320,6 +327,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  cache.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -648,32 +656,92 @@ describe("war field objectives", () => {
     expect(invalidateWars).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes only the objective panel for confirmed mission starts and cancellations", async () => {
-    const view = mount(<ObjectiveWarPanel warId="war-1" />);
-    openTab(view, "Missions");
-    fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
-    const attempt = readyAttempt(new Date(NOW + 60_000).toISOString());
-    await act(() =>
-      start.respond({
-        success: true,
-        message: "Mission started",
-        userPatch: { warMission: attempt },
-      }),
-    );
-    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
-    info!.attempt = attempt;
-    view.rerender(<ObjectiveWarPanel warId="war-1" />);
-    fireEvent.click(view.getByRole("button", { name: "Cancel mission" }));
-    await act(() =>
-      cancel.respond({
-        success: true,
-        message: "Mission cancelled",
-        userPatch: { warMission: null },
-      }),
-    );
-    expect(invalidateObjective).toHaveBeenCalledTimes(2);
-    expect(invalidateWars).not.toHaveBeenCalled();
-  });
+  it.each(["townhall", "field"])(
+    "patches confirmed starts and cancellations without rereading the %s panel",
+    async (location) => {
+      const isFieldView = location === "field";
+      const query = client.api.war.getObjectiveWarInfo;
+      const full = getQueryKey(query, { warId: "war-1" }, "query");
+      const field = getQueryKey(query, { warId: "war-1", isFieldView: true }, "query");
+      const [active, sibling] = isFieldView ? [field, full] : [full, field];
+      cache.setQueryData(active, info);
+      cache.setQueryData(sibling, info, { updatedAt: NOW - 1000 });
+      const read = vi.fn(async () => info);
+      Object.assign(query, {
+        useQuery: (input: { warId: string; isFieldView?: boolean }, options: object) =>
+          useQuery({
+            queryKey: getQueryKey(query, input, "query"),
+            queryFn: read,
+            ...options,
+          }),
+      });
+      const view = mount(<ObjectiveWarPanel warId="war-1" isFieldView={isFieldView} />);
+      openTab(view, "Missions");
+      fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
+      const attempt = readyAttempt(new Date(NOW + 60_000).toISOString());
+      await act(() =>
+        start.respond({
+          success: true,
+          message: "Mission started",
+          userPatch: { warMission: attempt },
+        }),
+      );
+      expect(cache.getQueryData(active)).toEqual({ ...info, attempt });
+      expect(cache.getQueryState(sibling)).toMatchObject({
+        isInvalidated: true,
+        dataUpdatedAt: NOW - 1000,
+      });
+      fireEvent.click(view.getByRole("button", { name: "Cancel mission" }));
+      await act(() =>
+        cancel.respond({
+          success: true,
+          message: "Mission cancelled",
+          userPatch: { warMission: null },
+        }),
+      );
+      expect(view.queryByRole("button", { name: "Cancel mission" })).toBeNull();
+      expect(cache.getQueryData(active)).toEqual(info);
+      expect(cache.getQueryState(active)?.isInvalidated).toBe(false);
+      expect(read).not.toHaveBeenCalled();
+      expect(invalidateObjective).not.toHaveBeenCalled();
+      expect(invalidateWars).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["panel", "other tab", "profile"])(
+    "reconciles the attempt after a newer read from the %s",
+    async (changed) => {
+      const query = client.api.war.getObjectiveWarInfo;
+      const field = getQueryKey(query, { warId: "war-1", isFieldView: true }, "query");
+      const full = getQueryKey(query, { warId: "war-1" }, "query");
+      cache.setQueryData(field, info, { updatedAt: NOW - 1000 });
+      const view = mount(<ObjectiveWarPanel warId="war-1" isFieldView />);
+      openTab(view, "Missions");
+      fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
+      if (changed === "profile") updateUser.mockResolvedValueOnce(false);
+      else
+        cache.setQueryData(changed === "panel" ? field : full, {
+          ...info,
+          attempt: readyAttempt(),
+        });
+      const before = cache.getQueryData(field);
+      await act(() =>
+        start.respond({
+          success: true,
+          message: "Mission started",
+          userPatch: { warMission: { ...readyAttempt(), id: "superseded" } },
+        }),
+      );
+      expect(cache.getQueryData(field)).toBe(before);
+      expect(cache.getQueryState(field)?.isInvalidated).toBe(true);
+      if (changed === "other tab") {
+        expect(cache.getQueryData<ObjectiveInfo>(full)?.attempt).toEqual(
+          readyAttempt(),
+        );
+        expect(cache.getQueryState(full)?.isInvalidated).toBe(true);
+      }
+    },
+  );
 
   it.each([
     { villageId: "own", side: "own", destination: "Enemy village", sector: 20 },

@@ -1,12 +1,24 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { getWarMissionPanelUpdate } from "@/deltas/war";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
+
+type WarPanel = RouterOutputs["war"]["getObjectiveWarInfo"];
+
+const panelInput = (warId: string, isFieldView: boolean) =>
+  isFieldView ? { warId, isFieldView } : { warId };
+
+const panelKey = (warId: string, isFieldView: boolean) =>
+  getQueryKey(api.war.getObjectiveWarInfo, panelInput(warId, isFieldView), "query");
 
 /** Poll a single panel variant while its war is active. */
 export const useWarPanelInfo = (
@@ -15,17 +27,14 @@ export const useWarPanelInfo = (
   enabled = true,
   staleTime = Infinity,
 ) =>
-  api.war.getObjectiveWarInfo.useQuery(
-    isFieldView ? { warId, isFieldView } : { warId },
-    {
-      enabled,
-      staleTime,
-      refetchInterval: (query) =>
-        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
-          ? 10000
-          : false,
-    },
-  );
+  api.war.getObjectiveWarInfo.useQuery(panelInput(warId, isFieldView), {
+    enabled,
+    staleTime,
+    refetchInterval: (query) =>
+      query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
+        ? 10000
+        : false,
+  });
 
 /** The card observes both keys. Only the visible panel tab polls, including after a switch. */
 export const useWorldWarInfo = (
@@ -43,8 +52,12 @@ export const useWorldWarInfo = (
 /** Bind objective and World War actions to the war and profile revision that started them. */
 export const useWarPanelActions = (
   warId: string,
-  data: RouterOutputs["war"]["getObjectiveWarInfo"] | undefined,
+  data: WarPanel | undefined,
+  isFieldView: boolean,
 ) => {
+  const client = useQueryClient();
+  const panel = useQueryCacheUpdate<WarPanel>(panelKey(warId, isFieldView));
+  const otherPanel = useQueryCacheUpdate<WarPanel>(panelKey(warId, !isFieldView));
   const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   const {
     data: user,
@@ -97,24 +110,51 @@ export const useWarPanelActions = (
     setFeedback(null);
     return { warId, revision: prepareUserUpdate() };
   };
+  const preparePanel = () => ({
+    ...onMutate(),
+    userId: user?.userId,
+    attemptId: data?.attempt?.id,
+    panel: panel.prepareUpdate(),
+    otherPanel: otherPanel.prepareUpdate(),
+  });
   const panelOptions = (action: "attempt" | "completion" | "lobby") => ({
-    onMutate,
+    onMutate: preparePanel,
     onError,
     onSuccess: async (
       result: UserDeltaResponse,
       _input: unknown,
-      snapshot: ReturnType<typeof onMutate>,
+      snapshot: ReturnType<typeof preparePanel>,
     ) => {
-      if (result.success || result.userPatch || result.userRecovery) {
-        await updateUser(result, { revision: snapshot.revision });
-      }
+      const sameUser = !!snapshot.userId && snapshot.userId === user?.userId;
+      const attempt = result.userPatch?.warMission;
+      const matches = sameUser && (!attempt || attempt.warId === snapshot.warId);
+      const profileApplied =
+        (result.success || result.userPatch || result.userRecovery) &&
+        (await updateUser(matches ? result : undefined, {
+          revision: snapshot.revision,
+        }));
       setFeedback(result);
+      if (action === "attempt" && result.success && matches && attempt !== undefined) {
+        // World War displays the newest of the two views. A local write must never
+        // move an older snapshot ahead of a newer settlement in the other tab.
+        const other = client.getQueryState(snapshot.otherPanel.key);
+        const source = client.getQueryState(snapshot.panel.key);
+        const canPatch =
+          profileApplied &&
+          (!other ||
+            (other.fetchStatus === "idle" &&
+              other.dataUpdatedAt <= (source?.dataUpdatedAt ?? 0)));
+        void panel.updateCache(
+          canPatch
+            ? (current) => getWarMissionPanelUpdate(current, snapshot, attempt)
+            : undefined,
+          snapshot.panel,
+        );
+        void otherPanel.updateCache(undefined, snapshot.otherPanel);
+        return;
+      }
       void utils.war.getObjectiveWarInfo.invalidate({ warId: snapshot.warId });
-      // Only completion changes the war itself. Reconcile stale or rejected attempts too.
-      const isConfirmedAttempt =
-        result.success && result.userPatch?.warMission !== undefined;
-      if (action === "completion" || (action === "attempt" && !isConfirmedAttempt))
-        void utils.war.getActiveWars.invalidate();
+      if (action !== "lobby") void utils.war.getActiveWars.invalidate();
     },
   });
   const battleOptions = {
