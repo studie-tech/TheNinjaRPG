@@ -26,9 +26,10 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
   const utils = api.useUtils();
   const { prepareUserUpdate, updateUser } = useUserDataSelector((user) => user.userId);
   const { data: activity } = api.raids.getQueuedActivity.useQuery(undefined, {
-    // Let the seat check handle focus and reconnect before a missing lobby
-    // can replace the Cypher notice with UNKNOWN.
-    staleTime: (query) => (query.state.data?.kind === "CYPHER_HUNT" ? Infinity : 0),
+    // Keep known seats across focus and reconnect so the lobby can confirm a loss
+    // even when the player was on Solo Battle while the shrine party closed.
+    staleTime: ({ state: { data } }) =>
+      data?.kind === "CYPHER_HUNT" || data?.kind === "SHRINE" ? Infinity : 0,
     gcTime: 0,
     // Admission claims the status before it stores the seat, so look again until it exists.
     refetchInterval: (query) =>

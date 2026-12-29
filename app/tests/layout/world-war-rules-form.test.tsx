@@ -25,6 +25,7 @@ let rules: WorldWarRules | undefined;
 let isPending: boolean;
 let viewerRole: string;
 let viewerVillageId: string;
+let profileWarId: string | undefined;
 let previewData: {
   activeWorldWarId: string | null;
   activeWarCount: number;
@@ -59,6 +60,7 @@ beforeEach(() => {
   isPending = true;
   viewerRole = "OWNER";
   viewerVillageId = "horizon";
+  profileWarId = undefined;
   previewStatus = "idle";
   previewFailed = false;
   previewData = {
@@ -115,6 +117,7 @@ beforeEach(() => {
     data: {
       role: viewerRole,
       villageId: viewerVillageId,
+      activeWorldWarId: profileWarId,
       village: {
         id: viewerVillageId,
         type: "VILLAGE",
@@ -321,13 +324,44 @@ describe("WorldWarAdminControls", () => {
     },
   );
 
-  it("does not carry a confirmation over to a different World War", () => {
-    previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+  it("reconciles a peer's replacement and cancellation in an excluded settlement", () => {
+    profileWarId = "ww-1";
+    previewData = { ...previewData!, activeWorldWarId: profileWarId };
     const view = render(<WorldWarAdminControls />);
     fireEvent.click(view.getByRole("button", { name: "End World War" }));
-    previewData = { ...previewData, activeWorldWarId: "ww-2" };
+    expect(refetchPreview).not.toHaveBeenCalled();
+    profileWarId = "ww-2";
+    view.rerender(<WorldWarAdminControls />);
+    expect(refetchPreview).toHaveBeenCalledTimes(1);
+    previewData = { ...previewData, activeWorldWarId: profileWarId };
+    previewStatus = "idle";
     view.rerender(<WorldWarAdminControls />);
     expect(view.queryByRole("dialog")).toBeNull();
     expect(adminEndWar.mutate).not.toHaveBeenCalled();
+
+    profileWarId = undefined;
+    view.rerender(<WorldWarAdminControls />);
+    expect(refetchPreview).toHaveBeenCalledTimes(2);
+    previewData = { ...previewData, activeWorldWarId: null };
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    expect(view.getByRole("button", { name: "Trigger World War" })).toBeDefined();
+    expect(refetchPreview).toHaveBeenCalledTimes(2);
+    expect(refreshUser).not.toHaveBeenCalled();
+  });
+
+  it("uses a matching preview whether local invalidation finishes before or after the profile", () => {
+    const view = render(<WorldWarAdminControls />);
+    previewStatus = "fetching";
+    profileWarId = "ww-1";
+    view.rerender(<WorldWarAdminControls />);
+    previewData = { ...previewData!, activeWorldWarId: profileWarId };
+    previewStatus = "idle";
+    view.rerender(<WorldWarAdminControls />);
+    previewData = { ...previewData, activeWorldWarId: null };
+    view.rerender(<WorldWarAdminControls />);
+    profileWarId = undefined;
+    view.rerender(<WorldWarAdminControls />);
+    expect(refetchPreview).not.toHaveBeenCalled();
   });
 });

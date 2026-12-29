@@ -1,7 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Globe, Swords } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import type { z } from "zod";
 import { api } from "@/app/_trpc/client";
@@ -128,7 +128,10 @@ export const WorldWarRulesForm = () => {
 
 /** Admins and the owner can manage a World War from any settlement. */
 export const WorldWarAdminControls = () => {
-  const { data: user } = useUserDataSelector((u) => ({ role: u.role }));
+  const { data: user } = useUserDataSelector((u) => ({
+    role: u.role,
+    activeWorldWarId: u.activeWorldWarId,
+  }));
   const isAllowed = !!user && canTriggerWorldWar(user.role);
   const { isPending, showDialog, setShowDialog, triggerWorldWar } =
     useTriggerWorldWar();
@@ -142,6 +145,17 @@ export const WorldWarAdminControls = () => {
     enabled: isAllowed,
     staleTime: 10_000,
   });
+  const activeWorldWarId = preview?.activeWorldWarId;
+  const profileWarId = user?.activeWorldWarId ?? null;
+  const observedWarId = useRef(profileWarId);
+  useEffect(() => {
+    // Excluded settlements have no participant card to detect a peer's change.
+    // Let a local trigger or cancellation finish refreshing the preview first.
+    if (!isAllowed || fetchStatus !== "idle" || observedWarId.current === profileWarId)
+      return;
+    observedWarId.current = profileWarId;
+    if (activeWorldWarId !== profileWarId) void refetch({ cancelRefetch: false });
+  }, [isAllowed, fetchStatus, profileWarId, activeWorldWarId, refetch]);
 
   if (!isAllowed) return null;
 
@@ -160,7 +174,6 @@ export const WorldWarAdminControls = () => {
       </div>
     );
 
-  const activeWorldWarId = preview?.activeWorldWarId;
   const eligibleCount = preview?.eligibleVillages.length ?? 0;
   const isLoadingPreview = fetchStatus !== "idle" || !preview;
 

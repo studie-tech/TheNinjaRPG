@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as combatEntry from "@/hooks/combatEntry";
@@ -12,6 +14,8 @@ import { QueueNotice } from "@/layout/QueueNotice";
 import { ShrineBattleLobby } from "@/layout/ShrineBattleLobby";
 import type { QueuedActivity } from "@/libs/queuedActivity";
 import * as toast from "@/libs/toast";
+import { shareUserCache } from "@/utils/userCacheSharing";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 const leave = {
@@ -53,6 +57,11 @@ type ReadOptions = {
 const read = vi.fn((_input: undefined, _options: ReadOptions) => ({ data: activity }));
 
 beforeEach(() => {
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({} as never);
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   vi.spyOn(quick, "useQuickMatch").mockReturnValue(undefined);
   status = "QUEUED";
   for (const mock of [
@@ -242,6 +251,20 @@ describe("queue notice", () => {
     expect(refreshActivity).toHaveBeenCalledTimes(1);
   });
 
+  const shrinePage = (team = true) => (
+    <>
+      <QueueNotice />
+      {team && (
+        <ShrineBattleLobby
+          sectorNumber={7}
+          userId="player"
+          sideVillageId="own"
+          defenderVillageId="target"
+        />
+      )}
+    </>
+  );
+
   it.each([
     ["AWAKE", "open"],
     ["AWAKE", "remounted"],
@@ -250,11 +273,6 @@ describe("queue notice", () => {
   ] as const)(
     "reconciles %s once after losing a seat in the %s shrine lobby",
     async (confirmedStatus, lobby) => {
-      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({} as never);
-      vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
-        prepareCombatEntry: vi.fn(),
-        loadBattle: vi.fn(),
-      });
       activity = { kind: "SHRINE", lobbyId: "party", sector: 7 };
       let lobbyId: string | undefined = activity.lobbyId;
       let isSuccess = true;
@@ -272,29 +290,18 @@ describe("queue notice", () => {
           }),
         },
       });
-      const page = () => (
-        <>
-          <QueueNotice />
-          <ShrineBattleLobby
-            sectorNumber={7}
-            userId="player"
-            sideVillageId="own"
-            defenderVillageId="target"
-          />
-        </>
-      );
-      const view = render(page());
+      const view = render(shrinePage());
       expect(view.getByRole("button", { name: "Leave" })).toBeDefined();
       if (lobby === "remounted") {
         // Switching to Solo Battle unmounts only the team lobby.
-        view.rerender(<QueueNotice />);
+        view.rerender(shrinePage(false));
         isFetchedAfterMount = false;
       }
       lobbyId = undefined;
-      if (!isFetchedAfterMount) view.rerender(page());
+      if (!isFetchedAfterMount) view.rerender(shrinePage());
       isFetchedAfterMount = true;
       isSuccess = false;
-      view.rerender(page());
+      view.rerender(shrinePage());
       expect(refreshUser).not.toHaveBeenCalled();
 
       refreshUser.mockImplementationOnce(async () => {
@@ -306,9 +313,9 @@ describe("queue notice", () => {
           activity = { kind: "SHRINE", lobbyId: "replacement", sector: 7 };
         });
       isSuccess = true;
-      view.rerender(page());
+      view.rerender(shrinePage());
       await Promise.resolve();
-      view.rerender(page());
+      view.rerender(shrinePage());
       expect(refreshUser).toHaveBeenCalledTimes(1);
       expect(
         view.getByRole("button", { name: "Create Shrine Attack Party" }),
@@ -320,7 +327,7 @@ describe("queue notice", () => {
       }
       expect(refreshActivity).toHaveBeenCalledTimes(1);
       lobbyId = "replacement";
-      view.rerender(page());
+      view.rerender(shrinePage());
       fireEvent.click(view.getByRole("button", { name: "Leave queue" }));
       fireEvent.click(view.getByRole("button", { name: "Leave" }));
       expect(leave.shrine.mock.calls).toEqual([
@@ -329,10 +336,84 @@ describe("queue notice", () => {
       ]);
       status = "AWAKE";
       lobbyId = undefined;
-      view.rerender(page());
+      view.rerender(shrinePage());
       expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("keeps a shrine seat across focus and reconnect until Team confirms its loss", async () => {
+    Object.assign(client.api, {
+      raids: testApi.raids,
+      shrine: testApi.shrine,
+      useUtils: testApi.useUtils,
+    });
+    const cache = new QueryClient({
+      defaultOptions: {
+        queries: {
+          staleTime: Infinity,
+          retry: false,
+          structuralSharing: shareUserCache,
+        },
+      },
+    });
+    const profileKey = getQueryKey(testApi.profile.getUser, undefined, "query");
+    const writeProfile = () =>
+      cache.setQueryData(profileKey, { userData: { userId: "player", status } });
+    writeProfile();
+    refreshUser.mockImplementationOnce(async () => {
+      status = "AWAKE";
+      writeProfile();
+      return true;
+    });
+    activity = { kind: "SHRINE", lobbyId: "party", sector: 7 };
+    const readActivity = vi.fn(() => activity);
+    const readLobby = vi.fn(() =>
+      activity.kind === "SHRINE"
+        ? [{ id: activity.lobbyId, queue: [{ userId: "player" }] }]
+        : [],
+    );
+    const trpc = fakeTrpcClient((path) =>
+      path === "raids.getQueuedActivity" ? readActivity() : readLobby(),
+    );
+    const page = (team: boolean) => (
+      <TrpcTestProviders client={trpc} queryClient={cache}>
+        {shrinePage(team)}
+      </TrpcTestProviders>
+    );
+    const view = render(page(true));
+    try {
+      await view.findByRole("button", { name: "Leave queue" });
+      await view.findByRole("button", { name: "Leave" });
+      view.rerender(page(false));
+      await act(async () => {
+        focusManager.setFocused(false);
+        activity = { kind: "UNKNOWN" };
+        focusManager.setFocused(true);
+      });
+      await act(async () => {
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+      });
+      view.rerender(page(true));
+      // The lobby's next foreground poll confirms the party has disappeared.
+      await act(async () =>
+        cache.refetchQueries({
+          queryKey: getQueryKey(testApi.shrine.getShrineBattles),
+        }),
+      );
+      await view.findByRole("button", { name: "Create Shrine Attack Party" });
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      expect(readActivity).toHaveBeenCalledTimes(1);
+      expect(readLobby).toHaveBeenCalledTimes(2);
+      view.rerender(page(true));
+      expect(view.queryByRole("region", { name: "Queue status" })).toBeNull();
+    } finally {
+      view.unmount();
+      cache.clear();
+      focusManager.setFocused(undefined);
+      onlineManager.setOnline(true);
+    }
+  });
 
   it.each([
     { kind: "SHRINE", lobbyId: "party", sector: 8 },
