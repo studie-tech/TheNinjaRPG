@@ -30,7 +30,10 @@ import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
-import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
+import {
+  COMBAT_TIMELINE_SELECTOR,
+  guidedLessonAtom,
+} from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -302,6 +305,43 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.querySelector("[data-spotlight-keep]")).toBeTruthy();
     expect(spotlight?.querySelector("button")).toBeNull();
     expect(spotlight?.className).toContain("pointer-events-none");
+  });
+
+  it("labels History beside the button on a narrow battlefield", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      getDefaultStore().set(guidedLessonAtom, {
+        id: "lesson",
+        step: {
+          id: "compare",
+          title: "Compare hits",
+          target: "#lesson-control",
+          marks: [{ selector: COMBAT_TIMELINE_SELECTOR, label: "Timeline" }],
+        },
+      });
+      render(
+        <>
+          <button
+            type="button"
+            id="combat-history"
+            data-state="closed"
+            ref={(el) => {
+              if (el) el.getBoundingClientRect = () => new DOMRect(8, 580, 40, 38);
+            }}
+          >
+            History
+          </button>
+          {highlightedAssistant()}
+        </>,
+      );
+      const label = document.querySelector("[data-spotlight-keep].border-dashed span");
+      expect(label?.textContent).toBe("Timeline");
+      expect(label?.classList.contains("left-full")).toBe(true);
+    } finally {
+      window.innerWidth = width;
+    }
   });
 
   it("reveals the requested battle action once and leaves subsequent swipes alone", () => {

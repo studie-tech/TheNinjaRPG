@@ -74,6 +74,7 @@ import {
 import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
+  COMBAT_TIMELINE_SELECTOR,
   type GuidedLessonMark,
   type GuidedLessonStep,
   guidedLessonAtom,
@@ -181,6 +182,8 @@ const DODGE_TOP_PROPERTY = "--activity-dock-dodge-top";
 const ACTIVITY_DOCK_WIDTH_PROPERTY = "--activity-dock-width";
 /** The Activity dock's own width. */
 const ACTIVITY_DOCK_FULL_WIDTH_PX = 420;
+/** A narrow rail still fits the dock tabs and the lesson's action prompt. */
+const ACTIVITY_DOCK_RAIL_WIDTH_PX = 256;
 /** Widest strip the dock becomes under a fight, and the height its lessons take there. */
 const ACTIVITY_DOCK_STRIP_WIDTH_PX = 760;
 const ACTIVITY_DOCK_STRIP_HEIGHT_PX = 190;
@@ -1957,6 +1960,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         findGuidedTarget(target.selector) ??
         findCombatActionsTab(target.selector.slice(1)),
       revealOnly: true,
+      includeTimeline: step.marks?.some((m) => m.selector === COMBAT_TIMELINE_SELECTOR),
       pathname,
     });
   // A blocking step takes the keyboard focus, so its answers are one Tab away.
@@ -2580,6 +2584,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   enabled,
   find,
   revealOnly,
+  includeTimeline = false,
   pathname,
   foldScope = pathname,
 }: {
@@ -2593,6 +2598,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
    * the screen, for scenes (a fight, a card table) that must stay in view around it.
    */
   revealOnly: boolean;
+  includeTimeline?: boolean;
   pathname: string;
 }) => {
   const [highlight, setHighlight] = useState<{
@@ -2741,7 +2747,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       }
       // A fight is placed once its field has laid out, since the dock's width and the
       // scroll both follow it.
-      const isFieldPending = isCombat && !fitActivityDockBesideField();
+      const isFieldPending = isCombat && !fitActivityDockBesideField(includeTimeline);
       const before = highlightInfo.element.getBoundingClientRect();
       const view = getPageView(highlightInfo.element);
       const scrollTop = getPageScrollTop(view);
@@ -2749,7 +2755,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const isGliding = !!placement.glide?.isActive;
       // In a fight the action tiles under the field have to stay in view and clear of
       // the panel together with the target.
-      const clear = isCombat ? withCombatActions(before) : before;
+      const clear = isCombat ? withCombatActions(before, includeTimeline) : before;
       const panel = getAssistantPanelRect();
       // In a fight the AP bar must stay in view with the target.
       const timerTop = isCombat
@@ -3028,7 +3034,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
       document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
     };
-  }, [step, enabled, pathname, revealOnly, foldScope]);
+  }, [step, enabled, pathname, revealOnly, includeTimeline]);
 
   return { highlight, panelDodgesHighlight, panelCrowdsHighlight };
 };
@@ -3572,13 +3578,13 @@ const getAssistantPanelRect = (): DOMRect | null => {
 
 /**
  * Sizes the dock for a fight so it covers neither the field nor the action tiles under it.
- * It never narrows: where its own width does not fit beside the battlefield it becomes a
+ * A marked timeline can narrow the dock to a side rail. Otherwise it can become a
  * strip along the foot, which the placement scrolls the fight clear of. A screen too short
  * for the strip keeps its own width, on the side the action tiles leave free.
  * Measured from the dock's fixed edge, so resizing it never changes the answer.
  * Returns false while the field has not laid out yet.
  */
-const fitActivityDockBesideField = () => {
+const fitActivityDockBesideField = (includeTimeline: boolean) => {
   const field = document
     .getElementById("tutorial-combat-field")
     ?.getBoundingClientRect();
@@ -3590,10 +3596,10 @@ const fitActivityDockBesideField = () => {
     return false;
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
   const isOnLeft = dock.left < viewportWidth - dock.right;
+  const fight = withCombatActions(field, includeTimeline);
   const room =
-    (isOnLeft ? field.left - dock.left : dock.right - field.right) -
+    (isOnLeft ? fight.left - dock.left : dock.right - fight.right) -
     ACTIVITY_DOCK_FIELD_GAP_PX;
-  const fight = withCombatActions(field);
   const timer = document
     .getElementById("tutorial-combat-action-timer")
     ?.getBoundingClientRect();
@@ -3601,9 +3607,11 @@ const fitActivityDockBesideField = () => {
   const fitsStrip =
     fightHeight + ACTIVITY_DOCK_STRIP_HEIGHT_PX + 2 * ACTIVITY_DOCK_FIELD_GAP_PX <=
     window.innerHeight;
-  const isBeside = room >= ACTIVITY_DOCK_FULL_WIDTH_PX;
+  const isBeside =
+    room >=
+    (includeTimeline ? ACTIVITY_DOCK_RAIL_WIDTH_PX : ACTIVITY_DOCK_FULL_WIDTH_PX);
   const width = isBeside
-    ? ACTIVITY_DOCK_FULL_WIDTH_PX
+    ? Math.min(room, ACTIVITY_DOCK_FULL_WIDTH_PX)
     : Math.min(
         (isOnLeft ? viewportWidth - dock.left : dock.right) -
           ACTIVITY_DOCK_FIELD_GAP_PX,
@@ -3616,9 +3624,15 @@ const fitActivityDockBesideField = () => {
   return true;
 };
 
-/** The target together with a fight's action tiles, which must stay in view with it. */
-const withCombatActions = (target: DOMRect): ScreenEdges =>
-  [...document.querySelectorAll('[id^="tutorial-combat-action-"]')]
+/** Keep the action tiles and any marked inline timeline clear of the lesson dock. */
+const withCombatActions = (target: DOMRect, includeTimeline = false): ScreenEdges =>
+  [
+    ...document.querySelectorAll(
+      includeTimeline
+        ? '[id^="tutorial-combat-action-"], [data-spotlight-panel] [data-combat-timeline]'
+        : '[id^="tutorial-combat-action-"]',
+    ),
+  ]
     .filter((tile) => tile.id !== "tutorial-combat-action-timer")
     .map((tile) => tile.getBoundingClientRect())
     .filter(isUsableHighlightRect)
@@ -3731,6 +3745,11 @@ const useGuidedMarks = (
           next.push({
             key: `${mark.selector}#${next.length}`,
             label: mark.label,
+            // On a phone the lesson sits immediately above the History button.
+            beside:
+              element.id === "combat-history" &&
+              window.innerWidth <= 870 &&
+              rect.left < window.innerWidth / 2,
             box: {
               top: rect.top,
               left: rect.left,
@@ -3744,7 +3763,11 @@ const useGuidedMarks = (
         prev.length === next.length &&
         prev.every((mark, index) => {
           const other = next[index];
-          return other?.key === mark.key && isSameBox(mark.box, other.box);
+          return (
+            other?.key === mark.key &&
+            mark.beside === other.beside &&
+            isSameBox(mark.box, other.box)
+          );
         })
           ? prev
           : next,

@@ -64,6 +64,8 @@ export interface LessonPlan {
   title: string;
   goal: string;
   tip: string;
+  /** Guidance for attempts where the closing tip assumes a demonstration already happened. */
+  practiceTip?: string;
   steps: readonly LessonStep[];
   challenge?: string;
   choices?: readonly LessonMove[];
@@ -443,9 +445,13 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "pierce",
-        "Guard is still there. Pierce goes through it for this hit. Compare the two damage numbers on the timeline to see when bypassing a defense pays off.",
+        "Guard is still there. Pierce goes through it for this hit. Afterward, compare the damage from both hits in History.",
       ],
     ],
+    {
+      practiceTip:
+        "Land Basic Attack first, then Pierce. Pierce bypasses damage reduction for its own hit and leaves Guard in place.",
+    },
   ),
   Conversion: genin(
     "Turn Damage into Sustain",
@@ -745,7 +751,7 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Instant:
     "Flash Focus took effect immediately. Using it before your strike let you benefit from the bonus in the same turn.",
   Pierce:
-    "Your first hit met heavy damage reduction. Pierce bypassed that reduction while leaving the guard in place.",
+    "Guard softened your Basic Attack. Pierce bypassed the reduction and left Guard in place.",
   Conversion:
     "Feast let your damage restore health and build a shield. Ember Fang added healing on the hit and afterburn on the target.",
   Counters:

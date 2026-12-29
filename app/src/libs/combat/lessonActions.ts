@@ -268,6 +268,6 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
     case "tonic":
       return "Your only tonic is spent. Leave the lesson and retry to restore your supply.";
     default:
-      return plan.tip;
+      return plan.practiceTip ?? plan.tip;
   }
 }

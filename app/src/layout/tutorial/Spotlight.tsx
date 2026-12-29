@@ -370,9 +370,11 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
             : cn(
                 "absolute max-w-[160px] truncate rounded-sm bg-sky-300 px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-sky-950 shadow",
                 // Inside the edge of a bar or a row of buttons the name would cover all of it.
-                above
-                  ? "-top-0.5 left-0 -translate-y-full"
-                  : "-top-2 left-1/2 -translate-x-1/2",
+                mark.beside
+                  ? "top-1/2 left-full ml-2 -translate-y-1/2"
+                  : above
+                    ? "-top-0.5 left-0 -translate-y-full"
+                    : "-top-2 left-1/2 -translate-x-1/2",
               )
         }
       >
@@ -1135,6 +1137,7 @@ type PinCutout = {
 /** A marked element's box and name; `key` tells marks apart across measurements. */
 export interface SpotlightMark {
   key: string;
+  beside?: boolean;
   box: SpotlightBox;
   /** Shown on the dashed ring; an unnamed ("") element is uncovered alone. */
   label: string;

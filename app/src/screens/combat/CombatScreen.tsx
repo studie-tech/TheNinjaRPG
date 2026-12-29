@@ -801,6 +801,14 @@ export function CombatScreen() {
     );
 
   const renderBattlefield = useCallback(() => {
+    const ratio =
+      !worldBattle && battle && !resultShown
+        ? hexGridHeightRatio(battle.width, battle.height)
+        : undefined;
+    // Keep an inline lesson's timer, actions and timeline together on short laptops.
+    // Constrain the width so the map and its tile targets retain their aspect ratio.
+    const fitLesson =
+      battle?.extraState.combatLesson && config.showTimeline && !config.battleFocus;
     // Reserve the canvas while loading. Settled results use their content height so
     // rewards and follow-up actions never need a second scrollbar on small screens.
     return (
@@ -811,9 +819,13 @@ export function CombatScreen() {
             : "bg-card text-card-foreground relative box-content overflow-hidden rounded-lg border shadow-lg"
         }
         style={
-          !worldBattle && battle && !resultShown
+          ratio
             ? {
-                aspectRatio: `1 / ${hexGridHeightRatio(battle.width, battle.height)}`,
+                aspectRatio: `1 / ${ratio}`,
+                maxWidth: fitLesson
+                  ? `calc(max(320px, 100dvh - 29rem) / ${ratio})`
+                  : undefined,
+                marginInline: fitLesson ? "auto" : undefined,
               }
             : undefined
         }
@@ -823,7 +835,16 @@ export function CombatScreen() {
         {isBattleLoading && <CombatLoading explanation="Loading Battle Data" />}
       </div>
     );
-  }, [isBattleLoading, combat, worldBattle, resultShown, battle, autoBadge]);
+  }, [
+    isBattleLoading,
+    combat,
+    worldBattle,
+    resultShown,
+    battle,
+    autoBadge,
+    config.showTimeline,
+    config.battleFocus,
+  ]);
 
   /** Both layouts share action selection, editable hotkeys and the small-icon setting. */
   const renderActions = useCallback(
