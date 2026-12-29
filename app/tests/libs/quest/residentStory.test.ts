@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import { getNewTrackers } from "@/libs/quest";
 import {
   hasBriefingNotes,
   hasFieldNotes,
@@ -7,6 +8,7 @@ import {
   residentHome,
   residentStory,
 } from "@/libs/quest/residentStory";
+import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import {
   encounterProblem,
@@ -90,6 +92,55 @@ describe("Optional resident posts", () => {
     art.content.sceneCharacters = [];
     art.content.objectives[2]!.sceneBackground = "summit";
     expect(hasBriefingNotes(art)).toBe(false);
+  });
+  it("keeps the ending and first-time notices without replaying field victories", () => {
+    const battle = {
+      id: "fight",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      opponentAIs: [{ ids: ["guard"], number: 1 }],
+      successDescription: "The guard yields.",
+      nextObjectiveId: "report",
+      reward_money: 5,
+    };
+    const report = {
+      id: "report",
+      task: "user_level",
+      value: 60,
+      successDescription: "A new page in the book.",
+    };
+    const route = trackerQuest("watch", [battle, report], "starter", {
+      consecutiveObjectives: true,
+      successDescription: "Five returned.",
+      content: { postDialogue: visit, reward: { reward_money: 10 } },
+    });
+    const first = getNewTrackers(trackerUser([route]), [{ task: "any" }]);
+    const won = getNewTrackers(trackerUser([route], first.trackers), [
+      { task: "defeat_opponents", contentId: "guard", text: "Won" },
+    ]);
+    expect(won.notifications).toContain(battle.successDescription);
+    const claim = (level = 60) =>
+      getReward(
+        trackerUser([route], structuredClone(won.trackers), { level }),
+        route.id,
+      );
+    expect(claim()).toMatchObject({
+      resolved: true,
+      notifications: [report.successDescription],
+      userQuest: { quest: { successDescription: "Five returned." } },
+      rewards: { reward_money: 15 },
+    });
+    battle.completionOutcome = "Any";
+    expect(claim().notifications).toEqual([
+      battle.successDescription,
+      report.successDescription,
+    ]);
+    battle.completionOutcome = "Win";
+    expect(claim(50)).toMatchObject({
+      resolved: false,
+      notifications: [battle.successDescription],
+      rewards: { reward_money: 5 },
+    });
   });
   it("finds the tutor's letter by its place in the story even if the editor reorders the rows", () => {
     const letter = trackerUser([letterQuest()]).userQuests[0]?.quest;

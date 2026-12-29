@@ -21,6 +21,7 @@ import {
 } from "@/libs/quest";
 import { promotionExam } from "@/libs/quest/availability";
 import { getVillageEncounter } from "@/libs/quest/encounter";
+import { hasBriefingNotes } from "@/libs/quest/residentStory";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -160,6 +161,7 @@ export const getReward = (
     // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
     const encounter = getVillageEncounter(userQuest.quest, user);
     const isLiveHandIn = resolved && !!encounter;
+    const finishedBriefing = resolved && hasBriefingNotes(userQuest.quest);
     const farm = encounter && isFarmLesson(userQuest.quest);
     const objectives = completionOnly ? [] : userQuest.quest.content.objectives;
     objectives.forEach((objective, index) => {
@@ -181,7 +183,13 @@ export const getReward = (
         )
           return;
         status.collected = true;
-        if (objective.successDescription && !isLiveHandIn) {
+        // A required victory already gave its notice on the battle result screen.
+        // Replaying it here puts the story in editor order instead of route order.
+        const victoryReported =
+          finishedBriefing &&
+          objective.task === "defeat_opponents" &&
+          objective.completionOutcome === "Win";
+        if (objective.successDescription && !isLiveHandIn && !victoryReported) {
           notifications.push(objective.successDescription);
         }
         // Compose packages with their objective's direct rewards before merging the payout.
