@@ -100,9 +100,10 @@ export default function OccupationCrafting({
     });
 
   // Get currently imbuing items
-  const activeImbuingItem = (userItems || []).find((userItem) => isImbuing(userItem));
+  const now = new Date(Date.now() - timeDiff);
+  const activeImbuingItem = userItems?.find((userItem) => isImbuing(userItem, now));
   const activeImbuement = activeImbuingItem?.imbuements.find(
-    (imbuement) => imbuement.craftingFinishedAt > new Date(),
+    (imbuement) => imbuement.craftingFinishedAt > now,
   );
 
   const imbueItemMutation = api.occupation.imbueItem.useMutation({
@@ -210,7 +211,7 @@ export default function OccupationCrafting({
 
   // Derive crafting status from user data and items
   const craftingStatus = userData
-    ? getCurrentCraftingStatus(userData, userItems || [])
+    ? getCurrentCraftingStatus(userData, userItems || [], now)
     : null;
   const currentCraftingUserItemId = craftingStatus?.currentCraftingUserItemId;
 
@@ -231,7 +232,7 @@ export default function OccupationCrafting({
   >(userItem: {
     imbuements: T[];
   }) =>
-    finishedImbuements(userItem).filter(
+    finishedImbuements(userItem, now).filter(
       (imbuement) => !removedImbuementIds.has(imbuement.id),
     );
 
@@ -246,7 +247,7 @@ export default function OccupationCrafting({
       userCraftingRank,
       itemMaxImbuements,
     );
-    const currentCrystals = finishedImbuements(userItem).length;
+    const currentCrystals = finishedImbuements(userItem, now).length;
     return {
       userItem,
       effectiveMaxImbuements,
@@ -261,7 +262,6 @@ export default function OccupationCrafting({
   });
   const openImbueOptions = imbueOptions.filter((option) => option.canAddMoreCrystals);
   const rankCappedItems = imbueOptions.filter((option) => option.rankCapMessage);
-  const now = new Date(Date.now() - timeDiff);
   const incoming = userData?.serviceRequests;
   const craftService = getActiveServiceForSlot(incoming, "CRAFT", now);
   const imbuingService = getActiveServiceForSlot(incoming, "IMBUE", now);
@@ -525,6 +525,7 @@ export default function OccupationCrafting({
               subtitle="Crafts that start when the current one is ready"
               initialBreak={false}
               capacity={queueCapacity}
+              timeDiff={timeDiff}
               help="Choose a recipe while crafting to queue it. Its materials are set aside when queued and returned if you cancel before it starts. Crafting experience and quest progress are granted when a queued craft starts, also while you are offline. Waiting times are base durations; Territory War bonuses active when a job starts can shorten them."
               waitingDurationLabel="base time"
               active={
@@ -533,7 +534,7 @@ export default function OccupationCrafting({
                 craftingStatus.currentCraftingItem
                   ? {
                       title: craftingStatus.currentCraftingItem.name,
-                      finishesAt: new Date(craftingStatus.craftingFinishedAt),
+                      finishesAt: craftingStatus.craftingFinishedAt,
                     }
                   : null
               }
@@ -572,6 +573,7 @@ export default function OccupationCrafting({
                         (
                         <Countdown
                           targetDate={craftingStatus.craftingFinishedAt}
+                          timeDiff={timeDiff}
                           onEndShow="Ready!"
                           onFinish={() => {
                             void utils.item.getUserItems.invalidate();
@@ -587,12 +589,6 @@ export default function OccupationCrafting({
                     {craftingStatus.currentCraftingItem && (
                       <ItemWithEffects item={craftingStatus.currentCraftingItem} />
                     )}
-                    {craftingStatus.craftingFinishedAt &&
-                      new Date(craftingStatus.craftingFinishedAt) <= new Date() && (
-                        <div className="font-medium text-green-600 text-sm">
-                          Finished!
-                        </div>
-                      )}
                     {currentCraftingUserItemId &&
                       canChangeContent(userData?.role || "USER") && (
                         <Button
@@ -639,7 +635,8 @@ export default function OccupationCrafting({
                       <span className="font-normal text-muted-foreground text-sm">
                         (
                         <Countdown
-                          targetDate={new Date(activeImbuement.craftingFinishedAt)}
+                          targetDate={activeImbuement.craftingFinishedAt}
+                          timeDiff={timeDiff}
                           onEndShow="Ready!"
                           onFinish={() => {
                             void utils.item.getUserItems.invalidate();
@@ -1076,7 +1073,7 @@ export default function OccupationCrafting({
                         <ItemWithEffects
                           item={{
                             ...userItem.item,
-                            imbuements: finishedImbuementItems(userItem),
+                            imbuements: finishedImbuementItems(userItem, now),
                             curDurability: userItem.durability,
                           }}
                         />

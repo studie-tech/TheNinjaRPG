@@ -184,17 +184,19 @@ export const calculateItemConsumption = (
  * Get the current crafting status
  * @param userData - The user data
  * @param userItems - The user items
+ * @param now - Current server time
  * @returns The current crafting status
  */
 export const getCurrentCraftingStatus = (
   userData: UserData,
   userItems: (UserItem & { item: Item })[],
+  now: Date = new Date(),
 ) => {
   const craftingRank = getCraftingRank(userData.craftingExperience);
 
   // Find current crafting item (still in progress)
   const currentCraftingItem = userItems.find(
-    (item) => item.craftingFinishedAt && new Date(item.craftingFinishedAt) > new Date(),
+    (item) => item.craftingFinishedAt && item.craftingFinishedAt > now,
   );
 
   return {

@@ -158,9 +158,10 @@ describe("CraftingCatalog crafting rank gate", () => {
 
   it.each([
     { isCraftSlotServing: true, isQueueFull: false, label: "Service in Progress" },
+    { isCraftSlotServing: true, isQueueFull: true, label: "Service in Progress" },
     { isCraftSlotServing: false, isQueueFull: true, label: "Crafting Queue Full" },
   ])(
-    "disables a craftable recipe for $label",
+    "disables a craftable recipe for $label (queue full $isQueueFull)",
     ({ isCraftSlotServing, isQueueFull, label }) => {
       const view = renderCatalog("COMMON");
       view.rerender(

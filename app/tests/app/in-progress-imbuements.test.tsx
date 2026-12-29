@@ -277,9 +277,26 @@ const settledRow = {
   ],
 };
 
-it("leaves an unfinished imbuement off the manage imbuements card", () => {
-  stubApi();
+it("uses server time for personal work, queue timers and finished imbuements", () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const craftingFinishedAt = new Date(now - 60_000);
+  stubCraftingUser({}, 120_000);
+  stubApi({}, [
+    { ...imbuedRow, id: "crafting-row", craftingFinishedAt, imbuements: [] },
+    {
+      ...imbuedRow,
+      imbuements: [
+        { ...imbuedRow.imbuements[0], craftingFinishedAt: null },
+        { ...imbuedRow.imbuements[1], craftingFinishedAt },
+      ],
+    },
+  ]);
   renderCrafting();
+  for (const label of ["Currently Crafting", "Currently Imbuing", "Ends in"]) {
+    expect(screen.getByText(label).textContent).toContain("1 min, 0 secs");
+  }
+  expect(screen.queryByText("Finished!")).toBeNull();
   expect(cardDetails("Manage Existing Imbuements")[0]?.textContent).toBe(
     "Finished Crystal",
   );
