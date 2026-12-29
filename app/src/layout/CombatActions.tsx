@@ -466,13 +466,15 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
             >
               <HelpCircle className="h-5 w-5 cursor-pointer text-white hover:text-orange-500" />
             </PopoverTrigger>
-            <PopoverContent className="w-[300px] p-2">
+            {/* The lesson dock sits above the board, but below open move details. */}
+            <PopoverContent className="z-[70] w-[300px] p-2">
               {item.type === "jutsu" ||
               item.type === "item" ||
               item.type === "bloodline" ||
               item.type === "basic" ? (
                 <ItemWithEffects
                   item={item as Item | Jutsu | Bloodline}
+                  combatActionType={item.type === "bloodline" ? undefined : item.type}
                   hideImage
                   hideDates
                 />

@@ -32,6 +32,7 @@ import ElementImage from "@/layout/ElementImage";
 import Link from "@/layout/Link";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { getPotencyDescription, POTENCY_TAG_LABELS } from "@/libs/combat/potency";
+import type { CombatAction } from "@/libs/combat/types";
 import { getPreventTypeName, getStatTypeLabels } from "@/libs/combat/util";
 import { EVOLUTION_STAT_FIELDS } from "@/libs/evolution";
 import { getFarmPlantExperience } from "@/libs/farming";
@@ -109,6 +110,8 @@ export interface ItemWithEffectsProps {
     | QuestListing
     | GameAsset
     | GenericObject;
+  /** Live moves show effective timing. The catalog retains configured values. */
+  combatActionType?: CombatAction["type"];
   hideDetails?: boolean;
   showEvolutions?: boolean;
   imageExtra?: React.ReactNode;
@@ -1195,6 +1198,18 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                 );
               }
 
+              // The stored round count excludes the current turn. Show when a
+              // self buff actually helps while the player is choosing a move.
+              const selfBuff =
+                (props.combatActionType === "basic" ||
+                  props.combatActionType === "jutsu") &&
+                "target" in item &&
+                item.target === "SELF" &&
+                (parsedEffect?.type === "increasedamagegiven" ||
+                  parsedEffect?.type === "decreasedamagetaken");
+              const startsNow =
+                selfBuff && props.combatActionType === "jutsu" && parsedEffect.instant;
+
               // Include the configured target of selective effects in descriptions.
               const getEffectDescription = () => {
                 if (
@@ -1245,9 +1260,18 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                         )}
                         {"rounds" in parsedEffect &&
                           parsedEffect.rounds !== undefined && (
-                            <span>
-                              <b>Rounds: </b> {parsedEffect.rounds}
-                            </span>
+                            <>
+                              {selfBuff && (
+                                <span>
+                                  <b>Starts:</b>{" "}
+                                  {startsNow ? "This round" : "Next round"}
+                                </span>
+                              )}
+                              <span>
+                                <b>Rounds:</b>{" "}
+                                {parsedEffect.rounds + (startsNow ? 1 : 0)}
+                              </span>
+                            </>
                           )}
                         {"shieldRounds" in parsedEffect &&
                           parsedEffect.shieldRounds !== undefined && (

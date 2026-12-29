@@ -81,6 +81,8 @@ export function lessonRetryReason(
         ? "You used your only tonic too soon. Choose Leave lesson to restore it and try again."
         : "A required move is unavailable. Choose Leave lesson to try again.";
     const cooldown = getRemainingCooldown(action, round);
+    if (lesson === "Sequence" && move === "flash" && action.lastUsedRound === round)
+      return "You powered up too soon. Choose Leave lesson and try breaking Guard before you boost.";
     if (lesson === "Patience" && move === "basicAttack" && cooldown)
       return "Reflect hurt you. Lemu can knock you out before your next strike. Choose Leave lesson and try Clear first.";
     if (round <= deadline && round + cooldown > deadline)

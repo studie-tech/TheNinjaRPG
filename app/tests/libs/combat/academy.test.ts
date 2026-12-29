@@ -342,6 +342,15 @@ describe("Academy practice", () => {
     ).toBeUndefined();
   });
 
+  it("explains why a live boost used before Clear cannot solve the sequence", () => {
+    const early = play(practice("Sequence"), "flash", 2);
+    const actions = availableUserActions(maskBattle(early, "player"), "player");
+    expect(lessonRetryReason("Sequence", 0, early.round, actions, 80)).toContain(
+      "too soon",
+    );
+    expect(lessonRetryReason("Sequence", 2, early.round, actions, 20)).toBeUndefined();
+  });
+
   it("reserves the remaining turns and AP for puzzle steps", () => {
     const loadout = (key: CombatLesson) =>
       availableUserActions(maskBattle(practice(key), "player"), "player");

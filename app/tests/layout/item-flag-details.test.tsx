@@ -107,6 +107,24 @@ it("shows the hidden flag to content staff only and names targets in plain words
   expect(rowText(staff, "Hidden")).toBe("Hidden: no");
 });
 
+it("distinguishes an immediate combat boost from a deferred stance", () => {
+  const boost = (instant: boolean) =>
+    content({
+      target: "SELF",
+      effects: [{ type: "increasedamagegiven", power: 50, rounds: 1, instant }],
+    });
+  const view = render(
+    <ItemWithEffects item={boost(false)} combatActionType="basic" hideImage />,
+  );
+  expect(rowText(view, "Starts:")).toBe("Starts: Next round");
+  expect(rowText(view, "Rounds:")).toBe("Rounds: 1");
+  view.rerender(
+    <ItemWithEffects item={boost(true)} combatActionType="jutsu" hideImage />,
+  );
+  expect(rowText(view, "Starts:")).toBe("Starts: This round");
+  expect(rowText(view, "Rounds:")).toBe("Rounds: 2");
+});
+
 it("shows instant timing per Jutsu effect and omits it for other content", () => {
   const effects = [
     { type: "damage", power: 10, rounds: 3, instant: true },

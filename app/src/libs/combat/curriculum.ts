@@ -649,7 +649,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Order of Operations",
     "Break the guard and deliver an instantly boosted attack in one turn.",
     "Clear, Flash Focus and a basic strike use the entire AP budget. Avoid the delayed stance.",
-    "One turn, three jobs. Strip my guard, boost your damage and land a hit. Which boost will actually be working when you strike?",
+    "The order matters. Strip my Guard first, then boost your damage, then punch. You have one turn. Which boost starts in time?",
     [
       [
         "clear",

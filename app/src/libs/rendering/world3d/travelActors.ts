@@ -604,6 +604,11 @@ export const createWorldTravelActors = (options: {
         fieldMap: NormalizedSectorMap | undefined,
         group: Actor["roam"];
       const ceiling = options.modelCeiling?.();
+      // The short framing wait gives the speaker priority in the shared model queue.
+      // It ends on readiness or timeout, including when a download never settles.
+      const speaker = snapshot.speaker;
+      const framing =
+        speaker?.onFramed && !speaker.showDetail && records.has(speaker.key);
       let showTracks = false;
       const showFeet = ceiling === "full" && options.footContacts?.();
       // Share the scene cadence, including its lower idle rate.
@@ -996,8 +1001,9 @@ export const createWorldTravelActors = (options: {
         const centre = { x, y: battlePin ? y + 2 : y + 1, z };
 
         // Keep the speaker loading even when the previous camera cannot see the post.
+        const speaking = speaker?.key === placement.key;
         const near =
-          snapshot.speaker?.key === placement.key ||
+          speaking ||
           (options.near(centre, 4) &&
             !(snapshot.speaker && options.obscuresSpeaker?.(record.root.position)));
         const retained = own || near || options.near(centre, 10);
@@ -1014,7 +1020,12 @@ export const createWorldTravelActors = (options: {
           record.root.scale.setScalar(MathUtils.clamp(projected, 24, 40) / projected);
         }
         const height = 1.8 * record.root.scale.y * density;
-        record.detail = characterModelDetail(height, record.detail, ceiling);
+        // Request the close-up tier once instead of aborting each intermediate
+        // download as the camera moves in from across the village.
+        record.detail =
+          framing && speaking && !record.model
+            ? (ceiling ?? "full")
+            : characterModelDetail(height, record.detail, ceiling);
         const stale = record.pending?.detail && record.pending.detail !== record.detail;
         if (own || near) {
           const missing =
@@ -1022,7 +1033,7 @@ export const createWorldTravelActors = (options: {
             record.modelSignature !== record.signature &&
             (!record.fallback || record.retry) &&
             now >= (record.retry?.at ?? 0);
-          if (stale || missing) {
+          if ((stale || missing) && (!framing || speaking)) {
             cancelLoad(record);
             void load(record, height);
           }

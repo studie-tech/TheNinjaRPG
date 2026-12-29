@@ -2669,6 +2669,53 @@ it("honours a lower device cap during an outward zoom", async () => {
   expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["full", "medium"]);
 });
 
+it("loads the speaker at the close-up tier and releases the queue on framing timeout", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(20);
+  f.modelCeiling.mockReturnValue("medium");
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  const speaker = { key: "user:tutor", since: 1000, silent: false };
+  const scene = {
+    ...f.snapshot,
+    users: [
+      ...f.snapshot.users,
+      { ...f.snapshot.users[0]!, userId: "tutor", longitude: 4 },
+    ],
+  };
+  f.actors.sync({ ...scene, speaker: { ...speaker, onFramed: vi.fn() } });
+  f.update(1000);
+  f.pixels(60);
+  f.update(1100);
+  await settle();
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["medium"]);
+  expect(f.actors.records.get("user:tutor")?.pending).toBeDefined();
+  expect(f.actors.records.get("user:other")?.pending).toBeUndefined();
+
+  f.actors.sync({ ...scene, speaker });
+  f.pixels(400);
+  f.update(3600);
+  await settle();
+  expect(f.actors.records.get("user:other")?.model).toBeDefined();
+  held.resolve(model("medium"));
+  await settle();
+  expect(f.actors.records.get("user:tutor")?.model).toBeDefined();
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("uses the projected tier for dialogue outside the framing wait", async () => {
+  const f = fixture();
+  f.pixels(20);
+  f.actors.sync({
+    ...f.snapshot,
+    speaker: { key: "user:other", since: 1000, silent: false },
+  });
+  f.update(1000);
+  await settle();
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["distant"]);
+});
+
 it("requests the visible map tier first and upgrades without removing a ready actor", async () => {
   const f = fixture();
   f.visible("near");
