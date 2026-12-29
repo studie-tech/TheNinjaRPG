@@ -39,6 +39,24 @@ afterEach(() => {
 const rowText = (view: ReturnType<typeof render>, label: string) =>
   view.queryByText(label)?.parentElement?.textContent ?? null;
 
+it.each([
+  [100, 0, 110],
+  [100, 1, 100],
+  [101, 0, 101],
+])(
+  "shows the playable ceiling for quests capped at %i with %i reward levels",
+  (maxLevel, reward_level, expected) => {
+    const item = content({
+      questType: "event",
+      maxLevel,
+      content: { reward: { reward_level } },
+      rewardSummary: null,
+    });
+    const view = render(<ItemWithEffects item={item} hideImage />);
+    expect(rowText(view, "Max Level")).toBe(`Max Level: ${expected}`);
+  },
+);
+
 it("lists only the content flags that are set, each as yes", () => {
   const flags = {
     canBeHunted: "Can be Hunted",

@@ -42,6 +42,7 @@ import { isKessenPackId, KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { cardTextPlain, type KESSEN_TERMS, ROW_LABELS } from "@/libs/kessen/text";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { getQuestRewardSummary } from "@/libs/objectives";
+import { getQuestMaxLevel } from "@/libs/quest/availability";
 import type { QuestListing } from "@/libs/quest/listing";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
@@ -440,6 +441,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
   const imageExtra = props.imageExtra;
 
   // Define rewards from quests if they are there
+  const questMaxLevel = "questType" in item ? getQuestMaxLevel(item) : undefined;
   const rewardSummary =
     "rewardSummary" in item
       ? (item.rewardSummary ?? undefined)
@@ -1009,7 +1011,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
               })}
               {"maxLevel" in item && item.maxLevel && (
                 <p>
-                  <b>Max Level</b>: {item.maxLevel}
+                  <b>Max Level</b>: {questMaxLevel ?? item.maxLevel}
                 </p>
               )}
               {"questType" in item && item.questType && (
