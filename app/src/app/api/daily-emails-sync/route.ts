@@ -23,9 +23,7 @@ export async function GET(request: Request) {
   return runClaimedCron(timerCheck, "/api/daily-emails-sync", async () => {
     // Fetch all the emails currently in the database
     const reminders = await listEmailReminderForGET(drizzleDB);
-    const userIds = reminders.map(
-      (reminder: (typeof reminders)[number]) => reminder.userId,
-    );
+    const userIds = new Set(reminders.map(({ userId }) => userId));
 
     // Fetch recently active Clerk users page by page
     const clerk = await clerkClient();
@@ -41,7 +39,7 @@ export async function GET(request: Request) {
         limit,
         lastActiveAtAfter,
       });
-      allClerkUsers.push(...data.filter((user) => !userIds.includes(user.id)));
+      allClerkUsers.push(...data.filter((user) => !userIds.has(user.id)));
       if (data.length < limit) {
         hasMoreUsers = false;
       } else {
