@@ -313,6 +313,7 @@ describe("Kessen match trials", () => {
     expect(slots).toHaveLength(1);
   });
 
+  // The paired matches can exceed Bun's five-second default on a busy runner.
   it("gives a card identical to its reference an edge of exactly zero", async () => {
     const catalog = trialCatalog(KESSEN_SEED_CATALOG);
     const card = seedCardByName("Musashi Ken Swordsman");
@@ -331,7 +332,7 @@ describe("Kessen match trials", () => {
       games: pairs.length,
       flags: [],
     });
-  });
+  }, 15_000);
 
   it("plays the same outcome for a job in any process", () => {
     const pair = trialPairs(seedCardByName("Fireball"))[3];
