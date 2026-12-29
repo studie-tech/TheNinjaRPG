@@ -181,6 +181,36 @@ describe("PathCalculator.getShortestPath", () => {
     expect(finder.getShortestPath(at(grid, 0, 0), at(grid, 5, 5))).toBe(first);
   });
 
+  it("cuts off a detour only when even the cheapest remaining route exceeds its budget", () => {
+    const grid = makeGrid(9, 9, () => 1);
+    const start = at(grid, 4, 3);
+    const post = at(grid, 4, 4);
+    const end = at(grid, 4, 5);
+    const finder = new PathCalculator(grid);
+    const visited = new Set<TerrainHex>();
+    const pass = (from: TerrainHex, to: TerrainHex) => {
+      visited.add(from);
+      return to !== post;
+    };
+    expect(finder.getShortestPath(start, end, pass, 4)).toBeUndefined();
+    expect([...visited]).toEqual([start]);
+    const around = found(finder.getShortestPath(start, end, pass));
+    expect(pathCost(around)).toBe(6);
+    expect(finder.getShortestPath(start, end, pass, 6)).toEqual(around);
+  });
+
+  it("keeps a budget miss independent of both a cold and a cached path", () => {
+    const grid = makeGrid(6, 6, () => 1);
+    const start = at(grid, 0, 0);
+    const end = at(grid, 3, 0);
+    const finder = new PathCalculator(grid);
+    expect(finder.getShortestPath(start, end, undefined, 5)).toBeUndefined();
+    const direct = found(finder.getShortestPath(start, end));
+    expect(finder.getShortestPath(start, end, undefined, 5)).toBeUndefined();
+    expect(finder.getShortestPath(start, end, undefined, 6)).toEqual(direct);
+    expect(finder.getShortestPath(start, end)).toBe(direct);
+  });
+
   it("walks around a costly tile rather than through it", () => {
     // ai_v2 marks tiles holding a user or a barrier as cost 100 instead of blocking them
     const grid = makeGrid(7, 3, (col, row) => (col === 3 && row === 1 ? 100 : 1));

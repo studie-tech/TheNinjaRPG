@@ -315,21 +315,23 @@ export class PathCalculator {
   /**
    * A* shortest path between two hexes. Returns undefined (unreachable) if
    * origin or target is blocked; blocked tiles are also excluded from
-   * neighbour expansion. Results are memoized per origin/target key, so the
-   * cache assumes tile blocked/cost state does not change within this
-   * calculator's lifetime.
+   * neighbour expansion. Only unrestricted routes are memoized per origin
+   * and target. A cost limit applies to the sum of step costs, including
+   * both endpoints of each step.
    */
   getShortestPath = (
     origin: TerrainHex,
     target: TerrainHex,
     // Dynamic scenery depends on the loaded scene and the starting offset.
     canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean,
+    maxCost = Infinity,
   ) => {
     if (origin.blocked || target.blocked) return undefined;
-    const key = `${origin.col},${origin.row},${target.col},${target.row}`;
-    if (!canTraverse && this.cache.has(key)) {
-      return this.cache.get(key);
-    }
+    const key =
+      !canTraverse && maxCost === Infinity
+        ? `${origin.col},${origin.row},${target.col},${target.row}`
+        : undefined;
+    if (key && this.cache.has(key)) return this.cache.get(key);
     const shortestPath = findShortestPath({
       start: origin,
       goal: target,
@@ -346,9 +348,10 @@ export class PathCalculator {
         return tiles;
       },
       canTraverse,
+      maxCost,
       stepCost: (from, to) => to.cost + from.cost,
     });
-    if (!canTraverse) this.cache.set(key, shortestPath);
+    if (key) this.cache.set(key, shortestPath);
     return shortestPath;
   };
 }
@@ -371,6 +374,7 @@ const findShortestPath = ({
   neighbors,
   stepCost,
   canTraverse,
+  maxCost,
 }: {
   start: TerrainHex;
   goal: TerrainHex;
@@ -378,6 +382,7 @@ const findShortestPath = ({
   neighbors: (tile: TerrainHex) => TerrainHex[];
   stepCost: (from: TerrainHex, to: TerrainHex) => number;
   canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean;
+  maxCost: number;
 }) => {
   const cheapestTo = new Map<TerrainHex, number>([[start, 0]]);
   const cameFrom = new Map<TerrainHex, TerrainHex>();
@@ -416,8 +421,11 @@ const findShortestPath = ({
   };
   while (frontier.length > 0) {
     const top = frontier[0];
+    // The heap minimum bounds every remaining route. Test it here so pruning
+    // individual pushes cannot reorder equally cheap paths.
+    if (!top || top.score > maxCost) break;
     const last = frontier.pop();
-    if (top === undefined || last === undefined) break;
+    if (!last) break;
     if (frontier.length > 0) {
       frontier[0] = last;
       siftDown(0);

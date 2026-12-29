@@ -453,20 +453,22 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (person.sector === snapshot.sector) reserve(person.longitude, person.latitude);
     }
     if (!crossesPost && !path.some((tile) => occupied.has(tile))) return path;
-    // A* counts interior tiles twice. Allow three extra steps at the cheapest rate.
-    const cost = (tiles: TerrainHex[]) =>
-      tiles.reduce((sum, tile) => sum + tile.cost, 0);
-    const budget = cost(path) + (3 * finder.minStepCost) / 2;
+    // A* counts interior tiles twice and endpoints once. Allow three extra
+    // steps at the cheapest rate, even when a longer diversion exists.
+    const budget =
+      2 * path.reduce((sum, tile) => sum + tile.cost, 0) -
+      start.cost -
+      end.cost +
+      3 * finder.minStepCost;
     const originalPath = new Set(path);
     const detour = (avoid: Set<TerrainHex>) => {
       const clear = finder.getShortestPath(
         start,
         end,
         (a, b) => !avoid.has(b) && canWalk(a, b, originalPath),
+        budget,
       );
-      return clear && clear.length <= path.length + 3 && cost(clear) <= budget
-        ? clear
-        : undefined;
+      return clear && clear.length <= path.length + 3 ? clear : undefined;
     };
     return (
       detour(occupied) ??
