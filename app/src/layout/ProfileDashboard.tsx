@@ -218,9 +218,10 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
     return selectDashboardHighlights(catalogue, 4, userData?.dashboardContentPriority);
   }, [catalogue, showAllContent, userData?.dashboardContentPriority]);
 
+  const now = new Date(Date.now() - timeDiff);
   useRefreshAt(
     [
-      nextUtcDayAt(new Date(Date.now() - timeDiff)),
+      nextUtcDayAt(now),
       ...(dashboard.data?.candidates ?? []).flatMap((entry) => [
         entry.startsAt,
         entry.endsAt,
@@ -269,6 +270,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   const occupationLine = describeOccupationLine({
     occupation: userData.occupation,
     craftingUser: userData,
+    now,
     quests: userData.userQuests,
     trackers: userData.questData,
     hunting: hunting.data,
@@ -314,7 +316,6 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   const elusiveBounty = sbElusiveBounty(userData.level);
   // Daily minigame rows appear once the story (or the player’s level) opens them, until
   // that day's duty is done.
-  const now = new Date(Date.now() - timeDiff);
   const showGuardHall =
     isSystemUnlocked(userData, "towerDefense") &&
     !tdDailyDutyDone(userData.towerDefenseDutyAt, now);

@@ -599,6 +599,31 @@ describe("describeOccupationLine", () => {
     });
   });
 
+  it("keeps a reserved crafting slot viewable without a second timer until it expires", () => {
+    const serviceCraftUntil = new Date("2026-01-01T12:00:00Z");
+    const input = {
+      occupation: "CRAFTING",
+      quests: [],
+      trackers: [],
+      craftingItemName: null,
+      craftingUser: { status: "AWAKE" as const, sector: 1, serviceCraftUntil },
+    };
+    expect(
+      describeOccupationLine({
+        ...input,
+        now: new Date(serviceCraftUntil.getTime() - 1),
+      }),
+    ).toMatchObject({
+      title: "Slot reserved for a service",
+      action: "View",
+      detail: null,
+      craftTimer: false,
+    });
+    expect(describeOccupationLine({ ...input, now: serviceCraftUntil }).action).toBe(
+      "Start crafting",
+    );
+  });
+
   it("tells an idle crafter to start", () => {
     expect(
       describeOccupationLine({

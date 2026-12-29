@@ -421,6 +421,7 @@ export const describeOccupationLine = ({
   trackers,
   craftingItemName,
   craftingUser,
+  now = new Date(),
   hunting,
 }: {
   occupation: string | null | undefined;
@@ -430,7 +431,9 @@ export const describeOccupationLine = ({
   craftingItemName?: string | null;
   craftingUser?: Parameters<typeof craftingStartBlockMessage>[0] & {
     autoWakeUp?: boolean;
+    serviceCraftUntil?: Date | null;
   };
+  now?: Date;
   /** A personal encounter takes precedence over legacy hunting quests when present. */
   hunting?: RouterOutputs["hunting"]["getSession"];
 }): OccupationProgressLine => {
@@ -468,14 +471,16 @@ export const describeOccupationLine = ({
         craftTimer: false,
       };
     }
-    if (craftingItemName) {
+    const isCraftSlotServing =
+      !!craftingUser?.serviceCraftUntil && craftingUser.serviceCraftUntil > now;
+    if (craftingItemName || isCraftSlotServing) {
       return {
         label: meta.label,
-        title: craftingItemName,
+        title: craftingItemName || "Slot reserved for a service",
         detail: null,
         progress: null,
         action: "View",
-        craftTimer: true,
+        craftTimer: !!craftingItemName,
       };
     }
     const craftingBlock = craftingUser
