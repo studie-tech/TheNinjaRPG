@@ -3,11 +3,14 @@ import type { Jutsu } from "@/drizzle/schema";
 import { buildJutsuEquipCaps } from "@/libs/jutsu";
 import {
   arrangeJutsuLoadout,
+  describeJutsuLoadoutChange,
   findJutsuEquipLimitError,
   getShownJutsuOrder,
   listTouchedJutsuEquipLimits,
 } from "@/libs/jutsuLoadout";
+import type { UserWithRelations } from "@/routers/profile";
 import { HealTag, StunTag } from "@/validators/combat";
+import type { JutsuLoadoutChange } from "@/validators/jutsu";
 import { makeJutsu } from "../setup/combat";
 
 const state = (jutsuIds: string[], equippedJutsuIds: string[]) => ({
@@ -249,5 +252,125 @@ describe("equip limits of a change", () => {
         isExceeded: false,
       },
     ]);
+  });
+});
+
+describe("what a change would do", () => {
+  const heal = HealTag.parse({});
+  const owned = (id: string, fields: Partial<Jutsu> = {}) => ({
+    jutsuId: id,
+    jutsu: makeJutsu({
+      id,
+      name: id.charAt(0).toUpperCase() + id.slice(1),
+      requiredRank: "STUDENT",
+      jutsuRank: "D",
+      effects: [],
+      actionCostPerc: 60,
+      ...fields,
+    }),
+  });
+  const caps = buildJutsuEquipCaps(
+    [
+      { category: "heal", unrankedMaxEquipped: 1, rankedMaxEquipped: 0 },
+      { category: "40 AP", unrankedMaxEquipped: 2, rankedMaxEquipped: 0 },
+    ],
+    "unranked",
+  );
+  const rows = [
+    owned("mend", { effects: [heal] }),
+    owned("gale"),
+    owned("cure", { effects: [heal] }),
+    owned("titan", { requiredLevel: 90 }),
+  ];
+  const player = {
+    rank: "GENIN",
+    level: 20,
+    role: "USER",
+    items: [],
+    userSkills: [],
+    effectiveMasteries: {},
+  } as unknown as NonNullable<UserWithRelations>;
+  const describeChange = (
+    change: JutsuLoadoutChange,
+    options: Partial<Parameters<typeof describeJutsuLoadoutChange>[0]> = {},
+  ) =>
+    describeJutsuLoadoutChange({
+      change,
+      state: state(["mend", "stored", "gale"], ["gale", "mend"]),
+      owned: rows,
+      maxEquip: 8,
+      caps,
+      ...options,
+    });
+  const place = (jutsuId: string, targetJutsuId?: string) =>
+    ({ type: "place", jutsuId, targetJutsuId }) as const;
+
+  it.each([
+    [place("cure", "mend"), "Replaces Mend", "Cure replaces Mend"],
+    [
+      place("mend", "gale"),
+      "Changes places with Gale",
+      "Mend changes places with Gale",
+    ],
+    [place("titan"), "Equip", "Titan is equipped"],
+    [place("mend"), "Moves to the end", "Mend moves to the end"],
+    [{ type: "remove", jutsuId: "mend" } as const, "Unequip", "Mend is unequipped"],
+  ])("names %j", (change, label, done) => {
+    expect(describeChange(change)).toMatchObject({ label, done });
+    expect(describeChange(change)?.refusal).toBeUndefined();
+  });
+
+  it.each([
+    ["itself", place("mend", "mend")],
+    ["its own place at the end", place("gale")],
+    ["a target that is gone", place("cure", "stored")],
+    ["a jutsu that is gone", place("lost")],
+  ])("says nothing over %s", (_name, change) => {
+    expect(describeChange(change)).toBeUndefined();
+  });
+
+  it("names a broken limit with its numbers and counts it as it would stand", () => {
+    const preview = describeChange(place("cure", "gale"));
+    expect(preview?.refusal).toEqual({
+      message: "You cannot equip more than 1 heal jutsu",
+      reason: "Heal: 1 of 1",
+    });
+    expect(preview?.limits).toMatchObject([{ key: "heal", count: 2, max: 1 }]);
+    expect(describeChange(place("cure"))?.refusal?.reason).toBe("Heal: 1 of 1");
+  });
+
+  it("asks to unequip first with more equipped than places, but still moves", () => {
+    expect(
+      describeChange(place("titan", "gale"), { maxEquip: 1 })?.refusal?.reason,
+    ).toBe("Unequip other first");
+    expect(
+      describeChange(place("mend", "gale"), { maxEquip: 1 })?.refusal,
+    ).toBeUndefined();
+  });
+
+  it("names an unmet requirement of the player, also for the bloodline item", () => {
+    expect(describeChange(place("titan", "gale"), { user: player })?.refusal).toEqual({
+      message: "You cannot equip this jutsu due to missing requirements",
+      reason: "Needs level 90",
+    });
+    expect(
+      describeChange(place("bound"), {
+        user: player,
+        owned: [...rows, owned("bound", { requiredBloodlineItemId: "relic" })],
+      })?.refusal?.reason,
+    ).toBe("Needs an item");
+    // An equipped jutsu that is locked by now can still be moved.
+    expect(
+      describeChange(place("titan", "gale"), {
+        user: player,
+        state: state(["titan", "gale"], ["titan", "gale"]),
+      })?.refusal,
+    ).toBeUndefined();
+  });
+
+  it("refuses nothing and shows no limits until the limits are read", () => {
+    expect(
+      describeChange(place("cure", "gale"), { user: player, caps: undefined }),
+    ).toEqual({ label: "Replaces Gale", done: "Cure replaces Gale", limits: [] });
   });
 });

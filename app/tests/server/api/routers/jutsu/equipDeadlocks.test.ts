@@ -1,67 +1,51 @@
 import { describe, expect, it } from "bun:test";
-import { tryEquipUserJutsuAtomically } from "@/server/api/routers/jutsu";
+import { rollbackEquipIfOverCap } from "@/server/api/routers/jutsu";
 import type { DrizzleClient } from "@/server/db";
 
-describe("equipment deadlock recovery", () => {
-  it.each([true, false])(
-    "retries only the deadlocked statement (equipping=%s)",
-    async (failedPhase) => {
-      const writes: boolean[] = [];
-      let failed = false;
-      const client = {
-        update: () => ({
-          set: ({ equipped }: { equipped: boolean }) => ({
-            where: async () => {
-              writes.push(equipped);
-              if (equipped === failedPhase && !failed) {
-                failed = true;
-                throw new Error("Failed query", {
-                  cause: new Error(
-                    "Deadlock found when trying to get lock; try restarting transaction",
-                  ),
-                });
-              }
-              return { rowsAffected: equipped ? 1 : 0 };
-            },
-          }),
-        }),
-      } as unknown as DrizzleClient;
+/** Run the over-cap check on a client whose writes answer through `write`. */
+const rollback = (write: () => Promise<{ rowsAffected: number }>) =>
+  rollbackEquipIfOverCap({
+    client: {
+      update: () => ({ set: () => ({ where: write }) }),
+    } as unknown as DrizzleClient,
+    userId: "player",
+    userJutsuId: "owned",
+    maxEquip: 15,
+    flags: {},
+    caps: [],
+  });
 
-      expect(
-        await tryEquipUserJutsuAtomically({
-          client,
-          userId: "player",
-          userJutsuId: "owned",
-          maxEquip: 15,
-          flags: {},
-          caps: [],
-        }),
-      ).toBe("equipped");
-      expect(writes).toEqual(failedPhase ? [true, true, false] : [true, false, false]);
+describe("equipment deadlock recovery", () => {
+  it.each([
+    [0, true],
+    [1, false],
+  ])(
+    "repeats the over-cap check after a deadlock (rows unequipped=%s)",
+    async (rowsAffected, isKept) => {
+      let writes = 0;
+      const kept = await rollback(async () => {
+        writes += 1;
+        if (writes === 1) {
+          throw new Error("Failed query", {
+            cause: new Error(
+              "Deadlock found when trying to get lock; try restarting transaction",
+            ),
+          });
+        }
+        return { rowsAffected };
+      });
+      expect(kept).toBe(isKept);
+      expect(writes).toBe(2);
     },
   );
 
   it("propagates failures that are not deadlocks without retrying", async () => {
     let writes = 0;
     const failure = new Error("Connection lost");
-    const client = {
-      update: () => ({
-        set: () => ({
-          where: async () => {
-            writes += 1;
-            throw failure;
-          },
-        }),
-      }),
-    } as unknown as DrizzleClient;
     await expect(
-      tryEquipUserJutsuAtomically({
-        client,
-        userId: "player",
-        userJutsuId: "owned",
-        maxEquip: 15,
-        flags: {},
-        caps: [],
+      rollback(async () => {
+        writes += 1;
+        throw failure;
       }),
     ).rejects.toBe(failure);
     expect(writes).toBe(1);

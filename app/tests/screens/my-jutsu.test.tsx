@@ -1,285 +1,40 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { getQueryKey } from "@trpc/react-query";
-import * as client from "@/app/_trpc/client";
-import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
-import type { Jutsu } from "@/drizzle/schema";
-import * as contentBox from "@/layout/ContentBox";
-import * as link from "@/layout/Link";
-import { arrangeJutsuLoadout } from "@/libs/jutsuLoadout";
-import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
-import {
-  flushRadixFocus,
-  installBrowserGlobals,
-  restoreBrowserGlobals,
-  swapProperty,
-} from "../setup/browserGlobals";
-import { makeJutsu, makeTag } from "../setup/combat";
+import { flushRadixFocus } from "../setup/browserGlobals";
+import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
+import {
+  answers,
+  bar,
+  callsOf,
+  closeMyJutsu,
+  details,
+  list,
+  listed,
+  NARROW,
+  openMyJutsu,
+  openTile,
+  owned,
+  press,
+  pressEscape,
+  server,
+  setWidth,
+  show,
+  slotNames,
+  slots,
+  tile,
+} from "../setup/myJutsu";
 import { waitOutSecondPress } from "../setup/secondPress";
-import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
-import { mockUserContextValue } from "../setup/userContext";
 
-const WIDE = 660;
-const NARROW = 380;
-const userKey = getQueryKey(testApi.profile.getUser, undefined, "query");
-
-type Row = {
-  id: string;
-  jutsuId: string;
-  level: number;
-  experience: number;
-  equipped: boolean;
-  finishTraining: Date | null;
-  activeReskin: { name: string } | null;
-  jutsu: Jutsu;
-};
-
-/** An owned jutsu named after its id: "fireball" is Fireball. */
-const owned = (
-  jutsuId: string,
-  {
-    level = 5,
-    equipped = false,
-    ...jutsu
-  }: Partial<Jutsu> & { level?: number; equipped?: boolean } = {},
-): Row => ({
-  id: `row-${jutsuId}`,
-  jutsuId,
-  level,
-  experience: 250,
-  equipped,
-  finishTraining: null,
-  activeReskin: null,
-  jutsu: makeJutsu({
-    id: jutsuId,
-    name: jutsuId.charAt(0).toUpperCase() + jutsuId.slice(1),
-    requiredRank: "STUDENT",
-    jutsuRank: "D",
-    image: `https://utfs.io/f/${jutsuId}.webp`,
-    jutsuType: "NORMAL",
-    battleUsageType: "BOTH",
-    statClassification: "Ninjutsu",
-    effects: [makeTag("damage", { power: 30, powerPerLevel: 1 })],
-    ...jutsu,
-  }),
-});
-
-/** The server's state; a test changes it before the page reads it. */
-let server: {
-  rows: Row[];
-  jutsuIds: string[];
-  favorites: string[];
-  evolutions: Jutsu[];
-  user: Record<string, unknown>;
-};
-let answers: Record<string, (input: never) => unknown>;
-let calls: { path: string; input: unknown }[];
-let restores: (() => void)[];
-
-const callsOf = (path: string) =>
-  calls.filter((call) => call.path === path).map((call) => call.input);
-
-beforeEach(() => {
-  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
-  setWidth(WIDE);
-  calls = [];
-  server = {
-    rows: [
-      owned("fireball", { equipped: true }),
-      owned("quake", { equipped: true, level: 12 }),
-      owned("mend", {
-        target: "SELF",
-        statClassification: "Genjutsu",
-        effects: [makeTag("heal", { power: 10 })],
-      }),
-      owned("gale", { statClassification: "Taijutsu" }),
-      owned("titan", { requiredLevel: 90 }),
-    ],
-    jutsuIds: ["quake", "fireball"],
-    favorites: ["gale"],
-    evolutions: [],
-    user: {
-      userId: "player",
-      role: "USER",
-      rank: "GENIN",
-      level: 20,
-      federalStatus: "NONE",
-      staffAccount: false,
-      isOutlaw: false,
-      extraJutsuSlots: 0,
-      extraReskinSlots: 0,
-      reputationPoints: 100,
-      money: 500,
-      villageId: "leaf",
-      bloodlineId: null,
-      bloodline: null,
-      primaryElement: "Fire",
-      items: [],
-      userSkills: [],
-      jutsuLoadout: "main",
-    },
-  };
-  answers = {
-    "jutsu.getUserJutsus": ({ effect }: { effect?: string[] }) =>
-      server.rows.filter(
-        (row) => !effect || row.jutsu.effects.some(({ type }) => effect.includes(type)),
-      ),
-    "jutsu.getLoadouts": () => [
-      { id: "main", name: "Main", jutsuIds: server.jutsuIds, hotkeys: { quake: "q" } },
-    ],
-    "jutsu.getUserReskins": () => [],
-    "jutsu.getRecentTransfers": () => [],
-    "jutsu.getEvolutions": () => server.evolutions,
-    "item.getUserItems": () => [],
-    "item.getItemLoadouts": () => [],
-    "pvpRank.getRankedLoadout": () => ({
-      loadout: { favoriteJutsuIds: server.favorites },
-    }),
-    "bloodline.getAllNames": () => [],
-    "village.getAllNames": () => [],
-    "jutsu.arrangeLoadout": (input: client.RouterInputs["jutsu"]["arrangeLoadout"]) => {
-      const { jutsuIds, equippedJutsuIds } = arrangeJutsuLoadout(
-        {
-          jutsuIds: input.expectedJutsuIds,
-          equippedJutsuIds: input.expectedEquippedIds,
-        },
-        input.change,
-      )!;
-      server.jutsuIds = jutsuIds;
-      server.rows = server.rows.map((row) => ({
-        ...row,
-        equipped: equippedJutsuIds.includes(row.jutsuId),
-      }));
-      return {
-        success: true,
-        message: "Loadout updated",
-        data: { loadoutId: "main", jutsuIds, equippedJutsuIds },
-        userPatch: {
-          loadout: { jutsuIds },
-          jutsus: equippedJutsuIds.map((jutsuId) => ({ jutsuId })),
-        },
-      };
-    },
-  };
-  vi.spyOn(contentBox, "default").mockImplementation(({ title, children }) => (
-    <main aria-label={title}>{children}</main>
-  ));
-  vi.spyOn(link, "default").mockImplementation((({
-    href,
-    children,
-  }: {
-    href: string;
-    children: React.ReactNode;
-  }) => <a href={href}>{children}</a>) as never);
-  Object.assign(vi.spyOn(client, "api" as never), {
-    jutsu: testApi.jutsu,
-    item: testApi.item,
-    pvpRank: testApi.pvpRank,
-    blackmarket: testApi.blackmarket,
-    bloodline: testApi.bloodline,
-    village: testApi.village,
-    skillTree: testApi.skillTree,
-    misc: testApi.misc,
-    data: testApi.data,
-    profile: testApi.profile,
-    useUtils: testApi.useUtils,
-  });
-});
-
-afterEach(async () => {
-  cleanup();
-  await flushRadixFocus();
-  for (const restore of restores) restore();
-  vi.restoreAllMocks();
-  restoreBrowserGlobals();
-});
-
-const setWidth = (width: number) => {
-  restores = [swapProperty(HTMLElement.prototype, "clientWidth", width)];
-};
-
-/** Opens the page over the real caches and waits until the jutsu are there. */
-const show = async ({ isLoaded = true } = {}) => {
-  const queries = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
-  restores.push(() => queries.clear());
-  queries.setQueryData(userKey, {
-    userData: {
-      ...server.user,
-      loadout: { jutsuIds: server.jutsuIds },
-      jutsus: server.rows
-        .filter((row) => row.equipped)
-        .map(({ jutsuId }) => ({ jutsuId })),
-    },
-  });
-  mockUserContextValue(
-    () =>
-      ({
-        data: queries.getQueryData<{ userData: unknown }>(userKey)?.userData,
-        timeDiff: 0,
-        prepareUserUpdate: () => prepareUserUpdate(queries, userKey),
-        updateUser: (update: UserUpdate | undefined, options?: UserUpdateOptions) =>
-          updateUserCache(queries, userKey, update, options),
-      }) as never,
-  );
-  const transport = fakeTrpcClient((path, input) => {
-    calls.push({ path, input });
-    const answer = answers[path];
-    if (!answer) throw new Error(`Unexpected request: ${path}`);
-    return answer((input ?? {}) as never);
-  });
-  const { MyJutsuScreen } = await import("@/screens/jutsus/MyJutsuScreen");
-  render(
-    <TrpcTestProviders client={transport} queryClient={queries}>
-      <MyJutsuScreen />
-    </TrpcTestProviders>,
-  );
-  if (isLoaded) await waitFor(() => expect(slots()).toHaveLength(equippedCount()));
-  return queries;
-};
-
-const equippedCount = () =>
-  server.rows.filter((row) => row.equipped && !row.jutsu.hidden).length;
-const list = () => screen.getByRole("region", { name: "Jutsu list" });
-const bar = () => screen.getByRole("region", { name: "Equipped jutsu" });
-const slots = () => within(bar()).queryAllByRole("button", { name: /^Place / });
-const slotNames = () => slots().map((slot) => slot.title);
-const tile = (name: string) =>
-  within(list()).getByRole("button", { name: new RegExp(`^${name}, level`) });
-/** The list as headings with the jutsu under them. */
-const listed = () =>
-  // Read without roles, as an open dialog hides the page behind it from them.
-  [...document.querySelectorAll('[aria-label="Jutsu list"] section[aria-label]')].map(
-    (section) => [
-      section.getAttribute("aria-label"),
-      ...[...section.querySelectorAll<HTMLElement>("[data-jutsu-tile]")].map(
-        (entry) => entry.dataset.jutsuTile,
-      ),
-    ],
-  );
-const details = (name: string) => screen.queryByRole("region", { name });
-const press = (name: string | RegExp, within_ = document.body) =>
-  fireEvent.click(within(within_).getByRole("button", { name }));
-const pressEscape = () =>
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-
-const openTile = async (name: string) => {
-  await waitFor(() => tile(name));
-  tile(name).focus();
-  fireEvent.click(tile(name));
-  return details(name)!;
-};
+beforeEach(openMyJutsu);
+afterEach(closeMyJutsu);
 
 describe("the list", () => {
   it("shows owned jutsu by section and leaves equipped ones to the bar", async () => {
@@ -568,20 +323,18 @@ describe("the loadout", () => {
     expect(within(await openTile("Gale")).queryByRole("alert")).toBeNull();
   });
 
-  it("asks to unequip another jutsu first while every place is taken", async () => {
+  it("asks to unequip another jutsu first while more are equipped than there are places", async () => {
     server.rows = [
-      ...Array.from({ length: 8 }, (_, index) =>
+      ...Array.from({ length: 9 }, (_, index) =>
         owned(`worn${index}`, { equipped: true }),
       ),
       owned("gale"),
     ];
-    server.jutsuIds = server.rows.slice(0, 8).map((row) => row.jutsuId);
+    server.jutsuIds = server.rows.slice(0, 9).map((row) => row.jutsuId);
     await show();
     const button = within(await openTile("Gale")).getByRole<HTMLButtonElement>(
       "button",
-      {
-        name: "Unequip other first",
-      },
+      { name: "Unequip other first" },
     );
     expect(button.disabled).toBe(true);
     fireEvent.click(slots()[0]!);

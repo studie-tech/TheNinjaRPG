@@ -1111,26 +1111,6 @@ export const executeArrangeJutsuLoadout = (
   `);
 };
 
-/** Build the `userJutsu` update for `toggleEquip`, setting `equipped`, using predicates on `id`, `userId`, `equipped`. */
-export const updateUserJutsuForToggleEquip = (
-  client: Pick<DrizzleClient, "update" | "select">,
-  input: { userJutsuId: string },
-  ctx: { userId: string },
-
-  userjutsuObj: { jutsuId: string },
-) =>
-  client
-    .update(userJutsu)
-    .set({ equipped: false })
-    .where(
-      and(
-        eq(userJutsu.id, input.userJutsuId),
-        eq(userJutsu.userId, ctx.userId),
-        eq(userJutsu.equipped, true),
-        activeJutsuLoadoutLacksJutsu(client, ctx.userId, userjutsuObj.jutsuId),
-      ),
-    );
-
 /** Build the `jutsuLoadout` update for `setLoadoutHotkeys`, using predicates on `id` and `userId`. */
 export const updateJutsuLoadoutForSetLoadoutHotkeys = (
   client: Pick<DrizzleClient, "update">,
@@ -1758,31 +1738,6 @@ export const updateUserJutsuForRollbackEquipIfOverCap = (
       ),
     );
 
-/**
- * Build the `userJutsu` update for `tryEquipUserJutsuAtomically`, setting `equipped`
- * and `updatedAt`, using predicates on `id`, `userId`, `equipped`.
- */
-export const updateUserJutsuForTryEquipUserJutsuAtomically = (
-  client: Pick<DrizzleClient, "update">,
-  userJutsuId: string,
-  userId: string,
-
-  maxEquip: number,
-  flags: import("@/libs/jutsu").JutsuCapFlags,
-  caps: JutsuEquipCap[],
-) =>
-  client
-    .update(userJutsu)
-    .set({ equipped: true, updatedAt: new Date() })
-    .where(
-      and(
-        eq(userJutsu.id, userJutsuId),
-        eq(userJutsu.userId, userId),
-        eq(userJutsu.equipped, false),
-        equipCapUnderGuardSql(userId, maxEquip, flags, caps),
-      ),
-    );
-
 /** Build the lookup of every jutsu a player has equipped, in the order they were learned. */
 export const selectUserEquippedJutsus = (
   client: Pick<DrizzleClient, "select">,
@@ -1793,18 +1748,6 @@ export const selectUserEquippedJutsus = (
     .from(userJutsu)
     .where(and(eq(userJutsu.userId, userId), eq(userJutsu.equipped, true)))
     .orderBy(asc(userJutsu.createdAt), asc(userJutsu.id));
-
-/** Build the equipped-state lookup for a jutsu owned by one user. */
-export const selectUserJutsuEquipped = (
-  client: Pick<DrizzleClient, "select">,
-  userJutsuId: string,
-  userId: string,
-) =>
-  client
-    .select({ equipped: userJutsu.equipped })
-    .from(userJutsu)
-    .where(and(eq(userJutsu.id, userJutsuId), eq(userJutsu.userId, userId)))
-    .limit(1);
 
 /**
  * Append an absent jutsu to the user's active loadout without replacing concurrent additions.
@@ -1831,40 +1774,6 @@ export const updateJutsuLoadoutForAppendJutsuIdToLoadoutAtomically = (
           ? sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(expectedJutsuIds)} AS JSON)`
           : undefined,
         sql`NOT JSON_CONTAINS(${jutsuLoadout.jutsuIds}, JSON_QUOTE(${jutsuId}))`,
-      ),
-    );
-
-/**
- * Remove a jutsu from the user's active loadout without replacing concurrent membership changes.
- * Supplying an expected order also guards the baseline used for cache projection.
- */
-export const updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically = (
-  client: Pick<DrizzleClient, "update" | "select">,
-  searchPattern: string,
-  loadoutId: string,
-  userId: string,
-
-  jutsuId: string,
-  expectedJutsuIds?: string[],
-) =>
-  client
-    .update(jutsuLoadout)
-    .set({
-      jutsuIds: sql`JSON_REMOVE(
-          ${jutsuLoadout.jutsuIds},
-          JSON_UNQUOTE(JSON_SEARCH(${jutsuLoadout.jutsuIds}, 'one', ${searchPattern}, ${"\\"}))
-        )`,
-    })
-    .where(
-      and(
-        eq(jutsuLoadout.id, loadoutId),
-        eq(jutsuLoadout.userId, userId),
-        isActiveJutsuLoadout(client, userId, loadoutId),
-        expectedJutsuIds
-          ? sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(expectedJutsuIds)} AS JSON)`
-          : undefined,
-        // Exact membership — do not use unescaped JSON_SEARCH (LIKE wildcards).
-        sql`JSON_CONTAINS(${jutsuLoadout.jutsuIds}, JSON_QUOTE(${jutsuId}))`,
       ),
     );
 
@@ -1973,30 +1882,10 @@ export const listJutsuByIds = (
   jutsusIds: string[],
 ) => client.query.jutsu.findMany({ where: inArray(jutsu.id, jutsusIds) });
 
-/** True when the user's active loadout does not currently contain `jutsuId`. */
-const activeJutsuLoadoutLacksJutsu = (
-  client: Pick<DrizzleClient, "select">,
-  userId: string,
-  jutsuId: string,
-) =>
-  notExists(
-    client
-      .select({ id: jutsuLoadout.id })
-      .from(userData)
-      .innerJoin(jutsuLoadout, eq(jutsuLoadout.id, userData.jutsuLoadout))
-      .where(
-        and(
-          eq(userData.userId, userId),
-          eq(jutsuLoadout.userId, userId),
-          sql`JSON_CONTAINS(${jutsuLoadout.jutsuIds}, JSON_QUOTE(${jutsuId}))`,
-        ),
-      ),
-  );
-
 /**
  * Rollback predicate: unequip this row only when it sits outside the first N
- * kept slots for an exceeded cap. When concurrent equips both pass the under-cap
- * check, the earlier (updatedAt, id) keeps the slot.
+ * kept slots for an exceeded cap. When concurrent equips both pass the limits they
+ * read, the earlier (updatedAt, id) keeps the slot.
  */
 const equipCapRollbackGuardSql = (
   userId: string,
@@ -2007,35 +1896,10 @@ const equipCapRollbackGuardSql = (
   const parts = [equippedRankExceedsCapSql(userId, maxEquip)];
   for (const cap of caps) {
     if (flags[cap.key]) {
-      parts.push(
-        equippedRankExceedsCapSql(
-          userId,
-          cap.max,
-          equipCapCategorySql(cap, rankedJutsu),
-        ),
-      );
+      parts.push(equippedRankExceedsCapSql(userId, cap.max, equipCapCategorySql(cap)));
     }
   }
   return sql`(${sql.join(parts, sql` OR `)})`;
-};
-
-/** Under-cap predicate: all applicable counts must still have room (AND). */
-const equipCapUnderGuardSql = (
-  userId: string,
-  maxEquip: number,
-  flags: JutsuCapFlags,
-  caps: JutsuEquipCap[],
-) => {
-  const parts = [sql`c.total < ${maxEquip}`];
-  for (const cap of caps) {
-    if (flags[cap.key]) {
-      parts.push(sql`c.${sql.identifier(cap.countAlias)} < ${cap.max}`);
-    }
-  }
-  return sql`(
-    SELECT ${sql.join(parts, sql` AND `)}
-    FROM ${equippedCapCountsDerivedSql(userId, caps)} AS c
-  )`;
 };
 
 /** True when this loadout is still the user's active `userData.jutsuLoadout`. */
@@ -2051,21 +1915,16 @@ const isActiveJutsuLoadout = (
       .where(and(eq(userData.userId, userId), eq(userData.jutsuLoadout, loadoutId))),
   );
 
-/**
- * Detect nonzero numeric residual modifiers on a trusted jutsu table alias.
- * JSON_SEARCH only matches strings, so extract the numeric array and test its digits.
- */
-const residualModifierOnAliasSql = (table: CapJutsuAlias) =>
-  sql`CAST(JSON_EXTRACT(${table.effects}, '$[*].residualModifier') AS CHAR) REGEXP '[1-9]'`;
-
-/** Build a cap category predicate against the supplied jutsu table alias. */
-const equipCapCategorySql = (cap: JutsuEquipCap, table: CapJutsuAlias) => {
-  const kind = cap.sql;
+/** Whether a ranked peer counts toward a cap category. */
+const equipCapCategorySql = ({ sql: kind }: JutsuEquipCap) => {
   if (kind.kind === "actionCostPerc")
-    return sql`${table.actionCostPerc} = ${kind.value}`;
-  if (kind.kind === "residual") return residualModifierOnAliasSql(table);
-  if (kind.kind === "jutsuType") return sql`${table.jutsuType} = ${kind.jutsuType}`;
-  return sql`JSON_SEARCH(${table.effects}, 'one', ${kind.effectType}, NULL, '$[*].type') IS NOT NULL`;
+    return sql`${rankedJutsu.actionCostPerc} = ${kind.value}`;
+  // JSON_SEARCH only matches strings, so extract the numbers and look for a nonzero digit.
+  if (kind.kind === "residual")
+    return sql`CAST(JSON_EXTRACT(${rankedJutsu.effects}, '$[*].residualModifier') AS CHAR) REGEXP '[1-9]'`;
+  if (kind.kind === "jutsuType")
+    return sql`${rankedJutsu.jutsuType} = ${kind.jutsuType}`;
+  return sql`JSON_SEARCH(${rankedJutsu.effects}, 'one', ${kind.effectType}, NULL, '$[*].type') IS NOT NULL`;
 };
 
 /**
@@ -2087,7 +1946,7 @@ const equippedJutsuMatchSql = (userId: string, jutsuIds: string[]) => sql`(
   ) AS c
 )`;
 
-/** Equipped peers counted by the cap guards; the derived tables keep these aliases. */
+/** Equipped peers counted by the equipment and cap guards. */
 const countedUserJutsu = alias(userJutsu, "uj_cap");
 const countedJutsu = alias(jutsu, "j_cap");
 /** The jutsu a loadout change equips and the one it unequips. */
@@ -2095,29 +1954,6 @@ const incomingUserJutsu = alias(userJutsu, "uj_in");
 const outgoingUserJutsu = alias(userJutsu, "uj_out");
 const rankedUserJutsu = alias(userJutsu, "uj_rank");
 const rankedJutsu = alias(jutsu, "j_rank");
-type CapJutsuAlias = typeof countedJutsu | typeof rankedJutsu;
-
-/** Materialize all equipped-jutsu cap counts in one pass so UPDATE guards avoid MySQL ERROR 1093. */
-const equippedCapCountsDerivedSql = (userId: string, caps: JutsuEquipCap[]) => {
-  const sumCols = caps.map(
-    (cap) =>
-      sql`COALESCE(SUM(CASE WHEN ${equipCapCategorySql(cap, countedJutsu)} THEN 1 ELSE 0 END), 0) AS ${sql.identifier(cap.countAlias)}`,
-  );
-  return sql`(
-    SELECT
-      COUNT(*) AS total
-      ${sumCols.length ? sql`,` : sql``} ${sql.join(
-        sumCols,
-        sql`,
-      `,
-      )}
-    FROM ${userJutsu} AS ${countedUserJutsu}
-    INNER JOIN ${jutsu} AS ${countedJutsu} ON ${countedJutsu.id} = ${countedUserJutsu.jutsuId}
-    WHERE ${countedUserJutsu.userId} = ${userId}
-      AND ${countedUserJutsu.equipped} = true
-      AND ${countedJutsu.jutsuType} != 'AI'
-  )`;
-};
 
 /**
  * True when this updated row's rank among equipped peers (updatedAt ASC, id ASC)

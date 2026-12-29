@@ -380,30 +380,20 @@ describe("jutsu mutation projections", () => {
     expect(equipped[0]?.equipped).toBe(true);
   });
 
-  it("clears every equip flag unless the filter admits equipped rows", () => {
-    expect(getUnequippedJutsus(jutsus, {})?.map((row) => row.equipped)).toEqual([
+  it("clears every equip flag", () => {
+    expect(getUnequippedJutsus(jutsus).map((row) => row.equipped)).toEqual([
       false,
       false,
     ]);
-    expect(getUnequippedJutsus(jutsus, { includeEquipped: true })).toBeDefined();
-    expect(
-      getUnequippedJutsus(jutsus, { includeEquipped: true, name: "search" }),
-    ).toBeUndefined();
+    expect(getUnequippedJutsus(jutsus)[1]).toBe(jutsus[1]);
   });
 
-  it("equips exactly a selected loadout's jutsu unless the filter admits equipped rows", () => {
-    const selected = getLoadoutEquippedJutsus(jutsus, ["b"], {});
-    expect(selected?.map((row) => row.equipped)).toEqual([false, true]);
+  it("equips exactly a selected loadout's jutsu in full and filtered lists", () => {
+    for (const input of [{}, { name: undefined }, { name: "search" }]) {
+      const selected = getLoadoutEquippedJutsus(jutsus, ["b"], input);
+      expect(selected?.map((row) => row.equipped)).toEqual([false, true]);
+    }
     expect(getLoadoutEquippedJutsus(jutsus, ["a"], {})?.[0]).toBe(jutsus[0]);
-    expect(
-      getLoadoutEquippedJutsus(jutsus, [], { includeEquipped: true }),
-    ).toBeDefined();
-    expect(
-      getLoadoutEquippedJutsus(jutsus, ["b"], {
-        includeEquipped: true,
-        name: "search",
-      }),
-    ).toBeUndefined();
   });
 
   const inventory = jutsus.map((row) => ({
@@ -446,9 +436,7 @@ describe("jutsu mutation projections", () => {
 
   it("expects newly learned preview jutsu only in full inventories, even without an equip change", () => {
     const rows = [inventory[0]!];
-    expect(hasLoadoutInventoryMismatch(rows, preview, { includeEquipped: true })).toBe(
-      true,
-    );
+    expect(hasLoadoutInventoryMismatch(rows, preview, {})).toBe(true);
     expect(hasLoadoutInventoryMismatch(rows, preview, { name: "search" })).toBe(false);
     expect(hasLoadoutInventoryMismatch(undefined, preview, {})).toBe(false);
   });
@@ -456,9 +444,7 @@ describe("jutsu mutation projections", () => {
   it("refetches a full inventory missing a jutsu equipped in another session", () => {
     const ids = ["a", "new"];
     expect(getLoadoutEquippedJutsus(jutsus, ids, {})).toBeUndefined();
-    expect(
-      getLoadoutEquippedJutsus(jutsus, ids, { includeEquipped: true }),
-    ).toBeUndefined();
+    expect(getLoadoutEquippedJutsus(jutsus, ids, { name: undefined })).toBeUndefined();
     expect(getLoadoutEquippedJutsus(jutsus, ids, { name: "search" })).toBeDefined();
   });
 

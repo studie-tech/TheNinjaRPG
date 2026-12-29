@@ -21,12 +21,8 @@ type Owned = { id: string; jutsuId: string; equipped: boolean };
 
 const keys = {
   loadouts: getQueryKey(testApi.jutsu.getLoadouts, undefined, "query"),
-  jutsus: getQueryKey(testApi.jutsu.getUserJutsus, { includeEquipped: true }, "query"),
-  searched: getQueryKey(
-    testApi.jutsu.getUserJutsus,
-    { includeEquipped: true, name: "search" },
-    "query",
-  ),
+  jutsus: getQueryKey(testApi.jutsu.getUserJutsus, {}, "query"),
+  searched: getQueryKey(testApi.jutsu.getUserJutsus, { name: "search" }, "query"),
   user: getQueryKey(testApi.profile.getUser, undefined, "query"),
 };
 const cleanups: (() => void)[] = [];
@@ -191,8 +187,8 @@ it("shows a change in every view before the answer and keeps it without a read",
   expect(view.result.current.isPending).toBe(false);
   expect(view.shown()).toEqual(replaced);
   expect(view.read<Loadout[]>("loadouts")[1]).toEqual(view.stored.loadouts[1]!);
-  // Only the filtered list is read: the unequipped jutsu may not belong to it.
-  expect(view.reads).toEqual(["searched"]);
+  expect(view.read<Owned[]>("searched")).toEqual(view.read<Owned[]>("jutsus"));
+  expect(view.reads).toEqual([]);
 });
 
 it("needs no read at all after a reorder", async () => {

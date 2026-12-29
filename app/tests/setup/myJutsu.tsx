@@ -1,0 +1,298 @@
+import { expect, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
+import * as client from "@/app/_trpc/client";
+import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
+import type { Jutsu } from "@/drizzle/schema";
+import * as contentBox from "@/layout/ContentBox";
+import * as link from "@/layout/Link";
+import { arrangeJutsuLoadout } from "@/libs/jutsuLoadout";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "./browserGlobals";
+import { makeJutsu, makeTag } from "./combat";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "./trpc";
+import { mockUserContextValue } from "./userContext";
+
+const WIDE = 660;
+export const NARROW = 380;
+const userKey = getQueryKey(testApi.profile.getUser, undefined, "query");
+
+type Row = {
+  id: string;
+  jutsuId: string;
+  level: number;
+  experience: number;
+  equipped: boolean;
+  finishTraining: Date | null;
+  activeReskin: { name: string } | null;
+  jutsu: Jutsu;
+};
+
+/** An owned jutsu named after its id: "fireball" is Fireball. */
+export const owned = (
+  jutsuId: string,
+  {
+    level = 5,
+    equipped = false,
+    ...jutsu
+  }: Partial<Jutsu> & { level?: number; equipped?: boolean } = {},
+): Row => ({
+  id: `row-${jutsuId}`,
+  jutsuId,
+  level,
+  experience: 250,
+  equipped,
+  finishTraining: null,
+  activeReskin: null,
+  jutsu: makeJutsu({
+    id: jutsuId,
+    name: jutsuId.charAt(0).toUpperCase() + jutsuId.slice(1),
+    requiredRank: "STUDENT",
+    jutsuRank: "D",
+    image: `https://utfs.io/f/${jutsuId}.webp`,
+    jutsuType: "NORMAL",
+    battleUsageType: "BOTH",
+    statClassification: "Ninjutsu",
+    effects: [makeTag("damage", { power: 30, powerPerLevel: 1 })],
+    ...jutsu,
+  }),
+});
+
+/** The server's state; a test changes it before the page reads it. */
+export let server: {
+  rows: Row[];
+  jutsuIds: string[];
+  favorites: string[];
+  evolutions: Jutsu[];
+  limits: {
+    category: string;
+    unrankedMaxEquipped: number | null;
+    rankedMaxEquipped: number | null;
+  }[];
+  user: Record<string, unknown>;
+};
+/** What the server says to each request; a test replaces single ones. */
+export let answers: Record<string, (input: never) => unknown>;
+let calls: { path: string; input: unknown }[];
+let restores: (() => void)[];
+
+export const callsOf = (path: string) =>
+  calls.filter((call) => call.path === path).map((call) => call.input);
+
+/** Prepares the page over a fresh server; pair it with `closeMyJutsu` after each test. */
+export const openMyJutsu = () => {
+  installBrowserGlobals({
+    resizeObserver: true,
+    scrollIntoView: true,
+    animationFrame: true,
+  });
+  restores = [];
+  setWidth(WIDE);
+  calls = [];
+  server = {
+    rows: [
+      owned("fireball", { equipped: true }),
+      owned("quake", { equipped: true, level: 12 }),
+      owned("mend", {
+        target: "SELF",
+        statClassification: "Genjutsu",
+        effects: [makeTag("heal", { power: 10 })],
+      }),
+      owned("gale", { statClassification: "Taijutsu" }),
+      owned("titan", { requiredLevel: 90 }),
+    ],
+    jutsuIds: ["quake", "fireball"],
+    favorites: ["gale"],
+    evolutions: [],
+    limits: [{ category: "heal", unrankedMaxEquipped: 1, rankedMaxEquipped: 1 }],
+    user: {
+      userId: "player",
+      role: "USER",
+      rank: "GENIN",
+      level: 20,
+      federalStatus: "NONE",
+      staffAccount: false,
+      isOutlaw: false,
+      extraJutsuSlots: 0,
+      extraReskinSlots: 0,
+      reputationPoints: 100,
+      money: 500,
+      villageId: "leaf",
+      bloodlineId: null,
+      bloodline: null,
+      primaryElement: "Fire",
+      items: [],
+      userSkills: [],
+      jutsuLoadout: "main",
+    },
+  };
+  answers = {
+    "jutsu.getUserJutsus": ({ effect }: { effect?: string[] }) =>
+      server.rows.filter(
+        (row) => !effect || row.jutsu.effects.some(({ type }) => effect.includes(type)),
+      ),
+    "jutsu.getLoadouts": () => [
+      { id: "main", name: "Main", jutsuIds: server.jutsuIds, hotkeys: { quake: "q" } },
+    ],
+    "jutsu.getUserReskins": () => [],
+    "jutsu.getRecentTransfers": () => [],
+    "jutsu.getEvolutions": () => server.evolutions,
+    "item.getUserItems": () => [],
+    "item.getItemLoadouts": () => [],
+    "pvpRank.getRankedLoadout": () => ({
+      loadout: { favoriteJutsuIds: server.favorites },
+    }),
+    "misc.getJutsuEquipLimits": () => server.limits,
+    "bloodline.getAllNames": () => [],
+    "village.getAllNames": () => [],
+    "jutsu.arrangeLoadout": (input: client.RouterInputs["jutsu"]["arrangeLoadout"]) => {
+      const { jutsuIds, equippedJutsuIds } = arrangeJutsuLoadout(
+        {
+          jutsuIds: input.expectedJutsuIds,
+          equippedJutsuIds: input.expectedEquippedIds,
+        },
+        input.change,
+      )!;
+      server.jutsuIds = jutsuIds;
+      server.rows = server.rows.map((row) => ({
+        ...row,
+        equipped: equippedJutsuIds.includes(row.jutsuId),
+      }));
+      return {
+        success: true,
+        message: "Loadout updated",
+        data: { loadoutId: "main", jutsuIds, equippedJutsuIds },
+        userPatch: {
+          loadout: { jutsuIds },
+          jutsus: equippedJutsuIds.map((jutsuId) => ({ jutsuId })),
+        },
+      };
+    },
+  };
+  vi.spyOn(contentBox, "default").mockImplementation(
+    ({ title, headerStartContent, children }) => (
+      <main aria-label={title}>
+        <header>{headerStartContent}</header>
+        {children}
+      </main>
+    ),
+  );
+  vi.spyOn(link, "default").mockImplementation((({
+    href,
+    children,
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => <a href={href}>{children}</a>) as never);
+  Object.assign(vi.spyOn(client, "api" as never), {
+    jutsu: testApi.jutsu,
+    item: testApi.item,
+    pvpRank: testApi.pvpRank,
+    blackmarket: testApi.blackmarket,
+    bloodline: testApi.bloodline,
+    village: testApi.village,
+    skillTree: testApi.skillTree,
+    misc: testApi.misc,
+    data: testApi.data,
+    profile: testApi.profile,
+    useUtils: testApi.useUtils,
+  });
+};
+
+export const closeMyJutsu = async () => {
+  cleanup();
+  await flushRadixFocus();
+  for (const restore of restores.reverse()) restore();
+  vi.restoreAllMocks();
+  restoreBrowserGlobals();
+};
+
+export const setWidth = (width: number) => {
+  restores.push(swapProperty(HTMLElement.prototype, "clientWidth", width));
+};
+
+/** Opens the page over the real caches and waits until the jutsu are there. */
+export const show = async ({ isLoaded = true } = {}) => {
+  const queries = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  restores.push(() => queries.clear());
+  queries.setQueryData(userKey, {
+    userData: {
+      ...server.user,
+      loadout: { jutsuIds: server.jutsuIds },
+      jutsus: server.rows
+        .filter((row) => row.equipped)
+        .map(({ jutsuId }) => ({ jutsuId })),
+    },
+  });
+  mockUserContextValue(
+    () =>
+      ({
+        data: queries.getQueryData<{ userData: unknown }>(userKey)?.userData,
+        timeDiff: 0,
+        prepareUserUpdate: () => prepareUserUpdate(queries, userKey),
+        updateUser: (update: UserUpdate | undefined, options?: UserUpdateOptions) =>
+          updateUserCache(queries, userKey, update, options),
+      }) as never,
+  );
+  const transport = fakeTrpcClient((path, input) => {
+    calls.push({ path, input });
+    const answer = answers[path];
+    if (!answer) throw new Error(`Unexpected request: ${path}`);
+    return answer((input ?? {}) as never);
+  });
+  const { MyJutsuScreen } = await import("@/screens/jutsus/MyJutsuScreen");
+  render(
+    <TrpcTestProviders client={transport} queryClient={queries}>
+      <MyJutsuScreen />
+    </TrpcTestProviders>,
+  );
+  if (isLoaded) await waitFor(() => expect(slots()).toHaveLength(equippedCount()));
+  return queries;
+};
+
+const equippedCount = () =>
+  server.rows.filter((row) => row.equipped && !row.jutsu.hidden).length;
+export const list = () => screen.getByRole("region", { name: "Jutsu list" });
+export const bar = () => screen.getByRole("region", { name: "Equipped jutsu" });
+export const slots = () => within(bar()).queryAllByRole("button", { name: /^Place / });
+export const slotNames = () => slots().map((slot) => slot.title);
+export const tile = (name: string) =>
+  within(list()).getByRole("button", { name: new RegExp(`^${name}, level`) });
+/** The list as headings with the jutsu under them. */
+export const listed = () =>
+  // Read without roles, as an open dialog hides the page behind it from them.
+  [...document.querySelectorAll('[aria-label="Jutsu list"] section[aria-label]')].map(
+    (section) => [
+      section.getAttribute("aria-label"),
+      ...[...section.querySelectorAll<HTMLElement>("[data-jutsu-tile]")].map(
+        (entry) => entry.dataset.jutsuTile,
+      ),
+    ],
+  );
+export const details = (name: string) => screen.queryByRole("region", { name });
+export const press = (name: string | RegExp, within_ = document.body) =>
+  fireEvent.click(within(within_).getByRole("button", { name }));
+export const pressEscape = () =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+export const openTile = async (name: string) => {
+  await waitFor(() => tile(name));
+  tile(name).focus();
+  fireEvent.click(tile(name));
+  return details(name)!;
+};

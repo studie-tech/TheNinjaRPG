@@ -281,8 +281,8 @@ export const canUseJutsu = (
   ignoreSkill = false,
 ): boolean => {
   if (userdata.isAi) return true;
-  // No userItems passed, so the weapon requirement is not checked: toggleEquip allows
-  // equipping without the weapon, and non-ranked battles drop such jutsu via
+  // No userItems passed, so the weapon requirement is not checked: a loadout may
+  // hold the jutsu without the weapon, and non-ranked battles drop such jutsu via
   // checkJutsuItems.
   return jutsuRequirementChecks(jutsu, userdata, {
     ignoreBloodlineItem,
@@ -344,7 +344,7 @@ export const battleJutsuGateFailure = (
 
 /**
  * The first unmet requirement as a user-facing message, or "" when the jutsu is usable.
- * Passing `userItems` also evaluates the weapon requirement, which toggleEquip does not,
+ * Passing `userItems` also evaluates the weapon requirement, which equipping does not,
  * and counts worn gear toward masteries. Evolution acquisition ignores the skill use gate.
  */
 export const jutsuRequirementWarning = (
@@ -369,7 +369,7 @@ export const findJutsuRequirementFailure = (
 
 /**
  * The jutsu a player cannot use now, by jutsu id, with the reason. Stricter than
- * toggleEquip, which does not require the jutsu's weapon to be equipped.
+ * findJutsuEquipError, which does not require the jutsu's weapon to be equipped.
  */
 export const getJutsuLocks = (
   jutsus: readonly Jutsu[],

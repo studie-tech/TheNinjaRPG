@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { jutsu, jutsuLoadout, userData, userJutsu } from "@/drizzle/schema";
-import { fetchUserJutsus, jutsuRouter } from "@/server/api/routers/jutsu";
+import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { DamageTag } from "@/validators/combat";
 import type { JutsuFilteringSchema } from "@/validators/jutsu";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
@@ -60,35 +60,31 @@ describeWithDatabase("owned jutsu filters and equipped loadouts", () => {
       .where(eq(userData.userId, USER));
   });
 
-  it("shows the full equipped set after switching either loadout under an active stat filter", async () => {
+  it("filters every owned jutsu alike and marks the selected loadout as equipped", async () => {
     const caller = await callerFor(jutsuRouter, USER);
-    for (const [id, expected] of [
-      ["pvp", pvp],
-      ["pve", pve],
+    for (const [id, equipped] of [
+      ["pvp", "pvp-nin"],
+      ["pve", "pve-nin"],
     ] as const) {
       expect((await caller.selectJutsuLoadout({ id })).success).toBe(true);
-      const visible = await caller.getUserJutsus({
-        stat: ["Ninjutsu"],
-        includeEquipped: true,
-      });
-      expect(
-        visible
-          .filter((row) => row.equipped)
-          .map((row) => row.jutsuId)
-          .sort(),
-      ).toEqual(expected);
-      expect(visible.filter((row) => !row.equipped).map((row) => row.jutsuId)).toEqual([
-        id === "pve" ? "pvp-nin" : "pve-nin",
+      const visible = await caller.getUserJutsus({ stat: ["Ninjutsu"] });
+      expect(visible.map((row) => row.jutsuId).sort()).toEqual(["pve-nin", "pvp-nin"]);
+      expect(visible.filter((row) => row.equipped).map((row) => row.jutsuId)).toEqual([
+        equipped,
       ]);
     }
   });
 
-  it("keeps unequipped inventory when no filters are active", async () => {
-    const rows = await (await callerFor(jutsuRouter, USER)).getUserJutsus({
-      includeEquipped: true,
-    });
+  it("returns the whole inventory of the player when no filters are active", async () => {
+    const rows = await (await callerFor(jutsuRouter, USER)).getUserJutsus({});
     expect(rows.map((row) => row.jutsuId).sort()).toEqual([...pve, ...pvp].sort());
     expect(rows.every((row) => row.userId === USER)).toBe(true);
+    expect(
+      rows
+        .filter((row) => row.equipped)
+        .map((row) => row.jutsuId)
+        .sort(),
+    ).toEqual(pve);
   });
 
   it.each([
@@ -96,29 +92,11 @@ describeWithDatabase("owned jutsu filters and equipped loadouts", () => {
     { excludedStats: ["Ninjutsu", "Taijutsu"] },
     { effect: ["heal"] },
   ] as JutsuFilteringSchema[])(
-    "keeps equipped slots visible when filters exclude every jutsu: %j",
+    "leaves out equipped jutsu that do not match: %j",
     async (filter) => {
-      const rows = await (await callerFor(jutsuRouter, USER)).getUserJutsus({
-        ...filter,
-        includeEquipped: true,
-      });
-      expect(rows.map((row) => row.jutsuId).sort()).toEqual(pve);
-      expect(
-        rows.every(
-          (row) => row.equipped && row.userId === USER && row.jutsu.jutsuType !== "AI",
-        ),
-      ).toBe(true);
+      expect(await (await callerFor(jutsuRouter, USER)).getUserJutsus(filter)).toEqual(
+        [],
+      );
     },
   );
-
-  it("preserves filtering for callers that do not opt in", async () => {
-    const db = await getTestDatabase();
-    for (const includeEquipped of [undefined, false]) {
-      const rows = await fetchUserJutsus(db, USER, {
-        stat: ["Ninjutsu"],
-        includeEquipped,
-      });
-      expect(rows.map((row) => row.jutsuId).sort()).toEqual(["pve-nin", "pvp-nin"]);
-    }
-  });
 });

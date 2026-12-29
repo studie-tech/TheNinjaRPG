@@ -30,7 +30,7 @@ export const useArrangeLoadout = (
     jutsus: user.jutsus,
   }));
   const { prepareLoadoutUpdate, updateLoadoutOrder } = useJutsuLoadoutCacheUpdate();
-  const { prepareLoadoutJutsusUpdate, showLoadoutJutsus, updateArrangedJutsus } =
+  const { prepareLoadoutJutsusUpdate, showLoadoutJutsus, updateLoadoutJutsus } =
     useLoadoutJutsusCacheUpdate();
   const flight = useSingleFlight<JutsuLoadoutChange>();
   const [refusal, setRefusal] = useState<JutsuLoadoutRefusal | null>(null);
@@ -84,7 +84,7 @@ export const useArrangeLoadout = (
           prepare(),
         );
       }
-      return { before, profile, unequipId: arrangement?.unequipId, shown: prepare() };
+      return { before, profile, shown: prepare() };
     },
     // Without a local onError, the shared handler still reports session and server failures.
     onSettled: async (result, _error, input, context) => {
@@ -94,10 +94,7 @@ export const useArrangeLoadout = (
       if (result?.success && result.data) {
         const { jutsuIds, equippedJutsuIds } = result.data;
         void updateLoadoutOrder(loadoutId, jutsuIds, context.shown.loadouts);
-        void updateArrangedJutsus(
-          { equippedJutsuIds, unequipId: context.unequipId },
-          context.shown.jutsus,
-        );
+        void updateLoadoutJutsus(equippedJutsuIds, context.shown.jutsus);
         void updateUser(
           (current) =>
             current.jutsuLoadout === loadoutId ? result.userPatch : undefined,
@@ -143,6 +140,9 @@ export const useArrangeLoadout = (
     arrange,
     isPending: flight.isPending,
     refusal,
+    /** Explain a change that is not worth sending as if the server had refused it. */
+    refuse: (change: JutsuLoadoutChange, message: string) =>
+      setRefusal({ change, message }),
     clearRefusal: () => setRefusal(null),
   };
 };

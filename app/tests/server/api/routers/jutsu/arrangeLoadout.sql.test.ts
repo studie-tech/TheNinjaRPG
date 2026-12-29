@@ -7,6 +7,7 @@ import {
   type UserData,
   userData,
   userJutsu,
+  userVote,
 } from "@/drizzle/schema";
 import { getJutsuCapFlags } from "@/libs/jutsu";
 import { calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
@@ -15,7 +16,12 @@ import { jutsuRouter, rollbackEquipIfOverCap } from "@/server/api/routers/jutsu"
 import type { DrizzleClient } from "@/server/db";
 import { HealTag, StunTag } from "@/validators/combat";
 import type { JutsuLoadoutChange } from "@/validators/jutsu";
-import { insertJutsus, insertUsers, jutsuRow } from "../../../../setup/factories";
+import {
+  insertJutsus,
+  insertUsers,
+  insertUserVotes,
+  jutsuRow,
+} from "../../../../setup/factories";
 import {
   aroundStatements,
   beforeStatements,
@@ -495,21 +501,28 @@ describeWithDatabase("arranging the active jutsu loadout", () => {
     await expectState(["new", "stored", "b"], ["b", "new"]);
   });
 
-  it("never exceeds a category limit against a simultaneous equip", async () => {
+  it("never exceeds a category limit against a jutsu learned at the same time", async () => {
     const db = await getTestDatabase();
     const seen = await capCategories();
+    const fund = { status: "AWAKE", money: 1_000_000 } as const;
+    await db.update(userData).set(fund).where(eq(userData.userId, userId));
+    await resetTables(userVote);
+    await insertUserVotes([{ userId }]);
+    const learnedRow = eq(userJutsu.jutsuId, "heal-3");
+    await db.delete(userJutsu).where(learnedRow);
     const caller = callerForDatabase(jutsuRouter, userId, db);
     for (let round = 0; round < 25; round++) {
-      const [arranged, toggled] = await Promise.all([
+      const [arranged, learned] = await Promise.all([
         arrange(place("heal-2"), seen),
-        caller.toggleEquip({ userJutsuId: `${userId}-heal-3` }),
+        caller.startTraining({ jutsuId: "heal-3" }),
       ]);
+      expect(learned.success, learned.message).toBe(true);
       const { orders, equipped } = await readState();
       expect(equipped.filter((id) => id.startsWith("heal"))).toHaveLength(2);
-      expect([arranged.success, toggled.success].filter(Boolean)).toHaveLength(1);
+      expect([arranged.success, !!learned.equip].filter(Boolean)).toHaveLength(1);
       expect([...(orders.main ?? [])].sort()).toEqual(equipped);
       await setEquipped("heal-2", false);
-      await setEquipped("heal-3", false);
+      await db.delete(userJutsu).where(learnedRow);
       await db
         .update(jutsuLoadout)
         .set({ jutsuIds: seen.jutsuIds })

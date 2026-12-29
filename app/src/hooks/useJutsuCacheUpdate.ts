@@ -2,13 +2,12 @@ import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
-  getArrangedJutsus,
   getJutsusWithEquipped,
   getLoadoutEquippedJutsus,
   hasLoadoutInventoryMismatch,
 } from "@/deltas/jutsu";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
-import type { UserJutsuFilteringSchema } from "@/validators/jutsu";
+import type { JutsuFilteringSchema } from "@/validators/jutsu";
 
 /** Bind confirmed changes of owned jutsu to every loaded jutsu list, whatever its filter. */
 export const useJutsuCacheUpdate = () => {
@@ -20,10 +19,7 @@ export const useJutsuCacheUpdate = () => {
    * derive, or without a captured revision, is read again.
    */
   const updateJutsuRows = (
-    update: (
-      rows: UserJutsus,
-      input: UserJutsuFilteringSchema,
-    ) => UserJutsus | undefined,
+    update: (rows: UserJutsus, input: JutsuFilteringSchema) => UserJutsus | undefined,
     snapshot: ReturnType<typeof prepareJutsuUpdate>,
   ) =>
     Promise.all(
@@ -39,11 +35,11 @@ export const useJutsuCacheUpdate = () => {
   return { prepareJutsuUpdate, updateJutsuRows };
 };
 
-/** Bind a loadout selection's confirmed equipment to every loaded jutsu list. */
+/** Bind the confirmed equipment of a selected or changed loadout to every loaded jutsu list. */
 export const useLoadoutJutsusCacheUpdate = () => {
   const client = useQueryClient();
   const listings = () => getListings(client);
-  /** Capture each loaded list's revision before the selection can change equipment. */
+  /** Capture each loaded list's revision before equipment can change. */
   const prepareLoadoutJutsusUpdate = () => prepareListings(client);
   /** Patch the equip flags of each list; a list without a captured revision is read again. */
   const updateLoadoutJutsus = (
@@ -94,26 +90,10 @@ export const useLoadoutJutsusCacheUpdate = () => {
         ),
       ),
     );
-  /** Patch each list after a confirmed loadout change; unknown memberships are read again. */
-  const updateArrangedJutsus = (
-    change: Parameters<typeof getArrangedJutsus>[1],
-    snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
-  ) =>
-    Promise.all(
-      listings().map((query) =>
-        updateQueryCache<UserJutsus>(
-          client,
-          query.queryKey,
-          (rows) => getArrangedJutsus(rows, change, getUserJutsusInput(query.queryKey)),
-          { revision: snapshot.get(query.queryHash) },
-        ),
-      ),
-    );
   return {
     prepareLoadoutJutsusUpdate,
     updateLoadoutJutsus,
     showLoadoutJutsus,
-    updateArrangedJutsus,
   };
 };
 
@@ -133,11 +113,11 @@ const prepareListings = (client: QueryClient) =>
   );
 
 /** The filter a `getUserJutsus` query key was read with. */
-const getUserJutsusInput = (key: QueryKey): UserJutsuFilteringSchema => {
+const getUserJutsusInput = (key: QueryKey): JutsuFilteringSchema => {
   const meta = key[1];
   return (
     (meta && typeof meta === "object" && "input" in meta
-      ? (meta.input as UserJutsuFilteringSchema | undefined)
+      ? (meta.input as JutsuFilteringSchema | undefined)
       : undefined) ?? {}
   );
 };

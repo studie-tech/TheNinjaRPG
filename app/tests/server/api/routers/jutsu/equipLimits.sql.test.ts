@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import { jutsu, jutsuEquipLimit, userData, userJutsu } from "@/drizzle/schema";
-import { getJutsuCapFlags } from "@/libs/jutsu";
+import { getJutsuCapFlags, type JutsuEquipCap } from "@/libs/jutsu";
+import { insertUserJutsuForStartTraining } from "@/queries/jutsu";
 import { fetchJutsuEquipCaps } from "@/queries/jutsuEquipLimit";
-import { tryEquipUserJutsuAtomically } from "@/server/api/routers/jutsu";
+import { rollbackEquipIfOverCap } from "@/server/api/routers/jutsu";
 import { miscRouter } from "@/server/api/routers/misc";
 import { DamageTag } from "@/validators/combat";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
@@ -13,6 +15,39 @@ import {
   getTestDatabase,
   resetTables,
 } from "../../../../setup/testDatabase";
+
+/** Learn a jutsu already equipped, as training does when the limits it read leave room. */
+const learnEquipped = async (jutsuId: string) =>
+  insertUserJutsuForStartTraining(
+    await getTestDatabase(),
+    jutsuId,
+    { userId: "player" },
+    { jutsuId },
+    new Date(),
+    new Date(),
+    true,
+  );
+
+/** Whether a learned jutsu keeps its slot under the configured limits. */
+const keepsSlot = async (jutsuId: string, caps?: JutsuEquipCap[]) => {
+  const db = await getTestDatabase();
+  const learned = await db.query.jutsu.findFirst({ where: eq(jutsu.id, jutsuId) });
+  if (!learned) throw new Error(`Missing jutsu ${jutsuId}`);
+  return rollbackEquipIfOverCap({
+    client: db,
+    userId: "player",
+    userJutsuId: jutsuId,
+    maxEquip: 15,
+    flags: getJutsuCapFlags(learned),
+    caps: caps ?? (await fetchJutsuEquipCaps(db)),
+  });
+};
+
+const equippedIds = async () =>
+  (await (await getTestDatabase()).query.userJutsu.findMany())
+    .filter((entry) => entry.equipped)
+    .map((entry) => entry.id)
+    .sort();
 
 describeWithDatabase("configured equipment limits", () => {
   afterEach(async () => {
@@ -52,106 +87,48 @@ describeWithDatabase("configured equipment limits", () => {
     await db
       .insert(jutsuEquipLimit)
       .values({ category: "damage", unrankedMaxEquipped: 1, rankedMaxEquipped: 0 });
-    const effects = [DamageTag.parse({})];
     await insertJutsus(
-      ["a", "b"].map((id) => ({ id, effects, requiredRank: "GENIN" as const })),
+      ["a", "b"].map((id) => ({ id, effects: [DamageTag.parse({})] })),
     );
-    await db.insert(userJutsu).values(
-      ["a", "b"].map((id) => ({
-        id,
-        userId: "player",
-        jutsuId: id,
-        equipped: false,
-      })),
-    );
-    const flags = getJutsuCapFlags({
-      effects,
-      jutsuType: "NORMAL",
-      actionCostPerc: 60,
-    });
-    const caps = await fetchJutsuEquipCaps(db);
-    await Promise.all(
-      ["a", "b"].map((userJutsuId) =>
-        tryEquipUserJutsuAtomically({
-          client: db,
-          userId: "player",
-          userJutsuId,
-          maxEquip: 15,
-          flags,
-          caps,
-        }),
-      ),
-    );
-    const equipped = await db.query.userJutsu.findMany();
-    expect(equipped.filter((entry) => entry.equipped)).toHaveLength(1);
-    const remaining = equipped.find((entry) => !entry.equipped)!;
-    expect(
-      await tryEquipUserJutsuAtomically({
-        client: db,
-        userId: "player",
-        userJutsuId: remaining.id,
-        maxEquip: 15,
-        flags,
-        caps: [],
-      }),
-    ).toBe("equipped");
+    // Both were learned before either checks its place.
+    await Promise.all(["a", "b"].map(learnEquipped));
+    const kept = await Promise.all(["a", "b"].map((id) => keepsSlot(id)));
+    expect(kept.filter(Boolean)).toHaveLength(1);
+    expect(await equippedIds()).toHaveLength(1);
+    await db.update(userJutsu).set({ equipped: true });
+    expect(await keepsSlot("a", [])).toBe(true);
+    expect(await keepsSlot("b", [])).toBe(true);
+    expect(await equippedIds()).toEqual(["a", "b"]);
   });
-  it("atomically limits concurrent 40 AP equips without blocking other costs", async () => {
+
+  it("limits concurrent 40 AP equips without blocking other costs", async () => {
     const db = await getTestDatabase();
     await db
       .insert(jutsuEquipLimit)
       .values({ category: "40 AP", unrankedMaxEquipped: 8, rankedMaxEquipped: 8 });
     const ids = Array.from({ length: 10 }, (_, index) => `ap-${index}`);
     await insertJutsus(
-      ids.map((id, index) => ({
-        id,
-        actionCostPerc: index === 9 ? 60 : 40,
-        requiredRank: "GENIN" as const,
-      })),
+      ids.map((id, index) => ({ id, actionCostPerc: index === 9 ? 60 : 40 })),
     );
     await db.insert(userJutsu).values(
-      ids.map((id, index) => ({
+      ids.slice(0, 7).map((id) => ({
         id,
         userId: "player",
         jutsuId: id,
-        equipped: index < 7,
+        equipped: true,
+        updatedAt: new Date("2020-01-01"),
       })),
     );
-    const caps = await fetchJutsuEquipCaps(db);
     // Compete for the last 40 AP slot, then equip another cost while the cap is full.
-    await Promise.all(
-      ids.slice(7, 9).map((userJutsuId) =>
-        tryEquipUserJutsuAtomically({
-          client: db,
-          userId: "player",
-          userJutsuId,
-          maxEquip: 15,
-          caps,
-          flags: getJutsuCapFlags({
-            effects: [],
-            jutsuType: "NORMAL",
-            actionCostPerc: 40,
-          }),
-        }),
-      ),
-    );
-    expect(
-      await tryEquipUserJutsuAtomically({
-        client: db,
-        userId: "player",
-        userJutsuId: "ap-9",
-        maxEquip: 15,
-        caps,
-        flags: getJutsuCapFlags({
-          effects: [],
-          jutsuType: "NORMAL",
-          actionCostPerc: 60,
-        }),
-      }),
-    ).toBe("equipped");
-    const equipped = await db.query.userJutsu.findMany();
-    expect(equipped.filter((entry) => entry.equipped)).toHaveLength(9);
-    expect(equipped.find((entry) => entry.jutsuId === "ap-9")?.equipped).toBe(true);
+    const rivals = ids.slice(7, 9);
+    await Promise.all(rivals.map(learnEquipped));
+    const kept = await Promise.all(rivals.map((id) => keepsSlot(id)));
+    expect(kept.filter(Boolean)).toHaveLength(1);
+    await learnEquipped("ap-9");
+    expect(await keepsSlot("ap-9")).toBe(true);
+    const equipped = await equippedIds();
+    expect(equipped).toHaveLength(9);
+    expect(equipped).toContain("ap-9");
   });
 
   it("keeps equips within a jutsu-type cap and ignores other jutsu types", async () => {
@@ -160,34 +137,38 @@ describeWithDatabase("configured equipment limits", () => {
       .insert(jutsuEquipLimit)
       .values({ category: "event", unrankedMaxEquipped: 1, rankedMaxEquipped: 0 });
     await insertJutsus([
-      { id: "festival", jutsuType: "EVENT", requiredRank: "GENIN" as const },
-      { id: "parade", jutsuType: "EVENT", requiredRank: "GENIN" as const },
-      { id: "ordinary", jutsuType: "NORMAL", requiredRank: "GENIN" as const },
+      { id: "festival", jutsuType: "EVENT" },
+      { id: "parade", jutsuType: "EVENT" },
+      { id: "ordinary", jutsuType: "NORMAL" },
     ]);
-    await db.insert(userJutsu).values(
-      ["festival", "parade", "ordinary"].map((id) => ({
-        id,
-        userId: "player",
-        jutsuId: id,
-        equipped: false,
-      })),
-    );
-    const caps = await fetchJutsuEquipCaps(db);
-    const equip = (userJutsuId: string, jutsuType: "EVENT" | "NORMAL") =>
-      tryEquipUserJutsuAtomically({
-        client: db,
-        userId: "player",
-        userJutsuId,
-        maxEquip: 15,
-        flags: getJutsuCapFlags({ effects: [], jutsuType, actionCostPerc: 100 }),
-        caps,
-      });
-    expect(await equip("festival", "EVENT")).toBe("equipped");
-    expect(await equip("parade", "EVENT")).toBe("cap-reached");
-    expect(await equip("ordinary", "NORMAL")).toBe("equipped");
-    const equipped = (await db.query.userJutsu.findMany())
-      .filter((entry) => entry.equipped)
-      .map((entry) => entry.id);
-    expect(equipped.sort()).toEqual(["festival", "ordinary"]);
+    const kept: boolean[] = [];
+    for (const id of ["festival", "parade", "ordinary"]) {
+      await learnEquipped(id);
+      kept.push(await keepsSlot(id));
+    }
+    expect(kept).toEqual([true, false, true]);
+    expect(await equippedIds()).toEqual(["festival", "ordinary"]);
+  });
+
+  it("counts only nonzero modifiers toward the residual cap", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(jutsuEquipLimit)
+      .values({ category: "residual", unrankedMaxEquipped: 1, rankedMaxEquipped: 0 });
+    const withResidual = (id: string, residualModifier: number) => ({
+      id,
+      effects: [DamageTag.parse({ residualModifier })],
+    });
+    await insertJutsus([
+      withResidual("none", 0),
+      withResidual("burn", 0.5),
+      withResidual("scorch", 0.5),
+    ]);
+    const kept: boolean[] = [];
+    for (const id of ["none", "burn", "scorch"]) {
+      await learnEquipped(id);
+      kept.push(await keepsSlot(id));
+    }
+    expect(kept).toEqual([true, true, false]);
   });
 });

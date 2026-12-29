@@ -11,9 +11,10 @@ import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
 
 /**
- * One owned jutsu of the list: its whole picture with element, star and level, then what it
- * does (or why it cannot be used), its name and how far the next level is. The name comes
- * after everything of a fixed height, so pictures stand in line whatever their names.
+ * One owned jutsu of the list, which can be dragged into the loadout: its whole picture with
+ * element, star and level, then what it does (or why it cannot be used), its name and how far
+ * the next level is. The name comes after everything of a fixed height, so pictures stand in
+ * line whatever their names.
  */
 export function JutsuTile({
   userJutsu,
@@ -51,7 +52,8 @@ export function JutsuTile({
       aria-label={name.filter(Boolean).join(", ")}
       aria-pressed={isOpen}
       onClick={() => onOpen(jutsuId)}
-      className="group flex w-full min-w-0 cursor-pointer flex-col text-left outline-none"
+      // A long press starts a drag, not a selection or the picture's own menu.
+      className="group flex w-full min-w-0 cursor-pointer flex-col text-left outline-none select-none [-webkit-touch-callout:none]"
     >
       <span
         className={cn(
@@ -65,6 +67,7 @@ export function JutsuTile({
           alt=""
           width={128}
           height={128}
+          draggable={false}
           className={cn("h-full w-full object-contain", lock && "grayscale")}
         />
         {lock && (

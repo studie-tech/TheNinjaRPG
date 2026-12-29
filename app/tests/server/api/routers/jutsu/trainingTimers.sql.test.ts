@@ -18,9 +18,9 @@ import {
 import { calcJutsuTrainTime } from "@/libs/train";
 import { NO_JUTSU_EQUIPPED_NOTIFICATION } from "@/libs/userNotifications";
 import {
+  setUserJutsuReskin,
   trainOwnedJutsuLevelAtomically,
   updateJutsuLoadoutForAppendJutsuIdToLoadoutAtomically,
-  updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically,
 } from "@/queries/jutsu";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { profileRouter } from "@/server/api/routers/profile";
@@ -218,10 +218,8 @@ describeWithDatabase("jutsu training progress timestamps", () => {
       ).toBeCloseTo(duration, -1);
 
       await setBoost(!boosted);
-      const equipped = await (await callerFor(jutsuRouter, userId)).toggleEquip({
-        userJutsuId: "owned",
-      });
-      expect(equipped.success, equipped.message).toBe(true);
+      // Another change of the owned jutsu refreshes its timestamp, not the timer.
+      await setUserJutsuReskin(db, "reskin", jutsuId, userId);
       const saved = (await db.query.userJutsu.findFirst({
         where: eq(userJutsu.id, "owned"),
       }))!;
@@ -337,29 +335,16 @@ describeWithDatabase("jutsu training progress timestamps", () => {
       ).rowsAffected,
     ).toBe(1);
     expect(
-      (
-        await updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically(
-          db,
-          "local",
-          "active",
-          userId,
-          "local",
-          ["local"],
-        )
-      ).rowsAffected,
-    ).toBe(0);
-    expect(
       (await db.query.jutsuLoadout.findFirst({ where: eq(jutsuLoadout.id, "active") }))
         ?.jutsuIds,
     ).toEqual(["remote", "local"]);
     expect(
       (
-        await updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically(
+        await updateJutsuLoadoutForAppendJutsuIdToLoadoutAtomically(
           db,
-          "local",
+          "matched",
           "active",
           userId,
-          "local",
           ["remote", "local"],
         )
       ).rowsAffected,

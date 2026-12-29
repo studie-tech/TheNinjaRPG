@@ -11,9 +11,9 @@ export const useJutsuLoadoutCacheUpdate = () => {
   );
   /** Capture the loadout revision before equipment or selection can change. */
   const prepareLoadoutUpdate = cache.prepareUpdate;
-  /** Reuse a confirmed equip operation; ambiguous server responses retain the authoritative read. */
+  /** List a jutsu equipped by learning it; an unconfirmed loadout order is read again. */
   const updateEquippedLoadout = (
-    change: RouterOutputs["jutsu"]["toggleEquip"]["data"],
+    change: RouterOutputs["jutsu"]["startTraining"]["equip"],
     snapshot: ReturnType<typeof prepareLoadoutUpdate>,
   ) => cache.updateCache((rows) => getEquippedJutsuLoadouts(rows, change), snapshot);
   /** Apply the confirmed order and any destination settings verified by the import. */

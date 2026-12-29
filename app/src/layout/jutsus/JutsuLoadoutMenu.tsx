@@ -7,6 +7,7 @@ import {
   Ellipsis,
   ListX,
   type LucideIcon,
+  Pencil,
   Upload,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -19,39 +20,51 @@ import {
   JutsuLoadoutSharing,
   type JutsuLoadoutSharingMode,
 } from "@/layout/JutsuLoadoutSharing";
+import { JutsuRenameDialog } from "@/layout/jutsus/JutsuRenameDialog";
 import Modal from "@/layout/Modal";
 import type { UserWithRelations } from "@/routers/profile";
 import { fedJutsuLoadouts } from "@/utils/paypal";
 
-/** The three dots of the action bar: copy, export, import, unequip all and one more slot. */
+/**
+ * The three dots of the action bar: copy, export, import, unequip all and one more slot, and
+ * a new name where the loadout menu has no room for its own button.
+ */
 export function JutsuLoadoutMenu({
   userData,
   equippedCount,
   actions,
   isDisabled,
+  canRename,
+  onReplace,
 }: {
   userData: NonNullable<UserWithRelations>;
   equippedCount: number;
   actions: Pick<JutsuActions, "unequipAll" | "buySlot">;
   /** The loadout or a jutsu is being changed. */
   isDisabled: boolean;
+  canRename: boolean;
+  /** The player turns to an entry that changes the whole loadout. */
+  onReplace: () => void;
 }) {
   const utils = api.useUtils();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [sharingMode, setSharingMode] = useState<JutsuLoadoutSharingMode | null>(null);
-  const [question, setQuestion] = useState<"unequip" | "upgrade" | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
   const { unequipAll, buySlot } = actions;
+  const hasSeveral = fedJutsuLoadouts(userData) > 1;
   const missingReputation = COST_EXTRA_JUTSU_SLOT - userData.reputationPoints;
 
   const openSharing = (mode: JutsuLoadoutSharingMode) => {
     setIsOpen(false);
+    if (mode !== "export") onReplace();
     // A copy source may have been edited in another session.
     if (mode === "copy") void utils.jutsu.getLoadouts.invalidate();
     setSharingMode(mode);
   };
-  const ask = (next: "unequip" | "upgrade") => {
+  const ask = (next: Question) => {
     setIsOpen(false);
+    if (next === "unequip") onReplace();
     setQuestion(next);
   };
 
@@ -79,7 +92,14 @@ export function JutsuLoadoutMenu({
             if (sharingMode || question) event.preventDefault();
           }}
         >
-          {fedJutsuLoadouts(userData) > 1 && (
+          {canRename && hasSeveral && (
+            <MenuEntry
+              icon={Pencil}
+              label="Rename loadout"
+              onClick={() => ask("rename")}
+            />
+          )}
+          {hasSeveral && (
             <MenuEntry
               icon={Copy}
               label="Copy from loadout"
@@ -116,6 +136,12 @@ export function JutsuLoadoutMenu({
       <JutsuLoadoutSharing
         mode={sharingMode}
         onClose={() => setSharingMode(null)}
+        returnFocusRef={triggerRef}
+      />
+      <JutsuRenameDialog
+        isOpen={question === "rename"}
+        loadoutId={userData.jutsuLoadout}
+        onClose={() => setQuestion(null)}
         returnFocusRef={triggerRef}
       />
       <Modal
@@ -180,3 +206,6 @@ function MenuEntry({
     </Button>
   );
 }
+
+/** What an entry asks before anything happens. */
+type Question = "unequip" | "upgrade" | "rename";
