@@ -5,12 +5,13 @@ import { useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useLeaveRankedQueue } from "@/hooks/useLeaveRankedQueue";
+import { useRefreshQueueSeat } from "@/hooks/useQueueSeat";
 import { useQuickMatch, useQuickQueueAction } from "@/hooks/useQuickPvp";
 import Link from "@/layout/Link";
 import { describeQueuedActivity } from "@/libs/queuedActivity";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
+import { useUserDataSelector } from "@/utils/UserContext";
 
 const UNKNOWN_REFETCH_MS = 5000;
 
@@ -163,26 +164,20 @@ function QuickMatchStatus() {
 
 /** Poll just the player's seat until the full activity needs to be identified again. */
 function CypherQueueStatus({ lobbyId }: { lobbyId: string }) {
-  const utils = api.useUtils();
-  const { refreshUser } = useUserInfo();
+  const refreshSeat = useRefreshQueueSeat();
   const seat = api.war.getCypherQueue.useQuery(undefined, {
     initialData: lobbyId,
     staleTime: 10_000,
     gcTime: 0,
     refetchInterval: 10_000,
   });
-  // Only the profile can distinguish release from battle admission. A failed
-  // refresh gets another chance on the next confirmed seat read.
+  // A failed refresh gets another chance on the next confirmed seat read.
   const changedAt =
     seat.isFetchedAfterMount && seat.isSuccess && seat.data !== lobbyId
       ? seat.dataUpdatedAt
       : null;
   useEffect(() => {
-    if (!changedAt) return;
-    void refreshUser().then((success) => {
-      if (success && utils.profile.getUser.getData()?.userData?.status === "QUEUED")
-        void utils.raids.getQueuedActivity.invalidate();
-    });
-  }, [changedAt, refreshUser, utils]);
+    if (changedAt) void refreshSeat();
+  }, [changedAt, refreshSeat]);
   return null;
 }

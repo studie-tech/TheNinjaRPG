@@ -58,6 +58,39 @@ export const useActiveWars = (
   return query;
 };
 
+/** A World War replaces even raids and sector wars, whose cards have no objective poll. */
+export const useWarRoomWars = (
+  villageId: string,
+  activeWorldWarId: string | undefined,
+  enabled: boolean,
+  timeDiff: number,
+) => {
+  const { data: wars, refetch } = useActiveWars(villageId, { enabled, timeDiff });
+  const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
+  const observed = useRef({ villageId, activeWorldWarId });
+  useEffect(() => {
+    if (!enabled) return;
+    const previous = observed.current;
+    observed.current = { villageId, activeWorldWarId };
+    // Excluded settlements can have a global lock with no card. Only a profile
+    // transition warrants a read, and a cancellation refresh may already cover it.
+    if (
+      previous.villageId === villageId &&
+      previous.activeWorldWarId !== activeWorldWarId &&
+      listedWorldWarId !== activeWorldWarId
+    )
+      void refetch({ cancelRefetch: false });
+  }, [enabled, villageId, activeWorldWarId, listedWorldWarId, refetch]);
+  return {
+    // Hide cancelled actions while the replacement card loads.
+    activeWars: activeWorldWarId
+      ? wars?.filter((war) => war.type === "WORLD_WAR")
+      : wars,
+    hasWorldWarCard: !!listedWorldWarId,
+    hasActiveWorldWar: !!activeWorldWarId || !!listedWorldWarId,
+  };
+};
+
 /** Keep the profile's global lock and village participation current on the field. */
 export const useWarField = (isOpen: boolean) => {
   const utils = api.useUtils();

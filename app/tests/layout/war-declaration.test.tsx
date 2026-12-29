@@ -21,6 +21,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as Image from "@/layout/Image";
 import * as GlobalMap from "@/layout/Map";
 import * as panel from "@/layout/ObjectiveWarPanel";
+import * as worldWarRules from "@/layout/WorldWarRulesForm";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/routers/war";
@@ -1187,6 +1188,23 @@ describe("objective war townhall health", () => {
     it("explains an empty board", () => {
       const view = mountRoom([]);
       expect(view.getByText("No pending war participation requests")).toBeDefined();
+    });
+
+    it("locks declarations and cancelled offers but keeps administration without a participant card", () => {
+      vi.spyOn(worldWarRules, "WorldWarAdminControls").mockReturnValue(
+        <p>War controls</p>,
+      );
+      const view = mountRoom([offer("received", "other-war", "other")], {
+        role: "OWNER",
+        activeWorldWarId: "world",
+        village: { ...own, id: "attacker", kageId: "kage", pvpDisabled: true },
+      });
+      expect(view.getByText("War controls")).toBeDefined();
+      expect(view.queryByRole("button", { name: "Accept" })).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "Sector tile" }));
+      expect(
+        view.getByText("New wars and raids cannot start during a World War."),
+      ).toBeDefined();
     });
   });
 });

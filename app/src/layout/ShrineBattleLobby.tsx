@@ -14,6 +14,7 @@ import {
 import type { UserRank } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
+import { useShrineQueueSeat } from "@/hooks/useQueueSeat";
 import AvatarImage from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
 import Loader from "@/layout/Loader";
@@ -51,7 +52,12 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
 
   // Query for shrine battles
-  const { data: shrineBattles, isLoading } = api.shrine.getShrineBattles.useQuery(
+  const {
+    data: shrineBattles,
+    isLoading,
+    isSuccess,
+    isFetchedAfterMount,
+  } = api.shrine.getShrineBattles.useQuery(
     { sectorNumber },
     { refetchInterval: 5000, refetchIntervalInBackground: false },
   );
@@ -111,6 +117,13 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
   const queuedBattle = shrineBattles?.find((battle) =>
     battle.queue.some((q) => q.userId === userId),
   );
+  useShrineQueueSeat({
+    userId,
+    sectorNumber,
+    lobbyId: queuedBattle?.id,
+    confirmed: isSuccess && isFetchedAfterMount,
+    isExiting: isLeaving || isInitiating,
+  });
 
   if (isLoading) {
     return <Loader explanation="Loading shrine battles..." />;

@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import * as combatEntry from "@/hooks/combatEntry";
+import * as navigation from "@/hooks/navigation";
 import * as quick from "@/hooks/useQuickPvp";
 import * as queueCount from "@/hooks/useRankedQueueCount";
 import * as Link from "@/layout/Link";
 import { QueueNotice } from "@/layout/QueueNotice";
+import { ShrineBattleLobby } from "@/layout/ShrineBattleLobby";
 import type { QueuedActivity } from "@/libs/queuedActivity";
 import * as toast from "@/libs/toast";
 import { mockUserContextValue } from "../setup/userContext";
@@ -89,7 +92,9 @@ beforeEach(() => {
     pvpRank: { getRankedPvpQueue: { invalidate: refreshRankedQueue } },
     raids: { getQueuedActivity: { invalidate: refreshActivity } },
     war: { getObjectiveWarInfo: { invalidate: vi.fn() } },
-    profile: { getUser: { getData: () => ({ userData: { status } }) } },
+    profile: {
+      getUser: { getData: () => ({ userData: { userId: "player", status } }) },
+    },
   };
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => utils,
@@ -233,6 +238,85 @@ describe("queue notice", () => {
     expect(refreshUser).toHaveBeenCalledTimes(1);
     expect(refreshActivity).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["AWAKE", "BATTLE", "QUEUED"])(
+    "reconciles one lost shrine seat when the player's confirmed status is %s",
+    async (confirmedStatus) => {
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({} as never);
+      vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+        prepareCombatEntry: vi.fn(),
+        loadBattle: vi.fn(),
+      });
+      activity = { kind: "SHRINE", lobbyId: "party", sector: 7 };
+      let lobbyId: string | undefined = activity.lobbyId;
+      let isSuccess = true;
+      const mutation = { useMutation: () => ({ mutate: vi.fn() }) };
+      Object.assign(client.api.shrine, {
+        challengeShrine: mutation,
+        joinShrineBattle: mutation,
+        initiateShrineBattle: mutation,
+        getShrineBattles: {
+          useQuery: () => ({
+            isSuccess,
+            isFetchedAfterMount: true,
+            data: lobbyId ? [{ id: lobbyId, queue: [{ userId: "player" }] }] : [],
+          }),
+        },
+      });
+      const page = () => (
+        <>
+          <QueueNotice />
+          <ShrineBattleLobby
+            sectorNumber={7}
+            userId="player"
+            sideVillageId="own"
+            defenderVillageId="target"
+          />
+        </>
+      );
+      const view = render(page());
+      expect(view.getByRole("button", { name: "Leave" })).toBeDefined();
+      lobbyId = undefined;
+      isSuccess = false;
+      view.rerender(page());
+      expect(refreshUser).not.toHaveBeenCalled();
+
+      refreshUser.mockImplementationOnce(async () => {
+        status = confirmedStatus;
+        return true;
+      });
+      if (confirmedStatus === "QUEUED")
+        refreshActivity.mockImplementationOnce(() => {
+          activity = { kind: "SHRINE", lobbyId: "replacement", sector: 7 };
+        });
+      isSuccess = true;
+      view.rerender(page());
+      await Promise.resolve();
+      view.rerender(page());
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      expect(
+        view.getByRole("button", { name: "Create Shrine Attack Party" }),
+      ).toBeDefined();
+      if (confirmedStatus !== "QUEUED") {
+        expect(refreshActivity).not.toHaveBeenCalled();
+        expect(view.queryByRole("button", { name: "Leave queue" })).toBeNull();
+        return;
+      }
+      expect(refreshActivity).toHaveBeenCalledTimes(1);
+      lobbyId = "replacement";
+      view.rerender(page());
+      fireEvent.click(view.getByRole("button", { name: "Leave queue" }));
+      fireEvent.click(view.getByRole("button", { name: "Leave" }));
+      expect(leave.shrine.mock.calls).toEqual([
+        [{ shrineBattleId: lobbyId }],
+        [{ shrineBattleId: lobbyId }],
+      ]);
+      status = "AWAKE";
+      lobbyId = undefined;
+      view.rerender(page());
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("waits for details while the queued activity is unknown", () => {
     activity = { kind: "UNKNOWN" };

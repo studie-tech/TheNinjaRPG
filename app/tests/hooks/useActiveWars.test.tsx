@@ -7,7 +7,7 @@ import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { WAR_POINT_CONVERSION_DAYS } from "@/drizzle/constants";
-import { useActiveWars, useWarField } from "@/hooks/useActiveWars";
+import { useActiveWars, useWarField, useWarRoomWars } from "@/hooks/useActiveWars";
 import { WarDashboardNotices } from "@/layout/WarDashboardNotices";
 import { WarFieldActions } from "@/layout/WarFieldActions";
 import { defaultWarRules } from "@/validators/war";
@@ -361,6 +361,76 @@ it("ignores ineligible settlements and other villages' war lists", async () => {
   setup([], { villageId: "other" });
   await settle();
   expect(refreshUser).not.toHaveBeenCalled();
+});
+
+it.each(["WAR_RAID", "SECTOR_WAR"] as const)(
+  "replaces an open %s on a profile transition without polling the War Room",
+  async (type) => {
+    const tab = warClient([{ ...war(), type, rules: null }]);
+    let activeWorldWarId: string | undefined;
+    const view = renderHook(() => useWarRoomWars("own", activeWorldWarId, true, 0), {
+      wrapper: tab.wrapper,
+    });
+    await settle();
+    expect(view.result.current.activeWars?.[0]?.type).toBe(type);
+    activeWorldWarId = "world";
+    tab.set([{ ...war(), id: activeWorldWarId, type: "WORLD_WAR" }]);
+    view.rerender();
+    expect(view.result.current.hasActiveWorldWar).toBe(true);
+    expect(view.result.current.activeWars).toEqual([]);
+    await settle();
+    expect(view.result.current.activeWars?.[0]?.id).toBe("world");
+    expect(tab.read).toHaveBeenLastCalledWith({ villageId: "own", isSummary: true });
+    await advance(60_000);
+    expect(tab.read).toHaveBeenCalledTimes(2);
+
+    activeWorldWarId = undefined;
+    tab.set([]);
+    view.rerender();
+    await settle();
+    expect(view.result.current.hasActiveWorldWar).toBe(false);
+    expect(tab.read).toHaveBeenCalledTimes(3);
+  },
+);
+
+it("shares an objective cancellation read and skips an already reconciled list", async () => {
+  const tab = warClient([war()]);
+  let activeWorldWarId: string | undefined;
+  const view = renderHook(() => useWarRoomWars("own", activeWorldWarId, true, 0), {
+    wrapper: tab.wrapper,
+  });
+  await settle();
+  tab.set([{ ...war(), type: "WORLD_WAR" }]);
+  activeWorldWarId = "war";
+  const cancellation = tab.invalidate();
+  view.rerender();
+  await cancellation;
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(2);
+  tab.set([]);
+  await tab.invalidate();
+  await settle();
+  activeWorldWarId = undefined;
+  view.rerender();
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(3);
+});
+
+it("keeps excluded villages locked without retrying a missing participant card", async () => {
+  const tab = warClient();
+  let activeWorldWarId: string | undefined;
+  const view = renderHook(() => useWarRoomWars("own", activeWorldWarId, true, 0), {
+    wrapper: tab.wrapper,
+  });
+  await settle();
+  activeWorldWarId = "world";
+  view.rerender();
+  await settle();
+  view.rerender();
+  await advance(60_000);
+  expect(view.result.current.hasActiveWorldWar).toBe(true);
+  expect(view.result.current.hasWorldWarCard).toBe(false);
+  expect(tab.read).toHaveBeenCalledTimes(2);
 });
 
 it("bounds closed discovery to 181 reads per tab over three quiet hours", async () => {

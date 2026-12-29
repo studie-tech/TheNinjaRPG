@@ -3,7 +3,7 @@
 import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { useActiveWars } from "@/hooks/useActiveWars";
+import { useWarRoomWars } from "@/hooks/useActiveWars";
 import { useAllyOfferActions } from "@/hooks/useWarActions";
 import ContentBox from "@/layout/ContentBox";
 import NavTabs from "@/layout/NavTabs";
@@ -33,10 +33,12 @@ export const WarRoom: React.FC<{
   const [warType, setWarType] = useState<"Active" | "Ended">("Active");
 
   // Queries
-  const { data: activeWars } = useActiveWars(user.villageId ?? "", {
-    enabled: warType === "Active",
+  const { activeWars, hasActiveWorldWar, hasWorldWarCard } = useWarRoomWars(
+    user.villageId ?? "",
+    user.activeWorldWarId,
+    warType === "Active",
     timeDiff,
-  });
+  );
 
   const { data: endedWars } = api.war.getEndedWars.useQuery(
     { villageId: user.villageId ?? "" },
@@ -49,6 +51,7 @@ export const WarRoom: React.FC<{
 
   const { data: requests } = api.war.getAllyOffers.useQuery(undefined, {
     staleTime: 30000,
+    enabled: !hasActiveWorldWar,
   });
 
   // Mutations
@@ -56,7 +59,6 @@ export const WarRoom: React.FC<{
 
   // Derived
   const isLeader = isKage(user);
-  const hasActiveWorldWar = activeWars?.some((war) => war.type === "WORLD_WAR");
   const villages = villageData?.villages;
   const userVillage = villages?.find((v) => v.id === user.villageId);
   const relationships = villageData?.relationships || [];
@@ -80,6 +82,8 @@ export const WarRoom: React.FC<{
     (request) => !warIdsListingOffers.some((id) => isOfferForWarCard(request, id)),
   );
   const areAllOffersOnCards = !!requests?.length && boardOffers?.length === 0;
+  const showOffers =
+    isLeader && warType === "Active" && !hasActiveWorldWar && !areAllOffersOnCards;
 
   return (
     <>
@@ -93,7 +97,7 @@ export const WarRoom: React.FC<{
         <div className="space-y-4">
           {/* The active participant card carries its own cancellation control. */}
           {canTriggerWorldWar(user.role) &&
-            (warType !== "Active" || !hasActiveWorldWar) && <WorldWarAdminControls />}
+            (warType !== "Active" || !hasWorldWarCard) && <WorldWarAdminControls />}
           <WarMap
             user={user}
             isKage={isLeader}
@@ -160,7 +164,7 @@ export const WarRoom: React.FC<{
           )}
         </div>
       </ContentBox>
-      {isLeader && warType === "Active" && !areAllOffersOnCards && (
+      {showOffers && (
         <ContentBox
           title="War Contract Offers"
           subtitle="Pending war participation requests"
