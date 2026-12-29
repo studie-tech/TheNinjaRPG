@@ -1612,6 +1612,22 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         imbuedName: "Service Crystal",
       });
     });
+    it("keeps the active imbue timer when the crystal definition is deleted", async () => {
+      expect(await submit("IMBUE")).toMatchObject({ success: true });
+      expect(await accept()).toMatchObject({ success: true });
+      const active = await receipt();
+      const db = await getTestDatabase();
+      await db.delete(item).where(eq(item.id, "crystal"));
+      const timers = await (
+        await callerFor(profileRouter, "crafter")
+      ).getSidebarTimers();
+      expect(timers.imbuement).toMatchObject({
+        service: "IMBUE",
+        targetName: "Service Sword",
+        imbuedName: "crystal",
+        craftingFinishedAt: active.finishesAt,
+      });
+    });
     it("leaves the crafting timer empty during an imbue service", async () => {
       await activeService("IMBUE");
       const timers = await (

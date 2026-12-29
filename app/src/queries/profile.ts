@@ -755,13 +755,13 @@ export const selectUserItemImbuementForGetSidebarTimers = (
       client
         .select({
           service: sql<"IMBUE" | "DISIMBUE">`${craftingServiceRequest.service}`,
-          imbuedName: imbuedItem.name,
+          imbuedName: sql<string>`COALESCE(${imbuedItem.name}, 'crystal')`,
           targetName: craftingServiceRequest.itemName,
           craftingStartedAt: sql<Date>`COALESCE(${craftingServiceRequest.startedAt}, ${craftingServiceRequest.createdAt})`,
           craftingFinishedAt: sql<Date>`${craftingServiceRequest.finishesAt}`,
         })
         .from(craftingServiceRequest)
-        .innerJoin(imbuedItem, eq(craftingServiceRequest.crystalItemId, imbuedItem.id))
+        .leftJoin(imbuedItem, eq(craftingServiceRequest.crystalItemId, imbuedItem.id))
         .where(
           and(
             eq(craftingServiceRequest.crafterId, ctx.userId),
