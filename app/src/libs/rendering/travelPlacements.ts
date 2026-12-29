@@ -119,14 +119,19 @@ export const travelActorPlacements = (
   }
   if (snapshot.viewer)
     for (const objective of getActiveObjectives(snapshot.viewer)) {
+      const prop =
+        objective.task === "collect_item"
+          ? objective.collectProp
+          : objective.task === "deliver_item"
+            ? objective.deliveryProp
+            : undefined;
       if (
         !("sector" in objective) ||
         Number(objective.sector) !== snapshot.sector ||
         objective.questId === snapshot.liveQuestId ||
         snapshot.unmarkedObjectiveIds.has(objective.id) ||
         !("image" in objective) ||
-        (!objective.image &&
-          !(objective.task === "collect_item" && objective.collectProp)) ||
+        (!objective.image && !prop) ||
         !("longitude" in objective) ||
         !("latitude" in objective)
       )
@@ -145,8 +150,10 @@ export const travelActorPlacements = (
         row: Number(objective.latitude),
       });
       if (!tile) continue;
-      const prop = objective.task === "collect_item" && objective.collectProp;
-      if (prop) {
+      if (
+        prop &&
+        (objective.task === "deliver_item" || objective.task === "collect_item")
+      ) {
         // A random objective starts with authored placeholders until its tracker rolls a tile.
         const goal = snapshot.viewer.questData
           ?.find((q) => q.id === objective.questId)

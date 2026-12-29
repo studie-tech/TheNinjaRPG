@@ -171,6 +171,10 @@ const greetingTopic = z.strictObject({
     .max(50),
 });
 export const postDialogue = z.strictObject({
+  // One private reader stays beside the saved arrival tile through consecutive letters.
+  field: z
+    .strictObject({ after: objectiveId, resident: villagePost.shape.resident.unwrap() })
+    .optional(),
   briefing: villageEncounter.shape.briefing.extend({ anchor }).optional(),
   topics: z
     .array(z.union([topic.extend({ objectiveId }).strict(), greetingTopic]))
@@ -322,6 +326,23 @@ export function encounterProblem(quest: {
       return "Starter visits require a solo quest with consecutive objectives.";
     if (quest.requiredVillage && visit.briefing?.boardAnchor)
       return "Choose just the local speaker for a village-specific visit.";
+    if (visit.field) {
+      const arrival = objectives.find((o) => o.id === visit.field?.after);
+      if (
+        !starter ||
+        visit.briefing ||
+        visit.field.resident.onVisit ||
+        visit.field.resident.isDutyOfficer ||
+        arrival?.task !== "move_to_location" ||
+        !objectives.some(
+          (o) =>
+            o.id === arrival.nextObjectiveId &&
+            o.task === "dialog" &&
+            !o.overworldPlacementId,
+        )
+      )
+        return "A field reader needs a starter arrival followed by a letter.";
+    }
     const ids = new Set(objectives.map((o) => o.id));
     if (
       ids.size !== objectives.length ||

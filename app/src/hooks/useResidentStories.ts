@@ -8,6 +8,7 @@ export function useResidentStories(
   visit: ResidentVisit,
   sector: number,
   permanent: boolean,
+  field?: ResidentStory,
 ) {
   const {
     data: user,
@@ -21,6 +22,7 @@ export function useResidentStories(
     trackers: u.questData,
   }));
   const home =
+    visit.post !== field?.post &&
     permanent &&
     canReadAccount &&
     user?.home?.sector === sector &&
@@ -47,6 +49,8 @@ export function useResidentStories(
     },
   );
   const stories: ResidentStory[] = [];
+  if (field?.post === visit.post && canReadAccount && user?.sector === sector)
+    stories.push(field);
   if (home && user) {
     const replay = visit.replay;
     const earned = new Map(claimed.map((r) => [r.questId, r]));

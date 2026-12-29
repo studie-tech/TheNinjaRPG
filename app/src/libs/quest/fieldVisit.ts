@@ -1,0 +1,105 @@
+import type { UserQuest } from "@/drizzle/schema";
+import { getActiveObjective, hasUnclaimedPredecessorReward } from "@/libs/objectives";
+import { isWanderTile } from "@/libs/overworldWander";
+import { hasFieldNotes } from "@/libs/quest/residentStory";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
+import {
+  getNeighborCoordinates,
+  getSectorTile,
+  postCells,
+} from "@/libs/sector-map/validation";
+import type { QuestTrackerType } from "@/validators/objectives";
+
+/** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
+export function stageFieldVisit(
+  map: NormalizedSectorMap,
+  attempts: readonly UserQuest[],
+  trackers: readonly QuestTrackerType[],
+  covered: (tile: SectorCoordinate) => boolean,
+) {
+  for (const history of attempts) {
+    const { quest } = history;
+    const field = quest.content.postDialogue?.field;
+    if (
+      !field ||
+      history.completed ||
+      history.endAt ||
+      quest.hidden ||
+      !hasFieldNotes(quest)
+    )
+      continue;
+    const tracker = trackers.find((t) => t.id === quest.id);
+    if (!tracker || tracker.failed) continue;
+    const arrival = tracker.goals.find((g) => g.id === field.after);
+    if (
+      !arrival?.done ||
+      arrival.sector !== map.sector ||
+      arrival.longitude == null ||
+      arrival.latitude == null
+    )
+      continue;
+    const letter = getActiveObjective(quest, tracker);
+    if (
+      letter?.task !== "dialog" ||
+      letter.overworldPlacementId ||
+      !letter.nextObjectiveId?.length ||
+      hasUnclaimedPredecessorReward(quest, tracker, letter.id)
+    )
+      continue;
+    // Follow the player's saved answers, including earlier routes with fewer questions.
+    let next = arrival.selectedNextObjectiveId;
+    const visited = new Set<string>();
+    while (next && next !== letter.id && !visited.has(next)) {
+      visited.add(next);
+      if (
+        !quest.content.objectives.some(
+          (o) => o.id === next && o.task === "dialog" && !o.overworldPlacementId,
+        )
+      )
+        break;
+      next = tracker.goals.find(
+        (g) => g.id === next && g.done,
+      )?.selectedNextObjectiveId;
+    }
+    if (next !== letter.id) continue;
+
+    const at = { x: arrival.longitude, y: arrival.latitude };
+    const key = `field:${quest.id}`;
+    if (!getSectorTile(map, at) || map.anchors.some((a) => a.key === key)) continue;
+    const occupied = map.anchors.flatMap(postCells);
+    const neighbors = getNeighborCoordinates(at);
+    const available = neighbors
+      .map((p, side) => ({ side, tile: getSectorTile(map, p) }))
+      .filter(
+        ({ tile }) =>
+          tile &&
+          !tile.blocked &&
+          tile.zone !== "structure" &&
+          tile.zone !== "shrine" &&
+          !covered(tile) &&
+          !occupied.some((a) => a.x === tile.x && a.y === tile.y),
+      );
+    // Open-water arrivals may have no neighboring shore.
+    const spot =
+      available.find(({ tile }) => isWanderTile(tile, false)) ?? available[0];
+    if (!spot) continue;
+    const post = { side: spot.side, resident: field.resident };
+    const selection = {
+      questId: quest.id,
+      attempt: `${history.id}:${history.startedAt?.getTime()}`,
+      letter: true,
+    };
+    return {
+      map: { ...map, anchors: [...map.anchors, { key, ...at, post }] },
+      story: {
+        post: key,
+        selection,
+        name: quest.name,
+        label: "Read the letter",
+        dialogue: { line: field.resident.greeting, questions: [] },
+        topics: [],
+        letter,
+      },
+    };
+  }
+}

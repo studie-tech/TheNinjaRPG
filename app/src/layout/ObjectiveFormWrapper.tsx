@@ -396,6 +396,14 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const innerType = unwrapFieldSchema(objectiveSchema.shape[value]);
       const rewardCatalogEntry = rewardCatalogFormEntry(value, rewardCatalogs);
       if (rewardCatalogEntry) return rewardCatalogEntry;
+      if (String(value) === "deliveryProp")
+        return {
+          id: value,
+          type: "db_values",
+          label: "Delivery marker (optional)",
+          values: [{ id: "mooringBuoy", name: villageScenery.mooringBuoy.label }],
+          resetButton: true,
+        };
       if (String(value) === "collectProp")
         return {
           id: value,

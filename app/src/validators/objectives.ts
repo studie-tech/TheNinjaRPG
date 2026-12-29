@@ -865,6 +865,7 @@ export const DeliverItem = z.object({
   task: z.literal("deliver_item"),
   item_name: z.string().min(3).prefault("Secret scroll"),
   deliverItemIds: z.array(z.string()).prefault([]),
+  deliveryProp: z.enum(["", "mooringBuoy"]).optional(),
   delete_on_complete: z.coerce.boolean().prefault(true),
   ...complexObjectiveFields,
 });

@@ -127,6 +127,7 @@ import {
   timedPickup,
 } from "@/libs/quest";
 import { encounterJourney } from "@/libs/quest/encounter";
+import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   isVillageAssignment,
   missionEncounterAtom,
@@ -272,6 +273,7 @@ const Sector = (props: SectorProps) => {
   );
   const liveZoomRef = useRef<number | null>(null);
   const encounter = useAtomValue(missionEncounterAtom);
+  const openVisit = useSetAtom(missionEncounterAtom);
   const selectMission = useSetAtom(selectMissionAtom);
   const focusId = useAtomValue(missionFocusAtom);
   const missionFrame = useRef<MissionFrame>({});
@@ -3461,6 +3463,40 @@ const Sector = (props: SectorProps) => {
       travel.scene.current?.isTileCovered(sector, point) ?? false,
     [travel.scene, sector],
   );
+  const field = useMemo(
+    () =>
+      thirdPerson &&
+      sectorMap?.sector === sector &&
+      userSector === sector &&
+      userQuests &&
+      questData
+        ? stageFieldVisit(sectorMap, userQuests, questData, isMissionTileCovered)
+        : undefined,
+    [
+      thirdPerson,
+      sectorMap,
+      sector,
+      userSector,
+      userQuests,
+      questData,
+      isMissionTileCovered,
+    ],
+  );
+  // Hand the ordinary arrival prompt to the reader once. Closing it leaves the actor tappable.
+  const reading =
+    props.isActive &&
+    travel.isReady &&
+    profile?.status === "AWAKE" &&
+    !encounter &&
+    logbookModalQuestId &&
+    logbookModalQuestId === field?.story.selection.questId
+      ? field.story
+      : undefined;
+  useEffect(() => {
+    if (!reading) return;
+    setLogbookModalQuestId(null);
+    openVisit({ post: reading.post, selection: reading.selection });
+  }, [reading, openVisit]);
   const actionActor = usersRef.current.find(
     (user) => travelActorKey(user) === actionActorKey,
   );
@@ -3495,11 +3531,13 @@ const Sector = (props: SectorProps) => {
           thirdPerson &&
           (encounter ||
             liveQuestId ||
+            field ||
             (ownSector && missionHall) ||
             sectorMap?.anchors.some((a) => a.post)) && (
             <MissionEncounter
               sector={sector}
-              map={sectorMap}
+              field={field?.story}
+              map={field?.map ?? sectorMap}
               hall={ownSector ? missionHall : undefined}
               active={!!encounter || !!liveQuestId}
               quest={encounterQuest}
@@ -3868,12 +3906,15 @@ const Sector = (props: SectorProps) => {
           }}
         />
       )}
-      {props.isActive && logbookModalQuestId && logbookModalQuestId !== liveQuestId && (
-        <QuestUpdateModal
-          questId={logbookModalQuestId}
-          onClose={() => setLogbookModalQuestId(null)}
-        />
-      )}
+      {props.isActive &&
+        !reading &&
+        logbookModalQuestId &&
+        logbookModalQuestId !== liveQuestId && (
+          <QuestUpdateModal
+            questId={logbookModalQuestId}
+            onClose={() => setLogbookModalQuestId(null)}
+          />
+        )}
       {props.isActive &&
         targetUser &&
         (isAttacking || storyScene.isAttacking || userData?.status === "BATTLE") && (

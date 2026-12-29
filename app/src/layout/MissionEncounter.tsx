@@ -26,6 +26,7 @@ import {
   getVillageEncounter,
   pendingScenery,
 } from "@/libs/quest/encounter";
+import type { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   missionEncounterAtom,
   missionFocusAtom,
@@ -57,7 +58,7 @@ import { getTravelHref } from "@/validators/travel";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
-  const { map, hall, covered, updateFrame, active, visitResident } = props;
+  const { map, hall, covered, updateFrame, active, visitResident, field } = props;
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const { quest, progress } = props;
   const staged = useMemo(
@@ -110,13 +111,17 @@ export function MissionEncounter(props: Props) {
           storyPlacementId(`post:${a.key}`) === id && postResident(a.post, map.anchors),
       );
       if (!post) return false;
+      if (field?.post === post.key) {
+        setStage({ post: field.post, selection: field.selection });
+        return true;
+      }
       if (visitResident?.(post.key)) return true;
       setStage({ post: post.key });
       return true;
     };
     updateFrame({ cast, greet });
     return () => updateFrame({ cast: undefined, greet: undefined });
-  }, [cast, map, setStage, updateFrame, visitResident]);
+  }, [cast, map, setStage, updateFrame, visitResident, field]);
   if (!active || !cast) return null;
   if (stage && typeof stage === "object")
     return <ResidentConversation {...props} visit={stage} />;
@@ -132,6 +137,7 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
     visit,
     props.sector,
     props.map?.sector === props.sector && !!resident && !resident.onVisit,
+    props.field,
   );
   // The next page stays at this post only while the same attempt has an answer here.
   const finished = visit.selection?.letter && !greeting.story?.letter;
@@ -923,6 +929,7 @@ export type MissionFrame = {
 type Props = {
   active: boolean;
   quest?: Quest;
+  field?: NonNullable<ReturnType<typeof stageFieldVisit>>["story"];
   visitResident?: (key: string) => boolean;
   progress?: QuestTrackerType;
   sector: number;

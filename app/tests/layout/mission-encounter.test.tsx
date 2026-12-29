@@ -19,6 +19,7 @@ import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
+import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
@@ -1139,5 +1140,88 @@ it.each(["default", "sector"] as const)(
     fireEvent.click(returned.getByRole("button", { name: /report/ }));
     expect(walk).toHaveBeenCalledWith({ x: 4, y: 3 });
     expect(interact).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(["default", "sector"] as const)(
+  "reads a private examiner's next question away from home in %s",
+  (layout) => {
+    vi.useFakeTimers();
+    const { checkRewards } = mockEncounter();
+    const quest = letterQuest();
+    const reader = { ...dutyOfficer, name: "Masked proctor" };
+    const move = { id: "arrival", task: "move_to_location", nextObjectiveId: "read" };
+    Object.assign(quest.content.objectives[0]!, {
+      nextObjectiveId: [{ text: "Travel", nextObjectiveId: move.id }],
+    });
+    quest.content.objectives.splice(1, 0, move);
+    Object.assign(quest.content, {
+      postDialogue: {
+        field: { after: move.id, resident: reader },
+        topics: [
+          {
+            objectiveId: "open",
+            greetings: [{ villageId: "v1", anchor: "home", line: "A letter" }],
+          },
+        ],
+      },
+    });
+    const user = trackerUser(
+      [quest],
+      [
+        {
+          id: quest.id,
+          goals: [
+            { id: "open", done: true, selectedNextObjectiveId: move.id },
+            {
+              id: move.id,
+              done: true,
+              sector: 1,
+              longitude: 2,
+              latitude: 2,
+              selectedNextObjectiveId: "read",
+            },
+            { id: "read", done: false },
+          ],
+        },
+      ],
+      {
+        status: "AWAKE",
+        tutorialOn: false,
+        sector: 1,
+        village: { id: "v1", sector: 2, type: "VILLAGE" },
+      },
+    );
+    mockUserContextValue({ data: user });
+    const map = sectorMap(6, 6),
+      frame: MissionFrame = {};
+    const field = stageFieldVisit(map, user.userQuests, user.questData!, () => false)!;
+    const view = render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={field.map}
+          field={field.story}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={vi.fn()}
+        />
+      </LayoutContextProvider>,
+    );
+    act(() => {
+      frame.greet?.(storyPlacementId(`post:${field.story.post}`));
+    });
+    act(() => frame.dialogue?.speaker?.onFramed?.());
+    act(() => vi.advanceTimersByTime(430));
+    expect(view.getByText("Masked proctor")).toBeTruthy();
+    expect(view.getByText("A signature.")).toBeTruthy();
+    fireEvent.click(view.getByText("Take the case"));
+    expect(checkRewards).toHaveBeenCalledTimes(1);
+    expect(checkRewards.mock.calls[0]?.[0]).toEqual({
+      questId: quest.id,
+      nextObjectiveId: "work",
+    });
   },
 );
