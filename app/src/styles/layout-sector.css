@@ -493,6 +493,13 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
     right: -2px;
   }
 }
+/* Until a 72rem Profile has room for Chat on either side, keep its last controls
+   above the launcher. Each side needs the 44px button and its inset. */
+@container (max-width: calc(75rem + 88px)) {
+  .sector-screen-frame:has(#tutorial-profile) {
+    --corner-room: calc(var(--sector-chat-space) + 0.5rem);
+  }
+}
 /* An open lesson stands over the foot of the page; its end scrolls clear of it. */
 .sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
   padding-bottom: calc(1rem + var(--activity-dock-space, 0px));
