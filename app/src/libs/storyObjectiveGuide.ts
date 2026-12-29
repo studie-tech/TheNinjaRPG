@@ -343,8 +343,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   arena_kills: {
     page: "/battlearena",
-    how: "A loss doesn't count, so heal up between fights.",
-    action: "Win fights in the Battle Arena.",
+    how: "Only Arena wins count. Training and Sparring are separate modes. A loss leaves earlier wins intact.",
+    action: "In Battle Arena, open Arena, choose an opponent and tap Fight.",
     targets: [],
   },
   spars_won: {
@@ -355,8 +355,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   equip_item: {
     page: "/items",
-    how: "Anything you wear counts, and gear adds to your stats in every fight.",
-    action: "Equip a piece of gear in your Items.",
+    how: "Armor and weapons count, even if already equipped. Thrown tools and keystones don’t. If the logbook still asks, leave the gear on and reload the page once.",
+    action: "In Items, tap an armor slot or either Hand, then choose Equip.",
     targets: [],
   },
   choose_occupation: {

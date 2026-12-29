@@ -153,7 +153,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   equip_item: {
     href: "/items",
     label: "Open your items",
-    hint: "Equip a piece of armor or a weapon from your inventory.",
+    hint: "Tap an armor slot or either Hand and choose Equip. Gear you already wear counts. If the logbook still asks, leave it equipped and reload the page once.",
   },
   get_sensei: {
     href: "/traininggrounds?section=Covert%20%26%20Sensei",
