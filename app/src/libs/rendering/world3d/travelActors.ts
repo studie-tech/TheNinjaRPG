@@ -664,15 +664,25 @@ export const createWorldTravelActors = (options: {
         pickup && clock >= pickup.start && clock < pickup.deadline
           ? records.get(pickup.key)?.placement.tile
           : undefined;
-      const workId =
+      const collecting =
+        pickupTile &&
         viewer &&
+        !speaker &&
+        viewer.sector === snapshot.sector &&
+        pickupTile.col === viewer.col &&
+        pickupTile.row === viewer.row
+          ? pickup
+          : undefined;
+      const workId =
+        collecting?.key ??
+        (viewer &&
         working &&
         !speaker &&
         working.sector === viewer.sector &&
         working.x === viewer.col &&
         working.y === viewer.row
           ? working.timer?.id
-          : undefined;
+          : undefined);
       const quarry = snapshot.quarry;
       const subject =
         quarry &&
@@ -730,8 +740,9 @@ export const createWorldTravelActors = (options: {
           // Keep the worker's reach or the hunter's line of sight clear. Try once
           // per approach, even if every suitable place on a crowded tile is taken.
           record.clearedView = workId ?? subject;
-          const target =
-            subject && !workId && !user.isNpc
+          const target = collecting
+            ? landmarkPosition(collecting.key)
+            : subject && !workId && !user.isNpc
               ? options.point(sector, subject.x, subject.y)
               : undefined;
           const direction = target

@@ -437,6 +437,8 @@ it.each([false, true])(
     const { actors, snapshot, visible, update, pickAt, sound } = fixture(
       true,
       () => 1.5,
+      (id) =>
+        id === "viewer" ? { sector: 724, col: 2, row: 2, x: 0, z: 0 } : undefined,
     );
     vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
       sprite: new Sprite(),
@@ -540,6 +542,19 @@ it.each([false, true])(
     actors.update(2250, 0.02, false, undefined, 1025, pickup);
     goal.longitude = 2;
     expect(reach).not.toHaveBeenCalled();
+    if (thirdPerson) {
+      // A late arrival should give the kneeling player room beside the shard.
+      const bystanders = ["other0", "other1"];
+      for (const userId of bystanders)
+        snapshot.users.push({ ...snapshot.users[0]!, userId });
+      sync();
+      for (let i = 0; i < 30; i++)
+        actors.update(2300 + i * 20, 0.02, false, undefined, 1100 + i * 20, pickup);
+      for (const id of bystanders) {
+        const at = actors.records.get(`user:${id}`)!.root.position;
+        expect(bounds.distanceToPoint(at)).toBeGreaterThan(0.7);
+      }
+    }
     delete goal.timestamp;
     delete goal.collectDeadline;
     expect(sync()).toBe(root);
