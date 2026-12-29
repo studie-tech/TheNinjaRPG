@@ -2124,18 +2124,17 @@ export const warRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [{ user }, activeWar, villages, relationships, allActiveWars] =
-        await Promise.all([
-          fetchUpdatedUser({
-            client: ctx.drizzle,
-            userId: ctx.userId,
-          }),
-          fetchActiveWar(ctx.drizzle, input.warId),
-          fetchVillages(ctx.drizzle),
-          fetchAlliances(ctx.drizzle),
-          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
-        ]);
+      const [{ user }, villages, relationships, allActiveWars] = await Promise.all([
+        fetchUpdatedUser({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+        }),
+        fetchVillages(ctx.drizzle),
+        fetchAlliances(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+      ]);
       // Derived
+      const activeWar = allActiveWars.find((w) => w.id === input.warId);
       const targetVillage = villages.find((v) => v.id === input.targetVillageId);
 
       // Check minimum member count for war participation (after we know village IDs)
@@ -2153,14 +2152,8 @@ export const warRouter = createTRPCRouter({
       if (!activeWar) {
         return errorResponse("War not found");
       }
-      if (
-        activeWar.type === "WORLD_WAR" ||
-        allActiveWars.some((w) => w.type === "WORLD_WAR")
-      ) {
+      if (allActiveWars.some((w) => w.type === "WORLD_WAR")) {
         return errorResponse("War allies cannot join during a World War");
-      }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse(
