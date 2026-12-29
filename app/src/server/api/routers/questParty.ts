@@ -13,7 +13,7 @@ import {
   isObjectiveLocationSatisfied,
   type QuestConsequence,
 } from "@/libs/quest";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { isAvailableUserQuests, periodCapReached } from "@/libs/quest/availability";
 import {
   isQuestRankAllowed,
   questTypeConcurrentBlockMessage,
@@ -591,7 +591,22 @@ const acceptTeamQuest = async (
   if (user.userQuests.some((entry) => entry.questId === definition.id && !entry.endAt))
     return { success: true, message: "Using your active quest attempt" };
   const sectorVillage = await fetchSectorVillage(client, user.sector);
-  if (history && ((history.previousCompletes ?? 0) > 0 || history.completed)) {
+  const hasCompleted =
+    !!history && ((history.previousCompletes ?? 0) > 0 || !!history.completed);
+  if (hasCompleted && history?.pendingRewardChoice)
+    return errorResponse("Claim your pending quest reward choice first");
+  // Completed one-shot quests always join as helpers. A period-capped quest whose period has
+  // reset (e.g. a daily event cleared yesterday) is payable again, so it starts a real attempt.
+  const canEarnAgain =
+    hasCompleted &&
+    definition.retryDelay !== "none" &&
+    !periodCapReached({
+      retryDelay: definition.retryDelay,
+      maxCompletes: definition.maxCompletes,
+      periodCompletes: history?.periodCompletes,
+      periodStartAt: history?.periodStartAt,
+    });
+  if (history && hasCompleted && !canEarnAgain) {
     // Helpers still meet rank, prerequisites, dates, location and concurrent quest limits.
     // Their existing completion receipt stays closed, preventing any additional reward payout.
     const availability = isAvailableUserQuests(
@@ -605,8 +620,6 @@ const acceptTeamQuest = async (
       return errorResponse(
         guard || availability.message || `Rank ${user.rank} not allowed`,
       );
-    if (history?.pendingRewardChoice)
-      return errorResponse("Claim your pending quest reward choice first");
     await updateQuestHistoryForAcceptTeamQuest(client, history);
     user.userQuests.push({
       id: questPartyHelperAttemptId(user.questPartyId),
