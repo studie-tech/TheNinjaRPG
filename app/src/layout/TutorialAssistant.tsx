@@ -1665,7 +1665,7 @@ const PlayerTutorialAssistant: React.FC<
                         ),
                       });
                     }}
-                    className="min-w-[120px] flex-1"
+                    className="h-auto min-h-10 min-w-[120px] flex-1 px-4 py-2 text-balance whitespace-normal"
                   >
                     {entry.text}
                   </Button>
