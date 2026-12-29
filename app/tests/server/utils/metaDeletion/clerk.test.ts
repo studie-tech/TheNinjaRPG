@@ -115,6 +115,30 @@ describe("Facebook login removal", () => {
     expect(calls).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
   });
+  it("removes a rehosted signup photo before email review can change the profile timestamp", async () => {
+    const signup = {
+      ...user,
+      updated_at: user.created_at,
+      image_url: "https://example.com/rehosted",
+      email_addresses: [
+        {
+          email_address: account.email_address,
+          linked_to: [],
+          verification: { strategy: "from_oauth_facebook", status: "verified" },
+        },
+      ],
+    };
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk mutation"))
+      .mockResolvedValueOnce(Response.json([signup]))
+      .mockResolvedValueOnce(Response.json({}));
+    expect(await removeFacebookLogin(id, issued)).toBe("review");
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls.mock.calls[1]?.[0]).toEndWith("/user_test/profile_image");
+    expect(calls.mock.calls[1]?.[1]?.method).toBe("DELETE");
+    expect(execute).not.toHaveBeenCalled();
+  });
   it("requires independent verification before unlinking a Facebook email", async () => {
     const calls = vi
       .spyOn(globalThis, "fetch")
@@ -131,6 +155,7 @@ describe("Facebook login removal", () => {
         Response.json([
           {
             ...user,
+            image_url: "custom",
             email_addresses: [
               {
                 email_address: account.email_address,
@@ -164,12 +189,15 @@ describe("Facebook login removal", () => {
   it("keeps the Facebook link available if reminder cleanup fails", async () => {
     const calls = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json([user]));
+      .mockRejectedValue(new Error("Unexpected Clerk mutation"))
+      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json({}));
     execute.mockRejectedValueOnce(new Error("Reminder write failed"));
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
       "Reminder write failed",
     );
-    expect(calls).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls.mock.calls[1]?.[0]).toEndWith("/user_test/profile_image");
   });
   it("keeps the identity available for retry when profile cleanup fails", async () => {
     const calls = vi

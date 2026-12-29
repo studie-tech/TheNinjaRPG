@@ -95,6 +95,19 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
   if (!/^eac_[A-Za-z0-9]+$/.test(externalId))
     throw new Error("Missing external account ID");
 
+  const path = `users/${user.id}`;
+  // Clerk can rehost a social signup photo under a different URL. Only infer
+  // that origin on an untouched, single-provider signup. Replacing an email
+  // during review changes updated_at and loses that evidence.
+  const signupPhoto =
+    user.external_accounts.length === 1 &&
+    !!account.image_url &&
+    user.created_at === account.created_at &&
+    user.updated_at === user.created_at;
+  if (user.has_image && (user.image_url === account.image_url || signupPhoto)) {
+    await clerkRequest(`${path}/profile_image`, "DELETE");
+  }
+
   // A Facebook-verified address can be the required primary login. It needs
   // separate ownership verification before removal, never whole-account deletion.
   if (
@@ -142,17 +155,6 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
     obsoleteEmail,
   );
 
-  const path = `users/${user.id}`;
-  // Clerk can rehost a social signup photo under a different URL. Only infer
-  // that origin on an untouched, single-provider signup.
-  const signupPhoto =
-    user.external_accounts.length === 1 &&
-    !!account.image_url &&
-    user.created_at === account.created_at &&
-    user.updated_at === user.created_at;
-  if (user.has_image && (user.image_url === account.image_url || signupPhoto)) {
-    await clerkRequest(`${path}/profile_image`, "DELETE");
-  }
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
   await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
   const remaining = await lookup(id);
