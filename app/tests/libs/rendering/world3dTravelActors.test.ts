@@ -8,6 +8,7 @@ import {
   IncrementStencilOp,
   InstancedMesh,
   KeepStencilOp,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
@@ -57,6 +58,7 @@ import {
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { insideTravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { sectorNeighborDirections } from "@/libs/sector-map/validation";
@@ -3511,4 +3513,32 @@ it("picks the opposite shoulder when another hunter would obscure the quarry", (
   chase.follow(hunter, 200, undefined, true);
   expect(quarry.clone().project(chase.camera).x).toBeLessThan(0);
   expect(neighbor.position.clone().project(chase.camera).x).toBeGreaterThan(0);
+});
+
+it("avoids a canopy between the hunter and quarry on arrival without probing every frame", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 590 },
+    clientHeight: { value: 640 },
+  });
+  const forest = createTreeTrunks(new Vector3());
+  // The straight path clears the bark but passes under the crown on the right.
+  forest.add([new Matrix4().makeTranslation(2.6, 0, 3.1)], 6);
+  const canopy = vi.fn(forest.cameraLimit);
+  const chase = createChaseCamera(canvas, 0, vi.fn(), canopy);
+  cleanups.push(chase.dispose);
+  const hunter = new Vector3();
+  const quarry = new Vector3(0, 0.6, -1.73);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 200, undefined, true);
+  expect(chase.camera.position.x).toBeLessThan(0);
+  const checks = () => canopy.mock.calls.filter((args) => args[2]).length;
+  expect(checks()).toBeGreaterThan(0);
+  const checked = checks();
+  chase.rotate(1, 0.1);
+  const aimed = chase.yaw();
+  for (let t = 220; t < 1200; t += 20) chase.follow(hunter, t, undefined);
+  expect(chase.yaw()).toBeCloseTo(aimed);
+  expect(checks()).toBe(checked);
 });

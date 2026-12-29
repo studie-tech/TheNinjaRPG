@@ -659,8 +659,8 @@ export const createChaseCamera = (
     },
     /** Leave room beside the hunter's shoulder, including for a small animal one tile away. */
     faceQuarry: (
-      hunter: { x: number; z: number },
-      target: { x: number; z: number },
+      hunter: { x: number; y: number; z: number },
+      target: { x: number; y: number; z: number },
       actors?: Iterable<{ root: { position: Vector3; visible: boolean } }>,
     ) => {
       const dx = hunter.x - target.x,
@@ -670,23 +670,31 @@ export const createChaseCamera = (
       const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
       let offset = Math.sign(shortest || 1) * Math.atan2(1.05, Math.hypot(dx, dz));
       // Choose a clear shoulder once. Nearby players keep their actual footing.
-      if (actors) {
-        const shot = (yaw: number) =>
-          new Line3(
-            new Vector3(
-              hunter.x + orbit.getDistance() * Math.sin(yaw),
-              0,
-              hunter.z + orbit.getDistance() * Math.cos(yaw),
-            ),
-            new Vector3(target.x, 0, target.z),
-          );
+      if (actors || cameraLimit) {
+        const pivot = new Vector3(hunter.x, hunter.y + 1.25 * scale, hunter.z);
+        const shot = (yaw: number) => {
+          const view = new Vector3()
+            .setFromSphericalCoords(
+              orbit.getDistance() * scale,
+              orbit.getPolarAngle(),
+              yaw,
+            )
+            .add(pivot);
+          const subject = new Vector3(target.x, target.y + 0.9 * scale, target.z);
+          // Test both sightlines against the same walls and crowns as a conversation.
+          const visible = cameraLimit
+            ? Math.min(cameraLimit(pivot, view, true), cameraLimit(subject, view, true))
+            : 1;
+          return {
+            line: new Line3(view.setY(0), subject.setY(0)),
+            clearance: 0.65 ** 2 * visible,
+          };
+        };
         const near = shot(bearing + offset);
         const far = shot(bearing - offset);
         const body = new Vector3();
         const nearest = new Vector3();
-        let first = 0.65 ** 2,
-          second = first;
-        for (const { root } of actors) {
+        for (const { root } of actors ?? []) {
           const { x, z } = root.position;
           if (
             !root.visible ||
@@ -695,16 +703,16 @@ export const createChaseCamera = (
           )
             continue;
           body.set(x, 0, z);
-          first = Math.min(
-            first,
-            near.closestPointToPoint(body, true, nearest).distanceToSquared(body),
+          near.clearance = Math.min(
+            near.clearance,
+            near.line.closestPointToPoint(body, true, nearest).distanceToSquared(body),
           );
-          second = Math.min(
-            second,
-            far.closestPointToPoint(body, true, nearest).distanceToSquared(body),
+          far.clearance = Math.min(
+            far.clearance,
+            far.line.closestPointToPoint(body, true, nearest).distanceToSquared(body),
           );
         }
-        if (second > first) offset = -offset;
+        if (far.clearance > near.clearance) offset = -offset;
       }
       const turn = shortest - offset;
       turnToQuarry = Math.atan2(Math.sin(turn), Math.cos(turn));
