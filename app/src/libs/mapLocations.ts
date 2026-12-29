@@ -64,7 +64,12 @@ export const isQuestPresentationOnlyChange = <
       ...value.content,
       nodePositions: undefined,
       objectives: value.content.objectives.map((objective) => {
-        const fields = new Set([...Object.keys(mapLocationFields), "collectProp"]);
+        const fields = new Set([
+          ...Object.keys(mapLocationFields),
+          "collectProp",
+          "deliveryProp",
+          "arrivalProp",
+        ]);
         return Object.fromEntries(
           Object.entries(objective).filter(([key]) => !fields.has(key)),
         );

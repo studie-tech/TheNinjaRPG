@@ -821,10 +821,17 @@ export const DialogObjective = z.object({
     .prefault([]),
 });
 
+export const arrivalProps = [
+  "chalkOne",
+  "chalkTwo",
+  "chalkThree",
+  "chalkFour",
+] as const;
 export const MoveToObjective = z.object({
   ...baseObjectiveFields,
   ...complexObjectiveFields,
   task: z.literal("move_to_location"),
+  arrivalProp: z.enum(["", ...arrivalProps]).optional(),
 });
 
 export const EncountersAtLocation = z.object({

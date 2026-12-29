@@ -66,7 +66,13 @@ import { sectorNeighborDirections } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { type VillagePost, villagePost } from "@/validators/encounter";
-import { CollectItem, DeliverItem, QuestTracker } from "@/validators/objectives";
+import {
+  arrivalProps,
+  CollectItem,
+  DeliverItem,
+  MoveToObjective,
+  QuestTracker,
+} from "@/validators/objectives";
 import { deferred } from "../../setup/deferred";
 import { letterQuest } from "../../setup/quest";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
@@ -583,35 +589,48 @@ it.each([false, true])(
   },
 );
 
-it("keeps a mooring buoy beside a delivery marker until hand-in", () => {
-  const { actors, snapshot } = fixture(true);
-  const objective = DeliverItem.parse({
-    id: "drop",
-    task: "deliver_item",
-    image: "https://uploadthing.b-cdn.net/f/mark.webp",
-    sectorType: "specific",
-    locationType: "specific",
-    sector: snapshot.sector,
-    longitude: 2,
-    latitude: 2,
-    deliveryProp: "mooringBuoy",
-  });
-  const quest = { id: "roll", content: { objectives: [objective] } };
-  const tracker = QuestTracker.parse({ id: quest.id, goals: [{ id: objective.id }] });
-  const viewer = {
-    ...snapshot.viewer,
-    sector: snapshot.sector,
-    userQuests: [{ questId: quest.id, quest }],
-    questData: [tracker],
-  } as unknown as NonNullable<TravelActorsSnapshot["viewer"]>;
-  const key = "quest:roll:drop";
-  actors.sync({ ...snapshot, viewer });
-  expect(actors.landmark(key)?.root).toBeDefined();
-  expect(actors.records.has(key)).toBe(true);
-  tracker.goals[0]!.done = true;
-  actors.sync({ ...snapshot, viewer });
-  expect(actors.landmark(key)).toBeUndefined();
-});
+it.each(["mooringBuoy", ...arrivalProps] as const)(
+  "shows %s beside its active marker until the objective is complete",
+  (prop) => {
+    const { actors, snapshot } = fixture(true);
+    const position = {
+      id: "drop",
+      sectorType: "specific",
+      locationType: "specific",
+      sector: snapshot.sector,
+      longitude: 2,
+      latitude: 2,
+    };
+    const objective =
+      prop === "mooringBuoy"
+        ? DeliverItem.parse({
+            ...position,
+            task: "deliver_item",
+            image: "https://uploadthing.b-cdn.net/f/mark.webp",
+            deliveryProp: prop,
+          })
+        : MoveToObjective.parse({
+            ...position,
+            task: "move_to_location",
+            arrivalProp: prop,
+          });
+    const quest = { id: "roll", content: { objectives: [objective] } };
+    const tracker = QuestTracker.parse({ id: quest.id, goals: [{ id: objective.id }] });
+    const viewer = {
+      ...snapshot.viewer,
+      sector: snapshot.sector,
+      userQuests: [{ questId: quest.id, quest }],
+      questData: [tracker],
+    } as unknown as NonNullable<TravelActorsSnapshot["viewer"]>;
+    const key = "quest:roll:drop";
+    actors.sync({ ...snapshot, viewer });
+    expect(actors.landmark(key)?.root).toBeDefined();
+    expect(actors.records.has(key)).toBe(true);
+    tracker.goals[0]!.done = true;
+    actors.sync({ ...snapshot, viewer });
+    expect(actors.landmark(key)).toBeUndefined();
+  },
+);
 
 it("leaves a field letter in the logbook when it inherits the previous tile", () => {
   const { actors, snapshot } = fixture(true);

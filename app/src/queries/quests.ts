@@ -24,6 +24,7 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
+  EXAM_REQUIRED_RANK,
   IMG_AVATAR_DEFAULT,
   type LetterRank,
   MAX_EXPERIENCE_LEVEL,
@@ -1199,9 +1200,9 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   gatheringExperience: sql`${userData.gatheringExperience} + ${rewards.reward_gathering_experience ?? 0}`,
   sageMasteryExperience: sql`LEAST(${userData.sageMasteryExperience} + ${rewards.reward_sage_mastery_experience ?? 0}, ${SAGE_MASTERY_EXP_CAP})`,
   // A concurrent promotion can land after the completion claim but before this payout.
-  ...(rewards.reward_rank === "CHUNIN"
+  ...(rewards.reward_rank === "CHUNIN" || rewards.reward_rank === "JONIN"
     ? {
-        rank: sql`CASE WHEN ${userData.rank} = 'GENIN' THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
+        rank: sql`CASE WHEN ${userData.rank} = ${EXAM_REQUIRED_RANK[rewards.reward_rank]} THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
       }
     : rewards.reward_rank !== "NONE"
       ? { rank: rewards.reward_rank }

@@ -37,6 +37,7 @@ import { villageScenery } from "@/validators/encounter";
 import { supportsMapStructure } from "@/validators/mapLocation";
 import type { AllObjectivesType } from "@/validators/objectives";
 import {
+  arrivalProps,
   collectionProps,
   getObjectiveSchema,
   InstantTasks,
@@ -404,14 +405,19 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           values: [{ id: "mooringBuoy", name: villageScenery.mooringBuoy.label }],
           resetButton: true,
         };
-      if (String(value) === "collectProp")
+      if (String(value) === "collectProp" || String(value) === "arrivalProp") {
+        const arrival = String(value) === "arrivalProp";
         return {
           id: value,
           type: "db_values",
-          label: "Collection prop (optional)",
-          values: collectionProps.map((id) => ({ id, name: villageScenery[id].label })),
+          label: arrival ? "Arrival marker (optional)" : "Collection prop (optional)",
+          values: (arrival ? arrivalProps : collectionProps).map((id) => ({
+            id,
+            name: villageScenery[id].label,
+          })),
           resetButton: true,
         };
+      }
       if (String(value) === "item_name")
         return { id: value, type: "text", label: "Collection item name" };
       if (value === "structureAssetId")

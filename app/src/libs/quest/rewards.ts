@@ -1,7 +1,6 @@
 import { nanoid } from "nanoid";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
-  CHUNIN_EXAM_QUEST_ID,
   MISSIONS_FULL_REWARD_COUNT,
   SENSEI_MAX_STUDENT_LEVEL,
   SENSEI_STUDENT_MISSION_EXP_BOOST_PERC,
@@ -20,6 +19,7 @@ import {
   isMockQuestHistoryRow,
   type QuestConsequence,
 } from "@/libs/quest";
+import { promotionExam } from "@/libs/quest/availability";
 import { getVillageEncounter } from "@/libs/quest/encounter";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -347,11 +347,8 @@ export const getReward = (
     };
   }
   // An old entrant may already hold a higher rank. Preserve the rest of the payout.
-  if (
-    questId === CHUNIN_EXAM_QUEST_ID &&
-    rawRewards.reward_rank === "CHUNIN" &&
-    user.rank !== "GENIN"
-  )
+  const exam = promotionExam(questId);
+  if (exam && rawRewards.reward_rank === exam.to && user.rank !== exam.from)
     rawRewards.reward_rank = "NONE";
   // Final rewards (some need a bit pose-processing)
   const rewards = postProcessRewards(rawRewards, undefined, itemRolls);

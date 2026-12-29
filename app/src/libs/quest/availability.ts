@@ -1,10 +1,13 @@
 import {
   BLACKSTEEL_CHAPTERS,
   CHUNIN_EXAM_QUEST_ID,
+  EXAM_REQUIRED_RANK,
   type GATHERING_RANK,
   GATHERING_RANKS,
   type HUNTING_RANK,
   HUNTING_RANKS,
+  JONIN_EXAM_ARCHIVE_ID,
+  JONIN_EXAM_QUEST_ID,
   MAX_EXPERIENCE_LEVEL,
   MAX_PLAYER_LEVEL,
   type MEDNIN_RANK,
@@ -81,6 +84,21 @@ export type QuestAvailabilityUser = Pick<
   keyof typeof questAvailabilityUserColumns
 >;
 
+export const promotionExam = (id: string | undefined) => {
+  if (id === CHUNIN_EXAM_QUEST_ID)
+    return {
+      from: EXAM_REQUIRED_RANK.CHUNIN,
+      to: "CHUNIN",
+      message: "Only Genin can start the Chunin Exams.",
+    } as const;
+  if (id === JONIN_EXAM_QUEST_ID || id === JONIN_EXAM_ARCHIVE_ID)
+    return {
+      from: EXAM_REQUIRED_RANK.JONIN,
+      to: "JONIN",
+      message: "Only Chunin can start the Jonin Exam.",
+    } as const;
+};
+
 /**
  * Checks whether a quest is currently available to a user, including sage mode
  * (`requiredSageModeId`) and minimum sage mastery rank (`requiredSageRank`).
@@ -130,17 +148,17 @@ export const isAvailableUserQuests = (
 ) => {
   // Discovery uses the definition id. A joined history can shadow it with its own id.
   // Keep old entrants' trackers readable even if their rank changed during the exam.
+  const exam = promotionExam(questAndUserQuestInfo.questId ?? questAndUserQuestInfo.id);
   if (
-    (questAndUserQuestInfo.questId ?? questAndUserQuestInfo.id) ===
-      CHUNIN_EXAM_QUEST_ID &&
-    user.rank !== "GENIN" &&
+    exam &&
+    user.rank !== exam.from &&
     !(
       ignorePreviousAttempts &&
       questAndUserQuestInfo.completed === 0 &&
       !questAndUserQuestInfo.endAt
     )
   )
-    return { check: false, message: "Only Genin can start the Chunin Exams." };
+    return { check: false, message: exam.message };
   if (
     questAndUserQuestInfo.questType === "war" &&
     !hasRequiredRank(user.rank, WAR_MISSION_REQUIRED_RANK)

@@ -124,7 +124,9 @@ export const travelActorPlacements = (
           ? objective.collectProp
           : objective.task === "deliver_item"
             ? objective.deliveryProp
-            : undefined;
+            : objective.task === "move_to_location"
+              ? objective.arrivalProp
+              : undefined;
       if (
         !("sector" in objective) ||
         Number(objective.sector) !== snapshot.sector ||
@@ -152,7 +154,9 @@ export const travelActorPlacements = (
       if (!tile) continue;
       if (
         prop &&
-        (objective.task === "deliver_item" || objective.task === "collect_item")
+        (objective.task === "deliver_item" ||
+          objective.task === "collect_item" ||
+          objective.task === "move_to_location")
       ) {
         // A random objective starts with authored placeholders until its tracker rolls a tile.
         const goal = snapshot.viewer.questData

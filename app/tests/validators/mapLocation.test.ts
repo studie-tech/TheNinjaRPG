@@ -68,6 +68,21 @@ describe("quest structure authoring", () => {
     after.content.objectives[0]!.longitude = 12;
     expect(isQuestPresentationOnlyChange(before, after)).toBe(false);
   });
+  it("preserves an arrival marker through edits without changing a run", () => {
+    const quest = (arrivalProp?: string) =>
+      QuestValidator.parse({
+        ...draft,
+        content: {
+          ...draft.content,
+          objectives: [{ ...draft.content.objectives[0], arrivalProp }],
+        },
+      });
+    const marked = quest("chalkThree");
+    expect(marked.content.objectives[0]).toMatchObject({ arrivalProp: "chalkThree" });
+    expect(isQuestPresentationOnlyChange(quest(), marked)).toBe(true);
+    expect(isQuestPresentationOnlyChange(marked, quest(""))).toBe(true);
+    expect(() => quest("gate")).toThrow();
+  });
   it("treats a collection prop as optional scenery and keeps its timer mechanical", () => {
     const quest = (collectProp?: string, collect_time_minutes = 0.5) =>
       QuestValidator.parse({
