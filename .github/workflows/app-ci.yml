@@ -64,6 +64,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-test-build-${{ hashFiles('app/bun.lock', 'app/next.config.mjs') }}-
       - name: run build
+        env:
+          # Leave room for Next.js and MySQL while the native TypeScript compiler runs.
+          GOMEMLIMIT: 10GiB
         run: |
           # Regenerate TypeScript diagnostics for this checkout; retain the bundler cache.
           rm -f .next/cache/.tsbuildinfo
