@@ -25,6 +25,7 @@ import {
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { WORLD_ASSET_SOURCES } from "@/libs/rendering/worldAssetSources";
+import { insideTravelCell } from "@/libs/sector-map/footing";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { deferred } from "../../setup/deferred";
 import { compile } from "../../setup/standardShader";
@@ -647,9 +648,24 @@ it("makes room for the quarry beneath a low crown while keeping walking room unc
   const centre = { x: 0, z: 0 };
   expect(trees.standingOffset(target, centre)).toEqual(centre);
   const clear = trees.standingOffset(target, centre, true);
-  expect(clear.x).toBeGreaterThan(0.7);
+  expect(clear.x).toBeGreaterThan(1.6);
   expect(clear.z).toBe(0);
-  expect(clear.x).toBeLessThan(1.7);
+  expect(insideTravelCell(clear)).toBeTrue();
+});
+
+it("keeps a second tree out of the landing under two broad crowns", () => {
+  const centre = { x: 0, z: 0 };
+  for (const order of [
+    [-1.14, 2.15],
+    [2.15, -1.14],
+  ]) {
+    const trees = createTreeTrunks(new Vector3());
+    for (const x of order) trees.add([new Matrix4().makeTranslation(x, 0, 0)], 7);
+    const clear = trees.standingOffset(centre, centre, true);
+    expect(insideTravelCell(clear)).toBeTrue();
+    for (const x of order)
+      expect(Math.hypot(clear.x - x, clear.z)).toBeGreaterThan(2.1);
+  }
 });
 
 it("checks each tree's scaled height in world space for an airborne stride", () => {

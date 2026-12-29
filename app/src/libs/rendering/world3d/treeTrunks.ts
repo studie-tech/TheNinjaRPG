@@ -1,7 +1,15 @@
 import { MathUtils, type Matrix4, type Vector3 } from "three";
-import { clipFooting, type Footing } from "@/libs/sector-map/footing";
+import { clipFooting, type Footing, WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
 
 const playerRadius = 0.22;
+// Sample the edge of the destination hex once when broad crowns cover its centre.
+const quarryPositions = Array.from({ length: 16 }, (_, i) => {
+  const turn = (i * Math.PI) / 8;
+  return clipFooting({
+    x: Math.cos(turn) * WORLD_HEX_RADIUS,
+    z: Math.sin(turn) * WORLD_HEX_RADIUS,
+  });
+});
 // About 170 ms of steering at full sprint, with room for a shoulder past the bark.
 export const sprintLookAhead = 6;
 const shoulderRoom = 0.12;
@@ -122,14 +130,39 @@ export const createTreeTrunks = (offset: Vector3) => {
       return false;
     },
     standingOffset: (point: Footing, target: Footing, includeCanopy = false) => {
-      const x = point.x - offset.x + target.x,
-        z = point.z - offset.z + target.z;
+      const originX = point.x - offset.x,
+        originZ = point.z - offset.z;
+      // The low branches of a cedar reach beyond its camera collision
+      // volume. Pick the widest gap, regardless of scenery load order.
+      if (includeCanopy && target.x === 0 && target.z === 0) {
+        const clearance = (foot: Footing) => {
+          let gap = Infinity;
+          for (const tree of trunks) {
+            const dx = originX + foot.x - tree.x;
+            const dz = originZ + foot.z - tree.z;
+            const margin = Math.min(3, tree.radius * 10 + 0.55);
+            gap = Math.min(gap, (dx * dx + dz * dz) / (margin * margin));
+          }
+          return gap;
+        };
+        let best = target;
+        let space = clearance(target);
+        if (space >= 1) return target;
+        for (const candidate of quarryPositions) {
+          const gap = clearance(candidate);
+          if (gap > space) {
+            best = candidate;
+            space = gap;
+          }
+        }
+        return best;
+      }
+      const x = originX + target.x,
+        z = originZ + target.z;
       for (const tree of trunks) {
         const dx = x - tree.x,
           dz = z - tree.z,
-          margin = includeCanopy
-            ? tree.radius * 5 + 0.55
-            : tree.radius + playerRadius + 0.01;
+          margin = tree.radius + playerRadius + 0.01;
         if (dx * dx + dz * dz >= margin * margin) continue;
         const angle = Math.atan2(dz, dx);
         return clipFooting({
