@@ -15,7 +15,7 @@ import {
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useForumCacheUpdate } from "@/hooks/useForumCacheUpdate";
-import { type ForumSeed, forumPagingOptions, useForumSeed } from "@/hooks/useForumSeed";
+import { type ForumSeed, useForumSeed } from "@/hooks/useForumSeed";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { CopyButton } from "@/layout/CopyButton";
@@ -29,6 +29,7 @@ import Pagination from "@/layout/Pagination";
 import Post from "@/layout/Post";
 import ReportUser from "@/layout/Report";
 import RichInput from "@/layout/RichInput";
+import { playerViewPagingOptions } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
@@ -78,7 +79,7 @@ export default function Thread(
       initialData: seeded && page === initialCursor ? initialPage : undefined,
       initialDataUpdatedAt: fetchedAt,
       // Keep the current page on screen, dimmed, while the next one loads.
-      ...forumPagingOptions(user?.playsAsPlayer),
+      ...playerViewPagingOptions(user?.playsAsPlayer),
       staleTime: 15000,
       refetchInterval: 20000,
     },

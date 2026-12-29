@@ -30,7 +30,6 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { forumPagingOptions } from "@/hooks/useForumSeed";
 import ContentBox from "@/layout/ContentBox";
 import { ForumNavigation } from "@/layout/Forum";
 import { ForumAnalytics } from "@/layout/ForumAnalytics";
@@ -38,6 +37,7 @@ import { ForumTopicTools } from "@/layout/ForumModeration";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import UserSearchSelect from "@/layout/UserSearchSelect";
+import { playerViewPagingOptions } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
 import { canModerate } from "@/utils/permissions";
@@ -66,7 +66,7 @@ export function ForumManagementScreen() {
   const debouncedQuery = useDebouncedValue(query);
   const data = api.forum.administration.useQuery(
     { query: debouncedQuery, reviewPage },
-    { enabled: !!user, ...forumPagingOptions(user?.playsAsPlayer) },
+    { enabled: !!user, ...playerViewPagingOptions(user?.playsAsPlayer) },
   );
   const canManage = data.data?.canManage;
   const canModerateBoards =

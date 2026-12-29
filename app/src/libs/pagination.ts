@@ -1,4 +1,12 @@
+import type { Query } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+
+/** An observer can retain a page after eviction. Only reuse it within the same player view. */
+export const playerViewPagingOptions = (playsAsPlayer: boolean | undefined) => ({
+  meta: { playsAsPlayer },
+  placeholderData: <T>(previous: T, query?: Pick<Query, "meta">) =>
+    query?.meta?.playsAsPlayer === playsAsPlayer ? previous : undefined,
+});
 
 interface Pagination {
   fetchNextPage: () => Promise<any>;

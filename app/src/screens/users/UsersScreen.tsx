@@ -18,7 +18,7 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserFiltering, { getFilter, useFiltering } from "@/layout/UserFiltering";
 import { UserInfoCell } from "@/layout/UserInfoCell";
 import { getFarmingLevel } from "@/libs/farming";
-import { useInfinitePagination } from "@/libs/pagination";
+import { playerViewPagingOptions, useInfinitePagination } from "@/libs/pagination";
 import { getRankedRank } from "@/libs/ranked_pvp";
 import { canSeeIps, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
@@ -27,7 +27,11 @@ import type { GetPublicUsersSchema } from "@/validators/user";
 
 /** Render the users screen independently of its route adapter. */
 export function UsersScreen() {
-  const { data: role, isClerkLoaded } = useRequiredUserDataSelector(getContentRole);
+  const { data: viewer, isClerkLoaded } = useRequiredUserDataSelector((u) => ({
+    role: getContentRole(u),
+    playsAsPlayer: u.playsAsPlayer,
+  }));
+  const role = viewer?.role;
   const tabNames: TabName[] = [
     "Online",
     "Strongest",
@@ -68,7 +72,7 @@ export function UsersScreen() {
     {
       enabled: isClerkLoaded,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
+      ...playerViewPagingOptions(viewer?.playsAsPlayer),
       staleTime: 1000 * 60 * 5,
     },
   );

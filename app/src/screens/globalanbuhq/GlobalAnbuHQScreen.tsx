@@ -22,6 +22,7 @@ export async function GlobalAnbuHQScreen() {
     <>
       <FancyForumThreads
         board_name="ANBU HQ"
+        renderedFor={userId}
         canPost={canPost}
         defaultBackHref="/village"
         image={IMG_BUILDING_GLOBALANBU}

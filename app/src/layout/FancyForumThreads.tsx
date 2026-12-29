@@ -7,6 +7,7 @@ import NotFoundPage from "@/components/layout/NotFoundPage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FANCY_FORUM_THREADS_PER_PAGE } from "@/drizzle/constants";
+import { useRenderedForViewer } from "@/hooks/useRenderedForViewer";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
 import Image from "@/layout/Image";
@@ -23,6 +24,7 @@ interface FancyForumThreadsProps {
   board_name: string;
   defaultBackHref?: string;
   initialData: Awaited<InfiniteThreads>;
+  renderedFor: string | null;
   image?: string;
   canPost?: boolean | null;
 }
@@ -31,9 +33,11 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
   const { data: viewerCanPost } = useUserDataSelector((u) =>
     canCreateNews(getContentRole(u)),
   );
-  const canPost = viewerCanPost ?? props.canPost;
+  const sameViewer = useRenderedForViewer(props.renderedFor);
+  const canPost = viewerCanPost ?? (sameViewer ? props.canPost : undefined);
   // Back can restore a board rendered before the player-view switch.
-  const viewChanged = props.canPost != null && props.canPost !== canPost;
+  const viewChanged =
+    !sameViewer || (props.canPost != null && props.canPost !== canPost);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const {
     data: threads,

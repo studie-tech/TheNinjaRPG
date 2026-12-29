@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as clerk from "@clerk/nextjs";
 import { QueryClient } from "@tanstack/react-query";
 import {
   act,
@@ -41,6 +42,10 @@ beforeEach(() => {
       params = new URLSearchParams(window.location.search);
     });
   }
+  vi.spyOn(clerk, "useUser").mockReturnValue({
+    isLoaded: true,
+    user: { id: "reader" },
+  } as ReturnType<typeof clerk.useUser>);
   vi.spyOn(navigation, "useSearchParams").mockImplementation(() => params as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     forum: testApi.forum,
@@ -285,6 +290,7 @@ it("honors denied board access over cached threads and refreshes invalidated boa
       <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
         <FancyForumThreads
           board_name="History"
+          renderedFor="reader"
           defaultBackHref="/village"
           canPost={canPost}
           initialData={initialData as never}
@@ -324,30 +330,59 @@ it("honors denied board access over cached threads and refreshes invalidated boa
   expect(respond).toHaveBeenCalledTimes(3);
 });
 
+function newsPage(canPost: boolean, renderedFor = "reader") {
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+  queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+  const initialData = {
+    board: { id: "board", name: "News" },
+    threads: [{ id: "topic", title: "Seed topic", posts: [], createdAt: new Date() }],
+    nextCursor: null,
+  };
+  const respond = vi.fn(() => ({ ...initialData, threads: [] }));
+  const trpcClient = fakeTrpcClient(respond);
+  const page = () => (
+    <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      <FancyForumThreads
+        board_name="News"
+        renderedFor={renderedFor}
+        canPost={canPost}
+        initialData={initialData as never}
+      />
+    </TrpcTestProviders>
+  );
+  return { page, respond };
+}
+
+it.each([
+  { viewer: "another reader", canPost: false },
+  { viewer: "a guest", canPost: true },
+])(
+  "reloads News rendered for a different account when viewed by $viewer",
+  async ({ viewer, canPost }) => {
+    if (viewer === "a guest") {
+      vi.spyOn(clerk, "useUser").mockReturnValue({
+        isLoaded: true,
+        isSignedIn: false,
+        user: null,
+      });
+      mockUserContextValue({});
+    }
+    const { page, respond } = newsPage(canPost, "previous");
+    const view = render(page());
+    expect(view.queryByText("Seed topic")).toBeNull();
+    expect(await view.findByText(/New posts from staff/)).toBeTruthy();
+    expect(view.queryByRole("link", { name: "New" })).toBeNull();
+    expect(respond).toHaveBeenCalledTimes(1);
+  },
+);
+
 it.each([
   { canPost: true, playsAsPlayer: true },
   { canPost: false, playsAsPlayer: false },
 ])(
   "updates restored News topics and controls when the profile loads with %p",
   async ({ canPost, playsAsPlayer }) => {
-    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
-    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
-    const initialData = {
-      board: { id: "board", name: "News" },
-      threads: [{ id: "topic", title: "Seed topic", posts: [], createdAt: new Date() }],
-      nextCursor: null,
-    };
-    const respond = vi.fn(() => ({ ...initialData, threads: [] }));
-    const trpcClient = fakeTrpcClient(respond);
-    const page = () => (
-      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
-        <FancyForumThreads
-          board_name="News"
-          canPost={canPost}
-          initialData={initialData as never}
-        />
-      </TrpcTestProviders>
-    );
+    const { page, respond } = newsPage(canPost);
     mockUserContextValue({});
     const view = render(page());
     const newLink = () => view.queryByRole("link", { name: "New" });

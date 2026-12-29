@@ -98,13 +98,13 @@ const mount = () =>
   render(<BadgesTab userId="target" username="Target" currentBadges={currentBadges} />);
 
 it.each([
-  { role: "USER", canViewStatistics: false },
-  { role: "guest", canViewStatistics: false },
-  { role: "OWNER", canViewStatistics: true },
+  { role: "USER", playsAsPlayer: false, canViewStatistics: false },
+  { role: "guest", playsAsPlayer: false, canViewStatistics: false },
+  { role: "OWNER", playsAsPlayer: false, canViewStatistics: true },
   { role: "OWNER", playsAsPlayer: true, canViewStatistics: false },
 ])(
   "shows badge statistics according to the viewer's role ($role, as a player: $playsAsPlayer)",
-  ({ role, playsAsPlayer = false, canViewStatistics }) => {
+  ({ role, playsAsPlayer, canViewStatistics }) => {
     mockUserContextValue({
       data: role === "guest" ? undefined : { role, playsAsPlayer },
     } as never);

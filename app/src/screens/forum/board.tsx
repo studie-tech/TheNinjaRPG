@@ -12,7 +12,7 @@ import {
   forumLevelMessage,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
-import { type ForumSeed, forumPagingOptions, useForumSeed } from "@/hooks/useForumSeed";
+import { type ForumSeed, useForumSeed } from "@/hooks/useForumSeed";
 import ContentBox from "@/layout/ContentBox";
 import {
   ForumComposer,
@@ -24,6 +24,7 @@ import {
 } from "@/layout/Forum";
 import { ForumTopicTools } from "@/layout/ForumModeration";
 import Loader from "@/layout/Loader";
+import { playerViewPagingOptions } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -54,7 +55,7 @@ export default function Board(
       initialData:
         seeded && !query ? { pages: [initialThreads], pageParams: [0] } : undefined,
       initialDataUpdatedAt: fetchedAt,
-      ...forumPagingOptions(user?.playsAsPlayer),
+      ...playerViewPagingOptions(user?.playsAsPlayer),
       getNextPageParam: (p) => p.nextCursor,
       staleTime: 15000,
     },

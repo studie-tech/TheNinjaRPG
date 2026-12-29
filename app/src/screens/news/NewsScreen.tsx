@@ -22,6 +22,7 @@ export async function NewsScreen() {
       <MarkNewsRead />
       <FancyForumThreads
         board_name="News"
+        renderedFor={userId}
         canPost={canPost}
         image={IMG_BUILDING_NEWS}
         initialData={initialThreads}

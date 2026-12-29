@@ -9,7 +9,7 @@ import * as pagination from "@/libs/pagination";
 import { UsersScreen } from "@/screens/users/UsersScreen";
 import { mockUserContextValue } from "../setup/userContext";
 
-const listed = vi.fn((_input: object) => ({ data: undefined, hasNextPage: false }));
+const listed = vi.fn().mockReturnValue({ data: undefined, hasNextPage: false });
 let choose: (tab: string) => void;
 let viewer: { role: string; playsAsPlayer: boolean };
 
@@ -60,9 +60,13 @@ it("drops the staff tab and address filter once staff play as a regular player",
     ip: "1.2.3.4",
     orderBy: "Dailies",
   });
+  const staffPage = listed.mock.lastCall?.[1];
   viewer = { ...viewer, playsAsPlayer: true };
   view.rerender(<UsersScreen />);
   expect(view.getByRole("heading").textContent).toBe("Top Online");
   expect(view.getByRole("status").textContent).toBe("Online");
   expect(listed.mock.lastCall?.[0]).toMatchObject({ ip: undefined, orderBy: "Online" });
+  const online = listed.mock.lastCall?.[1];
+  expect(online.placeholderData("address matches", staffPage)).toBeUndefined();
+  expect(online.placeholderData("other players", online)).toBe("other players");
 });
