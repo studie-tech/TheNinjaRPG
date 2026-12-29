@@ -97,9 +97,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
     "bloodright",
     mount,
     async (element, signal, onError) => {
-      const { createBloodrightScene } = await import(
-        "@/libs/rendering/scenes/bloodright"
-      );
+      const { createBloodrightScene } = await loadScene();
       return createBloodrightScene({
         mount: element,
         signal,
@@ -586,6 +584,8 @@ const JutsuIcon: React.FC<{ option: BloodrightOption; className?: string }> = (
     )}
   </span>
 );
+
+const loadScene = () => import("@/libs/rendering/scenes/bloodright");
 
 /** The count beside the name grows when the light reaches the emblem, not before. */
 const useLitCount = (count: number) => {
