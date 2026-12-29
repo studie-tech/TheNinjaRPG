@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 import { api } from "@/app/_trpc/client";
 import {
-  BLOODLINE_SWAP_COOLDOWN_HOURS,
   COST_CHANGE_GENDER,
   COST_CHANGE_USERNAME,
   COST_REROLL_ELEMENT,
@@ -214,7 +213,7 @@ export function ProfileEdit() {
             ? `Switch to an owned bloodline, or any ${DIAMOND_BLOODLINE_RANKS.at(0)}–${DIAMOND_BLOODLINE_RANKS.at(-1)} one with Diamond`
             : "Switch to a bloodline you have previously possessed",
           icon: Droplets,
-          notice: `${isStaffMember(userData) ? "Swap your bloodline for free as a staff member." : `Paid bloodline swaps cost ${COST_SWAP_BLOODLINE} reputation points. Eligible supporters can use their available free swap.`} ${hasDiamondBloodlineSwaps(userData) ? `Diamond swaps have no cooldown; history swaps wait ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.` : `You must wait ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours between swaps.`} Bloodlines purchased directly before 14/06/2025 have not been recorded and cannot be swapped. ${reputationBalance}`,
+          notice: `${isStaffMember(userData) ? "Swap your bloodline for free as a staff member." : `Paid bloodline swaps cost ${COST_SWAP_BLOODLINE} reputation points. Eligible supporters can use their available free swap.`} Bloodlines purchased directly before 14/06/2025 have not been recorded and cannot be swapped. ${reputationBalance}`,
           content: <SwapBloodline />,
         },
         {

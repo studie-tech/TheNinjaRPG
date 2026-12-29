@@ -3,6 +3,7 @@ import type { RetryQuestDelay, TimeUnit } from "@/drizzle/constants";
 import {
   BALANCE_PERIOD_DAYS,
   BANK_INTEREST_CLAIM_DAYS,
+  BLOODLINE_SWAP_COOLDOWN_HOURS,
   OCCUPATION_SWITCH_DELAY_HOURS,
   PET_FEED_COOLDOWN_HOURS,
   REGEN_SECONDS,
@@ -320,6 +321,19 @@ export const getPetFeedAvailableAt = (lastFedAt: Date | null) =>
 /** Job changes unlock at the exact millisecond of signup plus the switching delay. */
 export const getOccupationSwitchAvailableAt = (signupAt: Date | null) =>
   signupAt ? secondsFromDate(OCCUPATION_SWITCH_DELAY_HOURS * HOUR_S, signupAt) : null;
+
+/** The history swap deadline from the latest "Bloodline Changed" entry, or null when ready. */
+export const getBloodlineSwapAvailableAt = (
+  lastChange: Date | null | undefined,
+  now = new Date(),
+) => {
+  if (!lastChange) return null;
+  const availableAt = secondsFromDate(
+    BLOODLINE_SWAP_COOLDOWN_HOURS * HOUR_S,
+    lastChange,
+  );
+  return availableAt > now ? availableAt : null;
+};
 
 /**
  * Format a duration in seconds to a human-readable string (e.g., "5m 30s", "2m", "45s")

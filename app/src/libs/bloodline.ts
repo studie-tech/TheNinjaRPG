@@ -1,6 +1,7 @@
 import type { FederalStatus, LetterRank } from "@/drizzle/constants";
 import {
   BLOODLINE_SWAP_FREE,
+  COST_SWAP_BLOODLINE,
   DIAMOND_BLOODLINE_RANKS,
   LetterRanks,
   PITY_BLOODLINE_ROLLS,
@@ -13,6 +14,8 @@ import type {
 } from "@/drizzle/schema";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { isStaffMember } from "@/utils/permissions";
+import { capitalizeFirstLetter } from "@/utils/string";
+import { getTimeLeftStr } from "@/utils/time";
 
 export type BloodlineCollectionProgress = {
   rank: LetterRank;
@@ -130,6 +133,48 @@ export const getBloodlineSwapAllowance = (
     isStaffFree,
     isFree: hasFreeSwapAvailable || isStaffFree,
   };
+};
+
+/** Where a player swaps to a bloodline in their history (Profile → Edit → Swap bloodline). */
+export const BLOODLINE_SWAP_HREF =
+  "/profile?tab=edit&settings=combat&setting=bloodline";
+
+/** What a history swap needs right now, as `getSwapInfo` reports it. */
+type BloodlineSwapStatus = {
+  serverTime: Date;
+  availableAt: Date | null;
+  isFree: boolean;
+  isStaffFree: boolean;
+  federalStatus: FederalStatus;
+};
+
+/** The price of a history swap: free for staff, free with a supporter swap, or reputation. */
+export const describeBloodlineSwapCost = (
+  status: Pick<BloodlineSwapStatus, "isFree" | "isStaffFree" | "federalStatus">,
+) => {
+  if (status.isStaffFree) return "free as staff";
+  if (status.isFree) {
+    return `free with your ${capitalizeFirstLetter(status.federalStatus)} support`;
+  }
+  return `${COST_SWAP_BLOODLINE} reputation points`;
+};
+
+/** Explain a bloodline reward without assuming a Diamond pick needs a history swap. */
+export const describeBloodlineSwap = (status: BloodlineSwapStatus | undefined) => {
+  const historyNote = "Adding a bloodline to history doesn't equip it.";
+  if (!status) return historyNote;
+  const { availableAt, serverTime } = status;
+  const cost = describeBloodlineSwapCost(status);
+  // A supporter allowance may reset before the cooldown ends.
+  const when =
+    availableAt && availableAt > serverTime
+      ? `in ${getTimeLeftStr(availableAt.getTime() - serverTime.getTime())} (currently ${cost})`
+      : `now for ${cost}`;
+  const diamond =
+    status.federalStatus === "DIAMOND"
+      ? " Eligible Diamond swaps are free with no cooldown."
+      : "";
+  return `${historyNote} You can swap from history ${when}.${diamond}`;
 };
 
 /** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */

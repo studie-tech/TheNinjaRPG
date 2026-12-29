@@ -318,7 +318,7 @@ describe("inventory pages", () => {
   }
 
   for (const file of ["hooks/useItemActions.ts"]) {
-    it(`${file} refreshes the companion collection and forwards its generation link after a pet reward`, async () => {
+    it(`${file} shows bloodline and pet rewards immediately and refreshes the companion collection`, async () => {
       const callbacks = read(file).match(
         /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
       )?.[1];
@@ -367,10 +367,11 @@ describe("inventory pages", () => {
         ) => Promise<void>;
       };
       const petRewards = [{ id: "new-pet", speciesId: "fox", name: "Nami" }];
-      await options.onSuccess(
+      const rewards = { reward_bloodlines: ["Sands of Time"] };
+      const pending = options.onSuccess(
         {
           success: true,
-          rewards: {},
+          rewards,
           message: "Used contract",
           notifications: [],
           cacheRewards: [],
@@ -379,6 +380,9 @@ describe("inventory pages", () => {
         { userItemId: "contract" },
         options.onMutate({ userItemId: "contract" }),
       );
+      expect(rewardToast).toHaveBeenCalledTimes(1);
+      expect(rewardToast.mock.calls[0]?.[1]).toEqual(rewards);
+      await pending;
       await waitFor(() => expect(refreshPets).toHaveBeenCalledTimes(1));
       expect(refreshPets).toHaveBeenCalledTimes(1);
       expect(rewardToast.mock.calls[0]?.[7]).toEqual(petRewards);

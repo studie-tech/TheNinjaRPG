@@ -860,11 +860,13 @@ const areSlotsShown = () =>
 /** Places the parts the pinned block reads, as a phone scrolled by `scroll` has them. */
 const scrollPhone = (scroll: number, height: number) => {
   Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: HTMLElement,
+  // Spy on the defining prototype so restoring the spy leaves no shadow on HTMLElement.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
   ) {
     const box = (top: number, bottom: number) =>
       ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) as DOMRect;
+    if (!(this instanceof HTMLElement)) return box(0, 0);
     if (this.getAttribute("aria-label") === "Equipped")
       return box(200 - scroll, 560 - scroll);
     if (this.dataset.edge === "top") return box(Math.max(0, 150 - scroll), 0);
@@ -2663,7 +2665,7 @@ it(
 
 it("measures again once the dialog around the page has zoomed in", () =>
   onScrolledPhone(0, async () => {
-    const boxes = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect");
     const still = boxes.getMockImplementation()!;
     boxes.mockImplementation(function (this: HTMLElement) {
       const { top, bottom, height } = still.call(this);
@@ -2826,7 +2828,7 @@ it(
     onScrolledPhone(1200, async (_scrollTo, swipeTo) => {
       renderWorkspace(strippedGear);
       await bringBlock(swipeTo, 1200);
-      const boxes = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+      const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect");
       const laidOut = boxes.getMockImplementation()!;
       boxes.mockImplementation(() => ({ top: 0, bottom: 0, height: 0 }) as DOMRect);
       act(() => void fireEvent(window, new Event("resize")));

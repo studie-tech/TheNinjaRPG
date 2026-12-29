@@ -1,14 +1,18 @@
 import { CheckCircle, XOctagon } from "lucide-react";
+import { nanoid } from "nanoid";
+import { useEffect, useRef } from "react";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/components/ui/use-toast";
+import { remeasureToast, toast } from "@/components/ui/use-toast";
 import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { useBloodlineReward } from "@/hooks/useBloodlineReward";
 import Image from "@/layout/Image";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Link from "@/layout/Link";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { getAudioPreference } from "@/libs/audioPreferences";
+import { BLOODLINE_SWAP_HREF, describeBloodlineSwap } from "@/libs/bloodline";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { haptics } from "@/libs/native";
 import {
@@ -258,6 +262,36 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
   });
 };
 
+/** The reward adds to history and leaves the equipped bloodline alone. */
+const BloodlineHistoryNotice = ({
+  names,
+  toastId,
+}: {
+  names: string[];
+  toastId: string;
+}) => {
+  const description = describeBloodlineSwap(useBloodlineReward());
+  const previous = useRef(description);
+  useEffect(() => {
+    if (description === previous.current) return;
+    previous.current = description;
+    remeasureToast(toastId);
+  }, [description, toastId]);
+  return (
+    <div className="break-words">
+      <b>Added to your bloodline history: </b> {names.join(", ")}
+      <p>{description}</p>
+      <Link
+        href={BLOODLINE_SWAP_HREF}
+        className="font-semibold underline"
+        onNavigate={() => toast.dismiss(toastId)}
+      >
+        Open bloodline swap
+      </Link>
+    </div>
+  );
+};
+
 /**
  * Show a success toast listing collected rewards, then trigger confetti
  * @param notifications - Objective descriptions and reward-choice notices to show
@@ -279,6 +313,7 @@ export const showRewardToast = (
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
 ) => {
+  const bloodlineToastId = rewards.reward_bloodlines.length > 0 ? nanoid() : undefined;
   const message = (
     <div className="flex flex-col gap-2">
       {petRewards?.map((pet) => (
@@ -323,7 +358,7 @@ export const showRewardToast = (
         </div>
       )}
       <div className="flex flex-row items-center">
-        <div className="flex basis-2/3 flex-col">
+        <div className="flex grow basis-2/3 flex-col">
           {rewards.reward_money > 0 && (
             <span className="whitespace-nowrap">
               <b>Money:</b> {formatAmount(rewards.reward_money)} ryo
@@ -419,10 +454,11 @@ export const showRewardToast = (
               <b>Badges: </b> {rewards.reward_badges.join(", ")}
             </span>
           )}
-          {rewards.reward_bloodlines.length > 0 && (
-            <span className="break-words">
-              <b>Swappable Bloodlines: </b> {rewards.reward_bloodlines.join(", ")}
-            </span>
+          {bloodlineToastId && (
+            <BloodlineHistoryNotice
+              names={rewards.reward_bloodlines}
+              toastId={bloodlineToastId}
+            />
           )}
           {rewards.reward_sage_modes.length > 0 && (
             <span className="break-words">
@@ -462,7 +498,7 @@ export const showRewardToast = (
             </span>
           )}
         </div>
-        <div className="flex basis-1/3 flex-col">
+        <div className="flex basis-1/3 flex-col empty:hidden">
           {badges?.map((badge) => (
             <Image
               key={badge.id}
@@ -481,6 +517,9 @@ export const showRewardToast = (
     success: true,
     message: message,
     title: title,
+    id: bloodlineToastId,
+    // Leave time to read the swap details even when the status query retries.
+    duration: bloodlineToastId ? 15_000 : undefined,
   });
 
   // Trigger confetti animation (intentionally not awaited; ignore unavailable canvas)

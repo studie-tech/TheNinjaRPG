@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { toast as sonnerToast } from "sonner";
+import * as client from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import * as uiToast from "@/components/ui/use-toast";
 import { CONFETTI_SFX_URL } from "@/drizzle/constants";
 import * as lazyParsedHtml from "@/layout/LazyParsedHtml";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import * as audioPreferences from "@/libs/audioPreferences";
+import { BLOODLINE_SWAP_HREF } from "@/libs/bloodline";
 import * as particleOverlay from "@/libs/particleOverlay";
 import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
@@ -14,11 +20,13 @@ import {
 } from "@/libs/rewardChoice";
 import * as audio from "@/utils/audio";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { deferred } from "../setup/deferred";
 import {
   actualShowMutationToast,
   actualShowRewardToast,
   actualTriggerConfetti,
 } from "../setup/preload";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
 type ActionProps = {
   altText: string;
@@ -177,12 +185,91 @@ describe("showRewardToast", () => {
     return renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
   };
 
+  it("shows a bloodline reward and refreshes swap details and an open history list", async () => {
+    Object.assign(vi.spyOn(client, "api" as never), {
+      bloodline: testApi.bloodline,
+      useUtils: testApi.useUtils,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    const history = getQueryKey(
+      testApi.bloodline.getUserHistoricBloodlines,
+      undefined,
+      "query",
+    );
+    const initialHistory = deferred<string[]>();
+    const refreshHistory = vi
+      .fn(async () => ["Sands of Time"])
+      .mockImplementationOnce(() => initialHistory.promise);
+    const unsubscribe = new QueryObserver(queryClient, {
+      queryKey: history,
+      queryFn: refreshHistory,
+    }).subscribe(() => {});
+    const status = {
+      isFree: false,
+      isStaffFree: false,
+      federalStatus: "NONE",
+      serverTime: new Date("2026-01-01T00:00:00Z"),
+      availableAt: null,
+    };
+    queryClient.setQueryData(
+      getQueryKey(testApi.bloodline.getSwapInfo, undefined, "query"),
+      status,
+    );
+    const remeasure = vi.spyOn(uiToast, "remeasureToast");
+    const trpc = fakeTrpcClient(() => ({
+      ...status,
+      availableAt: new Date("2026-01-02T03:00:00Z"),
+    }));
+    actualShowRewardToast(
+      [],
+      { ...emptyRewards, reward_bloodlines: ["Sands of Time"] },
+      "Used scroll",
+    );
+    const view = render(
+      <TrpcTestProviders client={trpc} queryClient={queryClient}>
+        {toastCalls()[0]?.description as ReactElement}
+      </TrpcTestProviders>,
+    );
+    try {
+      initialHistory.resolve([]);
+      expect(view.getByText(/Sands of Time/)).toBeTruthy();
+      expect(
+        view.getByText("Adding a bloodline to history doesn't equip it."),
+      ).toBeTruthy();
+      expect(view.getByText("Open bloodline swap").getAttribute("href")).toBe(
+        BLOODLINE_SWAP_HREF,
+      );
+      expect(await view.findByText(/in 1 day, 3 hours/)).toBeTruthy();
+      expect(refreshHistory).toHaveBeenCalledTimes(2);
+      expect(queryClient.getQueryData(history)).toEqual(["Sands of Time"]);
+      expect(toastCalls()).toHaveLength(1);
+      expect(toastCalls()[0]?.duration).toBe(15_000);
+      expect(remeasure).toHaveBeenCalledTimes(1);
+      expect(remeasure).toHaveBeenCalledWith(toastCalls()[0]?.id);
+    } finally {
+      view.unmount();
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  it("keeps a dismissed reward closed when its details finish loading", () => {
+    const id = "dismissed-reward";
+    sonnerToast("Used scroll", { id, description: <p>Reward</p> });
+    sonnerToast.dismiss(id);
+    uiToast.remeasureToast(id);
+    expect(sonnerToast.getToasts().some((notice) => notice.id === id)).toBe(false);
+  });
+
   it.each([REWARD_CHOICE_NO_DROPS_MESSAGE, REWARD_CHOICE_READY_MESSAGE])(
     "renders reward-choice notice %p without an Objective complete heading",
     (notice) => {
       const markup = renderNotifications([notice]);
       expect(markup).toContain(notice);
       expect(markup).not.toContain("Objective complete");
+      expect(toastCalls()[0]?.duration).toBeUndefined();
     },
   );
 

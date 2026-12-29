@@ -32,6 +32,7 @@ const flows = [
     file: "layout/profileEdit/SwapBloodline.tsx",
     procedure: "bloodline.swapDiamondBloodline",
     patch: { bloodlineId: "new", bloodline: { id: "new" } },
+    invalidations: 2,
   },
   {
     file: "layout/profileEdit/ManagementCommands.tsx",
@@ -146,8 +147,12 @@ const setup = (file: string, procedure: string) => {
   const unsubscribe = observer.subscribe(() => {});
   const invalidate = vi.fn(async () => undefined);
   const leaf = { invalidate };
+  const cancelSwapInfo = vi.fn(async () => undefined);
   const utils = {
-    bloodline: { getItemRolls: leaf, getSwapInfo: leaf },
+    bloodline: {
+      getItemRolls: leaf,
+      getSwapInfo: { invalidate, cancel: cancelSwapInfo },
+    },
     bloodright: { get: leaf },
     item: { getUserItems: leaf },
     jutsu: { getUserJutsus: leaf },
@@ -295,6 +300,7 @@ const setup = (file: string, procedure: string) => {
     client,
     getUser,
     invalidate,
+    cancelSwapInfo,
     updateUser,
     options,
     profile,
@@ -322,6 +328,8 @@ describe.each(flows)(
         expect(test.getUser).not.toHaveBeenCalled();
         expect(test.invalidate).toHaveBeenCalledTimes(invalidations);
         expect(test.updateUser).toHaveBeenCalledTimes(1);
+        if (procedure === "bloodline.swapDiamondBloodline")
+          expect(test.cancelSwapInfo).toHaveBeenCalledTimes(1);
         if (
           procedure.startsWith("bloodline.") ||
           procedure === "skillTree.resetAllUsersSkillPoints" ||
