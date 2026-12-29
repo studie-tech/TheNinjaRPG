@@ -751,8 +751,14 @@ export const createWorldTravelActors = (options: {
             : subject && !workId && !user.isNpc
               ? options.point(sector, subject.x, subject.y)
               : undefined;
+          // A trunk can shift the quarry off centre. Give the camera the same
+          // sightline the hunter faces, even with another player on this tile.
+          const landing = collecting ? undefined : quarryOffset;
           const direction = target
-            ? { x: target.x - base.x, z: target.z - base.z }
+            ? {
+                x: target.x + (landing?.x ?? 0) - base.x,
+                z: target.z + (landing?.z ?? 0) - base.z,
+              }
             : workId
               ? resourceOffset
               : undefined;

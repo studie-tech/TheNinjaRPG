@@ -3514,8 +3514,15 @@ it("keeps a shared harvest clear without moving bystanders with exact positions"
 
 it("keeps a tile-only bystander clear of the line from hunter to quarry", async () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
-  const f = fixture(true, undefined, (id) =>
-    id === "viewer" ? viewer : id === "standing" ? { ...viewer, x: 0.4 } : undefined,
+  const landing = { x: 0, z: 1.5 };
+  const f = fixture(
+    true,
+    undefined,
+    (id) =>
+      id === "viewer" ? viewer : id === "standing" ? { ...viewer, x: 0.4 } : undefined,
+    false,
+    undefined,
+    () => landing,
   );
   for (const userId of ["other", "standing"])
     f.snapshot.users.push({ ...f.snapshot.users[0]!, userId });
@@ -3535,13 +3542,16 @@ it("keeps a tile-only bystander clear of the line from hunter to quarry", async 
         target: { x, y: 2 },
       },
     });
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       now += 20;
       f.update(now);
     }
     expect(at("viewer").x).toBeCloseTo(6);
     expect(at("standing").x).toBeCloseTo(6.4);
-    expect((at("other").x - 6) * (x - 2)).toBeLessThan(0.001);
+    // A trunk can shift the quarry to one side of its marked cell.
+    const delta = at("other").clone().sub(at("viewer"));
+    expect(delta.x * (x - 2)).toBeLessThan(0);
+    expect(delta.z / delta.x).toBeCloseTo(landing.z / (3 * (x - 2)));
     expect(at("viewer").distanceTo(at("other"))).toBeGreaterThan(1.4);
     expect(insideTravelCell({ x: at("other").x - 6, z: at("other").z + 6 })).toBeTrue();
   }
