@@ -1043,12 +1043,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           });
         }
       }
+      const pickup =
+        !routing && !driving && !snapshot.travelling && !snapshot.speaker
+          ? snapshot.pickup
+          : undefined;
       const activeActors = actors.update(
         now,
         delta,
         reduced,
         snapshot.motionSteps,
         snapshot.weatherTime,
+        pickup,
       );
       // Impulses and landings can occur without any horizontal movement.
       if (leap.pending()) walker.shareFooting(snapshot, now);
@@ -1056,9 +1061,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
       // Hold small, hands-on details in view until the player advances the dialogue.
-      const detail =
-        snapshot.speaker?.key ??
-        (!routing && !driving && !snapshot.travelling && snapshot.pickupKey);
+      const detail = snapshot.speaker?.key ?? pickup?.key;
       const site = detail ? actors.landmark(detail) : undefined;
       const speaker =
         snapshot.speaker && !(snapshot.speaker.showDetail && site?.closeUp)
@@ -1927,6 +1930,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.speaker,
       snapshot.unmarkedObjectiveIds,
       snapshot.resources,
+      snapshot.pickup?.key,
       snapshot.weather,
       effects.sunlight || effects.dayNight || effects.weather
         ? Math.floor((snapshot.weatherTime ?? Date.now()) / 1000)

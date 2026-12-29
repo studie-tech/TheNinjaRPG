@@ -3237,7 +3237,11 @@ const Sector = (props: SectorProps) => {
   const fieldSites = gathers ? resources : undefined;
   const inputs = {
     resources: fieldSites,
-    pickupKey: pickup && questLocationId(pickup.questId, pickup.objectiveId),
+    pickup: pickup && {
+      key: questLocationId(pickup.questId, pickup.objectiveId),
+      start: Date.parse(pickup.started),
+      deadline: Date.parse(pickup.deadline),
+    },
     thirdPerson,
     liveQuestId,
     autoAttackMode,

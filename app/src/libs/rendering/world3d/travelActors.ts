@@ -29,6 +29,7 @@ import {
   wanderSpots,
 } from "@/libs/overworldWander";
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import type { TravelSnapshot } from "@/libs/rendering/scenes/travel";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import {
   type StoryLandmark,
@@ -636,6 +637,7 @@ export const createWorldTravelActors = (options: {
       reducedMotion: boolean,
       motionSteps?: TravelActorsSnapshot["motionSteps"],
       clock = Date.now(),
+      pickup?: TravelSnapshot["pickup"],
     ) => {
       if (!snapshot) return false;
       let fullRate = false;
@@ -658,6 +660,10 @@ export const createWorldTravelActors = (options: {
           ? options.footing?.(snapshot.viewer.userId)
           : undefined;
 
+      const pickupTile =
+        pickup && clock >= pickup.start && clock < pickup.deadline
+          ? records.get(pickup.key)?.placement.tile
+          : undefined;
       const workId =
         viewer &&
         working &&
@@ -750,17 +756,28 @@ export const createWorldTravelActors = (options: {
         let x = base.x + offset.x,
           y = base.y,
           z = base.z + offset.z;
-        const work =
-          own &&
-          !step &&
-          !snapshot.speaker &&
+        // The landmark has its own heading and offset. Reach towards its
+        // actual position only while the player stands on the marked tile.
+        const available = own && !step && !snapshot.speaker;
+        const prop =
+          available &&
+          pickup &&
+          sector === snapshot.sector &&
+          pickupTile?.col === cell.col &&
+          pickupTile.row === cell.row
+            ? landmarkPosition(pickup.key)
+            : undefined;
+        const field =
+          available &&
           working?.sector === sector &&
           working.x === cell.col &&
           working.y === cell.row
             ? working.timer
             : undefined;
+        const work = prop ? pickup : field;
         const mining =
           work &&
+          !prop &&
           (working?.appearance.kind === "ore" ||
             working?.appearance.kind === "crystal");
         const elapsed = work ? clock - work.start : 0;
@@ -1019,11 +1036,13 @@ export const createWorldTravelActors = (options: {
         }
         if (work && !walking && !air) {
           record.idleTurn = undefined;
-          record.yaw = Math.atan2(resourceOffset.x, resourceOffset.z);
+          record.yaw = prop
+            ? Math.atan2(prop.x - x, prop.z - z)
+            : Math.atan2(resourceOffset.x, resourceOffset.z);
           if (clock < work.deadline) {
             fullRate ||= !reducedMotion;
             const strike = Math.floor(stroke - (mining ? 0.61 : 0.5));
-            if (strike > lastStrike) {
+            if (!prop && strike > lastStrike) {
               lastStrike = strike;
               options.onMovementSound?.(gatheringSound(!!mining, strike));
             }

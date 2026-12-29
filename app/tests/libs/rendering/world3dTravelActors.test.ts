@@ -434,7 +434,10 @@ it("adds a separate white strip beside the first in the narrow recovery close-up
 it.each([false, true])(
   "keeps collection scenery beside the rolled tile through cancellation and return (third person %s)",
   async (thirdPerson) => {
-    const { actors, snapshot, visible, update, pickAt } = fixture(true, () => 1.5);
+    const { actors, snapshot, visible, update, pickAt, sound } = fixture(
+      true,
+      () => 1.5,
+    );
     vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
       sprite: new Sprite(),
       dispose: vi.fn(),
@@ -519,6 +522,24 @@ it.each([false, true])(
     goal.timestamp = new Date(0).toISOString();
     goal.collectDeadline = new Date(30000).toISOString();
     expect(sync()).toBe(root);
+    const reach = vi.fn();
+    player.model!.work = reach;
+    const pickup = { key, start: 0, deadline: 30000 };
+    sound.mockClear();
+    actors.update(2000, 0.02, false, undefined, 825, pickup);
+    expect(player.yaw).toBeCloseTo(Math.PI / 2);
+    expect(reach).toHaveBeenCalledWith(false, 0.5, 1);
+    expect(sound).not.toHaveBeenCalled();
+    reach.mockClear();
+    actors.update(2050, 0.02, true, undefined, 875, pickup);
+    actors.update(2100, 0.02, false, undefined, 30000, pickup);
+    actors.update(2150, 0.02, false, undefined, 925, { ...pickup, key: "another" });
+    actors.update(2200, 0.02, false, undefined, 975);
+    goal.longitude = 3;
+    expect(sync()).toBe(root);
+    actors.update(2250, 0.02, false, undefined, 1025, pickup);
+    goal.longitude = 2;
+    expect(reach).not.toHaveBeenCalled();
     delete goal.timestamp;
     delete goal.collectDeadline;
     expect(sync()).toBe(root);
@@ -3396,6 +3417,7 @@ it("keeps a shared harvest clear without moving bystanders with exact positions"
     f.actors.update(1000 + i * 20, 0.02, false, undefined, 1000 + i * 20);
   const at = (id: string) => f.actors.records.get(`user:${id}`)!.root.position;
   expect(at("viewer").x).toBeCloseTo(6);
+  expect(f.sound).toHaveBeenCalledTimes(1);
   expect(at("standing").x).toBeCloseTo(6.4);
   expect(at("other").distanceTo(at("second"))).toBeGreaterThan(0.68);
   for (const id of ["other", "second"]) {
