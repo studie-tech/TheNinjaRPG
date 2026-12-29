@@ -51,7 +51,11 @@ import {
 } from "@/libs/combat/puppet";
 import { SHARED_COOLDOWN_GROUPS } from "@/libs/combat/sharedCooldown";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
-import { calcApReduction, hasNoAvailableActions } from "@/libs/combat/turn";
+import {
+  calcApReduction,
+  getTurnControl,
+  hasNoAvailableActions,
+} from "@/libs/combat/turn";
 import type {
   BasicActions,
   BattleEffect,
@@ -1926,6 +1930,8 @@ export const calcActiveUser = (
     precomputedUserId?: string | null;
     precomputedActions?: CombatAction[];
     fallbackNextUserId?: string;
+    /** Set once the AI had its chance: the running turn may then time out. */
+    canAiTimeOut?: boolean;
   },
 ) => {
   const syncedTime = Date.now() - timeDiff;
@@ -1936,15 +1942,19 @@ export const calcActiveUser = (
   let activeUserId = battle.activeUserId ? battle.activeUserId : userId;
   let progressRound = false;
   // Check 1: We have an active user, but the round is up. A player learning to fight in
-  // the tutorial takes as long as they need; their opponent's turns still time out.
+  // the tutorial takes as long as they need. AI-driven turns need a fighter's client to
+  // run them, so they wait: otherwise staying away would skip the opponent.
   const isUntimedFor = (actor?: { isAi: boolean }) =>
     !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
     !!actor &&
     !actor.isAi;
-  const check1 =
-    battle.activeUserId &&
-    secondsLeft <= 0 &&
-    !isUntimedFor(battle.usersState.find((u) => u.userId === battle.activeUserId));
+  const activeUser = battle.usersState.find((u) => u.userId === battle.activeUserId);
+  const canTimeOut =
+    options?.canAiTimeOut ||
+    !activeUser ||
+    (!isUntimedFor(activeUser) &&
+      !getTurnControl(activeUser, userId ?? "", battle).isAITurn);
+  const check1 = battle.activeUserId && secondsLeft <= 0 && canTimeOut;
   // Check 2: We have an active user, but he/she does not have any more action points
   const check2 =
     activeUserId &&

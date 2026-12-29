@@ -103,6 +103,7 @@ import { withBossForms } from "@/libs/combat/bossFight";
 import { compactBattleCatalogs } from "@/libs/combat/catalog";
 import {
   COMBAT_LOBBY_SECONDS,
+  COMBAT_SECONDS,
   RANKED_BLOODLINE_DAMAGE_TAG,
 } from "@/libs/combat/constants";
 import { type CreatorTrialState, isCreator } from "@/libs/combat/creatorTrial";
@@ -381,7 +382,12 @@ import { findRelationship } from "@/utils/alliance";
 import { getKageEligibility } from "@/utils/kage";
 import { fedItemLoadouts, fedJutsuLoadouts } from "@/utils/paypal";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
-import { getResourceSiloWindow, regenTicksSince, secondsFromNow } from "@/utils/time";
+import {
+  getResourceSiloWindow,
+  regenTicksSince,
+  secondsFromNow,
+  secondsPassed,
+} from "@/utils/time";
 import { canAccessStructure, type StructureAccessVillage } from "@/utils/village";
 import type { BaseServerResponse } from "@/validators/base";
 import {
@@ -820,7 +826,12 @@ export const combatRouter = createTRPCRouter({
     }),
 
   performAction: protectedProcedure
-    .meta({ mcp: { description: "Perform action in battle" } })
+    .meta({
+      mcp: {
+        description:
+          "Perform action in battle. Omit actionId to play a pending AI turn",
+      },
+    })
     .use(deferredRatelimitMiddleware)
     .input(
       z.object({
@@ -954,6 +965,10 @@ export const combatRouter = createTRPCRouter({
               updatedQuestIds: [],
             };
           }
+          // A client cannot tell that an opponent has nothing left to do, so it would keep
+          // asking for that turn: getBattle hands it the next actor.
+          if (beforeAction.changedActor && !input.actionId)
+            return { updateClient: true };
           return { notification: `Not your turn. Wait for ${actor.username}` };
         }
 
@@ -963,6 +978,7 @@ export const combatRouter = createTRPCRouter({
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
+        let isAiTurnOver = false;
         if (settleProtectionTurn) {
           const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
           if (skipped && beforeAction.idleEffects) {
@@ -1035,6 +1051,9 @@ export const combatRouter = createTRPCRouter({
           }
         } else if (isAITurn) {
           /* PERFORM AI ACTION */
+          const isOverdue =
+            secondsPassed(newBattle.roundStartAt, 0, false) >= COMBAT_SECONDS;
+          const actionPointsBefore = actor.actionPoints;
           try {
             const aiState = performAIaction(newBattle, grid, actor.userId);
             newBattle = aiState.nextBattle;
@@ -1047,7 +1066,30 @@ export const combatRouter = createTRPCRouter({
           } catch (error) {
             let notification = "Unknown Error";
             if (error instanceof Error) notification = error.message;
-            return { updateClient: false, notification };
+            // Steps and turn changes of this request are still saved. That also
+            // starts the clock of the failing AI's turn, so the turn can run out.
+            const hasProgress =
+              history.length > 0 ||
+              newBattle.round !== originalRound ||
+              newBattle.activeUserId !== originalActiveUserId;
+            if (!isOverdue && !hasProgress)
+              return { updateClient: false, notification };
+            console.error("AI turn failed:", error);
+          }
+          if (isOverdue) {
+            if (!battleDescriptions.some(Boolean)) {
+              const idle = applyEffects(newBattle, actor.userId);
+              newBattle = idle.newBattle;
+              actionPerformed = true;
+              actionEffects.push(...idle.actionEffects);
+              battleDescriptions.push(`${actor.username} stands and does nothing`);
+              performedActionId = "wait";
+              performedByUserId = actor.userId;
+            }
+            // Action points only go down within a turn, so an overdue one always ends.
+            isAiTurnOver =
+              newBattle.usersState.find((u) => u.userId === actor.userId)
+                ?.actionPoints === actionPointsBefore;
           }
         }
 
@@ -1089,7 +1131,7 @@ export const combatRouter = createTRPCRouter({
           expiredEffects,
         } = settleProtectionTurn
           ? beforeAction
-          : alignBattle(newBattle, actionRounds, suid);
+          : alignBattle(newBattle, actionRounds, suid, null, isAiTurnOver);
         if (!settleProtectionTurn) actionEffects.push(...expiredEffects);
         // Tell players why a summon left the field, rather than having it
         // silently disappear once its summoner is dead/fled/gone.

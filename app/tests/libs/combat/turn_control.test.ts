@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { calcActiveUser } from "@/libs/combat/actions";
+import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { getTurnControl } from "@/libs/combat/turn";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 
@@ -133,5 +135,32 @@ describe("getTurnControl truth table", () => {
         isAITurn: true,
       });
     });
+  });
+});
+
+describe("turns that ran out of time", () => {
+  it.each([
+    ["an AI opponent", { isAi: true }, true],
+    ["a player on auto combat", { isAutoCombat: true }, true],
+    [
+      "a piloted summon on auto combat",
+      { isAi: true, isPiloted: true, isAutoCombat: true },
+      true,
+    ],
+    ["a player", {}, false],
+    ["a piloted summon", { isAi: true, isPiloted: true }, false],
+  ])("%s", (_, control, waits) => {
+    const battle = makeCompleteBattle({
+      usersState: [
+        makeBattleUser("late", { curHealth: 100, ...control }),
+        makeBattleUser("reader", { curHealth: 100 }),
+      ],
+      activeUserId: "late",
+      roundStartAt: new Date(Date.now() - COMBAT_SECONDS * 1000),
+    });
+    const activeId = (canAiTimeOut?: boolean) =>
+      calcActiveUser(battle, "reader", 0, { canAiTimeOut }).actor.userId;
+    expect(activeId()).toBe(waits ? "late" : "reader");
+    expect(activeId(true)).toBe("reader");
   });
 });

@@ -31,6 +31,7 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   callerFor,
   describeWithDatabase,
@@ -48,6 +49,7 @@ const HIGH = "wave-high";
 describeWithDatabase("dungeon wave preparation", () => {
   beforeEach(async () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    stubRateLimitTransport({ answerOtherRequests: true });
     await resetTables(
       battle,
       aiProfile,
@@ -154,21 +156,34 @@ describeWithDatabase("dungeon wave preparation", () => {
       const missed: Record<string, number> = Object.fromEntries(
         MEMBERS.map((id) => [id, 0]),
       );
-      let outcome: Awaited<ReturnType<typeof caller.getBattle>> | undefined;
+      // The round can end on a member's timeout or on the enemy's own turn.
+      let outcome:
+        | Pick<Awaited<ReturnType<typeof caller.getBattle>>, "result">
+        | undefined;
+      let round: number | undefined;
       for (let turn = 0; turn < 16; turn++) {
         const saved = await storedBattle(client);
         if (!saved) break;
-        if (saved.activeUserId && MEMBERS.includes(saved.activeUserId))
+        if (saved.activeUserId && !MEMBERS.includes(saved.activeUserId)) {
+          const played = await caller.performAction({ battleId: saved.id });
+          if (!played.result) continue;
+          outcome = { result: played.result };
+          round = played.battleUpdate?.round;
+          break;
+        }
+        if (saved.activeUserId)
           missed[saved.activeUserId] = (missed[saved.activeUserId] ?? 0) + 1;
         await client
           .update(battle)
           .set({ roundStartAt: new Date(Date.now() - 60000) })
           .where(eq(battle.id, saved.id));
-        outcome = await caller.getBattle({ battleId: saved.id });
-        if (outcome.result) break;
+        const polled = await caller.getBattle({ battleId: saved.id });
+        outcome = polled;
+        round = polled.battle?.round;
+        if (polled.result) break;
       }
       expect(outcome?.result?.outcome).toBe("Lost");
-      expect(outcome?.battle?.round).toBe(4);
+      expect(round).toBe(4);
       expect(Object.values(missed)).toEqual([3, 3, 3]);
       expect(outcome?.result?.notifications).toEqual([
         expect.stringContaining("took no actions for 3 rounds"),

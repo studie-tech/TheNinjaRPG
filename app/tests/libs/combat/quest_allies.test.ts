@@ -556,16 +556,16 @@ describeWithDatabase("NPC ally battle initiation", () => {
 
   it("preserves the final timeout for the defender when a spectator polls first", async () => {
     const { client, saved, hero, guide, enemy } = await startDefense(1);
-    // The hero timed out with AP remaining before the enemy finished its turn.
-    Object.assign(hero, { round: 1, actionPoints: 100, isAutoCombat: false });
+    // The hero is the last one to act and lets the turn run out.
+    Object.assign(hero, { round: 0, actionPoints: 100, isAutoCombat: false });
     Object.assign(enemy, { round: 1, actionPoints: 0 });
-    guide.round = 0;
+    Object.assign(guide, { round: 1, actionPoints: 0 });
     const expired = new Date(Date.now() - (COMBAT_SECONDS + 1) * 1000);
     await client
       .update(battle)
       .set({
         round: 1,
-        activeUserId: guide.userId,
+        activeUserId: hero.userId,
         roundStartAt: expired,
         updatedAt: expired,
         usersState: [hero, enemy, guide],
@@ -581,7 +581,7 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(response.battle?.round).toBe(1);
     expect(observed.result).toBeNull();
     expect(observed.battle).toEqual(maskBattle(stored!, "other-player"));
-    expect(stored?.activeUserId).toBe(guide.userId);
+    expect(stored?.activeUserId).toBe(hero.userId);
     expect(stored?.version).toBe(saved.version);
   });
 
