@@ -584,6 +584,47 @@ describe("quest reward commit", () => {
     },
   );
 
+  it.each([true, false])(
+    "claims the farm hand-in and account together before payout (claim won: %s)",
+    async (wins) => {
+      const { user, missionHistory } = makeUser();
+      const history = {
+        ...missionHistory,
+        startedAt: user.updatedAt,
+        questType: "starter",
+        quest: {
+          ...missionHistory.quest,
+          questType: "starter",
+          updatedAt: user.updatedAt,
+          content: {
+            ...missionHistory.quest.content,
+            objectives: [{ id: "plant", task: "seeds_planted" }],
+            encounter: { briefing: { anchor: "academy.tutor" } },
+          },
+        },
+      };
+      const { client, sets } = makeClient(
+        [{ rowsAffected: wins ? 1 : 0 }, { rowsAffected: 1 }],
+        { completed: 0 },
+      );
+      const result = await commit(
+        client,
+        {
+          ...user,
+          sector: 1,
+          longitude: 2,
+          latitude: 3,
+          userQuests: [history, ...user.userQuests.slice(1)],
+        },
+        history,
+      );
+      expect(result.outcome).toBe(wins ? "claimed" : "state_changed");
+      expect(sets[0]).toEqual({ joinedCompletion: true });
+      expect(sets).toHaveLength(wins ? 2 : 1);
+      if (wins) expect(sets[1]).not.toHaveProperty("questData");
+    },
+  );
+
   it("writes the completion, snapshot claim and payout in that order", async () => {
     const { user, missionHistory } = makeUser();
     const { client, sets } = makeClient([

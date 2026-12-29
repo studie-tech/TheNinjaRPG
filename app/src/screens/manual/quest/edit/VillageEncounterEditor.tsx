@@ -17,6 +17,7 @@ import {
   encounterProblem,
   encounterSectorProblem,
   fieldBattles,
+  isFarmLesson,
   isVillageStop,
   missingFieldPost,
   missingPost,
@@ -101,8 +102,14 @@ export function VillageEncounterEditor({
   const sharedContact =
     !quest.requiredVillage &&
     (quest.questType === "errand" || quest.questType === "starter");
+  const farm = isFarmLesson(quest);
   const steps = objectives
-    .filter(isVillageStop)
+    .filter((o, index) =>
+      farm
+        ? o.task === "dialog" &&
+          (scene ? scene.steps.some((s) => s.objectiveId === o.id) : index === 0)
+        : isVillageStop(o),
+    )
     .map(
       (o) =>
         scene?.steps.find((s) => s.objectiveId === o.id) ??
@@ -136,20 +143,30 @@ export function VillageEncounterEditor({
     return (
       <ContentBox title="Village encounter" initialBreak>
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-          <p>
-            Stage this solo {quest.questType} at named village posts. With a required
-            village, battles can also draw a sector from a list. Use consecutive travel,
-            collection or battle objectives. Add dialogue choices after the first stop.
-            A defeat can lead to a reset without a separate stop.
-          </p>
+          {farm ? (
+            <p>
+              Begin with spoken dialogue, select the instructor’s replies and leave
+              written notes with the farm objectives. End with a reply to the instructor
+              and a win.
+            </p>
+          ) : (
+            <p>
+              Stage this solo {quest.questType} at named village posts. With a required
+              village, battles can also draw a sector from a list. Use consecutive
+              travel, collection or battle objectives. Add dialogue choices after the
+              first stop. A defeat can lead to a reset without a separate stop.
+            </p>
+          )}
           <Button
             disabled={
               disabled ||
               !quest.consecutiveObjectives ||
               quest.teamEnabled ||
               objectives[0]?.task === "reset_quest" ||
-              objectives[0]?.task === "dialog" ||
-              objectives.some((o) => !isVillageStop(o) && o.task !== "reset_quest")
+              (farm
+                ? objectives[0]?.task !== "dialog"
+                : objectives[0]?.task === "dialog" ||
+                  objectives.some((o) => !isVillageStop(o) && o.task !== "reset_quest"))
             }
             onClick={start}
           >
@@ -208,7 +225,7 @@ export function VillageEncounterEditor({
   // A field-only draft needs its first village stop before the route can validate.
   const canAddStep = fields.length
     ? quest.requiredVillage && village && (!homeSteps.length || !problem)
-    : !problem && objectives[0]?.task !== "start_battle";
+    : !farm && !problem && objectives[0]?.task !== "start_battle";
   const addStep = () => {
     const first = objectives[0];
     const homeSector = fields.length
@@ -290,6 +307,45 @@ export function VillageEncounterEditor({
             Remove dialogue
           </Button>
         </div>
+        {farm && (
+          <fieldset className="grid gap-1">
+            <legend>Spoken at the instructor’s post</legend>
+            <p className="text-muted-foreground text-sm">
+              Leave written field notes unchecked.
+            </p>
+            {objectives.map(
+              (o) =>
+                o.task === "dialog" && (
+                  <label key={o.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={steps.some((s) => s.objectiveId === o.id)}
+                      onChange={(e) => {
+                        const add = e.target.checked;
+                        change({
+                          ...scene,
+                          steps: add
+                            ? [
+                                ...steps,
+                                {
+                                  ...blankStep(o.id, "Choose a reply"),
+                                  anchor: scene.briefing.anchor ?? "",
+                                  line: o.description,
+                                },
+                              ]
+                            : steps.filter((s) => s.objectiveId !== o.id),
+                        });
+                        select(add ? o.id : "briefing");
+                      }}
+                    />
+                    <span className="truncate">
+                      {o.id} · {o.description}
+                    </span>
+                  </label>
+                ),
+            )}
+          </fieldset>
+        )}
         <div className="flex flex-wrap gap-1">
           {[
             ["briefing", "Briefing"],
@@ -525,7 +581,7 @@ export function VillageEncounterEditor({
                     )}
                     {homeSteps.map((s) => (
                       <option key={s.objectiveId} value={s.objectiveId}>
-                        {s.anchor || s.objectiveId}
+                        {farm ? s.objectiveId : s.anchor || s.objectiveId}
                       </option>
                     ))}
                   </select>

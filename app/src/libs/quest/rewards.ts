@@ -8,7 +8,11 @@ import {
 import type { GameSetting } from "@/drizzle/schema";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
-import { getRewardArray, isQuestComplete } from "@/libs/objectives";
+import {
+  getRewardArray,
+  isQuestComplete,
+  isQuestObjectiveAvailable,
+} from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
 import {
   getNewTrackers,
@@ -36,6 +40,7 @@ import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import { getVillageLoyaltyBonuses } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
+import { isFarmLesson } from "@/validators/encounter";
 import { QuestCompletionTasks } from "@/validators/objectives";
 import {
   QuestReward,
@@ -154,9 +159,17 @@ export const getReward = (
     // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
     const encounter = getVillageEncounter(userQuest.quest, user);
     const isLiveHandIn = resolved && !!encounter;
-    (completionOnly ? [] : userQuest.quest.content.objectives).forEach((objective) => {
+    const farm = encounter && isFarmLesson(userQuest.quest);
+    const objectives = completionOnly ? [] : userQuest.quest.content.objectives;
+    objectives.forEach((objective, index) => {
       const status = goals.find((g) => g.id === objective.id);
       if (status?.done && !status.collected) {
+        if (
+          farm &&
+          tracker &&
+          !isQuestObjectiveAvailable(userQuest.quest, tracker, index)
+        )
+          return;
         // A failed fight is marked done to reach the reset node. Keep its
         // reward available for the first successful attempt.
         if (

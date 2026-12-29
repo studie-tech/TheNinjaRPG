@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useSetAtom } from "jotai";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFarmController } from "@/hooks/farm-controller";
@@ -13,9 +14,22 @@ import { FarmInventory } from "@/layout/FarmInventory";
 import { FarmMarket } from "@/layout/FarmMarket";
 import { FarmOverview } from "@/layout/FarmOverview";
 import { FarmPlotInspector } from "@/layout/FarmPlotInspector";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { useCheckRewards } from "@/layout/Logbook";
+import { ObjectiveTravelContext } from "@/layout/Objective";
+import {
+  dialogChoiceContentId,
+  getActiveObjective,
+  getObjectiveActionGuide,
+  hasUnclaimedPredecessorReward,
+  isObjectiveComplete,
+} from "@/libs/objectives";
+import { encounterJourney } from "@/libs/quest/encounter";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getScrollBehavior } from "@/utils/dom";
 import type { FarmVisualState } from "@/validators/farming";
+import { getTravelHref } from "@/validators/travel";
 
 /**
  * Farm width at which the action panel moves beside the scene. Measured on the farm
@@ -166,6 +180,7 @@ export default function OccupationFarming({
           {controller.announcement}
         </div>
       )}
+      {controller.lesson && <FarmLesson {...controller.lesson} />}
       <FarmHUD state={farmState} onOpenCollection={() => setIsCollectionOpen(true)} />
       <div className="grid items-start gap-3 @[760px]:grid-cols-[minmax(0,1fr)_300px]">
         <FarmCanvas
@@ -261,6 +276,89 @@ export default function OccupationFarming({
     >
       {farm}
     </ContentBox>
+  );
+}
+
+/** The packet opens at the saved objective in both the residence and the standalone farm. */
+function FarmLesson({
+  quest,
+  tracker,
+  blocked,
+}: NonNullable<ReturnType<typeof useFarmController>["lesson"]>) {
+  const { checkRewards, isCheckingRewards } = useCheckRewards();
+  const focus = useSetAtom(selectMissionAtom);
+  const onTravel = useContext(ObjectiveTravelContext);
+  const current = getActiveObjective(quest, tracker);
+  const trip = encounterJourney(quest, tracker);
+  const questId = quest.id;
+  if (trip) {
+    if (
+      !trip.returning &&
+      trip.step.objectiveId !== quest.content.encounter?.handIn.objectiveId
+    )
+      return null;
+    return (
+      <Button asChild size="sm">
+        <Link
+          href={getTravelHref(trip.destination ?? {})}
+          onNavigate={() => {
+            focus(questId);
+            onTravel?.();
+          }}
+        >
+          {trip.label}
+        </Link>
+      </Button>
+    );
+  }
+  if (!current) return null;
+  const claim = hasUnclaimedPredecessorReward(quest, tracker, current.id);
+  const reply = current.task === "dialog" ? current.nextObjectiveId[0] : undefined;
+  const count =
+    "value" in current && getObjectiveActionGuide(current)?.href === "/farm"
+      ? ` · ${isObjectiveComplete(tracker, current).value}/${current.value}`
+      : "";
+  const read = () => {
+    if (claim) checkRewards({ questId });
+    else if (reply)
+      checkRewards({
+        questId,
+        nextObjectiveId: dialogChoiceContentId(reply.nextObjectiveId, current.id),
+      });
+  };
+  return (
+    <details key={current.id} open className="bg-muted/30 rounded-md border p-3">
+      <summary className="cursor-pointer font-semibold">
+        {quest.name}
+        {count}
+      </summary>
+      <div className="mt-2 space-y-2" aria-live="polite">
+        <p>
+          {claim
+            ? "Collect your supplies before reading the next fold."
+            : current.description}
+        </p>
+        {(claim || reply) && (
+          <p className="text-muted-foreground text-sm">
+            Finish reading before you water, fertilize or harvest.
+          </p>
+        )}
+        {blocked ? (
+          <p role="alert">{blocked}</p>
+        ) : (
+          (claim || reply) && (
+            <Button
+              size="sm"
+              className="h-auto min-h-9 whitespace-normal"
+              disabled={isCheckingRewards}
+              onClick={read}
+            >
+              {claim ? "Collect supplies" : reply?.text}
+            </Button>
+          )
+        )}
+      </div>
+    </details>
   );
 }
 

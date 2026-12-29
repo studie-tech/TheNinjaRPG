@@ -99,6 +99,7 @@ import {
   useUserDataSelector,
   useUserInfo,
 } from "@/utils/UserContext";
+import { isFarmLesson } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
@@ -647,7 +648,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If no background or scene, use default background & scene from quest
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
-  const liveDialog = activeObjective?.task === "dialog" && !!userData?.encounter;
+  const liveDialog =
+    activeObjective?.task === "dialog" &&
+    !!userData?.encounter?.steps.some(
+      (step) => step.objectiveId === activeObjective.id,
+    );
   const onTravel = useContext(ObjectiveTravelContext);
   // The reward just earned is claimed before the conversation moves on; an answer would
   // collect it unseen.
@@ -674,7 +679,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // Only the resident at a live post or a placed NPC can accept those replies.
   const isLogbookDialog =
     !travelHref &&
-    !userData?.encounter &&
+    (!userData?.encounter || (!liveDialog && isFarmLesson(quest))) &&
     activeObjective?.task === "dialog" &&
     !activeObjective.overworldPlacementId;
   useCombatPreload(
@@ -956,14 +961,21 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     </>
   );
   const journey = userData?.encounter ? encounterJourney(quest, tracker) : undefined;
+  const fieldNote = isLogbookDialog && !!userData?.encounter;
   const hasQuestAction =
-    (allDone || liveDialog || journey?.isLesson) && !userQuest.completed;
+    (allDone || liveDialog || journey?.isLesson || fieldNote) && !userQuest.completed;
   const questAction = hasQuestAction && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      {props.onMeet &&
-      journey &&
-      userData?.status === "AWAKE" &&
-      journey.villageSector === userData.sector ? (
+      {fieldNote ? (
+        <Button asChild className="w-full">
+          <Link href="/farm" onNavigate={onTravel}>
+            Open your farm
+          </Link>
+        </Button>
+      ) : props.onMeet &&
+        journey &&
+        userData?.status === "AWAKE" &&
+        journey.villageSector === userData.sector ? (
         <Button
           className="h-auto min-h-9 w-full text-balance whitespace-normal"
           onClick={() =>
@@ -1457,19 +1469,31 @@ function PickupDeadline({
 export const useCheckRewards = (automatic = false) => {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const openRewardChoice = useOpenRewardChoice();
-  const { prepareQuestRewardUpdate, updateQuestRewards } = useQuestRewardCacheUpdate();
+  const {
+    prepareQuestRewardUpdate,
+    updateQuestRewards,
+    isCheckingQuest,
+    recoverFarmSupplies,
+  } = useQuestRewardCacheUpdate();
 
   // Tutorial step
   const { currentStep, completeTutorialAction } = useTutorialStep();
 
   // Mutations
-  const { mutate: checkRewards, isPending: isCheckingRewards } =
+  const { mutate: requestRewards, isPending: isCheckingRewards } =
     api.quests.checkRewards.useMutation({
       meta: { handlesTransportError: automatic },
-      onMutate: () => ({
+      onMutate: (input) => ({
         userRevision: prepareUserUpdate(),
-        quests: prepareQuestRewardUpdate(),
+        quests: prepareQuestRewardUpdate(input?.questId),
       }),
+      onError: async (_error, _input, context) => {
+        if (context?.quests.farm)
+          await Promise.allSettled([
+            updateUser(undefined, { revision: context.userRevision }),
+            recoverFarmSupplies(),
+          ]);
+      },
       onSuccess: async (data, variables, context) => {
         if (data.success)
           trackConversion("tutorial_complete", data.tutorialCompletionId);
@@ -1508,10 +1532,11 @@ export const useCheckRewards = (automatic = false) => {
         }
         if (data.success && !(data.userQuest && data.rewards))
           showActionReadinessToast(data);
-        // Reconcile other views without holding reward feedback or the collection loader.
-        void Promise.allSettled([
+        // A mounted farm needs the new stack before the next field action.
+        const refreshed = Promise.allSettled([
           updateQuestRewards(data, context.quests, profileApplied),
         ]);
+        if (context.quests?.farm) await refreshed;
         // A dialog lesson moves on once the server has accepted the answer; a refused one
         // keeps the step and its answer buttons for another try. The next lesson's
         // highlight finds its target once the lists refresh.
@@ -1525,6 +1550,10 @@ export const useCheckRewards = (automatic = false) => {
       },
     });
 
+  const checkRewards: typeof requestRewards = (input, options) => {
+    // Resident replies hold their own single-flight lock until onSettled.
+    if (options || !isCheckingQuest(input.questId)) requestRewards(input, options);
+  };
   return { checkRewards, isCheckingRewards };
 };
 

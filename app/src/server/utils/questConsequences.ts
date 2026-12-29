@@ -34,6 +34,7 @@ import {
   type QuestConsequence,
   rollObjectiveAttackers,
 } from "@/libs/quest";
+import { getVillageEncounter } from "@/libs/quest/encounter";
 import {
   formatGrantedRewardsSummary,
   type GetRewardResult,
@@ -86,6 +87,7 @@ import {
   isRestrictedQuestType,
   upsertQuestEntry,
 } from "@/server/utils/questAssignment";
+import { questAttemptIsActive } from "@/server/utils/questEntry";
 import {
   publishQuestPartyProgress,
   resetQuestPartyProgress,
@@ -102,6 +104,7 @@ import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
 import type { UserRecoveryActivity } from "@/validators/base";
+import { isFarmLesson } from "@/validators/encounter";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 import { QuestCompletionTasks, type QuestTrackerType } from "@/validators/objectives";
 import type { PetTask } from "@/validators/petTasks";
@@ -222,6 +225,10 @@ export const commitQuestObjectiveRewards = async (info: {
   // A loaded reward must still belong to playable content when its write claims.
   // Visibility-only saves keep history valid, but any in-flight claim retries on
   // their new version; authored edits require the versioned run to restart.
+  const farmLesson =
+    userQuest?.quest.content.encounter && isFarmLesson(userQuest.quest)
+      ? userQuest
+      : undefined;
   const liveQuestCondition = userQuest
     ? petTask
       ? petTaskContentCondition(petTask, getContentRole(user))
@@ -231,7 +238,9 @@ export const commitQuestObjectiveRewards = async (info: {
           canPlayHiddenQuests(getContentRole(user))
             ? undefined
             : eq(quest.hidden, false),
-          userQuest.quest.questType === "battlepyramid" || userQuest.isolated
+          farmLesson ||
+            userQuest.quest.questType === "battlepyramid" ||
+            userQuest.isolated
             ? eq(quest.updatedAt, userQuest.quest.updatedAt)
             : undefined,
         )})`
@@ -329,8 +338,8 @@ export const commitQuestObjectiveRewards = async (info: {
     user.questData = removeQuestTrackerByQuestId(user.questData, userQuest.questId);
   }
 
-  // Isolated, delegated and achievement-counted completions publish history with the
-  // account snapshot, keeping run receipts and completion credit behind the same claim.
+  // Joined completions publish history with the account snapshot, keeping run receipts,
+  // position checks and completion credit behind the same claim.
   // Other completions retain their history CAS and revert it if the snapshot claim loses.
   let resolvedCompletionCommitted = false;
   let claimManagedCompletion: typeof claimUserSnapshot | undefined;
@@ -366,6 +375,10 @@ export const commitQuestObjectiveRewards = async (info: {
 
     const completionConditions = and(
       eq(questHistory.questId, userQuest?.questId ?? ""),
+      farmLesson ? eq(questHistory.id, farmLesson.id) : undefined,
+      farmLesson?.startedAt
+        ? eq(questHistory.startedAt, farmLesson.startedAt)
+        : undefined,
       eq(questHistory.userId, userId),
       eq(questHistory.completed, 0),
       isNull(questHistory.endAt),
@@ -376,7 +389,11 @@ export const commitQuestObjectiveRewards = async (info: {
     // can still be reverted after a lost account snapshot claim.
     const countedCompletion =
       userQuest && Object.hasOwn(QuestCompletionTasks, userQuest.quest.questType);
-    const managedRun = petTask || countedCompletion ? userQuest : isolatedRun;
+    // A milestone also writes progression columns outside the joined statement's SET list.
+    const managedRun =
+      petTask || countedCompletion || (farmLesson && !milestonePatch)
+        ? userQuest
+        : isolatedRun;
     if (managedRun) {
       const completedAt = completedEndAt;
       // Joined UPDATE assignment order is unspecified, so decide period rollover from
@@ -450,6 +467,13 @@ export const commitQuestObjectiveRewards = async (info: {
     // Unresolved objectives have no completion CAS; guard their payout at the snapshot claim.
     claimConditions: [
       liveQuestCondition,
+      ...(farmLesson && resolved && getVillageEncounter(farmLesson.quest, user)
+        ? [
+            eq(userData.sector, user.sector),
+            eq(userData.longitude, user.longitude),
+            eq(userData.latitude, user.latitude),
+          ]
+        : []),
       // Recheck earned progression and exam caps at the guarded account write.
       ...(milestonePatch || rewards.reward_rank === "ELITE JONIN"
         ? [
@@ -475,7 +499,13 @@ export const commitQuestObjectiveRewards = async (info: {
         : []),
       ...(!resolved && userQuest && userQuest.quest.questType !== "achievement"
         ? [
-            sql`EXISTS (SELECT 1 FROM ${questHistory} WHERE ${questHistory.questId} = ${userQuest.questId} AND ${questHistory.userId} = ${userId} AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)`,
+            farmLesson
+              ? questAttemptIsActive(
+                  client,
+                  { ...userQuest, questVersion: userQuest.quest.updatedAt },
+                  getContentRole(user),
+                )
+              : sql`EXISTS (SELECT 1 FROM ${questHistory} WHERE ${questHistory.questId} = ${userQuest.questId} AND ${questHistory.userId} = ${userId} AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)`,
           ]
         : []),
     ],
@@ -745,7 +775,7 @@ export const handleQuestConsequences = async (
     alwaysClaimUserState?: boolean;
     /** Endpoint-local recovery joins the same account snapshot as these consequences. */
     readiness?: ActionReadiness;
-    /** Isolated terminal runs claim history and the account in one joined statement. */
+    /** Claim terminal history and the account in one joined statement. */
     claimUserState?: typeof claimUserSnapshot;
     partyTrackers?: QuestTrackerType[];
     /** Progression fields committed in the same CAS as the completed objectives. */

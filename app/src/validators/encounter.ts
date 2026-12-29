@@ -196,6 +196,24 @@ export function briefingAnchor(
     : briefing?.anchor;
 }
 
+const farmTasks = [
+  "seeds_planted",
+  "plants_watered",
+  "plants_fertilized",
+  "plants_harvested",
+];
+
+/** A farm lesson alternates between a resident's dialogue and work at Home. */
+export function isFarmLesson(quest: {
+  questType: string;
+  content: { objectives: readonly { task: string }[] };
+}) {
+  return (
+    quest.questType === "starter" &&
+    quest.content.objectives.some((o) => farmTasks.includes(o.task))
+  );
+}
+
 /** Quest and map publication must agree on which villages need the route's posts. */
 export function usesEncounterPosts(
   requiredVillage: string | null | undefined,
@@ -280,6 +298,8 @@ export function encounterProblem(quest: {
       sectorType?: string;
       sectorList?: readonly string[];
       sector?: number;
+      longitude?: number;
+      latitude?: number;
       locationType?: string;
       hideLocation?: boolean;
       overworldPlacementId?: string;
@@ -349,9 +369,40 @@ export function encounterProblem(quest: {
   // A public entrance pins the tracker to its own tile and would reset the post timer.
   if (quest.publicLocations && objectives.some((o) => o.structureAssetId))
     return "Use a village post instead of a public structure for encounter stops.";
-  const stops = objectives.filter((o) => o.task !== "reset_quest");
+  const route = objectives.filter((o) => o.task !== "reset_quest");
+  const ids = new Set(encounter.steps.map((s) => s.objectiveId));
+  const farm = isFarmLesson(quest);
+  const stops = farm ? route.filter((o) => ids.has(o.id)) : route;
   const first = objectives[0];
-  if (!first || !isVillageStop(first) || first.task === "dialog")
+  if (farm) {
+    if (
+      first?.task !== "dialog" ||
+      !ids.has(first.id) ||
+      !encounter.briefing.anchor ||
+      encounter.steps.some((step) => step.anchor !== encounter.briefing.anchor) ||
+      stops.some((o) => o.task !== "dialog")
+    )
+      return "Start at the instructor and assign only spoken dialogue to that post.";
+    if (
+      route.some(
+        (o) =>
+          (o.task !== "dialog" &&
+            o.task !== "win_quest" &&
+            !farmTasks.includes(o.task)) ||
+          (o.task === "dialog" &&
+            !ids.has(o.id) &&
+            (!Array.isArray(o.nextObjectiveId) || o.nextObjectiveId.length !== 1)) ||
+          o.overworldPlacementId ||
+          o.attackers?.length ||
+          o.hideLocation ||
+          o.sector !== undefined ||
+          o.longitude !== undefined ||
+          o.latitude !== undefined,
+      )
+    )
+      return "Use dialogue, farm work and a final win without locations, ambushes or NPC bindings.";
+  }
+  if (!first || !isVillageStop(first) || (!farm && first.task === "dialog"))
     return "Start the route with a travel, pickup or battle objective.";
   if (
     encounter.briefing.boardAnchor &&
@@ -396,7 +447,11 @@ export function encounterProblem(quest: {
       )
     )
       return "Use the same village sector for every local stop.";
-  } else if (home?.task !== "start_battle" && home?.sectorType !== "user_village")
+  } else if (
+    !farm &&
+    home?.task !== "start_battle" &&
+    home?.sectorType !== "user_village"
+  )
     return "Choose the player's village or a specific village sector.";
   if (
     stops.some(
@@ -404,7 +459,7 @@ export function encounterProblem(quest: {
         !isVillageStop(o) ||
         (o.task !== "dialog" &&
           o.task !== "start_battle" &&
-          ((o.sectorType !== home.sectorType && o.sectorType !== "from_list") ||
+          ((o.sectorType !== home?.sectorType && o.sectorType !== "from_list") ||
             o.locationType !== "specific")) ||
         o.hideLocation ||
         o.overworldPlacementId ||
@@ -454,7 +509,6 @@ export function encounterProblem(quest: {
   const props = encounter.steps.filter((step) => step.pendingProp);
   if (new Set(props.map((step) => step.anchor)).size !== props.length)
     return "Only one objective can change the prop at a given post.";
-  const ids = new Set(encounter.steps.map((s) => s.objectiveId));
   if (
     ids.size !== stops.length ||
     encounter.steps.length !== ids.size ||
@@ -466,10 +520,10 @@ export function encounterProblem(quest: {
   if (!ids.has(encounter.handIn.objectiveId))
     return "Choose a return location on the route.";
   const pending = new Map(
-    stops.map((stop) => [stop.id, { stop, parents: new Set<string>() }]),
+    route.map((stop) => [stop.id, { stop, parents: new Set<string>() }]),
   );
   let terminals = 0;
-  for (const stop of stops) {
+  for (const stop of route) {
     const next = stop.nextObjectiveId;
     const targets: string[] = [];
     if (stop.task === "dialog") {
@@ -485,10 +539,18 @@ export function encounterProblem(quest: {
         return "Connect each stop to a valid next objective.";
       targets.push(next);
     }
+    if (farm && (stop.task === "win_quest") !== !targets.length)
+      return "End the lesson with a final win.";
     if (!targets.length) terminals++;
     for (const target of targets) {
       const successor = pending.get(target);
       if (!successor) return "Connect each stop to a valid next objective.";
+      if (
+        farm &&
+        (stop.id === encounter.handIn.objectiveId) !==
+          (successor.stop.task === "win_quest")
+      )
+        return "End the lesson with a reply at the hand-in post leading to the win.";
       successor.parents.add(stop.id);
     }
   }

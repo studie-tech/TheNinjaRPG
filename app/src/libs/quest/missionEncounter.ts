@@ -43,7 +43,7 @@ export const selectMissionAtom = atom(
     _get,
     set,
     questId: string | undefined,
-    stage: "offer" | "briefing" | "resume" | null = null,
+    stage: "offer" | "briefing" | "resume" | "walking" | null = null,
   ) => {
     set(missionFocusAtom, questId);
     set(missionEncounterAtom, stage);

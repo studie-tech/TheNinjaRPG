@@ -13,9 +13,13 @@ import { FARM_MAX_CROP_SELL_QUANTITY } from "@/drizzle/constants";
 import { useNow } from "@/hooks/useNow";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { summarizeFarmPlots } from "@/libs/farming";
+import { getVillageEncounter } from "@/libs/quest/encounter";
+import { questProgressBlockedMessage } from "@/libs/quest/missionHall";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { isFarmLesson } from "@/validators/encounter";
 import type {
   FarmEffect,
   FarmMutationResponse,
@@ -30,14 +34,35 @@ export function useFarmController() {
     getQueryKey(api.farming.getFarmState, undefined, "query"),
   );
   const {
-    data: meal,
+    data: profile,
     timeDiff,
     prepareUserUpdate,
     updateUser,
     updateNotifications,
-  } = useRequiredUserDataSelector(
-    (user) => user.raidBuffs?.find((buff) => buff.itemId) ?? null,
-  );
+  } = useRequiredUserDataSelector((user) => {
+    const quest = user.userQuests?.find(
+      (q) =>
+        !q.completed &&
+        !q.endAt &&
+        isFarmLesson(q.quest) &&
+        getVillageEncounter(q.quest, user),
+    )?.quest;
+    const tracker = quest && user.questData?.find((t) => t.id === quest.id);
+    return {
+      meal: user.raidBuffs?.find((buff) => buff.itemId) ?? null,
+      lesson:
+        quest && tracker
+          ? {
+              quest,
+              tracker,
+              blocked: canAttemptAwakeAction(user)
+                ? null
+                : questProgressBlockedMessage(user.status),
+            }
+          : undefined,
+    };
+  });
+  const { meal, lesson } = profile ?? {};
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [pendingPlotSlots, setPendingPlotSlots] = useState<Set<number>>(new Set());
   const pendingPlotSlotsRef = useRef<Set<number>>(new Set());
@@ -74,13 +99,17 @@ export function useFarmController() {
   );
   const mutationOptions = {
     onMutate: prepareUserUpdate,
+    onError: async (_error: unknown, _input: unknown, revision: number | undefined) => {
+      // A lost response can leave the lesson counter behind its plots.
+      if (lesson) await updateUser(undefined, { revision });
+    },
     onSuccess: async (
       result: FarmMutationResponse,
       _input: unknown,
       revision: number | undefined,
     ) => {
       if (result.success || result.userRecovery || result.userDelta !== undefined)
-        await updateUser(result, { revision, refetch: false });
+        await updateUser(result, { revision, refetch: !!lesson });
     },
   };
   const plantMutation = api.farming.plantSeed.useMutation(mutationOptions);
@@ -414,6 +443,7 @@ export function useFarmController() {
 
   return {
     query,
+    lesson,
     farmState,
     selectedSlotIndex,
     selectedPlot,

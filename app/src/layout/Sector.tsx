@@ -747,8 +747,20 @@ const Sector = (props: SectorProps) => {
     if (focusId && userQuests && !selected && encounter !== "offer")
       selectMission(undefined);
   }, [focusId, userQuests, selected, encounter, selectMission]);
+  // An instructor can send the player home while a different assignment still needs the map.
+  const hasStop = (q: NonNullable<typeof assignments>[number]) =>
+    !!encounterJourney(
+      q.quest,
+      questData?.find((t) => t.id === q.questId),
+    );
   const encounterQuest = (
-    selected ?? (encounter && focusId ? undefined : assignments?.[0])
+    encounter && focusId
+      ? selected
+      : encounter === "offer"
+        ? assignments?.[0]
+        : selected && hasStop(selected)
+          ? selected
+          : assignments?.find(hasStop)
   )?.quest;
   // Check other assignments only on a resident tap. The visible dialogue gets first refusal.
   const visitResident = useCallback(

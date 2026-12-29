@@ -1,6 +1,6 @@
 import "../styles/mission-encounter.css";
 
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -12,9 +12,15 @@ import { useRandomMission } from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
+import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
-import { dialogChoiceContentId } from "@/libs/objectives";
+import {
+  dialogChoiceContentId,
+  getActiveObjective,
+  getObjectiveActionGuide,
+  hasUnclaimedPredecessorReward,
+} from "@/libs/objectives";
 import {
   encounterJourney,
   getVillageEncounter,
@@ -24,6 +30,7 @@ import {
   missionEncounterAtom,
   missionFocusAtom,
   type ResidentVisit,
+  selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { residentGreeting } from "@/libs/quest/residentStory";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
@@ -41,6 +48,7 @@ import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
   briefingAnchor,
+  isFarmLesson,
   postResident,
   type VillageEncounter,
 } from "@/validators/encounter";
@@ -211,6 +219,8 @@ function MissionDialogue({
 }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(missionFocusAtom);
+  const selectMission = useSetAtom(selectMissionAtom);
+  const store = useStore();
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
   const {
@@ -242,6 +252,16 @@ function MissionDialogue({
   const scene = user && quest && getVillageEncounter(quest, user);
   const route = scene && quest && encounterJourney(quest, progress);
   const step = route?.step;
+  const farm = !!scene && !!quest && isFarmLesson(quest);
+  const field =
+    farm && !route && progress ? getActiveObjective(quest, progress) : undefined;
+  const farmGuide = field && getObjectiveActionGuide(field);
+  const supplies =
+    farm &&
+    !route?.returning &&
+    !!step &&
+    !!progress &&
+    hasUnclaimedPredecessorReward(quest, progress, step.objectiveId);
   const target = route?.destination;
   const destination = tileInSector(target, sector);
   const trip =
@@ -250,7 +270,7 @@ function MissionDialogue({
       : undefined;
   // A stale map or a saved ordinary tile cannot stand in for a live field post.
   const missingPost =
-    (route?.isFieldBattle || route?.isLesson) &&
+    (route?.isFieldBattle || route?.isLesson || (farm && !!route)) &&
     (!target?.locationChecked ||
       target.checkedPost !== step?.anchor ||
       (target.sector === sector &&
@@ -323,7 +343,18 @@ function MissionDialogue({
         setError("Your quest changed. Check your current objective.");
         return;
       }
-      if (input.action === "finish") setStage(step?.followUp ? "followUp" : "walking");
+      if (
+        input.action === "finish" &&
+        store.get(missionFocusAtom) === input.questId &&
+        store.get(missionEncounterAtom) === "interact"
+      ) {
+        const next = input.nextObjectiveId && objectiveAt(input.nextObjectiveId);
+        setStage(
+          step?.followUp || (farm && next && getObjectiveActionGuide(next))
+            ? "followUp"
+            : "walking",
+        );
+      }
     },
     onError: async (_error, input, revision) => {
       setTimer(undefined);
@@ -345,7 +376,7 @@ function MissionDialogue({
   const letter = greeting?.story?.letter;
   const replies =
     letter?.nextObjectiveId ??
-    (objective?.task === "dialog" ? objective.nextObjectiveId : undefined);
+    (!supplies && objective?.task === "dialog" ? objective.nextObjectiveId : undefined);
   const inspecting =
     working &&
     questionIndex !== undefined &&
@@ -398,7 +429,7 @@ function MissionDialogue({
       return;
     }
     if (trip) {
-      setStage(null);
+      selectMission(quest?.id);
       void router.push(getTravelHref(trip));
       return;
     }
@@ -406,7 +437,7 @@ function MissionDialogue({
       setError("Return to the assignment’s village to continue.");
       return;
     }
-    setStage("walking");
+    selectMission(quest?.id, "walking");
     if (!arrived) walk(destination);
   }
   useEffect(() => {
@@ -438,7 +469,12 @@ function MissionDialogue({
     if (!stage || busy || idle) return;
     if (scene && quest) focus(quest.id);
     if (offer && scene) setStage("briefing");
-    else if ((!offer && !scene) || (briefing && !inVillage)) setStage(null);
+    else if (
+      (!offer && !scene) ||
+      (briefing && !inVillage) ||
+      (farm && !route && !(stage === "followUp" && farmGuide))
+    )
+      setStage(null);
     else if (stage === "resume" && destination && !missingPost) go();
     else if ((working || reward) && (!arrived || reward !== returning))
       setStage("walking");
@@ -454,6 +490,9 @@ function MissionDialogue({
     inVillage,
     missingPost,
     !!scene,
+    farm,
+    !!route,
+    farmGuide,
     destination?.x,
     destination?.y,
     working,
@@ -507,7 +546,7 @@ function MissionDialogue({
           : undefined,
       tap: (id) => {
         if (contact && id === storyPlacementId(`post:${contact}`)) {
-          setStage("briefing");
+          selectMission(quest?.id, "briefing");
           return true;
         }
         if (
@@ -525,6 +564,8 @@ function MissionDialogue({
     return () => updateFrame({ dialogue: undefined });
   }, [
     updateFrame,
+    selectMission,
+    quest?.id,
     role,
     map,
     scene,
@@ -580,7 +621,7 @@ function MissionDialogue({
         disabled={missingPost && !canBrief}
         ref={world || stage ? undefined : revealConversation}
         className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
-        onClick={canBrief ? () => setStage("briefing") : go}
+        onClick={canBrief ? () => selectMission(quest?.id, "briefing") : go}
       >
         <MapPin size={15} className="shrink-0" />
         {canBrief
@@ -620,7 +661,9 @@ function MissionDialogue({
         : reward
           ? scene?.handIn
           : working
-            ? step
+            ? supplies
+              ? undefined
+              : step
             : undefined;
   const reply =
     questionIndex === undefined ? undefined : dialogue?.questions[questionIndex];
@@ -629,6 +672,10 @@ function MissionDialogue({
     : reply?.answer ||
       (canReadAccount && user.greeting) ||
       dialogue?.line ||
+      (working &&
+        supplies &&
+        "Collect your planting supplies before opening the next fold.") ||
+      (stage === "followUp" && field?.description) ||
       (idle
         ? (resident?.greeting ??
           "This resident is unavailable. Leave the conversation and check the map.")
@@ -643,9 +690,11 @@ function MissionDialogue({
           : "Collect reward"
         : idle
           ? "Farewell"
-          : working && step
-            ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
-            : (travelLabel ?? "Continue");
+          : working && supplies
+            ? "Collect supplies"
+            : working && step
+              ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
+              : (travelLabel ?? "Continue");
   const primary = () => {
     setError("");
     if (reading) ask(undefined);
@@ -666,7 +715,8 @@ function MissionDialogue({
           },
         },
       );
-    else if (reward && quest) checkRewards({ questId: quest.id });
+    else if ((reward || (working && supplies)) && quest)
+      checkRewards({ questId: quest.id });
     else if (working && step && quest) {
       mutate({
         questId: quest.id,
@@ -762,7 +812,11 @@ function MissionDialogue({
           {greeting && !letter && resident && questionIndex === undefined && (
             <ResidentTopics greeting={greeting} disabled={busy || !ready} />
           )}
-          {replies && !reading ? (
+          {farmGuide && stage === "followUp" ? (
+            <Link className="mission-choice" href={farmGuide.href} onNavigate={leave}>
+              <ChevronRight size={16} /> {farmGuide.label}
+            </Link>
+          ) : replies && !reading ? (
             <fieldset
               className="flex min-w-0 flex-col gap-1"
               aria-label={letter ? "Your answer" : step?.action}
@@ -833,7 +887,7 @@ function MissionDialogue({
   );
 }
 
-const postUnavailable = "The battle post is unavailable. Reload the map and try again.";
+const postUnavailable = "The post is unavailable. Reload the map and try again.";
 
 /** The Travel page can leave the map’s mission prompt and replies below the fold. */
 function revealConversation(control: HTMLElement | null) {

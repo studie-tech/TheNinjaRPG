@@ -2,12 +2,15 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
 import {
   getActiveObjective,
+  hasUnclaimedPredecessorReward,
+  isObjectiveComplete,
   isQuestComplete,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { postPickupSeconds, type VillageEncounter } from "@/validators/encounter";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
+import { hasReward } from "@/validators/rewards";
 
 /**
  * Shared errands use ordinary travel and claims in hideouts. Syndicate residents
@@ -29,6 +32,43 @@ export function getVillageEncounter(
   )
     return;
   return scene;
+}
+
+/** A field note can advance only the active branch. A supply claim needs a real receipt on that branch. */
+export function farmLessonRewardProblem(
+  quest: Quest,
+  scene: VillageEncounter,
+  tracker: QuestTrackerType | undefined,
+  location: Parameters<typeof atHandIn>[0],
+  nextObjectiveId?: string,
+) {
+  if (!tracker || tracker.failed) return "Reopen the active lesson.";
+  if (isQuestComplete(quest, tracker)) {
+    if (nextObjectiveId !== undefined || !atHandIn(location, scene, tracker, true))
+      return scene.handIn.label;
+    return;
+  }
+  const active = getActiveObjective(quest, tracker);
+  if (nextObjectiveId !== undefined) {
+    if (
+      active?.task !== "dialog" ||
+      active.overworldPlacementId ||
+      scene.steps.some((step) => step.objectiveId === active.id) ||
+      !nextObjectiveId ||
+      !active.nextObjectiveId.some((reply) => reply.nextObjectiveId === nextObjectiveId)
+    )
+      return "Choose a reply on the current field note.";
+    if (hasUnclaimedPredecessorReward(quest, tracker, active.id))
+      return "Collect your supplies before continuing.";
+  } else if (
+    !quest.content.objectives.some(
+      (o, index) =>
+        hasReward(o) &&
+        isObjectiveComplete(tracker, o).canCollect &&
+        isQuestObjectiveAvailable(quest, tracker, index),
+    )
+  )
+    return "There are no supplies to collect.";
 }
 
 /** The map, logbook and dialogue share the same run-specific destinations. */

@@ -41,7 +41,7 @@ import {
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
-import { canRetryQuestBattle, isQuestComplete } from "@/libs/objectives";
+import { canRetryQuestBattle, hasUnclaimedPredecessorReward } from "@/libs/objectives";
 import {
   deriveOverworldOpponents,
   validateFriendlyPlacementBindings,
@@ -66,6 +66,7 @@ import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availabi
 import {
   atHandIn,
   canFinishInteraction,
+  farmLessonRewardProblem,
   getVillageEncounter,
   isPostedLesson,
 } from "@/libs/quest/encounter";
@@ -264,6 +265,7 @@ import {
   encounterSectorProblem,
   fieldBattles,
   homeGreetings,
+  isFarmLesson,
   isVillageStop,
   missingFieldPost,
   missingPost,
@@ -378,7 +380,7 @@ export const questsRouter = createTRPCRouter({
     }),
   get: publicProcedure
     .meta({ mcp: { description: "Get a single quest by ID" } })
-    .input(idSchema)
+    .input(idSchema.extend({ forEditing: z.literal(true).optional() }))
     .query(async ({ ctx, input }) => {
       const [result, user] = await Promise.all([
         fetchQuest(ctx.drizzle, input.id),
@@ -395,7 +397,12 @@ export const questsRouter = createTRPCRouter({
       ) {
         return null;
       }
-      controlShownQuestLocationInformation(result, user);
+      // A staff member's current post belongs to the attempt, never the saved definition.
+      const editing =
+        input.forEditing &&
+        canChangeContent(viewerRole) &&
+        (result.questType !== "starter" || canEditStarterQuests(viewerRole));
+      if (!editing) controlShownQuestLocationInformation(result, user);
       return result;
     }),
   allianceBuilding: protectedProcedure
@@ -1748,8 +1755,21 @@ export const questsRouter = createTRPCRouter({
         if (block) return errorResponse(block);
       }
       const encounter = definition && getVillageEncounter(definition, user);
-      if (encounter && !atHandIn(user, encounter, tracker, isPostedLesson(definition)))
-        return errorResponse(encounter.handIn.label);
+      if (encounter && definition) {
+        if (isFarmLesson(definition)) {
+          if (!activeAttempt || activeAttempt.completed)
+            return errorResponse("Reopen the active lesson.");
+          const problem = farmLessonRewardProblem(
+            definition,
+            encounter,
+            tracker,
+            user,
+            input.nextObjectiveId,
+          );
+          if (problem) return errorResponse(problem);
+        } else if (!atHandIn(user, encounter, tracker, isPostedLesson(definition)))
+          return errorResponse(encounter.handIn.label);
+      }
       const villageBlock = await getVillageChoiceBlock(
         ctx.drizzle,
         definition?.content,
@@ -2091,9 +2111,8 @@ export const questsRouter = createTRPCRouter({
       const objective = getActiveObjectives(user).find(
         (o) => o.questId === input.questId && o.id === input.objectiveId,
       );
-      const goal = user.questData
-        ?.find((t) => t.id === input.questId)
-        ?.goals.find((g) => g.id === input.objectiveId);
+      const tracker = user.questData?.find((t) => t.id === input.questId);
+      const goal = tracker?.goals.find((g) => g.id === input.objectiveId);
       if (
         !step ||
         !goal ||
@@ -2114,6 +2133,13 @@ export const questsRouter = createTRPCRouter({
         );
       const now = new Date();
       if (objective.task === "dialog") {
+        if (
+          quest &&
+          tracker &&
+          isFarmLesson(quest) &&
+          hasUnclaimedPredecessorReward(quest, tracker, objective.id)
+        )
+          return errorResponse("Collect your supplies before continuing.");
         if (
           input.action !== "finish" ||
           !input.nextObjectiveId ||

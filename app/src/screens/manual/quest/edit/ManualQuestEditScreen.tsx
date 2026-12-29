@@ -53,7 +53,7 @@ export function ManualQuestEditScreen(props: { params: { questid: string } }) {
 
   // Queries
   const { data, isPending, refetch } = api.quests.get.useQuery(
-    { id: questId },
+    { id: questId, forEditing: true },
     { enabled: !!questId },
   );
 

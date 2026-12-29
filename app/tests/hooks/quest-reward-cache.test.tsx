@@ -15,6 +15,7 @@ const stops: (() => void)[] = [];
 beforeEach(() =>
   Object.assign(vi.spyOn(appClient, "api" as never), {
     profile: api.profile,
+    farming: api.farming,
     quests: api.quests,
     item: api.item,
     useUtils: api.useUtils,
@@ -182,3 +183,43 @@ it.each(["revision", "counter"])(
     expect(test.reads[0]).toHaveBeenCalledTimes(1);
   },
 );
+
+it("refreshes the mounted farm only for a supply grant or an uncertain lesson response", async () => {
+  const { client, view, result } = setup();
+  const key = getQueryKey(api.farming.getFarmState, undefined, "query");
+  const profile = getQueryKey(api.profile.getUser, undefined, "query");
+  client.setQueryData(profile, {
+    userData: {
+      userQuests: [
+        {
+          questId: "farm",
+          quest: {
+            questType: "starter",
+            content: { objectives: [{ task: "seeds_planted" }] },
+          },
+        },
+      ],
+    },
+  });
+  client.setQueryData(key, {});
+  const queryFn = vi.fn(async () => ({}));
+  stops.push(new QueryObserver(client, { queryKey: key, queryFn }).subscribe(() => {}));
+  const snapshot = view.result.current.prepareQuestRewardUpdate("farm");
+  client.removeQueries({ queryKey: profile });
+  const update = view.result.current.updateQuestRewards;
+  await act(async () => update(result, snapshot, true));
+  expect(queryFn).not.toHaveBeenCalled();
+  await act(async () =>
+    update(
+      {
+        ...result,
+        rewards: PostProcessedRewardSchema.parse({ reward_items: ["Seed"] }),
+      },
+      snapshot,
+      true,
+    ),
+  );
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  await act(async () => update(result, snapshot, false));
+  expect(queryFn).toHaveBeenCalledTimes(2);
+});

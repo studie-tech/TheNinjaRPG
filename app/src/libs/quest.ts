@@ -58,7 +58,7 @@ import {
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
 import type { EncounterWave } from "@/validators/coop";
-import { isVillageStop } from "@/validators/encounter";
+import { isFarmLesson, isVillageStop } from "@/validators/encounter";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -823,7 +823,11 @@ export const getNewTrackers = (
 
       // Convenience
       const task = objective.task;
-      const live = isVillageStop(objective) && getVillageEncounter(quest, user);
+      const live =
+        isVillageStop(objective) &&
+        getVillageEncounter(quest, user)?.steps.some(
+          (s) => s.objectiveId === objective.id,
+        );
       // Kill objectives whose counting is gated by battle context per quest type
       const isWarContextKillTask = task === "pvp_kills" || task === "defeat_opponents";
 
@@ -1066,6 +1070,7 @@ export const getNewTrackers = (
             taskUpdate.task === "dialog" &&
             taskUpdate.text === quest.id &&
             taskUpdate.contentId &&
+            !taskUpdate.dialogNextObjectiveId &&
             // A placement-bound dialog can only advance through the authoritative NPC
             // interaction path. This blocks direct Logbook/API completion from anywhere.
             (!questTracker.party || user.questParty?.leaderId === user.userId) &&
@@ -1450,7 +1455,29 @@ const instantiateGoalLocation = (
 
   // A new route can relocate accepted stops. Faction members can live outside the
   // commissioning village, so a fixed post follows the published sector even for them.
-  if (isVillageStop(objective) && getVillageEncounter(quest, user)) {
+  const scene = quest.content.encounter;
+  const post = scene?.steps.some((s) => s.objectiveId === objective.id);
+  // Field notes, counters and automatic wins never inherit the instructor's tile,
+  // even when an existing attempt still has coordinates from a published stop.
+  if (scene && !post && isFarmLesson(quest)) {
+    if (
+      status.sector !== undefined ||
+      status.longitude !== undefined ||
+      status.latitude !== undefined ||
+      status.locationChecked ||
+      status.checkedPost
+    )
+      consequences.push({ type: "update_user", ids: ["location_update"] });
+    delete status.sector;
+    delete status.longitude;
+    delete status.latitude;
+    delete status.locationChecked;
+    delete status.checkedPost;
+    for (const key of ["sector", "longitude", "latitude"] as const)
+      delete objective[key];
+    return;
+  }
+  if (post && isVillageStop(objective) && getVillageEncounter(quest, user)) {
     // A reply belongs to the home village even if a field battle opens the route.
     const first = quest.content.objectives[0];
     const stop =

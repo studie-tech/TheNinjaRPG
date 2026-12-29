@@ -200,8 +200,20 @@ it.each(["mission", "errand"] as const)(
     // A remote assignment arrives via the map without the hall's transient state.
     if (!speaker) getDefaultStore().set(missionEncounterAtom, "briefing");
     const briefing = render(<MissionEncounter active {...props} />);
+    // The farm instructor sent the player home. Sector now shows this assignment's prompt.
+    const openPrompt = (button: HTMLElement) => {
+      const store = getDefaultStore();
+      store.set(missionFocusAtom, "farm");
+      const selections: (string | undefined)[] = [];
+      const unsubscribe = store.sub(missionEncounterAtom, () => {
+        selections.push(store.get(missionFocusAtom));
+      });
+      fireEvent.click(button);
+      unsubscribe();
+      expect(selections[0]).toBe(quest.id);
+    };
     if (speaker) {
-      fireEvent.click(briefing.getByRole("button", { name: /Talk to Keeper/ }));
+      openPrompt(briefing.getByRole("button", { name: /Talk to Keeper/ }));
       expect(walk).not.toHaveBeenCalled();
     }
     expect(briefing.queryByText("Pick up the parcel")).toBeNull();
@@ -259,7 +271,7 @@ it.each(["mission", "errand"] as const)(
     getDefaultStore().set(missionEncounterAtom, null);
     delivery.done = true;
     const resumed = render(<MissionEncounter active {...props} />);
-    fireEvent.click(resumed.getByRole("button", { name: /Report back/ }));
+    openPrompt(resumed.getByRole("button", { name: /Report back/ }));
     expect(visibleProps()).toEqual(["watchLamp"]);
     expect(present()).toEqual(["Saki", "Runner"]);
     expect(walk).toHaveBeenLastCalledWith({ x: 0, y: 2 });
