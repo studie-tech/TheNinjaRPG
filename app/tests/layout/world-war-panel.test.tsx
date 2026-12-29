@@ -690,6 +690,33 @@ describe("WorldWarPanel", () => {
     ).toBe(true);
   });
 
+  it("unlocks the mission locally and still refreshes at the next event boundary", () => {
+    timeDiff = 5000;
+    info = makeWorldWarInfo({
+      attempt: {
+        id: "attempt",
+        warId: "ww-1",
+        task: "sabotage",
+        sector: viewerSector,
+        endsAt: new Date(NOW - 3000).toISOString(),
+      },
+      camps: [{ ...info.camps[0], endsAt: new Date(NOW + 1000) }],
+    });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    const complete = view.getByRole("button", { name: "Complete" });
+    expect(complete.hasAttribute("disabled")).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(complete.hasAttribute("disabled")).toBe(false);
+    expect(objectiveRefetch).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(objectiveRefetch).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     { task: "espionage", wrong: 484, correct: 20 },
     { task: "sabotage", wrong: 101, correct: 202 },

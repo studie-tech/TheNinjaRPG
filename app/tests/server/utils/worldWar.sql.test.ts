@@ -60,6 +60,9 @@ import { listWarForGetSectorData } from "@/queries/travel";
 import {
   executeCreateCypherQueue,
   fetchSettlementWar,
+  findWarForCompleteWarMission,
+  findWarForStartWarMission,
+  findWarForUserWarMission,
   insertWorldWarCypherHunt,
   updateUserDataForStartWarMission,
 } from "@/queries/war";
@@ -372,6 +375,59 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       sector: local.sector,
     });
     expect(hidden.warData?.[0]?.warObjectives).toEqual([]);
+  });
+
+  it("reads only the mission sector for sabotage and keeps every shrine on the panel", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const userId = "kage-konoki";
+    const viewer = callerForDatabase(warRouter, userId, db);
+    await db.update(warParticipant).set({ espionage: WAR_ESPIONAGE_TARGET });
+    const panel = await viewer.getObjectiveWarInfo({ warId: started.warId });
+    if (!panel) throw new Error("Missing World War panel");
+    const objectives = panel.war.warObjectives;
+    expect(objectives).toHaveLength(
+      panel.war.participants.length * WORLD_WAR_SHRINES_PER_SIDE,
+    );
+    const target = objectives.find((o) => o.villageId === "v-shroud")!;
+    const attempt = {
+      id: "sabotage",
+      warId: started.warId,
+      questId: "quest",
+      objectiveId: "target",
+      villageId: "v-konoki",
+      sideVillageId: "v-konoki",
+      sector: target.sector,
+      task: "sabotage" as const,
+      value: 10,
+      endsAt: new Date(Date.now() - 1000).toISOString(),
+    };
+    await db
+      .update(userData)
+      .set({
+        sector: target.sector,
+        status: "AWAKE",
+        rank: "JONIN",
+        warMission: attempt,
+      })
+      .where(eq(userData.userId, userId));
+    const reads = await recordQueries(() =>
+      Promise.all([
+        findWarForStartWarMission(db, attempt, userId),
+        findWarForUserWarMission(db, userId, attempt.id),
+        findWarForCompleteWarMission(db, attempt),
+      ]),
+    );
+    expect(reads.statements).toHaveLength(3);
+    for (const result of reads.result) expect(result?.warObjectives).toEqual([target]);
+    expect(await findWarForUserWarMission(db, userId, "other")).toBeUndefined();
+    const completed = await viewer.completeWarMission({ attemptId: attempt.id });
+    expect(completed.success, completed.message).toBe(true);
+    const damaged = await db.query.warObjective.findFirst({
+      where: eq(warObjective.sector, target.sector),
+    });
+    expect(damaged?.hp).toBe(target.hp - attempt.value);
   });
 
   it("opens only the local defender lobby while World War objectives are masked", async () => {

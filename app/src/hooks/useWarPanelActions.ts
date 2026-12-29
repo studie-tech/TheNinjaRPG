@@ -6,6 +6,7 @@ import { getWarMissionPanelUpdate } from "@/deltas/war";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { pushToCombat } from "@/utils/routing";
@@ -77,6 +78,12 @@ export const useWarPanelActions = (
   const router = useNavigationRouter();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const utils = api.useUtils();
+  // Read the clock on every render so the compiler can't memoize it with the attempt.
+  const activeAttempt = data?.attempt?.warId === warId ? data.attempt : null;
+  useRefreshAt([activeAttempt?.endsAt], () => undefined, timeDiff);
+  const now = Date.now() - timeDiff;
+  const attemptReady =
+    !!activeAttempt && new Date(activeAttempt.endsAt).getTime() <= now;
   // A boss kill can settle a hunt before the dashboard's countdown expires.
   const hunts = data?.cypherHunts;
   useEffect(() => {
@@ -164,12 +171,12 @@ export const useWarPanelActions = (
       return onMutate();
     },
     onSuccess: async (
-      result: UserDeltaResponse & { battleId?: string },
+      result: RouterOutputs["combat"]["startShrineBattle"],
       _input: unknown,
       snapshot: ReturnType<typeof onMutate>,
     ) => {
       // Publish BATTLE locally before navigation so the route guard sees the claim.
-      if (result.success && result.battleId) loadBattle(result.battleId);
+      if (result.success && result.battleId) loadBattle(result.battleId, result.battle);
       setFeedback(result);
       showActionReadinessToast(result);
       if (result.userRecovery || (result.success && result.battleId)) {
@@ -208,6 +215,8 @@ export const useWarPanelActions = (
     timeDiff,
     pusher,
     feedback,
+    activeAttempt,
+    attemptReady,
     anyPending: Object.values(actions).some((action) => action.isPending),
     ...actions,
   };

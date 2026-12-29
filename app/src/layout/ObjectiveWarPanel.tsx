@@ -44,6 +44,8 @@ export const ObjectiveWarPanel = ({
     timeDiff,
     pusher,
     feedback,
+    activeAttempt: attempt,
+    attemptReady: isReady,
     anyPending: busy,
     startMission: start,
     finishMission: finish,
@@ -62,7 +64,6 @@ export const ObjectiveWarPanel = ({
     [
       data?.war.combatStartedAt,
       endsAt,
-      data?.attempt?.endsAt,
       ...(data?.camps.map((camp) => camp.endsAt) ?? []),
       ...(data?.cypherHunts?.map((hunt) => hunt.endsAt) ?? []),
     ],
@@ -94,8 +95,6 @@ export const ObjectiveWarPanel = ({
   const enemyVillage =
     side === w.attackerVillageId ? w.defenderVillage : w.attackerVillage;
   const hasEnded = !isObjectiveWarOpen(w, new Date(now));
-  const attempt = data.attempt?.warId === warId ? data.attempt : null;
-  const isReady = !!attempt && new Date(attempt.endsAt).getTime() <= now;
   const openCamps = data.camps.filter(
     (camp) => camp.startsAt.getTime() <= now && camp.endsAt.getTime() > now,
   );

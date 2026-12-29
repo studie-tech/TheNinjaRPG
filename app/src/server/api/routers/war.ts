@@ -667,7 +667,7 @@ export const warRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       let [activeWar, user, mission, mercenaryWarId, settings] = await Promise.all([
-        findWarForStartWarMission(ctx.drizzle, input),
+        findWarForStartWarMission(ctx.drizzle, input, ctx.userId),
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuest(ctx.drizzle, input.questId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
@@ -793,7 +793,7 @@ export const warRouter = createTRPCRouter({
       let [user, settings, missionWar, mercenaryWarId] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
-        findWarForUserWarMission(ctx.drizzle, ctx.userId),
+        findWarForUserWarMission(ctx.drizzle, ctx.userId, input.attemptId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
       const readiness = prepareActionReadiness(user, settings);

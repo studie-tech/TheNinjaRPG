@@ -61,6 +61,8 @@ export const WorldWarPanel = ({
     timeDiff,
     pusher,
     feedback,
+    activeAttempt,
+    attemptReady,
     anyPending,
     startMission,
     finishMission,
@@ -75,7 +77,6 @@ export const WorldWarPanel = ({
   useRefreshAt(
     [
       data?.nextResetAt,
-      data?.attempt?.endsAt,
       ...(data?.camps.flatMap((c) => [c.startsAt, c.endsAt]) ?? []),
       ...(data?.cypherHunts.flatMap((h) => [h.startsAt, h.endsAt]) ?? []),
     ],
@@ -204,10 +205,6 @@ export const WorldWarPanel = ({
       )
     : livingEnemyParticipants.some((p) => p.village.sector === user.sector);
   const ownKillsToday = side ? (dailyKills[side] ?? 0) : 0;
-  const activeAttempt = data.attempt?.warId === w.id ? data.attempt : null;
-  const attemptReady = activeAttempt
-    ? new Date(activeAttempt.endsAt).getTime() <= now
-    : false;
 
   return (
     <div className="space-y-4">

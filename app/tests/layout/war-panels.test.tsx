@@ -31,7 +31,10 @@ import { mockUserContextValue } from "../setup/userContext";
 import { controllableMutation, stubSelect } from "./helpers/warUi";
 
 type ObjectiveInfo = NonNullable<RouterOutputs["war"]["getObjectiveWarInfo"]>;
-type MutationResult = UserDeltaResponse & { battleId?: string };
+type MutationResult = UserDeltaResponse & {
+  battleId?: string;
+  battle?: { id: string };
+};
 type PollInterval = (query: {
   state: { data?: ObjectiveInfo | null };
 }) => number | false;
@@ -42,6 +45,7 @@ const start = mutation();
 const finish = mutation();
 const cancel = mutation();
 const attack = mutation();
+const loadBattle = vi.fn();
 const camp = mutation();
 const decryptCypher = mutation();
 const joinCypher = mutation();
@@ -216,7 +220,7 @@ const readyAttempt = (endsAt = new Date(NOW - 1000).toISOString()) => ({
 beforeEach(() => {
   vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
     prepareCombatEntry: vi.fn(),
-    loadBattle: vi.fn(),
+    loadBattle,
   });
   vi.spyOn(navigation, "useRouter").mockReturnValue(router);
   installBrowserGlobals({ resizeObserver: true });
@@ -628,7 +632,7 @@ describe("war field objectives", () => {
     expect(pollInterval({ state: { data: info } })).toBe(false);
   });
 
-  it("unlocks mission completion at its server-time boundary and refreshes eligibility", async () => {
+  it("unlocks mission completion locally and refreshes eligibility on claim", async () => {
     timeDiff = 5000;
     info!.attempt = readyAttempt(new Date(NOW - 3000).toISOString());
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
@@ -640,7 +644,7 @@ describe("war field objectives", () => {
     advance(1999);
     expect(objectiveRefetch).not.toHaveBeenCalled();
     advance(1001);
-    expect(objectiveRefetch).toHaveBeenCalledTimes(1);
+    expect(objectiveRefetch).not.toHaveBeenCalled();
     expect(view.getByText(/Ready to complete/)).toBeDefined();
     fireEvent.click(view.getByRole("button", { name: "Complete mission" }));
     expect(finish.mutate).toHaveBeenCalledWith({ attemptId: "attempt-1" });
@@ -890,15 +894,18 @@ describe("war field objectives", () => {
         }),
     );
     let response: Promise<void>;
+    const battle = { id: "battle-1" };
     act(() => {
       response = attack.respond({
         success: true,
         message: "Battle ready",
-        battleId: "battle-1",
+        battleId: battle.id,
+        battle,
       });
     });
+    expect(loadBattle).toHaveBeenCalledWith(battle.id, battle);
     expect(updateUser).toHaveBeenCalledWith(
-      { success: true, message: "Battle ready", battleId: "battle-1" },
+      { success: true, message: "Battle ready", battleId: battle.id, battle },
       { revision: 7, refetch: false },
     );
     expect(routing.pushToCombat).not.toHaveBeenCalled();

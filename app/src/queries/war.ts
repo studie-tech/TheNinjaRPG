@@ -1884,7 +1884,8 @@ export const findWarForGetObjectiveWarInfo = (
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
-      ...warMissionWarRelations(),
+      ...warSideRelations(),
+      warObjectives: true,
       attackerVillage: { columns: { name: true, sector: true } },
       defenderVillage: { columns: { name: true, sector: true } },
       winnerVillage: { columns: { id: true, name: true } },
@@ -2332,15 +2333,23 @@ export const listAcceptedWarMercenaries = (
     where: and(eq(warMercenary.warId, input.warId), isNotNull(warMercenary.acceptedAt)),
   });
 
-/** Build the `war` lookup for `startWarMission`, using predicates on `id`. */
+/** Resolve the player's sector inside the war read so it can run alongside the profile read. */
+const warMissionSector = (client: Pick<DrizzleClient, "select">, userId: string) =>
+  client
+    .select({ sector: userData.sector })
+    .from(userData)
+    .where(eq(userData.userId, userId));
+
+/** Load the mission's sides, enemy home sectors and the local World War shrine. */
 export const findWarForStartWarMission = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   input: { warId: string },
+  userId: string,
 ) =>
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
-      ...warMissionWarRelations(),
+      ...warMissionWarRelations(warMissionSector(client, userId)),
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
       participants: {
@@ -2386,22 +2395,25 @@ export const updateUserDataForStartWarMission = (
       ),
     );
 
-/** Build the `war` lookup for `completeWarMission`, using predicates on `id`. */
+/** Resolve the validated attempt's war and sector if the parallel read missed it. */
 export const findWarForCompleteWarMission = (
   client: Pick<DrizzleClient, "query">,
-  attempt: { warId: string },
+  attempt: Pick<WarMissionAttempt, "warId" | "sector">,
 ) =>
   client.query.war.findFirst({
     where: eq(war.id, attempt.warId),
-    with: warMissionWarRelations(),
+    with: warMissionWarRelations(attempt.sector),
   });
 
 /**
- * Build the lookup of the war named by a user's stored war mission, resolving the war ID
- * inside the statement so it can run beside the user's own read. Callers compare the
- * returned ID with the attempt they validated.
+ * Resolve the stored mission's war and local shrine alongside the player read.
+ * A replacement in the same war can target another sector, so match the attempt too.
  */
-export const findWarForUserWarMission = (client: DrizzleClient, userId: string) =>
+export const findWarForUserWarMission = (
+  client: DrizzleClient,
+  userId: string,
+  attemptId: string,
+) =>
   client.query.war.findFirst({
     where: inArray(
       war.id,
@@ -2410,14 +2422,22 @@ export const findWarForUserWarMission = (client: DrizzleClient, userId: string) 
           warId: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId'))`,
         })
         .from(userData)
-        .where(eq(userData.userId, userId)),
+        .where(
+          and(
+            eq(userData.userId, userId),
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.id')) = ${attemptId}`,
+          ),
+        ),
     ),
-    with: warMissionWarRelations(),
+    with: warMissionWarRelations(warMissionSector(client, userId)),
   });
 
-/** The active mercenaries, allies, participants and objectives that decide a war mission's side. */
-const warMissionWarRelations = () =>
-  ({ ...warSideRelations(), warObjectives: true }) as const;
+/** World War settles sabotage by sector. Two-sided wars keep their full objectiveState indices. */
+const warMissionWarRelations = (shrineSector: number | SQLWrapper) =>
+  ({
+    ...warSideRelations(),
+    warObjectives: { where: eq(warObjective.sector, shrineSector) },
+  }) as const;
 
 /**
  * Build the `userData` update for `claim`, setting `warMission`, including predicates
