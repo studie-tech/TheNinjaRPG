@@ -269,7 +269,11 @@ export const createWorldSectorPreview = async (options: {
     camera.zoom = 1;
     game.fit(
       new Box3().setFromCenterAndSize(
-        new Vector3(center.x, center.y + (small ? 0.4 : 0.9), center.z),
+        new Vector3(
+          center.x,
+          center.y + (small ? (site.detailFocus ?? 0.4) : 0.9),
+          center.z,
+        ),
         new Vector3(size, size * 0.8, size * 0.8),
       ),
       new Vector3().setFromCylindricalCoords(

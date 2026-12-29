@@ -6,6 +6,7 @@ import {
   type Point,
   type RGB,
 } from "@/libs/rendering/world3d/streetBatch";
+import { lantern as hangingLantern } from "@/libs/rendering/world3d/streetFittings";
 
 export type StreetCargo = {
   kind: keyof typeof cargoHalfWidth;
@@ -38,6 +39,8 @@ export const cargoHalfWidth = {
   seedPotatoes: 0.28,
   grainWall: 0.35,
   grainDrop: 0.35,
+  passShutter: 0.85,
+  passWindow: 0.85,
   raidStone: 0.35,
   recoveryStone: 0.35,
   blacksteelShard: 0.35,
@@ -77,7 +80,9 @@ export const createStreetCargo = (
 ) => {
   // Quest lamps burn even in daylight. Their standalone batch has no district shade.
   const light = shade?.light ?? {
-    value: items.some((item) => item.kind === "watchLamp") ? 1 : 0,
+    value: items.some(({ kind }) => kind === "watchLamp" || kind === "passWindow")
+      ? 1
+      : 0,
   };
   const batch = createStreetBatch(container, "village-street-cargo", light);
   const eye = new Vector3(),
@@ -87,11 +92,16 @@ export const createStreetCargo = (
   let reach = Infinity;
   for (const { x, y, z, yaw, kind, cloth } of items) {
     const transform = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
-    const w = cargoHalfWidth[kind],
-      depth =
-        kind === "lantern" ? w : kind === "overturnedCart" ? 0.53 : cargoHalfDepth,
-      height = kind === "lantern" ? 0.58 : kind === "signalBeacon" ? 1.15 : 0.9,
-      centre = new Vector3(x, y + (kind === "lantern" ? 0.29 : 0.4), z);
+    const station = kind === "passShutter" || kind === "passWindow";
+    const w = cargoHalfWidth[kind];
+    let depth = kind === "overturnedCart" ? 0.53 : cargoHalfDepth;
+    let height = kind === "signalBeacon" ? 1.15 : 0.9;
+    const centre = new Vector3(x, y + 0.4, z);
+    if (station || kind === "lantern") {
+      depth = station ? 0.475 : w;
+      height = station ? 2.08 : 0.58;
+      centre.y = y + height / 2;
+    }
     const bounds = new Box3(
       new Vector3(-w, 0, -depth),
       new Vector3(w, height, depth),
@@ -143,7 +153,10 @@ export const createStreetCargo = (
       else if (kind === "seedPotatoes") seedPotatoes(face);
       else if (kind === "grainWall" || kind === "grainDrop")
         grainWall(face, kind === "grainDrop");
-      else if (kind === "raidStone" || kind === "recoveryStone")
+      else if (station) {
+        passWindow(face, kind === "passWindow");
+        hangingLantern(wall(0, 1, 0.225), 0.635, 1.62, 0.12, lacquer);
+      } else if (kind === "raidStone" || kind === "recoveryStone")
         raidStone(face, kind === "recoveryStone");
       else if (
         kind === "blacksteelShard" ||
@@ -1515,6 +1528,194 @@ const grainWall = (face: Face, hasBox: boolean) => {
     plank(face, brass, x, 0.31, 0.084, 0.017, 0.136, 0.157);
   plank(face, brass, 0, 0.369, 0.162, 0.036, 0.049, 0.013);
   plank(face, iron, 0, 0.382, 0.17, 0.009, 0.015, 0.005);
+};
+
+/** Both shutters fold against the jambs when the pass office opens. */
+const passWindow = (face: Face, open: boolean) => {
+  const slate: RGB = [52, 59, 64],
+    roof: RGB = [5, 28, 33],
+    glaze: RGB = [12, 57, 57],
+    cedar: RGB = [183, 85, 25];
+  // Keep the inlaid boards and screen lattice flush with their backing.
+  const panel = (colour: RGB, x: number, y: number, z: number, w: number, h: number) =>
+    face(colour, [x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z]);
+  const stone: Face = (colour, a, b, c, d) => face(colour, a, b, c, d, "stone");
+  plank(stone, slate, 0, 0, -0.035, 1.38, 0.34, 0.62);
+  plank(face, [83, 87, 86], 0, 0.34, -0.035, 1.43, 0.05, 0.67);
+  plank(face, crate, 0, 0.39, -0.045, 1.32, 0.39, 0.54);
+  for (let i = -4; i <= 4; i++)
+    panel(i % 2 ? bark : timber, i * 0.123 - 0.059, 0.43, 0.228, 0.118, 0.3);
+  plank(face, bark, 0, 0.76, 0.05, 1.5, 0.07, 0.8);
+  plank(face, cedar, 0, 0.83, 0.05, 1.52, 0.026, 0.82);
+  plank(face, crate, 0, 0.856, -0.3, 1.26, 0.78, 0.052);
+  plank(face, bark, 0, 1.585, -0.045, 1.48, 0.115, 0.65);
+  plank(face, crate, 0, 1.7, 0, 1.56, 0.042, 0.71);
+  for (const s of [-1, 1]) {
+    const x = s * 0.62;
+    plank(face, bark, x, 0.39, -0.057, 0.114, 1.21, 0.536);
+    plank(face, timber, x, 0.39, 0.201, 0.134, 1.21, 0.1);
+    for (const y of [0.39, 1.49]) {
+      plank(face, iron, x, y, 0.201, 0.146, 0.094, 0.11);
+      plank(face, brass, x, y + 0.03, 0.201, 0.15, 0.027, 0.116);
+    }
+
+    // The tiles flare at the eaves and narrow towards the ridge.
+    const tile = (u: number, t: number, lift = 0): Point => [
+      u * (0.85 - 0.31 * t),
+      1.77 + 0.24 * t ** 1.5 + 0.065 * u ** 4 * (1 - t) + lift,
+      s * 0.475 * (1 - t),
+    ];
+    for (let i = 0; i < 10; i++) {
+      const a = i / 5 - 1,
+        b = a + 0.2;
+      const clay = i % 2 ? roof : glaze;
+      face(iron, tile(a, 0), tile(b, 0), tile(b, 0, -0.05), tile(a, 0, -0.05));
+      face(
+        brass,
+        tile(a, 0, -0.05),
+        tile(b, 0, -0.05),
+        tile(b, 0, -0.063),
+        tile(a, 0, -0.063),
+      );
+      face(
+        crate,
+        tile(a, 0, -0.063),
+        tile(b, 0, -0.063),
+        [b * 0.76, 1.72, s * 0.34],
+        [a * 0.76, 1.72, s * 0.34],
+      );
+      for (const [low, high] of [
+        [0, 0.42],
+        [0.42, 1],
+      ] as const) {
+        face(clay, tile(a, low), tile(b, low), tile(b, high), tile(a, high));
+        face(
+          glaze,
+          tile(a, low),
+          tile(a + 0.025, low, 0.018),
+          tile(a + 0.025, high, 0.018),
+          tile(a, high),
+        );
+        face(
+          roof,
+          tile(a + 0.025, low, 0.018),
+          tile(a + 0.05, low),
+          tile(a + 0.05, high),
+          tile(a + 0.025, high, 0.018),
+        );
+      }
+    }
+    for (const end of [-1, 1]) {
+      const hip: Point = [end * 0.85, 1.776, 0];
+      face(roof, hip, tile(end, 0), tile(end, 0.42));
+      face(glaze, hip, tile(end, 0.42), tile(end, 1));
+      face(iron, hip, tile(end, 0), tile(end, 0, -0.063), [end * 0.85, 1.71, 0]);
+      face(
+        crate,
+        [end * 0.85, 1.71, 0],
+        tile(end, 0, -0.063),
+        [end * 0.76, 1.72, s * 0.34],
+        [end * 0.76, 1.72, 0],
+      );
+    }
+  }
+  plank(face, roof, 0, 1.99, 0, 1.21, 0.07, 0.115);
+  for (const x of [-0.56, 0.56]) plank(face, brass, x, 1.982, 0, 0.033, 0.098, 0.122);
+
+  // Leave a sightline through the horizontal gap to the bar inside the window.
+  for (const s of [-1, 1]) {
+    const width = open ? 0.126 : 0.545;
+    const x = s * (0.555 - width / 2);
+    for (const y of [0.856, 1.302]) {
+      plank(face, crate, x, y, 0.095, width, 0.284, 0.056);
+      const boards = open ? 1 : 4;
+      for (let i = 0; i < boards; i++) {
+        const w = width / boards;
+        panel(i % 2 ? timber : cut, x - width / 2 + i * w, y, 0.126, w - 0.007, 0.284);
+      }
+      const strap = y < 1 ? 0.916 : 1.455;
+      plank(face, bark, x, strap, 0.14, width, 0.064, 0.042);
+      for (const edge of [-1, 1])
+        panel(
+          brass,
+          x + edge * (width / 2 - 0.032) - 0.013,
+          strap + 0.014,
+          0.164,
+          0.026,
+          0.036,
+        );
+    }
+    plank(face, bark, s * 0.534, 0.856, 0.126, 0.044, 0.73, 0.04);
+  }
+  if (!open) {
+    plank(face, lacquer, 0, 1.16, 0, 1.15, 0.104, 0.094);
+    for (const x of [-0.362, -0.09, 0.09, 0.362])
+      plank(face, brass, x, 1.151, 0, 0.046, 0.122, 0.112);
+    return;
+  }
+
+  // A warm paper screen behind the counter shares the lantern's light.
+  face(
+    straw,
+    [-0.54, 0.86, -0.27],
+    [0.54, 0.86, -0.27],
+    [0.54, 1.59, -0.27],
+    [-0.54, 1.59, -0.27],
+    "paper",
+  );
+  for (const x of [-0.37, -0.185, 0, 0.185, 0.37])
+    panel(bark, x - 0.009, 0.856, -0.265, 0.018, 0.74);
+  for (const y of [1.045, 1.23, 1.415]) panel(bark, -0.54, y, -0.261, 1.08, 0.02);
+
+  // The open register slopes towards the road, with a bookmark over the sill.
+  plank(face, lacquer, -0.08, 0.856, 0.296, 0.45, 0.024, 0.306);
+  for (const s of [-1, 1]) {
+    const page = (u: number, v: number, lift = 0): Point => [
+      -0.08 + s * u,
+      0.891 + 0.12 * u + 0.23 * v + lift,
+      0.44 - v,
+    ];
+    face([255, 237, 177], page(0, 0), page(0.21, 0), page(0.21, 0.286), page(0, 0.286));
+    face(
+      straw,
+      page(0, 0),
+      page(0.21, 0),
+      [s * 0.21 - 0.08, 0.88, 0.44],
+      [-0.08, 0.88, 0.44],
+    );
+    face(
+      cut,
+      page(0.21, 0),
+      page(0.21, 0.286),
+      [s * 0.21 - 0.08, 0.88, 0.154],
+      [s * 0.21 - 0.08, 0.88, 0.44],
+    );
+    for (let i = 0; i < 5; i++) {
+      const v = 0.055 + 0.042 * i,
+        end = i % 2 ? 0.13 : 0.173;
+      face(
+        iron,
+        page(0.034, v, 0.002),
+        page(end, v, 0.002),
+        page(end, v + 0.009, 0.002),
+        page(0.034, v + 0.009, 0.002),
+      );
+    }
+  }
+  face(
+    lacquer,
+    [-0.097, 0.888, 0.466],
+    [-0.063, 0.888, 0.466],
+    [-0.063, 0.915, 0.36],
+    [-0.097, 0.915, 0.36],
+  );
+  face(
+    lacquer,
+    [-0.097, 0.888, 0.466],
+    [-0.063, 0.888, 0.466],
+    [-0.066, 0.708, 0.473],
+    [-0.1, 0.733, 0.473],
+  );
 };
 
 const sealedCargo = (face: Face) => {

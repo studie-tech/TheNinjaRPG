@@ -52,6 +52,8 @@ export const villageScenery = {
   seedPotatoes: { label: "Seed potato crate", closeUp: true },
   grainWall: { label: "Loose wall stone between rice sacks", closeUp: true },
   grainDrop: { label: "Payment box between rice sacks", closeUp: true },
+  passShutter: { label: "Barred waystation window", closeUp: true },
+  passWindow: { label: "Open waystation window", closeUp: true },
   raidStone: { label: "Scorched stone with one signal strip", closeUp: true },
   recoveryStone: { label: "Scorched stone with two signal strips", closeUp: true },
   blacksteelShard: { label: "Blacksteel shard in split stone", closeUp: true },

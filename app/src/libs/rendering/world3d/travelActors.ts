@@ -121,6 +121,7 @@ const usesLandmarkModel = (
 
 // Hand-built props face their approach at life size unless they need extra
 // room in a close-up or share the tile with a resident.
+const waystation = { scale: 1, beside: 1.28, detailScale: 2.8, detailFocus: 0.7 };
 const landmarkPlacement: Partial<
   Record<
     StoryLandmark["kind"],
@@ -128,6 +129,7 @@ const landmarkPlacement: Partial<
       scale: number;
       beside?: number;
       detailScale?: number;
+      detailFocus?: number;
       yaw?: number;
       x?: number;
       z?: number;
@@ -140,6 +142,8 @@ const landmarkPlacement: Partial<
   blossomBasket: { scale: 0.84 },
   taggedBasket: { scale: 0.84 },
   cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
+  passShutter: waystation,
+  passWindow: waystation,
   cat: { scale: 1.08 },
   fieldComputer: { scale: 0.86 },
   darkBeacon: { scale: 0.6 },
@@ -282,6 +286,7 @@ export const createWorldTravelActors = (options: {
       release: () => void;
       closeUp: boolean;
       detailScale?: number;
+      detailFocus?: number;
     }
   >();
   const landmarkPosition = (key: string) => landmarks.get(key)?.root.position;
@@ -305,6 +310,7 @@ export const createWorldTravelActors = (options: {
           kind: site.kind,
           closeUp: site.facing !== undefined,
           detailScale: prop?.detailScale,
+          detailFocus: prop?.detailFocus,
           root,
           release: mountLandmark(root, site.kind),
         });

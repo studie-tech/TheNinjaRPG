@@ -583,7 +583,7 @@ const standard = (
   }
 };
 
-export const lantern = (face: Face, x: number, y: number, r: number) => {
+export const lantern = (face: Face, x: number, y: number, r: number, dye = paper) => {
   face(
     timber,
     [x - 0.115, y - 0.19, -0.078],
@@ -630,7 +630,7 @@ export const lantern = (face: Face, x: number, y: number, r: number) => {
   ];
   for (let i = 0; i < 6; i++) {
     face(
-      paper,
+      dye,
       edge(i, -0.49),
       edge(i + 1, -0.49),
       edge(i + 1, -0.06),

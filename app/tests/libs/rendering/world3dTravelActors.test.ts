@@ -276,6 +276,8 @@ it.each([
   ["seedPotatoes", 1, 0, true],
   ["grainWall", 0, 2, undefined],
   ["grainDrop", 1, 0, undefined],
+  ["passShutter", 0, 2, undefined],
+  ["passWindow", 1, 0, undefined],
   ["raidStone", 1, 0, undefined],
   ["recoveryStone", 0, 2, undefined],
   ["blacksteelShard", 1, 0, undefined],
@@ -467,20 +469,21 @@ const removePendingProp = (
   return { pending, empty };
 };
 
+const front = (mesh: Mesh, x: number, y: number) => {
+  const ray = new Raycaster(new Vector3(x, y, 1), new Vector3(0, 0, -1));
+  const hit = ray.intersectObject(mesh)[0]!;
+  const colour = mesh.geometry.getAttribute("color");
+  return {
+    z: hit.point.z,
+    colour: new Vector3().fromBufferAttribute(colour, hit.face!.a),
+    uv: hit.uv!,
+  };
+};
+
 it("clears the payment box and paper, leaving the ledge and loose stone between the sacks", () => {
   const { pending, empty } = removePendingProp("grainDrop", "grainWall");
   const drop = new Mesh(pending.geometry, pending.material);
   const wall = new Mesh(empty.geometry, empty.material);
-  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1));
-  const front = (mesh: Mesh, x: number, y: number) => {
-    ray.ray.origin.set(x, y, 1);
-    const hit = ray.intersectObject(mesh)[0]!;
-    const colour = mesh.geometry.getAttribute("color");
-    return {
-      z: hit.point.z,
-      colour: new Vector3().fromBufferAttribute(colour, hit.face!.a),
-    };
-  };
   const stone = front(wall, 0, 0.38);
   const ledge = front(wall, 0, 0.28);
   const strap = front(drop, -0.076, 0.38);
@@ -491,6 +494,61 @@ it("clears the payment box and paper, leaving the ledge and loose stone between 
   expect(paper.colour.z).toBeGreaterThan(0.8);
   expect(paper.z).toBeLessThan(strap.z);
   expect(paper.z).toBeGreaterThan(stone.z);
+});
+
+it("opens the barred pass window beside its resident, lighting the lantern and exposing the register", () => {
+  const f = fixture();
+  const map = sectorMap(6, 6);
+  const post = villagePost.parse({
+    side: 0,
+    prop: "passWindow",
+    resident: dutyOfficer,
+  });
+  map.anchors.push({ key: "pass", x: 2, y: 3, post });
+  const mount = (scene: NormalizedSectorMap) => {
+    const { actors, landmarks } = villageCast(scene);
+    f.actors.sync({ ...f.snapshot, users: actors, landmarks });
+    f.update(100);
+    const key = landmarks[0]!.key;
+    const { root } = f.actors.landmark(key)!;
+    const resident = f.actors.records.get(key)!;
+    expect(root.position.distanceTo(resident.root.position)).toBeCloseTo(1.28);
+    expect(root.children).toHaveLength(1);
+    const mesh = root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error("Missing pass window");
+    // Sample the local front with picking enabled.
+    const model = new Mesh(mesh.geometry, mesh.material);
+    const bounds = new Box3().setFromObject(model);
+    expect(bounds.min.y).toBeCloseTo(0);
+    expect(bounds.max.y).toBeCloseTo(2.08);
+    expect(bounds.getSize(new Vector3()).x).toBeCloseTo(1.7);
+    expect(bounds.getSize(new Vector3()).z).toBeCloseTo(0.95);
+    const lamp = front(model, 0.635, 1.34);
+    expect(lamp.uv.y).toBeGreaterThan(0.5);
+    expect(lamp.colour.x).toBeGreaterThan(10 * lamp.colour.y);
+    return { mesh, model, light: compile(mesh.material).uniforms.streetLight?.value };
+  };
+  const shut = mount(
+    stagePendingProps(map, [{ anchor: "pass", pendingProp: "passShutter" }]),
+  );
+  expect(shut.light).toBe(0);
+  for (const x of [-0.36, 0.36]) {
+    const brass = front(shut.model, x, 1.21);
+    expect(brass.colour.x).toBeGreaterThan(0.9);
+    expect(brass.colour.y).toBeGreaterThan(0.5);
+    expect(brass.z).toBeGreaterThan(front(shut.model, 0, 1.21).z);
+    for (const y of [1.06, 1.35])
+      expect(front(shut.model, x, y).z).toBeGreaterThan(brass.z);
+  }
+  const open = mount(map);
+  expect(shut.mesh.parent).toBeNull();
+  expect(open.light).toBe(1);
+  for (const x of [-0.36, 0, 0.36])
+    expect(front(open.model, x, 1.21).z).toBeLessThan(-0.2);
+  const page = front(open.model, 0.06, 0.935);
+  expect(page.z).toBeGreaterThan(0.2);
+  expect(page.colour.z).toBeGreaterThan(0.6);
+  expect(front(shut.model, 0.06, 0.935).z).toBeLessThan(page.z);
 });
 
 it("removes both tuning fork prongs without changing the split stone or bell", () => {

@@ -661,7 +661,12 @@ export const createChaseCamera = (
       speed = 0,
       liftAboveGround = 0,
       speaker?: Vector3,
-      site?: { root: { position: Vector3 }; closeUp: boolean; detailScale?: number },
+      site?: {
+        root: { position: Vector3 };
+        closeUp: boolean;
+        detailScale?: number;
+        detailFocus?: number;
+      },
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
@@ -893,10 +898,12 @@ export const createChaseCamera = (
         // Raise the eye for wide props to keep the player out of shot.
         const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
         const size = site.detailScale ?? 1;
-        face.copy(landmark).y += 0.18;
+        // A raised subject needs the same clearance above the sill in landscape.
+        const heightScale = site.detailFocus === undefined ? 1 : size;
+        face.copy(landmark).y += site.detailFocus ?? 0.18;
         eye
           .setFromCylindricalCoords(
-            Math.max(1.55 + propTilt * 7, (1.13 * size) / aspect),
+            Math.max((1.55 + propTilt * 7) * heightScale, (1.13 * size) / aspect),
             yaw + 0.34,
             0.86 * size,
           )
