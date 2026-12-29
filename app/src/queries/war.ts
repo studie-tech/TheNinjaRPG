@@ -2303,9 +2303,9 @@ export const findWarViewer = (client: Pick<DrizzleClient, "query">, userId: stri
     where: eq(userData.userId, userId),
   });
 
-/** The objective panel also needs the viewer's mission and eligibility fields. */
+/** The objective panel checks mission eligibility and mercenary assignments across wars. */
 export const findObjectiveWarViewer = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   userId: string,
 ) =>
   client.query.userData.findFirst({
@@ -2313,6 +2313,13 @@ export const findObjectiveWarViewer = (
       ...warViewer.columns,
       ...questAvailabilityUserColumns,
       warMission: true,
+    },
+    extras: {
+      mercenaryWarId: sql<
+        string | null
+      >`${selectWarMercenaryForFetchMercenaryWarId(client, userId)}`.as(
+        "mercenaryWarId",
+      ),
     },
     with: warViewer.with,
     where: eq(userData.userId, userId),

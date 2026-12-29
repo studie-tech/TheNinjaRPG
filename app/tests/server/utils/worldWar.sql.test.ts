@@ -2755,7 +2755,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     expect(field.result?.camps).toEqual([{ ...last, scores: [score] }]);
     expect(field.result?.war).not.toHaveProperty("warCamps");
-    expect(field.statements).toHaveLength(5);
+    expect(field.statements).toHaveLength(4);
 
     await db.delete(village).where(eq(village.id, "f-hideout"));
     const { resolution, waited } = await db.transaction(async (tx) => {

@@ -514,7 +514,6 @@ export const warRouter = createTRPCRouter({
         rawCypherHunts,
         contributions,
         combatContributions,
-        mercenaryWarId,
       ] = await Promise.all([
         findWarForGetObjectiveWarInfo(ctx.drizzle, input, getUtcDayKey(now)),
         findObjectiveWarViewer(ctx.drizzle, ctx.userId),
@@ -524,7 +523,6 @@ export const warRouter = createTRPCRouter({
           ? []
           : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
         input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
-        fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!warInfo?.rules) return null;
@@ -541,7 +539,12 @@ export const warRouter = createTRPCRouter({
         }),
       };
       const worldWar = isWorldWar(activeWar);
-      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
+      const side = getWarSide(
+        activeWar,
+        user.villageId,
+        user.userId,
+        user.mercenaryWarId,
+      );
       const viewerParticipant = worldWar
         ? (activeWar.participants.find((p) => p.villageId === user.villageId) ?? null)
         : null;
