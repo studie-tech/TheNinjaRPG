@@ -12,6 +12,8 @@ import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
+import { ResidentOutfit } from "@/screens/manual/ResidentOutfit";
+import { stripHtmlPreview } from "@/utils/string";
 import {
   briefingAnchor,
   encounterProblem,
@@ -339,7 +341,7 @@ export function VillageEncounterEditor({
                       }}
                     />
                     <span className="truncate">
-                      {o.id} · {o.description}
+                      {o.id} · {stripHtmlPreview(o.description ?? "")}
                     </span>
                   </label>
                 ),
@@ -969,7 +971,7 @@ export function PostDialogueEditor({
     if (key) rows.push({ villageId: village.id, anchor: key, line });
     const rest = scene.topics.filter((t) => t !== current);
     if (rows.length) rest.push({ objectiveId: topic.objectiveId, greetings: rows });
-    change({ topics: rest });
+    change({ ...scene, topics: rest });
   };
   const update = (patch: Partial<NonNullable<PostDialogue["ending"]>>) => {
     const hasText = (t: NonNullable<PostDialogue["ending"]>) =>
@@ -1031,6 +1033,13 @@ export function PostDialogueEditor({
   return (
     <ContentBox title="Resident dialogue" initialBreak>
       <fieldset className="@container space-y-3 p-3" disabled={disabled}>
+        {starter && local && (
+          <FieldReaderEditor
+            objectives={objectives}
+            value={scene.field}
+            update={(reader) => change({ ...scene, field: reader })}
+          />
+        )}
         <div className="flex flex-wrap gap-2">
           {!local && (
             <Button
@@ -1185,5 +1194,109 @@ export function PostDialogueEditor({
         </div>
       </fieldset>
     </ContentBox>
+  );
+}
+
+function FieldReaderEditor({
+  objectives,
+  value,
+  update,
+}: {
+  objectives: ZodQuestFormType["content"]["objectives"];
+  value: PostDialogue["field"];
+  update: (reader?: PostDialogue["field"]) => void;
+}) {
+  const arrivals = objectives.filter(
+    (o) =>
+      o.task === "move_to_location" &&
+      objectives.some(
+        (next) =>
+          next.id === o.nextObjectiveId &&
+          next.task === "dialog" &&
+          !next.overworldPlacementId,
+      ),
+  );
+  if (!arrivals.length && !value) return null;
+  const edit = (patch: Partial<NonNullable<VillagePost["resident"]>>) => {
+    if (value) update({ ...value, resident: { ...value.resident, ...patch } });
+  };
+  return (
+    <div className="rounded border p-2">
+      <label>
+        Field reader after arrival
+        <select
+          className={field}
+          value={value?.after ?? ""}
+          onChange={(e) => {
+            const after = e.target.value;
+            update(
+              after
+                ? {
+                    after,
+                    resident: value?.resident ?? {
+                      ...dutyOfficer,
+                      name: "Examiner",
+                      role: "Proctor",
+                      greeting: "Your paper is ready.",
+                    },
+                  }
+                : undefined,
+            );
+          }}
+        >
+          <option value="">No field reader</option>
+          {value && !arrivals.some((o) => o.id === value.after) && (
+            <option value={value.after}>{value.after} (missing arrival)</option>
+          )}
+          {arrivals.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.id} · {stripHtmlPreview(o.description ?? "")}
+            </option>
+          ))}
+        </select>
+      </label>
+      {value && (
+        <>
+          <p className="mb-2">
+            On arrival this reader presents consecutive letters beside the player’s
+            saved tile. Home greetings stay with their residents.
+          </p>
+          <div className="grid gap-2 @2xl:grid-cols-2">
+            <label>
+              Reader name
+              <input
+                className={field}
+                maxLength={100}
+                value={value.resident.name}
+                onChange={(e) => edit({ name: e.target.value })}
+              />
+            </label>
+            <label>
+              Reader role
+              <input
+                className={field}
+                maxLength={100}
+                value={value.resident.role}
+                onChange={(e) => edit({ role: e.target.value })}
+              />
+            </label>
+          </div>
+          <label>
+            Reader greeting
+            <textarea
+              className={field}
+              maxLength={1200}
+              value={value.resident.greeting}
+              onChange={(e) => edit({ greeting: e.target.value })}
+            />
+          </label>
+          <ResidentOutfit
+            field={field}
+            portrait={value.resident.npcPortrait}
+            onChange={(npcPortrait) => edit({ npcPortrait })}
+          />
+        </>
+      )}
+    </div>
   );
 }

@@ -9,9 +9,12 @@ import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as terrain from "@/libs/rendering/world3d/sectorPreview";
 import { packSectorMap } from "@/libs/sector-map/packing";
-import { VillageEncounterEditor } from "@/screens/manual/quest/edit/VillageEncounterEditor";
+import {
+  PostDialogueEditor,
+  VillageEncounterEditor,
+} from "@/screens/manual/quest/edit/VillageEncounterEditor";
 import { VillagePostEditor } from "@/screens/manual/world/sector-maps/SectorMapEditorScreen";
-import type { VillageEncounter } from "@/validators/encounter";
+import type { PostDialogue, VillageEncounter } from "@/validators/encounter";
 import type { ZodQuestFormType } from "@/validators/objectives";
 import { trackerQuest } from "../setup/quest";
 import { sectorMap } from "../setup/sectorMap";
@@ -429,4 +432,105 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   fireEvent.change(view.getByLabelText(/While unfinished/), { target: { value: "" } });
   fireEvent.click(view.getByRole("checkbox", { name: /unavailable/ }));
   expect(checkbox()).toBeNull();
+});
+
+it("preserves the examiner when editing a home greeting and can retarget, edit and remove the reader", () => {
+  const resident = {
+    ...dutyOfficer,
+    name: "Masked proctor",
+    npcPortrait: "https://utfs.io/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
+  };
+  const village = {
+    id: "v",
+    type: "VILLAGE",
+    name: "Shirohana",
+    sector: 1,
+    anchors: [{ key: "hall", x: 1, y: 1, post: { side: 1, resident: dutyOfficer } }],
+  };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: {
+      encounterPosts: { useQuery: () => ({ data: { villages: [village] } }) },
+    },
+    profile: {
+      getAllAiNames: {
+        useQuery: () => ({
+          data: [{ username: "Proctor", avatar: resident.npcPortrait }],
+        }),
+      },
+    },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const initial = {
+    field: { after: "wake", resident },
+    topics: [
+      {
+        objectiveId: "open",
+        greetings: [{ villageId: "v", anchor: "hall", line: "Take this." }],
+      },
+    ],
+  };
+  let last: PostDialogue | undefined;
+  function Editor() {
+    const [scene, setScene] = useState<PostDialogue | undefined>(initial);
+    const quest = trackerQuest(
+      "paper",
+      [
+        {
+          id: "open",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Sit the exam", nextObjectiveId: "wake" }],
+        },
+        { id: "wake", task: "move_to_location", nextObjectiveId: "question" },
+        {
+          id: "question",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Go back", nextObjectiveId: "home" }],
+        },
+        { id: "home", task: "move_to_location", nextObjectiveId: "note" },
+        { id: "note", task: "dialog" },
+      ],
+      "starter",
+      { consecutiveObjectives: true, content: { postDialogue: scene } },
+    ) as unknown as ZodQuestFormType;
+    return (
+      <PostDialogueEditor
+        quest={quest}
+        disabled={false}
+        change={(next) => {
+          last = next;
+          setScene(next);
+        }}
+      />
+    );
+  }
+  const view = render(<Editor />);
+  const input = (name: RegExp, value: string) =>
+    fireEvent.change(view.getByLabelText(name), { target: { value } });
+  input(/Greeting in Shirohana/, "Read this.");
+  expect(last?.field).toEqual(initial.field);
+  const saved = last?.topics;
+  expect(saved?.[0]).toMatchObject({ greetings: [{ line: "Read this." }] });
+  input(/Field reader after arrival/, "home");
+  input(/Reader name/, "Captain");
+  input(/Reader role/, "Proctor");
+  input(/Reader greeting/, "Welcome back.");
+  expect(last?.field).toEqual({
+    after: "home",
+    resident: {
+      ...resident,
+      name: "Captain",
+      role: "Proctor",
+      greeting: "Welcome back.",
+    },
+  });
+  fireEvent.click(view.getByLabelText("Use AI outfit"));
+  expect(last?.field?.resident.npcPortrait).toBeUndefined();
+  expect(last?.field?.resident.clothing).toEqual(resident.clothing);
+  input(/Field reader after arrival/, "");
+  expect(last?.field).toBeUndefined();
+  expect(last?.topics).toEqual(saved);
+  expect(view.queryByLabelText(/Reader name/)).toBeNull();
+  input(/Field reader after arrival/, "wake");
+  expect(last?.field?.after).toBe("wake");
+  expect(last?.topics).toEqual(saved);
 });
