@@ -3,11 +3,10 @@ import { emailReminder, metaDeletion, sanctionTombstone } from "@/drizzle/schema
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
+export type MetaDeletionJob = { code: string; encryptedId: string; issuedAt: Date };
+
 /** Retries must never put an identifier back into a completed receipt. */
-export const enqueueMetaDeletion = (
-  db: DrizzleClient,
-  request: { code: string; encryptedId: string; issuedAt: Date },
-) =>
+export const enqueueMetaDeletion = (db: DrizzleClient, request: MetaDeletionJob) =>
   db
     .insert(metaDeletion)
     .values(request)
@@ -22,17 +21,13 @@ export const lookupMetaReceipt = (db: DrizzleClient, code: string) =>
     where: eq(metaDeletion.code, code),
   });
 
-const due = (now: Date, code?: string) =>
-  and(
-    code ? eq(metaDeletion.code, code) : undefined,
-    isNull(metaDeletion.completedAt),
-    lte(metaDeletion.nextAttemptAt, now),
-  );
+const due = (now: Date) =>
+  and(isNull(metaDeletion.completedAt), lte(metaDeletion.nextAttemptAt, now));
 
-/** Fetch one requested receipt or the oldest due batch for the hourly cleaner. */
-export const listDueMetaDeletions = (db: DrizzleClient, now: Date, code?: string) =>
+/** Fetch the oldest due batch for the hourly cleaner. */
+export const listDueMetaDeletions = (db: DrizzleClient, now: Date) =>
   db.query.metaDeletion.findMany({
-    where: due(now, code),
+    where: due(now),
     orderBy: asc(metaDeletion.nextAttemptAt),
     limit: 5,
   });
@@ -51,7 +46,7 @@ export const claimMetaDeletion = (
       attempts: sql`${metaDeletion.attempts} + 1`,
       nextAttemptAt: secondsFromNow(10 * 60),
     })
-    .where(due(now, code));
+    .where(and(eq(metaDeletion.code, code), due(now)));
 
 /** Release the owned lease, retaining the encrypted ID only for a daily review retry. */
 export const finishMetaDeletionAttempt = (

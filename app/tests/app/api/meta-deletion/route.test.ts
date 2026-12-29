@@ -109,6 +109,36 @@ describe("Meta callback authentication", () => {
     expect(await response.text()).not.toContain(id);
     expect(tasks).toHaveLength(0);
   });
+  it("claims the accepted job without reading the queue or guessing its retry count", async () => {
+    const report = vi.spyOn(sentry, "captureException").mockReturnValue("test");
+    const remove = vi
+      .spyOn(clerk, "removeFacebookLogin")
+      .mockRejectedValue(new Error(id));
+    const findMany = vi.fn();
+    const claim = vi.fn().mockResolvedValue({ rowsAffected: 1 });
+    stubDatabase({
+      insert: () => ({ values: () => ({ onDuplicateKeyUpdate: vi.fn() }) }),
+      query: { metaDeletion: { findMany } },
+      update: () => ({ set: () => ({ where: claim }) }),
+    });
+    const tasks: Array<() => unknown> = [];
+    const response = await afterTasks.run(tasks, () => POST(request()));
+    const { confirmation_code } = (await response.json()) as {
+      confirmation_code: string;
+    };
+    expect(claim).not.toHaveBeenCalled();
+    for (const task of tasks) await task();
+    expect(findMany).not.toHaveBeenCalled();
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith(id, new Date(now * 1000));
+    expect(report).toHaveBeenCalledWith(
+      new Error("Facebook data deletion needs a retry"),
+      {
+        tags: { task: "meta-deletion" },
+        extra: { receiptPrefix: confirmation_code.slice(0, 12) },
+      },
+    );
+  });
 });
 
 describe("public Meta receipts", () => {
@@ -245,6 +275,7 @@ describeWithDatabase("durable Meta requests", () => {
     expect(row?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 86_390_000);
     expect(row?.leaseId).toBeNull();
     expect(row?.encryptedId).toBeTruthy();
+    await (await accept()).run();
     await processMetaDeletions();
     expect(remove).toHaveBeenCalledTimes(1);
     await db.update(metaDeletion).set({ nextAttemptAt: new Date(0) });

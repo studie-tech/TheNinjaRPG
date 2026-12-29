@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   try {
     const job = prepareMetaDeletion(data);
     await enqueueMetaDeletion(drizzleDB, job);
-    after(() => processMetaDeletions(job.code));
+    after(() => processMetaDeletions(job));
     return Response.json(
       {
         url: `${SITE_URL}/api/webhooks/meta/data-deletion?code=${job.code}`,

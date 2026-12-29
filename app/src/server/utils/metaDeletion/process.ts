@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
+import type { MetaDeletionJob } from "@/queries/metaDeletion";
 import {
   claimMetaDeletion,
   finishMetaDeletionAttempt,
@@ -17,29 +18,29 @@ import { decryptToken } from "@/server/utils/tokenEncryption";
 /** Run after acceptance and from the cleaner. Never send provider IDs, Clerk responses,
  * raw exceptions or database parameters to error reporting.
  */
-export const processMetaDeletions = async (code?: string) => {
+export const processMetaDeletions = async (accepted?: MetaDeletionJob) => {
+  if (accepted) return processDueDeletions(accepted);
   // A backlog of expired receipts must not consume the queue's claim window.
   await Promise.all([
-    processDueDeletions(code),
-    code
-      ? undefined
-      : retryOnDeadlock(() => pruneMetaReceipts(drizzleDB)).catch(() => {
-          Sentry.captureException(new Error("Facebook receipt cleanup failed"), {
-            tags: { task: "meta-deletion" },
-          });
-        }),
+    processDueDeletions(),
+    retryOnDeadlock(() => pruneMetaReceipts(drizzleDB)).catch(() => {
+      Sentry.captureException(new Error("Facebook receipt cleanup failed"), {
+        tags: { task: "meta-deletion" },
+      });
+    }),
   ]);
 };
 
-const processDueDeletions = async (code?: string) => {
+const processDueDeletions = async (accepted?: MetaDeletionJob) => {
   try {
     const now = new Date();
-    const jobs = await listDueMetaDeletions(drizzleDB, now, code);
+    // Duplicate callbacks share the same signed ID and issue time for this code.
+    const jobs = accepted ? [accepted] : await listDueMetaDeletions(drizzleDB, now);
     // Leave room for the remaining hourly tasks. A started receipt can still
     // need five ten-second Clerk calls, so stop claiming after ten seconds.
     const claimDeadline = now.getTime() + 10_000;
     for (const job of jobs) {
-      if (!code && Date.now() >= claimDeadline) break;
+      if (!accepted && Date.now() >= claimDeadline) break;
       const leaseId = nanoid();
       const claim = await claimMetaDeletion(drizzleDB, job.code, leaseId, now);
       if (claim.rowsAffected !== 1) continue;
@@ -66,7 +67,10 @@ const processDueDeletions = async (code?: string) => {
       } catch {
         Sentry.captureException(new Error("Facebook data deletion needs a retry"), {
           tags: { task: "meta-deletion" },
-          extra: { attempt: job.attempts + 1, receiptPrefix: job.code.slice(0, 12) },
+          extra: {
+            receiptPrefix: job.code.slice(0, 12),
+            ...("attempts" in job ? { attempt: job.attempts + 1 } : {}),
+          },
         });
       }
     }
