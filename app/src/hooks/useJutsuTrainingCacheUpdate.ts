@@ -27,10 +27,19 @@ export const useJutsuTrainingCacheUpdate = () => {
     timers: timers.prepareUpdate(),
   });
   /** Settle successors before refreshing ownership and timers. */
-  const refreshTraining = async () => {
+  const refreshTraining = async (onLearned?: () => Promise<boolean>) => {
+    const trainingQueue = utils.jutsu.getTrainingQueue;
+    const waiting = onLearned && trainingQueue.getData()?.waiting;
     // serial-invalidation-ok: the queue read starts successors before dependent recovery.
-    await utils.jutsu.getTrainingQueue.invalidate();
+    await trainingQueue.invalidate();
+    const remaining = trainingQueue.getData()?.waiting;
+    // A queued first level can advance quests or refund ryo. Another timer may have
+    // settled it, so the queue response alone cannot reconstruct the profile change.
+    const leftQueue = waiting?.some(
+      (job) => job.level === 1 && !remaining?.some((next) => next.id === job.id),
+    );
     await Promise.all([
+      leftQueue && onLearned?.(),
       utils.jutsu.getUserJutsus.invalidate(),
       utils.profile.getSidebarTimers.invalidate(),
       // A newly learned jutsu joins the owned block and shifts later offset pages. Loaded

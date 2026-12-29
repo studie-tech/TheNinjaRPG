@@ -325,7 +325,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   jutsus_mastered: {
     page: "/traininggrounds",
     how: "A new jutsu counts when its training starts, even from the queue. Evolution counts too. Extra levels don’t.",
-    action: "Open Jutsu at the Training Grounds and choose a technique marked Learn.",
+    action: "Tap a technique under Jutsu. Check for Learn in the title.",
     targets: [],
   },
   tower_defense_duty: {

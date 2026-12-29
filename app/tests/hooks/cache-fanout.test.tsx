@@ -324,6 +324,23 @@ it.each([
   },
 );
 
+it.each([
+  [1, false, 1],
+  [1, true, 0],
+  [2, false, 0],
+] as const)(
+  "reconciles progression when queued level %i starts (waiting: %s)",
+  async (level, waiting, reads) => {
+    const t = setup();
+    const before = { capacity: 3, waiting: [{ id: "job", level }] };
+    t.client.setQueryData(t.keys[2]!, before);
+    if (waiting) t.values[2] = before;
+    const refresh = vi.fn(async () => true);
+    await act(async () => t.view.result.current.training.refreshTraining(refresh));
+    expect(refresh).toHaveBeenCalledTimes(reads);
+  },
+);
+
 it("keeps sector updates bound to the captured sector when selection changes", async () => {
   const t = setup(),
     snapshot = t.view.result.current.sector.prepareSectorUpdate();
