@@ -124,8 +124,9 @@ describeWithDatabase("Personal hunting trails", () => {
     expect(results.filter((x) => x.success)).toHaveLength(1);
     const session = (await hunter.getSession())!.session;
     expect(session.content?.fieldHunt).toBe(true);
-    expect(session.readyAt!.getTime()).toBeGreaterThanOrEqual(
-      started + contract.preparationSeconds * 1000,
+    expect(session.startedAt.getTime()).toBeGreaterThanOrEqual(started);
+    expect(session.readyAt!.getTime()).toBe(
+      session.startedAt.getTime() + contract.preparationSeconds * 1000,
     );
     await db
       .update(huntingHabitat)

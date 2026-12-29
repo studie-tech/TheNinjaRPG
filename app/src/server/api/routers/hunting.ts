@@ -466,6 +466,7 @@ export const huntingRouter = createTRPCRouter({
         (!trail || user.longitude !== trail.track.x || user.latitude !== trail.track.y)
       )
         return errorResponse(moved);
+      const startedAt = new Date();
       // Retain habitat metadata for the board, but freeze only the selected contract.
       const next = {
         id: nanoid(),
@@ -477,10 +478,10 @@ export const huntingRouter = createTRPCRouter({
           ...(trail ? { fieldHunt: true } : {}),
         },
         readyAt: input.trail
-          ? new Date(Date.now() + contract.preparationSeconds * 1000)
+          ? new Date(startedAt.getTime() + contract.preparationSeconds * 1000)
           : undefined,
         sector,
-        startedAt: new Date(),
+        startedAt,
         version: (session?.version ?? -1) + 1,
       };
       // An unused zero-allowance row is harmless if another session wins the following CAS.
