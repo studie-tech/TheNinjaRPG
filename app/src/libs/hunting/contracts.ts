@@ -15,6 +15,16 @@ export const huntingAllowance = (
   const used = progress?.cooldownUntil && !cooling ? 0 : (progress?.used ?? 0);
   return { used, cooling, remaining: Math.max(0, contract.hunts - used) };
 };
+
+/** Describe the quarry's required profession rank alongside this hunter's allowance. */
+export const huntingAllowanceLabel = (
+  rank: HuntingContract["rank"],
+  remaining: number,
+) => {
+  const tier = rank === "NONE" ? "Unranked" : rank.replace(" RANK", " rank");
+  return `${tier} · ${remaining} ${remaining === 1 ? "hunt" : "hunts"} left`;
+};
+
 /** Contracts use the Hunter occupation and hunting XP, independently of character rank. */
 export const huntingEligibility = (
   occupation: string | null,

@@ -1,11 +1,12 @@
 import { ChevronRight, Footprints, PawPrint, Swords, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { huntDestination, type LocalHunt } from "@/hooks/useHuntTrails";
 import Countdown from "@/layout/Countdown";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { huntingAllowanceLabel } from "@/libs/hunting/contracts";
 import { type MapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -27,6 +28,7 @@ export function HuntAction({
       ? { x: u.longitude, y: u.latitude }
       : undefined,
   );
+  const allowanceId = useId();
   const [selected, select] = useState<{ id: string; from?: string }>();
   const { message, accept, action, start, pending, pusher, timeDiff } =
     useHuntingActions(undefined, sector);
@@ -42,6 +44,7 @@ export function HuntAction({
   const onSite = underfoot === hunt;
   if (!hunt || !position) return null;
   const { session, claim, name, remaining, sign, preparationSeconds } = hunt;
+  const allowance = huntingAllowanceLabel(hunt.rank, remaining);
   const track = () => {
     if (pending || moving()) return;
     if (!session)
@@ -105,16 +108,19 @@ export function HuntAction({
           </Button>
         ) : null}
       </div>
-      <div className="px-1 pb-2 text-sm wrap-anywhere text-amber-100 any-pointer-coarse:text-base">
+      <div
+        id={allowanceId}
+        className="px-1 pb-2 text-sm wrap-anywhere text-amber-100 any-pointer-coarse:text-base"
+      >
         {session?.readyAt && !onSite ? (
           <Countdown
             targetDate={session.readyAt}
             timeDiff={timeDiff}
             format={(ms) => `${reaction} · ${Math.ceil(ms / 1000)}s`}
-            onEndShow={`${remaining} hunts left`}
+            onEndShow={allowance}
           />
         ) : session?.readyAt ? (
-          `${remaining} hunts left`
+          allowance
         ) : (
           sign
         )}
@@ -148,6 +154,7 @@ export function HuntAction({
           onEndShow={
             <Button
               size="sm"
+              aria-describedby={allowanceId}
               className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
               disabled={pending}
               onClick={() => {
