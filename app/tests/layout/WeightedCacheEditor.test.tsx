@@ -10,7 +10,11 @@ const scroll = vi.fn();
 
 beforeEach(() => {
   scroll.mockClear();
-  installBrowserGlobals({ events: ["CustomEvent"], scrollIntoView: scroll });
+  installBrowserGlobals({
+    events: ["CustomEvent"],
+    resizeObserver: true,
+    scrollIntoView: scroll,
+  });
 });
 afterEach(() => {
   cleanup();
