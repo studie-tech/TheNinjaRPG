@@ -47,6 +47,10 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import { createChaseCamera } from "@/libs/rendering/world3d/exploration";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import {
+  instanceWorldModel,
+  modelSightLine,
+} from "@/libs/rendering/world3d/modelInstances";
 import { resourceOffset } from "@/libs/rendering/world3d/resourceSites";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -3842,6 +3846,59 @@ it("picks the opposite shoulder when another hunter would obscure the quarry", (
   expect(quarry.clone().project(chase.camera).x).toBeLessThan(0);
   expect(neighbor.position.clone().project(chase.camera).x).toBeGreaterThan(0);
 });
+
+it.each([
+  [390, 1],
+  [590, -1],
+] as const)(
+  "chooses a clear shoulder once past scenery at a reader on a %i px map",
+  (width, side) => {
+    const canvas = document.createElement("canvas");
+    Object.defineProperties(canvas, {
+      clientWidth: { value: width },
+      clientHeight: { value: 806 },
+    });
+    const player = new Vector3(110, 0, 3);
+    const reader = new Vector3(110, 0, 1.27);
+    const prop = new Mesh(new BoxGeometry(1.2, 4, 1.2));
+    const batch = instanceWorldModel(
+      prop,
+      [new Matrix4().makeTranslation(1.4 * side, 2, 2.4)],
+      8,
+      undefined,
+      true,
+    );
+    batch.container.position.copy(player);
+    batch.container.updateMatrixWorld();
+    const sight = vi.fn(modelSightLine([batch]));
+    const chase = createChaseCamera(canvas, 0.1 * side, vi.fn());
+    cleanups.push(
+      chase.dispose,
+      batch.dispose,
+      () => prop.geometry.dispose(),
+      () => prop.material.dispose(),
+    );
+    chase.follow(player, 100, undefined, true);
+    chase.faceQuarry(player, reader, []);
+    chase.follow(player, 200, undefined, true);
+    const chest = player.clone().setY(1.25);
+    expect(sight(chest, chase.camera.position)).toBeLessThan(1);
+    const visitor = new Group();
+    visitor.position.copy(player).x -= 0.76 * side;
+    chase.faceQuarry(player, reader, [{ root: visitor }], sight);
+    chase.follow(player, 300, undefined, true);
+    expect(sight(chest, chase.camera.position)).toBe(1);
+    expect(Math.sign(chase.camera.position.x - player.x)).toBe(-side);
+    const count = sight.mock.calls.length;
+    for (let t = 320; t < 1100; t += 20) chase.follow(player, t, undefined);
+    expect(sight.mock.calls).toHaveLength(count);
+    batch.container.position.x += 50;
+    batch.container.updateMatrixWorld();
+    chase.faceQuarry(player, reader, [], sight);
+    chase.follow(player, 1200, undefined, true);
+    expect(Math.sign(chase.camera.position.x - player.x)).toBe(-side);
+  },
+);
 
 it("avoids a canopy between the hunter and quarry on arrival without probing every frame", () => {
   const canvas = document.createElement("canvas");

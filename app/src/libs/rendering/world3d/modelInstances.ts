@@ -12,6 +12,7 @@ import {
   Sphere,
   Vector3,
 } from "three";
+import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { affineBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
@@ -359,6 +360,7 @@ export const instanceWorldModel = (
   let disposed = false;
   return {
     container,
+    sightBounds: windBend ? undefined : coverBounds,
     /** Preserve each pass's original cell visibility, uploading matrices only when its visible cells change. */
     updateCulling: (
       camera: Camera,
@@ -851,5 +853,30 @@ export const createWorldModelInstances = (
       for (const { mesh } of parts) mesh.dispose();
       container.removeFromParent();
     },
+  };
+};
+
+/** A guided arrival can try both shoulders against the static placement bounds
+ * already used for culling. Wind-driven canopies have their own trunk test. */
+export const modelSightLine = (
+  batches: readonly ReturnType<typeof instanceWorldModel>[],
+) => {
+  const sight = createCameraSightLine();
+  return (target: Vector3, eye: Vector3) => {
+    let fraction = 1;
+    for (const { container, sightBounds } of batches) {
+      if (!sightBounds) continue;
+      for (const cell of sightBounds) {
+        if (!cell) continue;
+        for (const { bounds } of cell) {
+          if (bounds.max.y - bounds.min.y < 1) continue;
+          fraction = Math.min(
+            fraction,
+            sight(target, eye, container.matrixWorld, bounds),
+          );
+        }
+      }
+    }
+    return fraction;
   };
 };

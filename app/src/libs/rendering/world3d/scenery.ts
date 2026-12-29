@@ -22,6 +22,7 @@ import {
 import {
   createInstanceView,
   instanceWorldModel,
+  modelSightLine,
 } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
@@ -212,6 +213,7 @@ export const instanceWorldScenery = async (
     return {
       container,
       lanterns: lights.lamps,
+      sightLine: () => modelSightLine(instances),
       trunks,
       dispose,
       /** Prepare separate colour and shadow instance buffers before either pass uploads them. */

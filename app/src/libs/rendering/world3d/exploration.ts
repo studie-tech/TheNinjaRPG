@@ -668,6 +668,7 @@ export const createChaseCamera = (
       hunter: { x: number; y: number; z: number },
       target: { x: number; y: number; z: number },
       actors?: Iterable<{ root: { position: Vector3; visible: boolean } }>,
+      scenery?: (target: Vector3, eye: Vector3) => number,
     ) => {
       const dx = hunter.x - target.x,
         dz = hunter.z - target.z;
@@ -680,7 +681,7 @@ export const createChaseCamera = (
       let offset = shoulderAngle(1.05);
       quarryAim = 0;
       // Choose a clear shoulder once. Nearby players keep their actual footing.
-      if (actors || cameraLimit) {
+      if (actors || cameraLimit || scenery) {
         const pivot = new Vector3(hunter.x, hunter.y + 1.25 * scale, hunter.z);
         const shot = (turn: number) => {
           const view = new Vector3()
@@ -692,8 +693,13 @@ export const createChaseCamera = (
             .add(pivot);
           const subject = new Vector3(target.x, target.y + 0.9 * scale, target.z);
           // Test both sightlines against the same walls and crowns as a conversation.
-          const subjectView = cameraLimit?.(subject, view, true) ?? 1;
-          const visible = Math.min(cameraLimit?.(pivot, view, true) ?? 1, subjectView);
+          const clearance = (point: Vector3) =>
+            Math.min(
+              cameraLimit?.(point, view, true) ?? 1,
+              scenery?.(point, view) ?? 1,
+            );
+          const subjectView = clearance(subject);
+          const visible = Math.min(clearance(pivot), subjectView);
           return {
             turn,
             visible,

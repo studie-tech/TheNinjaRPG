@@ -1104,7 +1104,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (framedSign) chase?.releaseQuarry();
         if (reader && own) {
           const position = actors.records.get(reader)?.root.position;
-          if (position) chase?.faceQuarry(own, position, actors.records.values());
+          if (position)
+            chase?.faceQuarry(
+              own,
+              position,
+              actors.records.values(),
+              entry?.model.scenery.sightLine(),
+            );
         }
         framedSign = undefined;
       } else if (
