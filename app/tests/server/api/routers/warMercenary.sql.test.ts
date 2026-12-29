@@ -530,6 +530,7 @@ describeWithDatabase("war mercenary contracts", () => {
     await expect(
       first.joinCypherQueue({ huntId: "hunt", teamId: "gone" }),
     ).rejects.toThrow("Wake response lost");
+    if (!replacement) throw new Error("Missing replacement Cypher group");
     expect(await kage.getCypherQueue()).toBe(replacement);
   });
 

@@ -125,6 +125,7 @@ describe("World War village and faction membership lock", () => {
     const member = {
       userId: "member-1",
       username: "Member",
+      activeWorldWarId: ACTIVE_WORLD_WAR.id,
       role: "USER",
       isOutlaw: false,
       isBanned: false,
