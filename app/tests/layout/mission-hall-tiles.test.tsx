@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
@@ -46,6 +47,7 @@ const hallData = [
   hallQuest("d-mission", "mission", "D"),
   hallQuest("d-errand", "errand", "D"),
   hallQuest("d-medical", "medical", "D"),
+  hallQuest("d-crime", "crime", "D", VILLAGE_SYNDICATE_ID),
   hallQuest("c-crime", "crime", "C"),
   hallQuest("c-medical", "medical", "C"),
   hallQuest("a-mission", "mission", "A"),
@@ -151,10 +153,14 @@ afterEach(async () => {
 });
 
 describe("Mission Hall tiles", () => {
-  it.each(["live", "ordinary"])(
-    "keeps the normal random draw for %s missions",
-    (kind) => {
-      const live = kind === "live";
+  it.each([
+    { type: "mission", live: true },
+    { type: "mission", live: false },
+    { type: "crime", live: true },
+    { type: "crime", live: false },
+  ] as const)(
+    "settles the random $type before opening its briefing (live=$live)",
+    ({ type, live }) => {
       const mutate = vi.fn(
         (
           _input: unknown,
@@ -179,10 +185,31 @@ describe("Mission Hall tiles", () => {
         </LayoutContextProvider>
       );
       const profile = assignment(live);
+      const crime = type === "crime";
+      if (crime) {
+        profile.isOutlaw = true;
+        profile.villageId = VILLAGE_SYNDICATE_ID;
+        const quest = profile.userQuests[0]?.quest;
+        if (!quest) throw new Error("Missing test assignment");
+        quest.questType = type;
+        quest.requiredVillage = VILLAGE_SYNDICATE_ID;
+        if (quest.content.encounter)
+          quest.content.encounter.briefing = {
+            anchor: "board",
+            line: "A job.",
+            questions: [],
+          };
+      }
       const view = render(hall({ ...profile, userQuests: [], questData: [] }));
       fireEvent.click(view.getByText("D-rank"));
-      fireEvent.click(view.getByRole("button", { name: "Accept Mission" }));
-      expect(mutate.mock.calls[0]?.[0]).toMatchObject({ type: "mission", rank: "D" });
+      fireEvent.click(
+        view.getByRole("button", { name: crime ? "Accept Crime" : "Accept Mission" }),
+      );
+      expect(mutate.mock.calls[0]?.[0]).toMatchObject({
+        type,
+        rank: "D",
+        userVillageId: profile.villageId,
+      });
       expect(push).not.toHaveBeenCalled();
       view.rerender(hall(profile));
       expect(getDefaultStore().get(missionEncounterAtom)).toBe(

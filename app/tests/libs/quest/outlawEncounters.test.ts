@@ -81,7 +81,20 @@ const outlaw = (villageId: string) => ({
   village: { id: villageId, sector: home.sector },
 });
 
-describe("Outlaw errands", () => {
+describe("Crimes Board assignments", () => {
+  it("only stages crimes at fixed Syndicate posts", () => {
+    const quest = trackerUser([errand(VILLAGE_SYNDICATE_ID)]).userQuests[0]?.quest;
+    if (!quest) throw new Error("Missing assignment");
+    quest.questType = "crime";
+    expect(encounterProblem(quest)).toBeUndefined();
+    expect(encounterProblem({ ...quest, requiredVillage: "other" })).toContain(
+      "Syndicate",
+    );
+    expect(encounterProblem({ ...quest, requiredVillage: null })).toContain(
+      "Syndicate",
+    );
+  });
+
   it("uses the board contact and local posts only for Syndicate residents", () => {
     const user = trackerUser([errand(null, shared)], [], outlaw(VILLAGE_SYNDICATE_ID));
     const quest = user.userQuests[0]?.quest;

@@ -28,6 +28,8 @@ import {
   MISSIONS_FULL_REWARD_COUNT,
   MISSIONS_PER_DAY,
   PVP_MISSIONS_PER_DAY,
+  type QuestType,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
   VILLAGE_SYNDICATE_ID,
   WAR_MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
@@ -99,7 +101,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const randomStartRequestRef = useRef(false);
   const [committedStart, setCommittedStart] = useState<
     | { context: string; questId: string }
-    | { context: string; type: "mission" | "errand"; rank: LetterRank }
+    | { context: string; type: QuestType; rank: LetterRank }
     | null
   >(null);
 
@@ -630,8 +632,9 @@ export default function MissionHall({ userData }: MissionHallProps) {
                                   onSuccess: (result) => {
                                     if (
                                       result.success &&
-                                      (setting.type === "mission" ||
-                                        setting.type === "errand") &&
+                                      VILLAGE_ENCOUNTER_QUEST_TYPES.includes(
+                                        setting.type,
+                                      ) &&
                                       !tutorial &&
                                       activeContextRef.current === activeContext
                                     ) {

@@ -254,7 +254,9 @@ export function encounterProblem(quest: {
     !quest.consecutiveObjectives ||
     quest.teamEnabled
   )
-    return "Village encounters require a solo mission or errand with consecutive objectives.";
+    return "Village encounters require a solo mission, crime or errand with consecutive objectives.";
+  if (quest.questType === "crime" && quest.requiredVillage !== VILLAGE_SYNDICATE_ID)
+    return "Choose the Syndicate for a Crimes Board encounter.";
   // A public entrance pins the tracker to its own tile and would reset the post timer.
   if (quest.publicLocations && objectives.some((o) => o.structureAssetId))
     return "Use a village post instead of a public structure for encounter stops.";
