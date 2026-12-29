@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { BloodrightOption, Jutsu } from "@/drizzle/schema";
 import {
   applyBloodrightChanges,
+  bloodrightGains,
   bloodrightNumericFields,
   buildBloodrightChanges,
   inheritBloodrightChanges,
@@ -14,7 +15,13 @@ import type { BattleUserJutsu, CompleteBattle } from "@/libs/combat/types";
 import type { BloodrightChange } from "@/validators/bloodright";
 import { bloodrightOptionSchema } from "@/validators/bloodright";
 import type { ZodAllTags } from "@/validators/combat";
-import { DamageTag, HealTag, StunTag } from "@/validators/combat";
+import {
+  AfterburnTag,
+  DamageTag,
+  HealTag,
+  ShieldTag,
+  StunTag,
+} from "@/validators/combat";
 
 const damage = DamageTag.parse({ power: 20 });
 const change = (patch: Partial<BloodrightChange> = {}): BloodrightChange => ({
@@ -293,5 +300,31 @@ describe("jutsu-specific Bloodright", () => {
     expect(userJutsuToAction(owned, battle, "owner").effects[0]).toMatchObject({
       power: 20,
     });
+  });
+});
+
+describe("Bloodright gains shown to players", () => {
+  const read = (patch: Partial<BloodrightChange>) => {
+    const [gain] = bloodrightGains([change(patch)]);
+    return `${gain?.label} ${gain?.amount}`;
+  };
+  it("names the effect and the amount in the effect's own unit", () => {
+    expect(read({})).toBe("Damage +5");
+    expect(read({ tag: AfterburnTag.parse({ power: 25 }) })).toBe("Afterburn +5%");
+    expect(
+      read({ tag: ShieldTag.parse({ health: 500 }), field: "health", value: 100 }),
+    ).toBe("Shield +100 HP");
+    expect(read({ field: "powerPerLevel", value: 0.2 })).toBe("Damage +0.2 per level");
+  });
+  it("tells a percentage increase apart from added percentage points", () => {
+    expect(read({ mode: "PERCENT", value: 10 })).toBe("Damage +10%");
+    expect(
+      read({ tag: AfterburnTag.parse({ power: 25 }), mode: "PERCENT", value: 10 }),
+    ).toBe("Afterburn +10% of its value");
+  });
+  it("names fields other than the effect's strength", () => {
+    expect(
+      read({ tag: AfterburnTag.parse({ power: 25 }), field: "rounds", value: 1 }),
+    ).toBe("Afterburn Rounds +1");
   });
 });

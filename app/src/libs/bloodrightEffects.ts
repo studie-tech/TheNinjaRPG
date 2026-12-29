@@ -1,4 +1,5 @@
 import type { BloodrightOption, Jutsu } from "@/drizzle/schema";
+import { TAG_LABELS } from "@/libs/combat/tagLabels";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
 import type {
   BloodrightAppliedChange,
@@ -99,6 +100,46 @@ export const applyBloodrightChanges = (
   // Rounds, chance and other constrained values must retain the tag's contract.
   return result.every((tag) => normalizeBloodrightTag(tag)) ? result : null;
 };
+
+/**
+ * What an option adds to its jutsu, one gain per change, such as "Afterburn +5%". Totals
+ * depend on the jutsu's level and on the other active options, so only the gain is stated.
+ */
+export const bloodrightGains = (changes: BloodrightChange[]): BloodrightGain[] =>
+  changes.map((change) => ({
+    label: gainLabel(change.tag.type, change.field),
+    amount: gainAmount(change),
+  }));
+
+/** One effect an option raises and by how much, read as "label amount". */
+export type BloodrightGain = { label: string; amount: string };
+
+/** The effect's name; fields other than its strength are named after it. */
+const gainLabel = (type: ZodAllTags["type"], field: string) => {
+  const parts = STRENGTH_FIELDS.includes(field)
+    ? []
+    : field.split(".").filter((part) => !/^\d+$/.test(part));
+  // Field names are camel case: "delayRounds" reads as "Delay Rounds".
+  const words = parts.flatMap((part) => part.split(/(?=[A-Z])/));
+  return [...TAG_LABELS[type].split(" "), ...words]
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
+};
+
+const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
+  const isPercentage =
+    (field === "power" || field === "powerPerLevel") &&
+    "calculation" in tag &&
+    tag.calculation === "percentage";
+  const amount = `+${value.toLocaleString("en-US")}`;
+  // A percentage of a percentage would read as added points without saying so.
+  if (mode === "PERCENT") return isPercentage ? `+${value}% of its value` : `+${value}%`;
+  const unit = field === "health" ? " HP" : isPercentage ? "%" : "";
+  return `${amount}${unit}${field === "powerPerLevel" ? " per level" : ""}`;
+};
+
+/** Fields that are the effect's own strength, so its name alone describes them. */
+const STRENGTH_FIELDS = ["power", "powerPerLevel", "health"];
 
 export type BloodrightJutsuIdentity = Pick<
   Jutsu,
