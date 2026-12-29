@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { huntAnchor, quarry } from "@/libs/hunting/quarry";
 import { huntTrail } from "@/libs/hunting/trails";
 import { minimapMarkers } from "@/libs/minimapMarkers";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
@@ -69,4 +70,49 @@ it("pins the sign until preparation starts and then pins the safe approach", () 
       { sector: map.sector, kind: "hunting", tile: { col: point.x, row: point.y } },
     ]);
   }
+});
+
+it("reserves distinct signs and approaches for each resident of a sector and stages its reaction", () => {
+  const { map } = huntingRange();
+  expect(new Set(quarry.map((q) => q.contractId)).size).toBe(18);
+  for (const sector of new Set(quarry.map((q) => q.sector))) {
+    const home = { ...map, sector };
+    const occupied = new Set<string>();
+    for (const q of quarry.filter((q) => q.sector === sector)) {
+      const trail = huntTrail(
+        home,
+        { id: q.contractId, aiId: q.aiId, sectors: [sector] },
+        0,
+      )!;
+      expect(trail.sign).toBe(q.sign);
+      expect(trail.behavior).toBe(q.behavior);
+      expect(trail.motion.at(-1)).toEqual(trail.target);
+      expect(trail.path.at(-2)).toEqual(trail.approach);
+      if (q.behavior === "guard") expect(trail.motion).toEqual([trail.target]);
+      if (q.behavior === "flee") expect(trail.motion).toEqual(trail.path);
+      if (q.behavior === "ambush") expect(trail.motion).toHaveLength(2);
+      for (const point of [trail.track, ...trail.path]) {
+        const key = JSON.stringify(point);
+        expect(occupied.has(key)).toBe(false);
+        occupied.add(key);
+      }
+    }
+  }
+});
+
+it("requires both a saved tracking rule and a reachable published sign to introduce a new creature", () => {
+  const { map, contract } = huntingRange();
+  const custom = { ...contract, id: "new", aiId: "boar" };
+  const tracking = { sign: "A torn root", behavior: "ambush" as const };
+  const track = { x: 7, y: 8 };
+  const authored = {
+    ...map,
+    anchors: [...map.anchors, { key: huntAnchor(custom.id), ...track }],
+  };
+  expect(huntTrail(map, { ...custom, tracking }, 0)).toBeUndefined();
+  expect(huntTrail(authored, custom, 0)).toBeUndefined();
+  expect(huntTrail(authored, { ...custom, tracking }, 0)).toMatchObject({
+    track,
+    ...tracking,
+  });
 });

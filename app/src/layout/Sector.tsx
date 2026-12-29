@@ -3061,6 +3061,7 @@ const Sector = (props: SectorProps) => {
               missionFrame.current.dialogue?.visit,
             ),
             cameraFocus: cameraFocusRef.current,
+            quarry: quarry?.sector === sectorRef.current ? quarry.focus : undefined,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
             window: travelWindow.current,
@@ -3208,6 +3209,7 @@ const Sector = (props: SectorProps) => {
       thirdPerson &&
       profile?.occupation === "HUNTER" &&
       profile.sector === sector,
+    sectorMap?.anchors,
     () => {
       actorRevisionRef.current++;
     },

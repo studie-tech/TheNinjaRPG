@@ -2,6 +2,9 @@ import type { OverworldInteractionType } from "@/drizzle/constants";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+/** Indexed like getNeighborCoordinates. The actor looks back toward the approach. */
+export const facingApproach = [2, 0, 3, 1, 5, 4] as const;
+
 /** What a figure of a story scene looks like, where it stands and what the player can do to it. */
 export type StoryActor = {
   /** Unique within the scenes on the map at once. */

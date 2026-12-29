@@ -37,7 +37,7 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
         revision,
         refetch: sector === undefined && !!(result.success || result.userPatch),
       });
-    setMessage(result.message);
+    setMessage(sector !== undefined && result.success ? "" : result.message);
     if (result.success)
       await Promise.all([
         utils.hunting.getBoard.invalidate(),
@@ -63,7 +63,7 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
     },
     onSuccess: async (result, _variables, revision) => {
       showActionReadinessToast(result);
-      setMessage(result.message);
+      setMessage(sector !== undefined && result.success ? "" : result.message);
       if (result.success && "battleId" in result && result.battleId) {
         if (!onStarted) loadBattle(result.battleId, result.battle);
         // Clear the previous result before publishing the new battle, as arena starts do.

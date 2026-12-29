@@ -106,7 +106,7 @@ describeWithDatabase("Personal hunting trails", () => {
   it("opens on the tracks, follows the accepted AI through a habitat closure, and admits combat only at the approach", async () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");
-    const [site] = await hunter.getTrails({ sector });
+    const [site] = (await hunter.getTrails({ sector })).trails;
     expect(site).toMatchObject({
       name: contract.name,
       session: null,
@@ -129,7 +129,7 @@ describeWithDatabase("Personal hunting trails", () => {
     await db
       .update(huntingHabitat)
       .set({ content: { ...terms, enabled: false, contracts: [] } });
-    const [hunt] = await hunter.getTrails({ sector });
+    const [hunt] = (await hunter.getTrails({ sector })).trails;
     expect(hunt?.target).toEqual(site!.target);
     expect(hunt?.art).toBeDefined();
     const fight = {
@@ -164,6 +164,19 @@ describeWithDatabase("Personal hunting trails", () => {
       battleId: null,
     });
     await walk(hunt!.approach);
+    const setBanned = (isBanned: boolean) =>
+      db.update(userData).set({ isBanned }).where(eq(userData.userId, "hunter"));
+    const banned = inTransactions(db, (tx) =>
+      beforeStatements(tx, userData, [() => setBanned(true)], {
+        when: (values) => "battleId" in values,
+      }),
+    );
+    expect(
+      (await callerForDatabase(huntingRouter, "hunter", banned).start(fight)).success,
+    ).toBe(false);
+    expect(await db.query.battle.findMany()).toHaveLength(0);
+    expect(await db.query.huntingSession.findFirst()).toMatchObject({ battleId: null });
+    await setBanned(false);
     expect(await hunter.start(fight)).toMatchObject({ success: true });
     expect(await db.query.battle.findFirst()).toMatchObject({
       extraState: { hunting: { mapId: "range", contract, used: 0 } },
@@ -176,7 +189,7 @@ describeWithDatabase("Personal hunting trails", () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");
     expect((await hunter.accept(accept)).success).toBe(true);
-    const [site] = await hunter.getTrails({ sector });
+    const [site] = (await hunter.getTrails({ sector })).trails;
     const session = site!.session!;
     const input = {
       id: session.id,
@@ -202,7 +215,7 @@ describeWithDatabase("Personal hunting trails", () => {
   it("reserves neither a moved sign nor an unrelated session, and keeps closed saved hunts on their own controls", async () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");
-    const [site] = await hunter.getTrails({ sector });
+    const [site] = (await hunter.getTrails({ sector })).trails;
     await walk(site!.track);
     const stale = beforeStatements(db, huntingSession, [() => walk(site!.approach)]);
     expect(
@@ -224,7 +237,7 @@ describeWithDatabase("Personal hunting trails", () => {
       content: { contracts: [contract] },
       startedAt: new Date(),
     });
-    expect(await hunter.getTrails({ sector })).toEqual([]);
+    expect((await hunter.getTrails({ sector })).trails).toEqual([]);
     expect(
       (await hunter.accept({ ...accept, version: 0, trail: site!.claim })).success,
     ).toBe(false);
@@ -232,5 +245,112 @@ describeWithDatabase("Personal hunting trails", () => {
       (await hunter.sessionAction({ id: "old", version: 0, action: "prepare" }))
         .success,
     ).toBe(true);
+  });
+
+  it("waits for wake-up before reserving a sign and rejects an old claim after release", async () => {
+    const db = await getTestDatabase();
+    const hunter = await callerFor(huntingRouter, "hunter");
+    const [site] = (await hunter.getTrails({ sector })).trails;
+    const packet = { ...accept, trail: site!.claim };
+    await walk(site!.track);
+    await db
+      .update(userData)
+      .set({ status: "ASLEEP", autoWakeUp: true })
+      .where(eq(userData.userId, "hunter"));
+    const delayed = beforeStatements(db, userData, [() => Bun.sleep(100)]);
+    expect(
+      (await callerForDatabase(huntingRouter, "hunter", delayed).accept(packet))
+        .success,
+    ).toBe(true);
+    const { id, version } = (await hunter.getSession())!.session;
+    expect(
+      (await hunter.sessionAction({ id, version, action: "finish" })).success,
+    ).toBe(true);
+    expect((await hunter.accept(packet)).success).toBe(false);
+    expect(await hunter.getSession()).toBeNull();
+    const [fresh] = (await hunter.getTrails({ sector })).trails;
+    expect(fresh!.claim.used).toBe(packet.trail.used);
+    expect(fresh!.claim.progressVersion).toBeGreaterThan(packet.trail.progressVersion);
+    expect((await hunter.accept({ ...accept, trail: fresh!.claim })).success).toBe(
+      true,
+    );
+  });
+
+  it("ties a board switch to the exact session, even when a fresh session has the same version", async () => {
+    const db = await getTestDatabase();
+    const hunter = await callerFor(huntingRouter, "hunter");
+    const other = { ...contract, id: "another" };
+    await db
+      .update(huntingHabitat)
+      .set({ content: { ...terms, contracts: [contract, other] } });
+    expect((await hunter.accept(accept)).success).toBe(true);
+    const { id, version } = (await hunter.getSession())!.session;
+    const change = { ...accept, contractId: other.id, version, sessionId: id };
+    expect(
+      (await hunter.sessionAction({ id, version, action: "finish" })).success,
+    ).toBe(true);
+    expect((await hunter.accept(accept)).success).toBe(true);
+    const fresh = (await hunter.getSession())!.session;
+    expect(fresh.version).toBe(version);
+    expect((await hunter.accept(change)).success).toBe(false);
+    expect((await hunter.getSession())!.session.id).toBe(fresh.id);
+    expect((await hunter.accept({ ...change, sessionId: fresh.id })).success).toBe(
+      true,
+    );
+  });
+
+  it("reports the next personal return time and reopens the sign with a new allowance", async () => {
+    const db = await getTestDatabase();
+    const hunter = await callerFor(huntingRouter, "hunter");
+    const cooldownUntil = new Date(Date.now() + 60000);
+    await db.insert(huntingProgress).values({
+      userId: "hunter",
+      contractId: contract.id,
+      used: contract.hunts,
+      cooldownUntil,
+    });
+    expect(await hunter.getTrails({ sector })).toMatchObject({
+      trails: [],
+      cooldowns: [cooldownUntil],
+    });
+    await db.update(huntingProgress).set({ cooldownUntil: new Date(0) });
+    expect(await hunter.getTrails({ sector })).toMatchObject({
+      trails: [{ remaining: contract.hunts, claim: { used: 0 } }],
+      cooldowns: [],
+    });
+  });
+
+  it("only opens a staff-authored trail on a published sign with a clear approach", async () => {
+    const db = await getTestDatabase();
+    const hunter = await callerFor(huntingRouter, "hunter");
+    await insertUsers([
+      { userId: "staff", username: "FieldEditor", role: "CONTENT-ADMIN" },
+    ]);
+    const staff = await callerFor(huntingRouter, "staff");
+    const custom = { ...contract, id: "boar" };
+    const tracking = { sign: "A torn root", behavior: "ambush" as const };
+    const request = {
+      id: "forest",
+      content: { ...terms, contracts: [{ ...custom, tracking }] },
+    };
+    await db.update(huntingHabitat).set({ content: { ...terms, contracts: [custom] } });
+    expect(await staff.save(request)).toMatchObject({
+      success: false,
+      message: expect.stringContaining("reachable hunting sign"),
+    });
+    const track = { x: 7, y: 8 };
+    await db.update(sectorMap).set({
+      id: "range-2",
+      version: 2,
+      normalizedJson: {
+        ...map,
+        anchors: [...map.anchors, { key: "hunt.boar.0", ...track }],
+      },
+    });
+    invalidatePublishedMapCache(sector);
+    expect(await staff.save(request)).toMatchObject({ success: true });
+    expect((await hunter.getTrails({ sector })).trails).toMatchObject([
+      { ...tracking, track, contractId: custom.id },
+    ]);
   });
 });

@@ -5,6 +5,7 @@ import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { huntDestination, type LocalHunt } from "@/hooks/useHuntTrails";
 import Countdown from "@/layout/Countdown";
 import { MapAnchored } from "@/layout/map/MapAnchored";
+import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { type MapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -22,18 +23,23 @@ export function HuntAction({
   moving: () => boolean;
 }) {
   const { data: position } = useUserDataSelector((u) =>
-    u.sector === sector && u.status === "AWAKE"
+    u.sector === sector && canAttemptAwakeAction(u)
       ? { x: u.longitude, y: u.latitude }
       : undefined,
   );
-  const [selected, select] = useState(0);
+  const [selected, select] = useState<{ id: string; from?: string }>();
   const { message, accept, action, start, pending, pusher, timeDiff } =
     useHuntingActions(undefined, sector);
-  const onSite = trails.find((h) => {
+  const underfoot = trails.find((h) => {
     const at = huntDestination(h);
     return at.x === position?.x && at.y === position.y;
   });
-  const hunt = onSite ?? trails[selected] ?? trails[0];
+  const selectedHunt = trails.find((h) => h.contractId === selected?.id);
+  const hunt =
+    underfoot && underfoot.contractId !== selected?.from
+      ? underfoot
+      : (selectedHunt ?? trails[0]);
+  const onSite = underfoot === hunt;
   if (!hunt || !position) return null;
   const { session, claim, name, remaining, sign, preparationSeconds } = hunt;
   const track = () => {
@@ -53,13 +59,13 @@ export function HuntAction({
         trail: claim,
       });
   };
-  const issue =
-    accept.isError ||
-    action.isError ||
-    start.isError ||
-    accept.data?.success === false ||
-    action.data?.success === false ||
-    start.data?.success === false;
+  const next = trails[(trails.indexOf(hunt) + 1) % trails.length];
+  const reaction =
+    hunt.behavior === "ambush"
+      ? "Watch for an ambush"
+      : hunt.behavior === "guard"
+        ? "It guards its ground"
+        : "Follow the tracks";
   return (
     <div className="world-glass pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg">
       <div className="flex items-center gap-1 px-1 pb-1 font-semibold">
@@ -83,20 +89,32 @@ export function HuntAction({
           >
             <X aria-hidden className="size-4" />
           </Button>
-        ) : !onSite && trails.length > 1 ? (
+        ) : next && next !== hunt ? (
           <Button
             aria-label="Next trail"
             size="icon"
             variant="ghost"
             className="size-9 shrink-0"
-            onClick={() => select((selected + 1) % trails.length)}
+            disabled={pending}
+            onClick={() => select({ id: next.contractId, from: underfoot?.contractId })}
           >
             <ChevronRight aria-hidden className="size-5" />
           </Button>
         ) : null}
       </div>
       <div className="px-1 pb-2 text-sm text-amber-100">
-        {session?.readyAt ? `${remaining} hunts left` : sign}
+        {session?.readyAt && !onSite ? (
+          <Countdown
+            targetDate={session.readyAt}
+            timeDiff={timeDiff}
+            format={(ms) => `${reaction} · ${Math.ceil(ms / 1000)}s`}
+            onEndShow={`${remaining} hunts left`}
+          />
+        ) : session?.readyAt ? (
+          `${remaining} hunts left`
+        ) : (
+          sign
+        )}
       </div>
       {!onSite ? (
         <Button
@@ -144,7 +162,7 @@ export function HuntAction({
           }
         />
       )}
-      {issue && (
+      {message && !pending && (
         <p role="alert" className="mt-1 px-1 text-sm text-amber-100">
           {message}
         </p>
@@ -161,8 +179,14 @@ export function HuntTracks({
   trails: LocalHunt[];
   anchors: MapAnchors;
 }) {
-  return trails.map((hunt) =>
-    (hunt.session?.readyAt ? hunt.path.slice(0, -1) : [hunt.track]).map((point) => (
+  const { data: position } = useUserDataSelector((u) => ({
+    x: u.longitude,
+    y: u.latitude,
+  }));
+  return trails.map((hunt) => {
+    const path = hunt.session?.readyAt ? hunt.path.slice(0, -1) : [hunt.track];
+    const crossed = path.findIndex((p) => p.x === position?.x && p.y === position.y);
+    return path.slice(crossed + 1).map((point) => (
       <MapAnchored
         key={`${hunt.contractId}:${point.x},${point.y}`}
         anchors={anchors}
@@ -175,6 +199,6 @@ export function HuntTracks({
           strokeWidth={1.5}
         />
       </MapAnchored>
-    )),
-  );
+    ));
+  });
 }

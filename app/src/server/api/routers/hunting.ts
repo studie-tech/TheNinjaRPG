@@ -5,7 +5,7 @@ import { getUnchangedHuntingUserUpdate } from "@/deltas/hunting";
 import { huntingHabitat, huntingSession } from "@/drizzle/schema";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { huntingAllowance, huntingEligibility } from "@/libs/hunting/contracts";
-import { hasHuntTrails, huntTrail } from "@/libs/hunting/trails";
+import { huntTrail } from "@/libs/hunting/trails";
 import { getEffectiveStackSize } from "@/libs/item";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -83,6 +83,7 @@ const huntingIdSchema = z.object({ id: z.string().min(1) });
 const trailSchema = z.object({
   mapId: z.string().min(1).max(191),
   used: z.int().nonnegative(),
+  progressVersion: z.int().nonnegative(),
 });
 const moved = "The trail changed. Check the tracks and approach again.";
 
@@ -91,6 +92,7 @@ const acceptHuntingContractSchema = z.object({
   habitatId: z.string().min(1),
   contractId: z.string().min(1),
   version: z.number().int().nullable(),
+  sessionId: z.string().min(1).optional(),
   trail: trailSchema.extend({ revision: z.int() }).optional(),
 });
 
@@ -129,7 +131,6 @@ export const huntingRouter = createTRPCRouter({
   getTrails: protectedProcedure
     .input(z.object({ sector: sectorIdSchema }))
     .query(async ({ ctx, input }) => {
-      if (!hasHuntTrails(input.sector)) return [];
       const [user, habitats, session, progress, world] = await Promise.all([
         findUserDataForGetBoard(ctx.drizzle, ctx),
         listHuntingHabitats(ctx.drizzle),
@@ -137,6 +138,8 @@ export const huntingRouter = createTRPCRouter({
         listHuntingProgressForGetBoard(ctx.drizzle, ctx),
         fetchPublishedMapRevision(ctx.drizzle, input.sector),
       ]);
+      const serverTime = new Date();
+      const cooldowns: Date[] = [];
       if (
         !world ||
         user?.occupation !== "HUNTER" ||
@@ -146,7 +149,7 @@ export const huntingRouter = createTRPCRouter({
             session.battleId ||
             session.sector !== input.sector))
       )
-        return [];
+        return { serverTime, cooldowns, trails: [] };
       const offers = session?.content
         ? [
             {
@@ -165,10 +168,10 @@ export const huntingRouter = createTRPCRouter({
             !huntingEligibility(user.occupation, user.huntingExperience, contract)
           )
             return [];
-          const allowance = huntingAllowance(
-            contract,
-            progress.find((p) => p.contractId === contract.id),
-          );
+          const state = progress.find((p) => p.contractId === contract.id);
+          const allowance = huntingAllowance(contract, state, serverTime.getTime());
+          if (allowance.cooling && state?.cooldownUntil)
+            cooldowns.push(state.cooldownUntil);
           if (allowance.cooling || !allowance.remaining) return [];
           const trail = huntTrail(world.map, contract, allowance.used);
           if (!trail) return [];
@@ -186,6 +189,7 @@ export const huntingRouter = createTRPCRouter({
               claim: {
                 mapId: world.id,
                 used: allowance.used,
+                progressVersion: state?.version ?? 0,
                 revision: h.updatedAt.getTime(),
               },
               session: session
@@ -209,7 +213,11 @@ export const huntingRouter = createTRPCRouter({
             ),
           }
         : undefined;
-      return trails.map((trail) => ({ ...trail, art }));
+      return {
+        serverTime,
+        cooldowns,
+        trails: trails.map((trail) => ({ ...trail, art })),
+      };
     }),
   /** Load the visible board and session together; filter independent catalogs after parallel reads. */
   getBoard: protectedProcedure.query(async ({ ctx }) => {
@@ -321,6 +329,16 @@ export const huntingRouter = createTRPCRouter({
           id: existingIds.has(c.id) ? c.id : nanoid(),
         })),
       };
+      for (const contract of content.contracts) {
+        if (!content.enabled || !contract.enabled || !contract.tracking) continue;
+        for (const sector of contract.sectors) {
+          const map = maps.get(sector);
+          if (!map || !huntTrail(map, contract, 0))
+            return errorResponse(
+              `Place a reachable hunting sign for ${contract.name} in sector ${sector} first.`,
+            );
+        }
+      }
       const missing = new Error("Habitat not found. Refresh the editor.");
       // Rules and affected allowances must commit together: a reduced limit can exhaust
       // progress with no cooldown, and an interleaved save must not apply superseded rules.
@@ -399,12 +417,18 @@ export const huntingRouter = createTRPCRouter({
       const allowance = huntingAllowance(contract, progress);
       if (allowance.cooling || !allowance.remaining)
         return errorResponse("This contract is on cooldown.");
-      if ((session?.version ?? null) !== input.version || session?.battleId)
+      if (
+        (session?.version ?? null) !== input.version ||
+        session?.battleId ||
+        ((session?.content?.fieldHunt || input.sessionId !== undefined) &&
+          input.sessionId !== session?.id)
+      )
         return errorResponse("Your hunting session changed. Refresh the board.");
       if (
         input.trail &&
         (session ||
           input.trail.revision !== habitat.updatedAt.getTime() ||
+          input.trail.progressVersion !== (progress?.version ?? 0) ||
           input.trail.used !== allowance.used ||
           !contract.sectors.includes(user.sector))
       )
@@ -460,7 +484,21 @@ export const huntingRouter = createTRPCRouter({
         version: (session?.version ?? -1) + 1,
       };
       // An unused zero-allowance row is harmless if another session wins the following CAS.
-      await insertHuntingProgressForAccept(ctx.drizzle, ctx, contract);
+      // A trail's SQL guard requires an awake actor, so any automatic recovery must
+      // complete before admission. It can share the allowance setup round trip.
+      const [, recovery] = await Promise.all([
+        insertHuntingProgressForAccept(ctx.drizzle, ctx, contract),
+        readiness.notice
+          ? claimUserSnapshot({
+              client: ctx.drizzle,
+              userId: ctx.userId,
+              updatedAt: readiness.initial.updatedAt,
+              readiness,
+            })
+          : Promise.resolve({ success: true }),
+      ]);
+      if (!recovery.success)
+        return errorResponse("Your activity changed. Please try again.");
       const previousHabitat = habitats.find((h) => h.id === session?.habitatId);
       const previousContract = previousHabitat?.content.contracts.find(
         (c) => c.id === session?.contractId,
@@ -480,47 +518,27 @@ export const huntingRouter = createTRPCRouter({
             )
           : undefined,
       );
-      try {
-        // Switching and reconciling the old allowance share one guarded statement.
-        // A lost actor claim can leave only this account's reversible contract reservation;
-        // recovery runs beside that write without delaying the accepted action.
-        const [saved, recovery] = await Promise.all([
-          retryOnDeadlock(() =>
-            executeSavedForAccept(
-              ctx.drizzle,
-              session,
-              next,
-              previousContract,
-              ctx,
-              targetHabitatGuard,
-              previousHabitat,
-            ),
-          ).catch((error: unknown) => {
-            // A duplicate reservation is an expected loser; still await the parallel recovery claim.
-            if (isMysqlDuplicateKeyError(error)) return { rowsAffected: 0 };
-            throw error;
-          }),
-          readiness?.notice
-            ? claimUserSnapshot({
-                client: ctx.drizzle,
-                userId: ctx.userId,
-                updatedAt: readiness.initial.updatedAt,
-                readiness,
-              })
-            : Promise.resolve({ success: true }),
-        ]);
-        if (!recovery.success)
-          return errorResponse("Your activity changed. Please try again.");
-        if (saved.rowsAffected === 0)
-          return actionReadinessResponse(
-            errorResponse("Your hunting session changed. Refresh the board."),
-            readiness,
-            ctx.drizzle,
-          );
-      } catch (error) {
-        if (!isMysqlDuplicateKeyError(error)) throw error;
-        return errorResponse("You already have an active contract. Refresh the board.");
-      }
+      // Switching and reconciling the old allowance share one guarded statement.
+      const saved = await retryOnDeadlock(() =>
+        executeSavedForAccept(
+          ctx.drizzle,
+          session,
+          next,
+          previousContract,
+          ctx,
+          targetHabitatGuard,
+          previousHabitat,
+        ),
+      ).catch((error: unknown) => {
+        if (isMysqlDuplicateKeyError(error)) return { rowsAffected: 0 };
+        throw error;
+      });
+      if (saved.rowsAffected === 0)
+        return actionReadinessResponse(
+          errorResponse("Your hunting session changed. Refresh the board."),
+          readiness,
+          ctx.drizzle,
+        );
       return actionReadinessResponse(
         {
           success: true,
@@ -627,6 +645,7 @@ export const huntingRouter = createTRPCRouter({
           !allowance.remaining ||
           world.id !== input.trail.mapId ||
           allowance.used !== input.trail.used ||
+          progress.version !== input.trail.progressVersion ||
           user.longitude !== trail.track.x ||
           user.latitude !== trail.track.y
         )
@@ -639,24 +658,21 @@ export const huntingRouter = createTRPCRouter({
           progress.version,
         );
       }
-      // A raced preparation changes only this account's reversible session; recover in the same write phase.
-      const [saved, recovery] = await Promise.all([
-        updateHuntingSessionForSessionAction(
-          ctx.drizzle,
-          contract,
-          and(guard, onTrack),
-        ),
-        readiness?.notice
-          ? claimUserSnapshot({
-              client: ctx.drizzle,
-              userId: ctx.userId,
-              updatedAt: readiness.initial.updatedAt,
-              readiness,
-            })
-          : Promise.resolve({ success: true }),
-      ]);
-      if (!recovery.success)
-        return errorResponse("Your activity changed. Please try again.");
+      if (readiness?.notice) {
+        const recovery = await claimUserSnapshot({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+          updatedAt: readiness.initial.updatedAt,
+          readiness,
+        });
+        if (!recovery.success)
+          return errorResponse("Your activity changed. Please try again.");
+      }
+      const saved = await updateHuntingSessionForSessionAction(
+        ctx.drizzle,
+        contract,
+        and(guard, onTrack),
+      );
       return actionReadinessResponse(
         saved.rowsAffected === 1
           ? {
@@ -718,7 +734,8 @@ export const huntingRouter = createTRPCRouter({
         field &&
         (!input.trail ||
           input.trail.version !== session.version ||
-          input.trail.used !== allowance.used)
+          input.trail.used !== allowance.used ||
+          input.trail.progressVersion !== progress?.version)
       )
         return errorResponse(moved);
       const [world, grantStacks] = await Promise.all([

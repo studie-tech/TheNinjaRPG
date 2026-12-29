@@ -438,6 +438,7 @@ export function HuntingBoard({
                                   habitatId: h.id,
                                   contractId: c.id,
                                   version: session?.version ?? null,
+                                  sessionId: session?.id,
                                 })
                               }
                             >

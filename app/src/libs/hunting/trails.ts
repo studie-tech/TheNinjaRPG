@@ -1,5 +1,6 @@
 import alea from "alea";
 import { oddQHexDistance } from "@/libs/hexgrid";
+import { huntAnchor, nativeTracking, quarry } from "@/libs/hunting/quarry";
 import { isOpenWanderTile } from "@/libs/overworldWander";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import {
@@ -12,22 +13,7 @@ import {
 } from "@/libs/sector-map/validation";
 import type { HuntingContract } from "@/validators/hunting";
 
-/** Preferred terrain and signs belong to this particular quarry. The habitat supplies all terms. */
-const quarry = [
-  {
-    contractId: "EP6flvqlRxgu3kvLjAC8d",
-    aiId: "R9JRTtK3cZubEWUMbEkfL",
-    sector: 337,
-    sign: "Rust-red fur caught in bent grass",
-    cover: "shore",
-  },
-];
-
-export const hasHuntTrails = (sector: number) =>
-  quarry.some((q) => q.sector === sector);
-
 export type HuntTrail = {
-  sign: string;
   track: SectorCoordinate;
   path: SectorCoordinate[];
   approach: SectorCoordinate;
@@ -41,19 +27,38 @@ const distance = (from: SectorCoordinate, to: SectorCoordinate) =>
 /** Resolve the same personal trail on reload or retry. Only a victory advances the rotation. */
 export function huntTrail(
   map: NormalizedSectorMap,
-  contract: Pick<HuntingContract, "id" | "aiId" | "sectors">,
+  contract: Pick<HuntingContract, "id" | "aiId" | "sectors" | "tracking">,
   used: number,
 ) {
-  const match = quarry.find(
-    (q) =>
-      q.sector === map.sector &&
-      q.contractId === contract.id &&
-      q.aiId === contract.aiId &&
-      contract.sectors.includes(map.sector),
-  );
-  if (!match) return;
-  const slots = planTrails(map).get(match.contractId);
-  return slots?.length ? slots[used % slots.length] : undefined;
+  if (!contract.sectors.includes(map.sector)) return;
+  const native = nativeTracking(contract);
+  const tracking = contract.tracking ?? native;
+  if (!tracking) return;
+  const slots = planTrails(map).get(contract.id);
+  const trail = slots?.length ? slots[used % slots.length] : undefined;
+  if (!trail) return;
+  const { sign, behavior } = tracking;
+  // Ambushers advance from cover toward the last track. Territorial quarry hold the far end.
+  if (behavior === "ambush") {
+    const target = trail.path.at(-2);
+    const approach = trail.path.at(-3);
+    if (!target || !approach) return;
+    return {
+      ...trail,
+      sign,
+      behavior,
+      target,
+      approach,
+      path: trail.path.slice(0, -1),
+      motion: [trail.target, target],
+    };
+  }
+  return {
+    ...trail,
+    sign,
+    behavior,
+    motion: behavior === "guard" ? [trail.target] : trail.path,
+  };
 }
 
 /** All encounters in one projection use the same immutable map and its clearance scan. */
@@ -70,15 +75,23 @@ function planTrails(map: NormalizedSectorMap) {
     for (const neighbor of getNeighborCoordinates(point))
       connected.delete(key(neighbor));
   };
+  const authored = new Set<string>();
+  const exits = new Set(map.exits.map((e) => e.fromAnchor));
   for (const anchor of map.anchors) {
-    if (!anchor.key.startsWith("hunt."))
-      for (const point of postCells(anchor)) reserve(point);
+    const id = /^hunt\.(.+)\.[0-3]$/.exec(anchor.key)?.[1];
+    if (id && !anchor.post && !exits.has(anchor.key)) authored.add(id);
+    else for (const point of postCells(anchor)) reserve(point);
   }
+  const shade = new Set<string>();
+  const rock = new Set<string>();
   for (const building of map.buildings ?? []) reserve(building);
   for (const object of map.objects) {
     if (object.type === "anchor" || object.assetKey?.startsWith("grass.")) continue;
-    if (object.type === "decoration") connected.delete(key(object));
-    else reserve(object);
+    if (object.type === "decoration") {
+      connected.delete(key(object));
+      if (object.assetKey?.startsWith("tree.")) shade.add(key(object));
+      if (object.assetKey?.startsWith("rock.")) rock.add(key(object));
+    } else reserve(object);
   }
   const candidates = map.tiles
     .flatMap(({ x, y, battleBiome }) => {
@@ -95,54 +108,79 @@ function planTrails(map: NormalizedSectorMap) {
       return connected.has(getSectorTileKey(x, y)) ? [{ x, y }] : [];
     })
     .sort((a, b) => a.y - b.y || a.x - b.x);
-  const shore = new Set(
-    candidates
-      .filter((p) =>
-        getNeighborCoordinates(p).some((n) => {
-          const tile = getSectorTile(map, n);
-          return tile?.zone === "water" || tile?.battleBiome === "ocean";
-        }),
-      )
-      .map(key),
+  const pockets = candidates.map((p) => {
+    const neighbors = getNeighborCoordinates(p);
+    const trees = neighbors.some((n) => shade.has(key(n)));
+    const stones = neighbors.some((n) => rock.has(key(n)));
+    const shore = neighbors.some((n) => {
+      const tile = getSectorTile(map, n);
+      return tile?.zone === "water" || tile?.battleBiome === "ocean";
+    });
+    return {
+      point: p,
+      cover: { shade: trees, rock: stones, shore, open: !trees && !stones },
+    };
+  });
+  const local = quarry.filter(
+    (q) => q.sector === map.sector && !authored.has(q.contractId),
   );
-  const local = quarry.filter((q) => q.sector === map.sector);
-  // Allocate each resident a trail before filling later slots on a small island.
-  for (let slot = 0; slot < 4; slot++) {
-    for (const q of local) {
-      const random = alea(map.sector, q.contractId, slot);
-      const anchor = map.anchors.find((a) => a.key === `hunt.${q.contractId}.${slot}`);
-      const options = candidates
-        .filter((p) => connected.has(key(p)))
-        .map((p) => ({
-          point: p,
-          priority:
-            (anchor && key(anchor) === key(p) ? 2 : 0) +
-            Number(q.cover === "shore" && shore.has(key(p))) +
-            random(),
-        }))
-        .sort((a, b) => b.priority - a.priority);
-      for (const { point: track } of options) {
-        const path: SectorCoordinate[] = [];
-        for (let step = 1; step <= 4; step++) {
-          const next = getNeighborCoordinates(path.at(-1) ?? track).filter(
-            (p) => connected.has(key(p)) && distance(track, p) === step,
-          );
-          const tile = next[Math.floor(random() * next.length)];
-          if (!tile) break;
-          path.push(tile);
+  const pinned = [...authored].sort().map((contractId) => ({ contractId }));
+  // A sign pinned by staff has priority over automatic positions and must be usable as authored.
+  for (const residents of [pinned, local]) {
+    // Allocate each resident a trail before filling later slots on a small island.
+    for (let slot = 0; slot < 4; slot++) {
+      for (const q of residents) {
+        const random = alea(map.sector, q.contractId, slot);
+        const anchor = map.anchors.find(
+          (a) => a.key === huntAnchor(q.contractId, slot),
+        );
+        const cover = local.find((entry) => entry.contractId === q.contractId)?.cover;
+        if (!cover && !anchor) continue;
+        const options = pockets
+          .filter(
+            ({ point }) =>
+              connected.has(key(point)) && (!anchor || key(anchor) === key(point)),
+          )
+          .map((p) => ({
+            point: p.point,
+            priority: Number(!!cover && p.cover[cover]) + random(),
+          }))
+          .sort((a, b) => b.priority - a.priority);
+        for (const { point: track } of options) {
+          const path = trailFrom(track, connected, random);
+          const target = path.at(-1);
+          const approach = path.at(-2);
+          if (!target || !approach || path.length < 3) continue;
+          const slots = trails.get(q.contractId) ?? [];
+          slots.push({ track, path, approach, target });
+          trails.set(q.contractId, slots);
+          reserve(track);
+          for (const tile of path) reserve(tile);
+          break;
         }
-        const target = path.at(-1);
-        const approach = path.at(-2);
-        if (!target || !approach || path.length < 3) continue;
-        const slots = trails.get(q.contractId) ?? [];
-        slots.push({ sign: q.sign, track, path, approach, target });
-        trails.set(q.contractId, slots);
-        reserve(track);
-        for (const tile of path) reserve(tile);
-        break;
       }
     }
   }
   trailsByMap.set(map, trails);
   return trails;
+}
+
+/** Try another heading when a short stretch of open ground ends before the approach. */
+function trailFrom(
+  track: SectorCoordinate,
+  connected: Set<string>,
+  random: () => number,
+  path: SectorCoordinate[] = [],
+): SectorCoordinate[] {
+  if (path.length === 4) return path;
+  const next = getNeighborCoordinates(path.at(-1) ?? track).filter(
+    (p) => connected.has(key(p)) && distance(track, p) === path.length + 1,
+  );
+  while (next.length) {
+    const [tile] = next.splice(Math.floor(random() * next.length), 1);
+    if (!tile) break;
+    const branch = trailFrom(track, connected, random, [...path, tile]);
+    if (branch.length >= 3) return branch;
+  }
+  return path;
 }

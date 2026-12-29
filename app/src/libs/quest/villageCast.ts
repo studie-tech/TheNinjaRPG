@@ -13,7 +13,7 @@ import {
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { storyActorKey, storyActorUser } from "@/libs/storyActors";
+import { facingApproach, storyActorKey, storyActorUser } from "@/libs/storyActors";
 import {
   postResident,
   type VillageEncounter,
@@ -21,9 +21,6 @@ import {
   villageScenery,
 } from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
-
-// Indexed like getNeighborCoordinates. The resident looks back toward the approach.
-const facingApproach = [2, 0, 3, 1, 5, 4] as const;
 
 type Resident = NonNullable<VillagePost["resident"]>;
 

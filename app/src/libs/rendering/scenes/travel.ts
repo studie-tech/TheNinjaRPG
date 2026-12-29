@@ -17,7 +17,7 @@ import type {
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { clamp } from "@/utils/math";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -106,6 +106,12 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
   /** Kept in view with the viewer: the camera follows the point halfway between them. */
   cameraFocus?: MapAnchor | null;
+  /** A hunter who stops at a fresh sign or the approach can see the creature ahead. */
+  quarry?: {
+    track: SectorCoordinate;
+    approach: SectorCoordinate;
+    target: SectorCoordinate;
+  };
 };
 export type TravelPick = {
   tile: { sector: number; hex: TerrainHex; offset?: Footing } | null;

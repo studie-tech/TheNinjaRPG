@@ -193,6 +193,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let viewerId: string | undefined;
   let previewSector: number | undefined;
   let framedActor: Vector3Like | undefined;
+  let framedSign: { x: number; y: number } | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -1051,6 +1052,35 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (actor && actor !== framedActor && own && !chase && !manualCamera)
         clearMapSightLine(game.controls, own, actor, cameraLimit);
       framedActor = actor;
+      // Turn once on arrival. Manual orbit remains free while the hunter inspects the scene.
+      const quarry = snapshot.quarry;
+      if (!quarry) framedSign = undefined;
+      else if (
+        chase &&
+        own &&
+        !snapshot.cameraFocus &&
+        !snapshot.speaker &&
+        !routing &&
+        !driving &&
+        !turn &&
+        !viewer?.speed &&
+        !snapshot.travelling
+      ) {
+        const { track, approach, target } = quarry;
+        const stop =
+          snapshot.col === track.x && snapshot.row === track.y
+            ? track
+            : snapshot.col === approach.x && snapshot.row === approach.y
+              ? approach
+              : undefined;
+        if (stop && framedSign !== stop) {
+          const destination = point(snapshot.sector, target.x, target.y);
+          if (destination) {
+            chase.faceQuarry(own, destination);
+            framedSign = stop;
+          }
+        }
+      }
       let cameraMoving = switchedView;
       if (own && chase) {
         if (!initialBase)
@@ -1871,6 +1901,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.bracketFilter,
       snapshot.motionSteps,
       snapshot.cameraFocus,
+      snapshot.quarry,
       snapshot.speaker,
       snapshot.unmarkedObjectiveIds,
       snapshot.resources,

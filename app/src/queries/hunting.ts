@@ -426,7 +426,9 @@ export const updateHuntingProgressForReconcileInactiveAllowance = (
   client
     .update(huntingProgress)
     .set({
-      cooldownUntil: new Date(Date.now() + contract.cooldownSeconds * 1000),
+      // Every release retires its displayed sign, including unused allowances.
+      cooldownUntil: sql`CASE WHEN ${huntingProgress.used} >= ${contract.hunts} AND ${huntingProgress.cooldownUntil} IS NULL
+          THEN ${new Date(Date.now() + contract.cooldownSeconds * 1000)} ELSE ${huntingProgress.cooldownUntil} END`,
       version: sql`${huntingProgress.version} + 1`,
     })
     .where(
@@ -444,8 +446,6 @@ export const updateHuntingProgressForReconcileInactiveAllowance = (
             ),
         ),
         eq(huntingProgress.contractId, contract.id),
-        gte(huntingProgress.used, contract.hunts),
-        isNull(huntingProgress.cooldownUntil),
         notExists(
           client
             .select({ userId: huntingSession.userId })

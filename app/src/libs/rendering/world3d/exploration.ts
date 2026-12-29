@@ -563,7 +563,9 @@ export const createChaseCamera = (
   orbit.rotateSpeed = 0.61;
   // OrbitControls swaps rotate and pan on Shift. Sprinting must keep the
   // same left drag, even though panning is disabled on the follow camera.
+  let turnToQuarry = 0;
   const prepareDrag = (event: PointerEvent) => {
+    turnToQuarry = 0;
     orbit.mouseButtons.LEFT = event.shiftKey ? MOUSE.PAN : MOUSE.ROTATE;
   };
   if (joystick) {
@@ -651,8 +653,22 @@ export const createChaseCamera = (
       );
       return height / (streetHeight * (requested + offset));
     },
-    rotate: (direction: number, seconds: number) =>
-      orbit.rotateLeft(direction * seconds * 2.2),
+    rotate: (direction: number, seconds: number) => {
+      turnToQuarry = 0;
+      orbit.rotateLeft(direction * seconds * 2.2);
+    },
+    /** Leave room beside the hunter's shoulder, including for a small animal one tile away. */
+    faceQuarry: (
+      hunter: { x: number; z: number },
+      target: { x: number; z: number },
+    ) => {
+      const dx = hunter.x - target.x,
+        dz = hunter.z - target.z;
+      const offset = Math.atan2(1.05, Math.hypot(dx, dz));
+      const angle = orbit.getAzimuthalAngle() - Math.atan2(dx, dz);
+      const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
+      turnToQuarry = shortest - (shortest < 0 ? -offset : offset);
+    },
     follow: (
       foot: { x: number; y: number; z: number },
       now: number,
@@ -669,8 +685,19 @@ export const createChaseCamera = (
       },
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
-      direction.subVectors(boom.position, orbit.target);
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
+      if (turnToQuarry) {
+        if (speaker || site || speed > 0) turnToQuarry = 0;
+        else {
+          const step =
+            reducedMotion || Math.abs(turnToQuarry) < 0.003
+              ? turnToQuarry
+              : turnToQuarry * -Math.expm1(-10 * dt);
+          orbit.rotateLeft(step);
+          turnToQuarry -= step;
+        }
+      }
+      direction.subVectors(boom.position, orbit.target);
       // Keep the map steady over a vault at tactical zoom. Up close, track
       // vertical motion quickly so the character stays in frame on descent.
       const focusY =
@@ -964,6 +991,7 @@ export const createChaseCamera = (
       camera.updateMatrixWorld(true);
       return (
         framingSpeaker !== goal ||
+        !!turnToQuarry ||
         lift !== desiredLift ||
         following ||
         distance < available ||

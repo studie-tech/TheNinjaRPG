@@ -12,7 +12,6 @@ import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import HuntingEditor from "@/app/[shell]/manual/hunting/page";
 import * as ContentBox from "@/layout/ContentBox";
-import * as UserContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -51,6 +50,7 @@ it("uses server-assigned contract IDs when saving the habitat draft again", asyn
       hunting: {
         getBoard: { invalidate: async () => undefined },
         getSession: { invalidate: async () => undefined },
+        getTrails: { invalidate: async () => undefined },
       },
     }),
     hunting: {
@@ -127,11 +127,20 @@ it("uses server-assigned contract IDs when saving the habitat draft again", asyn
   await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(save.mock.calls[0]![0].content.contracts[0]!.id).not.toBe("saved-contract");
+  expect(view.getByText("hunt.saved-contract.0")).toBeTruthy();
+  fireEvent.click(view.getByRole("switch", { name: "Customize tracks" }));
+  fireEvent.change(view.getByLabelText("Sign on the trail"), {
+    target: { value: "A torn root" },
+  });
   fireEvent.click(button);
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(save.mock.calls[1]![0]).toMatchObject({
     id: "forest",
-    content: { contracts: [{ id: "saved-contract" }] },
+    content: {
+      contracts: [
+        { id: "saved-contract", tracking: { sign: "A torn root", behavior: "flee" } },
+      ],
+    },
   });
   await waitFor(() => expect(refetch).toHaveBeenCalledTimes(2));
   queryClient.clear();

@@ -3357,3 +3357,27 @@ it("eases the sprint on sustained travel and releases it on braking, stopping or
   expect(advance(0)).toBe(0);
   expect(advance(18, true)).toBe(0);
 });
+
+it("frames nearby quarry beside the hunter and yields to manual orbit", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 806 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  cleanups.push(chase.dispose);
+  const hunter = new Vector3();
+  const quarry = new Vector3(0, 0.6, 1.73);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry);
+  for (let t = 120; t < 1100; t += 20) chase.follow(hunter, t, undefined);
+  const p = quarry.clone().project(chase.camera);
+  expect(Math.abs(p.x)).toBeGreaterThan(0.15);
+  expect(Math.abs(p.x)).toBeLessThan(1);
+  expect(Math.abs(p.y)).toBeLessThan(1);
+  chase.faceQuarry(hunter, new Vector3(1, 0, 0));
+  chase.rotate(1, 0.1);
+  const aimed = chase.yaw();
+  chase.follow(hunter, 1200, undefined, true);
+  expect(chase.yaw()).toBeCloseTo(aimed);
+});

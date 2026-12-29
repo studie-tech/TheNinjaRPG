@@ -23,6 +23,12 @@ export const huntingContractSchema = z
     difficulty: z.string().trim().min(1).max(100),
     enabled: z.boolean(),
     sectors: z.array(sectorSchema).min(1).max(100),
+    tracking: z
+      .object({
+        sign: z.string().trim().min(1).max(100),
+        behavior: z.enum(["flee", "guard", "ambush"]),
+      })
+      .optional(),
     preparationSeconds: z.number().int().min(0).max(86400),
     hunts: z.number().int().min(1).max(1000),
     cooldownSeconds: z.number().int().min(1).max(2592000),

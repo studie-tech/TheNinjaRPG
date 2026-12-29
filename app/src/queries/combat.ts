@@ -1472,6 +1472,8 @@ export const updateUserDataForCreateBattle = (
               info.actionReadiness?.where ?? eq(userData.status, "AWAKE"),
               isNull(userData.battleId),
               eq(userData.occupation, "HUNTER"),
+              eq(userData.isBanned, false),
+              eq(userData.isAi, false),
               eq(userData.sector, sector ?? -1),
               ...(info.hunting.mapId
                 ? [
