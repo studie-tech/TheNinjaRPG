@@ -147,15 +147,20 @@ export const WorldWarAdminControls = () => {
   });
   const activeWorldWarId = preview?.activeWorldWarId;
   const profileWarId = user?.activeWorldWarId ?? null;
-  const observedWarId = useRef(profileWarId);
+  // A cached preview can predate a peer's change while the tab was closed.
+  // An in-flight read already checks the server, even if the profile lags behind.
+  const observedWarId = useRef(
+    fetchStatus === "idle" ? activeWorldWarId : profileWarId,
+  );
   useEffect(() => {
     // Excluded settlements have no participant card to detect a peer's change.
     // Let a local trigger or cancellation finish refreshing the preview first.
     if (!isAllowed || fetchStatus !== "idle" || observedWarId.current === profileWarId)
       return;
     observedWarId.current = profileWarId;
-    if (activeWorldWarId !== profileWarId) void refetch({ cancelRefetch: false });
-  }, [isAllowed, fetchStatus, profileWarId, activeWorldWarId, refetch]);
+    if (!isError && activeWorldWarId !== undefined && activeWorldWarId !== profileWarId)
+      void refetch({ cancelRefetch: false });
+  }, [isAllowed, fetchStatus, profileWarId, activeWorldWarId, isError, refetch]);
 
   if (!isAllowed) return null;
 

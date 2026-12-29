@@ -64,7 +64,7 @@ import {
   insertUsers,
 } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements } from "../../../setup/statements";
+import { aroundStatements, beforeStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -507,6 +507,31 @@ describeWithDatabase("war mercenary contracts", () => {
       expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
     },
   );
+
+  it("preserves a replacement Cypher seat when a committed wake loses its response", async () => {
+    const db = await getTestDatabase();
+    await seedCypherHunt(db);
+    const kage = callerForDatabase(warRouter, "kage", db);
+    let replacement: string | undefined;
+    const raced = aroundStatements(
+      db,
+      userData,
+      async (run) => {
+        const wake = await run();
+        if (replacement) return wake;
+        const joined = await kage.joinCypherQueue({ huntId: "hunt" });
+        expect(joined.success, joined.message).toBe(true);
+        replacement = joined.teamId;
+        throw new Error("Wake response lost");
+      },
+      { when: ({ status }) => status === "AWAKE" },
+    );
+    const first = callerForDatabase(warRouter, "kage", raced);
+    await expect(
+      first.joinCypherQueue({ huntId: "hunt", teamId: "gone" }),
+    ).rejects.toThrow("Wake response lost");
+    expect(await kage.getCypherQueue()).toBe(replacement);
+  });
 
   it("rejects a banned Cypher launcher without loading the combat profile", async () => {
     const db = await getTestDatabase();

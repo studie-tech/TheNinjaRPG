@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
+import { QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -18,6 +19,7 @@ import {
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
 import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 import { controllableMutation } from "./helpers/warUi";
 
@@ -348,6 +350,38 @@ describe("WorldWarAdminControls", () => {
     expect(view.getByRole("button", { name: "Trigger World War" })).toBeDefined();
     expect(refetchPreview).toHaveBeenCalledTimes(2);
     expect(refreshUser).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a cached preview if a peer ended the war while the tab was closed", async () => {
+    previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+    Object.assign(client.api.war, {
+      getWorldWarPreview: testApi.war.getWorldWarPreview,
+    });
+    const queryClient = new QueryClient();
+    const readPreview = vi.fn(() => previewData);
+    const trpcClient = fakeTrpcClient(readPreview);
+    const openTab = () =>
+      render(
+        <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+          <WorldWarAdminControls />
+        </TrpcTestProviders>,
+      );
+
+    // The first read can reach the tab before the profile catches up.
+    const tab = openTab();
+    await tab.findByRole("button", { name: "End World War" });
+    tab.unmount();
+    profileWarId = "ww-1";
+    openTab().unmount();
+    expect(readPreview).toHaveBeenCalledTimes(1);
+
+    profileWarId = undefined;
+    previewData = { ...previewData, activeWorldWarId: null };
+    const reopened = openTab();
+    await reopened.findByRole("button", { name: "Trigger World War" });
+    expect(readPreview).toHaveBeenCalledTimes(2);
+    reopened.unmount();
+    queryClient.clear();
   });
 
   it("uses a matching preview whether local invalidation finishes before or after the profile", () => {

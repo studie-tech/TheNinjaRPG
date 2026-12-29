@@ -1110,6 +1110,16 @@ export const warRouter = createTRPCRouter({
           wakeQueuedUser(ctx.drizzle, ctx.userId),
           createdLobby ? deleteEmptyQueueById(ctx.drizzle, teamId) : undefined,
         ]);
+      // Return this promise directly so a failed cleanup cannot wake a later queue.
+      const rejectAdmission = async (message: string) => {
+        const [wake] = await undoAdmission();
+        return actionReadinessResponse(
+          errorResponse(message),
+          readiness,
+          ctx.drizzle,
+          wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+        );
+      };
       try {
         if (isCreating) {
           const created = await retryOnDeadlock(() =>
@@ -1123,17 +1133,10 @@ export const warRouter = createTRPCRouter({
               rules.cypherHuntMaxConcurrentTeams,
             ),
           );
-          if (created.rowsAffected === 0) {
-            const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
-            return actionReadinessResponse(
-              errorResponse(
-                "This Cypher Hunt is closed or has reached its group limit",
-              ),
-              readiness,
-              ctx.drizzle,
-              wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+          if (created.rowsAffected === 0)
+            return rejectAdmission(
+              "This Cypher Hunt is closed or has reached its group limit",
             );
-          }
           createdLobby = true;
         }
 
@@ -1144,24 +1147,12 @@ export const warRouter = createTRPCRouter({
             maxPlayers: rules.cypherHuntMaxPlayers,
           }),
         );
-        if (seated.rowsAffected === 0) {
-          const [wake] = await undoAdmission();
-          return actionReadinessResponse(
-            errorResponse("This group is full or no longer available"),
-            readiness,
-            ctx.drizzle,
-            wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
-          );
-        }
+        if (seated.rowsAffected === 0)
+          return rejectAdmission("This group is full or no longer available");
       } catch (error) {
-        const [wake] = await undoAdmission();
         if (isMysqlDuplicateKeyError(error))
-          return actionReadinessResponse(
-            errorResponse("You are already in a group queue"),
-            readiness,
-            ctx.drizzle,
-            wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
-          );
+          return rejectAdmission("You are already in a group queue");
+        await undoAdmission();
         throw error;
       }
 
