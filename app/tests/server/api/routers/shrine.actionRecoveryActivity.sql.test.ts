@@ -136,6 +136,51 @@ describeWithDatabase("shrine recovery committed activity", () => {
     },
   );
 
+  it.each(["challengeShrine", "joinShrineBattle"] as const)(
+    "%s rejects travel racing the queue claim without waking the player",
+    async (endpoint) => {
+      const db = await getTestDatabase();
+      const delayed = beforeStatements(db, userData, [
+        () => db.update(userData).set({ sector: sectorNumber + 1 }),
+      ]);
+      const caller = callerForDatabase(shrineRouter, userId, delayed);
+      const response =
+        endpoint === "challengeShrine"
+          ? await caller.challengeShrine({ sectorNumber })
+          : await caller.joinShrineBattle({
+              shrineBattleId: lobbyId,
+              side: "ATTACKER",
+            });
+      expect(response.success).toBe(false);
+      expect(response.actionNotice).toBeUndefined();
+      expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(1);
+      expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(0);
+      expect(await db.query.userData.findFirst()).toMatchObject({ status: "ASLEEP" });
+    },
+  );
+
+  it("reports the wake when a battle claim closes the lobby before seat insertion", async () => {
+    const db = await getTestDatabase();
+    const delayed = beforeStatements(db, mpvpBattleUser, [
+      () => db.update(mpvpBattleQueue).set({ battleId: "claimed" }),
+    ]);
+    const result = await callerForDatabase(
+      shrineRouter,
+      userId,
+      delayed,
+    ).joinShrineBattle({
+      shrineBattleId: lobbyId,
+      side: "ATTACKER",
+    });
+    expect(result).toMatchObject({
+      success: false,
+      actionNotice: AUTO_WAKE_MESSAGE,
+      userRecovery: { activity: { status: "AWAKE" } },
+    });
+    expect(await db.query.mpvpBattleUser.findFirst()).toBeUndefined();
+    expect(await db.query.userData.findFirst()).toMatchObject({ status: "AWAKE" });
+  });
+
   it.each([
     "existing entry",
     "compensated",

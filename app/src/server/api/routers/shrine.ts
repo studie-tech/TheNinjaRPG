@@ -87,9 +87,9 @@ import {
   listMpvpBattleQueueForGetShrineBattles,
   listSectorForGetCapturedSectors,
   listUserDataForGetShrineAis,
-  selectMpvpBattleQueueForLeaveShrineBattle,
   selectMpvpBattleUserForGetUserQueuedShrineBattle,
   selectMpvpBattleUserForLeaveShrineBattle,
+  selectOpenShrineBattle,
   selectSectorForHasLevel3Shrine,
   updateSectorForPayWeeklyMaintenance,
   updateVillageForActivateBoost,
@@ -115,6 +115,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import {
+  type ActionReadiness,
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
@@ -674,6 +675,7 @@ export const shrineRouter = createTRPCRouter({
         findUserDataForGetShrineBattles(ctx.drizzle, ctx),
       ]);
       if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (viewer.sector !== input.sectorNumber) return [];
 
       // Filter to non-empty battles and identify empty ones for cleanup
       const nonEmptyBattles = battles.filter((battle) => battle.queue.length > 0);
@@ -797,6 +799,8 @@ export const shrineRouter = createTRPCRouter({
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
+      if (user.sector !== input.sectorNumber)
+        return errorResponse("Not in the correct sector");
       const attackerSide = userWar
         ? getWarSide(userWar, user.villageId, user.userId)
         : user.villageId;
@@ -850,26 +854,31 @@ export const shrineRouter = createTRPCRouter({
       const shrineBattleId = nanoid();
       const createdAt = new Date();
       const result = await queueAwakeUser(ctx.drizzle, user, readiness);
-      if (result.rowsAffected === 0) return errorResponse("Was not awake?");
+      if (result.rowsAffected === 0)
+        return errorResponse("Your activity or sector changed. Please try again.");
 
       try {
         // Insert queue first, then user - sequence allows compensating delete on failure
-        await insertMpvpBattleQueueForChallengeShrine(
+        const lobby = await insertMpvpBattleQueueForChallengeShrine(
           ctx.drizzle,
           shrineBattleId,
           attackerSide,
           { villageId: defenderVillageId },
           input,
           createdAt,
+          objectiveWar?.type === "WORLD_WAR" ? objectiveWar.id : undefined,
         );
+        if (!lobby.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
 
         try {
-          await insertMpvpBattleUserForJoinShrineBattle(
+          const seat = await insertMpvpBattleUserForJoinShrineBattle(
             ctx.drizzle,
             user,
             { shrineBattleId, side: "ATTACKER" },
             0,
           );
+          if (!seat.rowsAffected)
+            return rejectClosedShrineLobby(ctx.drizzle, readiness);
         } catch (userInsertError) {
           // Compensating delete: remove the queue we just created
           await deleteQueueById(ctx.drizzle, shrineBattleId);
@@ -954,6 +963,8 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("You must be in a village or serving as a mercenary");
       if (!shrineBattle) return errorResponse("Shrine battle not found");
       if (shrineBattle.battleId) return errorResponse("Shrine battle already started");
+      if (user.sector !== shrineBattle.sector)
+        return errorResponse("Not in the correct sector");
 
       // Check if user is already in any battle queue
       if (existingUserBattles.length > 0) {
@@ -1008,16 +1019,18 @@ export const shrineRouter = createTRPCRouter({
 
       // Update user status
       const result = await queueAwakeUser(ctx.drizzle, user, readiness);
-      if (result.rowsAffected === 0) return errorResponse("Was not awake?");
+      if (result.rowsAffected === 0)
+        return errorResponse("Your activity or sector changed. Please try again.");
 
       // Try to insert with slot - unique constraint prevents race conditions
       try {
-        await insertMpvpBattleUserForJoinShrineBattle(
+        const seat = await insertMpvpBattleUserForJoinShrineBattle(
           ctx.drizzle,
           user,
           input,
           availableSlot,
         );
+        if (!seat.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
       } catch (error) {
         // On any insert failure, verify user status and revert if needed
         const isDuplicateError = isMysqlDuplicateKeyError(error);
@@ -1083,7 +1096,7 @@ export const shrineRouter = createTRPCRouter({
 
       // Use a subquery to only delete if the parent battle hasn't started and isn't stale
       // This ensures atomic check + delete for the mpvpBattleUser row
-      const activeQueueSubquery = selectMpvpBattleQueueForLeaveShrineBattle(
+      const activeQueueSubquery = selectOpenShrineBattle(
         ctx.drizzle,
         input,
         shrineLobbyStaleBefore,
@@ -1180,6 +1193,9 @@ export const shrineRouter = createTRPCRouter({
       if (userQueueEntry.side !== "ATTACKER") {
         return errorResponse("Only attackers can initiate the shrine battle");
       }
+
+      if (shrineBattle.queue.some((entry) => entry.user.sector !== shrineBattle.sector))
+        return errorResponse("All players must be in the shrine sector to start.");
 
       // A destroyed or unrevealed objective still owns its sector. Permanent
       // diplomacy cannot authorize a queued battle against it.
@@ -1382,6 +1398,20 @@ export const shrineRouter = createTRPCRouter({
       return errorResponse(`Failed to initiate shrine battle: ${result.message}`);
     }),
 });
+
+/** The activity claim committed before the lobby closed. Only project a confirmed wake. */
+const rejectClosedShrineLobby = async (
+  client: DrizzleClient,
+  readiness: ActionReadiness,
+) => {
+  const wake = await wakeQueuedUser(client, readiness.user.userId);
+  return actionReadinessResponse(
+    errorResponse("This shrine battle is no longer available."),
+    readiness,
+    client,
+    wake.rowsAffected ? { status: "AWAKE" } : null,
+  );
+};
 
 /** A destroyed objective closes the lobby to new seats and combat, but existing seats can leave. */
 const isDestroyedObjective = (

@@ -209,6 +209,47 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     },
   );
 
+  it.each([
+    ["ally", "ATTACKER"],
+    ["foe", "DEFENDER"],
+  ] as const)(
+    "requires %s in the shrine sector to join and launch",
+    async (userId, side) => {
+      const db = await getTestDatabase();
+      const declared = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
+      await db.update(war).set({
+        combatStartedAt: new Date(Date.now() - 3600000),
+        objectiveState: {
+          ...declared.objectiveState!,
+          attackerEspionage: WAR_ESPIONAGE_TARGET,
+        },
+      });
+      await db.update(userData).set({ sector: 102 }).where(eq(userData.userId, userId));
+
+      const input = { shrineBattleId: lobbyId };
+      const hero = callerForDatabase(shrineRouter, "hero", db);
+      const launch = await hero.initiateShrineBattle(input);
+      expect(launch.success).toBe(false);
+      expect(launch.message).toContain("sector");
+      expect(await db.query.battle.findFirst()).toBeUndefined();
+      const viewer = callerForDatabase(shrineRouter, userId, db);
+      expect(await viewer.getShrineBattles({ sectorNumber: 101 })).toEqual([]);
+      expect((await viewer.leaveShrineBattle(input)).success).toBe(true);
+      const joined = await viewer.joinShrineBattle({ ...input, side });
+      expect(joined.success).toBe(false);
+      expect(joined.message).toContain("sector");
+      if (side === "ATTACKER") {
+        const created = await viewer.challengeShrine({ sectorNumber: 101 });
+        expect(created.success).toBe(false);
+        expect(created.message).toContain("sector");
+      }
+      expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(2);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
+      ).toMatchObject({ status: "AWAKE" });
+    },
+  );
+
   it("rejects a queued attack if its objective was destroyed before launch", async () => {
     const db = await getTestDatabase();
     const declared = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
@@ -299,14 +340,18 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     const db = await getTestDatabase();
     await db
       .update(mpvpBattleQueue)
-      .set({ createdAt: new Date() })
+      .set({ createdAt: new Date(), sector: 102 })
       .where(eq(mpvpBattleQueue.id, lobbyId));
     const hero = callerForDatabase(shrineRouter, "hero", db);
     const empty = await recordQueries(() =>
-      hero.getShrineBattles({ sectorNumber: 999 }),
+      hero.getShrineBattles({ sectorNumber: 101 }),
     );
     expect(empty.result).toEqual([]);
     expect(empty.statements.some((statement) => /`War`/.test(statement))).toBe(false);
+    await db
+      .update(mpvpBattleQueue)
+      .set({ sector: 101 })
+      .where(eq(mpvpBattleQueue.id, lobbyId));
     const listed = await recordQueries(() =>
       hero.getShrineBattles({ sectorNumber: 101 }),
     );

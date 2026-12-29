@@ -1303,6 +1303,10 @@ describeWithDatabase("guarded war settlement and delivery", () => {
   for (const waitForLock of [false, true])
     it(`cleans preclaim shrine queues and quests ${waitForLock ? "while the terminal update waits on a row lock" : "before the terminal update"}`, async () => {
       const db = await seed("SECTOR_WAR");
+      await db
+        .update(userData)
+        .set({ sector: sectorId })
+        .where(eq(userData.userId, "attacker-user"));
       stubUser(db, "attacker-user", { village: true });
       const trigger = spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
       const connection = waitForLock

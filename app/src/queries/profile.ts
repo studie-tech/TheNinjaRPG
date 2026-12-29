@@ -2736,10 +2736,10 @@ export const deleteUserAttributes = (
   userId: string,
 ) => client.delete(userAttribute).where(eq(userAttribute.userId, userId));
 
-/** Build the AWAKE-to-QUEUED state change; the caller owns queue admission and must check rowsAffected. */
+/** Claim queue admission, guarding local parties against travel since the actor was read. */
 export const queueAwakeUser = (
   client: Pick<DrizzleClient, "update">,
-  ctx: { userId: string },
+  ctx: { userId: string; sector?: number },
   readiness?: ActionReadinessWrite,
 ) =>
   client
@@ -2748,6 +2748,7 @@ export const queueAwakeUser = (
     .where(
       and(
         eq(userData.userId, ctx.userId),
+        ctx.sector !== undefined ? eq(userData.sector, ctx.sector) : undefined,
         readiness?.where ?? eq(userData.status, "AWAKE"),
         withoutCaravanEscort(),
       ),

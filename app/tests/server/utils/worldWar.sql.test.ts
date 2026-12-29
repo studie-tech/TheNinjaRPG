@@ -416,6 +416,56 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await read()).canDefendHiddenShrine).toBe(false);
   });
 
+  it.each(["challenge", "first seat", "join"] as const)(
+    "releases a shrine participant when the World War ends before the %s write",
+    async (stage) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      const active = (await fetchSettlementWar(db, started.warId))!;
+      const shrine = active.warObjectives.find((o) => o.villageId === "v-shroud")!;
+      await db.update(warParticipant).set({ espionage: WAR_ESPIONAGE_TARGET });
+      await db.update(userData).set({ status: "AWAKE", sector: shrine.sector });
+      if (stage === "join") {
+        await db.insert(mpvpBattleQueue).values({
+          id: "party",
+          sector: shrine.sector,
+          battleType: "SHRINE_BATTLE",
+          attackerEntityId: "v-konoki",
+          defenderEntityId: "v-shroud",
+        });
+        const teammate = callerForDatabase(shrineRouter, "mod-1", db);
+        const joined = await teammate.joinShrineBattle({
+          shrineBattleId: "party",
+          side: "ATTACKER",
+        });
+        expect(joined.success, joined.message).toBe(true);
+      }
+      const delayed = beforeStatements(
+        db,
+        stage === "challenge" ? mpvpBattleQueue : mpvpBattleUser,
+        [async () => expect(await adminEndWorldWar(db, "owner-1", active)).toBe(true)],
+      );
+      const caller = callerForDatabase(shrineRouter, "kage-konoki", delayed);
+      const result =
+        stage === "join"
+          ? await caller.joinShrineBattle({ shrineBattleId: "party", side: "ATTACKER" })
+          : await caller.challengeShrine({ sectorNumber: shrine.sector });
+      expect(result.success, result.message).toBe(false);
+      expect(await db.query.war.findFirst()).toBeUndefined();
+      expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
+      expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(0);
+      expect(
+        await db.query.userData.findMany({ where: eq(userData.status, "QUEUED") }),
+      ).toHaveLength(0);
+      expect(
+        await db.query.userData.findFirst({
+          where: eq(userData.userId, "kage-konoki"),
+        }),
+      ).toMatchObject({ status: "AWAKE" });
+    },
+  );
+
   it.each(["open", "claimed"])(
     "releases only open shrine lobbies when an attacker from a third village falls (%s)",
     async (state) => {
