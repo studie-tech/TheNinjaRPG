@@ -1591,7 +1591,7 @@ export const executeWithdrawnForWithdrawWarAlly = (
       AND ${activeWar.status} = 'ACTIVE' AND ${activeWar.endedAt} IS NULL AND ${withdrawing.kageId} = ${userId}
   `);
 
-/** Build the `warMercenary` selection for `fetchMercenaryWarId`, including predicates on `userId`, `status`, `endedAt`. */
+/** Return the player's contracted war ID only while the war remains open. */
 export const selectWarMercenaryForFetchMercenaryWarId = (
   client: Pick<DrizzleClient, "select">,
   userId: string,
@@ -1600,13 +1600,7 @@ export const selectWarMercenaryForFetchMercenaryWarId = (
     .select({ warId: warMercenary.warId })
     .from(warMercenary)
     .innerJoin(war, eq(war.id, warMercenary.warId))
-    .where(
-      and(
-        eq(warMercenary.userId, userId),
-        activeWarMercenaryWhere(),
-        objectiveWarOpenSql(),
-      ),
-    );
+    .where(and(eq(warMercenary.activeUserId, userId), objectiveWarOpenSql()));
 
 /** Execute the database statement for `acceptWarMercenary`. */
 export const executeRowsForAcceptWarMercenary = (
@@ -2224,11 +2218,7 @@ export const listWarCypherHuntForNotices = (
     .innerJoin(userData, eq(userData.userId, ctx.userId))
     .leftJoin(
       warMercenary,
-      and(
-        eq(warMercenary.warId, war.id),
-        eq(warMercenary.userId, ctx.userId),
-        activeWarMercenaryWhere(),
-      ),
+      and(eq(warMercenary.warId, war.id), eq(warMercenary.activeUserId, ctx.userId)),
     )
     .leftJoin(
       warAlly,
@@ -2584,8 +2574,7 @@ export const selectWarCampForGetWarCampNotices = (
               .where(
                 and(
                   eq(warMercenary.warId, war.id),
-                  eq(warMercenary.userId, ctx.userId),
-                  activeWarMercenaryWhere(),
+                  eq(warMercenary.activeUserId, ctx.userId),
                 ),
               ),
           ),
