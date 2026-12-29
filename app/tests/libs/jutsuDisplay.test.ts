@@ -205,6 +205,29 @@ describe("comparing two levels", () => {
     ]);
   });
 
+  it("writes numbers one way, whatever the browser's language", () => {
+    const original = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function (locale = "de-DE", options) {
+      return original.call(this, locale, options);
+    };
+    try {
+      const jutsu = jutsuWith(
+        [makeTag("shield", { power: 20.5, powerPerLevel: 0, health: 1500 })],
+        "SELF",
+        { chakraCost: 1200, chakraCostReducePerLvl: 0 },
+      );
+      const texts = compareJutsuLevels(jutsu, 1, 2).flatMap(({ from, to }) => [
+        from,
+        to,
+      ]);
+      expect(texts.join(" ")).toContain("1,500 health");
+      expect(texts).toContain("1,200");
+      expect(texts.join(" ")).not.toMatch(/1\.[25]00|20,5/);
+    } finally {
+      Number.prototype.toLocaleString = original;
+    }
+  });
+
   it("names whose damage changes", () => {
     const effects = [
       makeTag("increasedamagegiven", { target: "SELF", power: 20 }),

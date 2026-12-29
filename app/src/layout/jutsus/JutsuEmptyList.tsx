@@ -16,7 +16,7 @@ export function JutsuEmptyList({
       {action && (
         <Button
           variant="outline"
-          className="bg-card mt-[10px] pointer-coarse:h-[44px]"
+          className="bg-card mx-auto mt-[10px] flex pointer-coarse:h-[44px]"
           onClick={action.onClick}
         >
           {action.label}

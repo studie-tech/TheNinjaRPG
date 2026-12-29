@@ -51,11 +51,11 @@ export const getJutsuDetailRows = (
     ({ evolveOnly }) => !evolveOnly || isEvolution(jutsu.parentJutsuId),
   ).map(({ id, label, evolveOnly }) => ({
     label: evolveOnly ? `${label} to evolve` : `Needs ${label}`,
-    value: jutsu[id]?.toLocaleString(),
+    value: jutsu[id]?.toLocaleString("en-US"),
   }));
   const perLevel = (pool: string, amount: number) => ({
     label: `${pool} cost per level`,
-    value: amount > 0 ? `\u2212${amount.toLocaleString()}` : null,
+    value: amount > 0 ? `\u2212${amount.toLocaleString("en-US")}` : null,
   });
   const rows: { label: string; value: string | null | undefined }[] = [
     { label: "Jutsu type", value: formatEnumLabel(jutsu.jutsuType) },

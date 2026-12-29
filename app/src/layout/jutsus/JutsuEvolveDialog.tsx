@@ -93,7 +93,7 @@ export function JutsuEvolveDialog({
       {EVOLUTION_STAT_FIELDS.filter(({ id }) => evolution[id] != null).map(
         ({ id, label }) => (
           <p key={id} className="text-sm">
-            Required {label}: <b>{evolution[id]?.toLocaleString()}</b>
+            Required {label}: <b>{evolution[id]?.toLocaleString("en-US")}</b>
           </p>
         ),
       )}

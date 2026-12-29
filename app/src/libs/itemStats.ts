@@ -156,7 +156,7 @@ export const effectRows = (
             `${signed(roundStat(tag.powerPerLevel * scale))}${unit === "%" ? "%" : ""} per level`,
           ]
         : [];
-    const amounts = effectAmounts(tag);
+    const amounts = effectAmounts(tag, use?.locale);
     return {
       key: `${tag.type}-${index}`,
       type: tag.type,
@@ -170,9 +170,9 @@ export const effectRows = (
         ? []
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
-      amount: amountText(power, unit, amounts),
-      value: valueText(scope, power, unit, rounds, amounts, false),
-      fullValue: valueText(scope, power, unit, rounds, amounts, true),
+      amount: amountText(power, unit, amounts, use?.locale),
+      value: valueText(scope, power, unit, rounds, amounts, false, use?.locale),
+      fullValue: valueText(scope, power, unit, rounds, amounts, true, use?.locale),
       counted: countedText(tag),
       facts: [...growth, ...facts],
       reach: [
@@ -313,9 +313,12 @@ const amountText = (
   power: number | undefined,
   unit: EffectRow["unit"],
   amounts: string[],
+  locale: string | undefined,
 ) => {
   const strength =
-    power === undefined ? "" : `${power.toLocaleString()}${unit === "%" ? "%" : ""}`;
+    power === undefined
+      ? ""
+      : `${power.toLocaleString(locale)}${unit === "%" ? "%" : ""}`;
   return [strength, ...amounts].filter(Boolean).join(", ") || "Yes";
 };
 
@@ -364,10 +367,15 @@ const describe = (
 };
 
 /** Amounts an effect carries beside its power, which belong to its value. */
-const effectAmounts = (tag: Partial<TagFields> & { type: string }): string[] => {
+const effectAmounts = (
+  tag: Partial<TagFields> & { type: string },
+  locale: string | undefined,
+): string[] => {
   const amounts = [
-    tag.type === "shield" && tag.health && `${tag.health.toLocaleString()} health`,
-    tag.type === "summon" && tag.aiHp && `${tag.aiHp.toLocaleString()} health`,
+    tag.type === "shield" &&
+      tag.health &&
+      `${tag.health.toLocaleString(locale)} health`,
+    tag.type === "summon" && tag.aiHp && `${tag.aiHp.toLocaleString(locale)} health`,
     tag.type === "stun" && tag.apReduction && `\u2212${tag.apReduction} AP`,
     tag.type === "puppet" && tag.apControl && `up to ${tag.apControl} AP`,
     tag.type === "curse" &&
@@ -790,6 +798,7 @@ const valueText = (
   rounds: number | undefined,
   amounts: string[],
   isFull: boolean,
+  locale?: string,
 ) => {
   const isDamage = DAMAGE_TYPES.includes(tag.type);
   const elements =
@@ -823,7 +832,7 @@ const valueText = (
       ? ""
       : isAdjustment(tag.type)
         ? signed(tag.type.startsWith("decrease") ? -power : power)
-        : power.toLocaleString();
+        : power.toLocaleString(locale);
   const main = [
     amount && `${amount}${unit === "%" ? "%" : ""}`,
     // "24 in 5 elements": an amount and a count never stand side by side.
@@ -1280,6 +1289,8 @@ type ItemUse = {
   preventBattleUsage?: boolean;
   /** The kind of item a crystal can be set in. */
   crystalTargetTypes?: string | null;
+  /** Whose way of writing numbers `amount` and `value` follow; the browser's without one. */
+  locale?: string;
 };
 
 /** Whom an effect stays with, from the item owner's point of view. */
