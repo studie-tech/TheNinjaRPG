@@ -1129,7 +1129,7 @@ const locationChain = (
       nextObjectiveId?: string,
       placements: NonNullable<Parameters<typeof getQuestMapLocations>[2]> = [],
       tasks: Parameters<typeof getNewTrackers>[1] = nextObjectiveId
-        ? [{ task: "dialog", contentId: nextObjectiveId }]
+        ? [{ task: "dialog", text: "q1", contentId: nextObjectiveId }]
         : [{ task: "any" }],
     ) => {
       // Each profile read starts with stored authored JSON, never a rendered projection.

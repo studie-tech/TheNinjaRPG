@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { TERMINAL_DIALOG_PREFIX } from "@/drizzle/constants";
 import { getNewTrackers } from "@/libs/quest";
+import { getReward } from "@/libs/quest/rewards";
 import {
   trackerGoal as goal,
   trackerUser as makeUser,
@@ -47,7 +48,7 @@ describe("getNewTrackers — terminal dialog branches", () => {
   it("completes a terminal-branch dialog via the objective-scoped sentinel, without routing onward", () => {
     const quest = makeQuest("q1", [dialogObjective("d1", [{ text: "Farewell" }])]);
     const result = getNewTrackers(makeUser([quest]), [
-      { task: "dialog", contentId: terminal("d1") },
+      { task: "dialog", text: quest.id, contentId: terminal("d1") },
     ]);
 
     const g = goal(result, "q1", "d1");
@@ -63,23 +64,23 @@ describe("getNewTrackers — terminal dialog branches", () => {
       collectObjective("o2"),
     ]);
     const result = getNewTrackers(makeUser([quest]), [
-      { task: "dialog", contentId: terminal("d1") },
+      { task: "dialog", text: quest.id, contentId: terminal("d1") },
     ]);
 
     expect(goal(result, "q1", "d1")?.done).toBeFalsy();
   });
 
   it("scopes terminal completion to the named objective only (no sibling over-completion)", () => {
-    // Two active quests, each a terminal dialog. The sentinel names d1, so d2 must stay open —
-    // getNewTrackers applies the dialog update to every dialog objective across active quests.
-    const q1 = makeQuest("q1", [dialogObjective("d1", [{ text: "Bye" }])]);
-    const q2 = makeQuest("q2", [dialogObjective("d2", [{ text: "Bye" }])]);
-    const result = getNewTrackers(makeUser([q1, q2]), [
-      { task: "dialog", contentId: terminal("d1") },
+    const quest = makeQuest("q1", [
+      dialogObjective("d1", [{ text: "Bye" }]),
+      dialogObjective("d2", [{ text: "Bye" }]),
+    ]);
+    const result = getNewTrackers(makeUser([quest]), [
+      { task: "dialog", text: quest.id, contentId: terminal("d1") },
     ]);
 
     expect(goal(result, "q1", "d1")?.done).toBe(true);
-    expect(goal(result, "q2", "d2")?.done).toBeFalsy();
+    expect(goal(result, "q1", "d2")?.done).toBeFalsy();
   });
 
   it("still routes a normal (non-terminal) branch to its next objective", () => {
@@ -88,7 +89,7 @@ describe("getNewTrackers — terminal dialog branches", () => {
       collectObjective("o2"),
     ]);
     const result = getNewTrackers(makeUser([quest]), [
-      { task: "dialog", contentId: "o2" },
+      { task: "dialog", text: quest.id, contentId: "o2" },
     ]);
 
     const g = goal(result, "q1", "d1");
@@ -102,7 +103,7 @@ describe("getNewTrackers — terminal dialog branches", () => {
       collectObjective("o2"),
     ]);
     const result = getNewTrackers(makeUser([quest]), [
-      { task: "dialog", contentId: "o2" },
+      { task: "dialog", text: quest.id, contentId: "o2" },
     ]);
     expect(goal(result, "q1", "d1")?.done).toBeFalsy();
   });
@@ -114,11 +115,39 @@ describe("getNewTrackers — terminal dialog branches", () => {
     ]);
     const result = getNewTrackers(
       makeUser([quest]),
-      [{ task: "dialog", contentId: "o2" }],
+      [{ task: "dialog", text: quest.id, contentId: "o2" }],
       undefined,
       undefined,
       new Set(["p1"]),
     );
     expect(goal(result, "q1", "d1")?.done).toBe(true);
+  });
+});
+
+describe("dialog replies across active quests", () => {
+  const quest = (id: string) =>
+    makeQuest(id, [
+      dialogObjective("d1", [
+        { text: "Continue", nextObjectiveId: "o2" },
+        { text: "Farewell" },
+      ]),
+      { id: "o2", task: "user_level", value: 10 },
+    ]);
+
+  it.each(["o2", terminal("d1")])("applies %s only to the claimed quest", (reply) => {
+    const user = makeUser([quest("other"), quest("source")]);
+    const result = getReward(user, "source", reply);
+
+    expect(goal(result, "source", "d1")?.done).toBe(true);
+    expect(goal(result, "other", "d1")?.done).toBe(false);
+    expect(goal(result, "other", "d1")?.selectedNextObjectiveId).toBeUndefined();
+    expect(goal(result, "other", "o2")?.done).toBe(true);
+  });
+
+  it("ignores a reply without a source quest", () => {
+    const result = getNewTrackers(makeUser([quest("other")]), [
+      { task: "dialog", contentId: "o2" },
+    ]);
+    expect(goal(result, "other", "d1")?.done).toBe(false);
   });
 });

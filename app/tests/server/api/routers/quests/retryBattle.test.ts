@@ -13,6 +13,7 @@ const makeCaller = (goals: Goal[] | null) => {
       : {
           userId: "u1",
           status: "AWAKE",
+          userQuests: [],
           questData: [{ id: "quest-1", startAt: new Date(), goals }],
         };
   const fetchUpdatedUser = vi.fn().mockResolvedValue({ user });

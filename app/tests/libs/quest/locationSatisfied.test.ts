@@ -175,7 +175,7 @@ const legacyLocationTasks = [
   { task: "collect_item" as const },
   { task: "deliver_item" as const },
   { task: "defeat_opponents" as const, contentId: "other-ai" },
-  { task: "dialog" as const, contentId: "move" },
+  { task: "dialog" as const, text: "legacy-location-quest", contentId: "move" },
 ];
 
 describe("getNewTrackers — legacy location compatibility", () => {

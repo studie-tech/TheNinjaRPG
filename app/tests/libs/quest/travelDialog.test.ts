@@ -37,7 +37,9 @@ describe("travel followed by dialogue", () => {
     Object.assign(user, { longitude: 1, latitude: 1 });
     const pending = getNewTrackers(user, [{ task: "any" }]);
     user.questData = pending.trackers;
-    const skipped = getNewTrackers(user, [{ task: "dialog", contentId: "finish" }]);
+    const skipped = getNewTrackers(user, [
+      { task: "dialog", text: quest.id, contentId: "finish" },
+    ]);
     expect(trackerGoal(skipped, quest.id, "travel")?.done).toBe(false);
     expect(trackerGoal(skipped, quest.id, "dialog")?.done).toBe(false);
 
@@ -95,7 +97,9 @@ describe("travel followed by dialogue", () => {
       sector: TUTORIAL_WAKE_SECTOR,
     });
     const answer = () => {
-      const result = getNewTrackers(user, [{ task: "dialog", contentId: debrief }]);
+      const result = getNewTrackers(user, [
+        { task: "dialog", text: id, contentId: debrief },
+      ]);
       user.questData = result.trackers;
       return trackerGoal(result, id, sanctuary);
     };

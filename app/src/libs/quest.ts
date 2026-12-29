@@ -1015,6 +1015,9 @@ export const getNewTrackers = (
           }
           if (
             task === "dialog" &&
+            // Branch IDs and terminal sentinels can repeat across active quests.
+            taskUpdate.task === "dialog" &&
+            taskUpdate.text === quest.id &&
             taskUpdate.contentId &&
             // A placement-bound dialog can only advance through the authoritative NPC
             // interaction path. This blocks direct Logbook/API completion from anywhere.
@@ -1022,7 +1025,6 @@ export const getNewTrackers = (
             (!objective.overworldPlacementId ||
               isObjectiveLocationSatisfied(user, objective, atPlacementIds))
           ) {
-            // A reply to another quest can share a branch ID with the Trials.
             if (pupHandoverBlockMessage(quest, questTracker, user.sector)) return;
             // A terminal branch carries no follow-up objective, so the client sends an
             // objective-scoped sentinel (prefix + this objective's id) instead of a next id.

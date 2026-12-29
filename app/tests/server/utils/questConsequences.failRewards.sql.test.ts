@@ -501,7 +501,9 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     expect(user).toBeDefined();
 
     // Advance the party helper's dialog into the fail_quest objective (evaluated in the same pass).
-    const tracking = getNewTrackers(user!, [{ task: "dialog", contentId: "fail-obj" }]);
+    const tracking = getNewTrackers(user!, [
+      { task: "dialog", text: "team-fail-quest", contentId: "fail-obj" },
+    ]);
     expect(tracking.consequences).toContainEqual({
       type: "fail_quest",
       ids: ["team-fail-quest"],

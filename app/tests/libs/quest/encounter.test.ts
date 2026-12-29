@@ -295,7 +295,7 @@ describe("Village encounters", () => {
     });
     const passive = getNewTrackers(user, [
       { task: "any" },
-      { task: "dialog", contentId: SECOND },
+      { task: "dialog", text: QUEST, contentId: SECOND },
     ]);
     const ask = trackerGoal(passive, QUEST, "ask")!;
     expect(ask.done).toBe(false);

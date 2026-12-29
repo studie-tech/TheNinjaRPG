@@ -88,7 +88,7 @@ export const getReward = (
         [
           { task: "any" },
           { task: "collect_item" },
-          { task: "dialog", contentId: dialogNextObjectiveId },
+          { task: "dialog", text: questId, contentId: dialogNextObjectiveId },
         ],
         undefined, // combatContext
         undefined, // boundPlacementStatus (getReward binds via atPlacementIds instead)
