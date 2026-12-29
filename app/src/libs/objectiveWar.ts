@@ -150,7 +150,10 @@ export const getWarObjectives = (
 ): WarObjectiveState[] => {
   if (activeWar.type === "WORLD_WAR") {
     const livingIds = new Set(
-      getLivingWorldWarParticipants(activeWar).map((p) => p.villageId),
+      getLivingWorldWarParticipants(activeWar)
+        // A null village marks a disbanded faction. Combat snapshots omit the relation.
+        .filter((p) => !("village" in p) || p.village !== null)
+        .map((p) => p.villageId),
     );
     return (activeWar.warObjectives ?? []).filter((o) => livingIds.has(o.villageId));
   }

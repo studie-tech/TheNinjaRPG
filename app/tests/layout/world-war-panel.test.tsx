@@ -545,6 +545,37 @@ describe("WorldWarPanel", () => {
     expect(view.getByText("Combat Record")).toBeDefined();
   });
 
+  it("hides a disbanded faction's shrine before elimination is recorded", () => {
+    const [viewer, disbanded, rival] = info.war.participants;
+    info = makeWorldWarInfo({
+      war: {
+        ...info.war,
+        participants: [
+          viewer,
+          { ...disbanded, village: null },
+          { ...rival, warHealth: 500, eliminatedAt: null },
+        ],
+      },
+      missions: [
+        {
+          questId: "mission",
+          name: "Mission",
+          objective: { task: "sabotage", id: "obj", value: 10, durationSeconds: 60 },
+        },
+      ],
+    });
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(view.queryByText("Sector 202")).toBeNull();
+    expect(view.queryByRole("button", { name: "Attack Shrine" })).toBeNull();
+    expect(view.getByRole("link", { name: "Travel to Sector 303" })).toBeDefined();
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    const start = view.getByRole("button", { name: "Start" });
+    expect(start.hasAttribute("disabled")).toBe(true);
+    viewerSector = 303;
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(start.hasAttribute("disabled")).toBe(false);
+  });
+
   it("keeps a disbanded faction's winning placement visible in history", () => {
     settleWorldWar("v-2");
     info = makeWorldWarInfo({

@@ -416,6 +416,21 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       });
     };
     await db.delete(village).where(eq(village.id, "f-hideout"));
+    const disbanded = objectives.find((o) => o.villageId === "f-hideout")!;
+    await db
+      .update(userData)
+      .set({ sector: disbanded.sector, status: "AWAKE" })
+      .where(eq(userData.userId, userId));
+    const [afterDisband, local] = await Promise.all([
+      viewer.getObjectiveWarInfo({ warId: started.warId }),
+      callerForDatabase(shrineRouter, userId, db).getSectorShrine({
+        sector: disbanded.sector,
+      }),
+    ]);
+    expect(afterDisband?.war.warObjectives).toEqual(
+      objectives.filter((o) => o.villageId !== "f-hideout"),
+    );
+    expect(local.warData?.[0]?.warObjectives).toEqual([]);
     await db
       .update(warParticipant)
       .set({ eliminatedAt: new Date() })
