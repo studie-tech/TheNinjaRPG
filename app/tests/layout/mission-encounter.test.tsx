@@ -19,6 +19,7 @@ import { mockUserContextValue } from "../setup/userContext";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   restoreBrowserGlobals();
   getDefaultStore().set(missionEncounterAtom, null);
   vi.restoreAllMocks();
@@ -51,6 +52,7 @@ function mockEncounter() {
       onMutate: (input: object) => number;
       onSuccess: (result: object, input: object, revision: number) => Promise<void>;
       onError: (error: Error, input: object, revision: number) => Promise<void>;
+      onSettled: () => void;
     }) => ({ mutate: interact, isPending: false }),
   );
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -206,6 +208,9 @@ it.each(["mission", "errand"] as const)(
     expect(view.queryByText("Pick up the parcel")).toBeNull();
     Object.assign(user, { longitude: 4, latitude: 3 });
     view.rerender(<MissionEncounter active {...props} />);
+    await view.findByText("Loading world…");
+    expect(view.queryByText("Deliver")).toBeNull();
+    act(() => frame.dialogue?.speaker?.onFramed?.());
     await waitFor(() =>
       expect(
         view.getByRole("button", { name: "Deliver" }).hasAttribute("disabled"),
@@ -231,6 +236,9 @@ it.each(["mission", "errand"] as const)(
     expect(walk).toHaveBeenLastCalledWith({ x: 0, y: 2 });
     Object.assign(user, { longitude: 0, latitude: 2 });
     resumed.rerender(<MissionEncounter active {...props} />);
+    await resumed.findByText("Loading world…");
+    expect(resumed.queryByText("Collect reward")).toBeNull();
+    act(() => frame.dialogue?.speaker?.onFramed?.());
     await waitFor(() =>
       expect(
         resumed
@@ -242,6 +250,261 @@ it.each(["mission", "errand"] as const)(
     expect(checkRewards).toHaveBeenCalledWith({ questId: "parcel" });
   },
 );
+
+function renderCopiesEncounter(active: "arrival" | "ask") {
+  const { interact, checkRewards, useMutation } = mockEncounter();
+  const updateUser = vi.fn(async () => true);
+  const line = { line: "Which copy?", questions: [] };
+  const encounter = {
+    briefing: line,
+    steps: ["arrival", "ask", "inspect", "report"].map((id) => ({
+      line: id === "inspect" ? "Is it sealed?" : line.line,
+      objectiveId: id,
+      label: id,
+      anchor: "desk",
+      questions: [{ prompt: "Who signed it?", answer: "The clerk." }],
+      action: id === "arrival" ? "Sort copies" : "Choose a reply",
+      seconds: id === "arrival" ? 30 : 0,
+      followUp: id === "arrival" ? "The copies are ready." : "",
+    })),
+    handIn: { ...line, objectiveId: "report", label: "Claim" },
+  };
+  const quest = trackerQuest(
+    "copies",
+    [
+      { id: "arrival", task: "move_to_location", nextObjectiveId: "ask" },
+      {
+        id: "ask",
+        task: "dialog",
+        nextObjectiveId: [
+          { text: "The original.", nextObjectiveId: "inspect" },
+          { text: "The duplicate.", nextObjectiveId: "inspect" },
+          { text: "Neither.", nextObjectiveId: "report" },
+        ],
+      },
+      {
+        id: "inspect",
+        task: "dialog",
+        nextObjectiveId: [{ text: "Yes.", nextObjectiveId: "report" }],
+      },
+      { id: "report", task: "move_to_location" },
+    ],
+    "mission",
+    { consecutiveObjectives: true, content: { encounter } },
+  );
+  const post = { sector: 1, longitude: 2, latitude: 3 };
+  const arrival = {
+    ...post,
+    id: "arrival",
+    done: active === "ask",
+    selectedNextObjectiveId: "ask",
+  };
+  const ask = { ...post, id: "ask", done: false };
+  const goals = [arrival, ask];
+  const user = trackerUser([quest], [{ id: quest.id, goals }], {
+    ...post,
+    tutorialOn: false,
+  });
+  mockUserContextValue({ data: user, updateUser });
+  const map = sectorMap(6, 6);
+  map.anchors.push({
+    key: "desk",
+    x: 2,
+    y: 3,
+    post: { side: 1, resident: dutyOfficer },
+  });
+  getDefaultStore().set(missionEncounterAtom, "interact");
+  const frame: MissionFrame = {};
+  const viewport = () => (
+    <MissionEncounter
+      active
+      sector={1}
+      map={map}
+      quest={user.userQuests[0]?.quest}
+      progress={structuredClone(user.questData?.[0])}
+      covered={() => false}
+      moving={() => false}
+      updateFrame={(changes) => Object.assign(frame, changes)}
+      walk={vi.fn()}
+    />
+  );
+  const view = render(viewport());
+  const button = (name: string) => view.getByRole("button", { name });
+  return {
+    view,
+    button,
+    frame,
+    rerender: () => view.rerender(viewport()),
+    interact,
+    checkRewards,
+    useMutation,
+    updateUser,
+    quest,
+    post,
+    goals,
+    arrival,
+    ask,
+  };
+}
+
+it("waits for the resident before enabling replies and allows a greeting if framing fails", () => {
+  vi.useFakeTimers();
+  const { view, button, frame } = renderCopiesEncounter("ask");
+  act(() => vi.advanceTimersByTime(2000));
+  expect(view.getByText("Loading world…")).toBeTruthy();
+  expect(view.queryByText("Which copy?")).toBeNull();
+  act(() => frame.dialogue?.speaker?.onFramed?.());
+  expect(button("The original.").hasAttribute("disabled")).toBe(true);
+  act(() => vi.advanceTimersByTime(430));
+  expect(button("The original.").hasAttribute("disabled")).toBe(false);
+  fireEvent.click(button("Leave conversation"));
+  act(() => {
+    frame.greet?.(storyPlacementId("post:desk"));
+  });
+  expect(view.getByText("Loading world…")).toBeTruthy();
+  act(() => vi.advanceTimersByTime(2500));
+  expect(view.getByText(dutyOfficer.greeting)).toBeTruthy();
+});
+
+it("clears the timer and open question as another tab advances at the same post", async () => {
+  const {
+    view,
+    button,
+    frame,
+    rerender,
+    interact,
+    useMutation,
+    quest,
+    post,
+    goals,
+    arrival,
+    ask,
+  } = renderCopiesEncounter("arrival");
+  act(() => frame.dialogue?.speaker?.onFramed?.());
+  const sort = () => button("Sort copies · 30s");
+  await waitFor(() => expect(sort().hasAttribute("disabled")).toBe(false));
+  fireEvent.click(sort());
+  const input = { questId: quest.id, objectiveId: arrival.id, action: "start" };
+  expect(interact).toHaveBeenCalledWith(expect.objectContaining(input));
+  const start = new Date().toISOString();
+  Object.assign(arrival, { timestamp: start });
+  const handlers = useMutation.mock.calls.at(-1)![0];
+  await act(() =>
+    handlers.onSuccess(
+      {
+        success: true,
+        start,
+        questData: [{ id: quest.id, goals }],
+        updatedAt: new Date(),
+      },
+      input,
+      1,
+    ),
+  );
+  rerender();
+  expect(view.getByRole("progressbar")).toBeTruthy();
+
+  arrival.done = true;
+  rerender();
+  expect(view.queryByRole("progressbar")).toBeNull();
+  expect(view.getByText("Which copy?")).toBeTruthy();
+  expect(button("Leave conversation")).toBeTruthy();
+  fireEvent.click(button("Who signed it?"));
+  expect(view.getByText("The clerk.")).toBeTruthy();
+
+  Object.assign(ask, { done: true, selectedNextObjectiveId: "inspect" });
+  goals.push({ ...post, id: "inspect", done: false });
+  rerender();
+  expect(view.getByText("Is it sealed?")).toBeTruthy();
+  expect(button("Yes.")).toBeTruthy();
+  expect(interact).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the previous stop's follow-up after the local action finishes", async () => {
+  const { view, frame, rerender, useMutation, quest, goals, arrival } =
+    renderCopiesEncounter("arrival");
+  act(() => frame.dialogue?.speaker?.onFramed?.());
+  const handlers = useMutation.mock.calls.at(-1)![0];
+  arrival.done = true;
+  await act(() =>
+    handlers.onSuccess(
+      { success: true, questData: [{ id: quest.id, goals }], updatedAt: new Date() },
+      { questId: quest.id, objectiveId: arrival.id, action: "finish" },
+      1,
+    ),
+  );
+  rerender();
+  expect(view.getByText("The copies are ready.")).toBeTruthy();
+});
+
+it("waits for one explicit reply at the post and keeps replies that lead to the same stop", async () => {
+  const {
+    view,
+    button,
+    frame,
+    interact,
+    checkRewards,
+    useMutation,
+    updateUser,
+    quest,
+    goals,
+    post,
+  } = renderCopiesEncounter("ask");
+  act(() => frame.dialogue?.speaker?.onFramed?.());
+  expect(button("The original.").hasAttribute("disabled")).toBe(true);
+  expect(view.getByRole("group", { name: "Choose a reply" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Choose a reply" })).toBeNull();
+  await waitFor(() => expect(button("Neither.").hasAttribute("disabled")).toBe(false));
+  fireEvent.click(button("Who signed it?"));
+  expect(view.getByText("The clerk.")).toBeTruthy();
+  expect(view.queryByText("Neither.")).toBeNull();
+  fireEvent.click(button("Back"));
+  expect(button("The duplicate.").hasAttribute("disabled")).toBe(true);
+  await waitFor(() =>
+    expect(button("The duplicate.").hasAttribute("disabled")).toBe(false),
+  );
+  expect(interact).not.toHaveBeenCalled();
+  // A second tap can land before React Query has reported its pending state.
+  interact.mockImplementationOnce(() => fireEvent.click(button("Neither.")));
+  fireEvent.click(button("The duplicate."));
+  expect(interact).toHaveBeenCalledTimes(1);
+  const input = {
+    questId: "copies",
+    objectiveId: "ask",
+    action: "finish",
+    nextObjectiveId: "inspect",
+  };
+  expect(interact).toHaveBeenCalledWith(input);
+  expect(button("Please wait…").getAttribute("aria-busy")).toBe("true");
+  expect(button("Neither.").hasAttribute("disabled")).toBe(true);
+  const handlers = useMutation.mock.calls.at(-1)![0];
+  await act(async () => {
+    await handlers.onSuccess({ success: false, message: "Try again." }, input, 1);
+    handlers.onSettled();
+  });
+  expect(view.getByRole("alert").textContent).toBe("Try again.");
+  fireEvent.click(button("Neither."));
+  const retry = { ...input, nextObjectiveId: "report" };
+  expect(interact).toHaveBeenLastCalledWith(retry);
+  const questData = [
+    {
+      id: quest.id,
+      goals: [
+        goals[0],
+        { ...post, id: "ask", done: true, selectedNextObjectiveId: "report" },
+        { ...post, id: "report", done: false },
+      ],
+    },
+  ];
+  const patch = { questData, updatedAt: new Date() };
+  await act(async () => {
+    await handlers.onSuccess({ success: true, ...patch }, retry, 2);
+    handlers.onSettled();
+  });
+  expect(updateUser).toHaveBeenLastCalledWith(patch, { revision: 2 });
+  expect(getDefaultStore().get(missionEncounterAtom)).toBe("walking");
+  expect(checkRewards).not.toHaveBeenCalled();
+});
 
 it("keeps a visiting merchant and cart together from briefing through unloading", () => {
   mockEncounter();
@@ -335,6 +598,7 @@ it("keeps a visiting merchant and cart together from briefing through unloading"
   view.rerender(viewport());
   act(() => getDefaultStore().set(missionEncounterAtom, "reward"));
   expectMerchant("arrival", true);
+  act(() => frame.dialogue?.speaker?.onFramed?.());
   expect(view.getByRole("heading").textContent).toBe("Merchant");
 });
 
@@ -416,6 +680,8 @@ it.each(["default", "sector"] as const)(
     );
     getDefaultStore().set(missionEncounterAtom, "resume");
     const view = render(viewport());
+    await view.findByText("Loading world…");
+    act(() => frame.dialogue?.speaker?.onFramed?.());
     const fight = () => view.getByRole("button", { name: "Intercept" });
     await waitFor(() => expect(fight().hasAttribute("disabled")).toBe(false));
     expect(interact).not.toHaveBeenCalled();

@@ -272,6 +272,8 @@ it.each([
   ["iceCarving", 0, 2, true],
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
+  ["archiveFiles", 1, 0, true],
+  ["coalChute", 0, 2, true],
   ["sealedCargo", 1, 0, true],
   ["seedPotatoes", 1, 0, true],
   ["grainWall", 0, 2, undefined],
@@ -542,6 +544,50 @@ it("replaces the red rope with a cloth sling and bamboo stake under the same blo
     const cloth = front(saved, x, 0.68).colour;
     expect(Math.min(cloth.x, cloth.y, cloth.z)).toBeGreaterThan(0.8);
   }
+});
+
+it("lights the autumn index and leaves a dark passage behind the spilled coal on visits", () => {
+  const { actors, snapshot } = fixture();
+  const visit = (prop: "archiveFiles" | "coalChute") => {
+    const map = sectorMap(6, 6);
+    const post = villagePost.parse({ side: 0, prop, propOnVisit: true });
+    map.anchors.push({ key: prop, x: 2, y: 3, post });
+    const { landmarks } = villageCast(map);
+    actors.sync({ ...snapshot, landmarks });
+    const mesh = actors.landmark(landmarks[0]!.key)!.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing ${prop}`);
+    expect(mesh.geometry.index?.count).toBeLessThan(900 * 3);
+    return {
+      mesh,
+      model: new Mesh(mesh.geometry, mesh.material),
+      light: compile(mesh.material).uniforms.streetLight?.value,
+    };
+  };
+  const desk = visit("archiveFiles");
+  expect(desk.light).toBe(1);
+  expect(front(desk.model, 0.353, 0.97).uv.y).toBeGreaterThan(0.5);
+  const leaf = front(desk.model, 0.02, 0.97).colour;
+  expect(leaf.x).toBeGreaterThan(0.9);
+  expect(leaf.y).toBeLessThan(0.25);
+  const brass = front(desk.model, 0.05, 0.426);
+  expect(brass.colour.y).toBeGreaterThan(0.5);
+  expect(front(desk.model, 0, 0.426).colour.x).toBeLessThan(0.1);
+  const tie = front(desk.model, 0, 0.565);
+  expect(tie.colour.x).toBeGreaterThan(10 * tie.colour.y);
+  expect(tie.z).toBeLessThan(brass.z);
+  expect(tie.z).toBeGreaterThan(front(desk.model, 0, 0.16).z);
+
+  const chute = visit("coalChute");
+  expect(desk.mesh.parent).toBeNull();
+  expect(chute.light).toBe(0);
+  const passage = front(chute.model, 0, 0.375);
+  const coal = front(chute.model, -0.33, 0.05);
+  expect(passage.colour.z).toBeLessThan(0.02);
+  expect(coal.colour.z).toBeLessThan(0.1);
+  expect(coal.z - passage.z).toBeGreaterThan(0.6);
+  expect(front(chute.model, 0.09, 0.685).z).toBeGreaterThan(0.35);
+  actors.sync(snapshot);
+  expect(chute.mesh.parent).toBeNull();
 });
 
 it("opens the barred pass window beside its resident, lighting the lantern and exposing the register", () => {

@@ -34,11 +34,14 @@ import {
 const field =
   "mt-1 mb-2 w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-foreground";
 const blank = { line: "", questions: [] };
-const blankStep = (objectiveId: string): VillageEncounter["steps"][number] => ({
+const blankStep = (
+  objectiveId: string,
+  action = "",
+): VillageEncounter["steps"][number] => ({
   ...blank,
   objectiveId,
   anchor: "",
-  action: "",
+  action,
   label: "",
   seconds: 0,
   followUp: "",
@@ -78,7 +81,11 @@ export function VillageEncounterEditor({
   const sharedErrand = !quest.requiredVillage && quest.questType === "errand";
   const steps = objectives
     .filter(isVillageStop)
-    .map((o) => scene?.steps.find((s) => s.objectiveId === o.id) ?? blankStep(o.id));
+    .map(
+      (o) =>
+        scene?.steps.find((s) => s.objectiveId === o.id) ??
+        blankStep(o.id, o.task === "dialog" ? "Choose a reply" : ""),
+    );
   const start = () => {
     const first =
       objectives[0] ??
@@ -102,8 +109,8 @@ export function VillageEncounterEditor({
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
             Stage this solo {quest.questType} at named posts in one village. Use
-            consecutive travel, collection or battle objectives. A defeat can lead to a
-            reset without a separate stop.
+            consecutive travel, collection or battle objectives. Add dialogue choices
+            after the first stop. A defeat can lead to a reset without a separate stop.
           </p>
           <Button
             disabled={
@@ -111,6 +118,7 @@ export function VillageEncounterEditor({
               !quest.consecutiveObjectives ||
               quest.teamEnabled ||
               objectives[0]?.task === "reset_quest" ||
+              objectives[0]?.task === "dialog" ||
               objectives.some((o) => !isVillageStop(o) && o.task !== "reset_quest")
             }
             onClick={start}
@@ -123,6 +131,7 @@ export function VillageEncounterEditor({
   const step = steps.find((s) => s.objectiveId === tab);
   const objective = objectives.find((o) => o.id === tab);
   const battle = objective?.task === "defeat_opponents";
+  const replies = objective?.task === "dialog" ? objective.nextObjectiveId : undefined;
   const pickup = postPickupSeconds(objective);
   const seconds = pickup || step?.seconds;
   const returning = tab === "return";
@@ -174,7 +183,11 @@ export function VillageEncounterEditor({
       : `${String(section)} · ${String(index)}`;
   const addStep = () => {
     const first = objectives[0];
-    const fixed = first && isVillageStop(first) && first.sectorType === "specific";
+    const fixed =
+      first &&
+      isVillageStop(first) &&
+      first.task !== "dialog" &&
+      first.sectorType === "specific";
     const next = MoveToObjective.parse({
       task: "move_to_location",
       id: nanoid(5),
@@ -184,7 +197,9 @@ export function VillageEncounterEditor({
     });
     setObjectives([
       ...objectives.map((o) =>
-        !isVillageStop(o) || o.nextObjectiveId ? o : { ...o, nextObjectiveId: next.id },
+        !isVillageStop(o) || o.task === "dialog" || o.nextObjectiveId
+          ? o
+          : { ...o, nextObjectiveId: next.id },
       ),
       next,
     ]);
@@ -396,16 +411,22 @@ export function VillageEncounterEditor({
                     onChange={(e) => update({ label: e.target.value })}
                   />
                 </label>
+                {replies && (
+                  <p className="text-muted-foreground mb-2 text-sm">
+                    Select <strong>{step.objectiveId}</strong> in Quest Flow to edit the
+                    player’s replies and their next objectives.
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <label className="grow">
-                    Action
+                    {replies ? "Reply group label for screen readers" : "Action"}
                     <input
                       className={field}
                       value={step.action}
                       onChange={(e) => update({ action: e.target.value })}
                     />
                   </label>
-                  {battle && !step.seconds ? (
+                  {replies && !step.seconds ? null : battle && !step.seconds ? (
                     <span
                       className="self-end whitespace-nowrap"
                       title="Edit opponents and outcomes on the battle objective"
@@ -480,7 +501,7 @@ export function VillageEncounterEditor({
                 onChange={(e) => update({ line: e.target.value })}
               />
             </label>
-            {step && (!battle || step.followUp) && (
+            {step && ((!battle && !replies) || step.followUp) && (
               <label>
                 After the action (optional)
                 <textarea
@@ -595,12 +616,23 @@ export function VillageEncounterEditor({
                 </details>
               ))}
               <div className="border-t border-amber-200/30 pt-2 text-amber-200">
-                ›{" "}
-                {step
-                  ? step.action + (seconds ? ` · ${seconds}s` : "")
-                  : returning
-                    ? "Collect reward"
-                    : steps[0]?.label}
+                {replies ? (
+                  replies.map(({ text, nextObjectiveId }, i) => (
+                    <p className="wrap-anywhere" key={`${i}-${text}`}>
+                      › {text || "Missing reply"} →{" "}
+                      {nextObjectiveId || "Missing target"}
+                    </p>
+                  ))
+                ) : (
+                  <>
+                    ›{" "}
+                    {step
+                      ? step.action + (seconds ? ` · ${seconds}s` : "")
+                      : returning
+                        ? "Collect reward"
+                        : steps[0]?.label}
+                  </>
+                )}
               </div>
               {step?.followUp && <p>{step.followUp}</p>}
             </div>

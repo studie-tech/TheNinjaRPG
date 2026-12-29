@@ -87,7 +87,7 @@ export function routeScenery(
 ) {
   let current = first;
   const pending: VillageEncounter["steps"] = [];
-  // Publication requires a single path. Bound the walk in case a saved link loops back.
+  // Stop at an unanswered choice. Bound the walk in case a saved link loops back.
   for (let i = 0; current && i < objectives.length; i++) {
     const id = current.id;
     const goal = run?.tracker.goals.find((g) => g.id === id);
@@ -95,11 +95,13 @@ export function routeScenery(
       const step = steps.find((s) => s.objectiveId === id);
       if (step?.pendingProp) pending.push(step);
     }
-    // Passive checks can save the next link even before the player finishes this stop.
+    // A passive travel link can survive a change to dialogue. Only a reply selects a branch.
+    if (current.task === "dialog" && !goal?.done) break;
     const next =
       goal?.selectedNextObjectiveId ??
       (goal?.done ? undefined : current.nextObjectiveId);
-    current = objectives.find((o) => o.id === next) ?? null;
+    if (typeof next !== "string") break;
+    current = objectives.find((o) => o.id === next);
   }
   return pending;
 }

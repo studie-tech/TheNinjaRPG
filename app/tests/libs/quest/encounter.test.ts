@@ -29,6 +29,7 @@ import {
   villagePost,
 } from "@/validators/encounter";
 import {
+  DialogObjective,
   getObjectiveSchema,
   QuestFormSchema,
   QuestTracker,
@@ -96,6 +97,32 @@ const finish = {
   text: QUEST,
   contentId: FIRST,
 } as const;
+const conversationMission = trackerQuest(
+  QUEST,
+  [
+    { ...mission.content.objectives[0], nextObjectiveId: "ask" },
+    DialogObjective.parse({
+      id: "ask",
+      task: "dialog",
+      nextObjectiveId: [{ text: "Fetch water.", nextObjectiveId: SECOND }],
+    }),
+    mission.content.objectives[1]!,
+  ],
+  "mission",
+  {
+    consecutiveObjectives: true,
+    content: {
+      encounter: {
+        ...scene,
+        steps: [
+          scene.steps[0]!,
+          { ...scene.steps[0]!, objectiveId: "ask", seconds: 0 },
+          { ...scene.steps[1]!, pendingProp: "coldLamp" },
+        ],
+      },
+    },
+  },
+);
 
 describe("Village encounters", () => {
   it("preserves solo mission dialogue in the staff form and server validator", () => {
@@ -171,6 +198,25 @@ describe("Village encounters", () => {
     expect(delivery?.locationChecked).toBeFalsy();
     expect(getQuestTargetSectorsToCheck(user, result.trackers)).toContain(1);
   });
+  it("keeps checked posts and seeds new dialogue at home when a tracker update omits the village", () => {
+    const saved = {
+      id: FIRST,
+      sector: 0,
+      longitude: 7,
+      latitude: 3,
+      locationChecked: true,
+      checkedPost: "gate",
+      timestamp: new Date().toISOString(),
+    };
+    const user = trackerUser(
+      [structuredClone(conversationMission)],
+      [QuestTracker.parse({ id: QUEST, goals: [saved] })],
+      { ...well, village: undefined },
+    );
+    const progress = getNewTrackers(user, [{ task: "win_card_duel", increment: 1 }]);
+    expect(trackerGoal(progress, QUEST, FIRST)).toMatchObject(saved);
+    expect(trackerGoal(progress, QUEST, "ask")?.sector).toBe(saved.sector);
+  });
   it("routes an earned reward to a new hand-in without replaying an extended assignment", () => {
     const quest = structuredClone(mission);
     const extended = {
@@ -236,6 +282,32 @@ describe("Village encounters", () => {
     expect(pendingScenery(quest, tracker, gate.sector)).toEqual([steps[0]!]);
     tracker.goals[0]!.done = true;
     expect(pendingScenery(quest, tracker, gate.sector)).toEqual([steps[0]!]);
+  });
+  it("waits for a post reply even if the unanswered stop has a saved travel link", () => {
+    const user = trackerUser([structuredClone(conversationMission)], [], gate);
+    const quest = user.userQuests[0]!.quest;
+    user.questData = getNewTrackers(user, [finish]).trackers;
+    expect(getArrivalQuestTriggers(user, gate)).toEqual({
+      shouldCheckQuest: false,
+      dialogQuestIds: [],
+    });
+    const passive = getNewTrackers(user, [
+      { task: "any" },
+      { task: "dialog", contentId: SECOND },
+    ]);
+    const ask = trackerGoal(passive, QUEST, "ask")!;
+    expect(ask.done).toBe(false);
+    expect(ask.selectedNextObjectiveId).toBeUndefined();
+    // The same stop can have a passive link from when it was a travel objective.
+    ask.selectedNextObjectiveId = SECOND;
+    expect(pendingScenery(quest, passive.trackers[0]!, gate.sector)).toEqual([]);
+    const reply = getNewTrackers(user, [
+      { task: "dialog", contentId: "ask", text: QUEST, dialogNextObjectiveId: SECOND },
+    ]);
+    expect(trackerGoal(reply, QUEST, "ask")?.done).toBe(true);
+    expect(pendingScenery(quest, reply.trackers[0]!, gate.sector)).toMatchObject([
+      { objectiveId: SECOND },
+    ]);
   });
   it("keeps the D-rank mission reward and counter on return to the resident", () => {
     const quest = structuredClone(mission);

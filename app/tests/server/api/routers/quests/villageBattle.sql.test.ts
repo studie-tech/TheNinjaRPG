@@ -10,6 +10,7 @@ import {
   questHistory,
   sectorMap,
   userData,
+  village,
 } from "@/drizzle/schema";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
@@ -17,9 +18,15 @@ import {
   resolveNpcOutfit,
   resolveWorldActorAppearance,
 } from "@/libs/rendering/world3d/actorAppearance";
+import { villageFullMessage } from "@/libs/villageChoice";
 import { questsRouter } from "@/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
-import { DefeatOpponents } from "@/validators/objectives";
+import {
+  DefeatOpponents,
+  DialogObjective,
+  MoveToObjective,
+} from "@/validators/objectives";
+import { ObjectiveReward } from "@/validators/rewards";
 import { storedBattle } from "../../../../setup/battles";
 import {
   insertDefaultAiProfile,
@@ -27,6 +34,7 @@ import {
   insertQuests,
   insertUsers,
 } from "../../../../setup/factories";
+import { sectorMap as makeMap } from "../../../../setup/sectorMap";
 import { beforeStatements, withoutTransactions } from "../../../../setup/statements";
 import {
   callerForDatabase,
@@ -53,6 +61,7 @@ describeWithDatabase("village battle admission", () => {
       questHistory,
       quest,
       sectorMap,
+      village,
       userData,
     );
     invalidatePublishedMapCache();
@@ -120,6 +129,130 @@ describeWithDatabase("village battle admission", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     invalidatePublishedMapCache();
+  });
+
+  it("binds a reply to the active post and commits only one route when tabs disagree", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(questsRouter, userId, withoutTransactions(db));
+    const { questId } = source;
+    const objectives = [
+      MoveToObjective.parse({
+        ...tile,
+        id: "visit",
+        task: "move_to_location",
+        nextObjectiveId: "gate",
+      }),
+      DialogObjective.parse({
+        id: "gate",
+        task: "dialog",
+        nextObjectiveId: [
+          { text: "Join Akikaze", nextObjectiveId: "join" },
+          { text: "Climb", nextObjectiveId: "roof" },
+          { text: "Show writ", nextObjectiveId: "door" },
+        ],
+      }),
+      MoveToObjective.parse({
+        ...tile,
+        id: "join",
+        task: "move_to_location",
+        reward_village_membership: "AKIKAZE",
+        nextObjectiveId: "report",
+      }),
+      ...["roof", "door"].map((id) =>
+        MoveToObjective.parse({
+          ...tile,
+          id,
+          task: "move_to_location",
+          nextObjectiveId: "report",
+        }),
+      ),
+      MoveToObjective.parse({ ...tile, id: "report", task: "move_to_location" }),
+    ];
+    const steps = objectives.map(({ id }) => ({
+      ...greeting,
+      objectiveId: id,
+      anchor: id === "gate" ? "gate" : "road",
+      label: "Visit",
+      seconds: 0,
+      action: "Continue",
+      followUp: "",
+    }));
+    await db
+      .update(quest)
+      .set({
+        content: {
+          sceneBackground: "",
+          sceneCharacters: [],
+          reward: ObjectiveReward.parse({}),
+          objectives,
+          encounter: {
+            briefing: greeting,
+            steps,
+            handIn: { ...greeting, objectiveId: "report", label: "Return" },
+          },
+        },
+      })
+      .where(eq(quest.id, questId));
+    const map = makeMap(10, 8, undefined, {
+      sector: tile.sector,
+      anchors: [
+        { key: "road", x: 8, y: 6, post: { side: 1 } },
+        { key: "gate", x: 6, y: 6, post: { side: 1 } },
+      ],
+    });
+    await db.insert(sectorMap).values({
+      id: "gate",
+      sector: tile.sector,
+      name: map.name,
+      width: 10,
+      height: 8,
+      status: "PUBLISHED",
+      normalizedJson: map,
+    });
+    const answer = (nextObjectiveId?: string) =>
+      caller.interactAtPost({ ...challenge, objectiveId: "gate", nextObjectiveId });
+    expect(
+      (await caller.interactAtPost({ ...challenge, objectiveId: "visit" })).success,
+    ).toBe(true);
+    expect((await answer("roof")).success).toBe(false);
+    await db.update(userData).set({ longitude: 6 }).where(eq(userData.userId, userId));
+    expect((await answer()).success).toBe(false);
+    expect((await answer("report")).success).toBe(false);
+    // A reply at a post follows the same village capacity rules as the logbook.
+    await db.insert(village).values([
+      { id: "aki", name: "Akikaze", sector: 1, kageId: "kage" },
+      { id: "hyo", name: "Hyorin", sector: 2, kageId: "kage" },
+      { id: "aka", name: "Akasumi", sector: 3, kageId: "kage" },
+    ]);
+    await insertUsers(
+      Array.from({ length: 30 }, (_, i) => ({
+        userId: `aki-${i}`,
+        username: `aki-${i}`,
+        villageId: "aki",
+        lastActiveAt: new Date(),
+      })),
+    );
+    expect(await answer("join")).toMatchObject({
+      success: false,
+      message: villageFullMessage("Akikaze"),
+    });
+    const results = await Promise.all([answer("roof"), answer("door")]);
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    const [saved] = await db
+      .select({ trackers: userData.questData })
+      .from(userData)
+      .where(eq(userData.userId, userId));
+    expect(
+      saved?.trackers
+        ?.find((t) => t.id === questId)
+        ?.goals.find((g) => g.id === "gate"),
+    ).toMatchObject({
+      done: true,
+      checkedPost: "gate",
+      longitude: 6,
+      selectedNextObjectiveId: results[0]?.success ? "roof" : "door",
+    });
+    expect((await answer("roof")).success).toBe(false);
   });
 
   it("waits for the explicit challenge and admits one battle without completing the stop", async () => {

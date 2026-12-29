@@ -1960,6 +1960,7 @@ export const questsRouter = createTRPCRouter({
         questId: z.string().min(1),
         objectiveId: z.string().min(1),
         action: z.enum(["start", "cancel", "finish"]),
+        nextObjectiveId: z.string().min(1).optional(),
         start: z.iso.datetime().optional(),
       }),
     )
@@ -1999,6 +2000,16 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("Return to the active quest location and try again.");
       const now = new Date();
+      if (objective.task === "dialog") {
+        if (
+          input.action !== "finish" ||
+          !input.nextObjectiveId ||
+          !goal.locationChecked ||
+          goal.checkedPost !== step.anchor
+        )
+          return errorResponse("Return to the speaker and choose a reply.");
+      } else if (input.nextObjectiveId)
+        return errorResponse("This objective has no replies.");
       const seconds = postPickupSeconds(objective) || step.seconds;
       if (input.action === "start" && !seconds)
         return errorResponse("This action is instant.");
@@ -2036,6 +2047,7 @@ export const questsRouter = createTRPCRouter({
             task: objective.task,
             contentId: input.objectiveId,
             text: input.questId,
+            dialogNextObjectiveId: input.nextObjectiveId,
           },
         ]);
         if (objective.task === "defeat_opponents") {
@@ -2063,6 +2075,22 @@ export const questsRouter = createTRPCRouter({
         }
         if (!goal.done)
           return errorResponse("The objective changed. Reopen the quest.");
+        if (objective.task === "dialog") {
+          const villageBlock = await getVillageChoiceBlock(
+            ctx.drizzle,
+            attempt.quest.content,
+            input.nextObjectiveId,
+          );
+          if (villageBlock) return errorResponse(villageBlock);
+          // A branch belongs to the definition that offered the choice.
+          where.push(
+            questAttemptIsActive(
+              ctx.drizzle,
+              { ...attempt, questVersion: attempt.quest.updatedAt },
+              getContentRole(user),
+            ),
+          );
+        }
         if (objective.task === "collect_item") {
           // The location-quest handler claims progress before granting inventory.
           // Bind that claim to this attempt and the definition that supplied the items.

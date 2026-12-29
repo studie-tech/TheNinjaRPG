@@ -169,6 +169,58 @@ it("offers supported AI outfits on demand and preserves both looks through post 
   });
 });
 
+it("previews live replies from Quest Flow without replacing their targets when adding a stop", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const travel = {
+    task: "move_to_location",
+    sectorType: "user_village",
+    locationType: "specific",
+  };
+  const dialog = {
+    id: "ask",
+    task: "dialog",
+    nextObjectiveId: [
+      { text: "The original.", nextObjectiveId: "report" },
+      { text: "The duplicate.", nextObjectiveId: "report" },
+    ],
+  };
+  const objectives = [
+    { ...travel, id: "arrival", nextObjectiveId: "ask" },
+    dialog,
+    { ...travel, id: "report" },
+  ];
+  const setObjectives = vi.fn();
+  function Editor() {
+    const [encounter, change] = useState<VillageEncounter>();
+    const quest = trackerQuest("copies", objectives, "mission", {
+      consecutiveObjectives: true,
+      content: { encounter },
+    }) as unknown as ZodQuestFormType;
+    return (
+      <VillageEncounterEditor
+        quest={quest}
+        change={change}
+        setObjectives={setObjectives}
+        disabled={false}
+      />
+    );
+  }
+  const view = render(<Editor />);
+  fireEvent.click(view.getByText("Set up live dialogue"));
+  fireEvent.click(view.getByText("2 · Post"));
+  expect(view.getByDisplayValue("Choose a reply")).toBeTruthy();
+  expect(view.getByText(/in Quest Flow to edit/)).toBeTruthy();
+  expect(view.getByText(/The original. → report/)).toBeTruthy();
+  expect(view.getByText(/The duplicate. → report/)).toBeTruthy();
+  expect(view.queryByLabelText("Seconds")).toBeNull();
+  expect(view.queryByLabelText(/After the action/)).toBeNull();
+  fireEvent.click(view.getByText("+ Stop"));
+  expect(setObjectives.mock.calls[0]?.[0][1]).toEqual(dialog);
+});
+
 it("rehearses a close-up only for the selected reply at a visiting resident's post", async () => {
   const resident = { ...dutyOfficer, name: "Merchant", onVisit: true as const };
   const post = { side: 1, visitorFrom: "market", prop: "crates" as const };

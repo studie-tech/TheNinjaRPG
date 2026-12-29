@@ -401,6 +401,7 @@ export const getArrivalQuestTriggers = (
       }
       if (
         objective.task === "dialog" &&
+        completesOnArrival &&
         !objective.overworldPlacementId &&
         isOnLocation &&
         !isTutorialActive(userData)
@@ -989,7 +990,27 @@ export const getNewTrackers = (
               status.value += dealt;
             }
           }
-          // Dialog objective
+          // A passive check or another assignment can share both the tile and the objective ID.
+          const live = isVillageStop(objective) && getVillageEncounter(quest, user);
+          const isPostAction =
+            taskUpdate.task === task &&
+            taskUpdate.contentId === objective.id &&
+            taskUpdate.text === quest.id;
+          // A reply belongs to one active post. A logbook event (even for another
+          // quest with the same branch IDs) cannot answer on the player's behalf.
+          if (live && task === "dialog") {
+            const next = taskUpdate.dialogNextObjectiveId;
+            if (
+              isPostAction &&
+              next &&
+              isLocationObjective(user, objective) &&
+              objective.nextObjectiveId.some((reply) => reply.nextObjectiveId === next)
+            ) {
+              status.done = true;
+              status.selectedNextObjectiveId = next;
+            }
+            return;
+          }
           if (
             task === "dialog" &&
             taskUpdate.contentId &&
@@ -1041,12 +1062,6 @@ export const getNewTrackers = (
             status.done = true;
           }
 
-          // A passive check or another assignment can share both the tile and the objective ID.
-          const live = isVillageStop(objective) && getVillageEncounter(quest, user);
-          const isPostAction =
-            taskUpdate.task === task &&
-            taskUpdate.contentId === objective.id &&
-            taskUpdate.text === quest.id;
           if (live && task === "defeat_opponents") {
             // Only a confirmed interaction launches combat. Its result uses the
             // battle source, since combat coordinates belong to the arena.
@@ -1367,16 +1382,28 @@ const instantiateGoalLocation = (
   // A new route can relocate accepted stops. Faction members can live outside the
   // commissioning village, so a fixed post follows the published sector even for them.
   if (isVillageStop(objective) && getVillageEncounter(quest, user)) {
+    // A reply has no independent sector roll. Seed it from the route so the
+    // published map can place every branch before the player makes a choice.
+    const first = quest.content.objectives[0];
+    const stop = objective.task === "dialog" ? first : objective;
+    // Tracker updates can omit the village while the player is away from home.
     const sector =
-      objective.sectorType === "specific" ? objective.sector : user.village?.sector;
+      stop && "sectorType" in stop && stop.sectorType === "specific"
+        ? stop.sector
+        : (user.village?.sector ??
+          status.sector ??
+          questTracker.goals.find((goal) => goal.id === first?.id)?.sector ??
+          user.sector);
+    if (objective.task === "dialog") objective.sector = sector;
     if (
       sector !== undefined &&
-      status.sector !== undefined &&
-      status.sector !== sector
+      (status.sector !== sector ||
+        status.longitude === undefined ||
+        status.latitude === undefined)
     ) {
       status.sector = sector;
-      status.longitude = objective.longitude;
-      status.latitude = objective.latitude;
+      status.longitude = objective.longitude ?? stop?.longitude;
+      status.latitude = objective.latitude ?? stop?.latitude;
       delete status.locationChecked;
       delete status.timestamp;
       delete status.collectDeadline;
@@ -2044,6 +2071,8 @@ export type ObjectiveTrackerTaskInput = (
   value?: number;
   text?: string;
   contentId?: string;
+  /** The target of a live reply. The event itself identifies its source quest and post. */
+  dialogNextObjectiveId?: string;
   statClassification?: StatType | null;
   /** Distinct jutsu disciplines captured when training starts or an action is performed. */
   masteryTypes?: MasteryType[];

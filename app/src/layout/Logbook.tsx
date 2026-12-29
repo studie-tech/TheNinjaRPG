@@ -1,7 +1,7 @@
 import { useSetAtom } from "jotai";
 import { Gift, Loader2, Lock, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -546,6 +546,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If no background or scene, use default background & scene from quest
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
+  const liveDialog = activeObjective?.task === "dialog" && !!userData?.encounter;
+  const onTravel = useContext(ObjectiveTravelContext);
   // The reward just earned is claimed before the conversation moves on; an answer would
   // collect it unseen.
   const holdsDialogForClaim =
@@ -559,12 +561,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       objectiveId: activeObjective.id,
       lessonStep: TUTORIAL_STEPS[userData?.tutorialStep ?? -1],
     });
+  // Only the resident at a live post or a placed NPC can accept those replies.
+  const isLogbookDialog =
+    !userData?.encounter &&
+    activeObjective?.task === "dialog" &&
+    !activeObjective.overworldPlacementId;
   useCombatPreload(
     canProgress &&
       !holdsDialogForClaim &&
       !isAnsweredInLesson &&
-      activeObjective?.task === "dialog" &&
-      !activeObjective.overworldPlacementId &&
+      isLogbookDialog &&
       activeObjective.nextObjectiveId.some((choice) =>
         quest.content.objectives.some(
           (objective) =>
@@ -602,7 +608,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // The scene shows the current text itself; without it, keep what was said readable.
   const [latestDialogue, ...earlierDialogue] = showScene
     ? []
-    : getSeenQuestDialogue(quest, tracker).reverse();
+    : getSeenQuestDialogue(quest, tracker)
+        .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
+        .reverse();
   const assetIds: string[] = [];
   let shownText = quest.description;
   if (quest.consecutiveObjectives) {
@@ -620,7 +628,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     } else if (!isTrialsQuest) {
       assetIds.push(...(quest.content.sceneCharacters || []));
     }
-    if (activeObjective?.description) {
+    if (activeObjective?.description && !liveDialog) {
       shownText = activeObjective.description;
     }
   } else {
@@ -815,15 +823,21 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       />
     </>
   );
-  // The finished quest's reward, named like the objective claims.
-  const questClaim = allDone && !userQuest.completed && canProgress && (
+  const journey =
+    userData?.encounter && (allDone || liveDialog)
+      ? encounterJourney(quest, tracker)
+      : undefined;
+  const hasQuestAction = (allDone || liveDialog) && !userQuest.completed;
+  const questAction = hasQuestAction && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
       {userData?.encounter ? (
-        <Button asChild className="w-full">
-          <Link
-            href={getTravelHref(encounterJourney(quest, tracker)?.destination ?? {})}
-          >
-            {userData.encounter.handIn.label}
+        <Button
+          asChild
+          className="h-auto min-h-9 w-full text-balance whitespace-normal"
+        >
+          <Link href={getTravelHref(journey?.destination ?? {})} onNavigate={onTravel}>
+            {journey?.label ??
+              (allDone ? userData.encounter.handIn.label : "Return to the map")}
           </Link>
         </Button>
       ) : (
@@ -957,7 +971,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         )}
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
         {focusesTutorialClaim ? objectiveCards(isWaitingClaim) : null}
-        {props.compact ? questClaim : !focusesTutorialClaim && questSummary}
+        {props.compact ? questAction : !focusesTutorialClaim && questSummary}
         {showScene && (
           <QuestDialogScene
             background={background}
@@ -986,10 +1000,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {canProgress &&
           !holdsDialogForClaim &&
           !isAnsweredInLesson &&
-          activeObjective?.task === "dialog" &&
-          // Placement-bound dialog choices are only actionable at their NPC. The Sector dialog
-          // renders them after the server verifies the player's authoritative placement tile.
-          !activeObjective.overworldPlacementId && (
+          isLogbookDialog && (
             // The tutorial ring frames the heading with the answers it names.
             <div id="tutorial-dialog-options" className="w-full">
               <h2 className="flex items-center pl-2 font-bold text-lg">
@@ -1027,8 +1038,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {canProgress &&
           !holdsDialogForClaim &&
           isAnsweredInLesson &&
-          activeObjective?.task === "dialog" &&
-          !activeObjective.overworldPlacementId && (
+          isLogbookDialog && (
             <p
               role="status"
               className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
@@ -1051,7 +1061,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
 
         {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
         {props.compact || focusesTutorialClaim ? questSummary : null}
-        {!props.compact && questClaim}
+        {!props.compact && questAction}
       </div>
     </Post>
   );

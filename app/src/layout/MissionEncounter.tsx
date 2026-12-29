@@ -9,6 +9,7 @@ import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
+import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
 import {
@@ -145,18 +146,21 @@ function MissionDialogue({
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const { invalidateInventory } = useInventoryCacheUpdate();
-  const taskAt = (id: string) =>
-    quest?.content.objectives.find((o) => o.id === id)?.task;
-  // Another tab or a lost response may have claimed a pickup or started a battle.
+  const choice = useSingleFlight<number>();
+  const objectiveAt = (id: string) =>
+    quest?.content.objectives.find((o) => o.id === id);
+  // Another tab or a lost response may have claimed a pickup, chosen a reply or started a battle.
   const reconcileInteraction = async (id: string, revision?: number) => {
-    const task = taskAt(id);
+    const task = objectiveAt(id)?.task;
     if (task === "collect_item")
       await Promise.all([updateUser(undefined, { revision }), invalidateInventory()]);
-    else if (task === "defeat_opponents") await updateUser(undefined, { revision });
+    else if (task === "defeat_opponents" || task === "dialog")
+      await updateUser(undefined, { revision });
   };
   const interaction = api.quests.interactAtPost.useMutation({
     onMutate: (input) => {
-      if (taskAt(input.objectiveId) === "defeat_opponents") prepareCombatEntry();
+      if (objectiveAt(input.objectiveId)?.task === "defeat_opponents")
+        prepareCombatEntry();
       return prepareUserUpdate();
     },
     onSuccess: async (result, input, revision) => {
@@ -196,6 +200,7 @@ function MissionDialogue({
       if (input.action === "finish")
         await reconcileInteraction(input.objectiveId, revision);
     },
+    onSettled: () => choice.release(),
   });
   const { mutate } = interaction;
   const talking = !!stage && stage !== "walking" && stage !== "resume";
@@ -203,10 +208,15 @@ function MissionDialogue({
   const reward = stage === "reward";
   const briefing = stage === "briefing";
   const working = stage === "interact";
+  const objective = working && step ? objectiveAt(step.objectiveId) : undefined;
+  const replies = objective?.task === "dialog" ? objective.nextObjectiveId : undefined;
   const inspecting =
     working &&
     questionIndex !== undefined &&
     !!step?.questions[questionIndex]?.showDetail;
+  // Return from a question before showing replies that commit the player's choice.
+  const reading = inspecting || (!!replies && questionIndex !== undefined);
+  const replyMenu = replies && !reading ? step?.objectiveId : undefined;
   const idle = stage === "greeting";
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
@@ -234,10 +244,17 @@ function MissionDialogue({
       : officer
         ? "officer"
         : undefined;
-  const busy = draw.isPending || interaction.isPending || isCheckingRewards;
+  const busy =
+    draw.isPending || interaction.isPending || choice.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
   const [framed, setFramed] = useState<string>();
-  const pending = (briefing || offer) && resident && role !== framed ? role : undefined;
+  // Detail shots frame the work itself, so there may be no resident to report readiness.
+  const showDetail =
+    inspecting ||
+    (stage === "followUp" &&
+      scene?.steps.some((s) => s.anchor === previous?.anchor && !!s.pendingProp));
+  const pending =
+    talking && resident && !showDetail && role !== framed ? role : undefined;
   function go() {
     if (!destination) {
       setError("Return to the assignment’s village to continue.");
@@ -247,7 +264,7 @@ function MissionDialogue({
     if (!arrived) walk(destination);
   }
   useEffect(() => {
-    if (!timer || !quest || !step || !working || !arrived) return;
+    if (!timer || !quest || !step?.seconds || !working || !arrived) return;
     const id = setTimeout(
       () =>
         mutate({
@@ -295,10 +312,11 @@ function MissionDialogue({
     setStage,
   ]);
   useEffect(() => {
+    // Another tab can advance to a new objective at this post without changing stage.
     ask(undefined);
     setError("");
-    if (!working) setTimer(undefined);
-  }, [stage, working]);
+    setTimer(undefined);
+  }, [stage, quest?.id, step?.objectiveId]);
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
     const stop =
@@ -324,11 +342,7 @@ function MissionDialogue({
               key: storyActorKey(role),
               since: performance.now(),
               silent: !resident || !!timer,
-              // Keep the resident in frame except when inspecting evidence or revealing finished work.
-              showDetail:
-                inspecting ||
-                (stage === "followUp" &&
-                  scene?.steps.some((s) => s.anchor === stop && !!s.pendingProp)),
+              showDetail,
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
           : undefined,
@@ -357,7 +371,7 @@ function MissionDialogue({
     contact,
     arrived,
     step?.anchor,
-    inspecting,
+    showDetail,
     speaker,
     route?.underway,
     briefing,
@@ -374,10 +388,12 @@ function MissionDialogue({
   }, [pending]);
   useEffect(() => {
     if (!talking) setFramed(undefined);
+    // A second tap on Back must not choose a reply that just appeared in its place.
     setReady(false);
+    if (!talking || pending) return;
     const id = setTimeout(() => setReady(true), 430);
     return () => clearTimeout(id);
-  }, [role, talking]);
+  }, [role, talking, replyMenu, pending]);
 
   if (!user) return null;
   const leave = () => {
@@ -408,7 +424,8 @@ function MissionDialogue({
       <div
         data-map-hud=""
         data-mission-scene=""
-        className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85"
+        // A cached resident can be ready on the next frame.
+        className="animate-in fade-in-0 fill-mode-backwards absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85 delay-200 motion-reduce:duration-0"
       >
         <WorldLoader />
       </div>
@@ -438,7 +455,7 @@ function MissionDialogue({
     : reply?.answer ||
       dialogue?.line ||
       (idle ? resident?.greeting : previous?.followUp);
-  const action = inspecting
+  const action = reading
     ? "Back"
     : offer
       ? "Draw a random errand"
@@ -451,8 +468,7 @@ function MissionDialogue({
             : (route?.label ?? "Continue");
   const primary = () => {
     setError("");
-    // Give the evidence the full frame and return to the speaker before committing to an action.
-    if (inspecting) ask(undefined);
+    if (reading) ask(undefined);
     else if (idle || other) leave();
     else if (offer)
       draw.mutate(
@@ -480,6 +496,17 @@ function MissionDialogue({
       });
       setTimer(undefined);
     } else go();
+  };
+  const chooseReply = (index: number) => {
+    const nextObjectiveId = replies?.[index]?.nextObjectiveId;
+    if (!quest || !step || !nextObjectiveId || !choice.claim(index)) return;
+    setError("");
+    mutate({
+      questId: quest.id,
+      objectiveId: step.objectiveId,
+      action: "finish",
+      nextObjectiveId,
+    });
   };
   return (
     <section
@@ -519,25 +546,43 @@ function MissionDialogue({
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-1 text-[14px] font-semibold">
-          <button
-            type="button"
-            className="mission-choice"
-            onClick={primary}
-            disabled={busy || !ready}
-          >
-            {inspecting ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-            {busy
-              ? "Please wait…"
-              : timer
-                ? "Cancel action"
-                : other
-                  ? "Review assignment"
-                  : action}
-          </button>
+        <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
+          {replies && !reading ? (
+            <fieldset className="flex min-w-0 flex-col gap-1" aria-label={step?.action}>
+              {replies.map(({ text, nextObjectiveId }, index) => (
+                <button
+                  key={`${index}-${text}`}
+                  type="button"
+                  className="mission-choice wrap-anywhere"
+                  disabled={busy || !ready || !arrived || !nextObjectiveId}
+                  aria-busy={choice.pending === index}
+                  onClick={() => chooseReply(index)}
+                >
+                  <ChevronRight size={16} className="shrink-0" />
+                  {choice.pending === index ? "Please wait…" : text}
+                </button>
+              ))}
+            </fieldset>
+          ) : (
+            <button
+              type="button"
+              className="mission-choice"
+              onClick={primary}
+              disabled={busy || (!ready && !reading)}
+            >
+              {reading ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+              {busy
+                ? "Please wait…"
+                : timer
+                  ? "Cancel action"
+                  : other
+                    ? "Review assignment"
+                    : action}
+            </button>
+          )}
           {!timer &&
             !other &&
-            !inspecting &&
+            !reading &&
             dialogue?.questions.map((q, index) => (
               <button
                 key={q.prompt}

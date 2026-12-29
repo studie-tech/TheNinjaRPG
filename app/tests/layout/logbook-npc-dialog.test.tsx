@@ -165,6 +165,61 @@ const renderDialogStep = (
 };
 
 describe("logbook dialog steps", () => {
+  it("sends a live choice to its saved post and leaves ordinary fallback replies available", () => {
+    const quest = {
+      id: "copies",
+      name: "Copies",
+      questType: "mission",
+      consecutiveObjectives: true,
+      content: {
+        objectives: [
+          { id: "arrival", task: "move_to_location", nextObjectiveId: "ask" },
+          {
+            id: "ask",
+            task: "dialog",
+            description: "Who signed it?",
+            nextObjectiveId: [{ text: "The clerk.", nextObjectiveId: "report" }],
+          },
+          { id: "report", task: "move_to_location" },
+        ],
+        encounter: {
+          briefing: {},
+          steps: [{ objectiveId: "ask", label: "Meet the archivist" }],
+        },
+        reward: {},
+      },
+    };
+    const goals = [
+      { id: "arrival", done: true, selectedNextObjectiveId: "ask" },
+      { id: "ask", done: false, sector: 177, longitude: 0, latitude: 9 },
+    ];
+    const entry = (tutorialOn: boolean, isOutlaw: boolean) => {
+      mockUserContextValue({
+        data: { userId: "viewer", role: "USER", status: "AWAKE", tutorialOn, isOutlaw },
+      } as never);
+      return render(
+        <logbook.LogbookEntry
+          userQuest={{ quest, questId: quest.id, completed: 0 } as never}
+          tracker={{ id: quest.id, goals } as never}
+          hideTitle
+        />,
+      );
+    };
+    const live = entry(false, false);
+    expect(
+      screen.getByRole("link", { name: "Meet the archivist" }).getAttribute("href"),
+    ).toBe("/travel?sector=177&longitude=0&latitude=9");
+    expect(screen.queryByText("Who signed it?")).toBeNull();
+    expect(screen.queryByRole("button", { name: "The clerk." })).toBeNull();
+    live.unmount();
+    for (const tutorialOn of [true, false]) {
+      const fallback = entry(tutorialOn, !tutorialOn);
+      expect(screen.getByRole("button", { name: "The clerk." })).toBeTruthy();
+      expect(screen.queryByText("Meet the archivist")).toBeNull();
+      fallback.unmount();
+    }
+  });
+
   it("offers the choices of a dialog that is not bound to an NPC", () => {
     renderDialogStep();
     expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
