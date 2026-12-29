@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { DAMAGE_LEECH_CAP_RATIO } from "@/libs/combat/constants";
 import { accumulateCurseConsequence, accumulateCurseDamage } from "@/libs/combat/curse";
 import { advanceEncounterWave } from "@/libs/combat/encounters";
 import { applyEffects } from "@/libs/combat/process";
@@ -51,6 +52,17 @@ const instantKill = (creatorId = "attacker", targetId = "defender", power = 100)
       targetType: "user",
       isNew: true,
       createdRound: 3,
+    },
+  );
+const lifesteal = (power = 40) =>
+  makeEffect(
+    "lifesteal",
+    { power, calculation: "percentage", rounds: 3 },
+    {
+      creatorId: "attacker",
+      targetId: "attacker",
+      targetType: "user",
+      createdRound: 1,
     },
   );
 const scenario = (effects: UserEffect[]) =>
@@ -764,21 +776,27 @@ it.each([false, true])(
     effect.createdRound = 3;
     effect.fromType = "jutsu";
     effect.instant = instant;
-    let battle = applyEffects(scenario([effect, hit()]), "attacker").newBattle;
+    let battle = applyEffects(
+      scenario([effect, lifesteal(), hit()]),
+      "attacker",
+    ).newBattle;
     expect(stored(battle)).toBe(instant ? 375 : 0);
     expect(user(battle, "defender").curHealth).toBe(instant ? 3500 : 4000);
+    expect(user(battle).curHealth).toBe(instant ? 5600 : 5400);
     battle.usersEffects.push(hit());
     battle = applyEffects(battle, "attacker").newBattle;
     expect(stored(battle)).toBe(instant ? 750 : 0);
     expect(user(battle, "defender").curHealth).toBe(instant ? 2000 : 3000);
+    expect(user(battle).curHealth).toBe(instant ? 6200 : 5800);
     expect(nextRound(battle).progressRound).toBe(true);
     expect(battle.usersEffects.find((e) => e.type === "curse")!.rounds).toBe(3);
     battle.usersEffects.push({ ...hit(), createdRound: battle.round });
     battle = applyEffects(battle, "attacker").newBattle;
     expect(user(battle, "defender").curHealth).toBe(instant ? 500 : 1500);
     expect(stored(battle)).toBe(instant ? 1125 : 375);
+    expect(user(battle).curHealth).toBe(instant ? 6800 : 6400);
     expire(battle);
-    expect(user(battle).curHealth).toBe(instant ? 6125 : 5375);
+    expect(user(battle).curHealth).toBe(instant ? 7925 : 6775);
   },
 );
 
@@ -796,11 +814,12 @@ it.each(["increaseheal", "decreaseheal"] as const)(
       },
     );
     const battle = applyEffects(
-      scenario([mark(), modifier, hit(), hit("defender", "attacker")]),
+      scenario([mark(), modifier, lifesteal(), hit(), hit("defender", "attacker")]),
       "attacker",
     ).newBattle;
     expect(stored(battle)).toBe(500);
     const health = user(battle).curHealth;
+    expect(health).toBe(type === "increaseheal" ? 4600 : 4200);
     expire(battle);
     expect(user(battle).curHealth - health).toBe(type === "increaseheal" ? 500 : 250);
   },
@@ -838,7 +857,42 @@ it("applies decreaseheal before capping Curse at missing HP", () => {
   expect(user(battle).curHealth).toBe(9850);
 });
 
-it.each(["lifesteal", "absorb", "vamp"] as const)(
+it.each([40, 80])(
+  "allows %i percent Lifesteal up to the damage cap while suppressing Vamp",
+  (power) => {
+    const vamp = makeEffect(
+      "vamp",
+      { power: 40, calculation: "percentage", rounds: 0 },
+      {
+        creatorId: "attacker",
+        targetId: "attacker",
+        targetType: "user",
+        createdRound: 3,
+        isNew: true,
+      },
+    );
+    const battle = applyEffects(
+      scenario([mark(), hit(), lifesteal(power), vamp]),
+      "attacker",
+    ).newBattle;
+    expect(user(battle).curHealth).toBe(
+      5000 + 1000 * Math.min(power / 100, DAMAGE_LEECH_CAP_RATIO),
+    );
+    expect(stored(battle)).toBe(250);
+  },
+);
+
+it("stores a killing blow toward Curse without Lifesteal healing", () => {
+  const battle = scenario([mark(), hit(), lifesteal()]);
+  user(battle, "defender").curHealth = 500;
+
+  const result = applyEffects(battle, "attacker").newBattle;
+  expect(user(result, "defender").curHealth).toBe(0);
+  expect(user(result).curHealth).toBe(5000);
+  expect(stored(result)).toBe(125);
+});
+
+it.each(["absorb", "vamp"] as const)(
   "disables %s for the Curse holder and resumes it after expiry",
   (type) => {
     const conversion = () =>
@@ -876,7 +930,7 @@ it.each(["lifesteal", "absorb", "vamp"] as const)(
   },
 );
 
-it("blocks all Absorb pools while Curse is active", () => {
+it("allows Lifesteal and blocks all Absorb pools while Curse is active", () => {
   const absorb = makeEffect(
     "absorb",
     {
@@ -892,16 +946,22 @@ it("blocks all Absorb pools while Curse is active", () => {
       createdRound: 1,
     },
   );
-  const battle = scenario([mark(), hit("defender", "attacker"), absorb]);
+  const battle = scenario([
+    mark(),
+    hit(),
+    hit("defender", "attacker"),
+    absorb,
+    lifesteal(),
+  ]);
   user(battle).curChakra = 10;
   user(battle).curStamina = 10;
   const result = applyEffects(battle, "attacker").newBattle;
-  expect(user(result).curHealth).toBe(4000);
+  expect(user(result).curHealth).toBe(4400);
   expect(user(result).curChakra).toBe(10);
   expect(user(result).curStamina).toBe(10);
 });
 
-it.each(["lifesteal", "absorb", "vamp"] as const)(
+it.each(["absorb", "vamp"] as const)(
   "blocks %s immediately for an instant Curse",
   (type) => {
     const effect = mark();
@@ -946,7 +1006,7 @@ it("collects instant-kill damage on an instant Curse's casting action", () => {
   expect(stored(battle)).toBe(1250);
 });
 
-it.each(["lifesteal", "absorb", "vamp"] as const)(
+it.each(["absorb", "vamp"] as const)(
   "allows %s throughout Curse's casting round and blocks it next round",
   (type) => {
     const effect = mark();
@@ -992,7 +1052,7 @@ it.each(["lifesteal", "absorb", "vamp"] as const)(
 );
 
 it("does not block the opponent's Lifesteal", () => {
-  const lifesteal = makeEffect(
+  const opponentLifesteal = makeEffect(
     "lifesteal",
     { power: 40, rounds: 3 },
     {
@@ -1003,14 +1063,14 @@ it("does not block the opponent's Lifesteal", () => {
     },
   );
   const battle = applyEffects(
-    scenario([mark(), hit("defender", "attacker"), lifesteal]),
+    scenario([mark(), hit("defender", "attacker"), opponentLifesteal]),
     "attacker",
   ).newBattle;
   expect(user(battle, "defender").curHealth).toBeGreaterThan(5000);
 });
 
 it.each(["clear", "seal"] as const)(
-  "allows Lifesteal after Curse is disabled by %s",
+  "allows Absorb after Curse is disabled by %s",
   (type) => {
     const effect = mark();
     if (type === "seal") effect.fromType = "bloodline";
@@ -1025,9 +1085,9 @@ it.each(["clear", "seal"] as const)(
         isNew: type === "clear",
       },
     );
-    const lifesteal = makeEffect(
-      "lifesteal",
-      { power: 40, rounds: 3 },
+    const absorb = makeEffect(
+      "absorb",
+      { power: 40, calculation: "percentage", poolsAffected: ["Health"], rounds: 3 },
       {
         creatorId: "attacker",
         targetId: "attacker",
@@ -1037,10 +1097,10 @@ it.each(["clear", "seal"] as const)(
       },
     );
     const battle = applyEffects(
-      scenario([effect, removal, hit(), lifesteal]),
+      scenario([effect, removal, hit("defender", "attacker"), absorb]),
       "attacker",
     ).newBattle;
-    expect(user(battle).curHealth).toBeGreaterThan(5000);
+    expect(user(battle).curHealth).toBe(4400);
   },
 );
 
