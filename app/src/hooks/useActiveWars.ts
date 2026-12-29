@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -61,34 +63,48 @@ export const useActiveWars = (
 export const useWarRoomWars = (
   villageId: string,
   activeWorldWarId: string | undefined,
-  enabled: boolean,
+  isActiveTab: boolean,
   timeDiff: number,
   isEligible = true,
 ) => {
   const { refreshUser } = useUserInfo();
+  const client = useQueryClient();
+  // Capture a shared Travel or Shrine read before this mount starts its own.
+  // Null marks a read that may predate even the opening profile.
+  const summary = client.getQueryState(
+    getQueryKey(api.war.getActiveWars, { villageId, isSummary: true }, "query"),
+  );
+  const observed = useRef<{
+    villageId: string;
+    activeWorldWarId: string | undefined | null;
+  } | null>(
+    isEligible && summary?.fetchStatus === "fetching"
+      ? { villageId, activeWorldWarId: null }
+      : null,
+  );
+  // Both tabs display the map and need its declaration lock to follow invalidations.
   const {
     data: wars,
     refetch,
     fetchStatus,
     isFetchedAfterMount,
     isSuccess,
-  } = useActiveWars(villageId, { enabled, timeDiff });
+    isStale,
+  } = useActiveWars(villageId, { timeDiff });
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
   // The card may already be refreshing the profile when its invalidation removes it.
   // An undefined ID identifies a pre-war profile. Null means no refresh yet.
   const refreshedWarId = useRef<string | undefined | null>(null);
   const refreshWarProfile = useCallback(async () => {
-    if (!isEligible || refreshedWarId.current === activeWorldWarId) return;
+    if (refreshedWarId.current === activeWorldWarId) return;
     refreshedWarId.current = activeWorldWarId;
     await refreshUser();
-  }, [activeWorldWarId, isEligible, refreshUser]);
-  const observed = useRef<{
-    villageId: string;
-    activeWorldWarId?: string;
-  } | null>(null);
+  }, [activeWorldWarId, refreshUser]);
+  const wasActiveTab = useRef(isActiveTab);
   useEffect(() => {
-    if (!enabled) return;
+    const returning = isActiveTab && !wasActiveTab.current;
+    wasActiveTab.current = isActiveTab;
     const previous =
       observed.current?.villageId === villageId ? observed.current : null;
     // Remember the opening profile. A later change must wait for an older read
@@ -96,6 +112,10 @@ export const useWarRoomWars = (
     if (previous && fetchStatus !== "idle") return;
     observed.current = { villageId, activeWorldWarId };
     if (refreshedWarId.current !== activeWorldWarId) refreshedWarId.current = null;
+    if (returning && isStale) {
+      void refetch({ cancelRefetch: false });
+      return;
+    }
     if (listedWorldWarId === activeWorldWarId) return;
     // Travel can cache the list before the profile changes. Excluded settlements
     // legitimately have the global lock without a participant card.
@@ -103,9 +123,10 @@ export const useWarRoomWars = (
       ? previous.activeWorldWarId !== activeWorldWarId
       : isEligible && !confirmed;
     if (shouldCheck) void refetch({ cancelRefetch: false });
-    else if (confirmed) void refreshWarProfile();
+    else if (confirmed && isEligible) void refreshWarProfile();
   }, [
-    enabled,
+    isActiveTab,
+    isStale,
     villageId,
     activeWorldWarId,
     listedWorldWarId,

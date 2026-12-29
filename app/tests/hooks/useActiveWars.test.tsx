@@ -512,25 +512,41 @@ it.each(["cold", "warm"])(
   },
 );
 
-it("shares the profile refresh when the World War card confirms the end first", async () => {
-  const { user, refreshUser } = fieldProfile("war");
-  const tab = warClient([{ ...war(), type: "WORLD_WAR" }]);
-  const view = renderHook(
-    () => {
-      const room = useWarRoomWars("own", user.activeWorldWarId, true, 0);
-      return useWarEndDialog("war", false, room.refreshWarProfile);
-    },
-    { wrapper: tab.wrapper },
-  );
-  await settle();
-  tab.set([]);
-  await act(async () => {
-    await view.result.current.onWarEnded();
-  });
-  await settle();
-  expect(tab.read).toHaveBeenCalledTimes(2);
-  expect(refreshUser).toHaveBeenCalledTimes(1);
-});
+it.each(["Active", "Ended"])(
+  "shares one profile refresh and unlocks the map when a World War ends on %s",
+  async (tabName) => {
+    const { user, refreshUser } = fieldProfile("war");
+    const tab = warClient([{ ...war(), type: "WORLD_WAR" }]);
+    const view = renderHook(
+      (active: boolean) => {
+        const room = useWarRoomWars("own", user.activeWorldWarId, active, 0);
+        const dialog = useWarEndDialog(
+          "war",
+          tabName === "Ended",
+          room.refreshWarProfile,
+        );
+        return { room, dialog };
+      },
+      { wrapper: tab.wrapper, initialProps: true },
+    );
+    await settle();
+    view.rerender(tabName === "Active");
+    expect(view.result.current.room.hasActiveWorldWar).toBe(true);
+    tab.set([]);
+    await act(async () => {
+      await view.result.current.dialog.onWarEnded();
+    });
+    await settle();
+    user.activeWorldWarId = undefined;
+    view.rerender(tabName === "Active");
+    await settle();
+    expect(view.result.current.room.hasActiveWorldWar).toBe(false);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    view.rerender(true);
+    await settle();
+    expect(tab.read).toHaveBeenCalledTimes(2);
+  },
+);
 
 it("keeps the War Room lock until a successful read confirms a cached empty list", async () => {
   const { refreshUser } = fieldProfile("world");
@@ -576,6 +592,50 @@ it.each(["started", "cancelled", "replaced"])(
     expect(view.result.current.hasActiveWorldWar).toBe(change !== "cancelled");
     await advance(300_000);
     expect(tab.read).toHaveBeenCalledTimes(2);
+    expect(refreshUser).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["cold", undefined, "world"],
+  ["warm", undefined, "world"],
+  ["cold", "world", undefined],
+  ["cold", "world", "replacement"],
+  ["cold", "world", "world"],
+] as const)(
+  "rechecks a %s Travel read only if its war (%s) differs from the War Room profile (%s)",
+  async (cache, inheritedId, currentId) => {
+    const world = { ...war(), type: "WORLD_WAR" as const };
+    const list = (id?: string): Wars => (id ? [{ ...world, id }] : []);
+    const { user, refreshUser } = fieldProfile();
+    const tab = warClient();
+    const pending = deferred<Wars>();
+    const travelReads = cache === "warm" ? 2 : 1;
+    if (cache === "cold") tab.read.mockReturnValueOnce(pending.promise);
+    const travel = renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+    if (cache === "warm") {
+      await settle();
+      tab.read.mockReturnValueOnce(pending.promise);
+      await advance(60_000);
+    }
+    travel.unmount();
+    user.activeWorldWarId = currentId;
+    tab.set(list(currentId));
+    const room = renderHook(
+      () => useWarRoomWars("own", user.activeWorldWarId, true, 0),
+      { wrapper: tab.wrapper },
+    );
+    await settle();
+    expect(tab.read).toHaveBeenCalledTimes(travelReads);
+    pending.resolve(list(inheritedId));
+    await settle();
+    await settle();
+    await advance(300_000);
+    expect(room.result.current.activeWars).toEqual(list(currentId));
+    expect(room.result.current.hasActiveWorldWar).toBe(!!currentId);
+    expect(tab.read).toHaveBeenCalledTimes(
+      travelReads + (inheritedId === currentId ? 0 : 1),
+    );
     expect(refreshUser).not.toHaveBeenCalled();
   },
 );
@@ -652,6 +712,24 @@ it("shares an objective cancellation read and skips an already reconciled list",
   view.rerender();
   await settle();
   expect(tab.read).toHaveBeenCalledTimes(3);
+});
+
+it("rechecks a stale map summary when returning to Active without polling Ended", async () => {
+  fieldProfile();
+  const tab = warClient();
+  const view = renderHook(
+    (active: boolean) => useWarRoomWars("own", undefined, active, 0),
+    { wrapper: tab.wrapper, initialProps: true },
+  );
+  await settle();
+  view.rerender(false);
+  await advance(300_000);
+  expect(tab.read).toHaveBeenCalledTimes(1);
+  tab.set([war()]);
+  view.rerender(true);
+  await settle();
+  expect(view.result.current.activeWars?.[0]?.id).toBe("war");
+  expect(tab.read).toHaveBeenCalledTimes(2);
 });
 
 it("rechecks an unchanged in-flight list when returning from Ended with a new war", async () => {

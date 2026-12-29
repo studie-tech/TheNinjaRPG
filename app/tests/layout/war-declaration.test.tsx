@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as dynamic from "next/dynamic";
@@ -58,6 +59,7 @@ const { WarRoom } = await import("@/layout/WarSystem");
 const { WarMap } = await import("@/layout/WarMap");
 const { SectorWar } = await import("@/layout/SectorWar");
 const { VillageWar } = await import("@/layout/VillageWar");
+const activeWarsDefinition = () => ({ path: ["war", "getActiveWars"] });
 
 type MutationResult = { success: boolean; message: string };
 const mutation = () => controllableMutation<MutationResult>();
@@ -216,16 +218,19 @@ describe("war room participation", () => {
       getAlliances: { useQuery: () => ({ data: { villages, relationships: [] } }) },
     });
     Object.assign(client.api.war, {
-      getActiveWars: { useQuery: activeWars },
+      getActiveWars: { useQuery: activeWars, _def: activeWarsDefinition },
       getEndedWars: { useQuery: endedWars },
       getAllyOffers: { useQuery: () => ({ data: [] }) },
       acceptAllyOffer: declarations,
       rejectAllyOffer: declarations,
       cancelAllyOffer: declarations,
     });
+    const queryClient = new QueryClient();
     const room = () => (
       <AppRouterContext.Provider value={testRouter("war-room")}>
-        <WarRoom user={user} />
+        <QueryClientProvider client={queryClient}>
+          <WarRoom user={user} />
+        </QueryClientProvider>
       </AppRouterContext.Provider>
     );
     return { room, activeWars, endedWars };
@@ -1541,7 +1546,10 @@ describe("objective war townhall health", () => {
         },
       });
       Object.assign(client.api.war, {
-        getActiveWars: { useQuery: () => ({ data: [war] }) },
+        getActiveWars: {
+          useQuery: () => ({ data: [war] }),
+          _def: activeWarsDefinition,
+        },
         getEndedWars: { useQuery: () => ({ data: undefined }) },
         getAllyOffers: offers,
         getRules: { useQuery: () => ({ data: undefined }) },
@@ -1552,7 +1560,9 @@ describe("objective war townhall health", () => {
       });
       return render(
         <AppRouterContext.Provider value={testRouter("war-offers")}>
-          <WarRoom user={kage} />
+          <QueryClientProvider client={new QueryClient()}>
+            <WarRoom user={kage} />
+          </QueryClientProvider>
         </AppRouterContext.Provider>,
       );
     };

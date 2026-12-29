@@ -127,7 +127,11 @@ export const WorldWarRulesForm = () => {
 };
 
 /** Battle Config uses the account role. The War Room also checks Player View before mounting. */
-export const WorldWarAdminControls = () => {
+export const WorldWarAdminControls = ({
+  refreshWarProfile,
+}: {
+  refreshWarProfile?: () => Promise<void>;
+}) => {
   const { data: user } = useUserDataSelector((u) => ({
     role: u.role,
     activeWorldWarId: u.activeWorldWarId,
@@ -197,7 +201,11 @@ export const WorldWarAdminControls = () => {
           </p>
         </div>
         {activeWorldWarId ? (
-          <ActiveWorldWarControls key={activeWorldWarId} warId={activeWorldWarId} />
+          <ActiveWorldWarControls
+            key={activeWorldWarId}
+            warId={activeWorldWarId}
+            refreshWarProfile={refreshWarProfile}
+          />
         ) : (
           <Button
             variant="destructive"
@@ -294,8 +302,14 @@ export const WorldWarAdminControls = () => {
 };
 
 /** Only mounted for an authorized viewer when the preview identifies an active war. */
-const ActiveWorldWarControls = ({ warId }: { warId: string }) => {
-  const adminEnd = useWarEndDialog(warId, true);
+const ActiveWorldWarControls = ({
+  warId,
+  refreshWarProfile,
+}: {
+  warId: string;
+  refreshWarProfile?: () => Promise<void>;
+}) => {
+  const adminEnd = useWarEndDialog(warId, true, refreshWarProfile);
   return <WorldWarEndButton adminEnd={adminEnd} />;
 };
 

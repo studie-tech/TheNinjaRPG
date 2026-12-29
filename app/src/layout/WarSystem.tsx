@@ -108,7 +108,9 @@ export const WarRoom: React.FC<{
         <div className="space-y-4">
           {/* The active participant card carries its own cancellation control. */}
           {canTriggerWorldWar(getContentRole(user)) &&
-            (warType !== "Active" || !hasWorldWarCard) && <WorldWarAdminControls />}
+            (warType !== "Active" || !hasWorldWarCard) && (
+              <WorldWarAdminControls refreshWarProfile={refreshWarProfile} />
+            )}
           <WarMap
             user={user}
             isKage={isLeader}
