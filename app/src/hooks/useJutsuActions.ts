@@ -16,7 +16,8 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 /**
  * What a player can do with owned jutsu besides arranging the loadout, each with its cache
  * handling. `feedback` holds the last outcome of a transfer or evolution, whose result is
- * worth reading; the others only speak up when they are refused.
+ * worth reading; the others only speak up when they are refused. Only one of them runs at a
+ * time: pressing again before it is done does nothing.
  * @param userJutsus - every owned jutsu, to tell which one is forgotten
  */
 export const useJutsuActions = (
@@ -26,7 +27,15 @@ export const useJutsuActions = (
   const feedback = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareJutsuUpdate, updateJutsuRows } = useJutsuCacheUpdate();
-  const slotFlight = useSingleFlight();
+  const flight = useSingleFlight();
+  // A second press in the same moment would be refused by the server, which would hide
+  // that the first one went through.
+  const once =
+    <Args extends unknown[]>(mutate: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (flight.claim()) mutate(...args);
+    };
+  const onSettled = () => flight.release();
 
   /** Reskins change the names and pictures in every list, which the answers do not hold. */
   const refreshReskins = () =>
@@ -48,6 +57,7 @@ export const useJutsuActions = (
         ]);
       }
     },
+    onSettled,
   });
 
   const forget = api.jutsu.forget.useMutation({
@@ -71,6 +81,7 @@ export const useJutsuActions = (
         ]);
       }
     },
+    onSettled,
   });
 
   const buySlot = api.blackmarket.buyJutsuSlot.useMutation({
@@ -80,7 +91,7 @@ export const useJutsuActions = (
       if (data.success)
         await updateUser(undefined, { revision, delta: data.userDelta });
     },
-    onSettled: () => slotFlight.release(),
+    onSettled,
   });
 
   const transferLevel = api.jutsu.transferLevel.useMutation({
@@ -99,6 +110,7 @@ export const useJutsuActions = (
         ]);
       }
     },
+    onSettled,
   });
 
   const reskin = api.jutsu.createReskin.useMutation({
@@ -112,6 +124,7 @@ export const useJutsuActions = (
         ]);
       }
     },
+    onSettled,
   });
 
   const removeReskin = api.jutsu.removeReskin.useMutation({
@@ -119,6 +132,7 @@ export const useJutsuActions = (
       showMutationToast(data, { hideSuccess: true });
       if (data.success) await refreshReskins();
     },
+    onSettled,
   });
 
   const evolve = api.jutsu.evolveJutsu.useMutation({
@@ -134,27 +148,33 @@ export const useJutsuActions = (
         ]);
       }
     },
+    onSettled,
   });
 
   return {
-    unequipAll,
-    forget,
-    /** `onBought` runs once the slot is there; a second press while buying does nothing. */
+    unequipAll: { isPending: unequipAll.isPending, mutate: once(unequipAll.mutate) },
+    forget: { isPending: forget.isPending, mutate: once(forget.mutate) },
+    /** `onBought` runs once the slot is there. */
     buySlot: {
       isPending: buySlot.isPending,
-      buy: (onBought: () => void) => {
-        if (!slotFlight.claim()) return;
+      buy: once((onBought: () => void) =>
         buySlot.mutate(undefined, {
           onSuccess: (data) => {
             if (data.success) onBought();
           },
-        });
-      },
+        }),
+      ),
     },
-    transferLevel,
-    reskin,
-    removeReskin,
-    evolve,
+    transferLevel: {
+      isPending: transferLevel.isPending,
+      mutate: once(transferLevel.mutate),
+    },
+    reskin: { isPending: reskin.isPending, mutate: once(reskin.mutate) },
+    removeReskin: {
+      isPending: removeReskin.isPending,
+      mutate: once(removeReskin.mutate),
+    },
+    evolve: { isPending: evolve.isPending, mutate: once(evolve.mutate) },
     feedback: feedback.feedback,
     clearFeedback: feedback.clear,
     /** One of them is saving; the loadout and the other actions wait for it. */
