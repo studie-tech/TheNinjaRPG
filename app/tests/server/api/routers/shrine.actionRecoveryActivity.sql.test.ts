@@ -159,6 +159,36 @@ describeWithDatabase("shrine recovery committed activity", () => {
     },
   );
 
+  it("retains a lobby when another player takes the last seat during cleanup", async () => {
+    const db = await getTestDatabase();
+    const input = { shrineBattleId: lobbyId };
+    const caller = callerForDatabase(shrineRouter, userId, db);
+    expect(
+      (await caller.joinShrineBattle({ ...input, side: "ATTACKER" })).success,
+    ).toBe(true);
+    const delayed = beforeStatements(db, mpvpBattleQueue, [
+      () =>
+        db.insert(mpvpBattleUser).values({
+          id: "replacement",
+          userId: "slot-racer",
+          clanBattleId: lobbyId,
+          side: "ATTACKER",
+          slot: 0,
+        }),
+    ]);
+    const result = await callerForDatabase(
+      shrineRouter,
+      userId,
+      delayed,
+    ).leaveShrineBattle(input);
+    expect(result.success, result.message).toBe(true);
+    expect(await db.query.mpvpBattleQueue.findFirst()).toMatchObject({ id: lobbyId });
+    expect(await db.query.mpvpBattleUser.findFirst()).toMatchObject({
+      id: "replacement",
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({ status: "AWAKE" });
+  });
+
   it("reports the wake when a battle claim closes the lobby before seat insertion", async () => {
     const db = await getTestDatabase();
     const delayed = beforeStatements(db, mpvpBattleUser, [

@@ -84,12 +84,20 @@ describe("PlanetScale aggregate counts", () => {
     });
   });
 
-  for (const remaining of ["0", "2"]) {
-    it(`cleans the shrine queue only when its INT64 remaining count is zero (${remaining})`, async () => {
+  for (const deleted of [0, 1]) {
+    it(`leaves a shrine without a separate count and projects the guarded deletion (${deleted})`, async () => {
+      const lobby = {
+        id: "count-shrine",
+        attackerEntityId: "a",
+        defenderEntityId: "b",
+        sector: 101,
+      };
+      stubProfile("fetchUpdatedUser", async () => ({
+        user: { userId, status: "QUEUED", shrineBattles: [lobby] },
+      }));
       const { database, statements } = planetScaleFixture((query) => {
-        if (query.startsWith("select count(*)")) {
-          return { fields: [int64Count], rows: [[remaining]] };
-        }
+        if (query.startsWith("delete from `MpvpBattleQueue`"))
+          return { rowsAffected: deleted };
         if (query.startsWith("select")) return {};
         if (query.startsWith("delete") || query.startsWith("update")) {
           return { rowsAffected: 1 };
@@ -100,16 +108,21 @@ describe("PlanetScale aggregate counts", () => {
         shrineRouter,
         userId,
         database,
-      ).leaveShrineBattle({ shrineBattleId: "count-shrine" });
-      expect(result.success).toBe(true);
+      ).leaveShrineBattle({ shrineBattleId: lobby.id });
+      expect(result).toMatchObject({
+        success: true,
+        userPatch: { status: "AWAKE", shrineBattles: deleted ? [] : [lobby] },
+      });
+      expect(statements.some((query) => query.startsWith("select count(*)"))).toBe(
+        false,
+      );
       const queueDeletes = statements.filter((query) =>
         query.startsWith("delete from `MpvpBattleQueue`"),
       );
-      expect(queueDeletes).toHaveLength(remaining === "0" ? 1 : 0);
-      if (remaining === "0") {
-        expect(queueDeletes[0]).toContain("`battleId` is null");
-        expect(queueDeletes[0]).toContain("'count-shrine'");
-      }
+      expect(queueDeletes).toHaveLength(1);
+      expect(queueDeletes[0]).toContain("`battleId` is null");
+      expect(queueDeletes[0]).toContain("not exists");
+      expect(queueDeletes[0]).toContain("'count-shrine'");
     });
   }
 

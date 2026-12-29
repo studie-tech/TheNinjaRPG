@@ -33,12 +33,17 @@ import {
   sector,
   userData,
   village,
+  warParticipant,
 } from "@/drizzle/schema";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
 import { warViewer } from "@/queries/war";
-import { lockActiveWorldWar } from "@/queries/worldWar";
+import {
+  livingWorldWarParticipantWhere,
+  lockActiveWorldWar,
+  villageExists,
+} from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import {
   boostInactivePredicate,
@@ -601,7 +606,29 @@ export const findSectorWithVillage = (
     },
   });
 
-/** A temporary shrine's lobby must exist before cancellation enumerates open queues. */
+/** Keep elimination from scanning for lobbies before this admission is visible. */
+const livingShrineParticipants = (
+  client: Pick<DrizzleClient, "select">,
+  warId: string,
+  villageIds: string[],
+) =>
+  exists(
+    client
+      .select({ living: count() })
+      .from(warParticipant)
+      .where(
+        and(
+          eq(warParticipant.warId, warId),
+          inArray(warParticipant.villageId, villageIds),
+          livingWorldWarParticipantWhere(),
+          villageExists(client, warParticipant.villageId),
+        ),
+      )
+      .having(eq(count(), villageIds.length))
+      .for("share"),
+  );
+
+/** Hold the active World War and both villages through creation of a temporary shrine lobby. */
 export const insertMpvpBattleQueueForChallengeShrine = (
   client: Pick<DrizzleClient, "insert" | "select" | "execute">,
   shrineBattleId: string,
@@ -624,7 +651,13 @@ export const insertMpvpBattleQueueForChallengeShrine = (
         client,
         mpvpBattleQueue,
         values,
-        exists(lockActiveWorldWar(client, worldWarId, "share")),
+        and(
+          exists(lockActiveWorldWar(client, worldWarId, "share")),
+          livingShrineParticipants(client, worldWarId, [
+            attackerSide,
+            targetSector.villageId,
+          ]),
+        ),
       )
     : client.insert(mpvpBattleQueue).values(values);
 };
@@ -656,12 +689,13 @@ export const findMpvpBattleQueueForJoinShrineBattle = (
     },
   });
 
-/** Hold the open lobby through seat insertion so cancellation and launch cannot overtake it. */
+/** A third village becomes visible to elimination cleanup only once its seat commits. */
 export const insertMpvpBattleUserForJoinShrineBattle = (
   client: Pick<DrizzleClient, "execute" | "select">,
   user: { userId: string },
   input: { shrineBattleId: string; side: "ATTACKER" | "DEFENDER" },
   availableSlot: number,
+  worldWar?: { id: string; side: string },
 ) =>
   insertValuesWhere(
     client,
@@ -673,7 +707,12 @@ export const insertMpvpBattleUserForJoinShrineBattle = (
       side: input.side,
       slot: availableSlot,
     },
-    exists(selectOpenShrineBattle(client, input, shrineLobbyFreshAfter())),
+    and(
+      worldWar
+        ? livingShrineParticipants(client, worldWar.id, [worldWar.side])
+        : undefined,
+      exists(selectOpenShrineBattle(client, input, shrineLobbyFreshAfter())),
+    ),
   );
 
 /** Build the `userData` lookup for `joinShrineBattle`, selecting only `status`, using predicates on `userId`. */
@@ -776,16 +815,6 @@ export const findMpvpBattleQueueForLeaveShrineBattle = (
     where: eq(mpvpBattleQueue.id, input.shrineBattleId),
     columns: { battleId: true, createdAt: true },
   });
-
-/** Build the `mpvpBattleUser` selection for `leaveShrineBattle`, using predicates on `clanBattleId`. */
-export const selectMpvpBattleUserForLeaveShrineBattle = (
-  client: Pick<DrizzleClient, "select">,
-  input: { shrineBattleId: string },
-) =>
-  client
-    .select({ remaining: count() })
-    .from(mpvpBattleUser)
-    .where(eq(mpvpBattleUser.clanBattleId, input.shrineBattleId));
 
 /**
  * Build the `sector` selection for `hasLevel3Shrine`, using predicates on `villageId`,

@@ -590,6 +590,54 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     },
   );
 
+  it.each(["challenger", "shrine owner", "joining attacker"] as const)(
+    "rejects shrine admission when the %s falls before the write",
+    async (eliminated) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      const active = (await fetchSettlementWar(db, started.warId))!;
+      const shrine = active.warObjectives.find((o) => o.villageId === "v-shroud")!;
+      await db.update(warParticipant).set({ espionage: WAR_ESPIONAGE_TARGET });
+      await db.update(userData).set({ status: "AWAKE", sector: shrine.sector });
+      const joining = eliminated === "joining attacker";
+      const input = { sectorNumber: shrine.sector };
+      if (joining) {
+        const hero = callerForDatabase(shrineRouter, "kage-konoki", db);
+        const party = await hero.challengeShrine(input);
+        expect(party.success, party.message).toBe(true);
+      }
+      const lobby = await db.query.mpvpBattleQueue.findFirst();
+      const delayed = beforeStatements(db, joining ? mpvpBattleUser : mpvpBattleQueue, [
+        async () => {
+          expect(
+            await applyWorldWarAction(db, active, {
+              id: "shrine-elimination",
+              userId: "outlaw-1",
+              sideVillageId: VILLAGE_SYNDICATE_ID,
+              targetVillageId: eliminated === "shrine owner" ? "v-shroud" : "f-hideout",
+              damage: defaultWorldWarRules.townhallHp,
+            }),
+          ).toBe(true);
+        },
+      ]);
+      const caller = callerForDatabase(shrineRouter, "leader-hideout", delayed);
+      const result = joining
+        ? await caller.joinShrineBattle({ shrineBattleId: lobby!.id, side: "ATTACKER" })
+        : await caller.challengeShrine(input);
+      expect(result.success, result.message).toBe(false);
+      expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(joining ? 1 : 0);
+      expect(
+        (await db.query.mpvpBattleUser.findMany()).map((seat) => seat.userId),
+      ).toEqual(joining ? ["kage-konoki"] : []);
+      expect(
+        await db.query.userData.findFirst({
+          where: eq(userData.userId, "leader-hideout"),
+        }),
+      ).toMatchObject({ status: "AWAKE" });
+    },
+  );
+
   it.each(["open", "claimed"])(
     "releases only open shrine lobbies when an attacker from a third village falls (%s)",
     async (state) => {

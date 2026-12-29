@@ -579,15 +579,6 @@ export const executeInsertResultForJoinRaidQueue = (
           ) < ${RAID_MAX_CONCURRENT_TEAMS}
         `);
 
-/** Build deletion of a multiplayer battle queue guarded by it having no battle claim. */
-export const deleteUnclaimedBattleQueue = (
-  client: Pick<DrizzleClient, "delete">,
-  teamId: string,
-) =>
-  client
-    .delete(mpvpBattleQueue)
-    .where(and(eq(mpvpBattleQueue.id, teamId), isNull(mpvpBattleQueue.battleId)));
-
 /** Admit into an open raid queue, locking its existing row against the battle claim. */
 export const insertMpvpBattleUserForJoinRaidQueue = (
   client: Pick<DrizzleClient, "execute">,
@@ -683,17 +674,20 @@ export const deleteQueueById = (
 export const deleteEmptyQueueById = (
   client: Pick<DrizzleClient, "delete" | "select">,
   teamId: string,
+  { unclaimedOnly = false } = {},
 ) =>
   client
     .delete(mpvpBattleQueue)
     .where(
       and(
         eq(mpvpBattleQueue.id, teamId),
+        unclaimedOnly ? isNull(mpvpBattleQueue.battleId) : undefined,
         notExists(
           client
             .select({ id: mpvpBattleUser.id })
             .from(mpvpBattleUser)
-            .where(eq(mpvpBattleUser.clanBattleId, teamId)),
+            .where(eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id))
+            .for("share"),
         ),
       ),
     );

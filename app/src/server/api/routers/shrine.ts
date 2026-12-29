@@ -5,7 +5,6 @@ import {
   getActivateBoostUserUpdate,
   getChallengeShrineUserUpdate,
   getJoinShrineBattleUserUpdate,
-  getLeftShrineBattleUserUpdate,
   getPayWeeklyMaintenanceUserUpdate,
   getSetBoostTemplateUserUpdate,
   getShrineQueueWakeUserUpdate,
@@ -58,8 +57,7 @@ import {
   wakeQueuedUser,
 } from "@/queries/profile";
 import {
-  deleteQueueById,
-  deleteUnclaimedBattleQueue,
+  deleteEmptyQueueById,
   releaseBattleQueueClaim,
   setQueueBattleId,
 } from "@/queries/raids";
@@ -88,7 +86,6 @@ import {
   listSectorForGetCapturedSectors,
   listUserDataForGetShrineAis,
   selectMpvpBattleUserForGetUserQueuedShrineBattle,
-  selectMpvpBattleUserForLeaveShrineBattle,
   selectOpenShrineBattle,
   selectSectorForHasLevel3Shrine,
   updateSectorForPayWeeklyMaintenance,
@@ -852,6 +849,8 @@ export const shrineRouter = createTRPCRouter({
 
       // Create new shrine battle queue with rollback on failure
       const shrineBattleId = nanoid();
+      const worldWarId =
+        objectiveWar?.type === "WORLD_WAR" ? objectiveWar.id : undefined;
       const createdAt = new Date();
       const result = await queueAwakeUser(ctx.drizzle, user, readiness);
       if (result.rowsAffected === 0)
@@ -866,7 +865,7 @@ export const shrineRouter = createTRPCRouter({
           { villageId: defenderVillageId },
           input,
           createdAt,
-          objectiveWar?.type === "WORLD_WAR" ? objectiveWar.id : undefined,
+          worldWarId,
         );
         if (!lobby.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
 
@@ -876,12 +875,14 @@ export const shrineRouter = createTRPCRouter({
             user,
             { shrineBattleId, side: "ATTACKER" },
             0,
+            worldWarId ? { id: worldWarId, side: attackerSide } : undefined,
           );
           if (!seat.rowsAffected)
-            return rejectClosedShrineLobby(ctx.drizzle, readiness);
+            return rejectClosedShrineLobby(ctx.drizzle, readiness, shrineBattleId);
         } catch (userInsertError) {
-          // Compensating delete: remove the queue we just created
-          await deleteQueueById(ctx.drizzle, shrineBattleId);
+          await deleteEmptyQueueById(ctx.drizzle, shrineBattleId, {
+            unclaimedOnly: true,
+          });
           throw userInsertError;
         }
       } catch (error) {
@@ -1029,6 +1030,9 @@ export const shrineRouter = createTRPCRouter({
           user,
           input,
           availableSlot,
+          objectiveWar?.type === "WORLD_WAR" && side
+            ? { id: objectiveWar.id, side }
+            : undefined,
         );
         if (!seat.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
       } catch (error) {
@@ -1133,28 +1137,24 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("Not in this shrine battle queue");
       }
 
-      // Only update user status if we successfully deleted the queue entry
-      const wake = await wakeQueuedUser(ctx.drizzle, user.userId);
-
-      // If no one left in queue, delete the battle queue
-      const counts = await selectMpvpBattleUserForLeaveShrineBattle(ctx.drizzle, input);
-      const remaining = counts[0]?.remaining ?? 0;
-
-      const removed =
-        remaining === 0
-          ? await deleteUnclaimedBattleQueue(ctx.drizzle, input.shrineBattleId)
-          : undefined;
+      const [wake, removed] = await Promise.all([
+        wakeQueuedUser(ctx.drizzle, user.userId),
+        deleteEmptyQueueById(ctx.drizzle, input.shrineBattleId, {
+          unclaimedOnly: true,
+        }),
+      ]);
 
       return {
         success: true,
         message: "Left shrine battle queue",
-        ...getLeftShrineBattleUserUpdate({
+        ...getShrineQueueWakeUserUpdate({
           requiresUserRefresh,
           wakeRowsAffected: wake.rowsAffected,
-          remaining,
-          removedRowsAffected: removed?.rowsAffected,
+          lobbyDeletion: {
+            id: input.shrineBattleId,
+            rowsAffected: removed.rowsAffected,
+          },
           user,
-          inputShrineBattleId: input.shrineBattleId,
         }),
       };
     }),
@@ -1403,8 +1403,14 @@ export const shrineRouter = createTRPCRouter({
 const rejectClosedShrineLobby = async (
   client: DrizzleClient,
   readiness: ActionReadiness,
+  createdLobbyId?: string,
 ) => {
-  const wake = await wakeQueuedUser(client, readiness.user.userId);
+  const [wake] = await Promise.all([
+    wakeQueuedUser(client, readiness.user.userId),
+    createdLobbyId
+      ? deleteEmptyQueueById(client, createdLobbyId, { unclaimedOnly: true })
+      : undefined,
+  ]);
   return actionReadinessResponse(
     errorResponse("This shrine battle is no longer available."),
     readiness,
