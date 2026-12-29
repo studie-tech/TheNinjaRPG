@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
+import { eq } from "drizzle-orm";
+import {
+  item,
+  quest,
+  questHistory,
+  sectorMap,
+  userData,
+  userItem,
+} from "@/drizzle/schema";
+import { Pusher } from "@/libs/pusher";
+import { updateUserDataForMoveInSector } from "@/queries/travel";
+import { appRouter } from "@/server/api/root";
+import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
+import { CollectItem } from "@/validators/objectives";
+import { QuestReward } from "@/validators/rewardPackages";
+import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
+import { sectorMap as makeMap } from "../../../setup/sectorMap";
+import {
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../../setup/testDatabase";
+
+const userId = "field-collector",
+  questId = "etRS8lEAPgfAf7wl8iyl_",
+  itemId = "copper";
+const sector = 724;
+const map = makeMap(12, 12, undefined, {
+  sector,
+  anchors: [
+    { key: "spawn.default", x: 0, y: 0 },
+    { key: `resource.${questId}.0`, x: 4, y: 3 },
+    { key: `resource.${questId}.1`, x: 8, y: 6 },
+  ],
+});
+
+describeWithDatabase("personal gathering", () => {
+  beforeEach(async () => {
+    await resetTables(userItem, item, questHistory, quest, userData, sectorMap);
+    invalidatePublishedMapCache();
+    vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    const db = await getTestDatabase();
+    await db
+      .insert(sectorMap)
+      .values({
+        id: "map-a",
+        name: "Mine",
+        sector,
+        width: map.width,
+        height: map.height,
+        normalizedJson: map,
+        status: "PUBLISHED",
+      });
+    await insertUsers([
+      {
+        userId,
+        username: "Collector",
+        rank: "CHUNIN",
+        level: 35,
+        status: "AWAKE",
+        occupation: "GATHERING",
+        money: 0,
+        regeneration: 0,
+        isOutlaw: true,
+        primaryElement: "Fire",
+        secondaryElement: "Water",
+        sector,
+        longitude: 4,
+        latitude: 3,
+      },
+    ]);
+    await insertItems([
+      {
+        id: itemId,
+        name: "Native copper",
+        canStack: true,
+        stackSize: 3,
+        canBeGathered: true,
+      },
+    ]);
+    await insertQuests([
+      {
+        id: questId,
+        name: "Copper",
+        questType: "gathering",
+        hidden: false,
+        questRank: "D",
+        retryDelay: "none",
+        content: {
+          objectives: [
+            CollectItem.parse({
+              id: "ore",
+              task: "collect_item",
+              item_name: "Native copper",
+              sectorType: "user_village",
+              locationType: "random",
+              collect_time_minutes: 0.2,
+              collectItemIds: [itemId],
+              reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
+              reward_gathering_experience: 100,
+            }),
+          ],
+          reward: QuestReward.parse({
+            reward_money: 1000,
+            reward_gathering_experience: 400,
+          }),
+        },
+      },
+    ]);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setSystemTime();
+    invalidatePublishedMapCache();
+  });
+  const setup = async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    const [site] = await caller.gathering.sources({ sector });
+    if (!site) throw new Error("Missing gathering site");
+    expect([site.x, site.y]).toEqual([4, 3]);
+    const start = await caller.gathering.work({ ...site, action: "start" });
+    if (!start.success || !start.timer) throw new Error(start.message);
+    const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
+    return { db, caller, site, timer: start.timer, finish };
+  };
+  it("holds work across refreshes and pays both parts of the collection once across tabs", async () => {
+    const { db, caller, site, timer, finish } = await setup();
+    expect(timer.deadline - timer.start).toBe(12000);
+    expect((await caller.gathering.work({ ...site, action: "start" })).success).toBe(
+      false,
+    );
+    setSystemTime(new Date(timer.deadline - 1));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.quests.checkRewards({ questId })).success).toBe(false);
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
+    const claims = await Promise.all([
+      caller.gathering.work(finish),
+      caller.gathering.work(finish),
+    ]);
+    expect(claims.filter((c) => c.success)).toHaveLength(1);
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      completed: 1,
+      previousCompletes: 1,
+      previousAttempts: 1,
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      gatheringExperience: 500,
+      money: 1000,
+    });
+    expect((await db.query.userItem.findMany()).map((i) => i.quantity).sort()).toEqual([
+      1, 3,
+    ]);
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    const [next] = await caller.gathering.sources({ sector });
+    expect(next).toMatchObject({ x: 8, y: 6, generation: 1 });
+    if (!next) throw new Error("Missing replenished site");
+    expect((await caller.gathering.work({ ...next, action: "start" })).success).toBe(
+      false,
+    );
+  });
+  it("cancels work on a silent round trip, including stale finish and cancel actions", async () => {
+    const { db, caller, site, timer, finish } = await setup();
+    for (const x of [5, 4]) {
+      const user = await db.query.userData.findFirst();
+      if (!user) throw new Error("Missing collector");
+      const move = await updateUserDataForMoveInSector(
+        db,
+        sector,
+        user,
+        { x, y: 3 },
+        "",
+        userId,
+        sector,
+        { curLongitude: user.longitude, curLatitude: 3 },
+        null,
+      );
+      expect(move.rowsAffected).toBe(1);
+    }
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    const retry = await caller.gathering.work({ ...site, action: "start" });
+    if (!retry.success || !retry.timer) throw new Error(retry.message);
+    expect(retry.timer.id).not.toBe(timer.id);
+    expect((await caller.gathering.work({ ...finish, action: "cancel" })).success).toBe(
+      false,
+    );
+    expect(
+      (
+        await caller.gathering.work({
+          ...finish,
+          action: "cancel",
+          timerId: retry.timer.id,
+        })
+      ).success,
+    ).toBe(true);
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
+  });
+  it("fails closed after a map publication or an inventory failure", async () => {
+    const { db, caller, timer, finish } = await setup();
+    setSystemTime(new Date(timer.deadline));
+    await db.delete(item).where(eq(item.id, itemId));
+    await expect(caller.gathering.work(finish)).rejects.toThrow(
+      "Missing gathering material",
+    );
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      completed: 0,
+      previousCompletes: 0,
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      money: 0,
+      gatheringExperience: 0,
+    });
+    await db
+      .update(sectorMap)
+      .set({ status: "ARCHIVED" })
+      .where(eq(sectorMap.id, "map-a"));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+  });
+});

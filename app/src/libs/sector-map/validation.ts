@@ -169,7 +169,7 @@ export const findNearestWalkableCoordinate = (
  * Every walkable coordinate connected to `from`, keyed by getSectorTileKey.
  * Empty when `from` itself is not walkable. Stops early once `stopAt` is found.
  */
-const getConnectedWalkableKeys = (
+export const getConnectedWalkableKeys = (
   map: Pick<NormalizedSectorMap, "width" | "height" | "tiles">,
   from: SectorCoordinate,
   stopAt?: SectorCoordinate,

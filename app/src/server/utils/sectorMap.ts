@@ -376,6 +376,18 @@ export const fetchPublishedSectorMaps = async (
   return result;
 };
 
+/** Pair a validated map with its exact immutable row for actions that span a publication. */
+export const fetchPublishedMapRevision = async (
+  client: DrizzleClient,
+  sector: number,
+) => {
+  const map = (
+    await fetchPublishedSectorMaps(client, [sector], { revalidate: true })
+  ).get(sector);
+  const held = getCachedPublishedMap(sector);
+  return map && held?.map === map ? { id: held.id, map } : undefined;
+};
+
 /** Download and share the blobs of unmatched sectors; empty sets need no query. */
 const fetchUncachedPublishedMaps = async (
   client: DrizzleClient,

@@ -218,7 +218,7 @@ export const getQuestMapLocations = (
     if (entry.completed || entry.endAt || !entry.quest) continue;
     const quest = entry.quest;
     const tracker = user.questData?.find((t) => t.id === quest.id);
-    if (!tracker) continue;
+    if (!tracker || tracker.fieldWork) continue;
     quest.content.objectives.forEach((objective, index) => {
       const goal = tracker.goals.find((g) => g.id === objective.id);
       if (!goal || goal.done || !isQuestObjectiveAvailable(quest, tracker, index))

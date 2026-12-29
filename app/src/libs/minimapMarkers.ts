@@ -1,4 +1,5 @@
 import type { VillageStructure } from "@/drizzle/schema";
+import type { ResourceSite } from "@/libs/fieldResources";
 import type { MapLocation } from "@/validators/mapLocation";
 
 /** One set of small, filled silhouettes for both the canvas and its filter key. */
@@ -39,6 +40,16 @@ export const minimapSymbols = {
     color: "#ff916c",
     path: "M-6 6V0A6 6 0 0 1 6 0V6H3V0A3 3 0 0 0 -3 0V6Z",
   },
+  gathering: {
+    label: "Gathering",
+    color: "#99f489",
+    path: "M-5 5Q-8 -4 6 -6Q6 6 -3 5L3 -3Z",
+  },
+  mining: {
+    label: "Mining",
+    color: "#ffb478",
+    path: "M0 -7L5 -2 4 4 0 7 -4 4 -5 -2ZM0 -4L-2 0 0 4 2 0Z",
+  },
   landmark: { label: "Landmarks", color: "#fff1cd", path: "M-5 6V-6H6L3 -2 6 1H-3V6Z" },
 };
 
@@ -69,6 +80,7 @@ export function minimapMarkers(
   >[],
   locations: readonly MapLocation[],
   destination?: number,
+  resources?: readonly ResourceSite[],
 ) {
   const markers: MinimapMarker[] = [];
   if (destination !== undefined && destination !== sector)
@@ -93,6 +105,17 @@ export function minimapMarkers(
       kind: "landmark",
       sector,
       tile: { col: location.longitude, row: location.latitude },
+    });
+  }
+  for (const site of resources ?? []) {
+    if (site.sector !== sector) continue;
+    markers.push({
+      kind:
+        site.appearance.kind === "ore" || site.appearance.kind === "crystal"
+          ? "mining"
+          : "gathering",
+      sector,
+      tile: { col: site.x, row: site.y },
     });
   }
   return markers;

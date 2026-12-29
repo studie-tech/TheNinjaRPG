@@ -67,6 +67,7 @@ import {
 } from "@/layout/MapLocationActions";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
+import { FieldAction } from "@/layout/map/FieldAction";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
@@ -3188,7 +3189,14 @@ const Sector = (props: SectorProps) => {
       ]),
     [questLocations, lessonDialogIds, showsPup],
   );
+  const gathers = props.isActive && thirdPerson && profile?.occupation === "GATHERING";
+  const { data: resources } = api.gathering.sources.useQuery(
+    { sector },
+    { enabled: gathers },
+  );
+  const fieldSites = gathers ? resources : undefined;
   const inputs = {
+    resources: fieldSites,
     thirdPerson,
     liveQuestId,
     autoAttackMode,
@@ -3628,6 +3636,15 @@ const Sector = (props: SectorProps) => {
         data-map-hud=""
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
+        {fieldSites?.length && !hasForegroundDialog && !props.showSorrounding ? (
+          <FieldAction
+            key={sector}
+            sector={sector}
+            sites={fieldSites}
+            walk={setTarget}
+            moving={() => movePendingRef.current || walkAnimatingRef.current}
+          />
+        ) : null}
         <MapLocationActions
           arrived={arrivedLocations}
           hovered={locationSelection.location}
@@ -3705,6 +3722,7 @@ const Sector = (props: SectorProps) => {
               goals={minimapGoals}
               buildings={structures}
               locations={questLocations}
+              resources={fieldSites}
               home={profile.village}
               villages={props.compassVillages}
               tutorial={isTutorialActive(profile)}

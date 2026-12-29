@@ -1,0 +1,102 @@
+import { getQueryKey } from "@trpc/react-query";
+import { useEffect } from "react";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { getFieldTimerUpdate } from "@/deltas/gathering";
+import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { showMutationToast } from "@/libs/toast";
+import { useUserDataSelector } from "@/utils/UserContext";
+
+type Sites = RouterOutputs["gathering"]["sources"];
+export type FieldSite = Sites[number];
+
+/** Follow a single sector's personal work and reconcile the inventory only when a payout was possible. */
+export const useGathering = (sector: number, sites: Sites) => {
+  const utils = api.useUtils();
+  const { invalidateInventory } = useInventoryCacheUpdate();
+  const source = useQueryCacheUpdate<Sites>(
+    getQueryKey(api.gathering.sources, { sector }, "query"),
+  );
+  const {
+    data: near,
+    timeDiff,
+    refreshUser,
+  } = useUserDataSelector((u) => {
+    if (u.sector !== sector || u.status !== "AWAKE") return;
+    const site =
+      sites.find((s) => s.x === u.longitude && s.y === u.latitude) ??
+      sites.find(
+        (s) => Math.abs(s.x - u.longitude) <= 1 && Math.abs(s.y - u.latitude) <= 1,
+      );
+    return site
+      ? { site, at: site.x === u.longitude && site.y === u.latitude }
+      : undefined;
+  });
+  const departed = sites.find(
+    (s) => s.timer && (!near?.at || s.questId !== near.site.questId),
+  );
+  useEffect(() => {
+    // Walking atomically cancels the timer, even when no automatic quest check runs.
+    if (departed) void utils.gathering.sources.invalidate({ sector });
+  }, [departed, sector, utils]);
+  const work = api.gathering.work.useMutation({
+    onMutate: () => source.prepareUpdate(),
+    onSettled: async (result, error, input, snapshot) => {
+      const paid = input.action === "finish";
+      if (result?.success && paid)
+        showMutationToast({
+          success: true,
+          title: result.message,
+          message: `+${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`,
+        });
+      if (snapshot)
+        await source.updateCache(
+          result?.success && !paid
+            ? (sites) => getFieldTimerUpdate(sites, input, result.timer)
+            : undefined,
+          snapshot,
+        );
+      if (result?.success || error) {
+        // A completed harvest changes ranks, related balances and achievement progress.
+        // Lost responses can have committed those grants as well.
+        await Promise.all([
+          refreshUser(),
+          utils.quests.specificQuests.invalidate(),
+          ...(paid
+            ? [
+                invalidateInventory(),
+                utils.quests.getQuestHistory.invalidate(),
+                utils.profile.getDashboard.invalidate(),
+              ]
+            : []),
+        ]);
+      }
+    },
+  });
+  const interact = (site: FieldSite, action: "start" | "finish" | "cancel") => {
+    const { questId, x, y, generation, mapId, revision, timer } = site;
+    if (!work.isPending)
+      work.mutate({
+        questId,
+        sector,
+        x,
+        y,
+        generation,
+        mapId,
+        revision,
+        timerId: timer?.id,
+        action,
+      });
+  };
+  return {
+    near,
+    timeDiff,
+    interact,
+    pending: work.isPending,
+    issue:
+      work.variables?.questId === near?.site.questId
+        ? (work.error?.message ??
+          (work.data?.success === false ? work.data.message : undefined))
+        : undefined,
+  };
+};

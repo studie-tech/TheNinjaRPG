@@ -5,6 +5,7 @@ import {
   MEDNIN_MIN_RANK,
 } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import type { ResourceSite } from "@/libs/fieldResources";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
@@ -242,6 +243,7 @@ export type StoryLandmark = {
   y: number;
 };
 export type TravelActorsSnapshot = {
+  resources?: readonly ResourceSite[];
   landmarks?: readonly StoryLandmark[];
   grid: Grid<TerrainHex>;
   sector: number;

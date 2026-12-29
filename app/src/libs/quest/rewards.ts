@@ -77,24 +77,28 @@ export const getReward = (
   // Completion reward of a "choose" quest, offered as cards instead of granted outright.
   let choiceRewards: QuestRewardType | null = null;
   let rewardChoice: PendingRewardChoice | null = null;
-  const { trackers, notifications, consequences } = completionOnly
-    ? {
-        trackers: structuredClone(user.questData ?? []),
-        notifications: [] as string[],
-        consequences: [] as QuestConsequence[],
-      }
-    : getNewTrackers(
-        user,
-        [
-          { task: "any" },
-          { task: "collect_item" },
-          { task: "dialog", text: questId, contentId: dialogNextObjectiveId },
-        ],
-        undefined, // combatContext
-        undefined, // boundPlacementStatus (getReward binds via atPlacementIds instead)
-        atPlacementIds,
-        true,
-      );
+  // A field action prepares its own completed goal. Re-evaluating passive arrivals here
+  // could also pick up an unrelated legacy collection outside its consequence handler.
+  const prepared = user.questData?.some((t) => t.id === questId && t.fieldWork);
+  const { trackers, notifications, consequences } =
+    completionOnly || prepared
+      ? {
+          trackers: structuredClone(user.questData ?? []),
+          notifications: [] as string[],
+          consequences: [] as QuestConsequence[],
+        }
+      : getNewTrackers(
+          user,
+          [
+            { task: "any" },
+            { task: "collect_item" },
+            { task: "dialog", text: questId, contentId: dialogNextObjectiveId },
+          ],
+          undefined, // combatContext
+          undefined, // boundPlacementStatus (getReward binds via atPlacementIds instead)
+          atPlacementIds,
+          true,
+        );
   const userQuest = user.userQuests.find((uq) => uq.questId === questId);
   const isCompletedHelper = isQuestPartyHelperAttempt(userQuest, user.questPartyId);
   let resolved = false;

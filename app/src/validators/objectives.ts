@@ -1192,6 +1192,23 @@ export type QuestContentType = {
 };
 
 export const QuestTracker = z.object({
+  /** A physical gather stays bound to its personal attempt when movement interrupts the work. */
+  fieldWork: z
+    .object({
+      historyId: z.string(),
+      startedAt: z.number(),
+      mapId: z.string(),
+      revision: z.number(),
+      timer: z
+        .object({
+          id: z.string(),
+          start: z.number(),
+          deadline: z.number(),
+          bonus: z.number().int().nonnegative(),
+        })
+        .optional(),
+    })
+    .optional(),
   id: z.string(),
   startAt: z.iso.datetime().prefault(() => new Date().toISOString()),
   goals: z.array(ObjectiveTracker).prefault([]),

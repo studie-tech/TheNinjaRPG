@@ -63,6 +63,7 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "kessen.startLesson",
   "kessenPvp.joinRankedQueue",
   "hunting.start",
+  "gathering.work",
   "farming.harvestPlot",
   "farming.harvestAll",
   "caravanOps.startOperation",

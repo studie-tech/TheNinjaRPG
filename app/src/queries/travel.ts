@@ -22,6 +22,7 @@ import {
   battle,
   clan,
   questHistory,
+  type UserData,
   userData,
   userItem,
   userSkill,
@@ -32,6 +33,7 @@ import {
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { npcEquipmentRelations, spriteUserRelations } from "@/queries/characterSprites";
+import { interruptFieldWork } from "@/queries/fieldResources";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { isolatedPyramidSql, structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
@@ -376,13 +378,16 @@ export const updateUserDataForStartGlobalMove = (
   endTime: Date,
   ctx: { userId: string },
   departureSector: number,
-  user: { updatedAt: Date },
+  user: Pick<UserData, "updatedAt"> &
+    Partial<Pick<UserData, "occupation" | "questData">>,
   readiness?: ActionReadinessWrite,
-) =>
-  client
+) => {
+  const work = interruptFieldWork(user);
+  return client
     .update(userData)
     .set({
       ...readiness?.set,
+      ...work.set,
       warMission: null,
       sector: input.sector,
       longitude: destination.x,
@@ -392,12 +397,14 @@ export const updateUserDataForStartGlobalMove = (
     })
     .where(
       and(
+        work.where,
         eq(userData.userId, ctx.userId),
         readiness?.where ?? eq(userData.status, "AWAKE"),
         eq(userData.sector, departureSector),
         eq(userData.updatedAt, user.updatedAt),
       ),
     );
+};
 
 /** Build the `sector` listing for `getAllSectors`, selecting only `sector` and `villageId`. */
 export const listSectorForGetAllSectors = (client: Pick<DrizzleClient, "query">) =>
@@ -412,7 +419,8 @@ export const listSectorForGetAllSectors = (client: Pick<DrizzleClient, "query">)
 export const updateUserDataForMoveInSector = (
   client: Pick<DrizzleClient, "update">,
   targetSector: number,
-  originalUser: { sector: number },
+  originalUser: Pick<UserData, "sector"> &
+    Partial<Pick<UserData, "occupation" | "questData" | "updatedAt">>,
   destination: { x: number; y: number },
   location: string,
   userId: string,
@@ -420,11 +428,13 @@ export const updateUserDataForMoveInSector = (
   input: { curLongitude: number; curLatitude: number },
   villageId: undefined | null | string,
   readiness?: ActionReadinessWrite,
-) =>
-  client
+) => {
+  const work = interruptFieldWork(originalUser);
+  return client
     .update(userData)
     .set({
       ...readiness?.set,
+      ...work.set,
       ...(targetSector !== originalUser.sector ? { warMission: null } : {}),
       sector: targetSector,
       longitude: destination.x,
@@ -433,6 +443,7 @@ export const updateUserDataForMoveInSector = (
     })
     .where(
       and(
+        work.where,
         eq(userData.userId, userId),
         readiness?.where ?? eq(userData.status, "AWAKE"),
         eq(userData.sector, sector),
@@ -446,6 +457,7 @@ export const updateUserDataForMoveInSector = (
         villageId ? eq(userData.villageId, villageId) : isNull(userData.villageId),
       ),
     );
+};
 
 /** Read a sector's village with its structures, duty shift and diplomacy. */
 export const findSectorVillage = (

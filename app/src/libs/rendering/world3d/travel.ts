@@ -56,6 +56,7 @@ import {
   villageLightLevel,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createPolarVeil } from "@/libs/rendering/world3d/polarVeil";
+import { createResourceSites } from "@/libs/rendering/world3d/resourceSites";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { sceneryRange } from "@/libs/rendering/world3d/scenery";
 import {
@@ -228,6 +229,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const foot = groundPoint(sector, x, y);
     return foot ? { ...foot, y: surface(foot.x, foot.z, foot.y) } : null;
   };
+  const resources = createResourceSites(point);
+  game.scene.add(resources.group);
   const leap = createTravelJump();
   const jump = () => {
     const snapshot = options.getSnapshot();
@@ -712,7 +715,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         markers,
       ];
     });
-    const hits = ray.intersectObjects([...proxies, ...roots], true);
+    const hits = ray.intersectObjects([...proxies, ...roots, resources.group], true);
     // Check the roster only for a masked player under the pointer. The next hit may be an entrance or objective.
     const first = hits.find(({ object }) => {
       const key = object.userData.actorKey;
@@ -720,6 +723,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const user = actors.records.get(key)?.placement.user;
       return !user?.isMasked || user.isNpc || options.canPickMaskedPlayer(user.userId);
     })?.object;
+    const resource = first?.userData.resource as
+      | NonNullable<TravelSnapshot["resources"]>[number]
+      | undefined;
+    if (resource) {
+      const hex = sectors
+        .get(resource.sector)
+        ?.model.grid.getHex({ col: resource.x, row: resource.y });
+      if (hex)
+        return {
+          actor: null,
+          locationId: null,
+          structureId: null,
+          tile: { sector: resource.sector, hex },
+        };
+    }
     const actor = first ? actors.hit(first) : null;
     let structureId: string | null = null,
       locationId: string | null = null;
@@ -907,6 +925,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     try {
       const snapshot = options.getSnapshot(),
         entry = sectors.get(snapshot.sector);
+      resources.sync(snapshot.resources, entry);
       const delta = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
       last = now;
       const reduced = motion.matches || !effects.spriteAnimations;
@@ -985,6 +1004,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.showUsers,
           snapshot.bracketFilter,
           snapshot.unmarkedObjectiveIds,
+          snapshot.resources,
           snapshot.speaker,
           effects.wildlife,
           entry.model.grid,
@@ -1843,6 +1863,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.cameraFocus,
       snapshot.speaker,
       snapshot.unmarkedObjectiveIds,
+      snapshot.resources,
       snapshot.weather,
       effects.sunlight || effects.dayNight || effects.weather
         ? Math.floor((snapshot.weatherTime ?? Date.now()) / 1000)
@@ -1886,6 +1907,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     lines.dispose();
     veil.dispose();
     actors.dispose();
+    resources.dispose();
     weather.dispose();
     markerGeometry.dispose();
     markerMaterial.dispose();

@@ -1359,6 +1359,10 @@ export const questsRouter = createTRPCRouter({
       const readiness = prepareActionReadiness(initialUser, snapshot.settings);
       if (readiness.error) return errorResponse(readiness.error);
       const user = readiness.user;
+      if (user.questData?.some((t) => t.id === input.questId && t.fieldWork))
+        return errorResponse(
+          "Finish or abandon your field work before sending a companion.",
+        );
       const blocked = petTaskDispatchBlockMessage(user, pet);
       if (blocked || !pet) return errorResponse(blocked ?? "Companion not found");
       if (!contract || !isPetTaskContract(contract))
@@ -1719,6 +1723,8 @@ export const questsRouter = createTRPCRouter({
         (entry) => entry.questId === input.questId,
       )?.quest;
       const tracker = user.questData?.find((t) => t.id === input.questId);
+      if (tracker?.fieldWork)
+        return errorResponse("Finish gathering at the resource on the map.");
       if (definition && input.nextObjectiveId) {
         const block = pupHandoverBlockMessage(definition, tracker, user.sector);
         if (block) return errorResponse(block);

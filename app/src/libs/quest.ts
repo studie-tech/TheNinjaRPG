@@ -242,6 +242,7 @@ export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
   const activeObjectives: (AllObjectivesType & { questId: string })[] = [];
   activeQuests.forEach((quest) => {
     const tracker = user.questData?.find((q) => q.id === quest.id);
+    if (tracker?.fieldWork) return;
     quest?.content.objectives.forEach((objective, i) => {
       if (tracker && !isQuestObjectiveAvailable(quest, tracker, i)) {
         return;
@@ -645,6 +646,9 @@ export const getNewTrackers = (
         id: quest.id,
         startAt: placeholder && placeholderStartAt(placeholder),
       });
+    // Only the explicit field action can collect or pay for a marked attempt.
+    // Profile and other quest checks must not start or mature its collection.
+    if (questTracker.fieldWork) return questTracker;
     if (questTracker.party && questTracker.failed) {
       // Carry the reached fail objective so party members with open attempts receive its authored failure rewards.
       const failObjective = quest.content.objectives.find(
