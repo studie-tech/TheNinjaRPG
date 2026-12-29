@@ -44,6 +44,7 @@ import {
   getInventoryBucket,
   getInventoryBucketCapacity,
   getInventoryBucketFullMessage,
+  isImbuing,
   splitIntoStacks,
 } from "@/libs/item";
 import { countHeldInventorySlots } from "@/libs/itemsPage";
@@ -739,15 +740,6 @@ export const occupationRouter = createTRPCRouter({
         userCraftingRank,
         targetUserItem?.item.maxImbueNumber || 1,
       );
-      const curImbuingItemsCount = userItems.filter(
-        (ui) =>
-          ui.imbuements.length > 0 &&
-          ui.imbuements.some(
-            (imbuement) =>
-              imbuement.craftingFinishedAt &&
-              new Date(imbuement.craftingFinishedAt) > new Date(),
-          ),
-      ).length;
 
       // Guards
       if (user.occupation !== "CRAFTING") {
@@ -796,7 +788,7 @@ export const occupationRouter = createTRPCRouter({
       if (targetUserItem.equipped !== "NONE") {
         return errorResponse("You cannot imbue an equipped item");
       }
-      if (curImbuingItemsCount > 0) {
+      if (userItems.some((row) => isImbuing(row))) {
         return errorResponse(
           "You are already imbuing an item. Please wait for it to finish.",
         );

@@ -22,6 +22,7 @@ import {
 } from "@/drizzle/schema";
 import { rollFortify } from "@/libs/fortify";
 import { Pusher } from "@/libs/pusher";
+import { getNextQueueSchedule } from "@/libs/queue";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import {
   acceptServiceRequest,
@@ -230,6 +231,22 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     const request = await receipt("PENDING");
     const caller = await callerFor(occupationRouter, "crafter");
     return caller.respondToServiceRequest({ requestId: request.id, action: "ACCEPT" });
+  };
+  const future = () => new Date(Date.now() + 60_000);
+  const queuedCraft = async (startsAt = future()) => {
+    const db = await getTestDatabase();
+    const durationSeconds = 60;
+    await db.insert(userQueue).values({
+      id: "own-queued",
+      userId: "crafter",
+      kind: "CRAFT",
+      position: 1,
+      itemId: "recipe",
+      quantity: 1,
+      materials: [],
+      durationSeconds,
+      ...getNextQueueSchedule(durationSeconds, null, startsAt),
+    });
   };
   const due = async () => {
     const db = await getTestDatabase();
@@ -1337,26 +1354,14 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     expect(new Date(timers.crafting!.craftingStartedAt!).getTime()).toBe(
       active.startedAt!.getTime(),
     );
-    await db.insert(userQueue).values({
-      id: "late",
-      userId: "crafter",
-      kind: "CRAFT",
-      position: 1,
-      itemId: "recipe",
-      quantity: 1,
-      materials: [],
-      durationSeconds: 60,
-      startsAt: new Date(Date.now() - 10000),
-      finishesAt: new Date(Date.now() + 50000),
-    });
+    await queuedCraft(new Date(Date.now() - 10_000));
     expect(await settleCraftingQueue(db, "crafter")).toBe(0);
     const waiting = await db.query.userQueue.findFirst({
-      where: eq(userQueue.id, "late"),
+      where: eq(userQueue.id, "own-queued"),
     });
     expect(waiting!.startsAt!.getTime()).toBe(active.finishesAt!.getTime());
   });
   describe("separate crafting and imbuing slots", () => {
-    const future = () => new Date(Date.now() + 60_000);
     const ownCraft = () =>
       insertUserItems([
         {
@@ -1366,21 +1371,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
           craftingFinishedAt: future(),
         },
       ]);
-    const queuedCraft = async () => {
-      const db = await getTestDatabase();
-      await db.insert(userQueue).values({
-        id: "own-queued",
-        userId: "crafter",
-        kind: "CRAFT",
-        position: 1,
-        itemId: "recipe",
-        quantity: 1,
-        materials: [],
-        durationSeconds: 60,
-        startsAt: future(),
-        finishesAt: new Date(Date.now() + 120_000),
-      });
-    };
     const ownImbue = async () => {
       const db = await getTestDatabase();
       await insertUserItems([{ id: "own-sword", userId: "crafter", itemId: "recipe" }]);
@@ -1613,12 +1603,8 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     });
     it("starts a due queued craft during an imbue service", async () => {
       await activeService("IMBUE");
-      await queuedCraft();
+      await queuedCraft(new Date(Date.now() - 1000));
       const db = await getTestDatabase();
-      await db
-        .update(userQueue)
-        .set({ startsAt: new Date(Date.now() - 1000) })
-        .where(eq(userQueue.id, "own-queued"));
       expect(await settleCraftingQueue(db, "crafter")).toBe(1);
     });
     it("keeps the active imbue timer when the crystal definition is deleted", async () => {
