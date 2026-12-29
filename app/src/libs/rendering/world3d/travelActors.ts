@@ -123,11 +123,13 @@ const usesLandmarkModel = (
 // room in a close-up or share the tile with a resident.
 const waystation = { scale: 1, beside: 1.28, detailScale: 2.8, detailFocus: 0.7 };
 const cherryStump = { scale: 1, beside: 1.15, detailScale: 1.75, detailFocus: 0.43 };
+const buoy = { scale: 1, draft: 0.105, detailScale: 1.64, detailFocus: 0.35 };
 const landmarkPlacement: Partial<
   Record<
     StoryLandmark["kind"],
     {
       scale: number;
+      draft?: number;
       beside?: number;
       detailScale?: number;
       detailFocus?: number;
@@ -147,6 +149,8 @@ const landmarkPlacement: Partial<
   archiveFiles: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.39 },
   coalChute: { scale: 1, beside: 1.15, detailScale: 1.8, detailFocus: 0.32 },
   moonSignal: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.28 },
+  soundingBuoy: buoy,
+  mooringBuoy: buoy,
   cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
   passShutter: waystation,
   passWindow: waystation,
@@ -332,7 +336,10 @@ export const createWorldTravelActors = (options: {
         point.x + (centre ? 0 : (prop?.x ?? 0)) + offset * Math.cos(root.rotation.y);
       const z =
         point.z + (centre ? 0 : (prop?.z ?? 0)) - offset * Math.sin(root.rotation.y);
-      root.position.set(x, options.surface?.(x, z, point.y) ?? point.y, z);
+      const height = options.surface?.(x, z, point.y) ?? point.y;
+      // Only the open water sheet can take a hull below its surface. Ice and decks are solid.
+      const draft = point.openWater && height === point.y ? (prop?.draft ?? 0) : 0;
+      root.position.set(x, height - draft, z);
     }
   };
   const dispose = () => {

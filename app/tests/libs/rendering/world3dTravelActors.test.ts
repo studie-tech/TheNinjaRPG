@@ -133,7 +133,7 @@ const fixture = (
     flight,
     point: (_sector, x, y) => ({
       x: x * 3,
-      y: 0,
+      y: terrain.openWater ? -WORLD_WATER_DROP : 0,
       z: -y * 3,
       openWater: terrain.openWater,
     }),
@@ -266,6 +266,8 @@ it.each([
   ["roadBell", 0, 2, undefined],
   ["boundBell", 1, 0, undefined],
   ["moonSignal", 0, 2, true],
+  ["soundingBuoy", 1, 0, true],
+  ["mooringBuoy", 0, 2, undefined],
   ["oilFlask", 1, 0, true],
   ["gingerCat", 1, 0, true],
   ["chewedRail", 1, 0, true],
@@ -534,6 +536,56 @@ it("frames two inward crescents, a full moon and the trip bell at 350px", () => 
   const bell = front(model, 0, 0.174).colour;
   expect(bell.x).toBeGreaterThan(0.9);
   expect(bell.y).toBeGreaterThan(0.5);
+});
+
+it("floats the sounding buoy through the ocean surface with its sealed tube in reach", () => {
+  let deck = false;
+  const { actors, snapshot, terrain } = fixture(false, (_x, _z, height) =>
+    deck ? 0.1 : height,
+  );
+  terrain.openWater = true;
+  const buoy = { key: "buoy", kind: "soundingBuoy", x: 5, y: 5, facing: 2 } as const;
+  const visit = { ...snapshot, landmarks: [buoy] };
+  actors.sync(visit);
+  const site = actors.landmark(buoy.key)!;
+  const mesh = site.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing sounding buoy");
+  expect(mesh.geometry.index?.count).toBeLessThan(3 * 1000);
+  mesh.updateWorldMatrix(true, false);
+  const bounds = new Box3().setFromObject(mesh);
+  const water = -WORLD_WATER_DROP;
+  expect(bounds.min.y).toBeLessThan(water - 0.08);
+  expect(bounds.max.y - water).toBeCloseTo(1.1, 1);
+  const model = new Mesh(mesh.geometry, mesh.material);
+  const line = water - site.root.position.y;
+  for (const x of [-0.33, 0.33]) expect(front(model, x, line).z).toBeGreaterThan(0.2);
+  const tube = front(model, 0, 0.404);
+  expect(tube.colour.z).toBeGreaterThan(5 * tube.colour.x);
+  for (const x of [-0.119, 0.119])
+    expect(front(model, x, 0.404).z).toBeGreaterThan(tube.z);
+  const wax = front(model, 0.19, 0.404);
+  expect(wax.colour.x).toBeGreaterThan(0.8);
+  expect(wax.colour.y).toBeLessThan(0.05);
+  expect(wax.z).toBeGreaterThan(tube.z);
+  expect(front(model, 0, 0.55).colour.z).toBeGreaterThan(0.8);
+  expect(front(model, 0, 0.73).colour).toEqual(wax.colour);
+
+  deck = true;
+  actors.sync(visit);
+  expect(site.root.position.y).toBeCloseTo(0.1);
+  actors.sync(snapshot);
+  expect(mesh.parent).toBeNull();
+});
+
+it("removes the data tube and both lashings while the mooring line stays attached", () => {
+  const { pending, empty } = removePendingProp("soundingBuoy", "mooringBuoy");
+  const loaded = new Mesh(pending.geometry, pending.material);
+  const bare = new Mesh(empty.geometry, empty.material);
+  for (const x of [-0.119, 0, 0.119]) {
+    expect(front(loaded, x, 0.404).z).toBeGreaterThan(0.4);
+    expect(front(bare, x, 0.404).z).toBeLessThan(0.25);
+  }
+  expect(front(bare, -0.299, 0.669)).toEqual(front(loaded, -0.299, 0.669));
 });
 
 it("clears the payment box and paper, leaving the ledge and loose stone between the sacks", () => {

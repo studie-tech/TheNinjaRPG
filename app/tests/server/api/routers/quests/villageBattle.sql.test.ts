@@ -66,6 +66,31 @@ describeWithDatabase("village battle admission", () => {
     );
     invalidatePublishedMapCache();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    const db = await getTestDatabase();
+    const map = makeMap(
+      10,
+      8,
+      (x, y) =>
+        x === tile.longitude && y === tile.latitude
+          ? { terrain: "ocean", battleBiome: "ocean" }
+          : {},
+      {
+        sector: tile.sector,
+        anchors: [
+          { key: "road", x: 8, y: 6, post: { side: 1 } },
+          { key: "gate", x: 6, y: 6, post: { side: 1 } },
+        ],
+      },
+    );
+    await db.insert(sectorMap).values({
+      id: "gate",
+      sector: tile.sector,
+      name: map.name,
+      width: 10,
+      height: 8,
+      status: "PUBLISHED",
+      normalizedJson: map,
+    });
     await insertUsers([
       {
         ...tile,
@@ -193,22 +218,6 @@ describeWithDatabase("village battle admission", () => {
         },
       })
       .where(eq(quest.id, questId));
-    const map = makeMap(10, 8, undefined, {
-      sector: tile.sector,
-      anchors: [
-        { key: "road", x: 8, y: 6, post: { side: 1 } },
-        { key: "gate", x: 6, y: 6, post: { side: 1 } },
-      ],
-    });
-    await db.insert(sectorMap).values({
-      id: "gate",
-      sector: tile.sector,
-      name: map.name,
-      width: 10,
-      height: 8,
-      status: "PUBLISHED",
-      normalizedJson: map,
-    });
     const answer = (nextObjectiveId?: string) =>
       caller.interactAtPost({ ...challenge, objectiveId: "gate", nextObjectiveId });
     expect(
@@ -276,6 +285,7 @@ describeWithDatabase("village battle admission", () => {
     const outfit = resolveNpcOutfit(guard);
     if (!outfit) throw new Error("Missing registered guard outfit");
     for (const frame of [saved, replay?.[0]]) {
+      expect(frame?.background).toBe("ocean");
       const defender = frame?.usersState.find((u) => u.isAi);
       expect(defender).toMatchObject(guard);
       expect(resolveWorldActorAppearance(defender ?? {})).toEqual({

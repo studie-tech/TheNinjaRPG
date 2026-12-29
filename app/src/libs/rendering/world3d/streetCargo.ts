@@ -28,6 +28,8 @@ export const cargoHalfWidth = {
   roadBell: 0.34,
   boundBell: 0.34,
   moonSignal: 0.62,
+  soundingBuoy: 0.6,
+  mooringBuoy: 0.6,
   oilFlask: 0.34,
   cat: 0.32,
   gingerCat: 0.32,
@@ -102,11 +104,16 @@ export const createStreetCargo = (
     const transform = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     const station = kind === "passShutter" || kind === "passWindow";
     const cherry = kind === "cutCherry" || kind === "savedCherry";
+    const buoy = kind === "soundingBuoy" || kind === "mooringBuoy";
     const w = cargoHalfWidth[kind];
     let depth = kind === "overturnedCart" ? 0.53 : cargoHalfDepth;
     let height = kind === "signalBeacon" ? 1.15 : 0.9;
     const centre = new Vector3(x, y + 0.4, z);
-    if (kind === "archiveFiles" || kind === "coalChute") {
+    if (buoy) {
+      depth = 0.46;
+      height = 1.2;
+      centre.y = y + height / 2;
+    } else if (kind === "archiveFiles" || kind === "coalChute") {
       depth = 0.48;
       height = kind === "archiveFiles" ? 1.22 : 0.94;
       centre.y = y + height / 2;
@@ -154,6 +161,7 @@ export const createStreetCargo = (
       else if (kind === "roadBell" || kind === "boundBell")
         roadBell(face, kind === "boundBell");
       else if (kind === "moonSignal") moonSignal(face);
+      else if (buoy) soundingBuoy(face, kind === "soundingBuoy");
       else if (kind === "oilFlask") {
         oilFlask(face, 0.03, 0, 1);
         spareWicks(face);
@@ -2247,6 +2255,145 @@ const alarmBell = (
     [0.26, 0.021, lacquer],
     [0.271, 0, red],
   ]);
+};
+
+/** The striped float stays moored when the sealed tube and its two lashings come free. */
+const soundingBuoy = (face: Face, hasTube: boolean) => {
+  const vermilion: RGB = [223, 7, 3],
+    white: RGB = [255, 249, 220],
+    patina: RGB = [13, 61, 55],
+    bronze: RGB = [117, 61, 18],
+    hemp: RGB = [211, 131, 46];
+  // The staves flare across the waterline and meet the metal hoops at the shoulder.
+  const rim = (i: number, y: number, r: number): Point => [
+    r * Math.sin((i * Math.PI) / 6),
+    y,
+    r * Math.cos((i * Math.PI) / 6),
+  ];
+  for (let i = 0; i < 12; i++) {
+    const j = i + 1;
+    const board = (colour: RGB, y: number, r: number, h: number, w: number) =>
+      face(colour, rim(i, y, r), rim(j, y, r), rim(j, h, w), rim(i, h, w));
+    board(i % 2 ? bark : crate, 0, 0.361, 0.133, 0.446);
+    board(i % 2 ? timber : cut, 0.133, 0.446, 0.235, 0.446);
+    board(patina, 0.235, 0.446, 0.264, 0.449);
+    board(i % 2 ? cut : timber, 0.264, 0.449, 0.322, 0.362);
+    board(i % 2 ? cut : straw, 0.322, 0.362, 0.322, 0.222);
+  }
+  turn(face, 0, 0, 12, [
+    [0.322, 0.246, iron],
+    [0.358, 0.246, patina],
+    [0.372, 0.219, bronze],
+    [0.498, 0.198, vermilion],
+    [0.639, 0.161, white],
+    [0.781, 0.128, vermilion],
+    [0.889, 0.118, white],
+    [0.894, 0.139, bronze],
+    [0.934, 0.139, patina],
+    [0.957, 0.096, bronze],
+    [0.957, 0, iron],
+  ]);
+  for (const [x, y, sides, outer, inner] of [
+    [0, 1.048, 12, 0.138, 0.081],
+    [0.417, 0.284, 8, 0.099, 0.056],
+  ] as const) {
+    const eye = frontRing(y, sides, x);
+    joinRings(face, bronze, eye(outer, -0.035), eye(outer, 0.035), false);
+    joinRings(face, patina, eye(inner, -0.035), eye(inner, 0.035), false);
+    for (const z of [-0.035, 0.035])
+      joinRings(face, patina, eye(outer, z), eye(inner, z), false);
+  }
+
+  // Keep the cross section normal to each line as it turns around the hardware.
+  const layRope = (path: Point[], radius: number, twist = 0) => {
+    const line = path.map(([x, y, z]) => new Vector3(x, y, z));
+    const point = new Vector3();
+    const tangent = new Vector3(),
+      across = new Vector3(1, 0, 0),
+      normal = new Vector3();
+    let last: Point[] = [];
+    for (const [i, p] of line.entries()) {
+      tangent.subVectors(line[i + 1] ?? p, line[i - 1] ?? p).normalize();
+      across.addScaledVector(tangent, -across.dot(tangent)).normalize();
+      normal.crossVectors(tangent, across);
+      const next = Array.from({ length: 5 }, (_, j): Point => {
+        const a = (j * 2 * Math.PI) / 5 + i * twist;
+        return point
+          .copy(p)
+          .addScaledVector(across, radius * Math.cos(a))
+          .addScaledVector(normal, radius * Math.sin(a))
+          .toArray();
+      });
+      joinRings(face, hemp, last, next, false);
+      last = next;
+    }
+  };
+  // Splice the hawser around the left side of the eye, clear of the seal.
+  layRope(
+    [
+      [-0.561, 0.016, 0.151],
+      [-0.505, 0.217, 0.142],
+      [-0.416, 0.423, 0.122],
+      [-0.292, 0.69, 0.096],
+      [-0.197, 0.928, 0.054],
+      [-0.162, 1.032, 0.064],
+      [-0.107, 1.059, 0.084],
+      [-0.052, 1.066, 0.061],
+      [-0.04, 1.066, 0],
+      [-0.052, 1.066, -0.07],
+      [-0.122, 1.047, -0.087],
+      [-0.167, 1.002, -0.059],
+      [-0.202, 0.934, 0.049],
+    ],
+    0.039,
+    0.36,
+  );
+  if (!hasTube) return;
+
+  const indigo: RGB = [6, 12, 72];
+  // The brass ferrules cap a lacquer cylinder. The seal bridges the right cap and body.
+  const tube = (x: number, r: number) =>
+    Array.from({ length: 10 }, (_, i): Point => {
+      const a = (i * Math.PI) / 5;
+      return [x, 0.404 + r * Math.sin(a), 0.326 + r * Math.cos(a)];
+    });
+  joinRings(face, indigo, tube(-0.253, 0.085), tube(0.253, 0.085), false);
+  for (const s of [-1, 1]) {
+    const lip = tube(s * 0.249, 0.097),
+      end = tube(s * 0.325, 0.074);
+    joinRings(face, brass, tube(s * 0.237, 0.085), lip, false);
+    joinRings(face, bronze, lip, tube(s * 0.31, 0.097), false);
+    joinRings(face, brass, tube(s * 0.31, 0.097), end, false);
+    capRing(face, indigo, end, [s * 0.325, 0.404, 0.326]);
+  }
+  const seal = frontRing(0.404, 10, 0.226);
+  const edge = seal(0.058, 0.444);
+  joinRings(face, lacquer, seal(0.062, 0.387), edge, false);
+  capRing(face, vermilion, edge, [0.226, 0.404, 0.444]);
+  face(
+    brass,
+    [0.226, 0.442, 0.446],
+    [0.25, 0.404, 0.446],
+    [0.226, 0.366, 0.446],
+    [0.202, 0.404, 0.446],
+  );
+
+  for (const x of [-0.119, 0.119]) {
+    layRope(
+      [
+        [x, 0.332, 0.214],
+        [x, 0.426, 0.224],
+        [x, 0.496, 0.279],
+        [x, 0.508, 0.345],
+        [x, 0.471, 0.409],
+        [x, 0.414, 0.433],
+        [x, 0.256, 0.433],
+        [x, 0.127, 0.432],
+        [x, 0.039, 0.383],
+      ],
+      0.026,
+    );
+  }
 };
 
 /** The two crescents face the full moon above the trip cord. */

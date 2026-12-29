@@ -249,6 +249,7 @@ import {
 } from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
+import { getSectorTile } from "@/libs/sector-map/validation";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
@@ -2754,6 +2755,7 @@ export const initiateBattle = async (
     dungeonEntryData,
     aiTransformations,
     patrolHome,
+    postMap,
     bloodrightJutsuIdentities,
     bloodrightJutsus,
     [cypherHuntRow],
@@ -2841,6 +2843,11 @@ export const initiateBattle = async (
     battleType === "COMBAT" && sector !== undefined
       ? fetchVillageDutyHome(client, sector)
       : undefined,
+    // A village can span several biomes. Use the same cached map that located the
+    // quest post and snapshot its battle terrain once for combat and replay.
+    info.questPostUpdatedAt && sector !== undefined
+      ? fetchPublishedSectorMap(client, sector).catch(() => null)
+      : null,
     // Bloodright inheritance is resolved during initiation, including injected and lobby jutsu.
     !RankedBattleTypes.includes(battleType)
       ? listBloodrightJutsuIdentities(client)
@@ -3355,8 +3362,16 @@ export const initiateBattle = async (
     );
   }
 
-  // Get background for the battle
   let background: CombatBiome = info.biome ?? "default";
+  if (
+    background === "default" &&
+    postMap &&
+    longitude !== undefined &&
+    latitude !== undefined
+  ) {
+    background =
+      getSectorTile(postMap, { x: longitude, y: latitude })?.battleBiome ?? "default";
+  }
 
   // If background is default and we have a sector, determine biome from the global tile
   if (background === "default" && sector !== undefined) {

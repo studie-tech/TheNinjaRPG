@@ -79,6 +79,8 @@ export const villageScenery = {
   roadBell: { label: "Roadside bell", closeUp: true },
   boundBell: { label: "Bound roadside bell", closeUp: true },
   moonSignal: { label: "Patrol signal rack", closeUp: true },
+  soundingBuoy: { label: "Sounding buoy", closeUp: true },
+  mooringBuoy: { label: "Mooring buoy", closeUp: true },
   well: { label: "Well", closeUp: false },
 };
 
