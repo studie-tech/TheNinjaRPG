@@ -21,6 +21,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import type { TravelActorModel } from "@/libs/rendering/world3d/travelActors";
+import { bindWorkStroke } from "@/libs/rendering/world3d/workStroke";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 
 // Metres travelled by a planted sole during one complete cycle of each clip.
@@ -56,10 +57,12 @@ export const createTravelRig = async (
   const { scene } = fitted;
   const mixer = new AnimationMixer(scene);
   const root = new Group();
+  let work: ReturnType<typeof bindWorkStroke> | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    work?.dispose();
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
     root.removeFromParent();
@@ -141,6 +144,7 @@ export const createTravelRig = async (
           for (const joint of joints) joint.bone.quaternion.copy(joint.base);
           folded = false;
         }
+        work?.restore();
         sprint?.restore();
         for (const a of actions) a.setEffectiveWeight(0);
         if (name === "walk") {
@@ -171,6 +175,10 @@ export const createTravelRig = async (
         );
         return true;
       },
+      work: (mine, phase, weight) => {
+        work ??= bindWorkStroke(root, skin.skeleton);
+        work.apply(mine, phase, weight);
+      },
       groundPose: (blending, air) => {
         // The stopping pose can still have bent knees after the mixer samples idle.
         if (air) {
@@ -183,11 +191,11 @@ export const createTravelRig = async (
           }
           folded = true;
         }
-        if (blending || air) fitted.sampleGarment();
+        if (blending || air || work?.active()) fitted.sampleGarment();
         // Test the final blended sole. A positive gap is part of the flight phase.
         const contacts = skin.userData.soleSamples as number[];
         const low = fittedSoleHeight(skin, contacts, point, scene);
-        root.position.y = -Math.min(0, low) * scene.scale.y;
+        root.position.y = -(work?.active() ? low : Math.min(0, low)) * scene.scale.y;
         // Turn about the hips on the second impulse. The parent owns heading,
         // so the rotation stays in the direction of travel even while steering.
         const roll = air?.second

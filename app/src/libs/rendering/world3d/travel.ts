@@ -929,6 +929,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const delta = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
       last = now;
       const reduced = motion.matches || !effects.spriteAnimations;
+      const work = resources.update(snapshot.weatherTime ?? Date.now(), reduced);
       viewerId = snapshot.viewer?.userId;
       viewportHeight =
         game.canvas.clientHeight || game.canvas.getBoundingClientRect().height;
@@ -1064,7 +1065,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               // Aim at the post while the model loads so detail selection uses
               // the dialogue distance even for a remote Mission Hall briefing.
               speaker?.root.position,
-              speaker ? undefined : site,
+              speaker
+                ? undefined
+                : (site ??
+                    (work &&
+                    work.site.x === snapshot.col &&
+                    work.site.y === snapshot.row &&
+                    !routing &&
+                    !driving
+                      ? work
+                      : undefined)),
             ) || switchedView;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();

@@ -1,5 +1,15 @@
 import alea from "alea";
-import { Color, DoubleSide, Group, Mesh, MeshStandardMaterial } from "three";
+import {
+  Color,
+  DoubleSide,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  TetrahedronGeometry,
+} from "three";
 import type { ResourceAppearance, ResourceSite } from "@/libs/fieldResources";
 import {
   type Point,
@@ -8,6 +18,7 @@ import {
 } from "@/libs/rendering/world3d/treeDetail";
 import type { Footing } from "@/libs/sector-map/footing";
 
+export const strokePeriod = (mine: boolean) => (mine ? 1390 : 1650);
 export const resourceOffset = { x: 0.73, z: -0.52 };
 
 /** One local coloured mesh per pocket. Visible seams, stone and crystals share a draw. */
@@ -196,12 +207,56 @@ export const createResourceSites = (
   const meshes = new Map<string, Mesh>();
   let lastSites: readonly ResourceSite[] | undefined;
   let lastGround: unknown;
+  let working: { root: Mesh; site: ResourceSite; closeUp: false } | undefined;
+  const fragments = new InstancedMesh(
+    new TetrahedronGeometry(1),
+    new MeshBasicMaterial(),
+    9,
+  );
+  const piece = new Object3D();
+  fragments.frustumCulled = false;
+  fragments.visible = false;
+  fragments.raycast = () => {};
+  group.add(fragments);
   return {
     group,
+    /** One small burst on contact. Leave the frame loop entirely when no site is active. */
+    update: (clock: number, reduced: boolean) => {
+      const timer = working?.site.timer;
+      fragments.visible = false;
+      if (!working || !timer || reduced) return;
+      if (clock < timer.deadline) {
+        const { appearance } = working.site;
+        const mine = appearance.kind === "ore" || appearance.kind === "crystal";
+        const stroke = (clock - timer.start) / strokePeriod(mine) - (mine ? 0.61 : 0.5);
+        const t = (stroke % 1) * (mine ? 2.45 : 1.75);
+        if (stroke >= 0 && t < 1) {
+          fragments.visible = true;
+          fragments.position.copy(working.root.position);
+          for (let i = 0; i < fragments.count; i++) {
+            const angle = 2.4 * i + Math.floor(stroke);
+            const radius = 0.1 + t * (0.5 + 0.07 * i);
+            const size = (mine ? 0.04 : 0.055) * (1 - t * t);
+            piece.position.set(
+              radius * Math.cos(angle),
+              (mine ? 0.8 : 0.55) + t * (1 - t) * (1.3 + i * 0.19) - 0.58 * t,
+              radius * Math.sin(angle),
+            );
+            piece.rotation.set(angle + t * 6, angle, t * 4);
+            piece.scale.set(size, mine ? size : size * 1.7, size * 0.6);
+            piece.updateMatrix();
+            fragments.setMatrixAt(i, piece.matrix);
+          }
+          fragments.instanceMatrix.needsUpdate = true;
+        }
+      }
+      return working;
+    },
     sync: (sites: readonly ResourceSite[] | undefined, ground: unknown) => {
       if (sites === lastSites && ground === lastGround) return;
       lastSites = sites;
       lastGround = ground;
+      working = undefined;
       for (const [id, mesh] of meshes) {
         if (ground && sites?.some((site) => site.questId === id)) continue;
         mesh.geometry.dispose();
@@ -213,12 +268,23 @@ export const createResourceSites = (
         const foot = point(site.sector, site.x, site.y);
         if (!foot) continue;
         let mesh = meshes.get(site.questId);
+        if (
+          mesh &&
+          (mesh.userData.resource as ResourceSite).revision !== site.revision
+        ) {
+          mesh.geometry.dispose();
+          mesh.geometry = resourceGeometry(site.questId, site.appearance);
+        }
         if (!mesh) {
           mesh = new Mesh(resourceGeometry(site.questId, site.appearance), material);
           mesh.receiveShadow = true;
           mesh.castShadow = true;
           group.add(mesh);
           meshes.set(site.questId, mesh);
+        }
+        if (site.timer) {
+          working = { root: mesh, site, closeUp: false };
+          fragments.material.color.set(site.appearance.accent);
         }
         mesh.userData.resource = site;
         mesh.position.set(foot.x + resourceOffset.x, foot.y, foot.z + resourceOffset.z);
@@ -229,6 +295,9 @@ export const createResourceSites = (
       group.removeFromParent();
       for (const mesh of meshes.values()) mesh.geometry.dispose();
       meshes.clear();
+      fragments.dispose();
+      fragments.geometry.dispose();
+      fragments.material.dispose();
       material.dispose();
     },
   };

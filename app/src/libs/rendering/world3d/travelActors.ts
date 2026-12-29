@@ -59,6 +59,7 @@ import {
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { resourceOffset, strokePeriod } from "@/libs/rendering/world3d/resourceSites";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import { createStreetCargo } from "@/libs/rendering/world3d/streetCargo";
 import {
@@ -76,6 +77,7 @@ import {
 } from "@/libs/rendering/world3d/travelJump";
 import {
   footfallSound,
+  gatheringSound,
   jumpSound,
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
@@ -224,6 +226,8 @@ export const createWorldTravelActors = (options: {
   const contacts = createGroundContacts(container, 1, waterClock);
   let viewerAirborne = false;
   let lastLanding = -Infinity;
+  let lastStrike = -1;
+  let working: NonNullable<TravelActorsSnapshot["resources"]>[number] | undefined;
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
   const characterGeometry = new CapsuleGeometry(0.325, 1.25, 2, 8);
@@ -484,6 +488,9 @@ export const createWorldTravelActors = (options: {
     /** Reconcile filtered identities and retain stable scatter offsets while geometry is loading. */
     sync: (next: TravelActorsSnapshot & { thirdPerson?: boolean }) => {
       if (disposed) return;
+      const site = next.resources?.find((site) => site.timer);
+      if (working?.timer?.id !== site?.timer?.id) lastStrike = -1;
+      working = site;
       snapshot = next;
       if (landmarks.size || next.landmarks?.length) syncLandmarks(next);
       const placements = travelActorPlacements(
@@ -678,6 +685,32 @@ export const createWorldTravelActors = (options: {
         let x = base.x + offset.x,
           y = base.y,
           z = base.z + offset.z;
+        const work =
+          own &&
+          !step &&
+          !snapshot.speaker &&
+          working?.sector === sector &&
+          working.x === cell.col &&
+          working.y === cell.row
+            ? working.timer
+            : undefined;
+        const mining =
+          work &&
+          (working?.appearance.kind === "ore" ||
+            working?.appearance.kind === "crystal");
+        const elapsed = work ? clock - work.start : 0;
+        const stroke = work ? elapsed / strokePeriod(!!mining) : 0;
+        const weight =
+          work && !reducedMotion
+            ? MathUtils.smoothstep(elapsed, 0, 410) *
+              MathUtils.smoothstep(work.deadline - clock, 0, 320)
+            : 0;
+        if (work) {
+          // A manual arrival may stop at the edge of the hex. Bring both feet into reach.
+          const center = reducedMotion ? 1 : MathUtils.smoothstep(elapsed, 0, 280);
+          x = MathUtils.lerp(x, base.x, center);
+          z = MathUtils.lerp(z, base.z, center);
+        }
         const localStride = own && !!precise && !!record.placed && animateTravel;
         let walking = false;
         let air: AirPose | undefined;
@@ -896,6 +929,18 @@ export const createWorldTravelActors = (options: {
           if (partner) {
             record.idleTurn = undefined;
             record.yaw = Math.atan2(partner.x - x, partner.z - z);
+          }
+        }
+        if (work && !walking && !air) {
+          record.idleTurn = undefined;
+          record.yaw = Math.atan2(resourceOffset.x, resourceOffset.z);
+          if (clock < work.deadline) {
+            fullRate ||= !reducedMotion;
+            const strike = Math.floor(stroke - (mining ? 0.61 : 0.5));
+            if (strike > lastStrike) {
+              lastStrike = strike;
+              options.onMovementSound?.(gatheringSound(!!mining, strike));
+            }
           }
         }
         const pivot = record.idleTurn;
@@ -1160,6 +1205,7 @@ export const createWorldTravelActors = (options: {
               record.pivot ??= bindIdlePivot(model.root);
               record.pivot?.apply(turn.arc, (now - turn.start) / idleTurnMs);
             }
+            if (weight && !walking && !air) model.work?.(!!mining, stroke % 1, weight);
             model.groundPose?.(
               blending || (!!turn && !!record.pivot),
               reducedMotion ? undefined : air,
@@ -1485,5 +1531,6 @@ export type TravelActorModel = Pick<
 > & {
   speak?: (seconds: number) => void;
   strideLengths?: StrideLengths;
+  work?: (mine: boolean, phase: number, weight: number) => void;
   groundPose?: (blending: boolean, air?: AirPose) => void;
 };

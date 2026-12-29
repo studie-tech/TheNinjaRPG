@@ -29,3 +29,11 @@ export const footfallSound = (
   const run = MathUtils.smoothstep(speed, 3, 7);
   return cue(slot, 0.96 + 0.16 * run, 0.2 + 0.08 * run);
 };
+
+/** Alternate the two stone or foliage contacts on successive strokes. */
+export const gatheringSound = (mine: boolean, strike: number) =>
+  cue(
+    (mine ? firstSlot.stone : firstSlot.ground) + (strike % 2),
+    mine ? 1.38 : 0.83,
+    mine ? 0.46 : 0.32,
+  );
