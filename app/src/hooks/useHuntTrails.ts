@@ -51,7 +51,8 @@ export function useHuntTrails(
       ),
     );
     const actor = storyActorUser({
-      ...prepared.art,
+      avatar: prepared.art.avatar,
+      appearance: prepared.art.spriteAppearance,
       id: `hunt:${session.id}:${prepared.claim.used}`,
       name: prepared.name,
       sector: prepared.sector,
@@ -68,6 +69,7 @@ export function useHuntTrails(
     return {
       placement: actor.npcPlacementId,
       focus: {
+        placementId: actor.npcPlacementId,
         track: prepared.track,
         approach: prepared.approach,
         target: prepared.target,

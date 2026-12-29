@@ -2132,6 +2132,44 @@ it("backs off failed model and fallback downloads instead of repeating them on e
   expect(fallback).toHaveBeenCalledTimes(2);
 });
 
+it("sounds nearby quarry breaking cover once and leaves other scripted walks quiet", () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(true, undefined, (id) => (id === "viewer" ? viewer : undefined));
+  const approach = { x: 2, y: 2 };
+  const target = { x: 3, y: 2 };
+  const walk = { tiles: [approach, target], startAt: 1000, stepMs: 650 };
+  for (const id of ["guide", "wolf"])
+    f.snapshot.users.push({
+      ...f.snapshot.users[0]!,
+      userId: id,
+      isNpc: true,
+      isStoryActor: true,
+      npcPlacementId: id,
+      npcWalk: walk,
+    });
+  const scene = {
+    ...f.snapshot,
+    thirdPerson: true,
+    quarry: { track: { x: 1, y: 2 }, approach, target, placementId: "wolf" },
+  };
+  f.actors.sync(scene);
+  f.visible("near");
+  const frame = (time: number) => f.actors.update(time, 0.02, false, undefined, time);
+  frame(900);
+  expect(f.sound).not.toHaveBeenCalled();
+  frame(1020);
+  expect(f.sound).toHaveBeenCalledTimes(1);
+  f.actors.sync(scene);
+  frame(1250);
+  frame(1800);
+  expect(f.sound).toHaveBeenCalledTimes(1);
+  viewer.col = 10;
+  walk.startAt = 2000;
+  frame(2100);
+  expect(f.sound).toHaveBeenCalledTimes(1);
+  f.actors.dispose();
+});
+
 it("uses scripted story waypoints, terrain height and fixed dialogue facing independently of idle turns", async () => {
   const f = fixture();
   const user = f.snapshot.users[0]!;

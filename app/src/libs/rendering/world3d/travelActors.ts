@@ -18,6 +18,7 @@ import {
   SECTOR_WALK_STEP_MS,
 } from "@/drizzle/constants";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import {
   type WanderConfig,
   type WanderLeg,
@@ -79,6 +80,7 @@ import {
   footfallSound,
   gatheringSound,
   jumpSound,
+  quarrySound,
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
 import {
@@ -230,6 +232,7 @@ export const createWorldTravelActors = (options: {
   let viewerAirborne = false;
   let lastLanding = -Infinity;
   let lastStrike = -1;
+  let lastQuarryCue = -Infinity;
   let working: NonNullable<TravelActorsSnapshot["resources"]>[number] | undefined;
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
@@ -944,6 +947,21 @@ export const createWorldTravelActors = (options: {
             y = from.y + (to.y - from.y) * progress;
             z = from.z + (to.z - from.z) * progress;
             walking = pose.isMoving && !reducedMotion;
+            if (
+              pose.isMoving &&
+              script.startAt !== lastQuarryCue &&
+              quarry?.placementId &&
+              quarry.placementId === user?.npcPlacementId
+            ) {
+              lastQuarryCue = script.startAt;
+              const col = viewer?.col ?? snapshot.viewer.longitude;
+              const row = viewer?.row ?? snapshot.viewer.latitude;
+              if (oddQHexDistance(col, row, pose.from.x, pose.from.y) <= 4) {
+                options.onMovementSound?.(
+                  quarrySound(options.trackSurface?.(sector, x, y, z)),
+                );
+              }
+            }
             record.yaw = pose.isMoving
               ? Math.atan2(to.x - from.x, to.z - from.z)
               : characterModelYaw(script.facing ?? 2);

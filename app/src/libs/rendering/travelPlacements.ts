@@ -280,6 +280,7 @@ export type StoryLandmark = {
 export type TravelActorsSnapshot = {
   /** A hunter who stops at a fresh sign or the approach can see the creature ahead. */
   quarry?: {
+    placementId?: string;
     track: SectorCoordinate;
     approach: SectorCoordinate;
     target: SectorCoordinate;

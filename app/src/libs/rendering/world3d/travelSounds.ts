@@ -37,3 +37,7 @@ export const gatheringSound = (mine: boolean, strike: number) =>
     mine ? 1.38 : 0.83,
     mine ? 0.46 : 0.32,
   );
+
+/** A single scuff as the quarry breaks cover, lower than a running footstep. */
+export const quarrySound = (surface: ReturnType<TrackSurface>) =>
+  cue(firstSlot[surface ?? "ground"] + 1, 0.79, 0.34);
