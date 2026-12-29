@@ -27,17 +27,10 @@ const entry = (battleVersion: number, appliedEffects: object[]) => ({
   appliedEffects,
 });
 
-const defaultEntries = () => [
-  entry(3, [
-    { txt: "Rival burns", color: "orange" },
-    { txt: "Rival slows", color: "gray" },
-  ]),
-  entry(2, []),
-];
-let entries: object[] = defaultEntries();
+let firstEntry = entry(2, []);
 
 beforeEach(() => {
-  entries = defaultEntries();
+  firstEntry = { ...entry(2, []), actionId: "tonic" };
   restoreDialogs = stubDialog();
   spies.push(
     vi
@@ -62,7 +55,7 @@ beforeEach(() => {
                 { txt: "Rival burns", color: "orange" },
                 { txt: "Rival slows", color: "gray" },
               ]),
-              { ...entry(2, []), actionId: "tonic" },
+              firstEntry,
             ],
             isFetching: false,
           };
@@ -104,6 +97,25 @@ it("keeps a spent practice tonic in the timeline after it leaves the action bar"
   fireEvent.click(view.getAllByRole("button", { name: "View action details" })[0]!);
   expect(view.getByRole("dialog").textContent).toContain("Item Last Tonic");
 });
+
+it.each([
+  [0, "End Turn: Lemu stands and does nothing on <b>D3</b>", "End Turn"],
+  [
+    50,
+    "Rival releases puppet control of Lemu. Control returns to Lemu.",
+    "End Puppet Control",
+  ],
+] as const)(
+  "identifies a recorded wait with %i AP left",
+  (actionPoints, description, name) => {
+    const shown = battle();
+    Object.assign(shown.usersState[0]!, { username: "Lemu", actionPoints, isAi: true });
+    firstEntry = { ...firstEntry, actionId: "wait", description };
+    const view = render(<CombatTimeline battle={shown} />);
+    fireEvent.click(view.getAllByRole("button", { name: "View action details" })[0]!);
+    expect(view.getByRole("dialog").textContent).toContain(`Item ${name}`);
+  },
+);
 
 it("lists the battle's actions oldest first and opens their applied effects", () => {
   const view = render(<CombatTimeline battle={battle()} showBasicActions={false} />);

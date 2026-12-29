@@ -122,6 +122,40 @@ import { lessonActions, recordLessonMove } from "./lessonActions";
 export const getActionSelectionId = (action: Pick<CombatAction, "id" | "userItemId">) =>
   action.userItemId ?? action.id;
 
+/** History needs the wait icon and label even after the actor has spent their AP. */
+const waitAction = (
+  availableActionPoints: number,
+  isPuppeted: boolean,
+): CombatAction => ({
+  id: "wait",
+  name: isPuppeted ? "End Puppet Control" : "End Turn",
+  image: IMG_BASIC_WAIT,
+  battleDescription: isPuppeted
+    ? "%user is released from puppet control"
+    : "%user stands and does nothing",
+  type: "basic",
+  target: "SELF",
+  method: "SINGLE",
+  healthCost: 0,
+  chakraCost: 0,
+  staminaCost: 0,
+  actionCostPerc: isPuppeted ? 0 : availableActionPoints,
+  range: 0,
+  updatedAt: Date.now(),
+  cooldown: 0,
+  originalCooldown: 0,
+  effects: [],
+});
+
+const releaseText = " releases puppet control of ";
+
+/**
+ * Both end-turn and release are logged as wait. Only the public description
+ * identifies an early release after control has returned to the player.
+ */
+export const recordedWait = (description: string) =>
+  waitAction(0, description.includes(releaseText));
+
 /**
  * Given a user, return a list of actions that the user can perform
  */
@@ -206,28 +240,7 @@ export const availableUserActions = (
       ? [basicActions.basicFlee]
       : []),
     ...(availableActionPoints && availableActionPoints > 0
-      ? [
-          {
-            id: "wait",
-            name: isPuppeted ? "End Puppet Control" : "End Turn",
-            image: IMG_BASIC_WAIT,
-            battleDescription: isPuppeted
-              ? "%user is released from puppet control"
-              : "%user stands and does nothing",
-            type: "basic" as const,
-            target: "SELF" as const,
-            method: "SINGLE" as const,
-            healthCost: 0,
-            chakraCost: 0,
-            staminaCost: 0,
-            actionCostPerc: isPuppeted ? 0 : availableActionPoints,
-            range: 0,
-            updatedAt: Date.now(),
-            cooldown: 0,
-            originalCooldown: 0,
-            effects: [],
-          },
-        ]
+      ? [waitAction(availableActionPoints, isPuppeted)]
       : []),
     ...(user?.jutsus && battle
       ? user.jutsus
@@ -1100,7 +1113,7 @@ export const insertAction = (info: {
     const now = new Date();
     user.updatedAt = now;
     battle.roundStartAt = now;
-    action.battleDescription = `${activePuppet.controller.username} releases puppet control of ${user.username}`;
+    action.battleDescription = `${activePuppet.controller.username}${releaseText}${user.username}`;
     return true;
   }
   // Get the possible action squares

@@ -35,7 +35,7 @@ import ContentImage from "@/layout/ContentImage";
 import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import ItemWithEffects, { type GenericObject } from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
-import { availableUserActions } from "@/libs/combat/actions";
+import { availableUserActions, recordedWait } from "@/libs/combat/actions";
 import { EFFECT_TEXT_COLORS } from "@/libs/combat/constants";
 import { borrowedLessonAction } from "@/libs/combat/lessonActions";
 import type { ActionEffect, ReturnedBattle } from "@/libs/combat/types";
@@ -198,24 +198,12 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
       .reverse() // Oldest on left, newest on right
       .map((entry) => {
         const user = battle.usersState.find((u) => u.userId === entry.userId);
-        const systemKind = systemEntryKind(entry, !!user);
-        if (systemKind) {
-          const { name, description } = systemEntries[systemKind];
-          return {
-            entry,
-            user,
-            systemKind,
-            actionItem: { ...placeholderObj, id: systemKind, name, description },
-            actionImage: undefined,
-            remainingRounds: 0,
-            isNewEffect: false,
-          };
-        }
-        const actions = entry.userId
-          ? availableUserActions(battle, entry.userId, true, false)
-          : [];
         const action =
-          actions.find((a) => a.id === entry.actionId) ??
+          (entry.actionId === "wait" && entry.userId !== "unknown"
+            ? recordedWait(entry.description)
+            : availableUserActions(battle, entry.userId, true, false).find(
+                (a) => a.id === entry.actionId,
+              )) ??
           (battle.extraState.combatLesson && user && !user.isAi && entry.actionId
             ? borrowedLessonAction(entry.actionId, user)
             : undefined);
