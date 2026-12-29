@@ -271,6 +271,7 @@ describe("getStoryDockItem", () => {
     expect(getStoryDockItem(atPyramid, [BLACKSTEEL_DEBRIEF_QUEST_ID])).toMatchObject({
       kind: "chapterReady",
       questId: BLACKSTEEL_DEBRIEF_QUEST_ID,
+      followUpTitle: "Debrief",
     });
     // A chapter under way stays on the dock whatever the Academy lists.
     const active = genin({
@@ -278,7 +279,10 @@ describe("getStoryDockItem", () => {
       completedQuests: done(...before, chapter(16).questId),
       userQuests: [{ questId: BLACKSTEEL_DEBRIEF_QUEST_ID, completed: 0 }],
     });
-    expect(getStoryDockItem(active, [])?.kind).toBe("chapterActive");
+    expect(getStoryDockItem(active, [])).toMatchObject({
+      kind: "chapterActive",
+      followUpTitle: "Debrief",
+    });
     expect(getStoryDockItem(active, null)?.kind).toBe("chapterActive");
   });
 

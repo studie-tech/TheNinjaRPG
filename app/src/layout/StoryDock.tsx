@@ -363,7 +363,14 @@ const cardFor = (
           ) : undefined,
       };
     case "chapterReady": {
-      const eyebrow = `Chapter ${item.chapter.chapter} · ${item.chapter.title}`;
+      if (item.followUpTitle) {
+        return {
+          id: `story-ready-${item.questId}`,
+          title: item.followUpTitle,
+          eyebrow: `Chapter ${item.chapter.chapter}`,
+          lead: <p>Take {item.followUpTitle} at the Academy to finish this chapter.</p>,
+        };
+      }
       if (item.navigation === "G0") {
         return dailyCard(
           "Chapter ready",
@@ -371,6 +378,7 @@ const cardFor = (
           getXpSources(user, openLeads),
         );
       }
+      const eyebrow = `Chapter ${item.chapter.chapter} · ${item.chapter.title}`;
       const showButton =
         (item.navigation === "G3" || item.navigation === "G2") &&
         pathname !== "/academy";
@@ -401,7 +409,7 @@ const cardFor = (
     case "chapterActive":
       return {
         id: `story-active-${item.chapter.chapter}`,
-        title: item.chapter.title,
+        title: item.followUpTitle ?? item.chapter.title,
         eyebrow: `Chapter ${item.chapter.chapter}`,
         lead: (
           <p className="text-base leading-relaxed">
@@ -478,7 +486,7 @@ const activeChapterCard = (
   const { focus, depth, way } = guidance;
   const base = {
     id: `story-active-${item.chapter.chapter}`,
-    title: item.chapter.title,
+    title: item.followUpTitle ?? item.chapter.title,
     eyebrow: `Chapter ${item.chapter.chapter}`,
   };
   const counted = focus.countsFor?.progress ?? focus.progress;
@@ -588,18 +596,20 @@ const useLapsedRecap = (
   return isLapsed ? { dismiss: () => setIsLapsed(false) } : null;
 };
 
-/** One toast when a chapter unlocks, so even a player with no pointers learns of it. */
+/** A follow-up unlocks separately even if its chapter's notice has already been seen. */
 const useChapterUnlockToast = (item: StoryDockItem | null) => {
-  const chapter = item?.kind === "chapterReady" ? item.chapter.chapter : undefined;
+  const ready = item?.kind === "chapterReady" ? item : undefined;
+  const id = ready?.followUpTitle ? ready.questId : ready?.chapter.chapter;
+  const title = ready?.followUpTitle ?? `Chapter ${ready?.chapter.chapter}`;
   useEffect(() => {
-    if (!chapter) return;
-    const key = `story-unlock-toast:${chapter}`;
+    if (!id) return;
+    const key = `story-unlock-toast:${id}`;
     if (safeLocalStorageGetItem(key) || !safeLocalStorageSetItem(key, "1")) return;
     showMutationToast({
       success: true,
-      message: `New: Chapter ${chapter} is ready at the Academy`,
+      message: `New: ${title} is ready at the Academy`,
     });
-  }, [chapter]);
+  }, [id, title]);
 };
 
 type StoryGuides = ReturnType<typeof getStoryGuides>;

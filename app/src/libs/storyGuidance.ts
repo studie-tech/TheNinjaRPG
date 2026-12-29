@@ -1,5 +1,6 @@
 import {
   BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
   BLACKSTEEL_LEAD_QUEST_IDS,
   type BlacksteelChapter,
   CHUNIN_EXAM_QUEST_ID,
@@ -202,6 +203,8 @@ export const getStoryDockItem = (
       kind: story.isCurrentActive ? "chapterActive" : "chapterReady",
       chapter: current,
       questId: currentQuestId,
+      followUpTitle:
+        currentQuestId === BLACKSTEEL_DEBRIEF_QUEST_ID ? "Debrief" : undefined,
       navigation: getNavigationLevel(current, user.guidanceLevel),
     };
   }
@@ -477,6 +480,7 @@ export type StoryDockItem =
       kind: "chapterActive" | "chapterReady";
       chapter: BlacksteelChapter;
       questId: string;
+      followUpTitle?: string;
       navigation: StoryNavigationLevel;
     }
   | {
