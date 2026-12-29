@@ -320,7 +320,7 @@ export default function Kitchen({ image }: { image?: string }) {
                 </div>
                 <p className="mt-2 text-sm">{describeMealEffect(recipe)}</p>
                 <p className="mt-1 text-xs">
-                  {recipe.cookingOutputQuantity} meals ·{" "}
+                  {mealCount(recipe.cookingOutputQuantity)} ·{" "}
                   {formatSecondsToTimeDisplay(
                     getCookingSeconds(
                       recipe,
@@ -402,7 +402,7 @@ export default function Kitchen({ image }: { image?: string }) {
               })}
             </ul>
             <label className="block text-sm" htmlFor="cooking-batches">
-              Batches (each produces {selected.cookingOutputQuantity} meals)
+              Batches (each produces {mealCount(selected.cookingOutputQuantity)})
             </label>
             <NumberInput
               id="cooking-batches"
@@ -414,7 +414,7 @@ export default function Kitchen({ image }: { image?: string }) {
             />
             {validQuantity && (
               <p className="text-sm">
-                Output: {batches * selected.cookingOutputQuantity} meals ·{" "}
+                Output: {mealCount(batches * selected.cookingOutputQuantity)} ·{" "}
                 {formatSecondsToTimeDisplay(
                   getCookingSeconds(
                     selected,
@@ -447,3 +447,6 @@ export default function Kitchen({ image }: { image?: string }) {
     </div>
   );
 }
+
+const mealCount = (quantity: number) =>
+  `${quantity} ${quantity === 1 ? "meal" : "meals"}`;

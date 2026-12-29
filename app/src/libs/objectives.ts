@@ -131,7 +131,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   chakra_storm_scout: {
     href: "/chakraStorm",
     label: "Go to the Scout Post",
-    hint: `Choose Begin scouting in any unlocked region. Reach ${CS_DAILY_SECONDS / 60} minutes in one regular Chakra Storm run, then finish it. Pause → Give up works after the target. Wait for verification. Only the daily payout counts. Already paid? Reload and check your logbook. If paid before this step, wait until midnight UTC.`,
+    hint: `Finish one regular run at ${CS_DAILY_SECONDS / 60} minutes or later for the daily payout. If Retry verification appears, use it before starting another run.`,
   },
   send_message: {
     href: "/tavern",

@@ -252,10 +252,12 @@ describe("getStoryObjectiveFocus", () => {
     expect(scout?.action).toContain("Begin scouting");
     expect(scout?.how).toContain("daily payout");
     expect(scout?.action).toContain("unlocked region");
-    expect(card?.hint).toContain("Reload and check your logbook");
+    expect(scout?.how).toContain("Reload your logbook");
     expect(card?.hint).toContain(`${CS_DAILY_SECONDS / 60} minutes`);
-    expect(card?.hint).toContain("Pause → Give up");
-    expect(card?.hint).toContain("midnight UTC");
+    expect(scout?.how).toContain("Pause → Give up");
+    expect(scout?.how).toContain("midnight UTC");
+    expect(card?.hint).toContain("If Retry verification appears");
+    expect(card?.hint).not.toContain("Begin scouting");
   });
 
   it("teaches the chapter's current objective with its count", () => {

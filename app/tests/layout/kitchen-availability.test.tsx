@@ -100,12 +100,17 @@ describe("Kitchen recipe availability", () => {
       const view = render(<Kitchen />);
       const card = view.getByRole("button", { name: /Rice Bowl/ });
       expect(card.textContent).toContain(label);
+      expect(card.textContent).toContain("1 meal ·");
       fireEvent.click(card);
       expect(
         (view.getByRole("button", { name: "Start cooking" }) as HTMLButtonElement)
           .disabled,
       ).toBe(disabled);
       if (disabled) expect(view.getAllByText(label)).toHaveLength(2);
+      expect(view.getByText("Batches (each produces 1 meal)")).toBeTruthy();
+      expect(view.getByText(/^Output: 1 meal ·/)).toBeTruthy();
+      fireEvent.input(view.getByLabelText(/Batches/), { target: { value: "2" } });
+      expect(view.getByText(/^Output: 2 meals ·/)).toBeTruthy();
     },
   );
 
