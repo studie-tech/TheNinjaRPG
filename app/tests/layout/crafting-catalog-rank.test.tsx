@@ -156,6 +156,29 @@ describe("CraftingCatalog crafting rank gate", () => {
     expect((craftButton as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it.each([
+    { isCraftSlotServing: true, isQueueFull: false, label: "Service in Progress" },
+    { isCraftSlotServing: false, isQueueFull: true, label: "Crafting Queue Full" },
+  ])(
+    "disables a craftable recipe for $label",
+    ({ isCraftSlotServing, isQueueFull, label }) => {
+      const view = renderCatalog("COMMON");
+      view.rerender(
+        <CraftingCatalog
+          craftableItems={[makeItem("COMMON")]}
+          userItems={userItems}
+          userData={apprentice}
+          isBusy={isQueueFull}
+          isQueueFull={isQueueFull}
+          isCraftSlotServing={isCraftSlotServing}
+        />,
+      );
+      expect(
+        (view.getByRole("button", { name: label }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    },
+  );
+
   it("updates material costs and closes unavailable recipes when the book refreshes", () => {
     const view = renderCatalog("COMMON");
     const props = {

@@ -54,7 +54,7 @@ import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { getTimeLeftStr } from "@/utils/time";
+import { formatExactLength } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Manages recipes, the crafting queue, item imbuements and repairs. */
@@ -273,7 +273,7 @@ export default function OccupationCrafting({
     !!userData?.serviceCraftUntil && userData.serviceCraftUntil > now;
   const imbuingService = getActiveImbuingService(userData?.serviceRequests, now);
   const imbueBlockedMessage = imbuingService
-    ? "Your imbuing slot is occupied by a service request."
+    ? "You can imbue items when the service request finishes."
     : getImbueBlockedMessage(
         userCraftingRank,
         imbuableItems.length,
@@ -403,6 +403,8 @@ export default function OccupationCrafting({
     ? craftingStatus.currentCraftingItem?.name
     : undefined;
   const queuedCount = craftingQueue?.waiting.length ?? 0;
+  const usedSlots = queuedCount + (craftingStatus?.isCurrentlyCrafting ? 1 : 0);
+  const queueCapacity = craftingQueue?.capacity ?? 1;
   const craftSummary = [
     currentCraft && `Crafting ${currentCraft}`,
     queuedCount > 0 && `${queuedCount} queued`,
@@ -515,18 +517,9 @@ export default function OccupationCrafting({
                     craftableItems={recipes.data}
                     userItems={userItems}
                     userData={userData}
-                    isBusy={
-                      !!craftingStatus?.isCurrentlyCrafting ||
-                      !!craftingQueue?.waiting.length
-                    }
-                    isQueueFull={
-                      isCraftSlotServing ||
-                      ((!!craftingStatus?.isCurrentlyCrafting ||
-                        !!craftingQueue?.waiting.length) &&
-                        (craftingStatus?.isCurrentlyCrafting ? 1 : 0) +
-                          (craftingQueue?.waiting.length ?? 0) >=
-                          (craftingQueue?.capacity ?? 1))
-                    }
+                    isBusy={usedSlots > 0}
+                    isQueueFull={usedSlots >= queueCapacity}
+                    isCraftSlotServing={isCraftSlotServing}
                   />
                 )}
               </CardContent>
@@ -536,7 +529,7 @@ export default function OccupationCrafting({
               title="Crafting queue"
               subtitle="Crafts that start when the current one is ready"
               initialBreak={false}
-              capacity={craftingQueue?.capacity ?? 1}
+              capacity={queueCapacity}
               help="Choose a recipe while crafting to queue it. Its materials are set aside when queued and returned if you cancel before it starts. Crafting experience and quest progress are granted when a queued craft starts, also while you are offline. Waiting times are base durations; Territory War bonuses active when a job starts can shorten them."
               waitingDurationLabel="base time"
               active={
@@ -559,7 +552,11 @@ export default function OccupationCrafting({
               cancelLabel="Cancel and return materials"
               onCancel={(queueId) => cancelQueuedCraft({ queueId })}
               isPending={isCancellingQueuedCraft}
-              emptyText="Nothing crafting. Pick a recipe from the catalog to start."
+              emptyText={
+                isCraftSlotServing
+                  ? "You can start or queue crafts when the service request finishes."
+                  : "Nothing crafting. Pick a recipe from the catalog to start."
+              }
               onActiveFinish={() => {
                 // Reading the queue starts the next craft, so the inventory is read after it.
                 void utils.occupation.getCraftingQueue
@@ -1127,31 +1124,42 @@ export default function OccupationCrafting({
     <>
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {renderHeader(repairAllAction)}
-      {[
-        { service: craftService, message: "Your crafting slot is occupied" },
-        {
-          service: imbuingService,
-          // An imbuing receipt can also hold the crafting slot until it expires.
-          message:
-            isCraftSlotServing && !craftService
-              ? "Your crafting and imbuing slots are occupied"
-              : "Your imbuing slot is occupied",
-        },
-      ].map(
-        ({ service, message }) =>
-          service?.finishesAt && (
-            <div key={service.id} className="mb-4 rounded border p-3">
-              <strong>Service work: {service.itemName}</strong>
-              <p>
-                <Countdown
-                  targetDate={service.finishesAt}
-                  timeDiff={timeDiff}
-                  format={(ms) => `${message} for ${getTimeLeftStr(ms)}.`}
-                  onEndShow="Ready"
-                />
-              </p>
-            </div>
-          ),
+      {(craftService || imbuingService) && (
+        <div className="space-y-1 rounded border px-3 py-2 text-sm">
+          <strong>Active service requests</strong>
+          {[
+            { service: craftService, slot: "Crafting slot" },
+            {
+              service: imbuingService,
+              // An imbuing receipt can also hold the crafting slot until it expires.
+              slot:
+                isCraftSlotServing && !craftService
+                  ? "Crafting and imbuing slots"
+                  : "Imbuing slot",
+            },
+          ].map(
+            ({ service, slot }) =>
+              service?.finishesAt && (
+                <div
+                  key={service.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span className="min-w-0 break-words">
+                    {slot} · {service.service === "IMBUE" && "Adding crystal to "}
+                    {service.service === "DISIMBUE" && "Removing crystal from "}
+                    {service.itemName}
+                  </span>
+                  <Countdown
+                    className="shrink-0 tabular-nums"
+                    targetDate={service.finishesAt}
+                    timeDiff={timeDiff}
+                    format={(ms) => formatExactLength(Math.ceil(ms / 1000))}
+                    onEndShow="Ready"
+                  />
+                </div>
+              ),
+          )}
+        </div>
       )}
       {craftingPanel}
     </>

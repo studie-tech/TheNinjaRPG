@@ -572,13 +572,15 @@ it.each(["IMBUE", "DISIMBUE"] as const)(
       120_000,
     );
     renderCrafting();
-    const slotOf = (name: string) =>
-      screen.getByText(`Service work: ${name}`).parentElement?.textContent;
-    expect(slotOf("CRAFT Blade")).toContain("Your crafting slot is occupied");
-    expect(slotOf(`${service} Blade`)).toContain("Your imbuing slot is occupied");
-    expect(slotOf(`${service} Blade`)).toMatch(/\d+ secs?/);
+    expect(screen.getByText("Crafting slot · CRAFT Blade")).toBeTruthy();
+    const item =
+      service === "DISIMBUE"
+        ? "Removing crystal from DISIMBUE Blade"
+        : "Adding crystal to IMBUE Blade";
+    const row = screen.getByText(`Imbuing slot · ${item}`).parentElement;
+    expect(row?.textContent).toMatch(/(1m|\d+s)$/);
     expect(screen.getByTestId("imbue-blocked-message").textContent).toBe(
-      "Your imbuing slot is occupied by a service request.",
+      "You can imbue items when the service request finishes.",
     );
   },
 );
@@ -593,8 +595,8 @@ it.each(["IMBUE", "DISIMBUE"] as const)(
       serviceRequests: [request],
     });
     renderCrafting();
-    expect(screen.getByText(/^Service work:/).parentElement?.textContent).toContain(
-      "Your crafting and imbuing slots are occupied",
+    expect(screen.getByText(/Blade$/).textContent).toContain(
+      "Crafting and imbuing slots",
     );
   },
 );
@@ -606,12 +608,22 @@ it.each([
   [60_000, -120_000, false],
 ])(
   "matches the crafting slot %i ms away with %i ms clock skew",
-  (offset, timeDiff, isFull) => {
+  (offset, timeDiff, isServing) => {
     const catalog = vi.spyOn(Catalog, "default").mockReturnValue(null as never);
     stubApi({}, [], { getCraftableItems: { useQuery: () => ({ data: [] }) } });
     stubCraftingUser({ serviceCraftUntil: new Date(Date.now() + offset) }, timeDiff);
     renderCrafting();
-    expect(catalog.mock.lastCall?.[0].isQueueFull).toBe(isFull);
+    expect(catalog.mock.lastCall?.[0]).toMatchObject({
+      isQueueFull: false,
+      isCraftSlotServing: isServing,
+    });
+    expect(
+      screen.getByText(
+        isServing
+          ? /start or queue crafts when the service request finishes/
+          : /Pick a recipe/,
+      ),
+    ).toBeTruthy();
   },
 );
 
@@ -624,7 +636,7 @@ it("leaves imbuing open during craft service work", () => {
     ],
   });
   renderCrafting();
-  expect(screen.queryByText("Service work: IMBUE Blade")).toBeNull();
+  expect(screen.queryByText(/IMBUE Blade/)).toBeNull();
   expect(screen.getByTestId("imbue-blocked-message").textContent).not.toContain(
     "service request",
   );
