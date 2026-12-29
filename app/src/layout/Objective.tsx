@@ -67,8 +67,7 @@ import { hasReward } from "@/validators/rewards";
 import { getTravelHref } from "@/validators/travel";
 
 /**
- * Called as an objective's travel link is followed, so a dialog holding the objective can
- * close and leave the map's walk to the destination in view.
+ * Release a covering quest dialog or mobile dock when following an objective link.
  */
 export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
   undefined,
@@ -461,7 +460,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
                 {actionGuide.hint && <p className="grow text-sm">{actionGuide.hint}</p>}
                 <Button asChild size="sm" className="shrink-0">
-                  <Link href={actionGuide.href}>
+                  <Link href={actionGuide.href} onNavigate={leaveDialog}>
                     <Sprout className="mr-2 h-4 w-4" aria-hidden="true" />
                     {actionGuide.label}
                   </Link>
@@ -564,6 +563,7 @@ const QuestChallengeAction = (props: {
   children: React.ReactNode;
 }) => {
   const { objective } = props;
+  const leaveDialog = useContext(ObjectiveTravelContext);
   const { data: isHere } = useUserDataSelector(
     (u) =>
       objective.hideLocation ||
@@ -581,6 +581,7 @@ const QuestChallengeAction = (props: {
         {isHere && (
           <Button asChild size="sm" className="shrink-0">
             <Link
+              onNavigate={leaveDialog}
               href={`${props.page}?quest=${encodeURIComponent(props.questId)}&objective=${encodeURIComponent(objective.id)}`}
             >
               <Swords className="mr-2 h-4 w-4" aria-hidden="true" />

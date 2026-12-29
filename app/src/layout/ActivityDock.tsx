@@ -33,6 +33,7 @@ import { storyDockPulseAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import { LogbookEntry } from "@/layout/Logbook";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   isSameBox,
@@ -469,13 +470,21 @@ export function ActivityDock({
                     } as CSSProperties)
               }
             >
-              <ActivityQuests
-                key={user.userId}
-                user={user}
-                lesson={questsLesson}
-                isControlMarked={leadsToQuests && tab === "quests" && !isUnderModal}
-                scrollerRef={questsPanelRef}
-              />
+              <ObjectiveTravelContext
+                value={() => {
+                  // On phones the open quest list covers the destination and its controls.
+                  if (document.documentElement.dataset.mobileActivityNav === "true")
+                    changeOpen(false);
+                }}
+              >
+                <ActivityQuests
+                  key={user.userId}
+                  user={user}
+                  lesson={questsLesson}
+                  isControlMarked={leadsToQuests && tab === "quests" && !isUnderModal}
+                  scrollerRef={questsPanelRef}
+                />
+              </ObjectiveTravelContext>
             </TabsContent>
           ) : null}
           <TabsContent ref={lessonPanelRef} value="tutorial" className="mt-0">

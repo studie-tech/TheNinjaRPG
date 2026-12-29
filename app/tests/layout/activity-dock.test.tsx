@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore, useSetAtom } from "jotai";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
 import * as navigation from "@/hooks/navigation";
 import { ROOMY_FIGHT_QUERY } from "@/hooks/useActivityDock";
@@ -13,6 +13,7 @@ import { ActivityDock } from "@/layout/ActivityDock";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
 import { MinigameRun } from "@/layout/MinigameRun";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
@@ -519,6 +520,33 @@ const lessonQuest = (id: string, name: string) => ({
   questId: id,
   endAt: null,
   quest: { id, name, questType: "starter" },
+});
+
+it("makes room for a quest destination when the mobile dock covers it", () => {
+  user.tutorialOn = false;
+  user.userQuests = [lessonQuest("duty", "Active Duty")];
+  user.questData = [{ id: "duty", goals: [] }];
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  vi.spyOn(logbook, "LogbookEntry").mockImplementation(function DutyLink() {
+    const follow = useContext(ObjectiveTravelContext);
+    return (
+      <button type="button" onClick={follow}>
+        Find medical missions
+      </button>
+    );
+  });
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  fireEvent.click(view.getByText("Active Duty"));
+  const link = view.getByText("Find medical missions");
+  fireEvent.click(link);
+  expect(view.queryByText("Find medical missions")).toBeTruthy();
+  document.documentElement.dataset.mobileActivityNav = "true";
+  try {
+    fireEvent.click(link);
+    expect(view.queryByText("Find medical missions")).toBeNull();
+  } finally {
+    delete document.documentElement.dataset.mobileActivityNav;
+  }
 });
 
 it("leads a lesson's answer or claim through the Quests tab and hands back after it", () => {
