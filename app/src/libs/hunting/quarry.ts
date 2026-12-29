@@ -158,7 +158,7 @@ export const quarry = [
     contractId: "b3k_rqhjnSQqfXthaKI3X",
     aiId: "QkeO3FM0wjewDRCcWzUFP",
     sector: 342,
-    sign: "A feather smolders on dark stone",
+    sign: "A fallen feather still smolders",
     cover: "rock",
     behavior: "flee",
   },
