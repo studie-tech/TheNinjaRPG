@@ -10,7 +10,7 @@ import {
 import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
 import { currentLessonProgress, lessonJumpDistance } from "@/libs/combat/lessonActions";
-import { lessonConditions } from "@/libs/combat/lessonGuidance";
+import { lessonConditions, lessonRetryReason } from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
@@ -42,13 +42,8 @@ export function useCombatLesson(
       foe.latitude,
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
-    // Lemu clears the stance on her third turn. Only a strike before that reply can count.
-    const lastStrikeRound = lesson === "Layering" ? 3 : plan.rounds;
-    const needsRetry =
-      plan.stanceFinish &&
-      battle.round >= lastStrikeRound &&
-      index < plan.steps.length - 1;
-    const desired = actions.find((a) => a.id === (needsRetry ? "flee" : expected));
+    const retryReason = lessonRetryReason(lesson, index, battle.round, actions);
+    const desired = actions.find((a) => a.id === (retryReason ? "flee" : expected));
     const shortJump =
       desired?.id === "replacementTechnique" &&
       distance > desired.range + lessonJumpDistance(lesson);
@@ -85,8 +80,7 @@ export function useCombatLesson(
         return "Watch my move. Check your health and the timeline before replying.";
       if (guided && shortJump)
         return "You’re too far away to land the jump. Move one step toward me and check your range.";
-      if (needsRetry)
-        return "You’ve missed the chance to land a boosted hit. Leave the lesson and try again.";
+      if (retryReason) return retryReason;
       if (progress?.feedback) return progress.feedback;
       if (!guided) return plan.challenge ?? plan.goal;
       if (closing)
@@ -110,7 +104,7 @@ export function useCombatLesson(
             : "";
         return `Choose ${prompt.name} · ${cost} AP${pool}`;
       }
-      if (needsRetry) return "Choose your own tile to leave the lesson.";
+      if (retryReason) return "Choose your own tile to leave the lesson.";
       if (prompt.id === "field") return "Place Cinder Field under Lemu.";
       if (reason === "end") return `Use ${prompt.name} on yourself.`;
       if (reason === "attack") return `Use ${prompt.name} on Lemu.`;

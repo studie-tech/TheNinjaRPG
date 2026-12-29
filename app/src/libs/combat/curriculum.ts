@@ -414,7 +414,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "Your boost is active despite my stun protection. Attack directly to finish the drill.",
       ],
     ],
-    { choices: ["bind"] },
+    { choices: ["bind"], stanceFinish: "boost" },
   ),
   Instant: genin(
     "In the Same Turn",

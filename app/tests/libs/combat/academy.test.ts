@@ -11,7 +11,7 @@ import { performAIaction } from "@/libs/combat/ai_v2";
 import { dmgConfig } from "@/libs/combat/constants";
 import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
 import { currentLessonProgress } from "@/libs/combat/lessonActions";
-import { lessonConditions } from "@/libs/combat/lessonGuidance";
+import { lessonConditions, lessonRetryReason } from "@/libs/combat/lessonGuidance";
 import { maskBattle } from "@/libs/combat/masking";
 import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -292,6 +292,24 @@ describe("Academy practice", () => {
     },
   );
 
+  it("offers a retry only if a required cooldown outlasts the drill", () => {
+    const early = play(practice("Removal"), "clear", 3);
+    const actions = availableUserActions(maskBattle(early, "player"), "player");
+    expect(lessonRetryReason("Removal", 0, early.round, actions)).toContain("Clear");
+    // A correctly used Clear also cools down, but only Basic Attack is left.
+    const cleansed = play(practice("Removal"), "cleanse", 2);
+    const ready = nextRound(play(cleansed, "wait", 2));
+    const cleared = play(ready, "clear", 3);
+    expect(
+      lessonRetryReason(
+        "Removal",
+        3,
+        cleared.round,
+        availableUserActions(maskBattle(cleared, "player"), "player"),
+      ),
+    ).toBeUndefined();
+  });
+
   it("advances to the counter when Heavy Guard spends the last AP", () => {
     const cleared = play(practice("Defense"), "clear", 3);
     const prepared = play(cleared, "defensiveStance", 2);
@@ -322,20 +340,27 @@ describe("Academy practice", () => {
     expect(calcBattleResult(play(late, "basicAttack", 3), "player")).toBeNull();
   });
 
-  it("requires a live attack boost and lets the student set up another strike after expiry", () => {
-    const stance = play(practice("Timing"), "offensiveStance", 2);
-    const ready = nextRound(play(stance, "wait", 2));
-    const late = nextRound(play(ready, "wait", 2));
-    expect(currentLessonProgress(maskBattle(late, "player"), "player")?.step).toBe(0);
-    const miss = play(late, "basicAttack", 3);
-    expect(calcBattleResult(miss, "player")).toBeNull();
-    const retry = play(miss, "offensiveStance", 2);
-    const last = nextRound(play(retry, "wait", 2));
-    expect(last.round).toBe(4);
-    expect(calcBattleResult(play(last, "basicAttack", 3), "player")?.outcome).toBe(
-      "Won",
-    );
-  });
+  it.each(["Timing", "Prevention"] as const)(
+    "requires an active boost and allows another stance after expiry in %s",
+    (key) => {
+      const start = practice(key);
+      const prepared = key === "Prevention" ? play(start, "ward", 2) : start;
+      const stance = play(prepared, "offensiveStance", 2);
+      const ready = nextRound(play(stance, "wait", 2));
+      const late = nextRound(play(ready, "wait", 2));
+      expect(currentLessonProgress(maskBattle(late, "player"), "player")?.step).toBe(
+        key === "Prevention" ? 1 : 0,
+      );
+      const miss = play(late, "basicAttack", 3);
+      expect(calcBattleResult(miss, "player")).toBeNull();
+      const retry = play(miss, "offensiveStance", 2);
+      const last = nextRound(play(retry, "wait", 2));
+      expect(last.round).toBe(4);
+      expect(calcBattleResult(play(last, "basicAttack", 3), "player")?.outcome).toBe(
+        "Won",
+      );
+    },
+  );
 
   it("does not award a knockout that skipped the lesson or exceeded its limit", () => {
     const battle = practice("Nanu");
