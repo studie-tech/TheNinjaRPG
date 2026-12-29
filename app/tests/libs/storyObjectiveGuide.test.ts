@@ -144,11 +144,21 @@ describe("getStoryObjectiveFocus", () => {
     expect(focus?.guide?.page).toBe("/traininggrounds");
   });
 
+  it("explains when learning a new jutsu counts", () => {
+    const guide = getStoryObjectiveGuide("jutsus_mastered");
+    expect(guide?.page).toBe("/traininggrounds");
+    expect(guide?.how).toContain("when its training starts, even from the queue");
+    expect(guide?.how).toContain("Extra levels don’t");
+    expect(guide?.action).toContain("Learn");
+  });
+
   it("guides element discovery through the profile menu to the Character tab", () => {
     const guide = getStoryObjectiveGuide("roll_element");
     expect(guide?.page).toBe(getObjectiveActionGuide({ task: "roll_element" })?.href);
     expect(guide?.targets).toEqual(["tutorial-Character"]);
     expect(guide?.how).toContain("finish your Genin exam first");
+    expect(guide?.how).toContain("No paid re-roll");
+    expect(guide?.action).toContain("Elemental Proficiency");
     expect(
       getTutorialWay({
         page: guide!.page,

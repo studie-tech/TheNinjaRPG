@@ -324,8 +324,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   jutsus_mastered: {
     page: "/traininggrounds",
-    how: "Every jutsu training that finishes counts, and each one makes the jutsu stronger.",
-    action: "Train a jutsu at the Training Grounds.",
+    how: "A new jutsu counts when its training starts, even from the queue. Evolution counts too. Extra levels don’t.",
+    action: "Open Jutsu at the Training Grounds and choose a technique marked Learn.",
     targets: [],
   },
   tower_defense_duty: {
@@ -337,7 +337,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   roll_element: {
     page: "/profile?tab=character",
     how: "Your primary element awakens automatically when you become a Genin. If you are still a Student, finish your Genin exam first. No paid re-roll is needed.",
-    action: "Check your primary element on your profile's Character tab.",
+    action:
+      "See usable elements under Profile → Character → Stats → Elemental Proficiency.",
     targets: ["tutorial-Character"],
   },
   arena_kills: {
