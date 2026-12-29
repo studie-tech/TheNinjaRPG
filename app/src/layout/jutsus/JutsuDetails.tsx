@@ -14,11 +14,13 @@ import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { canFavoriteJutsu, type useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
+import type { JutsuTraining } from "@/hooks/useJutsuTraining";
+import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
 import ElementImage from "@/layout/ElementImage";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
@@ -31,6 +33,12 @@ import {
   JutsuRemoveReskinDialog,
   JutsuReskinDialog,
 } from "@/layout/jutsus/JutsuReskinDialog";
+import {
+  JutsuLevelPicker,
+  JutsuTrainButton,
+  JutsuTrainingJobs,
+  JutsuTrainingNotes,
+} from "@/layout/jutsus/JutsuTrainingPanel";
 import {
   canGiveJutsuLevels,
   JutsuTransferDialog,
@@ -45,13 +53,8 @@ import {
   getJutsuKind,
 } from "@/libs/jutsuDetails";
 import { compareJutsuLevels } from "@/libs/jutsuDisplay";
-import {
-  getJutsuComparedLevels,
-  getJutsuMaxLevel,
-  getJutsuXpToLevel,
-} from "@/libs/jutsuProgression";
+import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
-import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
@@ -62,12 +65,17 @@ import {
 } from "@/utils/permissions";
 
 /**
- * One owned jutsu in full, beside the list or over it in narrow windows: what it is and
- * does now and at the next level, then everything that can be done with it. Mount it with
- * the jutsu's id as its key, so an open dialog or draft never passes on to another jutsu.
+ * One jutsu in full, beside the list or over it in narrow windows: what it is and does now
+ * and at the next level, its training, then everything that can be done with it. One that is
+ * not learned can only be learned; once it is, the same details go on with the rest. Mount
+ * it with the jutsu's id as its key, so an open dialog or draft never passes on to another.
  */
 export function JutsuDetails({
+  jutsu,
   userJutsu,
+  offer,
+  training,
+  trainButtonId,
   userJutsus,
   userData,
   serverNow,
@@ -83,18 +91,15 @@ export function JutsuDetails({
   onSetKey,
   onClose,
   headingRef,
-  trainAction,
 }: JutsuDetailsProps) {
-  const { jutsu, jutsuId, equipped, activeReskin, experience } = userJutsu;
+  const jutsuId = jutsu.id;
+  const equipped = !!userJutsu?.equipped;
+  const activeReskin = userJutsu?.activeReskin;
   const { data: evolutions } = api.jutsu.getEvolutions.useQuery({ jutsuId });
-  const level = getTrainedJutsuLevel(userJutsu, serverNow);
-  const maxLevel = getJutsuMaxLevel(jutsu);
-  const { from, to } = getJutsuComparedLevels({
-    jutsu,
+  const {
     level,
-    plannedLevel: userJutsu.level,
-    levels: 0,
-  });
+    compared: { from, to },
+  } = offer;
   const [element] = getJutsuElements(jutsu);
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
   const { isBusy } = loadout;
@@ -105,15 +110,7 @@ export function JutsuDetails({
       ? loadout.refusal.message
       : isLoadoutUnavailable && "Your loadout could not be read. Reload the page.";
   return (
-    <section
-      aria-label={jutsu.name}
-      className={cn(
-        // Opaque, as it lies over the list in narrow windows.
-        "bg-card absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[306px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[900px]:w-[380px]",
-        "border-input",
-        THIN_SCROLL,
-      )}
-    >
+    <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
         <div className="flex gap-[12px]">
           <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[10px] shadow-sm">
@@ -180,12 +177,14 @@ export function JutsuDetails({
           </div>
         </div>
 
-        <LevelBar
-          level={level}
-          maxLevel={maxLevel}
-          experience={experience}
-          neededExperience={getJutsuXpToLevel(jutsu, level)}
-        />
+        {userJutsu && (
+          <LevelBar
+            level={level}
+            maxLevel={getJutsuMaxLevel(jutsu)}
+            experience={userJutsu.experience}
+            neededExperience={getJutsuXpToLevel(jutsu, level)}
+          />
+        )}
 
         {lock && (
           <p className="text-warning text-scaled-13/17 flex items-start gap-[6px] font-semibold">
@@ -194,39 +193,67 @@ export function JutsuDetails({
           </p>
         )}
 
-        <div className="flex flex-col gap-[6px]">
-          <div className="flex gap-[8px]">
-            <Button
-              variant={equipped ? "outline" : "default"}
-              className={cn(
-                MAIN_ACTION,
-                "h-[44px] flex-1 whitespace-normal",
-                equipped && "bg-card",
+        <JutsuTrainingJobs
+          jutsu={jutsu}
+          training={training}
+          isBusy={loadout.isChanging}
+          headingRef={headingRef}
+        />
+
+        {(userJutsu || offer.isOffered) && (
+          <div className="flex flex-col gap-[6px]">
+            <div className="flex gap-[8px]">
+              {userJutsu && (
+                <Button
+                  variant={equipped || offer.isOffered ? "outline" : "default"}
+                  className={cn(
+                    MAIN_ACTION,
+                    "h-auto min-h-[48px] flex-1 whitespace-normal pointer-coarse:h-auto",
+                    (equipped || offer.isOffered) && "bg-card",
+                  )}
+                  loading={loadout.isPending}
+                  disabled={!loadout.isReady || isBusy || isOverfull}
+                  data-jutsu-choice-start={mustReplace ? "" : undefined}
+                  aria-pressed={mustReplace ? !!choice.row : undefined}
+                  onClick={() => {
+                    if (choice.row && mustReplace) choice.cancel();
+                    else if (mustReplace) choice.start();
+                    else
+                      void loadout.submit({
+                        type: equipped ? "remove" : "place",
+                        jutsuId,
+                      });
+                  }}
+                >
+                  {equipped ? "Unequip" : isOverfull ? "Unequip other first" : "Equip"}
+                </Button>
               )}
-              loading={loadout.isPending}
-              disabled={!loadout.isReady || isBusy || isOverfull}
-              data-jutsu-choice-start={mustReplace ? "" : undefined}
-              aria-pressed={mustReplace ? !!choice.row : undefined}
-              onClick={() => {
-                if (choice.row && mustReplace) choice.cancel();
-                else if (mustReplace) choice.start();
-                else
-                  void loadout.submit({ type: equipped ? "remove" : "place", jutsuId });
-              }}
-            >
-              {equipped ? "Unequip" : isOverfull ? "Unequip other first" : "Equip"}
-            </Button>
-            {trainAction}
+              {offer.isOffered && (
+                <JutsuTrainButton
+                  id={trainButtonId}
+                  jutsuId={jutsuId}
+                  offer={offer}
+                  training={training}
+                />
+              )}
+            </div>
+            {refusal && (
+              <p
+                role="alert"
+                className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
+              >
+                {refusal}
+              </p>
+            )}
+            <JutsuTrainingNotes
+              jutsu={jutsu}
+              offer={offer}
+              training={training}
+              money={userData.money}
+            />
           </div>
-          {refusal && (
-            <p
-              role="alert"
-              className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
-            >
-              {refusal}
-            </p>
-          )}
-        </div>
+        )}
+        {offer.isOffered && offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
 
         <LevelTable rows={compareJutsuLevels(jutsu, from, to)} from={from} to={to} />
 
@@ -237,86 +264,88 @@ export function JutsuDetails({
         </dl>
 
         {actions.feedback && <FeedbackAlert feedback={actions.feedback} foreground />}
-        {hasReskinRecord && !activeReskin && (
+        {userJutsu && hasReskinRecord && !activeReskin && (
           <p className="text-muted-foreground text-scaled-12/16 flex items-start gap-[6px]">
             <Info className="mt-[1px] h-[14px] w-[14px] shrink-0" aria-hidden />
             This jutsu has been previously reskinned. You can create a new reskin for
             free.
           </p>
         )}
-        <fieldset
-          aria-label="Actions"
-          className="grid grid-cols-[repeat(auto-fit,minmax(calc(64px*var(--font-scale,1)),1fr))] gap-[6px]"
-        >
-          {canGiveJutsuLevels(userJutsu) && (
-            <JutsuTransferDialog
+        {userJutsu && (
+          <fieldset
+            aria-label="Actions"
+            className="grid grid-cols-[repeat(auto-fit,minmax(calc(64px*var(--font-scale,1)),1fr))] gap-[6px]"
+          >
+            {canGiveJutsuLevels(userJutsu) && (
+              <JutsuTransferDialog
+                userJutsu={userJutsu}
+                userJutsus={userJutsus}
+                serverNow={serverNow}
+                allowance={transferAllowance}
+                isFree={canTransferJutsu(userData)}
+                transferLevel={actions.transferLevel}
+                isDisabled={isBusy}
+              />
+            )}
+            {activeReskin ? (
+              <JutsuRemoveReskinDialog
+                userJutsuId={userJutsu.id}
+                removeReskin={actions.removeReskin}
+                isDisabled={isBusy}
+              />
+            ) : (
+              <JutsuReskinDialog
+                userJutsu={userJutsu}
+                userData={userData}
+                usedReskins={usedReskins}
+                hasRecord={hasReskinRecord}
+                reskin={actions.reskin}
+                isDisabled={isBusy}
+              />
+            )}
+            {equipped && choice.canAsk && (
+              <CardActionButton
+                icon={ArrowLeftRight}
+                label="Change place"
+                data-jutsu-choice-start=""
+                aria-pressed={!!choice.row}
+                disabled={!loadout.isReady || loadout.isChanging}
+                onClick={choice.row ? choice.cancel : choice.start}
+              />
+            )}
+            {/* Battle keys belong to the loadout, and need a mouse or keyboard to use. */}
+            {equipped && (
+              <CardActionButton
+                icon={Keyboard}
+                label="Set key"
+                onClick={onSetKey}
+                className="not-any-pointer-fine:hidden"
+              />
+            )}
+            <JutsuForgetDialog
               userJutsu={userJutsu}
-              userJutsus={userJutsus}
-              serverNow={serverNow}
-              allowance={transferAllowance}
-              isFree={canTransferJutsu(userData)}
-              transferLevel={actions.transferLevel}
+              forget={actions.forget}
               isDisabled={isBusy}
             />
-          )}
-          {activeReskin ? (
-            <JutsuRemoveReskinDialog
-              userJutsuId={userJutsu.id}
-              removeReskin={actions.removeReskin}
-              isDisabled={isBusy}
-            />
-          ) : (
-            <JutsuReskinDialog
-              userJutsu={userJutsu}
-              userData={userData}
-              usedReskins={usedReskins}
-              hasRecord={hasReskinRecord}
-              reskin={actions.reskin}
-              isDisabled={isBusy}
-            />
-          )}
-          {equipped && choice.canAsk && (
-            <CardActionButton
-              icon={ArrowLeftRight}
-              label="Change place"
-              data-jutsu-choice-start=""
-              aria-pressed={!!choice.row}
-              disabled={!loadout.isReady || loadout.isChanging}
-              onClick={choice.row ? choice.cancel : choice.start}
-            />
-          )}
-          {/* Battle keys belong to the loadout, and need a mouse or keyboard to use. */}
-          {equipped && (
-            <CardActionButton
-              icon={Keyboard}
-              label="Set key"
-              onClick={onSetKey}
-              className="not-any-pointer-fine:hidden"
-            />
-          )}
-          <JutsuForgetDialog
-            userJutsu={userJutsu}
-            forget={actions.forget}
-            isDisabled={isBusy}
-          />
-          {evolutions?.map((evolution) => (
-            <JutsuEvolveDialog
-              key={evolution.id}
-              userJutsu={userJutsu}
-              level={level}
-              evolution={evolution}
-              userData={userData}
-              evolve={actions.evolve}
-              isDisabled={isBusy}
-            />
-          ))}
-        </fieldset>
+            {evolutions?.map((evolution) => (
+              <JutsuEvolveDialog
+                key={evolution.id}
+                userJutsu={userJutsu}
+                level={level}
+                evolution={evolution}
+                userData={userData}
+                evolve={actions.evolve}
+                isDisabled={isBusy}
+              />
+            ))}
+          </fieldset>
+        )}
 
         <div data-reading-text className="text-scaled-13/18">
           {parseHtml(jutsu.description)}
         </div>
         <MoreAboutJutsu
-          userJutsu={userJutsu}
+          jutsu={jutsu}
           level={from}
           userData={userData}
           evolutions={evolutions?.map(({ name }) => name) ?? []}
@@ -417,12 +446,12 @@ function LevelTable({
 
 /** Folded: each effect explained, then how the jutsu is classed and what it asks for. */
 function MoreAboutJutsu({
-  userJutsu: { jutsu },
+  jutsu,
   level,
   userData,
   evolutions,
 }: {
-  userJutsu: UserJutsuWithRelations;
+  jutsu: Jutsu;
   level: number;
   userData: NonNullable<UserWithRelations>;
   evolutions: string[];
@@ -503,8 +532,21 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Beside the list; in narrow windows over it, and so opaque. */
+export const JUTSU_DETAILS_PANE = cn(
+  "bg-card border-input absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[306px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[900px]:w-[380px]",
+  THIN_SCROLL,
+);
+
 interface JutsuDetailsProps {
-  userJutsu: UserJutsuWithRelations;
+  jutsu: Jutsu;
+  /** The owned one; undefined while it is not learned. */
+  userJutsu: UserJutsuWithRelations | undefined;
+  /** What training it further takes. */
+  offer: JutsuTrainingOffer;
+  training: JutsuTraining;
+  /** What the lesson points at. */
+  trainButtonId: string | undefined;
   /** Every owned jutsu, whatever the list's filter. */
   userJutsus: UserJutsuWithRelations[];
   userData: NonNullable<UserWithRelations>;
@@ -527,7 +569,5 @@ interface JutsuDetailsProps {
   /** Asks for the jutsu's battle key. */
   onSetKey: () => void;
   onClose: () => void;
-  headingRef: React.Ref<HTMLHeadingElement>;
-  /** Stands beside Equip. */
-  trainAction?: React.ReactNode;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
 }

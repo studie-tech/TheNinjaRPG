@@ -3,14 +3,18 @@ import {
   JUTSU_LEVEL_CAP,
   SENSEI_JUTSU_TRAIN_COST_REDUCTION_PERC,
 } from "@/drizzle/constants";
-import type { UserData } from "@/drizzle/schema";
+import type { Jutsu, UserData } from "@/drizzle/schema";
 import {
+  findJutsuTrainingRefusal,
   getPlannedJutsuLevel,
   getTrainedJutsuLevel,
+  isTrainableJutsu,
   planJutsuLevels,
   planJutsuTraining,
   scheduleWaitingJutsu,
 } from "@/libs/jutsuTraining";
+import type { MasteryStatSource } from "@/libs/mastery";
+import type { UserWithRelations } from "@/routers/profile";
 import { makeJutsu } from "../setup/combat";
 
 const now = new Date("2026-03-01T12:00:00.000Z");
@@ -183,5 +187,100 @@ describe("the finish times of waiting levels", () => {
     const rows = scheduleWaitingJutsu([row("a", -5, 60)], at(-5), now);
     expect(rows[0]).toMatchObject({ startsAt: at(-5), finishesAt: at(55) });
     expect(scheduleWaitingJutsu([], at(5), now)).toEqual([]);
+  });
+});
+
+describe("why a level cannot be bought", () => {
+  const player = {
+    role: "USER",
+    rank: "CHUNIN",
+    level: 30,
+    money: 500,
+    villageId: "leaf",
+    bloodlineId: "eyes",
+    bloodlineReskinId: null,
+    isOutlaw: false,
+    items: [],
+    userSkills: [],
+  } as unknown as NonNullable<UserWithRelations>;
+  const masteries = {
+    ninjutsuMastery: 0,
+    genjutsuMastery: 0,
+    taijutsuMastery: 0,
+    bukijutsuMastery: 0,
+    bloodlineMastery: 0,
+    sageMastery: 0,
+  } as MasteryStatSource;
+  const make = (change: Partial<Jutsu> = {}) =>
+    makeJutsu({
+      id: "spear",
+      jutsuRank: "C",
+      requiredRank: "GENIN",
+      requiredLevel: 1,
+      jutsuType: "NORMAL",
+      effects: [],
+      ...change,
+    });
+  const accessOf = ({ owned = true, evolved = false } = {}) => ({
+    userData: player,
+    masteries,
+    ownedJutsuIds: new Set(owned ? ["spear"] : []),
+    evolvedAncestorIds: new Set(evolved ? ["spear"] : []),
+  });
+  const free = { fromLevel: 5, isQueueFull: false, ryo: 500 };
+  const refusal = (
+    change: Partial<Jutsu> = {},
+    { plan = {}, ...access }: Parameters<typeof accessOf>[0] & { plan?: object } = {},
+  ) =>
+    findJutsuTrainingRefusal({
+      jutsu: make(change),
+      access: accessOf(access),
+      plan: { ...free, ...plan },
+    });
+
+  it("lets everything through that the server takes", () => {
+    expect(refusal()).toBeUndefined();
+    // A skill or bloodline item gates its use only.
+    expect(
+      refusal({ requiredSkillId: "arts", requiredBloodlineItemId: "orb" }),
+    ).toBeUndefined();
+  });
+
+  it.each<[string, Partial<Jutsu>, Parameters<typeof accessOf>[0]]>([
+    ["Evolved already", {}, { evolved: true }],
+    ["Cannot train S rank", { jutsuRank: "S" }, {}],
+    ["Wrong village", { villageId: "sand" }, {}],
+    ["Wrong bloodline", { bloodlineId: "ice" }, {}],
+    ["Needs level 31", { requiredLevel: 31 }, {}],
+    ["Only by evolving", { parentJutsuId: "shaft" }, { owned: false }],
+    ["Cannot be trained", { jutsuType: "EVENT" }, { owned: false }],
+  ])("says %s exactly where the list leaves the jutsu out", (text, change, access) => {
+    expect(refusal(change, access)).toEqual({ kind: "requirement", text });
+    expect(isTrainableJutsu(make(change), accessOf(access))).toBe(false);
+    expect(isTrainableJutsu(make(), accessOf())).toBe(true);
+  });
+
+  it("goes by cap, queue and ryo after that, each at its limit", () => {
+    const text = (plan: object) => refusal({}, { plan })?.text;
+    expect(text({ fromLevel: JUTSU_LEVEL_CAP - 1 })).toBeUndefined();
+    expect(text({ fromLevel: JUTSU_LEVEL_CAP, isQueueFull: true })).toBe(
+      `Queued to level ${JUTSU_LEVEL_CAP}`,
+    );
+    expect(text({ isQueueFull: true, ryo: 501 })).toBe("Queue is full");
+    expect(text({ ryo: 500 })).toBeUndefined();
+    expect(text({ ryo: 1700 })).toBe("Need 1,200 more ryo");
+  });
+
+  it("puts the lesson before everything else", () => {
+    const lesson = { jutsuId: "slash", name: "Sonic Slash" };
+    const ask = (jutsuId: string) =>
+      findJutsuTrainingRefusal({
+        jutsu: make({ id: jutsuId, villageId: "sand" }),
+        access: accessOf(),
+        plan: free,
+        lesson,
+      });
+    expect(ask("spear")).toEqual({ kind: "lesson", text: "Learn Sonic Slash first" });
+    expect(ask("slash")?.text).toBe("Wrong village");
   });
 });

@@ -513,6 +513,18 @@ describe("TUTORIAL_STEPS", () => {
     }
   });
 
+  it("leads to Sonic Slash by the tab, the list to learn, its tile and its button", () => {
+    const step = TUTORIAL_STEPS.find(({ id }) => id === TUTORIAL_JUTSU_PICK_STEP_ID);
+    // The first one on screen is pointed at, so the last control on the way comes first.
+    expect(step?.elementIds).toEqual([
+      "tutorial-traininggrounds-trainJutsu-proceed",
+      `tutorial-combat-action-${TUTORIAL_JUTSU_ID}`,
+      "tutorial-jutsu-learn",
+      "tutorial-Jutsu",
+    ]);
+    expect(step?.elementActions?.["tutorial-jutsu-learn"]).toBe("Tap To learn.");
+  });
+
   it("has no Next past Sonic Slash, which the starter quest cannot go on without", () => {
     expect(stepBlock(TUTORIAL_JUTSU_PICK_STEP_ID)).not.toContain("showNextButton");
     expect(stepBlock(TUTORIAL_JUTSU_PICK_STEP_ID)).toContain(

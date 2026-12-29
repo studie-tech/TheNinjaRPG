@@ -15,6 +15,7 @@ import type { Jutsu } from "@/drizzle/schema";
 import * as contentBox from "@/layout/ContentBox";
 import * as link from "@/layout/Link";
 import { arrangeJutsuLoadout } from "@/libs/jutsuLoadout";
+import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import {
   flushRadixFocus,
@@ -36,9 +37,23 @@ type Row = {
   level: number;
   experience: number;
   equipped: boolean;
+  ancestorIds: string[];
+  trainingStartedAt: Date | null;
   finishTraining: Date | null;
   activeReskin: { name: string } | null;
   jutsu: Jutsu;
+};
+
+type WaitingLevel = {
+  id: string;
+  jutsuId: string;
+  name: string;
+  image: string | null;
+  reservedRyo: number;
+  level: number;
+  durationSeconds: number;
+  startsAt: Date;
+  finishesAt: Date;
 };
 
 /** An owned jutsu named after its id: "fireball" is Fireball. */
@@ -55,6 +70,8 @@ export const owned = (
   level,
   experience: 250,
   equipped,
+  ancestorIds: [],
+  trainingStartedAt: null,
   finishTraining: null,
   activeReskin: null,
   jutsu: makeJutsu({
@@ -83,6 +100,13 @@ export let server: {
     rankedMaxEquipped: number | null;
   }[];
   user: Record<string, unknown>;
+  /** The levels waiting for training, and how many places there are with the running one. */
+  waiting: WaitingLevel[];
+  capacity: number;
+  /** The pages of all jutsu there are. */
+  catalogue: Jutsu[][];
+  /** Whether the Training Grounds can be entered now. */
+  grounds: { access: boolean; deniedMessage?: string };
 };
 /** What the server says to each request; a test replaces single ones. */
 export let answers: Record<string, (input: never) => unknown>;
@@ -138,6 +162,10 @@ export const openMyJutsu = () => {
       userSkills: [],
       jutsuLoadout: "main",
     },
+    waiting: [],
+    capacity: 3,
+    catalogue: [[]],
+    grounds: { access: true },
   };
   answers = {
     "jutsu.getUserJutsus": ({ effect }: { effect?: string[] }) =>
@@ -156,6 +184,20 @@ export const openMyJutsu = () => {
       loadout: { favoriteJutsuIds: server.favorites },
     }),
     "misc.getJutsuEquipLimits": () => server.limits,
+    "jutsu.getTrainingQueue": () => ({
+      capacity: server.capacity,
+      waiting: server.waiting,
+    }),
+    "jutsu.getAll": ({ cursor }: { cursor?: number | null }) => {
+      const page = cursor ?? 0;
+      return {
+        data: server.catalogue[page] ?? [],
+        nextCursor: page + 1 < server.catalogue.length ? page + 1 : undefined,
+      };
+    },
+    "jutsu.get": ({ id }: { id: string }) =>
+      server.catalogue.flat().find((jutsu) => jutsu.id === id) ?? null,
+    "sensei.getStudents": () => [],
     "bloodline.getAllNames": () => [],
     "village.getAllNames": () => [],
     "jutsu.arrangeLoadout": (input: client.RouterInputs["jutsu"]["arrangeLoadout"]) => {
@@ -199,6 +241,7 @@ export const openMyJutsu = () => {
   }) => <a href={href}>{children}</a>) as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     jutsu: testApi.jutsu,
+    sensei: testApi.sensei,
     item: testApi.item,
     pvpRank: testApi.pvpRank,
     blackmarket: testApi.blackmarket,
@@ -224,11 +267,24 @@ export const setWidth = (width: number) => {
   restores.push(swapProperty(HTMLElement.prototype, "clientWidth", width));
 };
 
-/** Opens the page over the real caches and waits until the jutsu are there. */
-export const show = async ({ isLoaded = true } = {}) => {
-  const queries = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
+/**
+ * Opens the page over the real caches and waits until the jutsu are there. `page` stands in
+ * for another page with the same window; `client` holds the caches of an earlier visit.
+ */
+export const show = async ({
+  isLoaded = true,
+  page,
+  client: visited,
+}: {
+  isLoaded?: boolean;
+  page?: () => Promise<React.ReactElement>;
+  client?: QueryClient;
+} = {}) => {
+  const queries =
+    visited ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
   restores.push(() => queries.clear());
   queries.setQueryData(userKey, {
     userData: {
@@ -239,10 +295,14 @@ export const show = async ({ isLoaded = true } = {}) => {
         .map(({ jutsuId }) => ({ jutsuId })),
     },
   });
+  const readUser = () => queries.getQueryData<{ userData: unknown }>(userKey)?.userData;
+  vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+    () => ({ userData: readUser(), timeDiff: 0, ...server.grounds }) as never,
+  );
   mockUserContextValue(
     () =>
       ({
-        data: queries.getQueryData<{ userData: unknown }>(userKey)?.userData,
+        data: readUser(),
         timeDiff: 0,
         prepareUserUpdate: () => prepareUserUpdate(queries, userKey),
         updateUser: (update: UserUpdate | undefined, options?: UserUpdateOptions) =>
@@ -258,7 +318,7 @@ export const show = async ({ isLoaded = true } = {}) => {
   const { MyJutsuScreen } = await import("@/screens/jutsus/MyJutsuScreen");
   render(
     <TrpcTestProviders client={transport} queryClient={queries}>
-      <MyJutsuScreen />
+      {page ? await page() : <MyJutsuScreen />}
     </TrpcTestProviders>,
   );
   if (isLoaded) await waitFor(() => expect(slots()).toHaveLength(equippedCount()));

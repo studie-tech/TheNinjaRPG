@@ -24,6 +24,7 @@ export const useJutsuLoadoutControl = ({
   userJutsus,
   loadout,
   isBusy,
+  onSubmit,
 }: {
   userData: NonNullable<UserWithRelations>;
   /** Every owned jutsu; undefined until they are read. */
@@ -32,6 +33,8 @@ export const useJutsuLoadoutControl = ({
   loadout: { loadoutId: string; jutsuIds: string[] } | undefined;
   /** Something else is changing the loadout or a jutsu. */
   isBusy: boolean;
+  /** A change is about to be tried, so what was said before is over. */
+  onSubmit?: () => void;
 }) => {
   const { data: limits } = api.misc.getJutsuEquipLimits.useQuery();
   const [done, setDone] = useState("");
@@ -70,6 +73,7 @@ export const useJutsuLoadoutControl = ({
     const planned = isChanging ? undefined : preview(change);
     if (!planned) return false;
     setDone("");
+    onSubmit?.();
     if (planned.refusal) {
       refuse(change, planned.refusal.message);
       return false;
@@ -97,7 +101,11 @@ export const useJutsuLoadoutControl = ({
     /** Nothing about the loadout can be changed now. */
     isChanging,
     refusal,
-    clearRefusal,
+    /** Forgets what became of the last change. */
+    clearRefusal: () => {
+      setDone("");
+      clearRefusal();
+    },
     /** What the last change did, for screen readers. */
     done,
     /** The category limits as they stand. */

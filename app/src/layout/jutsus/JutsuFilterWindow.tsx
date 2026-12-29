@@ -34,6 +34,7 @@ export function JutsuFilterWindow({
   onGroup,
   onClear,
   shownCount,
+  hasMore,
   onClose,
   returnFocusRef,
 }: {
@@ -42,6 +43,8 @@ export function JutsuFilterWindow({
   onGroup: (group: JutsuEffectGroup | null) => void;
   onClear: () => void;
   shownCount: number;
+  /** Further jutsu are still to be loaded. */
+  hasMore: boolean;
   onClose: () => void;
   /** Has the focus again once the window is closed. */
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -113,7 +116,11 @@ export function JutsuFilterWindow({
           </Button>
           <Button onClick={onClose}>
             <span aria-live="polite">
-              {shownCount === 0 ? "No jutsu match" : `Show ${shownCount} jutsu`}
+              {shownCount > 0
+                ? `Show ${shownCount}${hasMore ? "+" : ""} jutsu`
+                : hasMore
+                  ? "Show jutsu"
+                  : "No jutsu match"}
             </span>
           </Button>
         </div>

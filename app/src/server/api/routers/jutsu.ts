@@ -553,11 +553,9 @@ export const jutsuRouter = createTRPCRouter({
         cursor: z.number().nullish(),
         limit: z.number().min(1).max(1000),
         hideAi: z.boolean().optional(),
-        /** List the signed-in player's jutsu first, in catalogue order. */
-        ownedFirst: z.boolean().optional(),
         /** Jutsu listed before all others, such as the player's favorites. */
         favoriteIds: z.array(z.string()).max(500).optional(),
-        /** Opening active/queued jutsu, after favorites and before other learned jutsu. */
+        /** Opening active/queued jutsu, after favorites. */
         trainingIds: z.array(z.string()).max(500).optional(),
         /**
          * Staff-made reskin variants (`reskinParentJutsuId` set): `exclude` keeps them off
@@ -584,9 +582,7 @@ export const jutsuRouter = createTRPCRouter({
           : []),
       ];
 
-      const ownerId = input.ownedFirst ? (ctx.userId ?? undefined) : undefined;
       const priority = {
-        ownerId,
         favoriteIds: input.favoriteIds,
         trainingIds: input.trainingIds,
       };

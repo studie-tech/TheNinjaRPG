@@ -1,0 +1,165 @@
+"use client";
+
+import type React from "react";
+import { useState } from "react";
+import { api } from "@/app/_trpc/client";
+import { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
+import { useJutsuActions } from "@/hooks/useJutsuActions";
+import { useJutsuLesson } from "@/hooks/useJutsuLesson";
+import { type JutsuMode, useJutsuListView } from "@/hooks/useJutsuListView";
+import { useJutsuTraining } from "@/hooks/useJutsuTraining";
+import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
+import { useLearnableJutsu } from "@/hooks/useLearnableJutsu";
+import ContentBox from "@/layout/ContentBox";
+import { getFilter, useFiltering } from "@/layout/JutsuFiltering";
+import { JutsuWindow } from "@/layout/jutsus/JutsuWindow";
+import { getJutsuTransferAllowance } from "@/libs/jutsu";
+import { getJutsuLocks } from "@/libs/jutsuRequirements";
+import { getEvolvedAncestorIds, getTrainingJutsuIds } from "@/libs/jutsuTraining";
+import { effectiveMasteries } from "@/libs/mastery";
+import type { UserWithRelations } from "@/routers/profile";
+
+/**
+ * The jutsu window with everything it reads, in a box of its own: the player's jutsu and
+ * loadout, their training and what can be learned. The jutsu page opens it at the owned
+ * ones, the Training Grounds at training.
+ */
+export function JutsuWorkspace({
+  userData,
+  timeDiff,
+  startMode,
+  trainingAccess,
+  ...box
+}: {
+  userData: NonNullable<UserWithRelations>;
+  timeDiff: number;
+  startMode: JutsuMode;
+  /** Whether training can be started where the player stands. */
+  trainingAccess: JutsuTrainingPlace;
+} & Pick<React.ComponentProps<typeof ContentBox>, "defaultBackHref" | "initialBreak">) {
+  const [titlePlace, setTitlePlace] = useState<HTMLElement | null>(null);
+  const filter = useFiltering();
+
+  // Names are matched while typing. Without another filter both reads are the same one.
+  const { name: _search, ...listInput } = getFilter(filter);
+  const owned = api.jutsu.getUserJutsus.useQuery({});
+  const listed = api.jutsu.getUserJutsus.useQuery(listInput, {
+    placeholderData: (previousData) => previousData,
+  });
+  const items = api.item.getUserItems.useQuery();
+  const { data: loadouts, isError: isLoadoutsError } = api.jutsu.getLoadouts.useQuery();
+  const { data: userReskins } = api.jutsu.getUserReskins.useQuery();
+  const { data: recentTransfers } = api.jutsu.getRecentTransfers.useQuery();
+  const favorites = useFavoriteJutsu();
+  const userJutsus = owned.data;
+  const actions = useJutsuActions(userJutsus);
+
+  // Worn gear counts toward weapons and masteries, so nothing is locked before it is read.
+  // Skills come from the profile, whose hidden activated ones still satisfy use gates.
+  const isKnown = !!userJutsus && !items.isPending;
+  const userItems = isKnown ? (items.data ?? []) : undefined;
+  const locks = isKnown
+    ? getJutsuLocks(
+        userJutsus.map((row) => row.jutsu),
+        userData,
+        items.data,
+        userData.userSkills,
+      )
+    : undefined;
+  const access = isKnown
+    ? {
+        userData,
+        masteries: effectiveMasteries({ ...userData, items: items.data ?? [] }),
+        ownedJutsuIds: new Set(userJutsus.map((row) => row.jutsuId)),
+        evolvedAncestorIds: getEvolvedAncestorIds(userJutsus),
+      }
+    : undefined;
+
+  const lesson = useJutsuLesson(userJutsus, access);
+  const view = useJutsuListView(filter, lesson.isLearning ? "learn" : startMode);
+  const training = useJutsuTraining({
+    userData,
+    timeDiff,
+    userJutsus,
+    ownedAt: owned.dataUpdatedAt,
+    onLessonDone: lesson.complete,
+  });
+  const arePrioritiesKnown =
+    !!userJutsus &&
+    training.status !== "pending" &&
+    (!!favorites.favoriteJutsuIds || favorites.isError);
+  const learnable = useLearnableJutsu({
+    view,
+    userData,
+    userItems,
+    priorities: arePrioritiesKnown
+      ? {
+          favoriteIds: favorites.favoriteJutsuIds ?? [],
+          trainingIds: [
+            ...getTrainingJutsuIds(userJutsus, training.waiting, training.serverNow),
+          ],
+        }
+      : undefined,
+  });
+
+  // Reading the loadouts creates and selects a player's first one, which the profile learns
+  // of with the next change.
+  const loadoutId = userData.jutsuLoadout ?? loadouts?.[0]?.id;
+  const jutsuIds =
+    loadouts?.find((row) => row.id === loadoutId)?.jutsuIds ??
+    userData.loadout?.jutsuIds;
+  const unread = [owned, listed].filter((query) => query.isError && !query.data);
+
+  return (
+    <ContentBox
+      title="Jutsu"
+      {...box}
+      padding={false}
+      noBorder
+      contentClassName="bg-transparent shadow-none"
+      headerStartContent={
+        // On a 360px phone 238px, beside a title of some 90px: the loadout menu takes what
+        // the running training leaves.
+        <div
+          ref={setTitlePlace}
+          className="flex w-[min(340px,66vw)] items-center justify-end gap-[6px] py-[4px] empty:hidden"
+        />
+      }
+    >
+      <JutsuWindow
+        view={view}
+        userData={userData}
+        userItems={userItems}
+        userJutsus={userJutsus}
+        listedJutsus={listed.data}
+        isUpdatingList={listed.isPlaceholderData}
+        readError={
+          unread.length > 0
+            ? {
+                onRetry: () => {
+                  for (const query of unread) void query.refetch();
+                },
+                isRetrying: unread.some((query) => query.isFetching),
+              }
+            : null
+        }
+        learnable={learnable}
+        locks={locks}
+        access={access}
+        loadout={loadoutId && jutsuIds ? { loadoutId, jutsuIds } : undefined}
+        isLoadoutUnavailable={isLoadoutsError && !jutsuIds}
+        titlePlace={titlePlace}
+        favorites={favorites}
+        actions={actions}
+        training={training}
+        trainingAccess={trainingAccess}
+        lesson={lesson}
+        reskinnedJutsuIds={userReskins?.map((reskin) => reskin.jutsuId) ?? []}
+        transferAllowance={getJutsuTransferAllowance(
+          recentTransfers ?? [],
+          userData.federalStatus,
+        )}
+      />
+    </ContentBox>
+  );
+}

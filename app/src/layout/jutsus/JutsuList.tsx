@@ -16,6 +16,7 @@ export function JutsuList<T extends { jutsuId: string }>({
   isBesideDetails,
   renderTile,
   isUpdating,
+  hasMore = false,
   ref,
   children,
 }: {
@@ -25,8 +26,10 @@ export function JutsuList<T extends { jutsuId: string }>({
   renderTile: (row: T) => React.ReactNode;
   /** A changed filter is being read; the jutsu shown are those of the one before. */
   isUpdating: boolean;
+  /** The last section has more jutsu that are not loaded yet. */
+  hasMore?: boolean;
   ref: Ref<HTMLElement>;
-  /** What stands in place of an empty list. */
+  /** What stands in place of an empty list, or after the last jutsu. */
   children?: React.ReactNode;
 }) {
   return (
@@ -41,12 +44,13 @@ export function JutsuList<T extends { jutsuId: string }>({
         isBesideDetails && "invisible @min-[600px]:visible",
       )}
     >
-      {sections.map(({ key, title, rows }) => (
+      {sections.map(({ key, title, rows }, index) => (
         <section key={key} aria-label={title}>
           <h2 className="bg-card text-foreground text-scaled-15/20 sticky top-0 z-10 -mx-[12px] flex items-baseline gap-[8px] px-[12px] pt-[10px] pb-[6px] font-bold">
             {title}
             <span className="text-muted-foreground text-scaled-12 font-normal tabular-nums">
               {rows.length}
+              {hasMore && index === sections.length - 1 && "+"}
             </span>
           </h2>
           <ul

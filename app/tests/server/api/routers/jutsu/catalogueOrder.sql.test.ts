@@ -13,11 +13,11 @@ import {
   resetTables,
 } from "../../../../setup/testDatabase";
 
-const USER = "owned-first-player";
+const USER = "catalogue-player";
 // Equal catalogue timestamps exercise the ID tie-breaker across pages.
 const ids = ["j1", "j2", "j3", "j4", "j5"];
 
-describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
+describeWithDatabase("order of the jutsu catalogue", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     stubRateLimitTransport({ unexpectedRequestMessage: "Unexpected HTTP request" });
@@ -49,11 +49,7 @@ describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
     ]);
   });
 
-  const pages = async (input: {
-    ownedFirst?: boolean;
-    favoriteIds?: string[];
-    trainingIds?: string[];
-  }) => {
+  const pages = async (input: { favoriteIds?: string[]; trainingIds?: string[] }) => {
     const caller = await callerFor(jutsuRouter, USER);
     const seen: string[][] = [];
     let cursor: number | null | undefined;
@@ -65,48 +61,37 @@ describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
     return seen;
   };
 
-  it("pages the player's jutsu first in catalogue order, then the rest without repeats", async () => {
-    expect(await pages({ ownedFirst: true })).toEqual([
-      ["j4", "j5"],
-      ["j1", "j2"],
-      ["j3"],
-    ]);
-  });
-
-  it("keeps offset pages in place when training changes an owned level", async () => {
+  it("pages in catalogue order, whatever the player owns and trains", async () => {
+    const plain = [["j1", "j2"], ["j3", "j4"], ["j5"]];
+    expect(await pages({})).toEqual(plain);
     const db = await getTestDatabase();
     await db.update(userJutsu).set({ level: 20 }).where(eq(userJutsu.id, "owned-j5"));
-    expect(await pages({ ownedFirst: true })).toEqual([
-      ["j4", "j5"],
+    await db
+      .insert(userJutsu)
+      .values({ id: "owned-j3", userId: USER, jutsuId: "j3", level: 1 });
+    expect(await pages({})).toEqual(plain);
+  });
+
+  it("pages favorites first, then active and queued techniques, then the rest", async () => {
+    expect(await pages({ favoriteIds: ["j3", "j4"] })).toEqual([
+      ["j3", "j4"],
       ["j1", "j2"],
-      ["j3"],
+      ["j5"],
     ]);
-  });
-
-  it("pages favorites first, then the player's jutsu by level, then the rest", async () => {
-    expect(await pages({ ownedFirst: true, favoriteIds: ["j3", "j4"] })).toEqual([
-      ["j4", "j3"],
-      ["j5", "j1"],
-      ["j2"],
-    ]);
-  });
-
-  it("keeps active and queued techniques ahead of other learned jutsu across pages", async () => {
-    expect(await pages({ ownedFirst: true, trainingIds: ["j2", "j4"] })).toEqual([
-      ["j4", "j2"],
-      ["j5", "j1"],
-      ["j3"],
+    expect(await pages({ trainingIds: ["j2", "j4"] })).toEqual([
+      ["j2", "j4"],
+      ["j1", "j3"],
+      ["j5"],
     ]);
   });
 
   it("keeps favorites ahead of active/queued priority and ignores missing priority IDs", async () => {
     expect(
       await pages({
-        ownedFirst: true,
         favoriteIds: ["j3", "j4"],
         trainingIds: ["j2", "j5", "missing"],
       }),
-    ).toEqual([["j4", "j3"], ["j5", "j2"], ["j1"]]);
+    ).toEqual([["j3", "j4"], ["j2", "j5"], ["j1"]]);
   });
 
   it("breaks catalogue timestamp ties by id when priority is off", async () => {
@@ -114,7 +99,6 @@ describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
     expect(listJutsuForGetAll(db, [], { limit: 2 }, 0).toSQL().sql).toContain(
       "order by `jutsu`.`updatedAt` desc, `jutsu`.`id` asc",
     );
-    expect(await pages({})).toEqual([["j1", "j2"], ["j3", "j4"], ["j5"]]);
   });
 
   it("lists each jutsu's current definition after an edit", async () => {

@@ -11,6 +11,7 @@ import {
   JUTSU_CATEGORIES,
   type JutsuListFilter,
   matchesJutsuListFilter,
+  pinLessonJutsu,
 } from "@/libs/jutsuSections";
 import { getEvolvedAncestorIds } from "@/libs/jutsuTraining";
 import type { MasteryStatSource } from "@/libs/mastery";
@@ -309,5 +310,26 @@ describe("the jutsu to learn", () => {
       ["To learn", ["favorite", "waiting", "new"]],
     ]);
     expect(getLearnJutsuSections({ ...input, jutsus: [] })).toEqual([]);
+  });
+});
+
+describe("the lesson's jutsu", () => {
+  it("stands above all sections and nowhere else", () => {
+    const row = (jutsuId: string) => ({ jutsuId });
+    const pinned = {
+      key: "lesson" as const,
+      title: "Your first jutsu",
+      rows: [row("b")],
+    };
+    expect(
+      pinLessonJutsu(
+        [
+          { key: "favorites", title: "Favorites", rows: [row("b")] },
+          { key: "learn", title: "To learn", rows: [row("a"), row("b")] },
+        ],
+        row("b"),
+      ),
+    ).toEqual([pinned, { key: "learn", title: "To learn", rows: [row("a")] }]);
+    expect(pinLessonJutsu([], row("b"))).toEqual([pinned]);
   });
 });
