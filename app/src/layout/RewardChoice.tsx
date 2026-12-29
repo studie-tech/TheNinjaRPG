@@ -298,7 +298,12 @@ const RewardChoiceCard: React.FC<{
         </ul>
       )}
       {card.description && (
-        <div className="line-clamp-2 text-muted-foreground text-xs sm:line-clamp-3">
+        <div
+          className={cn(
+            "text-muted-foreground text-xs",
+            !isSelected && "line-clamp-2 sm:line-clamp-3",
+          )}
+        >
           <LazyParsedHtml html={card.description} />
         </div>
       )}
