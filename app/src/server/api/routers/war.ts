@@ -917,20 +917,18 @@ export const warRouter = createTRPCRouter({
         !campWithWar ||
         campWithWar.resolvedAt ||
         campWithWar.startsAt > new Date() ||
-        campWithWar.endsAt <= new Date()
+        campWithWar.endsAt <= new Date() ||
+        !campWithWar.war ||
+        !isObjectiveWarActive(campWithWar.war)
       )
         return errorResponse("War camp is closed");
       const { war: activeWar, ...camp } = campWithWar;
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
-      const side = activeWar
-        ? getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId)
-        : null;
+      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
       if (
-        !activeWar ||
         !side ||
-        !isObjectiveWarActive(activeWar) ||
         user.isBanned ||
         user.sector !== camp.sector ||
         user.status !== "AWAKE"

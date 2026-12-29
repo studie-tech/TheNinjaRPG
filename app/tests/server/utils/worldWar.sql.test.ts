@@ -654,7 +654,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     };
     await db
       .insert(warCamp)
-      .values({ ...window, id: "camp", sector: 109, guardianId: "guardian" });
+      .values({ ...window, id: "camp", sector: 109, guardianId: "cypher-boss" });
     await db.insert(warCypherHunt).values({ ...window, id: "hunt" });
     await db.insert(warCypherHuntParticipant).values({
       huntId: "hunt",
@@ -713,7 +713,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await db
       .update(warParticipant)
       .set({ warHealth: 0 })
-      .where(eq(warParticipant.villageId, "v-shroud"));
+      .where(inArray(warParticipant.villageId, ["v-shroud", VILLAGE_SYNDICATE_ID]));
     for (const destination of [109, 110]) {
       expect(await enter("v-horizon", destination)).toBe(false);
       expect(await enter("v-shroud", destination)).toBe(false);
@@ -722,6 +722,19 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await db.update(warCypherHunt).set({ resolvedAt: new Date() });
     expect(await kage.getWarCypherNotices()).toEqual([]);
     expect(await enter("v-horizon", 110)).toBe(true);
+
+    expect(await kage.getWarCampNotices()).toHaveLength(1);
+    await db
+      .update(userData)
+      .set({ sector: 109 })
+      .where(eq(userData.userId, "kage-konoki"));
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+    expect(await kage.attackWarCamp({ campId: "camp" })).toMatchObject({
+      success: false,
+      message: "War camp is closed",
+    });
+    expect(await kage.getWarCampNotices()).toEqual([]);
+    expect(await enter("v-horizon", 109)).toBe(true);
   });
 
   it("announces both World War start and elimination if their queue cleanups fail", async () => {
@@ -2266,6 +2279,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const { db, boss } = await seedCypherRaid();
     const { warId, huntId } = boss;
     const player = callerForDatabase(warRouter, "outlaw-1", db);
+    const outsider = { userId: "traveler", villageId: "v-horizon", sector: 10 };
     await db
       .update(userData)
       .set({ sector: 110 })
@@ -2275,11 +2289,13 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       .set({ warHealth: 0 })
       .where(inArray(warParticipant.villageId, ["v-shroud", "v-konoki"]));
     expect(await player.getWarCypherNotices()).toHaveLength(1);
+    expect(await canEnterWarCampSector(db, outsider, 110)).toBe(false);
     await db.delete(village).where(eq(village.id, "f-hideout"));
 
     const panel = await player.getObjectiveWarInfo({ warId });
     expect(isObjectiveWarActive(panel!.war)).toBe(false);
     expect(await player.getWarCypherNotices()).toEqual([]);
+    expect(await canEnterWarCampSector(db, outsider, 110)).toBe(true);
     expect(await player.joinCypherQueue({ huntId })).toMatchObject({
       success: false,
       message: "This Cypher Hunt is closed",
