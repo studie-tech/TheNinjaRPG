@@ -65,21 +65,65 @@ export async function POST(request: Request) {
 /** Meta's receipt is public by possession of its opaque code, including after sign-out. */
 export async function GET(request: Request) {
   const code = new URL(request.url).searchParams.get("code");
-  const missing =
-    "TheNinja-RPG could not find this Facebook data deletion request. Check the link or contact support.";
-  if (!code || !/^[a-f0-9]{64}$/.test(code)) return message(missing, 404);
+  if (!code || !/^[a-f0-9]{64}$/.test(code)) return receiptPage("Request not found");
   try {
     const receipt = await lookupMetaReceipt(drizzleDB, code);
-    if (!receipt) return message(missing, 404);
-    const status = receipt.completedAt
-      ? "Complete. Any matching Facebook login data has been removed. This request does not delete your game character or progress."
-      : receipt.attempts >= 3
-        ? "Delayed. We are retrying your request. Please contact TheNinja-RPG support with your confirmation code if you need help."
-        : "Received. We are processing your request. Check this link again for updates.";
-    return message(
-      `TheNinja-RPG Facebook data deletion\n\n${status}\n\nConfirmation code: ${code}`,
-    );
+    if (!receipt) return receiptPage("Request not found");
+    if (receipt.completedAt) return receiptPage("Complete", code);
+    return receiptPage(receipt.attempts >= 3 ? "Delayed" : "Received", code);
   } catch {
-    return message("Status temporarily unavailable. Please try again.", 503);
+    return receiptPage("Status unavailable");
   }
+}
+
+const receiptMessages = {
+  Received: "We are processing your request. Check back here for updates.",
+  Delayed: "We are retrying your request. Check back here for updates.",
+  Complete: "Any matching Facebook login data has been removed.",
+  "Request not found": "Check the link from Facebook. Older receipts may have expired.",
+  "Status unavailable": "We could not load your request. Please try again later.",
+};
+
+// Keep this page independent of sign-in and analytics. Only a validated hex code
+// may enter the markup, and support needs just the prefix to locate a request.
+function receiptPage(state: keyof typeof receiptMessages, code?: string) {
+  const status =
+    state === "Request not found" ? 404 : state === "Status unavailable" ? 503 : 200;
+  const refresh = state !== "Complete" && status !== 404;
+  const prefix = code ? `%20${code.slice(0, 12)}` : "";
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facebook data deletion | TheNinja-RPG</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #fefce8; color: #431407; font: 1rem/1.5 system-ui, sans-serif; }
+    main { box-sizing: border-box; width: min(30rem, 100% - 2rem); margin: 1rem 0;
+      padding: 1.25rem; border: 2px solid #7c2d12; border-radius: .5rem;
+      background: #fffbeb; box-shadow: 0 .4rem 1rem #43140720; overflow-wrap: anywhere; }
+    small { color: #9a3412; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+    h1 { margin: .25rem 0 0; font-size: 1.5rem; line-height: 1.2; }
+    p { margin: .875rem 0 0; }
+    code { display: block; font-size: .9375rem; user-select: text; }
+    a { color: #9a3412; font-weight: 600; text-underline-offset: .15em; }
+  </style>
+</head>
+<body>
+  <main>
+    <small>TheNinja-RPG</small>
+    <h1>Facebook data deletion</h1>
+    <p><strong>${state}.</strong> ${receiptMessages[state]}${refresh ? ' <a href="">Refresh status</a>' : ""}</p>
+    <p>This request leaves your game character and progress intact.</p>
+    ${code ? `<p><strong>Confirmation code</strong><code>${code}</code></p>` : ""}
+    <p>Need help? Email <a href="mailto:contact@theninja-rpg.com?subject=Facebook%20data%20deletion${prefix}">contact@theninja-rpg.com</a>.
+      If you have a code, share only the first 12 characters. Keep the full link private.</p>
+  </main>
+</body>
+</html>`;
+  return new Response(html, {
+    status,
+    headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+  });
 }

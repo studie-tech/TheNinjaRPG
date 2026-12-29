@@ -110,6 +110,48 @@ describe("Meta callback authentication", () => {
   });
 });
 
+describe("public Meta receipts", () => {
+  const code = "abcdef012345".padEnd(64, "9");
+  const link = new Request(`${url}?code=${code}`);
+
+  it("shows a mobile receipt and shares only the support prefix by email", async () => {
+    const findFirst = vi.fn().mockResolvedValue({ attempts: 3, completedAt: null });
+    stubDatabase({ query: { metaDeletion: { findFirst } } });
+    const response = await GET(link);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-robots-tag")).toContain("noindex");
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    expect(
+      page.querySelector('meta[name="viewport"]')?.getAttribute("content"),
+    ).toContain("width=device-width");
+    expect(page.querySelector("main")?.textContent).toContain("Delayed");
+    expect(page.querySelector("code")?.textContent).toBe(code);
+    expect(page.querySelector("script")).toBeNull();
+    const mail = page.querySelector('a[href^="mailto:"]')?.getAttribute("href");
+    expect(mail).toContain("contact@theninja-rpg.com");
+    expect(mail).toEndWith(code.slice(0, 12));
+  });
+
+  it("offers help without reflecting invalid codes or lookup failures", async () => {
+    const findFirst = vi.fn().mockRejectedValue(new Error(id));
+    stubDatabase({ query: { metaDeletion: { findFirst } } });
+    const invalid = await GET(new Request(`${url}?code=<script>bad</script>`));
+    expect(invalid.status).toBe(404);
+    const missing = await invalid.text();
+    expect(missing).not.toContain("<script>");
+    expect(missing).toContain("mailto:contact@theninja-rpg.com");
+    expect(findFirst).not.toHaveBeenCalled();
+    const error = await GET(link);
+    expect(error.status).toBe(503);
+    const html = await error.text();
+    expect(html).toContain("Refresh status");
+    expect(html).not.toContain(id);
+  });
+});
+
 describeWithDatabase("durable Meta requests", () => {
   beforeEach(async () => {
     await getTestDatabase();
