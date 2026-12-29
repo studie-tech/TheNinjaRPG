@@ -52,6 +52,7 @@ export function useCombatLesson(
       battle.round,
       actions,
       player.actionPoints,
+      distance,
     );
     const desired = actions.find((a) => a.id === (retryReason ? "flee" : expected));
     const shortJump =

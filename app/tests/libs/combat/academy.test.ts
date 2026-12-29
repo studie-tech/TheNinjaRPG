@@ -334,11 +334,19 @@ describe("Academy practice", () => {
     const fighter = loadout("Tinman");
     expect(lessonRetryReason("Tinman", 0, 3, fighter, 80)).toBeUndefined();
     expect(lessonRetryReason("Tinman", 0, 3, fighter, 40)).toContain("Leave lesson");
+    expect(lessonRetryReason("Tinman", 1, 3, fighter, 20, 3)).toContain("Leave lesson");
+    expect(lessonRetryReason("Tinman", 1, 3, fighter, 40, 3)).toBeUndefined();
     const medic = loadout("Nanu");
     expect(lessonRetryReason("Nanu", 0, 2, medic, 100)).toContain("Leave lesson");
     expect(lessonRetryReason("Nanu", 2, 2, medic, 20)).toBeUndefined();
     expect(lessonRetryReason("Nanu", 2, 2, medic, 10)).toContain("Leave lesson");
     expect(lessonRetryReason("Nanu", 3, 3, medic, 100)).toContain("Leave lesson");
+  });
+
+  it("warns before handing a low-health student back to Lemu after Reflect", () => {
+    const battle = play(practice("Patience"), "basicAttack", 3);
+    const actions = availableUserActions(maskBattle(battle, "player"), "player");
+    expect(lessonRetryReason("Patience", 0, 1, actions, 80)).toContain("knock you out");
   });
 
   it("uses Feast to survive both replies after an early Ember Fang", () => {

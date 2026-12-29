@@ -1,8 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import { getQuestRewardSummary, getRewardArray } from "@/libs/objectives";
+import { QuestReward } from "@/validators/rewardPackages";
 import { hasReward, ObjectiveReward } from "@/validators/rewards";
 
-describe("getRewardArray sage mastery experience", () => {
+describe("getRewardArray", () => {
+  it("uses the combined count for badge labels", () => {
+    const single = QuestReward.parse({ reward_badges: ["one"] });
+    expect(getRewardArray(single)).toEqual(["1 badge"]);
+    expect(getRewardArray({ ...single, reward_badges: ["one", "two"] })).toEqual([
+      "2 badges",
+    ]);
+  });
+
   it("includes sage mode experience in the reward summary", () => {
     const reward = {
       reward_sage_mastery_experience: 100,

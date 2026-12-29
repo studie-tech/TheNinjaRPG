@@ -543,17 +543,13 @@ export const getRewardArray = (reward?: QuestRewardType) => {
   const questReward = collapseRewards(
     rewardPayloads(reward, ObjectiveReward.parse(reward)),
   );
-  if (questReward.reward_items.length > 0) {
-    rewards.push(`${questReward.reward_items.length} items`);
-  }
-  if (questReward.reward_jutsus.length > 0) {
-    rewards.push(`${questReward.reward_jutsus.length} jutsus`);
-  }
-  if (questReward.reward_titles.length > 0)
-    rewards.push(`${questReward.reward_titles.length} titles`);
-  if (questReward.reward_badges.length > 0) {
-    rewards.push(`${questReward.reward_badges.length} badges`);
-  }
+  const addCount = (count: number, name: string) => {
+    if (count) rewards.push(`${count} ${name}${count === 1 ? "" : "s"}`);
+  };
+  addCount(questReward.reward_items.length, "item");
+  addCount(questReward.reward_jutsus.length, "jutsu");
+  addCount(questReward.reward_titles.length, "title");
+  addCount(questReward.reward_badges.length, "badge");
   if (questReward.reward_rank && questReward.reward_rank !== "NONE") {
     rewards.push(`rank of ${questReward.reward_rank.toLowerCase()}`);
   }
@@ -562,12 +558,8 @@ export const getRewardArray = (reward?: QuestRewardType) => {
       `village membership of ${capitalizeFirstLetter(questReward.reward_village_membership)}`,
     );
   }
-  if (questReward.reward_bloodlines.length > 0) {
-    rewards.push(`${questReward.reward_bloodlines.length} bloodlines`);
-  }
-  if (questReward.reward_sage_modes.length > 0) {
-    rewards.push(`${questReward.reward_sage_modes.length} sage modes`);
-  }
+  addCount(questReward.reward_bloodlines.length, "bloodline");
+  addCount(questReward.reward_sage_modes.length, "sage mode");
   if (questReward.reward_money) {
     rewards.push(`${questReward.reward_money} ryo`);
   }

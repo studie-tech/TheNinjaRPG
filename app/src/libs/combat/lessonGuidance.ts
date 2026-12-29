@@ -48,13 +48,14 @@ export function feastRecoveryAttack(
   );
 }
 
-/** Only recommend leaving when a required move can no longer land in time. */
+/** Explain when a required move will miss its window or the next reply risks a knockout. */
 export function lessonRetryReason(
   lesson: CombatLesson,
   step: number,
   round: number,
   actions: CombatAction[],
   actionPoints: number,
+  distance = 0,
 ) {
   const plan = curriculum[lesson];
   // Lemu clears the stance on her third turn in the overlap drill.
@@ -66,6 +67,7 @@ export function lessonRetryReason(
   // player ends this turn by spending the last AP instead of pressing End Turn.
   let deadline = lastStrikeRound;
   let cost = 0;
+  let approach = 0;
   for (let i = plan.steps.length - 1; i >= step; i--) {
     const move = plan.steps[i]?.[0];
     if (move === "wait") {
@@ -76,9 +78,21 @@ export function lessonRetryReason(
     // A one-use item spent out of sequence disappears from the loadout.
     if (!action)
       return "A required move is unavailable. Choose Leave lesson to try again.";
-    if (round <= deadline && round + getRemainingCooldown(action, round) > deadline)
+    const cooldown = getRemainingCooldown(action, round);
+    if (lesson === "Patience" && move === "basicAttack" && cooldown)
+      return "Reflect hurt you. Lemu can knock you out before your next strike. Choose Leave lesson and try Clear first.";
+    if (round <= deadline && round + cooldown > deadline)
       return `${action.name} won’t be ready in time. Choose Leave lesson to try again.`;
-    if (round === deadline) cost += action.actionCostPerc;
+    if (round !== deadline) continue;
+    cost += action.actionCostPerc;
+    // Several attacks can share the same approach. A required move already pays for it.
+    if (action.target === "OTHER_USER")
+      approach = Math.max(approach, distance - action.range);
+    if (move === "move" || move === "replacementTechnique") approach = 0;
+  }
+  if (approach > 0 && !actions.some((a) => a.id === "replacementTechnique")) {
+    const walk = actions.find((a) => a.id === "move");
+    if (walk) cost += Math.ceil(approach / walk.range) * walk.actionCostPerc;
   }
   if (round > deadline || cost > actionPoints)
     return "There’s no time left for the remaining steps. Choose Leave lesson to try again.";

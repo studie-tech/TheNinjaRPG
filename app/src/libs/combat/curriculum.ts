@@ -522,7 +522,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "basicAttack",
-        "Reflect is gone. Look at your red bar as you hit me. You can deal damage now without paying for it in health.",
+        "Reflect is gone. Watch your red bar on your next hit. The attack itself won’t cost you any health.",
       ],
     ],
     {
@@ -601,15 +601,15 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Wait Out the Guard",
     "Stun the rival after Stun Prevent expires, then punish the opening.",
     "Defend through the protected turn. Bind after prevention wears off.",
-    "Notice how long my Stun Prevent lasts. Can you survive the protected turn, then take away my chance to reply and strike me?",
+    "I started with Stun Prevent. Can you set up your defense, then land a punch I can’t answer?",
     [
       [
         "defensiveStance",
-        "Read the duration of my Stun Prevent. An early Bind will fail. Protect yourself for the one hit you need to wait through.",
+        "Check my Stun Prevent. Bind won’t work while it’s active. Use Defensive Stance to set up Guard for next round.",
       ],
       [
         "wait",
-        "Give up the rest of this turn. Watch the protection on me expire while your stance softens the hit.",
+        "End your turn. I can still hit at full strength before your Guard takes effect. Check my protection when you get the turn back.",
       ],
       [
         "bind",
@@ -770,7 +770,7 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Dauntless:
     "You stripped Reflect and Absorb. Basic Attack adds no recoil of its own, though earlier recoil can still hurt you.",
   Interruption:
-    "You waited for Stun Prevent to expire. That let Bind take away your rival’s AP when it mattered.",
+    "You used Bind once Stun Prevent was gone. That took away Lemu’s AP and gave you an opening to strike.",
   Purify:
     "You cleansed the damage penalty and used the tonic. Its low AP cost left enough time to counter with Chakra Wave.",
   Sequence:
