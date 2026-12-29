@@ -50,6 +50,7 @@ import { type StoreBundleInput, storeBundleSchemaForItems } from "@/validators/p
 /** Show per-recipient availability and staff editing through the shared validated bundle catalog. */
 export function StoreBundles() {
   const { data: user } = useRequiredUserData();
+  const utils = api.useUtils();
   const canManage = canManageStore(user ? getContentRole(user) : undefined);
   const query = api.paypal.getStoreBundles.useQuery({ includeInactive: canManage });
   const [selected, setSelected] = useState<string>();
@@ -69,7 +70,7 @@ export function StoreBundles() {
       setMessage(result.message);
       if (result.success) {
         setEditing(undefined);
-        await query.refetch();
+        await utils.paypal.getStoreBundles.invalidate();
       }
     },
     onError: (error) => setMessage(error.message),
