@@ -1430,7 +1430,12 @@ export const loadTravelModel = async (
   > & { masked?: boolean },
 ): Promise<TravelActorModel> => {
   const { appearance, signal, sources, height, detail, invalidate, onError } = options;
-  if (hasFittedBody(appearance) && !options.masked) {
+  // On a shadow elemental the flames form the silhouette. Use the same full
+  // model as combat, since the fitted travel rig mounts the aura at the feet.
+  const elemental =
+    appearance.layers.some((l) => l.profile === "shadow-body") &&
+    appearance.layers.some((l) => l.profile === "flame-aura");
+  if (hasFittedBody(appearance) && !options.masked && !elemental) {
     try {
       const [{ createTravelRig }, { readFittedAppearance }] = await Promise.all([
         import("@/libs/rendering/world3d/travelRig"),

@@ -1214,6 +1214,26 @@ it.each([true, false])(
   },
 );
 
+it("keeps a shadow elemental’s full flame silhouette in travel", async () => {
+  const f = fixture(false, undefined, undefined, true);
+  const resolve = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(undefined);
+  const user = f.snapshot.users[0]!;
+  user.spriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "shadow-body", color: "shadow" },
+      { slot: "head", profile: "shadow-head", color: "shadow" },
+      { slot: "AURA", profile: "flame-aura", color: "blue" },
+    ],
+  };
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  expect(resolve).not.toHaveBeenCalled();
+  expect(f.load.mock.calls[0]?.[0]).toEqual(user.spriteAppearance);
+});
+
 it("uses the catalogue appearance when a fitted design is unavailable", async () => {
   const f = fixture(false, undefined, undefined, true);
   const resolve = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(undefined);
