@@ -57,6 +57,10 @@ const clerkRequest = async (
     redirect: "error",
     signal: AbortSignal.timeout(10000),
   });
+  // Only successful lookups consume a response body.
+  if (!response.ok || method !== "GET") {
+    await response.body?.cancel().catch(() => undefined);
+  }
   if (!response.ok) throw new Error("Clerk request failed");
   return response;
 };

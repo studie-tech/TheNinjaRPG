@@ -284,14 +284,14 @@ export async function GET(request: Request) {
     // Handle expired exclusive raids - return sectors to neutral if raid timed out without boss defeat
     await cleanupExpiredExclusiveRaids(drizzleDB);
 
-    // Remove decided content-review suggestions past retention and unpicked media files. It
-    // retries on the next run by itself, so a storage outage there must not hold up the
-    // account deletions below.
-    await cleanupContentProposals(drizzleDB).catch((cause: unknown) => {
-      console.error("Content review cleanup failed", cause);
-    });
-
-    await processMetaDeletions();
+    // Media storage and Clerk can run independently. A storage failure retries
+    // next hour without blocking the account deletions below.
+    await Promise.all([
+      cleanupContentProposals(drizzleDB).catch((cause: unknown) => {
+        console.error("Content review cleanup failed", cause);
+      }),
+      processMetaDeletions(),
+    ]);
 
     // A sanction tombstone exists only to enforce its sanction; drop it once that ends.
     await removeExpiredSanctionTombstones(drizzleDB);
