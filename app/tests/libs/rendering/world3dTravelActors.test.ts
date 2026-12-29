@@ -1115,6 +1115,49 @@ it("lights the autumn index and leaves a dark passage behind the spilled coal on
   expect(chute.mesh.parent).toBeNull();
 });
 
+it("faces a remote briefing out of the pass window and a nearby listener directly", () => {
+  const f = fixture(true);
+  const map = sectorMap(12, 12);
+  const post = villagePost.parse({
+    side: 2,
+    prop: "passWindow",
+    resident: dutyOfficer,
+  });
+  map.anchors.push({ key: "pass", x: 9, y: 7, post });
+  const { actors, landmarks } = villageCast(map);
+  const key = landmarks[0]!.key;
+  const placeListener = (viewer: SectorUser) =>
+    f.actors.sync({
+      ...f.snapshot,
+      users: [viewer, ...actors],
+      landmarks,
+      speaker: { key, since: 0, silent: false },
+    });
+  const viewer = f.snapshot.users[0]!;
+  placeListener(viewer);
+  f.update(100);
+  const keeper = f.actors.records.get(key)!;
+  const listener = f.actors.records.get("user:viewer")!.root.position;
+  const desk = f.actors.landmark(key)!.root;
+  expect(keeper.yaw).toBeCloseTo(desk.rotation.y);
+  const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
+  const foot = keeper.root.position;
+  chase.follow(listener, 100, undefined, true, 0, 0, foot, undefined, keeper.yaw);
+  const view = chase.camera.position.clone().sub(foot).setY(0);
+  expect(view.dot(listener.clone().sub(foot))).toBeLessThan(0);
+  const centre = foot.clone().setY(foot.y + 1.37);
+  const ray = new Raycaster(
+    centre,
+    chase.camera.position.clone().sub(centre).normalize(),
+  );
+  expect(ray.ray.intersectsBox(new Box3().setFromObject(desk))).toBeFalse();
+  chase.dispose();
+  placeListener({ ...viewer, longitude: 8, latitude: 7 });
+  f.update(200);
+  f.update(300);
+  expect(keeper.yaw).toBeCloseTo(0);
+});
+
 it("opens the barred pass window beside its resident, lighting the lantern and exposing the register", () => {
   const f = fixture();
   const map = sectorMap(6, 6);

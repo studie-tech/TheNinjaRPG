@@ -1061,7 +1061,15 @@ export const createWorldTravelActors = (options: {
             : records.get(`user:${snapshot.viewer?.userId}`)?.root.position;
           if (partner) {
             record.idleTurn = undefined;
-            record.yaw = Math.atan2(partner.x - x, partner.z - z);
+            // A distant briefing opens from the staffed window's approach. Turning
+            // towards a listener across town can put the shutter between their faces.
+            const post = own ? undefined : landmarks.get(placement.key);
+            const dx = partner.x - x;
+            const dz = partner.z - z;
+            record.yaw =
+              post?.closeUp && dx * dx + dz * dz > (3 * WORLD_HEX_RADIUS) ** 2
+                ? post.root.rotation.y
+                : Math.atan2(dx, dz);
           }
         }
         if (work && !walking && !air) {
