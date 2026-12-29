@@ -2,6 +2,7 @@ import {
   ELITE_JONIN_JUTSU_ADVANCED_XP_TO_LEVEL,
   ELITE_JONIN_JUTSU_LEVEL_CAP,
   ELITE_JONIN_JUTSU_XP_TO_LEVEL,
+  JUTSU_LEVEL_CAP,
   JUTSU_TRAIN_LEVEL_CAP,
   JUTSU_XP_TO_LEVEL,
 } from "@/drizzle/constants";
@@ -26,6 +27,33 @@ export const getJutsuXpToLevel = (jutsu: ProgressionJutsu, level: number) => {
   return level < JUTSU_TRAIN_LEVEL_CAP
     ? ELITE_JONIN_JUTSU_XP_TO_LEVEL
     : ELITE_JONIN_JUTSU_ADVANCED_XP_TO_LEVEL;
+};
+
+/**
+ * The two levels a jutsu's details compare: the level now, or 1 while it is being learned,
+ * and the level the chosen number of further levels reaches. When no level can be bought,
+ * because of the Training Grounds cap or a full queue, the next battle level stands there
+ * instead; `to` is null when there is no higher level to show.
+ * @param plannedLevel - the level now with every waiting level counted; see getPlannedJutsuLevel
+ * @param levels - how many further levels the player chose, 0 when none can be bought
+ */
+export const getJutsuComparedLevels = ({
+  jutsu,
+  level,
+  plannedLevel,
+  levels,
+}: {
+  jutsu: ProgressionJutsu;
+  level: number;
+  plannedLevel: number;
+  levels: number;
+}): { from: number; to: number | null } => {
+  const from = Math.max(1, level);
+  const isTrainable = levels > 0 && plannedLevel < JUTSU_LEVEL_CAP;
+  const to = isTrainable
+    ? Math.min(plannedLevel + levels, JUTSU_LEVEL_CAP)
+    : Math.min(level + 1, getJutsuMaxLevel(jutsu));
+  return { from, to: to > from ? to : null };
 };
 
 type ProgressionJutsu = Pick<Jutsu, "requiredRank">;

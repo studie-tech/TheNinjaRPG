@@ -81,6 +81,40 @@ describe("effectRows", () => {
   });
 });
 
+describe("the effects of a jutsu", () => {
+  it("name whose stats change by the target of the jutsu", () => {
+    const [weaken] = effectRows(
+      [tag({ type: "increasedamagetaken", power: 30, rounds: 2 })],
+      1,
+      { itemType: "JUTSU", target: "OPPONENT" },
+    );
+    expect(weaken).toMatchObject({
+      stat: "Opponent's damage taken",
+      description: "The opponent takes more damage",
+      amount: "30%",
+      value: "+30%, 2 rounds",
+    });
+    const [own] = effectRows([tag({ type: "increasedamagegiven", power: 20 })], 1, {
+      itemType: "JUTSU",
+      target: "SELF",
+    });
+    expect(own).toMatchObject({ description: "You deal more damage", amount: "20%" });
+  });
+});
+
+describe("the amount of an effect", () => {
+  it("leaves out sign, reach and duration, but keeps what stands beside the power", () => {
+    const amount = (fields: Record<string, unknown>) =>
+      effectRows([tag(fields as Parameters<typeof tag>[0])], 1)[0]?.amount;
+    expect(amount({ type: "decreasestat", power: 12.5, rounds: 2 })).toBe("12.5%");
+    expect(amount({ type: "damage", power: 27, elements: ["Fire"] })).toBe("27");
+    expect(amount({ type: "shield", power: 100, health: 1500 })).toBe(
+      "100%, 1,500 health",
+    );
+    expect(amount({ type: "move" })).toBe("Yes");
+  });
+});
+
 describe("shownEffectRows", () => {
   it.each([
     ["WEAPON", "blade", ["20%, 3 rounds"]],

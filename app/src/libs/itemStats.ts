@@ -109,7 +109,8 @@ export const passiveGearEffects = <
 /**
  * One row per effect, as battles apply it: power at the item's level (power plus
  * powerPerLevel for each level), its unit, the default explanation of the tag and how many
- * rounds it lasts. `stat` and `value` name the same in plain, neutral words: "Damage" and
+ * rounds it lasts. Jutsu follow the same rules, with `itemType: "JUTSU"` as their use.
+ * `stat` and `value` name the same in plain, neutral words: "Damage" and
  * "27 Fire", "Pool cost" and "+60%, 2 rounds". With `use`, effects a weapon or consumable
  * puts on its target are named as the opponent's. What neither says stands in `facts`.
  */
@@ -169,6 +170,7 @@ export const effectRows = (
         ? []
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
+      amount: amountText(power, unit, amounts),
       value: valueText(scope, power, unit, rounds, amounts, false),
       fullValue: valueText(scope, power, unit, rounds, amounts, true),
       counted: countedText(tag),
@@ -301,6 +303,20 @@ const bearerOf = (
   return tag.friendlyFire !== "FRIENDLY" && OPPONENT_TARGETS.includes(target ?? "")
     ? "opponent"
     : "target";
+};
+
+/**
+ * How strong an effect is without a sign, whom it reaches or how long it lasts: "26.6%",
+ * "100%, 500 health"; "Yes" for one without an amount.
+ */
+const amountText = (
+  power: number | undefined,
+  unit: EffectRow["unit"],
+  amounts: string[],
+) => {
+  const strength =
+    power === undefined ? "" : `${power.toLocaleString()}${unit === "%" ? "%" : ""}`;
+  return [strength, ...amounts].filter(Boolean).join(", ") || "Yes";
 };
 
 /** What an effect does and to whom: in plain words, or its tag's default explanation. */
@@ -684,8 +700,8 @@ const withImbuements = (userItem: ComparableUserItem): ComparedItem => {
   return { ...compared, effects: [...compared.effects, ...imbued] };
 };
 
-/** What using an item costs at its level, as battles charge it. */
-const costsAtLevel = (item: ItemCosts, level: number) => {
+/** What using an item or jutsu costs at its level, as battles charge it. */
+export const costsAtLevel = (item: ItemCosts, level: number) => {
   const cost = (base: number, reducePerLevel: number) =>
     roundStat(Math.max(0, base - reducePerLevel * level));
   return {
@@ -868,7 +884,7 @@ const signed = (value: number) => (value < 0 ? `\u2212${-value}` : `+${value}`);
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-const roundsText = (value: number) =>
+export const roundsText = (value: number) =>
   value <= 0 ? "None" : value === 1 ? "1 round" : `${value} rounds`;
 
 const costText = (value: number, suffix = "") =>
@@ -1088,8 +1104,8 @@ const UNJUDGED_TYPES = [
   "weakness",
 ];
 
-/** Items that act on their target when used; worn gear acts on its wearer. */
-const USED_ITEM_TYPES: string[] = ["WEAPON", "CONSUMABLE", "OTHER"];
+/** Items and jutsu act on their target when used; worn gear acts on its wearer. */
+const USED_ITEM_TYPES: string[] = ["WEAPON", "CONSUMABLE", "OTHER", "JUTSU"];
 
 const OPPONENT_TARGETS: string[] = ["OPPONENT", "OTHER_USER"];
 
@@ -1215,6 +1231,8 @@ export type EffectRow = {
   scalesWith: string[];
   /** The stat it touches, without a direction: "Damage", "Opponent's pool cost". */
   stat: string;
+  /** Its strength alone, without sign, reach or duration: "27", "60%", "100%, 500 health". */
+  amount: string;
   /** Its amount and duration in plain words: "27 Fire", "+60%, 2 rounds". */
   value: string;
   /** The same with every name it applies to, where `value` only counts them. */
@@ -1253,8 +1271,9 @@ type ItemCosts = Pick<
   | "healthCostReducePerLvl"
 >;
 
-/** How an item is used, which decides whose stats its effects touch. */
+/** How an item or jutsu is used, which decides whose stats its effects touch. */
 type ItemUse = {
+  /** The type of the item, or "JUTSU". */
   itemType?: string;
   target?: string | null;
   /** Bars an item from being used in battle; worn gear and crystals act regardless. */

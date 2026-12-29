@@ -4,6 +4,7 @@ import {
   JUTSU_TRAIN_TO_LEARN_RESTRICTED_TYPES,
   MAX_EXTRA_JUTSU_SLOTS,
   RankedBattleTypes,
+  USER_RANK_ORDER,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import type {
@@ -19,10 +20,10 @@ import { isEvolution } from "@/libs/evolution";
 import type { MasterySources, MasteryStatSource } from "@/libs/mastery";
 import {
   effectiveMasteries,
-  hasMasteryRequirements,
   hasUsableDurability,
   missingMasteryRequirement,
 } from "@/libs/mastery";
+import { showUserRank } from "@/libs/profile";
 import {
   availableJutsuLetterRanks,
   hasRequiredLevel,
@@ -31,6 +32,7 @@ import {
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import type { UserWithRelations } from "@/routers/profile";
 import { getUserFederalStatus } from "@/utils/paypal";
+import { formatEnumLabel, indefiniteArticle } from "@/utils/string";
 
 /** Check the jutsu letter rank against the player's shinobi-rank allowance; missing ranks are unavailable. */
 export const checkJutsuRank = (rank: JutsuRank | undefined, userrank: UserRank) => {
@@ -136,7 +138,8 @@ export const isJutsuTrainToLearnRestricted = (jutsuType: Jutsu["jutsuType"]) =>
   );
 
 /**
- * Every requirement for using a jutsu, paired with the message shown when it fails. Single
+ * Every requirement for using a jutsu, paired with the message shown when it fails and a
+ * short reason for places where the message does not fit. Single
  * source of truth for `canUseJutsu` and for the requirement labels and section grouping on
  * /jutsus, so a new requirement is one row here rather than three lists that can drift.
  */
@@ -157,7 +160,7 @@ const jutsuRequirementChecks = (
     /** Masteries to gate on; defaults to effectiveMasteries over the bloodline, `userItems` and `userSkills`. */
     masteries?: MasteryStatSource;
   },
-): { ok: boolean; warning: string }[] => {
+): (JutsuRequirementFailure & { ok: boolean })[] => {
   const bloodlineItems = opts?.userItems ?? userdata.items;
   const userElements = new Set(getUserElements(userdata));
   const masteries =
@@ -167,9 +170,17 @@ const jutsuRequirementChecks = (
       items: opts?.userItems ?? [],
       userSkills: opts?.userSkills,
     });
+  const missingMastery = missingMasteryRequirement(masteries, jutsu);
+  const isOtherBloodline =
+    !!jutsu.bloodlineId && jutsu.bloodlineId !== userdata.bloodlineId;
+  const letterRankUnlock = USER_RANK_ORDER.find((rank) =>
+    checkJutsuRank(jutsu.jutsuRank, rank),
+  );
+  const weapon = formatEnumLabel(jutsu.jutsuWeapon).toLowerCase();
   return [
     {
       ok: jutsu.jutsuType !== "PETS",
+      short: "For companions",
       warning: "Only companions can use this jutsu.",
     },
     {
@@ -178,49 +189,83 @@ const jutsuRequirementChecks = (
         hasRequiredSkill(jutsu, {
           userSkills: opts?.userSkills ?? userdata.userSkills,
         }),
+      short: "Needs a skill",
       warning: "Activate the required skill to use this jutsu.",
     },
     {
       ok: hasRequiredRank(userdata.rank, jutsu.requiredRank),
+      short: missingRankText(jutsu.requiredRank, userdata),
       warning: "You do not have the required rank to use this jutsu.",
     },
     {
       ok: hasRequiredLevel(userdata.level, jutsu.requiredLevel),
+      short: `Needs level ${jutsu.requiredLevel}`,
       warning: "You do not have the required level to use this jutsu.",
     },
     {
       ok: checkJutsuRank(jutsu.jutsuRank, userdata.rank),
+      short: missingRankText(letterRankUnlock, userdata),
       warning: "You do not have the required rank to use this jutsu.",
     },
     {
       ok: checkJutsuVillage(jutsu, userdata),
+      short:
+        jutsu.villageId === VILLAGE_SYNDICATE_ID ? "Outlaws only" : "Other village",
       warning: "You do not have the required village to use this jutsu.",
     },
     {
       ok: checkJutsuBloodline(jutsu, userdata),
       // A parent mismatch takes precedence over the more specific reskin warning.
-      warning:
-        jutsu.bloodlineId && jutsu.bloodlineId !== userdata.bloodlineId
-          ? "You do not have the required bloodline to use this jutsu."
-          : "Select the required bloodline reskin to use this jutsu.",
+      short: isOtherBloodline ? "Other bloodline" : "Needs a reskin",
+      warning: isOtherBloodline
+        ? "You do not have the required bloodline to use this jutsu."
+        : "Select the required bloodline reskin to use this jutsu.",
     },
     {
-      ok: hasMasteryRequirements(masteries, jutsu),
+      ok: !missingMastery,
+      short: missingMastery
+        ? `Needs ${missingMastery.required} ${missingMastery.label.replace(/ Mastery$/, "")}`
+        : "",
       warning: "You do not have the required mastery to use this jutsu.",
     },
     {
       ok: !!checkJutsuElements(jutsu, userElements),
+      short: missingElementText(jutsu, userElements),
       warning: "You do not have the required elements to use this jutsu.",
     },
     {
       ok: !opts?.userItems || checkJutsuItems(jutsu, opts.userItems),
+      short: `Needs ${indefiniteArticle(weapon)} ${weapon}`,
       warning: `No ${jutsu.jutsuWeapon.toLowerCase()} weapon equipped.`,
     },
     {
       ok: !!opts?.ignoreBloodlineItem || checkJutsuBloodlineItem(jutsu, bloodlineItems),
+      short: "Needs an item",
       warning: "You do not have the required bloodline item equipped.",
     },
   ];
+};
+
+/** "Needs Chunin", in the rank names of the player's side; no player reaches the rank NONE. */
+const missingRankText = (
+  rank: UserRank | undefined,
+  { isOutlaw }: Pick<UserData, "isOutlaw">,
+) =>
+  !rank || rank === "NONE"
+    ? "Not available"
+    : `Needs ${showUserRank({ rank, isOutlaw })}`;
+
+/** The missing element: "Needs Fire", "Needs Fire or Wind"; any one of an effect's is enough. */
+const missingElementText = (jutsu: Jutsu, userElements: Set<ElementName>) => {
+  const classification = jutsu.elementClassification;
+  if (classification && classification !== "None" && !userElements.has(classification))
+    return `Needs ${classification}`;
+  const elements = new Set(
+    jutsu.effects.flatMap((effect) =>
+      "elements" in effect && effect.elements ? effect.elements : [],
+    ),
+  );
+  return elements.size <= 2 ? `Needs ${[...elements].join(" or ")}` : "Other element";
 };
 
 /**
@@ -309,9 +354,38 @@ export const jutsuRequirementWarning = (
   userSkills?: MasterySources["userSkills"],
   ignoreSkill = false,
 ): string =>
-  jutsuRequirementChecks(jutsu, userdata, { userItems, userSkills, ignoreSkill }).find(
-    ({ ok }) => !ok,
-  )?.warning ?? "";
+  findJutsuRequirementFailure(jutsu, userdata, { userItems, userSkills, ignoreSkill })
+    ?.warning ?? "";
+
+/** The first unmet requirement with its message and short reason, or undefined when usable. */
+export const findJutsuRequirementFailure = (
+  jutsu: Jutsu,
+  userdata: NonNullable<UserWithRelations>,
+  opts?: Parameters<typeof jutsuRequirementChecks>[2],
+): JutsuRequirementFailure | undefined => {
+  const failed = jutsuRequirementChecks(jutsu, userdata, opts).find(({ ok }) => !ok);
+  return failed && { warning: failed.warning, short: failed.short };
+};
+
+/**
+ * The jutsu a player cannot use now, by jutsu id, with the reason. Stricter than
+ * toggleEquip, which does not require the jutsu's weapon to be equipped.
+ */
+export const getJutsuLocks = (
+  jutsus: readonly Jutsu[],
+  userdata: NonNullable<UserWithRelations>,
+  userItems: UserItemWithItem[] | undefined,
+  userSkills: MasterySources["userSkills"],
+): JutsuLocks =>
+  new Map(
+    jutsus.flatMap((jutsu) => {
+      const failure = findJutsuRequirementFailure(jutsu, userdata, {
+        userItems,
+        userSkills,
+      });
+      return failure ? [[jutsu.id, failure] as const] : [];
+    }),
+  );
 
 /** Combine rank, federal and extra-slot allowances; Elite grants one more rank slot than Jonin. */
 export const calcJutsuEquipLimit = (userdata: JutsuEquipLimitUser) => {
@@ -338,6 +412,12 @@ export const calcJutsuEquipLimit = (userdata: JutsuEquipLimitUser) => {
     extraSlots
   );
 };
+
+/** An unmet requirement: the full message, and a few words for a tile. */
+export type JutsuRequirementFailure = { warning: string; short: string };
+
+/** The jutsu a player cannot use now, by jutsu id. */
+export type JutsuLocks = ReadonlyMap<string, JutsuRequirementFailure>;
 
 export type JutsuBloodlineItemUserItems = NonNullable<UserWithRelations>["items"];
 

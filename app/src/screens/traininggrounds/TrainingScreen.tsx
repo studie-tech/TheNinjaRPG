@@ -138,12 +138,19 @@ import { showTrainingCapcha } from "@/libs/captcha";
 import { providedElements } from "@/libs/elementalMastery";
 import {
   canTrainJutsu,
-  canUseJutsu,
   checkJutsuBloodline,
   checkJutsuRank,
   checkJutsuVillage,
-  isJutsuTrainToLearnRestricted,
 } from "@/libs/jutsuRequirements";
+import { uniqueJutsus } from "@/libs/jutsuSections";
+import {
+  compareTrainableJutsu,
+  getEvolvedAncestorIds,
+  getTrainedJutsuLevel,
+  getTrainingJutsuIds,
+  isTrainableJutsu,
+  planJutsuTraining,
+} from "@/libs/jutsuTraining";
 import { effectiveMasteries } from "@/libs/mastery";
 import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
 import { useInfinitePagination } from "@/libs/pagination";
@@ -159,8 +166,6 @@ import { cn } from "@/libs/shadui";
 import { getStealthStatus } from "@/libs/stealth";
 import { showMutationToast } from "@/libs/toast";
 import {
-  calcJutsuTrainCost,
-  calcJutsuTrainTime,
   estimateAwayTraining,
   findJutsuInTraining,
   getMasteryTrainingState,
@@ -1688,40 +1693,27 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   // Derived calculations. Behind an active training the level is queued: it builds on
   // the stored level plus the levels of this jutsu already waiting.
   const queuedJobs = trainingQueue?.waiting ?? [];
-  const isQueueing = !!finishTrainingAt?.finishTraining || queuedJobs.length > 0;
-  const isQueueFull =
-    isQueueing &&
-    (finishTrainingAt?.finishTraining ? 1 : 0) + queuedJobs.length >=
-      (trainingQueue?.capacity ?? 1);
-  const level = isQueueing
-    ? (queuedJobs.filter((job) => job.jutsuId === jutsu?.id).at(-1)?.level ??
-      userJutsus?.find((uj) => uj.jutsuId === jutsu?.id)?.level ??
-      0)
-    : userJutsuCounts?.find((entry) => entry.id === jutsu?.id)?.quantity || 0;
   // The same jutsu can be bought several levels at once, up to the free queue slots
   // (all of them, the active one included, when nothing is training) and the level cap.
-  const freeSlots =
-    (trainingQueue?.capacity ?? 1) -
-    (finishTrainingAt?.finishTraining ? 1 : 0) -
-    queuedJobs.length;
-  const maxLevelCount = Math.max(1, Math.min(freeSlots, JUTSU_LEVEL_CAP - level));
-  const count = Math.min(levelCount || 1, maxLevelCount);
-  const countLevels = Array.from({ length: count }, (_, i) => level + i);
-  const trainTimeLabel =
+  const plan =
     jutsu &&
-    getTimeLeftStr(
-      countLevels.reduce(
-        (sum, lvl) => sum + calcJutsuTrainTime(jutsu, lvl, userData),
-        0,
-      ),
-    );
-  const cost =
-    (jutsu &&
-      countLevels.reduce(
-        (sum, lvl) => sum + calcJutsuTrainCost(jutsu, lvl, userData, students),
-        0,
-      )) ||
-    0;
+    planJutsuTraining({
+      jutsu,
+      user: userData,
+      students,
+      storedLevel: userJutsus?.find((uj) => uj.jutsuId === jutsu.id)?.level,
+      levels: levelCount,
+      capacity: trainingQueue?.capacity ?? 1,
+      activeFinish: finishTrainingAt?.finishTraining,
+      waiting: queuedJobs,
+    });
+  const level = plan?.fromLevel ?? 0;
+  const isQueueing = !!plan?.isQueueing;
+  const isQueueFull = !!plan?.isQueueFull;
+  const maxLevelCount = Math.max(1, plan?.maxLevels ?? 1);
+  const count = plan?.levels ?? 1;
+  const trainTimeLabel = plan && getTimeLeftStr(plan.durationMs);
+  const cost = plan?.ryo ?? 0;
   const okRank = checkJutsuRank(jutsu?.jutsuRank, userData.rank);
   const okVillage = checkJutsuVillage(jutsu, userData);
   const okBloodline = checkJutsuBloodline(jutsu, userData);
@@ -2344,65 +2336,34 @@ const buildTrainableJutsuTiles = (input: {
     items: userItems ?? [],
   });
 
-  const userJutsuCounts = userJutsus?.map((userJutsu) => {
-    return {
-      id: userJutsu.jutsuId,
-      quantity: isJutsuInTraining(userJutsu, serverNow)
-        ? userJutsu.level - 1
-        : userJutsu.level,
-    };
-  });
+  const userJutsuCounts = userJutsus?.map((userJutsu) => ({
+    id: userJutsu.jutsuId,
+    quantity: getTrainedJutsuLevel(userJutsu, serverNow),
+  }));
 
-  // Jutsu in active training or waiting in the queue, shown right after favorites
-  const trainingJutsuIds = new Set([
-    ...(userJutsus ?? [])
-      .filter((uj) => isJutsuInTraining(uj, serverNow))
-      .map((uj) => uj.jutsuId),
-    ...(trainingQueue?.waiting ?? []).map((job) => job.jutsuId),
-  ]);
-
-  // Collect all ancestor jutsu IDs that the user has evolved past
-  const evolvedAncestorIds = new Set<string>();
-  for (const uj of userJutsus ?? []) {
-    for (const id of uj.ancestorIds) evolvedAncestorIds.add(id);
-  }
-
-  // Filtering jutsus. A jutsu learned after the opening pages shifts later offset pages
-  // by one, so a row can arrive twice until the catalogue rereads.
-  const seenJutsuIds = new Set<string>();
-  const alljutsus =
-    pages
-      ?.flatMap((page) => page.data)
-      .filter((j) => !seenJutsuIds.has(j.id) && seenJutsuIds.add(j.id))
-      .filter((j) => {
-        if (j.parentJutsuId)
-          return (
-            // Training/leveling is item-free, so ignore the bloodline item requirement here
-            canUseJutsu(j, userData, true, masteries, true) && userJutsuById.has(j.id)
-          );
-        return canTrainJutsu(j, userData, masteries);
-      })
-      .filter((j) => !evolvedAncestorIds.has(j.id))
-      .filter(
-        (j) => userJutsuById.has(j.id) || !isJutsuTrainToLearnRestricted(j.jutsuType),
-      )
-      .map((j) => {
-        const uj = userJutsuById.get(j.id);
-        return {
-          ...j,
-          level: uj?.level || 0,
-          highlight: isJutsuPickStep && j.id === TUTORIAL_JUTSU_ID,
-          isFavorite: favoriteJutsuIds.includes(j.id),
-        };
-      })
-      .filter((j) => j.level < JUTSU_LEVEL_CAP)
-      // Favorites first, then jutsu in training/queued, then highest level
-      .sort(
-        (a, b) =>
-          Number(b.isFavorite) - Number(a.isFavorite) ||
-          Number(trainingJutsuIds.has(b.id)) - Number(trainingJutsuIds.has(a.id)) ||
-          b.level - a.level,
-      ) ?? [];
+  const access = {
+    userData,
+    masteries,
+    ownedJutsuIds: userJutsuById,
+    evolvedAncestorIds: getEvolvedAncestorIds(userJutsus ?? []),
+  };
+  // A jutsu learned after the opening pages shifts later offset pages by one, so a row
+  // can arrive twice until the catalogue rereads.
+  const alljutsus = uniqueJutsus((pages ?? []).flatMap((page) => page.data))
+    .filter((j) => isTrainableJutsu(j, access))
+    .map((j) => ({
+      ...j,
+      level: userJutsuById.get(j.id)?.level || 0,
+      highlight: isJutsuPickStep && j.id === TUTORIAL_JUTSU_ID,
+      isFavorite: favoriteJutsuIds.includes(j.id),
+    }))
+    .filter((j) => j.level < JUTSU_LEVEL_CAP)
+    .sort(
+      compareTrainableJutsu(
+        new Set(favoriteJutsuIds),
+        getTrainingJutsuIds(userJutsus ?? [], trainingQueue?.waiting ?? [], serverNow),
+      ),
+    );
 
   const tutorialJutsuLevel =
     userJutsus?.find((uj) => uj.jutsuId === TUTORIAL_JUTSU_ID)?.level || 0;
