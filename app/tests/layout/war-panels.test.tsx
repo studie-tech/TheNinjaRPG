@@ -882,8 +882,8 @@ describe("war field objectives", () => {
     let publishUser: () => void = () => {};
     updateUser.mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          publishUser = resolve;
+        new Promise<boolean>((resolve) => {
+          publishUser = () => resolve(true);
         }),
     );
     let response: Promise<void>;

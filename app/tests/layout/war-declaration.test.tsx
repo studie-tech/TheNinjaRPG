@@ -1200,6 +1200,10 @@ describe("objective war townhall health", () => {
         village: { ...own, id: "attacker", kageId: "kage", pvpDisabled: true },
       });
       expect(view.getByText("War controls")).toBeDefined();
+      expect(
+        view.getByText("No active wars are listed for your settlement."),
+      ).toBeDefined();
+      expect(view.queryByRole("heading", { name: "War Contract Offers" })).toBeNull();
       expect(view.queryByRole("button", { name: "Accept" })).toBeNull();
       fireEvent.click(view.getByRole("button", { name: "Sector tile" }));
       expect(

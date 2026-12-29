@@ -1,10 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserData, War } from "@/drizzle/schema";
-import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
 import { showMutationToast } from "@/libs/toast";
 import { canAdministrateWars, getContentRole } from "@/utils/permissions";
-import { useUserDataSelector } from "@/utils/UserContext";
+import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
 /** Ally-offer handlers for `UserRequestSystem`, sharing one pending flag. */
 export const useAllyOfferActions = () => {
@@ -94,23 +93,20 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
   };
 };
 
-/** Trigger a World War, cancelling all active wars and refreshing war & alliance caches. */
+/** A confirmed World War locks diplomacy even for admins in excluded settlements. */
 export const useTriggerWorldWar = () => {
   const utils = api.useUtils();
-  const { data: isAffected, refreshUser } = useUserDataSelector(
-    (user) =>
-      !!user.activeWars?.length ||
-      (!!user.village && isWorldWarEligibleVillage(user.village)),
-  );
+  const { refreshUser } = useUserInfo();
   const [showDialog, setShowDialog] = useState(false);
   const { mutate, isPending } = api.war.triggerWorldWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data);
       if (!data.success) return;
       setShowDialog(false);
-      await Promise.all([
-        isAffected && refreshUser(),
-        utils.war.getActiveWars.invalidate(),
+      const [refreshed] = await Promise.all([
+        refreshUser(),
+        // The War Room reads its list when the profile's World War ID changes.
+        utils.war.getActiveWars.invalidate(undefined, { refetchType: "none" }),
         utils.war.getEndedWars.invalidate(),
         utils.war.getAllyOffers.invalidate(),
         utils.war.getWarCampNotices.invalidate(),
@@ -118,6 +114,7 @@ export const useTriggerWorldWar = () => {
         utils.war.getWorldWarPreview.invalidate(),
         utils.village.getAlliances.invalidate(),
       ]);
+      if (!refreshed) await utils.war.getActiveWars.invalidate();
     },
     onError: (error) => {
       showMutationToast({ success: false, message: error.message });

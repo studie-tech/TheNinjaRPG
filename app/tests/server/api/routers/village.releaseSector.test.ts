@@ -185,6 +185,7 @@ describeWithDatabase("guarded sector release", () => {
         scenario.blocked ? 0 : 1,
       );
       expect(statements.filter((query) => /^\s*DELETE /i.test(query))).toHaveLength(1);
+      expect(statements.join("\n")).not.toContain("`WarObjective`");
       expect(
         statements.some((query) =>
           /^(begin|start transaction|commit)\b/i.test(query.trim()),

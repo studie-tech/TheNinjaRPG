@@ -114,7 +114,8 @@ export const isWorldWarRival = (user: VillageVisitor, villageId: string) =>
   ) === "ENEMY";
 
 /**
- * Checks if a user can access a village or a specific structure.
+ * World War rivals lose both village and building access. Ordinary wars leave
+ * permanent allies' building permissions intact.
  * @param userData - The user data.
  * @param structureRoute - The requested structure, or none for the village itself.
  * @param sectorVillage - The sector village data, including relationships and structures.
@@ -131,13 +132,8 @@ export const canAccessStructure = (
   if (structureRoute && !structure) return false;
   const ownVillage = userData.village?.sector === sectorVillage.sector;
   if (ownVillage || sectorVillage.type === "SAFEZONE") return true;
-  if (!structure) return !isWorldWarRival(userData, sectorVillage.id);
-  const warRelation = getWarRelationship(
-    userData.activeWars ?? [],
-    { userId: userData.userId ?? "", villageId: userData.villageId },
-    { userId: "", villageId: sectorVillage.id },
-  );
-  if (warRelation === "ENEMY") return false;
+  if (isWorldWarRival(userData, sectorVillage.id)) return false;
+  if (!structure) return true;
   const relationship = findVillageUserRelationship(sectorVillage, userData.villageId);
   return relationship?.status === "ALLY" && structure.allyAccess !== 0;
 };

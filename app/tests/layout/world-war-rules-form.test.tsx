@@ -11,7 +11,6 @@ import {
 import * as client from "@/app/_trpc/client";
 import { WorldWarAdminControls, WorldWarRulesForm } from "@/layout/WorldWarRulesForm";
 import * as toast from "@/libs/toast";
-import * as userContext from "@/utils/UserContext";
 import { defaultWorldWarRules, type WorldWarRules } from "@/validators/war";
 import {
   flushRadixFocus,
@@ -19,13 +18,13 @@ import {
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
 import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
+import { mockUserContextValue } from "../setup/userContext";
 import { controllableMutation } from "./helpers/warUi";
 
 let rules: WorldWarRules | undefined;
 let isPending: boolean;
 let viewerRole: string;
 let viewerVillageId: string;
-let hasActiveWar: boolean;
 let previewData: {
   activeWorldWarId: string | null;
   activeWarCount: number;
@@ -43,7 +42,8 @@ const refetchPreview = vi.fn(() => {
 });
 const triggerWorldWar = controllableMutation<{ success: boolean; message: string }>();
 const triggerMutate = triggerWorldWar.mutate;
-const refreshUser = vi.fn();
+const refreshUser = vi.fn(async () => true);
+const invalidateActive = vi.fn();
 const adminEndWar = controllableMutation<{ success: boolean; message: string }>();
 const invalidatePreview = vi.fn();
 const invalidateCamps = vi.fn();
@@ -59,7 +59,6 @@ beforeEach(() => {
   isPending = true;
   viewerRole = "OWNER";
   viewerVillageId = "horizon";
-  hasActiveWar = false;
   previewStatus = "idle";
   previewFailed = false;
   previewData = {
@@ -81,7 +80,7 @@ beforeEach(() => {
         getWorldWarRules: { invalidate: vi.fn() },
         getWorldWarPreview: { invalidate: invalidatePreview },
         getRaidOptions: { invalidate: vi.fn() },
-        getActiveWars: { invalidate: vi.fn() },
+        getActiveWars: { invalidate: invalidateActive },
         getEndedWars: { invalidate: vi.fn() },
         getAllyOffers: { invalidate: vi.fn() },
         getWarCampNotices: { invalidate: invalidateCamps },
@@ -112,22 +111,19 @@ beforeEach(() => {
       triggerWorldWar,
     },
   });
-  vi.spyOn(userContext, "useUserDataSelector").mockImplementation(
-    (select) =>
-      ({
-        data: select({
-          role: viewerRole,
-          villageId: viewerVillageId,
-          village: {
-            id: viewerVillageId,
-            type: "VILLAGE",
-            allianceSystem: viewerVillageId !== "horizon",
-          },
-          activeWars: hasActiveWar ? [{ id: "raid", type: "RAID" }] : [],
-        } as never),
-        refreshUser,
-      }) as never,
-  );
+  mockUserContextValue(() => ({
+    data: {
+      role: viewerRole,
+      villageId: viewerVillageId,
+      village: {
+        id: viewerVillageId,
+        type: "VILLAGE",
+        allianceSystem: viewerVillageId !== "horizon",
+      },
+      activeWars: [],
+    },
+    refreshUser,
+  }));
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
 });
@@ -176,14 +172,14 @@ describe("WorldWarRulesForm", () => {
 
 describe("WorldWarAdminControls", () => {
   it.each([
-    ["v-1", false, 1],
-    ["horizon", true, 1],
-    ["horizon", false, 0],
+    ["v-1", true],
+    ["horizon", true],
+    ["v-1", false],
   ] as const)(
-    "refreshes an affected profile after a confirmed trigger in %s (existing war %s)",
-    async (villageId, existingWar, expectedReads) => {
+    "refreshes the global lock after a confirmed trigger in %s (profile refreshed %s)",
+    async (villageId, profileRefreshed) => {
       viewerVillageId = villageId;
-      hasActiveWar = existingWar;
+      refreshUser.mockResolvedValueOnce(profileRefreshed);
       const view = render(<WorldWarAdminControls />);
       fireEvent.click(view.getByRole("button", { name: "Trigger World War" }));
       previewStatus = "idle";
@@ -195,9 +191,13 @@ describe("WorldWarAdminControls", () => {
       fireEvent.click(confirm);
       await act(() => triggerWorldWar.respond({ success: false, message: "Retry" }));
       expect(refreshUser).not.toHaveBeenCalled();
+      expect(invalidateActive).not.toHaveBeenCalled();
       fireEvent.click(confirm);
       await act(() => triggerWorldWar.respond({ success: true, message: "Started" }));
-      expect(refreshUser).toHaveBeenCalledTimes(expectedReads);
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+      expect(invalidateActive).toHaveBeenCalledWith(undefined, { refetchType: "none" });
+      expect(invalidateActive).toHaveBeenCalledTimes(profileRefreshed ? 1 : 2);
+      if (!profileRefreshed) expect(invalidateActive).toHaveBeenLastCalledWith();
     },
   );
 

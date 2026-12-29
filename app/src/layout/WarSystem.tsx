@@ -160,7 +160,13 @@ export const WarRoom: React.FC<{
             ),
           )}
           {shownWars && shownWars.length === 0 && (
-            <p>{warType === "Active" ? "No active wars" : "No ended wars"}</p>
+            <p>
+              {warType === "Ended"
+                ? "No ended wars"
+                : hasActiveWorldWar
+                  ? "No active wars are listed for your settlement."
+                  : "No active wars"}
+            </p>
           )}
         </div>
       </ContentBox>

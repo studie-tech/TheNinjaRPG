@@ -45,7 +45,6 @@ import {
   villageAlliance,
   villageStructure,
   war,
-  warObjective,
 } from "@/drizzle/schema";
 import { hasRequiredRank } from "@/libs/rank";
 import { announcementDeliverySet } from "@/queries/notifications";
@@ -620,7 +619,10 @@ export const updateUserDataForSwapVillage = (
       ),
     );
 
-/** Execute the database statement for `releaseSector`. */
+/**
+ * Protect owned shrines selected in War.objectiveState at release time.
+ * World War objectives are temporary shrines on unclaimed sectors.
+ */
 export const executeReleasedForReleaseSector = (
   client: Pick<DrizzleClient, "execute">,
   input: { sector: number },
@@ -640,15 +642,6 @@ export const executeReleasedForReleaseSector = (
                 AND JSON_CONTAINS(${war.objectiveState}, JSON_OBJECT(
                   'sector', ${sector.sector}, 'villageId', ${village.id}, 'destroyed', CAST('false' AS JSON)
                 ), '$.objectives')
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM ${warObjective}
-              INNER JOIN ${war} ON ${war.id} = ${warObjective.warId}
-              WHERE ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
-                AND ${warObjective.sector} = ${sector.sector}
-                AND ${warObjective.villageId} = ${village.id}
-                AND ${warObjective.isTemporary} = FALSE
-                AND ${warObjective.destroyed} = FALSE
             )
         `);
 
