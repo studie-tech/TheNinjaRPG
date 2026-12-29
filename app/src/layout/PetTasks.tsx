@@ -200,7 +200,7 @@ export const PetTasks = ({ petId, visit }: { petId: string; visit?: PetTask }) =
                 </SelectContent>
               </Select>
               <Confirm
-                title={`Send your companion on ${selected.name}?`}
+                title={`Send your companion on ${selected.name.trim()}?`}
                 disabled={pending}
                 button={
                   <Button disabled={pending}>
@@ -380,7 +380,7 @@ export const PetTaskDispatch = ({
             </SelectContent>
           </Select>
           <Confirm
-            title={`Send ${selected.name} on ${questName}?`}
+            title={`Send ${selected.name} on ${questName.trim()}?`}
             disabled={start.isPending}
             button={
               <Button variant="outline" disabled={start.isPending}>

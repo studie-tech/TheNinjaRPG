@@ -4,7 +4,6 @@ import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import type { Quest } from "@/drizzle/schema";
@@ -176,9 +175,9 @@ export function NearbyCompanionPost({
   if (!nearest || distance(nearest) > 3) return null;
   const here = distance(nearest) === 0;
   return (
-    <Button
-      className="world-glass pointer-events-auto max-w-full text-white any-pointer-coarse:min-h-[44px]"
-      size="sm"
+    <button
+      type="button"
+      className="world-glass bg-background pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-full px-3 text-white shadow any-pointer-coarse:min-h-[44px]"
       onClick={() => {
         if (moving()) return;
         if (here) greet(storyPlacementId(`post:${nearest.key}`));
@@ -189,7 +188,7 @@ export function NearbyCompanionPost({
       <span className="truncate">
         {here ? "Talk to" : "Find"} {nearest.post?.resident?.name}
       </span>
-    </Button>
+    </button>
   );
 }
 

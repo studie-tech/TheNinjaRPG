@@ -95,7 +95,7 @@ const mount = (dispatch: boolean | string = false) => {
       return [
         {
           id: "contract",
-          name: "Hunt creature",
+          name: "Hunt creature ",
           questType: "hunting",
           questRank: "D",
           petTaskMinutes: 30,
