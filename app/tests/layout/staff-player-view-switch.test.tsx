@@ -193,6 +193,7 @@ it("clears the outgoing named ledger without fetching it again after a profile r
 it.each([false, true])("switches player view from %p", async (initialView) => {
   const filteredKeys = [
     getQueryKey(testApi.ai.getAiRelations, { aiId: "ai" }, "query"),
+    getQueryKey(testApi.ai.getRuleChoices, undefined, "query"),
     getQueryKey(testApi.anbu.get, { id: "squad" }, "query"),
     getQueryKey(testApi.anbu.getAll, { villageId: "other" }, "query"),
     getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),

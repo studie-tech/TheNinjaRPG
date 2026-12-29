@@ -97,7 +97,7 @@ const preparePlayerViewRefresh = (
     const path = trpcPathFromKey(query.queryKey);
     if (!path) return false;
     if (path === "profile.getPublicUser") {
-      // The viewer always sees their own PvP record. Clearing this profile unmounts the AI editor.
+      // The viewer always sees their own PvP record. Their AI rule choices refresh separately.
       const input = queryInput<RouterInputs["profile"]["getPublicUser"]>(query);
       return !userId || input?.userId !== userId;
     }
@@ -162,6 +162,7 @@ const preparePlayerViewRefresh = (
 /** Reads whose results depend on the viewer's role but whose keys can outlive a view switch. */
 const playerViewQueries = new Set([
   "ai.getAiRelations",
+  "ai.getRuleChoices",
   "anbu.get",
   "anbu.getAll",
   "anbu.getRequests",

@@ -1,20 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import * as combat from "@/hooks/combat";
 import * as loadoutCache from "@/hooks/useJutsuLoadoutCacheUpdate";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import * as AiProfileEdit from "@/layout/AiProfileEdit";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { BattleSettingsEdit } from "@/layout/profileEdit/BattleSettingsEdit";
 import * as toast from "@/libs/toast";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 let editorProps: ComponentProps<typeof AiProfileEdit.default>;
 const savePreferences = vi.fn();
 const refetchProfile = vi.fn();
-const prefetchRules = vi.fn();
 const readChoices = vi.fn();
 let profileAvailable = true;
 /** Setters returned for each stored auto-combat default. */
@@ -24,14 +27,13 @@ let setPvpAutoCombat = vi.fn();
 beforeEach(() => {
   savePreferences.mockReset();
   refetchProfile.mockReset();
-  prefetchRules.mockReset();
   readChoices.mockReset();
   profileAvailable = true;
   const mutation = {
     useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ ai: { getAiProfile: { prefetch: prefetchRules } } }),
+    useUtils: () => ({}),
     profile: {
       updateBattleDescription: mutation,
       updatePreferences: {
@@ -191,10 +193,8 @@ it("groups the switches separately from attack stats, mastery and AI rules", () 
   ).toBe("false");
   expect(view.queryByRole("heading", { name: "Elemental Mastery" })).toBeNull();
   expect(readChoices.mock.lastCall?.[0].enabled).toBe(false);
-  expect(prefetchRules).not.toHaveBeenCalled();
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
   expect(readChoices.mock.lastCall?.[0]).toMatchObject({ enabled: true, staleTime: 0 });
-  expect(prefetchRules).toHaveBeenCalledWith({ id: "ai" });
   expect(view.getByText("AI profile editor")).toBeTruthy();
   // A rule limit marks the player's own loadout rules, for staff too.
   expect(view.getByTestId("rule-limit").textContent).toBe(String(AI_PROFILE_MAX_RULES));
@@ -224,12 +224,58 @@ it("offers only equipped actions while keeping all owned names across loadout sw
   expect(refetchProfile).not.toHaveBeenCalled();
 });
 
+it("keeps an unsaved draft while a cross-tab view switch replaces hidden choices", async () => {
+  playerWithRules("ai");
+  Object.assign(client.api, { ai: testApi.ai, forum: testApi.forum });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  trackPlayerViewReads(queryClient);
+  const poll = (playsAsPlayer: boolean) =>
+    queryClient.fetchQuery({
+      queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+      queryFn: async () => ({
+        userData: { userId: "actor", role: "CONTENT-ADMIN", playsAsPlayer },
+      }),
+    });
+  await poll(false);
+  const choices = { userId: "actor", items: [], jutsus: [] };
+  const load = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ...choices,
+      jutsus: [{ jutsuId: "first", jutsu: { name: "Secret" } }],
+    })
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce(choices);
+  const view = render(
+    <TrpcTestProviders client={fakeTrpcClient(load)} queryClient={queryClient}>
+      <BattleSettingsEdit userId="actor" />
+    </TrpcTestProviders>,
+  );
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  const editor = await view.findByRole("button", { name: "AI profile editor" });
+  fireEvent.click(editor);
+  expect(editorProps.comboActionNames).toEqual({ first: "Secret" });
+  await act(async () => {
+    await poll(true);
+  });
+  await view.findByText("Could not load your AI profile.");
+  expect(editorProps.comboActionNames).toEqual({});
+  expect(editorProps.userData.jutsus).toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  expect(await view.findByRole("button", { name: "AI profile editor" })).toBe(editor);
+  expect(editorProps.comboActionNames).toEqual({});
+  expect(view.getByText("Jutsu loadout selector").hasAttribute("disabled")).toBe(true);
+  view.unmount();
+  queryClient.clear();
+});
+
 it("keeps settings and mastery available when the AI profile needs a retry", () => {
   profileAvailable = false;
   const view = render(<BattleSettingsEdit userId="actor" />);
   const wake = view.getByRole("switch", { name: "Wake automatically" });
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
-  expect(prefetchRules).toHaveBeenCalledWith({ id: "Default" });
   expect(view.getByRole("alert").textContent).toContain(
     "Could not load your AI profile",
   );
