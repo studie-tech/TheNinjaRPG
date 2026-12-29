@@ -892,6 +892,12 @@ describeWithDatabase("objective war atomic strategic actions", () => {
   );
   it("keeps a fallback camp out of another war's sector across scheduler ticks", async () => {
     const db = await getTestDatabase();
+    // Keep both camps open when admission checks MySQL's clock.
+    const halfCampMs = (defaultWarRules.campDurationHours * 3600000) / 2;
+    await db
+      .update(war)
+      .set({ combatStartedAt: new Date(Date.now() - halfCampMs) })
+      .where(eq(war.id, "w"));
     const wars = await seedUnrelatedWar();
     await insertUsers([campGuardian]);
 
