@@ -118,11 +118,11 @@ export function JutsuWorkspace({
       noBorder
       contentClassName="bg-transparent shadow-none"
       headerStartContent={
-        // On a 360px phone 238px, beside a title of some 90px: the loadout menu takes what
-        // the running training leaves.
+        // The narrowest frame leaves 317px of a 390px phone, some 95px of them for the title.
+        // The loadout menu takes what the running training leaves.
         <div
           ref={setTitlePlace}
-          className="flex w-[min(340px,66vw)] items-center justify-end gap-[6px] py-[4px] empty:hidden"
+          className="flex w-[min(340px,57vw)] items-center justify-end gap-[6px] py-[4px] empty:hidden"
         />
       }
     >

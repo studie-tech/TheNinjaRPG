@@ -1,4 +1,4 @@
-import { format, isSameDay as isSameLocalDay } from "date-fns";
+import { format } from "date-fns";
 import type { RetryQuestDelay, TimeUnit } from "@/drizzle/constants";
 import {
   BALANCE_PERIOD_DAYS,
@@ -366,9 +366,9 @@ export const formatMinutes = (ms: number): string => {
   return minutes <= 90 ? `${minutes} min` : formatHoursMinutes(minutes * MINUTE_S);
 };
 
-/** Browser-local time of day, "14:26", with the weekday on another day: "Wed 14:26". */
+/** Browser-local time of day of something ahead, "14:26"; from a full day on "Wed 14:26". */
 export const formatTimeOfDay = (date: Date, now: Date): string =>
-  format(date, isSameLocalDay(date, now) ? "HH:mm" : "EEE HH:mm");
+  format(date, date.getTime() - now.getTime() < DAY_S * 1000 ? "HH:mm" : "EEE HH:mm");
 
 /** Exact length without rounding, leaving out units of zero: "1h 33m 20s", "2h", "45s". */
 export const formatExactLength = (totalSeconds: number): string => {

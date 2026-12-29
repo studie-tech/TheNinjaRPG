@@ -37,7 +37,7 @@ export function JutsuTrainingChip({
       onClick={onOpen}
       className="flex h-[44px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[10px] px-[3px] text-left outline-none focus-visible:ring-2 focus-visible:ring-current"
     >
-      <span className="flex -space-x-[12px]">
+      <span className="flex shrink-0">
         {running && (
           <JutsuTrainingRing
             key={`${running.jutsuId}-${running.finishesAt.getTime()}`}
@@ -51,8 +51,11 @@ export function JutsuTrainingChip({
             key={job.id}
             className={cn(
               "bg-muted my-[3px] block h-[26px] w-[26px] shrink-0 overflow-hidden rounded-full shadow-sm",
-              // The title row of a 360px phone has room for two beside title and loadout.
-              index === (running ? 1 : 2) && "max-[379px]:hidden",
+              (running || index > 0) && "-ml-[12px]",
+              // They leave the title row of a phone to the loadout's name: a 390px one has
+              // room for two pictures beside title and loadout, a 360px one for the first.
+              (running || index > 0) && "max-[379px]:hidden",
+              index === (running ? 1 : 2) && "max-[429px]:hidden",
             )}
           >
             {job.image && (

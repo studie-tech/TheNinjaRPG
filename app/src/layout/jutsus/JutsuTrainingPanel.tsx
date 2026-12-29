@@ -241,4 +241,8 @@ function Job({
 /** Stands for the running level among the ids of the waiting ones. */
 const RUNNING = "running";
 
-const JOB_BUTTON = cn(MAIN_ACTION, "border-input shrink-0 px-[10px]");
+/** Beside the list its words take two lines, which leaves the text next to it more room. */
+const JOB_BUTTON = cn(
+  MAIN_ACTION,
+  "border-input shrink-0 px-[10px] @min-[600px]:h-auto @min-[600px]:min-h-[36px] @min-[600px]:max-w-[calc(104px*var(--font-scale,1))] @min-[600px]:py-[4px] @min-[600px]:leading-[1.25] @min-[600px]:whitespace-normal @min-[600px]:pointer-coarse:h-auto @min-[600px]:pointer-coarse:min-h-[44px]",
+);

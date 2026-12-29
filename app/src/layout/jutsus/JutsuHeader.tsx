@@ -37,7 +37,7 @@ export function JutsuHeader({
   const { isSearching, fieldRef, toolRef } = search;
   return (
     <div className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-[4px] px-[6px] @min-[600px]:min-h-[56px] @min-[600px]:flex-nowrap @min-[600px]:px-[10px]">
-      <ModeSwitch modes={modes} mode={view.mode} onChange={onMode} isShort />
+      <ModeSwitch modes={modes} mode={view.mode} onChange={onMode} isShort isOnDark />
       <span className="flex min-w-0 flex-1 justify-end">{chip}</span>
       {isSearching && (
         <input

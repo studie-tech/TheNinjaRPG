@@ -106,9 +106,10 @@ describe("formatMinutes", () => {
 });
 
 describe("formatTimeOfDay", () => {
-  it("names the weekday only on another day", () => {
+  it("names the weekday only from a full day ahead, where the time alone is unclear", () => {
     const now = new Date(2026, 2, 4, 23, 50);
-    expect(formatTimeOfDay(new Date(2026, 2, 4, 23, 59), now)).toBe("23:59");
-    expect(formatTimeOfDay(new Date(2026, 2, 5, 0, 5), now)).toBe("Thu 00:05");
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 0, 5), now)).toBe("00:05");
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 23, 49), now)).toBe("23:49");
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 23, 50), now)).toBe("Thu 23:50");
   });
 });

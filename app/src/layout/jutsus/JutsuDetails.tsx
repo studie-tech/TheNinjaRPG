@@ -63,6 +63,7 @@ import {
   canTransferJutsu,
   getContentRole,
 } from "@/utils/permissions";
+import { formatAmount } from "@/utils/string";
 
 /**
  * One jutsu in full, beside the list or over it in narrow windows: what it is and does now
@@ -257,7 +258,8 @@ export function JutsuDetails({
 
         <LevelTable rows={compareJutsuLevels(jutsu, from, to)} from={from} to={to} />
 
-        <dl className="text-scaled-13/17 grid grid-cols-2 gap-x-[16px]">
+        {/* Two in a row, with large text one. */}
+        <dl className="text-scaled-13/17 grid grid-cols-[repeat(auto-fit,minmax(calc(124px*var(--font-scale,1)),1fr))] gap-x-[16px]">
           {getJutsuFacts(jutsu).map((fact) => (
             <DetailRow key={fact.label} {...fact} />
           ))}
@@ -384,7 +386,7 @@ function LevelBar({
         <span className="text-muted-foreground tabular-nums">
           {level >= maxLevel
             ? "Highest level"
-            : `${Math.min(experience, neededExperience).toLocaleString()} of ${neededExperience.toLocaleString()} XP`}
+            : `${formatAmount(Math.min(experience, neededExperience))} of ${formatAmount(neededExperience)} XP`}
         </span>
       </p>
       <p className="text-muted-foreground mt-[2px]">

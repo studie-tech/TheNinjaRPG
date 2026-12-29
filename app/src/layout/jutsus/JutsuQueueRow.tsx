@@ -110,9 +110,9 @@ export function JutsuQueueRow({
         )}
         <QueueHelp />
       </div>
-      {/* On touch the crosses reach into the gaps, never over the next picture: 70px from
-          one to the next, so five fit the 324px of a 360px phone. */}
-      <ul className="flex min-h-[calc(46px+16px*var(--font-scale,1))] shrink-0 gap-[12px] pointer-coarse:gap-[26px] pointer-coarse:pr-[14px]">
+      {/* On touch the crosses reach into the gaps, never over the next picture: 68px from
+          one to the next, so five fit the 316px of a 360px phone. */}
+      <ul className="flex min-h-[calc(46px+16px*var(--font-scale,1))] shrink-0 gap-[12px] pointer-coarse:gap-[24px]">
         {waiting.map((job) => (
           <li key={job.id} className="relative w-[44px]">
             <button
@@ -150,7 +150,7 @@ export function JutsuQueueRow({
               aria-label={`Remove ${job.name}, level ${job.level}, from the queue, ${formatAmount(job.reservedRyo)} ryo back`}
               aria-disabled={isBusy}
               onClick={() => void remove(job)}
-              className="group absolute -top-[8px] -right-[8px] flex h-[24px] w-[24px] cursor-pointer items-start justify-end outline-none aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:-top-[14px] pointer-coarse:-right-[26px] pointer-coarse:h-[44px] pointer-coarse:w-[44px] pointer-coarse:pt-[6px] pointer-coarse:pr-[18px]"
+              className="group absolute -top-[8px] -right-[8px] flex h-[24px] w-[24px] cursor-pointer items-start justify-end outline-none aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:-top-[14px] pointer-coarse:-right-[24px] pointer-coarse:h-[44px] pointer-coarse:w-[44px] pointer-coarse:pt-[6px] pointer-coarse:pr-[16px]"
             >
               <span className="bg-foreground text-background group-focus-visible:ring-ring grid h-[20px] w-[20px] place-items-center rounded-full group-focus-visible:ring-3">
                 <X className="h-[13px] w-[13px]" aria-hidden />

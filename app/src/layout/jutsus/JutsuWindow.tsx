@@ -239,10 +239,11 @@ export function JutsuWindow({
     <div ref={rootRef} data-jutsu-window className="@container">
       <div
         className={cn(
-          // Phones leave some 200px to the game's bars above and below. In wide windows the
+          // Phones leave some 220px to the game's bars above and below. In wide windows the
           // whole frame fits an 800px high screen; 760px hold three rows of tiles above a
           // loadout of two rows. Shorter screens scroll the page instead of the list alone.
-          "flex h-[clamp(480px,calc(100dvh-200px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(560px,calc(100dvh-32px),760px)]",
+          // The sector layout shows pages in a dialog, which leaves some 200px less.
+          "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(560px,calc(100dvh-32px),760px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),760px)]",
           DARK_SURFACE,
         )}
       >
