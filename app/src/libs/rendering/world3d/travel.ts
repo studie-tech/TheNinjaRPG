@@ -200,6 +200,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let routeLandmarks: TravelSnapshot["landmarks"];
   let routeResidents: TravelSnapshot["residents"];
   let routeFinder: TravelSnapshot["localPathFinder"];
+  let routePath: TravelSnapshot["routePath"];
   let routeKey = "",
     pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
   let actorHover: string | null | undefined;
@@ -829,17 +830,20 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       target?.sector === snapshot.sector && snapshot.thirdPerson
         ? snapshot.localPathFinder
         : null;
+    const walk = travelling && finder ? snapshot.routePath : undefined;
     if (
       key === routeKey &&
       (!key ||
         (routeLandmarks === snapshot.landmarks &&
           routeResidents === snapshot.residents &&
-          routeFinder === finder))
+          routeFinder === finder &&
+          routePath === walk))
     )
       return false;
     routeLandmarks = snapshot.landmarks;
     routeResidents = snapshot.residents;
     routeFinder = finder;
+    routePath = walk;
     routeKey = key;
     const points: Vector3[] = [];
     const nav = snapshot.nav;
@@ -847,7 +851,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (key && target && finder) {
       const start = finder.grid.getHex({ col: snapshot.col, row: snapshot.row });
       const end = finder.grid.getHex({ col: target.x, row: target.y });
-      if (start && end) path = walkPath(finder, start, end, snapshot);
+      if (start && end) {
+        // The marker follows a fixed path through the crowd. Draw the remaining
+        // edges instead of searching again at every step. Hex identity excludes
+        // a replaced grid, a different destination or an off-path correction.
+        const index = walk?.at(-1) === end ? walk.indexOf(start) : -1;
+        path =
+          walk && index >= 0
+            ? walk.slice(index)
+            : walkPath(finder, start, end, snapshot);
+      }
     } else if (key && target && nav) {
       const from = nav.offsetOf(snapshot.sector),
         to = nav.offsetOf(target.sector);

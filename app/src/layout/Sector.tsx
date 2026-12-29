@@ -362,6 +362,7 @@ const Sector = (props: SectorProps) => {
   });
   const movePendingRef = useRef(false);
   const moveTargetRef = useRef<TravelSnapshot["routeTarget"]>(null);
+  const movePathRef = useRef<TerrainHex[] | undefined>(undefined);
   const mountedRef = useRef(true);
   useEffect(() => {
     // Remote walks belong to one visit. The viewer's own step can cross the border.
@@ -2014,6 +2015,7 @@ const Sector = (props: SectorProps) => {
     onSettled: async (_data, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
+      movePathRef.current = undefined;
       moveSupersededRef.current = false;
       crossingSectorRef.current = null;
       if (mountedRef.current) {
@@ -2072,6 +2074,7 @@ const Sector = (props: SectorProps) => {
     // Global mutation guards may yield before onMutate; reserve the move and its selected route now.
     movePendingRef.current = true;
     moveTargetRef.current = routeTargetRef.current;
+    movePathRef.current = input.path;
     void executeMove(input).catch(() => undefined);
   };
 
@@ -3052,6 +3055,10 @@ const Sector = (props: SectorProps) => {
             actorRevision: actorRevisionRef.current,
             motionSteps: motionStepsRef.current,
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
+            routePath:
+              moveTargetRef.current === routeTargetRef.current
+                ? movePathRef.current
+                : undefined,
             sector: sectorRef.current,
             viewer: userRef.current,
             users:

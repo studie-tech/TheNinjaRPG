@@ -91,6 +91,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   enabled: boolean;
   /** Committed destination takes precedence over hover while the journey is in progress. */
   routeTarget?: { sector: number; x: number; y: number } | null;
+  /** The edges selected for this local walk, shared with the marker animation. */
+  routePath?: readonly TerrainHex[];
   /** Ungated world-clock brightness; ambient and contact-shadow consumers apply their own preference. */
   brightness: number;
   /** Server-corrected cycle clock; null disables cycle-dependent directional lighting. */

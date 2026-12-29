@@ -428,6 +428,46 @@ it("walks around a visible post but still reaches the post and a narrow lane beh
   scene.dispose();
 });
 
+it("trims the selected walk without searching again until the marker or target leaves it", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  const scene = await createWorldTravelScene(f.options);
+  const { grid } = scene.sectors.get(724)!;
+  const finder = new PathCalculator(grid);
+  const tile = (col: number, row: number) => grid.getHex({ col, row })!;
+  f.state.landmarks = [{ key: "pile", kind: "firewood", x: 4, y: 5 }];
+  const path = scene.walkPath(finder, tile(4, 4), tile(4, 6))!;
+  expect(path).toHaveLength(4);
+  // A disappearing post must not straighten the line through a committed detour.
+  f.state.landmarks = [];
+  f.state.localPathFinder = finder;
+  f.state.routeTarget = { sector: 724, x: 4, y: 6 };
+  f.state.routePath = path;
+  const search = vi.spyOn(finder, "getShortestPath");
+  const line = f.game.scene.children.find((child) => child instanceof Line)!;
+  const drawAt = (hex: TerrainHex, now: number) => {
+    f.state.col = hex.col;
+    f.state.row = hex.row;
+    scene.recenter();
+    f.advance(now);
+    return line.geometry.getAttribute("position").count;
+  };
+  expect(drawAt(path[0]!, 1000)).toBe(4);
+  expect(drawAt(path[1]!, 1200)).toBe(3);
+  expect(search).not.toHaveBeenCalled();
+  expect(drawAt(tile(4, 5), 1400)).toBe(2);
+  expect(search).toHaveBeenCalledTimes(1);
+  f.state.routeTarget = { sector: 724, x: 4, y: 7 };
+  expect(drawAt(path[0]!, 1600)).toBe(4);
+  expect(search).toHaveBeenCalledTimes(2);
+  f.state.routeTarget = { sector: 724, x: 4, y: 6 };
+  f.state.routePath = undefined;
+  expect(drawAt(path[0]!, 1800)).toBe(3);
+  expect(search).toHaveBeenCalledTimes(3);
+  scene.dispose();
+});
+
 it("keeps a water crossing when walking around a post without adding a new one", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
