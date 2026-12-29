@@ -94,6 +94,7 @@ describe("daily-emails-sync cron", () => {
         username: "ninja",
         firstName: "A",
         lastName: "B",
+        externalAccounts: [{ provider: "facebook", firstName: "A", lastName: "B" }],
         primaryEmailAddress: { emailAddress: "ninja@example.com" },
         lastActiveAt: 2000,
       },
@@ -102,8 +103,23 @@ describe("daily-emails-sync cron", () => {
         username: null,
         firstName: "Ada",
         lastName: "Lee",
+        externalAccounts: [
+          { provider: "google", firstName: "Ada", lastName: "Lee" },
+          { provider: "facebook", firstName: "Grace", lastName: "Kim" },
+        ],
         primaryEmailAddress: { emailAddress: "ada@example.com" },
         lastActiveAt: 3000,
+      },
+      {
+        id: "facebook",
+        username: null,
+        firstName: "Grace",
+        lastName: "Lee",
+        externalAccounts: [
+          { provider: "oauth_facebook", firstName: "Grace", lastName: "Kim" },
+        ],
+        primaryEmailAddress: { emailAddress: "grace@example.com" },
+        lastActiveAt: 3500,
       },
       {
         id: "noEmail",
@@ -132,6 +148,13 @@ describe("daily-emails-sync cron", () => {
         email: "ada@example.com",
         secret: expect.any(String),
         lastActivity: new Date(3000),
+      },
+      {
+        userId: "facebook",
+        callName: null,
+        email: "grace@example.com",
+        secret: expect.any(String),
+        lastActivity: new Date(3500),
       },
     ]);
   });

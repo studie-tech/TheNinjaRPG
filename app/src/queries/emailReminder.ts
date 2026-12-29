@@ -23,7 +23,7 @@ export const insertEmailReminderForGET = (
   client: Pick<DrizzleClient, "insert">,
   newReminders: {
     userId: string;
-    callName: string;
+    callName: string | null;
     email: string;
     secret: string;
     lastActivity: Date;

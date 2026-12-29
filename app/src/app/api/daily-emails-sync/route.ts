@@ -7,6 +7,7 @@ import {
   listEmailReminderForDailySync as listEmailReminderForGET,
 } from "@/queries/emailReminder";
 import { drizzleDB } from "@/server/db";
+import { normalizeClerkProvider } from "@/server/utils/clerk";
 import { authenticateCronRequest } from "@/server/utils/cron";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { MONTH_S, secondsFromNow } from "@/utils/time";
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
       return [
         {
           userId: user.id,
-          callName: user.username || `${user.firstName} ${user.lastName}`,
+          callName: reminderName(user),
           email: mail.emailAddress,
           secret: nanoid(21),
           lastActivity: new Date(user.lastActiveAt ?? 0),
@@ -79,3 +80,16 @@ export async function GET(request: Request) {
     return Response.json(`OK - Fetched ${allClerkUsers.length} users`);
   });
 }
+
+// A Clerk page can predate a completed deletion. Never copy a Facebook name
+// from that snapshot into a new reminder, even if only one field still matches.
+const reminderName = (user: User) => {
+  if (user.username) return user.username;
+  const hasFacebookName = user.externalAccounts.some(
+    (account) =>
+      normalizeClerkProvider(account.provider) === "facebook" &&
+      ((user.firstName && user.firstName === account.firstName) ||
+        (user.lastName && user.lastName === account.lastName)),
+  );
+  return hasFacebookName ? null : `${user.firstName} ${user.lastName}`;
+};
