@@ -43,7 +43,7 @@ import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useGameMenu } from "@/hooks/useGameMenu";
 import { selectVillageAccess, useSectorVillage } from "@/hooks/useSectorVillage";
 import AvatarImage from "@/layout/Avatar";
-import Countdown from "@/layout/Countdown";
+import Countdown, { setClockText } from "@/layout/Countdown";
 import { FighterEffects } from "@/layout/FighterEffects";
 import Image from "@/layout/Image";
 import LevelUpBtn from "@/layout/LevelUpBtn";
@@ -877,11 +877,7 @@ const SidebarLinkRow: React.FC<{
 export const GameClock: React.FC = () => {
   const clock = React.useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const update = () => {
-      const label = clock.current,
-        time = getGameTime();
-      if (label && label.textContent !== time) label.textContent = time;
-    };
+    const update = () => setClockText(clock.current, getGameTime());
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
