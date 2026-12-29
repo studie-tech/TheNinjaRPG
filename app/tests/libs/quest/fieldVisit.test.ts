@@ -91,6 +91,59 @@ describe("private field readers", () => {
       npcInteractionType: "FRIENDLY",
     });
   });
+  it("follows the most recent selected stop and ignores stale coordinates on other branches", () => {
+    const def = attempt[0]!.quest;
+    const medical = (after: string[]) => ({
+      ...def,
+      questType: "medical" as const,
+      content: {
+        ...def.content,
+        postDialogue: { ...def.content.postDialogue!, field: { after, resident } },
+      },
+    });
+    const route = medical(["find", "arrive"]);
+    expect(encounterProblem(route)).toBeUndefined();
+    expect(postDialogue.parse(route.content.postDialogue)).toEqual(
+      route.content.postDialogue,
+    );
+    for (const ids of [["find", "find"], ["arrive", "missing"], ["arrive", "last"], []])
+      expect(encounterProblem(medical(ids))).toContain("arrival");
+    expect(encounterProblem({ ...route, teamEnabled: true })).toContain("solo");
+    expect(encounterProblem({ ...route, questType: "story" })).toContain("arrival");
+
+    const attempts = [{ ...attempt[0]!, quest: route }];
+    const second = {
+      id: "find",
+      done: true,
+      selectedNextObjectiveId: "finish",
+      sector: 2,
+      longitude: 3,
+      latitude: 3,
+    };
+    const away = { ...map, sector: 2 };
+    const stale = progress([second]);
+    expect(stageFieldVisit(map, attempts, stale, clear)?.story.letter.id).toBe("last");
+    expect(stageFieldVisit(away, attempts, stale, clear)).toBeUndefined();
+    const back = progress([
+      { id: "last", done: true, selectedNextObjectiveId: "find" },
+      second,
+    ]);
+    expect(stageFieldVisit(map, attempts, back, clear)).toBeUndefined();
+    const visit = stageFieldVisit(away, attempts, back, clear);
+    expect(visit?.story.letter.id).toBe("finish");
+    expect(visit?.map.anchors.at(-1)).toMatchObject({ x: 3, y: 3 });
+    second.sector = 1;
+    const local = progress([
+      { id: "last", done: true, selectedNextObjectiveId: "find" },
+      second,
+    ]);
+    expect(
+      stageFieldVisit(map, attempts, local, clear)?.map.anchors.at(-1),
+    ).toMatchObject({ x: 3, y: 3 });
+    local[0]!.failed = true;
+    expect(stageFieldVisit(map, attempts, local, clear)).toBeUndefined();
+  });
+
   it("keeps a reader on clear ground even if trees block the travelling camera", () => {
     const visit = stageFieldVisit(
       map,

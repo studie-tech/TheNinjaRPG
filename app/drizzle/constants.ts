@@ -1410,7 +1410,11 @@ export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
   "errand",
 ];
 /** A solo, consecutive quest of these types can introduce its letters at home posts. */
-export const LOCAL_GREETING_QUEST_TYPES: readonly QuestType[] = ["starter", "story"];
+export const LOCAL_GREETING_QUEST_TYPES: readonly QuestType[] = [
+  "starter",
+  "story",
+  "medical",
+];
 /** These quests can offer conversations without changing their normal completion rules. */
 export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
   ...LOCAL_GREETING_QUEST_TYPES,

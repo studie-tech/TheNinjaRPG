@@ -1,5 +1,9 @@
 import type { UserQuest } from "@/drizzle/schema";
-import { getActiveObjective, hasUnclaimedPredecessorReward } from "@/libs/objectives";
+import {
+  getActiveObjective,
+  hasUnclaimedPredecessorReward,
+  selectedObjectivePath,
+} from "@/libs/objectives";
 import { isWanderTile } from "@/libs/overworldWander";
 import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { hasFieldNotes } from "@/libs/quest/residentStory";
@@ -10,6 +14,7 @@ import {
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+import { readerArrivals } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
@@ -108,7 +113,16 @@ export function stageFieldVisit(
       };
     }
     if (!field) continue;
-    const arrival = tracker.goals.find((g) => g.id === field.after);
+    // Only the last stop on this branch can supply the speaker. Old saves can
+    // skip questions or retain completed goals from a different branch.
+    const { objectives } = quest.content;
+    const { ids } = selectedObjectivePath(objectives, tracker);
+    const stop = ids.reverse().find((id) => {
+      const o = objectives.find((entry) => entry.id === id);
+      return o?.task !== "dialog" || !!o.overworldPlacementId;
+    });
+    if (!stop || !readerArrivals(field).includes(stop)) continue;
+    const arrival = tracker.goals.find((g) => g.id === stop);
     if (
       !arrival?.done ||
       arrival.sector !== map.sector ||
@@ -116,22 +130,6 @@ export function stageFieldVisit(
       arrival.latitude == null
     )
       continue;
-    // Follow the player's saved answers, including earlier routes with fewer questions.
-    let next = arrival.selectedNextObjectiveId;
-    const visited = new Set<string>();
-    while (next && next !== letter.id && !visited.has(next)) {
-      visited.add(next);
-      if (
-        !quest.content.objectives.some(
-          (o) => o.id === next && o.task === "dialog" && !o.overworldPlacementId,
-        )
-      )
-        break;
-      next = tracker.goals.find(
-        (g) => g.id === next && g.done,
-      )?.selectedNextObjectiveId;
-    }
-    if (next !== letter.id) continue;
 
     const at = { x: arrival.longitude, y: arrival.latitude };
     if (!getSectorTile(map, at) || map.anchors.some((a) => a.key === key)) continue;

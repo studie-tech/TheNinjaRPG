@@ -617,5 +617,12 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
   expect(view.queryByLabelText(/Reader name/)).toBeNull();
   input(/Field reader after arrival/, "wake");
   expect(last?.field?.after).toBe("wake");
+  input(/Add another arrival/, "home");
+  expect(last?.field?.after).toEqual(["wake", "home"]);
+  expect(view.queryByLabelText(/Add another arrival/)).toBeNull();
+  input(/Reader name/, "Guide");
+  input(/Reader stop/, "");
+  expect(last?.field?.after).toBe("wake");
+  expect(last?.field?.resident.name).toBe("Guide");
   expect(last?.topics).toEqual(saved);
 });

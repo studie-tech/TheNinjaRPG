@@ -218,10 +218,10 @@ export const postDialogue = z
         "Choose one permanent character or private reader.",
       )
       .optional(),
-    // One private reader stays beside the saved arrival tile through consecutive letters.
+    // A private reader follows the player's saved route between selected stops.
     field: z
       .strictObject({
-        after: objectiveId,
+        after: z.union([objectiveId, z.array(objectiveId).min(1).max(50)]),
         resident: villagePost.shape.resident.unwrap(),
       })
       .optional(),
@@ -236,6 +236,11 @@ export const postDialogue = z
     "Add at least one conversation topic.",
   );
 export type PostDialogue = z.infer<typeof postDialogue>;
+
+/** A single stop keeps its original scalar ID in authored content. */
+export function readerArrivals(field: PostDialogue["field"]) {
+  return !field ? [] : Array.isArray(field.after) ? field.after : [field.after];
+}
 
 /** Match by stable village ID. The published anchor supplies the resident's identity. */
 export function homeGreetings(visit: PostDialogue) {
@@ -395,33 +400,40 @@ export function encounterProblem(quest: {
   }
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
-      return "Optional visits belong to starters, stories, achievements, tiers and dailies without an assigned route.";
+      return "Optional visits belong to starters, stories, medical missions, achievements, tiers and dailies without an assigned route.";
     const allowsGreetings = LOCAL_GREETING_QUEST_TYPES.includes(quest.questType);
     if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
-      return "Starter and story visits require a solo quest with consecutive objectives.";
+      return "Local greetings require a solo quest with consecutive objectives.";
     if (
-      quest.questType === "story" &&
+      (quest.questType === "story" || quest.questType === "medical") &&
       (visit.briefing || visit.ending || !visit.topics.length)
     )
-      return "Choose local greetings for a story quest, without a separate briefing or ending.";
+      return "Choose local greetings without a separate briefing or ending.";
     if (quest.requiredVillage && visit.briefing?.boardAnchor)
       return "Choose just the local speaker for a village-specific visit.";
     if (visit.field) {
-      const arrival = objectives.find((o) => o.id === visit.field?.after);
+      const arrivals = readerArrivals(visit.field);
       if (
-        quest.questType !== "starter" ||
+        (quest.questType !== "starter" && quest.questType !== "medical") ||
         visit.briefing ||
         visit.field.resident.onVisit ||
         visit.field.resident.isDutyOfficer ||
-        arrival?.task !== "move_to_location" ||
-        !objectives.some(
-          (o) =>
-            o.id === arrival.nextObjectiveId &&
-            o.task === "dialog" &&
-            !o.overworldPlacementId,
-        )
+        !arrivals.length ||
+        new Set(arrivals).size !== arrivals.length ||
+        !arrivals.every((id) => {
+          const arrival = objectives.find((o) => o.id === id);
+          return (
+            arrival?.task === "move_to_location" &&
+            objectives.some(
+              (o) =>
+                o.id === arrival.nextObjectiveId &&
+                o.task === "dialog" &&
+                !o.overworldPlacementId,
+            )
+          );
+        })
       )
-        return "A field reader needs a starter arrival followed by a letter.";
+        return "Choose distinct arrivals followed by letters for a starter or medical field reader.";
     }
     const ids = new Set(objectives.map((o) => o.id));
     if (

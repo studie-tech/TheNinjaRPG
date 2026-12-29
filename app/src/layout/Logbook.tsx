@@ -671,9 +671,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   const showScene =
     props.showScene &&
-    !fieldNotes &&
     !userData?.encounter &&
-    (quest.questType === "starter" || !!meeting || !quest.content.postDialogue);
+    (quest.questType === "medical" ||
+      (!fieldNotes &&
+        (quest.questType === "starter" || !!meeting || !quest.content.postDialogue)));
+  const privateReader = !!(meeting?.reader || quest.content.postDialogue?.field);
   const liveDialog =
     activeObjective?.task === "dialog" &&
     !!userData?.encounter?.steps.some(
@@ -1183,10 +1185,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             <QuestDialogScene
               background={background}
               characters={characters}
-              description={meeting?.reader ? undefined : shownText}
+              description={privateReader ? undefined : shownText}
             />
             {/* Keep a private reader’s terms on the same scroll as the choices. */}
-            {meeting?.reader && shownText && (
+            {privateReader && shownText && (
               <div data-reading-text className="px-3">
                 {parseHtml(shownText)}
               </div>

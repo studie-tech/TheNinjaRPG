@@ -640,7 +640,7 @@ describe("claims in the dock", () => {
 const renderLongConversation = (
   compact?: boolean,
   description = "",
-  reader = false,
+  reader: boolean | "medical" = false,
 ) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
@@ -651,25 +651,36 @@ const renderLongConversation = (
   const quest = {
     id: "saga",
     name: "Saga",
-    questType: reader ? "special" : "event",
+    questType: reader === "medical" ? "medical" : reader ? "special" : "event",
     description,
     consecutiveObjectives: true,
     content: {
-      postDialogue: reader
-        ? {
-            topics: [],
-            meeting: {
-              reader: {},
-              sector: 42,
-              longitude: 5,
-              latitude: 2,
-              label: "Visit the officer",
-            },
-          }
-        : undefined,
+      postDialogue:
+        reader === "medical"
+          ? {
+              topics: [
+                {
+                  objectiveId: "first",
+                  greetings: [{ villageId: "town", anchor: "hall", line: "A letter." }],
+                },
+              ],
+              field: { after: ["second", "third"], resident: {} },
+            }
+          : reader
+            ? {
+                topics: [],
+                meeting: {
+                  reader: {},
+                  sector: 42,
+                  longitude: 5,
+                  latitude: 2,
+                  label: "Visit the officer",
+                },
+              }
+            : undefined,
       objectives: steps.map((id, i) => ({
         id,
-        task: "dialog",
+        task: reader === "medical" && i === 2 ? "move_to_location" : "dialog",
         description: `${id} words`,
         nextObjectiveId: [
           {
@@ -699,7 +710,7 @@ const renderLongConversation = (
       }
       tracker={{ id: "saga", goals } as never}
       compact={compact}
-      showScene={reader}
+      showScene={!!reader}
       hideTitle
     />,
   );
@@ -716,6 +727,17 @@ describe("logbook earlier dialogue", () => {
     expect(
       screen.getByRole("link", { name: /Visit the officer/ }).getAttribute("href"),
     ).toBe("/travel?sector=42&longitude=5&latitude=2&reader=saga");
+  });
+
+  it("keeps medical case illustrations and their choices on one scroll with a visiting reader", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("medical") as never,
+    );
+    renderLongConversation(false, "Terms", "medical");
+    expect(
+      screen.getByText("fourth words").closest("[data-reading-text]"),
+    ).toBeTruthy();
+    expect(screen.getByText("After fourth")).toBeTruthy();
   });
 
   it("keeps earlier dialogue folded behind a link until the player opens it", () => {

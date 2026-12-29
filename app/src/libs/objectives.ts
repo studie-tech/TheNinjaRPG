@@ -367,7 +367,7 @@ export const isQuestComplete = (
  * selects a branch but does not satisfy the objective that owns it. `cyclic` reports a
  * selection that loops back on itself.
  */
-const selectedObjectivePath = (
+export const selectedObjectivePath = (
   objectives: AllObjectivesType[],
   tracker: QuestTrackerType,
 ) => {

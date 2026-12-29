@@ -27,6 +27,7 @@ import {
   postDialogue,
   postPickupSeconds,
   postResident,
+  readerArrivals,
   usesEncounterPosts,
   type VillageEncounter,
   type VillagePost,
@@ -920,7 +921,7 @@ export function PostDialogueEditor({
             Let players visit a resident for optional conversations. Progress and
             rewards stay on the quest card.
           </p>
-          {quest.questType !== "story" && (
+          {quest.questType !== "story" && quest.questType !== "medical" && (
             <Button
               disabled={disabled || !topics.length}
               onClick={() => {
@@ -1039,7 +1040,7 @@ export function PostDialogueEditor({
   return (
     <ContentBox title="Resident dialogue" initialBreak>
       <fieldset className="@container space-y-3 p-3" disabled={disabled}>
-        {starter && local && (
+        {(starter || quest.questType === "medical") && local && (
           <FieldReaderEditor
             objectives={objectives}
             value={scene.field}
@@ -1223,44 +1224,64 @@ function FieldReaderEditor({
       ),
   );
   if (!arrivals.length && !value) return null;
+  const stops = readerArrivals(value);
+  const setArrival = (index: number, id: string) => {
+    const next = [...stops];
+    next[index] = id;
+    const ids = [...new Set(next.filter(Boolean))];
+    update(
+      ids[0]
+        ? {
+            after: ids.length === 1 ? ids[0] : ids,
+            resident: value?.resident ?? {
+              ...dutyOfficer,
+              name: "Reader",
+              role: "Guide",
+              greeting: "Your letter is ready.",
+            },
+          }
+        : undefined,
+    );
+  };
   const edit = (patch: Partial<NonNullable<VillagePost["resident"]>>) => {
     if (value) update({ ...value, resident: { ...value.resident, ...patch } });
   };
   return (
     <div className="rounded border p-2">
-      <label>
-        Field reader after arrival
-        <select
-          className={field}
-          value={value?.after ?? ""}
-          onChange={(e) => {
-            const after = e.target.value;
-            update(
-              after
-                ? {
-                    after,
-                    resident: value?.resident ?? {
-                      ...dutyOfficer,
-                      name: "Examiner",
-                      role: "Proctor",
-                      greeting: "Your paper is ready.",
-                    },
-                  }
-                : undefined,
-            );
-          }}
-        >
-          <option value="">No field reader</option>
-          {value && !arrivals.some((o) => o.id === value.after) && (
-            <option value={value.after}>{value.after} (missing arrival)</option>
-          )}
-          {arrivals.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.id} · {stripHtmlPreview(o.description ?? "")}
-            </option>
-          ))}
-        </select>
-      </label>
+      {[...stops, ...(arrivals.some((a) => !stops.includes(a.id)) ? [""] : [])].map(
+        (id, i) => (
+          <label key={id}>
+            {i === 0
+              ? "Field reader after arrival"
+              : id
+                ? "Reader stop"
+                : "Add another arrival"}
+            <select
+              className={field}
+              value={id}
+              onChange={(e) => setArrival(i, e.target.value)}
+            >
+              <option value="">
+                {!id && stops.length
+                  ? "Choose an arrival"
+                  : stops.length > 1
+                    ? "Remove this stop"
+                    : "No field reader"}
+              </option>
+              {id && !arrivals.some((o) => o.id === id) && (
+                <option value={id}>{id} (missing arrival)</option>
+              )}
+              {arrivals
+                .filter((o) => o.id === id || !stops.includes(o.id))
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.id} · {stripHtmlPreview(o.description ?? "")}
+                  </option>
+                ))}
+            </select>
+          </label>
+        ),
+      )}
       {value && (
         <>
           <p className="mb-2">
