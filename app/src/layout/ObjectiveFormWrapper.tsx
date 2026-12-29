@@ -249,6 +249,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         name: `lvl ${ai.level}: ${ai.username}`,
       }))
     : undefined;
+  const resourceLabels: Record<string, string> = {
+    resourceKind: "World source",
+    resourceHabitat: "Preferred ground",
+    resourceBiome: "Globe terrain",
+    resourceSpread: "Source frequency",
+  };
   const formData: FormEntry<Attribute>[] = attributes
     .filter(
       (value) =>
@@ -258,6 +264,14 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
             watchAll.victoryCondition === "Survive rounds")),
     )
     .filter((value) => value !== "reward_packages")
+    .filter(
+      (value) =>
+        !value.startsWith("resource") ||
+        (props.quest.questType === "gathering" &&
+          locationType === "random" &&
+          (sectorType === "random" ||
+            !["resourceBiome", "resourceSpread"].includes(value))),
+    )
     .filter(
       (value) =>
         String(value) !== "allowOutlawCrimes" ||
@@ -548,7 +562,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           id: value,
           type: "str_array",
           values: innerType.options as string[],
-          label: FORM_LABEL_MAP[value] ?? value,
+          label: resourceLabels[value] ?? FORM_LABEL_MAP[value] ?? value,
         };
       } else if (
         innerType instanceof z.ZodArray &&
@@ -600,6 +614,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           PROTECTED_ALLY in an attacker’s AI rules to focus on the protected allies.
           {watchAll.victoryCondition === "Survive rounds" &&
             " Defeating all attackers also ends the battle early."}
+        </p>
+      )}
+      {watchTask === "collect_item" && props.quest.questType === "gathering" && (
+        <p className="text-muted-foreground text-sm">
+          A single timed collection with random tile placement can grow or surface on
+          the map. Choose a world source to enable a new material. Auto uses the
+          material’s standard appearance, if available. Off keeps a Logbook collection.
+          Terrain and frequency apply to random sectors. A published map can pin the
+          source with a resource anchor.
         </p>
       )}
       {"applyBuffs" in shownTag && (

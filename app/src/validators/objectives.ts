@@ -84,6 +84,7 @@ import {
   MAX_PLAYER_LEVEL,
   MasteryTypes,
   MEDNIN_RANKS,
+  OverworldHabitats,
   QUEST_LIMIT_UNLIMITED,
   QUEST_MAX_ATTACKER_WAVES,
   QUEST_MAX_ATTACKERS,
@@ -840,6 +841,12 @@ export const CollectItem = z.object({
   collectItemIds: z.array(z.string()).prefault([]),
   delete_on_complete: z.coerce.boolean().prefault(false),
   collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
+  resourceKind: z
+    .enum(["auto", "off", "ore", "crystal", "flower", "moss", "grass"])
+    .optional(),
+  resourceHabitat: z.enum(["auto", "rock", "shade", "shore", "sun"]).optional(),
+  resourceBiome: z.enum(["auto", "all", ...OverworldHabitats]).optional(),
+  resourceSpread: z.enum(["auto", "sparse", "scattered", "common"]).optional(),
   ...complexObjectiveFields,
 });
 

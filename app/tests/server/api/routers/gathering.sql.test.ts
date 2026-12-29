@@ -8,12 +8,17 @@ import {
   userData,
   userItem,
 } from "@/drizzle/schema";
+import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
 import { Pusher } from "@/libs/pusher";
 import { updateUserDataForMoveInSector } from "@/queries/travel";
 import { appRouter } from "@/server/api/root";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
+import { resourceSectors } from "@/server/utils/fieldResources";
 import { upsertQuestEntry } from "@/server/utils/questAssignment";
-import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
+import {
+  getSectorTileType,
+  invalidatePublishedMapCache,
+} from "@/server/utils/sectorMap";
 import { CollectItem } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
@@ -234,6 +239,73 @@ describeWithDatabase("personal gathering", () => {
       previousAttempts: 2,
       previousCompletes: 1,
     });
+  });
+  it("lets a designer place a paired collection and keeps the pickup separate from contract quantities", async () => {
+    const db = await getTestDatabase();
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing definition");
+    const objective = fieldObjective(definition);
+    if (!objective) throw new Error("Missing collection");
+    const authored = {
+      ...definition,
+      id: "custom-source",
+      content: { ...definition.content, objectives: [objective] },
+    };
+    expect(fieldObjective(authored)).toBeUndefined();
+    objective.resourceKind = "crystal";
+    objective.resourceHabitat = "shore";
+    objective.sectorType = "random";
+    objective.resourceBiome = "snow";
+    expect(resourceProfile(authored)).toMatchObject({
+      kind: "crystal",
+      habitat: "shore",
+      biome: "snow",
+    });
+    const user = { sector, userId };
+    const seam = resourceSectors(authored, user, 0);
+    expect(seam.length).toBeGreaterThan(0);
+    expect(
+      seam.every((s) => getSectorTileType(s) === 3 && s !== 335 && s !== 222),
+    ).toBe(true);
+    expect(resourceSectors(authored, { ...user, sector: 177 }, 0)).toEqual(seam);
+    expect(resourceSectors(authored, user, 1).some((s) => seam.includes(s))).toBe(
+      false,
+    );
+    objective.sectorType = "specific";
+    objective.sector = sector;
+    objective.collectItemIds.push("silver");
+    objective.reward_items.push({ ids: ["silver"], number: 100, quantity: 1 });
+    await insertItems([{ id: "silver", name: "Silver" }]);
+    await db
+      .update(quest)
+      .set({ content: authored.content })
+      .where(eq(quest.id, questId));
+    const { caller, timer, finish } = await setup();
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(true);
+    const items = await db.query.userItem.findMany();
+    expect(
+      items.filter((i) => i.itemId === "silver").reduce((n, i) => n + i.quantity, 0),
+    ).toBe(2);
+    expect(
+      items.filter((i) => i.itemId === itemId).reduce((n, i) => n + i.quantity, 0),
+    ).toBe(4);
+  });
+  it("does not grant a changed contract or credit an old revision", async () => {
+    const { db, caller, timer, finish } = await setup();
+    await db
+      .update(quest)
+      .set({ updatedAt: new Date(timer.deadline) })
+      .where(eq(quest.id, questId));
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
+    const [site] = await caller.gathering.sources({ sector });
+    expect(site?.timer).toBeUndefined();
+    if (!site) throw new Error("Missing revised source");
+    expect((await caller.gathering.work({ ...site, action: "start" })).success).toBe(
+      true,
+    );
   });
   it("fails closed after a map publication or an inventory failure", async () => {
     const { db, caller, timer, finish } = await setup();

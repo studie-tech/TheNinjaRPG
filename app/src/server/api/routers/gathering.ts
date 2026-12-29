@@ -6,8 +6,8 @@ import { getActivityBonuses } from "@/libs/activityBonuses";
 import {
   fieldObjective,
   type ResourceSite,
-  resourceAppearances,
   resourcePockets,
+  resourceProfile,
 } from "@/libs/fieldResources";
 import { getGatheringItemDrops } from "@/libs/gathering";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
@@ -26,7 +26,6 @@ import {
 } from "@/queries/fieldResources";
 import {
   executeResultForCommitQuestObjectiveRewards,
-  fetchQuest,
   fetchQuestDiscoveryCandidates,
   fetchUserQuestByQuestId,
   selectItemForUpdateRewards2,
@@ -34,6 +33,7 @@ import {
 import { fetchUpdatedUser } from "@/routers/profile";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
+import { resourceSectors } from "@/server/utils/fieldResources";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
 import { fetchPublishedMapRevision } from "@/server/utils/sectorMap";
@@ -59,7 +59,7 @@ export const gatheringRouter = createTRPCRouter({
         fetchPublishedMapRevision(ctx.drizzle, input.sector),
       ]);
       if (!world || user?.occupation !== "GATHERING") return [];
-      const pockets = resourcePockets(world.map);
+      const pockets = resourcePockets(world.map, quests);
       return quests.flatMap((quest) => {
         const work = user.questData?.find((t) => t.id === quest.id)?.fieldWork;
         if (
@@ -106,19 +106,20 @@ export const gatheringRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { userId, drizzle: client } = ctx;
-      const [snapshot, quest, history, world, candidates] = await Promise.all([
+      const [snapshot, quests, history, world, candidates] = await Promise.all([
         fetchUpdatedUser({
           client,
           userId,
           hideInformation: false,
           rejectIsolatedPyramid: true,
         }),
-        fetchQuest(client, input.questId),
+        fetchQuestDiscoveryCandidates(client, userId, { questTypes: ["gathering"] }),
         fetchUserQuestByQuestId(client, userId, input.questId),
         fetchPublishedMapRevision(client, input.sector),
         input.action === "finish" ? selectItemForUpdateRewards2(client) : [],
       ]);
       const { user } = snapshot;
+      const quest = quests.find((q) => q.id === input.questId);
       if (
         !user ||
         snapshot.isPyramidIsolated ||
@@ -143,7 +144,7 @@ export const gatheringRouter = createTRPCRouter({
         user,
         history?.previousCompletes ?? 0,
         world,
-        resourcePockets(world.map),
+        resourcePockets(world.map, quests),
       );
       if (
         !site ||
@@ -164,7 +165,7 @@ export const gatheringRouter = createTRPCRouter({
       if (access) return errorResponse(access);
       if (!isQuestRankAllowed(quest, user))
         return errorResponse("Your rank cannot gather this resource.");
-      const allowed = isAvailableUserQuests({ ...quest, ...history }, user);
+      const allowed = isAvailableUserQuests({ ...history, ...quest }, user);
       if (!allowed.check) return errorResponse(allowed.message);
       const active =
         history && !history.endAt && !history.completed ? history : undefined;
@@ -407,22 +408,18 @@ type Published = NonNullable<Awaited<ReturnType<typeof fetchPublishedMapRevision
 
 const resolveSite = (
   quest: Quest,
-  user: { sector: number; village?: { sector: number } | null },
+  user: { userId: string; sector: number; village?: { sector: number } | null },
   generation: number,
   world: Published,
   pockets: ReturnType<typeof resourcePockets>,
 ): ResourceSite | undefined => {
   const objective = fieldObjective(quest);
-  const appearance = resourceAppearances[quest.id];
+  const appearance = resourceProfile(quest);
   if (!objective || !appearance) return;
-  const sector =
-    objective.sectorType === "user_village"
-      ? (user.village?.sector ?? user.sector)
-      : objective.sectorType === "specific"
-        ? objective.sector
-        : undefined;
+  const sector = world.map.sector;
   const cells = pockets.get(quest.id);
-  if (sector !== world.map.sector || !cells?.length) return;
+  if (!cells?.length || !resourceSectors(quest, user, generation).includes(sector))
+    return;
   const cell = cells[generation % cells.length];
   if (!cell) return;
   return {
