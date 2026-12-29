@@ -678,7 +678,7 @@ describeWithDatabase("war mercenary contracts", () => {
       }
 
       const retry = await kage.startCypherBattle({ teamId });
-      expect(retry.success, retry.message).toBe(true);
+      if (!retry.success || !retry.battleId) throw new Error(retry.message);
       for (const id of ["kage", "merc"]) {
         expect(await player(id)).toEqual({
           status: "BATTLE",
