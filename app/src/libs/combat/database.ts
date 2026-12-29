@@ -166,6 +166,7 @@ import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
+import { settleWorldWarBeforeAction } from "@/server/utils/worldWar";
 import { postCombatStealthCooldownAt, secondsFromDate } from "@/utils/time";
 import { curriculum } from "./curriculum";
 
@@ -295,6 +296,13 @@ export const updateBattle = async (
   let finishCypherHunt: Awaited<ReturnType<typeof applyCypherBossBattleResult>>;
   if (battleOver) {
     const cypherResult = getCypherBossBattleResult(newBattle);
+    if (cypherResult?.cypherBoss.isWorldWar) {
+      const { warId, huntId } = cypherResult.cypherBoss;
+      const activeWar = newBattle.extraState.wars?.[warId];
+      // A due reset must commit before the battle claim can award boss damage.
+      if (activeWar)
+        await settleWorldWarBeforeAction(client, activeWar, new Date(), huntId);
+    }
     const deleteBattle = (database: DrizzleClient) =>
       deleteBattleIfVersionMatches(database, newBattle, fetchedVersion);
     const deleted = await retryOnDeadlock(() =>

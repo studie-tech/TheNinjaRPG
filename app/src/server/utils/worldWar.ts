@@ -76,6 +76,7 @@ import {
   insertWarObjectives,
   insertWarParticipants,
   insertWorldWarCypherHuntParticipants,
+  insertWorldWarResetForActiveHunt,
   insertWorldWarRow,
   listAllSectorsForWorldWar,
   listGameSettingForFetchWorldWarRules,
@@ -401,6 +402,31 @@ export type WorldWarAction = {
   claim?: (tx: DrizzleClient) => Promise<boolean>;
 };
 
+/** A battle snapshot can predate midnight. Replay due events before claiming its result. */
+export const settleWorldWarBeforeAction = async (
+  client: DrizzleClient,
+  activeWar: War,
+  at: Date,
+  cypherHuntId?: string,
+) => {
+  // Persisted battle JSON holds the reset cursor as an ISO string.
+  const lastTokenReductionAt = new Date(activeWar.lastTokenReductionAt);
+  const resetAt = nextUtcDayAt(lastTokenReductionAt);
+  if (at < resetAt) return;
+  // The scheduler settles camps before opening a hunt. A live hunt cannot
+  // overlap a camp or span more than one midnight, so no combat read is needed.
+  if (cypherHuntId) {
+    return applyWorldWarDailyReset(
+      client,
+      activeWar,
+      lastTokenReductionAt,
+      resetAt,
+      cypherHuntId,
+    );
+  }
+  await settleWorldWarSchedule(client, { ...activeWar, lastTokenReductionAt }, at);
+};
+
 /**
  * Commit an atomic, receipt-guarded World War strategic action (PvP kill, shrine hit,
  * espionage mission, sabotage mission, or War Camp win).
@@ -412,8 +438,10 @@ export const applyWorldWarAction = async (
   client: DrizzleClient,
   activeWar: War,
   action: WorldWarAction,
+  at = new Date(),
 ) => {
   if (!activeWar.rules) return false;
+  await settleWorldWarBeforeAction(client, activeWar, at);
   const rejected = new Error("World War action prerequisites changed");
 
   const result = await retryOnDeadlock(() =>
@@ -422,7 +450,11 @@ export const applyWorldWarAction = async (
 
       // Hold off settlement while disjoint attacks update their own participants.
       const [warRow] = await lockActiveWorldWar(tx, activeWar.id, "share");
-      if (!warRow?.combatStartedAt || warRow.combatStartedAt > new Date()) {
+      if (
+        !warRow?.combatStartedAt ||
+        warRow.combatStartedAt > at ||
+        at >= nextUtcDayAt(warRow.lastTokenReductionAt)
+      ) {
         throw rejected;
       }
 
@@ -535,11 +567,10 @@ export const applyWorldWarAction = async (
       ]);
 
       await updateWorldWarParticipantsHealthBatch(tx, activeWar.id, healthUpdates);
-      // Stamp the score and its disposable combat history together under the war lock.
-      const now = new Date();
+      // Keep the score, history and elimination on the action's UTC day across retries.
       const kills = action.kills?.map((kill) => ({
         ...kill,
-        killedAt: kill.killedAt ?? now,
+        killedAt: kill.killedAt ?? at,
       }));
       if (clampedRecovery > 0 || (action.espionage ?? 0) > 0 || kills?.length) {
         const killsByDay: Record<string, number> = {};
@@ -614,7 +645,7 @@ export const applyWorldWarAction = async (
       client,
       activeWar.id,
       result.newlyZeroVillageIds,
-      new Date(),
+      at,
     );
   }
   return true;
@@ -843,6 +874,7 @@ export const applyWorldWarDailyReset = async (
   activeWar: War,
   previousResetAt: Date,
   resetAt: Date,
+  cypherHuntId?: string,
 ) => {
   if (
     activeWar.type !== "WORLD_WAR" ||
@@ -863,11 +895,18 @@ export const applyWorldWarDailyReset = async (
   // so a retry can neither skip a day nor charge a second drain.
   const outcome = await retryOnDeadlock(() =>
     client.transaction(async (tx) => {
-      const receipt = await insertWarActionReceiptForApplyObjectiveWarAction(
-        tx,
-        { id: receiptId },
-        activeWar,
-      );
+      const receipt = cypherHuntId
+        ? await insertWorldWarResetForActiveHunt(
+            tx,
+            receiptId,
+            activeWar.id,
+            cypherHuntId,
+          )
+        : await insertWarActionReceiptForApplyObjectiveWarAction(
+            tx,
+            { id: receiptId },
+            activeWar,
+          );
       if (receipt.rowsAffected === 0) return null;
 
       const [warRow] = await lockActiveWorldWar(tx, activeWar.id, "update");

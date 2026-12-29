@@ -403,6 +403,59 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await read()).canDefendHiddenShrine).toBe(false);
   });
 
+  it.each(["open", "claimed"])(
+    "releases only open shrine lobbies when an attacker from a third village falls (%s)",
+    async (state) => {
+      const db = await seedWorld();
+      const started = await startWorldWar(db, "owner-1");
+      if (!started.success) throw new Error(started.message);
+      const active = (await fetchSettlementWar(db, started.warId))!;
+      const shrine = active.warObjectives.find((o) => o.villageId === "v-shroud")!;
+      await db.update(warParticipant).set({ espionage: WAR_ESPIONAGE_TARGET });
+      await db.update(userData).set({ status: "AWAKE", sector: shrine.sector });
+      await db.insert(mpvpBattleQueue).values({
+        id: "party",
+        sector: shrine.sector,
+        battleType: "SHRINE_BATTLE",
+        attackerEntityId: "v-konoki",
+        defenderEntityId: "v-shroud",
+      });
+      const party = ["kage-konoki", "mod-1", "leader-hideout", "kage-shroud"];
+      for (const userId of party) {
+        const joined = await callerForDatabase(
+          shrineRouter,
+          userId,
+          db,
+        ).joinShrineBattle({
+          shrineBattleId: "party",
+          side: userId === "kage-shroud" ? "DEFENDER" : "ATTACKER",
+        });
+        expect(joined.success).toBe(true);
+      }
+      const claimed = state === "claimed";
+      if (claimed) await db.update(mpvpBattleQueue).set({ battleId: "battle" });
+
+      expect(
+        await applyWorldWarAction(db, active, {
+          id: "eliminate-hideout",
+          userId: "outlaw-1",
+          sideVillageId: VILLAGE_SYNDICATE_ID,
+          targetVillageId: "f-hideout",
+          damage: defaultWorldWarRules.townhallHp,
+        }),
+      ).toBe(true);
+
+      expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(claimed ? 1 : 0);
+      expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(
+        claimed ? party.length : 0,
+      );
+      const queued = await db.query.userData.findMany({
+        where: eq(userData.status, "QUEUED"),
+      });
+      expect(queued.map((u) => u.userId).sort()).toEqual(claimed ? party.sort() : []);
+    },
+  );
+
   it("reserves active camps and decrypted boss sectors for living World War participants", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
@@ -1429,17 +1482,22 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         return inserted;
       }),
     );
-    const applied = await applyWorldWarAction(racing, active, {
-      id: "last-attack",
-      userId: kill.killerId,
-      sideVillageId: kill.killerVillageId,
-      targetVillageId: kill.victimVillageId,
-      damage: 5,
-      kills: [
-        { ...kill, id: "quota" },
-        { ...kill, id: "midnight", killedAt: resetAt },
-      ],
-    });
+    const applied = await applyWorldWarAction(
+      racing,
+      active,
+      {
+        id: "last-attack",
+        userId: kill.killerId,
+        sideVillageId: kill.killerVillageId,
+        targetVillageId: kill.victimVillageId,
+        damage: 5,
+        kills: [
+          { ...kill, id: "quota" },
+          { ...kill, id: "midnight", killedAt: resetAt },
+        ],
+      },
+      kill.killedAt,
+    );
     await reset;
     expect(applied).toBe(true);
     expect(waited).toBe(true);
@@ -1728,6 +1786,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       applyWorldWarAction(db, ww, action),
     );
     expect(result).toBe(true);
+    expect(statements.join("\n")).not.toContain("`WarCamp`");
     expect(statements.filter((query) => query.includes("`UserData`"))).toEqual([
       expect.stringContaining("`WarParticipant`"),
     ]);
@@ -1827,9 +1886,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect((await insert()).rowsAffected).toBe(1);
   });
 
-  const seedCypherRaid = async () => {
+  const seedCypherRaid = async (startedAt?: Date) => {
     const db = await seedWorld();
-    const started = await startWorldWar(db, "owner-1");
+    const started = await startWorldWar(db, "owner-1", startedAt);
     if (!started.success) throw new Error(started.message);
     const boss = {
       huntId: "hunt",
@@ -1857,6 +1916,87 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     return { db, boss };
   };
+
+  it.each(["PvP", "Cypher"])(
+    "settles midnight before a lethal %s result from a preloaded battle",
+    async (kind) => {
+      const resetAt = periodStart("daily", new Date());
+      const { db, boss } = await seedCypherRaid(
+        new Date(resetAt.getTime() - 6 * 3600_000),
+      );
+      await db.update(warParticipant).set({ warHealth: 0 });
+      await db
+        .update(warParticipant)
+        .set({ warHealth: 1 })
+        .where(eq(warParticipant.villageId, boss.sideVillageId));
+      await db
+        .update(warParticipant)
+        .set({ warHealth: 2 })
+        .where(eq(warParticipant.villageId, "v-shroud"));
+      const active = (await fetchSettlementWar(db, boss.warId))!;
+      // Battle JSON carries the pre-midnight snapshot with ISO date strings.
+      const snapshot: typeof active = JSON.parse(JSON.stringify(active));
+      if (kind === "PvP") {
+        expect(
+          await applyWorldWarAction(db, snapshot, {
+            id: "after-midnight",
+            userId: "outlaw-1",
+            sideVillageId: boss.sideVillageId,
+            targetVillageId: "v-shroud",
+            damage: 5,
+          }),
+        ).toBe(false);
+      } else {
+        const raid = cypherRaid("after-midnight", "outlaw-1", boss, boss.initialBossHp);
+        raid.extraState.wars = { [snapshot.id]: snapshot };
+        await db.insert(battle).values(raid);
+        const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+        const claim = await updateBattle(db, win, "outlaw-1", raid, 0);
+        expect(claim?.battleOver).toBe(true);
+        await claim?.finishBattle();
+      }
+      expect(await fetchSettlementWar(db, active.id)).toMatchObject({
+        status: "COMPLETED",
+        winnerVillageId: "v-shroud",
+        lastTokenReductionAt: resetAt,
+        endedAt: resetAt,
+      });
+      expect(await db.query.warContribution.findMany()).toHaveLength(0);
+      expect(await db.query.warActionReceipt.findMany()).toMatchObject([
+        { id: `world-war-reset:${active.id}:${getUtcDayKey(resetAt)}` },
+      ]);
+    },
+  );
+
+  it("does not advance midnight past an unresolved camp for an expired Cypher raid", async () => {
+    const resetAt = periodStart("daily", new Date());
+    const { db, boss } = await seedCypherRaid(
+      new Date(resetAt.getTime() - 6 * 3600_000),
+    );
+    const active = (await fetchSettlementWar(db, boss.warId))!;
+    const hoursBeforeReset = (hours: number) =>
+      new Date(resetAt.getTime() - hours * 3600_000);
+    await db
+      .update(warCypherHunt)
+      .set({ startsAt: hoursBeforeReset(6), endsAt: hoursBeforeReset(5) });
+    await db.insert(warCamp).values({
+      id: "later-camp",
+      warId: active.id,
+      sector: 301,
+      guardianId: "cypher-boss",
+      startsAt: hoursBeforeReset(1),
+      endsAt: resetAt,
+    });
+    const raid = cypherRaid("expired", "outlaw-1", boss, boss.initialBossHp);
+    raid.extraState.wars = { [active.id]: active };
+    await db.insert(battle).values(raid);
+    const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+    expect((await updateBattle(db, win, "outlaw-1", raid, 0))?.battleOver).toBe(true);
+    expect(await db.query.warActionReceipt.findMany()).toHaveLength(0);
+    expect((await db.query.war.findFirst())?.lastTokenReductionAt).toEqual(
+      active.lastTokenReductionAt,
+    );
+  });
 
   it.each(["queue cleanup", "elimination"])(
     "finishes a victorious Cypher raid and recovers when %s fails after payout",

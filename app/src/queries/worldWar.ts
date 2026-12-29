@@ -32,12 +32,14 @@ import {
   actionLog,
   gameSetting,
   mpvpBattleQueue,
+  mpvpBattleUser,
   userData,
   userRequest,
   village,
   villageElderVote,
   villageStructure,
   war,
+  warActionReceipt,
   warAlly,
   warCamp,
   warCampScore,
@@ -374,6 +376,19 @@ export const listUnclaimedQueuesForWarCleanup = (
             or(
               inArray(mpvpBattleQueue.attackerEntityId, params.villageIds),
               inArray(mpvpBattleQueue.defenderEntityId, params.villageIds),
+              // A shrine's challenger can be joined by attackers from other villages.
+              exists(
+                client
+                  .select({ id: mpvpBattleUser.id })
+                  .from(mpvpBattleUser)
+                  .innerJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
+                  .where(
+                    and(
+                      eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id),
+                      inArray(userData.villageId, params.villageIds),
+                    ),
+                  ),
+              ),
             ),
           ),
         ),
@@ -850,6 +865,20 @@ export const resolveWorldWarCypherHuntWinner = (
 // =============================================
 // Daily Reset Drain & Kill Quota
 // =============================================
+
+/** A late raid cannot advance the reset past a camp scheduled after the hunt closed. */
+export const insertWorldWarResetForActiveHunt = (
+  client: Pick<DrizzleClient, "execute">,
+  receiptId: string,
+  warId: string,
+  huntId: string,
+) =>
+  client.execute(sql`
+    INSERT IGNORE INTO ${warActionReceipt} (id, warId)
+    SELECT ${receiptId}, ${warCypherHunt.warId} FROM ${warCypherHunt}
+    WHERE ${warCypherHunt.id} = ${huntId} AND ${warCypherHunt.warId} = ${warId}
+      AND ${activeCypherHuntSql()}
+  `);
 
 /** The camp claim excludes score writers. A scalar lookup keeps FOR UPDATE off missing score keys. */
 const participantCampScore = (client: Pick<DrizzleClient, "select">, campId: string) =>
