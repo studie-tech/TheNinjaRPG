@@ -238,6 +238,7 @@ export const createWorldTravelActors = (options: {
   let lastStrike = -1;
   let lastQuarryCue = -Infinity;
   let quarryOffset: Footing | undefined;
+  let facedQuarry: SectorCoordinate | undefined;
   let working: NonNullable<TravelActorsSnapshot["resources"]>[number] | undefined;
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
@@ -690,11 +691,13 @@ export const createWorldTravelActors = (options: {
       const subject =
         quarry &&
         viewer &&
+        viewer.sector === snapshot.sector &&
         !speaker &&
         quarry.approach.x === viewer.col &&
         quarry.approach.y === viewer.row
           ? quarry.target
           : undefined;
+      if (!subject || workId) facedQuarry = undefined;
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
@@ -1065,6 +1068,26 @@ export const createWorldTravelActors = (options: {
               lastStrike = strike;
               options.onMovementSound?.(gatheringSound(!!mining, strike));
             }
+          }
+        }
+        // On a stationary arrival there may be no last step to give the hunter a
+        // heading. Face the actual resting spot once, leaving the next stride free.
+        if (
+          local &&
+          subject &&
+          !work &&
+          !walking &&
+          !air &&
+          (facedQuarry?.x !== subject.x || facedQuarry.y !== subject.y)
+        ) {
+          const target = options.point(sector, subject.x, subject.y);
+          if (target) {
+            record.idleTurn = undefined;
+            record.yaw = Math.atan2(
+              target.x + (quarryOffset?.x ?? 0) - x,
+              target.z + (quarryOffset?.z ?? 0) - z,
+            );
+            facedQuarry = subject;
           }
         }
         const pivot = record.idleTurn;

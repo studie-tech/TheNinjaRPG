@@ -2170,6 +2170,43 @@ it("backs off failed model and fallback downloads instead of repeating them on e
   expect(fallback).toHaveBeenCalledTimes(2);
 });
 
+it("faces a rediscovered quarry once and yields to movement inside the same tile", () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0.1, z: 0 };
+  const f = fixture(
+    true,
+    undefined,
+    (id) => (id === "viewer" ? viewer : undefined),
+    false,
+    undefined,
+    () => ({ x: 0.6, z: -0.4 }),
+  );
+  const quarry = {
+    track: { x: 1, y: 2 },
+    approach: { x: 2, y: 2 },
+    target: { x: 3, y: 2 },
+    placementId: "wolf",
+  };
+  const scene = { ...f.snapshot, thirdPerson: true, quarry };
+  f.actors.sync(scene);
+  f.visible("near");
+  const frame = (now: number) => f.actors.update(now, 0.02, false, undefined, now);
+  frame(100);
+  const hunter = f.actors.records.get("user:viewer")!;
+  expect(hunter.yaw).toBeCloseTo(Math.atan2(3.5, -0.4));
+  viewer.z += 0.12;
+  frame(120);
+  expect(hunter.yaw).toBeCloseTo(0);
+  f.actors.sync({ ...scene, quarry: { ...quarry, target: { ...quarry.target } } });
+  frame(140);
+  expect(hunter.yaw).toBeCloseTo(0);
+  f.actors.sync({ ...scene, quarry: undefined });
+  frame(160);
+  f.actors.sync(scene);
+  frame(180);
+  expect(hunter.yaw).toBeCloseTo(Math.atan2(3.5, -0.52));
+  f.actors.dispose();
+});
+
 it("sounds nearby quarry breaking cover once and leaves other scripted walks quiet", () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
   const f = fixture(true, undefined, (id) => (id === "viewer" ? viewer : undefined));
