@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
-  getArrangedJutsus,
   getArrangedLoadoutUserUpdate,
   getJutsusWithEquipped,
+  getLoadoutEquippedJutsus,
 } from "@/deltas/jutsu";
 import {
   getClearedItemLoadouts,
@@ -120,19 +120,13 @@ it("marks exactly the equipped jutsu and keeps unchanged rows", () => {
   expect(rows[0]).toBe(owned[0]!);
 });
 
-it("reads a filtered list again only when its rows may change", () => {
-  const filter = { includeEquipped: true, name: "search" };
-  const swapped = { equippedJutsuIds: ["b"], unequipId: "a" };
-  const added = { equippedJutsuIds: ["a", "b"] };
-  const unloaded = { equippedJutsuIds: ["a", "not-loaded"] };
-  expect(getArrangedJutsus(owned, swapped, {})?.map((row) => row.equipped)).toEqual([
-    false,
-    true,
-  ]);
-  expect(getArrangedJutsus(owned, swapped, { name: "search" })).toBeDefined();
-  expect(getArrangedJutsus(owned, swapped, filter)).toBeUndefined();
-  expect(getArrangedJutsus(owned, added, filter)).toBeDefined();
-  expect(getArrangedJutsus(owned, unloaded, filter)).toBeUndefined();
-  expect(getArrangedJutsus(owned, unloaded, {})).toBeUndefined();
-  expect(getArrangedJutsus(owned, unloaded, { name: "search" })).toBeDefined();
+it("reads only a full list without an equipped jutsu again", () => {
+  const unloaded = ["a", "not-loaded"];
+  for (const input of [{}, { name: "search" }]) {
+    expect(
+      getLoadoutEquippedJutsus(owned, ["b"], input)?.map((row) => row.equipped),
+    ).toEqual([false, true]);
+  }
+  expect(getLoadoutEquippedJutsus(owned, unloaded, {})).toBeUndefined();
+  expect(getLoadoutEquippedJutsus(owned, unloaded, { name: "search" })).toEqual(owned);
 });

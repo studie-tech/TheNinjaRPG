@@ -1,11 +1,9 @@
 "use client";
 
-import { getQueryKey } from "@trpc/react-query";
 import React from "react";
-import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { getRenamedLoadouts } from "@/deltas/loadout";
+import { api } from "@/app/_trpc/client";
 import { useLoadoutJutsusCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
-import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { useRenameJutsuLoadout } from "@/hooks/useRenameJutsuLoadout";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
 } from "@/layout/LoadoutSelector";
@@ -39,9 +37,6 @@ const JutsuLoadoutSelector: React.FC<
   const queryResult = api.jutsu.getLoadouts.useQuery(undefined, {
     enabled: maxLoadouts > 1,
   });
-  const loadoutsKey = getQueryKey(api.jutsu.getLoadouts, undefined, "query");
-  const loadoutsCache =
-    useQueryCacheUpdate<RouterOutputs["jutsu"]["getLoadouts"]>(loadoutsKey);
 
   // Mutations
   const mutationResult = api.jutsu.selectJutsuLoadout.useMutation({
@@ -66,18 +61,7 @@ const JutsuLoadoutSelector: React.FC<
     },
   });
 
-  const renameResult = api.jutsu.renameLoadout.useMutation({
-    onMutate: loadoutsCache.prepareUpdate,
-    onSuccess: async (data, input, snapshot) => {
-      showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
-        await loadoutsCache.updateCache(
-          (current) => getRenamedLoadouts(current, input),
-          snapshot,
-        );
-      }
-    },
-  });
+  const renameResult = useRenameJutsuLoadout();
 
   return (
     <LoadoutSelector

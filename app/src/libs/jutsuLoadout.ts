@@ -1,4 +1,5 @@
 import type { Jutsu } from "@/drizzle/schema";
+import { effectLabel } from "@/libs/itemStats";
 import {
   countEquippedByCap,
   findExceededJutsuEquipCap,
@@ -10,6 +11,7 @@ import {
   calcJutsuEquipLimit,
   canUseJutsu,
   checkJutsuBloodlineItem,
+  findJutsuRequirementFailure,
 } from "@/libs/jutsuRequirements";
 import type { MasteryStatSource } from "@/libs/mastery";
 import type { UserWithRelations } from "@/routers/profile";
@@ -81,28 +83,95 @@ export const arrangeJutsuLoadout = (
 };
 
 /**
+ * What a change would do, for the label of a drag, the choice of a place and the check
+ * before it is sent. Undefined when it changes nothing. `user` adds the requirements the
+ * server checks; without `caps` nothing is refused here and the server decides alone.
+ */
+export const describeJutsuLoadoutChange = ({
+  change,
+  state,
+  owned,
+  maxEquip,
+  caps,
+  user,
+}: {
+  change: JutsuLoadoutChange;
+  state: JutsuLoadoutState;
+  /** Every owned jutsu. */
+  owned: LoadoutJutsu[];
+  maxEquip: number;
+  caps: JutsuEquipCap[] | undefined;
+  user?: NonNullable<UserWithRelations>;
+}): JutsuLoadoutPreview | undefined => {
+  const arrangement = arrangeJutsuLoadout(state, change);
+  const moved = owned.find((row) => row.jutsuId === change.jutsuId);
+  if (!arrangement || !moved) return undefined;
+  const { equipId, unequipId } = arrangement;
+  const { name } = moved.jutsu;
+  const targetId = change.type === "place" ? change.targetJutsuId : undefined;
+  const targetName = owned.find((row) => row.jutsuId === targetId)?.jutsu.name;
+  const words =
+    change.type === "remove"
+      ? { label: "Unequip", done: `${name} is unequipped` }
+      : equipId === undefined
+        ? targetId === undefined
+          ? { label: "Moves to the end", done: `${name} moves to the end` }
+          : {
+              label: `Changes places with ${targetName}`,
+              done: `${name} changes places with ${targetName}`,
+            }
+        : targetId === undefined
+          ? { label: "Equip", done: `${name} is equipped` }
+          : {
+              label: `Replaces ${targetName}`,
+              done: `${name} replaces ${targetName}`,
+            };
+  if (!caps) return { ...words, limits: [] };
+  const equippedIds = new Set(state.equippedJutsuIds);
+  const step = {
+    equipped: owned.filter((row) => equippedIds.has(row.jutsuId)),
+    incoming: equipId === undefined ? undefined : moved,
+    outgoingId: unequipId,
+    caps,
+  };
+  // Moves within the loadout and removals are never refused.
+  const { incoming } = step;
+  const refusal =
+    incoming &&
+    ((user && findJutsuUseRefusal(incoming.jutsu, user, user.effectiveMasteries)) ??
+      findJutsuEquipLimitRefusal({ ...step, incoming, maxEquip }));
+  return { ...words, refusal, limits: listTouchedJutsuEquipLimits(step) };
+};
+
+/**
  * Why the equip limits refuse `incoming`, as the text shown to the player, or undefined
  * when it fits. The jutsu it replaces does not count toward any limit.
  */
-export const findJutsuEquipLimitError = ({
+export const findJutsuEquipLimitError = (change: JutsuEquipLimitCheck) =>
+  findJutsuEquipLimitRefusal(change)?.message;
+
+const findJutsuEquipLimitRefusal = ({
   equipped,
   incoming,
   outgoingId,
   maxEquip,
   caps,
-}: JutsuEquipChange & { incoming: LoadoutJutsu; maxEquip: number }):
-  | string
-  | undefined => {
+}: JutsuEquipLimitCheck): JutsuEquipRefusal | undefined => {
   const staying = equipped.filter((entry) => entry.jutsuId !== outgoingId);
-  if (staying.length >= maxEquip) return "You cannot equip more jutsu";
+  if (staying.length >= maxEquip)
+    return { message: "You cannot equip more jutsu", reason: "Unequip other first" };
+  const counts = countEquippedByCap(staying, caps);
   const exceeded = findExceededJutsuEquipCap(
     getJutsuCapFlags(incoming.jutsu),
-    countEquippedByCap(staying, caps),
+    counts,
     caps,
   );
-  return exceeded
-    ? `You cannot equip more than ${exceeded.max} ${exceeded.label} jutsu`
-    : undefined;
+  return (
+    exceeded && {
+      message: `You cannot equip more than ${exceeded.max} ${exceeded.label} jutsu`,
+      reason: `${effectLabel(exceeded.key)}: ${counts[exceeded.key] ?? 0} of ${exceeded.max}`,
+    }
+  );
 };
 
 /**
@@ -118,16 +187,35 @@ export const findJutsuEquipError = ({
   user: NonNullable<UserWithRelations>;
   /** effectiveMasteries of the user; see canUseJutsu */
   masteries?: MasteryStatSource;
-}): string | undefined => {
-  const { jutsu } = change.incoming;
+}): string | undefined =>
+  findJutsuUseRefusal(change.incoming.jutsu, user, masteries)?.message ??
+  findJutsuEquipLimitError({ ...change, maxEquip: calcJutsuEquipLimit(user) });
+
+/** Why the player cannot use a jutsu, whatever else is equipped. */
+const findJutsuUseRefusal = (
+  jutsu: Jutsu,
+  user: NonNullable<UserWithRelations>,
+  masteries: MasteryStatSource | undefined,
+): JutsuEquipRefusal | undefined => {
   if (jutsu.hidden && !canChangeContent(getContentRole(user)))
-    return "Jutsu is hidden, cannot be equipped";
+    return { message: "Jutsu is hidden, cannot be equipped", reason: "Hidden" };
   // The bloodline item has its own message, so the shared requirements skip it.
-  if (!canUseJutsu(jutsu, user, true, masteries))
-    return "You cannot equip this jutsu due to missing requirements";
+  if (!canUseJutsu(jutsu, user, true, masteries)) {
+    const unmet = findJutsuRequirementFailure(jutsu, user, {
+      ignoreBloodlineItem: true,
+      masteries,
+    });
+    return {
+      message: "You cannot equip this jutsu due to missing requirements",
+      reason: unmet?.short || "Not available",
+    };
+  }
   if (!checkJutsuBloodlineItem(jutsu, user.items))
-    return "You don't have the required bloodline item equipped for this jutsu";
-  return findJutsuEquipLimitError({ ...change, maxEquip: calcJutsuEquipLimit(user) });
+    return {
+      message: "You don't have the required bloodline item equipped for this jutsu",
+      reason: "Needs an item",
+    };
+  return undefined;
 };
 
 /**
@@ -170,6 +258,19 @@ export type JutsuLoadoutArrangement = JutsuLoadoutState & {
   unequipId?: string;
 };
 
+/** A change before it is made: its words, what it breaks and the limits after it. */
+export type JutsuLoadoutPreview = {
+  /** What it will do: "Replaces Heal". */
+  label: string;
+  /** What it did, as a sentence for screen readers. */
+  done: string;
+  refusal?: JutsuEquipRefusal;
+  limits: JutsuEquipLimitCount[];
+};
+
+/** Why a jutsu cannot be equipped: the full message, and a few words for a label. */
+export type JutsuEquipRefusal = { message: string; reason: string };
+
 export type JutsuEquipLimitCount = {
   key: string;
   label: string;
@@ -178,6 +279,11 @@ export type JutsuEquipLimitCount = {
   /** The incoming or outgoing jutsu counts toward this limit. */
   isTouched: boolean;
   isExceeded: boolean;
+};
+
+type JutsuEquipLimitCheck = JutsuEquipChange & {
+  incoming: LoadoutJutsu;
+  maxEquip: number;
 };
 
 type LoadoutJutsu = { jutsuId: string; jutsu: Jutsu };

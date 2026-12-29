@@ -25,7 +25,6 @@ import {
   getStartedJutsuUserUpdate,
   getTransferLevelUserUpdate,
   getUnequipAllJutsuUserUpdate,
-  getUpdateUserJutsuOrderUserUpdate,
 } from "@/deltas/jutsu";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
@@ -199,7 +198,6 @@ import {
   selectUserDataForFetchUserJutsus,
   selectUserDataForUpdateReskin,
   selectUserEquippedJutsus,
-  selectUserJutsuEquipped,
   selectUserJutsuForFetchOwned,
   selectUserJutsuForFetchUserJutsus,
   selectUserJutsuForGetJutsuRelations,
@@ -211,7 +209,6 @@ import {
   updateJutsuForSaveJutsuFamily2,
   updateJutsuLoadoutForAppendJutsuIdToLoadoutAtomically,
   updateJutsuLoadoutForFillEmptyActive,
-  updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically,
   updateJutsuLoadoutForRenameLoadout,
   updateJutsuLoadoutForSetLoadoutHotkeys,
   updateJutsuLoadoutIds,
@@ -225,8 +222,6 @@ import {
   updateUserJutsuForRemoveReskin,
   updateUserJutsuForRollbackEquipIfOverCap,
   updateUserJutsuForStopTraining,
-  updateUserJutsuForToggleEquip,
-  updateUserJutsuForTryEquipUserJutsuAtomically,
   updateUserJutsuForUpdate,
   updateUserJutsuForUpdateReskin,
   updateUserJutsuForUpdateReskin2,
@@ -303,8 +298,6 @@ import {
   jutsuLoadoutChangeSchema,
   jutsuReskinCreateSchema,
   jutsuReskinUpdateSchema,
-  type UserJutsuFilteringSchema,
-  userJutsuFilteringSchema,
 } from "@/validators/jutsu";
 import {
   LOADOUT_SHARE_MAX_LENGTH,
@@ -1417,7 +1410,7 @@ export const jutsuRouter = createTRPCRouter({
 
   getUserJutsus: protectedProcedure
     .meta({ mcp: { description: "Get current user's jutsus" } })
-    .input(userJutsuFilteringSchema)
+    .input(jutsuFilteringSchema)
     .query(async ({ ctx, input }) => {
       return await fetchUserJutsus(ctx.drizzle, ctx.userId, input);
     }),
@@ -1819,7 +1812,7 @@ export const jutsuRouter = createTRPCRouter({
             : false,
         ]);
         // The auto-equipped jutsu joins the active loadout. A lost append leaves the row
-        // equipped but unlisted; toggling it on /jutsus repairs that.
+        // equipped but unlisted; its slot then shows last, and the next change lists it.
         const activeLoadoutId = user.jutsuLoadout;
         const synced =
           kept && activeLoadoutId
@@ -2002,212 +1995,11 @@ export const jutsuRouter = createTRPCRouter({
       };
     }),
 
-  toggleEquip: protectedProcedure
-    .meta({ mcp: { description: "Toggle jutsu equip status" } })
-    .input(z.object({ userJutsuId: z.string() }))
-    .output(
-      baseServerResponse.extend({
-        data: jutsuEquipChangeSchema.optional(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      // The stored profile carries the relations the equip gates read. Equipping has
-      // no status requirement, so it needs no readiness.
-      const [caps, userjutsus, user, loadouts] = await Promise.all([
-        fetchJutsuEquipCaps(ctx.drizzle),
-        fetchUserJutsus(ctx.drizzle, ctx.userId),
-        fetchActionUser(ctx.drizzle, ctx.userId),
-        fetchJutsuLoadouts(ctx.drizzle, ctx.userId),
-      ]);
-
-      const userjutsuObj = userjutsus.find((j) => j.id === input.userJutsuId);
-      const isEquipped = userjutsuObj?.equipped || false;
-      const maxEquip = calcJutsuEquipLimit(user);
-      const newEquippedState = !isEquipped;
-      const loadout = loadouts.find((l) => l.id === user.jutsuLoadout);
-      let canProjectLoadout = false;
-
-      // Guards
-      if (!userjutsuObj) return errorResponse("Jutsu not found");
-      const equipError = isEquipped
-        ? undefined
-        : findJutsuEquipError({
-            incoming: userjutsuObj,
-            equipped: userjutsus.filter((j) => j.equipped),
-            user,
-            masteries: effectiveMasteries(user),
-            caps,
-          });
-      if (equipError) return errorResponse(equipError);
-
-      // Calculate loadout after a successful equip/unequip write
-      if (newEquippedState) {
-        // CAS equip with live cap counts so concurrent equips cannot both slip under a
-        // snapshot-based heal/pierce/… check (see tryEquipUserJutsuAtomically).
-        const equipArgs = {
-          client: ctx.drizzle,
-          userId: ctx.userId,
-          userJutsuId: input.userJutsuId,
-          maxEquip,
-          flags: getJutsuCapFlags(userjutsuObj.jutsu),
-          caps,
-        };
-        const equipResult = await equipUserJutsuUnderCaps(equipArgs);
-        if (equipResult === "already-equipped") {
-          return errorResponse(
-            "Could not equip jutsu — it may already be equipped. Please refresh and retry.",
-          );
-        }
-        if (equipResult === "cap-reached") {
-          return errorResponse(
-            "Could not equip jutsu — an equip limit was reached. Please retry.",
-          );
-        }
-        // Atomic JSON append — concurrent equips must not replace the whole array from
-        // stale snapshots (last writer would drop the other jutsuId). The append and the
-        // over-cap re-rank write different rows and need only the equip, so they run
-        // together; a re-rank that gives the slot to a concurrent equip takes the jutsu
-        // back out of the loadout.
-        const [kept, synced] = await Promise.all([
-          rollbackEquipIfOverCap(equipArgs),
-          loadout
-            ? appendJutsuIdToLoadoutAtomically({
-                client: ctx.drizzle,
-                loadoutId: loadout.id,
-                userId: ctx.userId,
-                jutsuId: userjutsuObj.jutsuId,
-                expectedJutsuIds: loadout.jutsuIds,
-              })
-            : undefined,
-        ]);
-        if (!kept) {
-          if (loadout && synced) {
-            await removeJutsuIdFromLoadoutAtomically({
-              client: ctx.drizzle,
-              loadoutId: loadout.id,
-              userId: ctx.userId,
-              jutsuId: userjutsuObj.jutsuId,
-            });
-          }
-          return errorResponse(
-            "Could not equip jutsu — an equip limit was reached. Please retry.",
-          );
-        }
-        // If sync fails, roll back the equip only when the active loadout still lacks this
-        // jutsu — membership is checked inside the UPDATE so a concurrent selectLoadout/equip
-        // that already made state consistent cannot be clobbered (check-then-act window).
-        if (loadout) {
-          canProjectLoadout = synced === "snapshot";
-          if (!synced) {
-            const rolledBack = await updateUserJutsuForToggleEquip(
-              ctx.drizzle,
-              input,
-              ctx,
-
-              userjutsuObj,
-            );
-            if (rolledBack.rowsAffected === 1) {
-              return errorResponse("Failed to update loadout — please retry");
-            }
-            // 0 rows: either a concurrent writer already put this id in the
-            // active loadout (leave equipped), or a concurrent unequip already
-            // flipped the row. Only report success when the row is still on.
-            const [row] = await selectUserJutsuEquipped(
-              ctx.drizzle,
-              input.userJutsuId,
-              ctx.userId,
-            );
-            if (!row?.equipped) {
-              return errorResponse("Failed to update loadout — please retry");
-            }
-          }
-        }
-      } else {
-        // Remove from loadout first, then unequip. On unequip failure, re-append only
-        // when the row is still equipped — if the UPDATE committed but the response
-        // was lost, re-appending would leave the loadout listing an unequipped jutsu.
-        if (loadout) {
-          const synced = await removeJutsuIdFromLoadoutAtomically({
-            client: ctx.drizzle,
-            loadoutId: loadout.id,
-            userId: ctx.userId,
-            jutsuId: userjutsuObj.jutsuId,
-            expectedJutsuIds: loadout.jutsuIds,
-          });
-          canProjectLoadout = synced === "snapshot";
-          if (!synced) {
-            return errorResponse("Failed to update loadout — please retry");
-          }
-        }
-        try {
-          const unequipped = await updateUserJutsuForToggleEquip(
-            ctx.drizzle,
-            input,
-            ctx,
-
-            userjutsuObj,
-          );
-          if (unequipped.rowsAffected !== 1) {
-            const [row, activeIds] = await Promise.all([
-              selectUserJutsuEquipped(ctx.drizzle, input.userJutsuId, ctx.userId).then(
-                (rows) => rows[0],
-              ),
-              fetchActiveLoadoutJutsuIds(ctx.drizzle, ctx.userId),
-            ]);
-            if (row && !row.equipped && !activeIds?.includes(userjutsuObj.jutsuId)) {
-              return {
-                success: true,
-                message: "Jutsu unequipped",
-                data: { equipped: false, jutsuId: userjutsuObj.jutsuId },
-              };
-            }
-            return errorResponse(
-              "Active loadout changed while unequipping — please refresh and retry",
-            );
-          }
-        } catch {
-          const [row] = await selectUserJutsuEquipped(
-            ctx.drizzle,
-            input.userJutsuId,
-            ctx.userId,
-          );
-          if (row && !row.equipped) {
-            // Unequip committed despite the lost/failed response — loadout already
-            // removed; treat as success rather than restoring a stale id.
-            return {
-              success: true,
-              message: "Jutsu unequipped",
-              data: { equipped: false, jutsuId: userjutsuObj.jutsuId },
-            };
-          }
-          if (loadout && row?.equipped) {
-            await appendJutsuIdToLoadoutAtomically({
-              client: ctx.drizzle,
-              loadoutId: loadout.id,
-              userId: ctx.userId,
-              jutsuId: userjutsuObj.jutsuId,
-            });
-          }
-          return errorResponse("Failed to unequip jutsu — please retry");
-        }
-      }
-
-      return {
-        success: true,
-        message: `Jutsu ${isEquipped ? "unequipped" : "equipped"}`,
-        data: {
-          equipped: newEquippedState,
-          jutsuId: userjutsuObj.jutsuId,
-          loadout: canProjectLoadout ? loadout : undefined,
-        },
-      };
-    }),
-
   arrangeLoadout: protectedProcedure
     .meta({
       mcp: {
         description:
-          "Place, swap, replace or remove one jutsu in the active jutsu loadout",
+          "Change one jutsu in the active jutsu loadout, naming jutsu by jutsuId. change {type: place} equips a jutsu at the end, or in the place of targetJutsuId, which is unequipped; placing an equipped jutsu swaps it with targetJutsuId or moves it to the end. change {type: remove} unequips. loadoutId is userData.jutsuLoadout from profile.getUser (jutsu.getLoadouts creates and activates the first one); pick another loadout with jutsu.selectJutsuLoadout first. expectedJutsuIds is that loadout's jutsuIds from jutsu.getLoadouts, in the same order. expectedEquippedIds is the jutsuId of every equipped row from jutsu.getUserJutsus without filters, in any order. Nothing changes if either is outdated (isLoadoutStale): read both again and retry. A success returns both in data for the next change.",
       },
     })
     .input(arrangeLoadoutSchema)
@@ -2219,7 +2011,8 @@ export const jutsuRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      // Like toggleEquip, this has no status requirement and needs no readiness.
+      // The stored profile carries the relations the equip gates read. Changing the loadout
+      // has no status requirement, so it needs no readiness.
       const [caps, userjutsus, user, loadouts] = await Promise.all([
         fetchJutsuEquipCaps(ctx.drizzle),
         fetchUserJutsus(ctx.drizzle, ctx.userId),
@@ -2290,45 +2083,6 @@ export const jutsuRouter = createTRPCRouter({
         if (isStored) return confirmed;
         throw error;
       }
-    }),
-
-  updateUserJutsuOrder: protectedProcedure
-    .meta({ mcp: { description: "Reorder jutsu in loadout" } })
-    .input(
-      z.object({
-        jutsuId: z.string(),
-        loadoutId: z.string(),
-        moveForward: z.boolean(),
-      }),
-    )
-    .output(userDeltaResponseSchema)
-    .mutation(async ({ ctx, input }) => {
-      const loadouts = await fetchJutsuLoadouts(ctx.drizzle, ctx.userId);
-      const loadout = loadouts.find((l) => l.id === input.loadoutId);
-      if (!loadout) return errorResponse("Loadout not found");
-
-      const curIndex = loadout.jutsuIds.indexOf(input.jutsuId);
-      if (curIndex === -1) return errorResponse("Jutsu not found in loadout");
-      if (curIndex === 0 && !input.moveForward) {
-        return errorResponse("Already first");
-      }
-      if (curIndex === loadout.jutsuIds.length - 1 && input.moveForward) {
-        return errorResponse("Already last");
-      }
-
-      const withoutJutsu = loadout.jutsuIds.filter((id) => id !== input.jutsuId);
-      const newIndex = curIndex + (input.moveForward ? 1 : -1);
-      const newOrder = withoutJutsu.splice(0, newIndex);
-      newOrder.push(input.jutsuId);
-      newOrder.push(...loadout.jutsuIds.filter((id) => !newOrder.includes(id)));
-
-      await updateJutsuLoadoutIds(ctx.drizzle, newOrder, loadout.id);
-
-      return {
-        success: true,
-        message: `Order updated`,
-        ...getUpdateUserJutsuOrderUserUpdate({ newOrder }),
-      };
     }),
 
   setLoadoutHotkeys: protectedProcedure
@@ -2913,7 +2667,7 @@ const isAttachedToOwner = (
 export const fetchUserJutsus = async (
   client: DrizzleClient,
   userId: string,
-  input?: UserJutsuFilteringSchema,
+  input?: JutsuFilteringSchema,
   options: { applyReskins?: boolean } = {},
 ) => {
   // Self-join alias to get the parent jutsu's parentJutsuId (grandparent)
@@ -2921,12 +2675,9 @@ export const fetchUserJutsus = async (
   // Use the same ordering as fetchBloodlineJutsuReskins so only the resolved
   // variant's name matches when a group contains multiple variants of a parent.
   const linkedReskinName = selectUserDataForFetchUserJutsus(client, userId);
-  const filters = jutsuDatabaseFilter(input, "all", sql`(${linkedReskinName})`);
-  // Equipped slots stay visible; only the unequipped categories follow search filters.
-  const inventoryFilter =
-    input?.includeEquipped && filters.length > 0
-      ? or(eq(userJutsu.equipped, true), and(...filters))
-      : and(...filters);
+  const inventoryFilter = and(
+    ...jutsuDatabaseFilter(input, "all", sql`(${linkedReskinName})`),
+  );
   // Grab all userJutsus with Jutsu revisions and reskin data
   const [linkedReskins, revisions] = await Promise.all([
     fetchBloodlineJutsuReskins(client, [userId]),
@@ -3275,7 +3026,7 @@ export const selectJutsuLoadout = async (
 
   // Update the active pointer and every equipped row in one multi-table UPDATE.
   // Keeping these writes in a single statement closes the window where
-  // toggleEquip could observe the old pointer after the new loadout's equipped
+  // arrangeLoadout could observe the old pointer after the new loadout's equipped
   // rows were already applied (or vice versa).
   const equippedAssignment =
     equipIds.length > 0
@@ -3303,9 +3054,9 @@ export const selectJutsuLoadout = async (
 
 /**
  * Unequip a row if it falls outside the first-N kept slots for any exceeded cap.
- * Used after inserting already-equipped (startTraining) and after a successful
- * under-cap equip CAS (toggleEquip) to close concurrent-equip races without
- * making both racers lose.
+ * Used after inserting an already equipped jutsu (startTraining), whose limits were
+ * checked against an earlier read, to close concurrent-equip races without making both
+ * racers lose.
  *
  * Returns true when the row remains equipped (no rollback).
  */
@@ -3330,63 +3081,6 @@ export const rollbackEquipIfOverCap = async (args: {
     ),
   );
   return rollback.rowsAffected === 0;
-};
-
-export type TryEquipUserJutsuResult = "equipped" | "already-equipped" | "cap-reached";
-
-/**
- * Equip a single userJutsu row under live equip-cap guards.
- *
- * Pre-check counts in the UPDATE WHERE reject the common already-at-cap case.
- * Those counts alone are not race-safe across distinct rows: two concurrent
- * equips can each lock a different PK, both observe "under cap", and both
- * persist. After a successful equip we therefore re-rank and roll this row
- * back only when it sits outside the first-N kept slots for an exceeded cap
- * (so one concurrent racer keeps the slot).
- */
-export const tryEquipUserJutsuAtomically = async (
-  args: EquipUserJutsuArgs,
-): Promise<TryEquipUserJutsuResult> => {
-  const equipped = await equipUserJutsuUnderCaps(args);
-  if (equipped !== "equipped") return equipped;
-  const kept = await rollbackEquipIfOverCap(args);
-  return kept ? "equipped" : "cap-reached";
-};
-
-/**
- * The guarded equip of `tryEquipUserJutsuAtomically` without its re-rank, for callers that
- * run `rollbackEquipIfOverCap` next to other writes that need only the equip.
- */
-export const equipUserJutsuUnderCaps = async (
-  args: EquipUserJutsuArgs,
-): Promise<TryEquipUserJutsuResult> => {
-  const { client, userId, userJutsuId, maxEquip, flags, caps } = args;
-
-  const result = await retryOnDeadlock(async () =>
-    updateUserJutsuForTryEquipUserJutsuAtomically(
-      client,
-      userJutsuId,
-      userId,
-      maxEquip,
-      flags,
-      caps,
-    ),
-  );
-  if (result.rowsAffected !== 1) {
-    // Distinguish double-click / concurrent equip from a genuine cap rejection.
-    const [row] = await selectUserJutsuEquipped(client, userJutsuId, userId);
-    return row?.equipped ? "already-equipped" : "cap-reached";
-  }
-  return "equipped";
-};
-
-type EquipUserJutsuArgs = {
-  client: DrizzleClient;
-  userId: string;
-  userJutsuId: string;
-  maxEquip: number;
-  flags: JutsuCapFlags;
-  caps: JutsuEquipCap[];
 };
 
 /**
@@ -3431,63 +3125,6 @@ const appendJutsuIdToLoadoutAtomically = async (args: {
     // Already present, pointer moved, or missing loadout — check the active one.
     const ids = await fetchActiveLoadoutJutsuIds(client, userId);
     return ids?.includes(jutsuId) ? "confirmed" : false;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Escape `%`, `_`, and `\` so MySQL JSON_SEARCH treats the needle as a literal
- * (JSON_SEARCH uses LIKE matching). nanoid IDs commonly contain `_`.
- */
-const escapeJsonSearchPattern = (value: string) =>
-  value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
-
-/**
- * Remove a jutsuId from a loadout's JSON array without rewriting the whole array, so
- * concurrent unequips cannot restore each other's IDs from stale snapshots.
- * Only mutates the loadout if it is still the user's active pointer.
- * Concurrent edits retry without projecting.
- * @returns "snapshot" when the expected order matched, "confirmed" for success without that
- * baseline proof, or false when synchronization cannot be confirmed.
- */
-const removeJutsuIdFromLoadoutAtomically = async (args: {
-  client: DrizzleClient;
-  loadoutId: string;
-  userId: string;
-  jutsuId: string;
-  expectedJutsuIds?: string[];
-}): Promise<false | "snapshot" | "confirmed"> => {
-  const { client, loadoutId, userId, jutsuId } = args;
-  const searchPattern = escapeJsonSearchPattern(jutsuId);
-  try {
-    const result = await updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically(
-      client,
-      searchPattern,
-      loadoutId,
-      userId,
-
-      jutsuId,
-      args.expectedJutsuIds,
-    );
-    if (result.rowsAffected === 1)
-      return args.expectedJutsuIds ? "snapshot" : "confirmed";
-    if (
-      args.expectedJutsuIds &&
-      (
-        await updateJutsuLoadoutForRemoveJutsuIdFromLoadoutAtomically(
-          client,
-          searchPattern,
-          loadoutId,
-          userId,
-          jutsuId,
-        )
-      ).rowsAffected === 1
-    )
-      return "confirmed";
-    // Pointer moved or already absent — only the active loadout must lack this id.
-    const ids = await fetchActiveLoadoutJutsuIds(client, userId);
-    return !ids?.includes(jutsuId) ? "confirmed" : false;
   } catch {
     return false;
   }

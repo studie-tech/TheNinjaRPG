@@ -20,6 +20,7 @@ import { useRequiredUserData } from "@/utils/UserContext";
 export function MyJutsuScreen() {
   const { data: userData, timeDiff } = useRequiredUserData();
   const filter = useFiltering();
+  const [loadoutPlace, setLoadoutPlace] = useState<HTMLElement | null>(null);
   // finishTraining is a server timestamp, so compare it on the server clock. The clock
   // is state so typing in a dialog reuses the jutsu levels; it moves when a training
   // ends or the rows change.
@@ -97,6 +98,13 @@ export function MyJutsuScreen() {
         padding={false}
         noBorder
         contentClassName="bg-transparent shadow-none"
+        headerStartContent={
+          // The width leaves room for the title and a second small part on a 360px phone.
+          <div
+            ref={setLoadoutPlace}
+            className="w-[min(200px,42vw)] py-[4px] empty:hidden"
+          />
+        }
       >
         <JutsuWindow
           modes={MODES}
@@ -120,6 +128,7 @@ export function MyJutsuScreen() {
           locks={locks}
           loadout={loadoutId && jutsuIds ? { loadoutId, jutsuIds } : undefined}
           isLoadoutUnavailable={isLoadoutsError && !jutsuIds}
+          loadoutPlace={loadoutPlace}
           favorites={favorites}
           filter={filter}
           actions={actions}

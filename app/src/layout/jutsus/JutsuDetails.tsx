@@ -1,15 +1,24 @@
 "use client";
 
-import { ChevronDown, Info, Keyboard, Lock, Star, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  Info,
+  Keyboard,
+  Lock,
+  Star,
+  X,
+} from "lucide-react";
 import type React from "react";
 import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
-import type { useArrangeLoadout } from "@/hooks/useArrangeLoadout";
 import { canFavoriteJutsu, type useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
+import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
+import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
 import ElementImage from "@/layout/ElementImage";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
@@ -65,6 +74,8 @@ export function JutsuDetails({
   lock,
   favorites,
   loadout,
+  isLoadoutUnavailable,
+  choice,
   actions,
   usedReskins,
   hasReskinRecord,
@@ -86,11 +97,13 @@ export function JutsuDetails({
   });
   const [element] = getJutsuElements(jutsu);
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
-  const isBusy = actions.isPending || loadout.isLocked;
+  const { isBusy } = loadout;
+  const mustReplace = !equipped && loadout.room === "full";
+  const isOverfull = !equipped && loadout.room === "over";
   const refusal =
     loadout.refusal?.change.jutsuId === jutsuId
       ? loadout.refusal.message
-      : loadout.isUnavailable && "Your loadout could not be read. Reload the page.";
+      : isLoadoutUnavailable && "Your loadout could not be read. Reload the page.";
   return (
     <section
       aria-label={jutsu.name}
@@ -191,12 +204,17 @@ export function JutsuDetails({
                 equipped && "bg-card",
               )}
               loading={loadout.isPending}
-              disabled={!loadout.isReady || isBusy || (!equipped && loadout.isFull)}
-              onClick={() =>
-                void loadout.arrange({ type: equipped ? "remove" : "place", jutsuId })
-              }
+              disabled={!loadout.isReady || isBusy || isOverfull}
+              data-jutsu-choice-start={mustReplace ? "" : undefined}
+              aria-pressed={mustReplace ? !!choice.row : undefined}
+              onClick={() => {
+                if (choice.row && mustReplace) choice.cancel();
+                else if (mustReplace) choice.start();
+                else
+                  void loadout.submit({ type: equipped ? "remove" : "place", jutsuId });
+              }}
             >
-              {equipped ? "Unequip" : loadout.isFull ? "Unequip other first" : "Equip"}
+              {equipped ? "Unequip" : isOverfull ? "Unequip other first" : "Equip"}
             </Button>
             {trainAction}
           </div>
@@ -255,6 +273,16 @@ export function JutsuDetails({
               hasRecord={hasReskinRecord}
               reskin={actions.reskin}
               isDisabled={isBusy}
+            />
+          )}
+          {equipped && choice.canAsk && (
+            <CardActionButton
+              icon={ArrowLeftRight}
+              label="Change place"
+              data-jutsu-choice-start=""
+              aria-pressed={!!choice.row}
+              disabled={!loadout.isReady || loadout.isChanging}
+              onClick={choice.row ? choice.cancel : choice.start}
             />
           )}
           {/* Battle keys belong to the loadout, and need a mouse or keyboard to use. */}
@@ -475,21 +503,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The loadout as the window arranges it, and why it cannot be changed now. */
-export type JutsuLoadoutControl = Pick<
-  ReturnType<typeof useArrangeLoadout>,
-  "arrange" | "isPending" | "refusal"
-> & {
-  /** The active loadout is known, so a change can name what the player saw. */
-  isReady: boolean;
-  /** It could not be read. */
-  isUnavailable: boolean;
-  /** Every place is taken. */
-  isFull: boolean;
-  /** Another loadout is being selected. */
-  isLocked: boolean;
-};
-
 interface JutsuDetailsProps {
   userJutsu: UserJutsuWithRelations;
   /** Every owned jutsu, whatever the list's filter. */
@@ -503,6 +516,10 @@ interface JutsuDetailsProps {
     "favoriteJutsuIds" | "toggleFavorite" | "isSaving"
   >;
   loadout: JutsuLoadoutControl;
+  /** The active loadout could not be read. */
+  isLoadoutUnavailable: boolean;
+  /** Which place the jutsu takes, asked in the action bar. */
+  choice: JutsuPlaceChoice;
   actions: JutsuActions;
   usedReskins: number;
   hasReskinRecord: boolean;

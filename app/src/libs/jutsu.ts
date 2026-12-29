@@ -168,7 +168,6 @@ export const getJutsuCapFlags = (jutsu: JutsuCapMatchInput): JutsuCapFlags =>
 export type JutsuEquipCap = {
   key: string;
   max: number;
-  countAlias: string;
   sql: JutsuCategoryMatch;
 };
 
@@ -177,11 +176,11 @@ export const buildJutsuEquipCaps = (
   rules: JutsuEquipLimit[],
   mode: "ranked" | "unranked",
 ): JutsuEquipCap[] =>
-  rules.flatMap((rule, index) => {
+  rules.flatMap((rule) => {
     const max = mode === "ranked" ? rule.rankedMaxEquipped : rule.unrankedMaxEquipped;
     if (max === null) return [];
     const def = getJutsuCategoryDef(rule.category);
-    return [{ key: def.key, max, countAlias: `cap_${index}`, sql: def.match }];
+    return [{ key: def.key, max, sql: def.match }];
   });
 
 export type JutsuCapCounts = Record<string, number>;
@@ -313,7 +312,7 @@ export const computeJutsuLoadoutCapAssignments = (args: {
 /**
  * Pure decision logic for applying a jutsu loadout. Validates every saved
  * jutsuId against the user's ownership, the hidden-content gate, usability
- * requirements (canUseJutsu) and the same equip caps toggleEquip enforces,
+ * requirements (canUseJutsu) and the same equip caps arrangeLoadout enforces,
  * preserving the loadout's order and stopping at each cap. Skipped jutsu are
  * reported in `invalidJutsus`. No database access — fully unit-testable.
  *

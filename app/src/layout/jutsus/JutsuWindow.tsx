@@ -4,19 +4,24 @@ import type { LucideIcon } from "lucide-react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
-import { useArrangeLoadout } from "@/hooks/useArrangeLoadout";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
+import { useIsNarrow } from "@/hooks/useIsNarrow";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
+import { useJutsuDragSource } from "@/hooks/useJutsuDrag";
+import { useJutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
+import { useJutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { DARK_SURFACE, isNarrowPage } from "@/layout/items/controls";
 import { type JutsuFilteringState, useJutsuFilterCount } from "@/layout/JutsuFiltering";
+import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { JutsuActionBar } from "@/layout/jutsus/JutsuActionBar";
 import { JutsuDetails } from "@/layout/jutsus/JutsuDetails";
+import { JutsuDragFollower, JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
 import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuLoadoutMenu } from "@/layout/jutsus/JutsuLoadoutMenu";
@@ -27,8 +32,7 @@ import { ModeSwitch } from "@/layout/ModeSwitch";
 import { QueryError } from "@/layout/QueryError";
 import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
 import type { JutsuEffectGroup } from "@/libs/jutsuDisplay";
-import { getShownJutsuOrder } from "@/libs/jutsuLoadout";
-import { calcJutsuEquipLimit, type JutsuLocks } from "@/libs/jutsuRequirements";
+import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import {
   getOwnedJutsuSections,
   type JutsuCategory,
@@ -58,8 +62,9 @@ export function JutsuWindow<M extends string>({
   isUpdatingList,
   readError,
   locks,
-  loadout,
+  loadout: activeLoadout,
   isLoadoutUnavailable,
+  loadoutPlace,
   favorites,
   filter,
   actions,
@@ -90,17 +95,12 @@ export function JutsuWindow<M extends string>({
   const isVisible = ({ jutsu }: UserJutsuWithRelations) =>
     canSeeHidden || !jutsu.hidden;
 
-  // The loadout counts every equipped jutsu, as the server does.
-  const allEquipped = userJutsus?.filter((row) => row.equipped);
-  const shownLoadout = loadout &&
-    allEquipped && {
-      ...loadout,
-      equippedJutsuIds: allEquipped.map((row) => row.jutsuId),
-    };
-  const { arrange, isPending, refusal, clearRefusal } = useArrangeLoadout(shownLoadout);
-  const shownJutsuIds = shownLoadout ? getShownJutsuOrder(shownLoadout) : [];
-  const maxEquip = calcJutsuEquipLimit(userData);
-  const isChanging = isPending || isSelectingLoadout || actions.isPending;
+  const loadout = useJutsuLoadoutControl({
+    userData,
+    userJutsus,
+    loadout: activeLoadout,
+    isBusy: isSelectingLoadout || actions.isPending,
+  });
 
   const {
     hotkeys,
@@ -116,6 +116,37 @@ export function JutsuWindow<M extends string>({
   const openRow = opened && userJutsus?.find((row) => row.jutsuId === opened.jutsuId);
   if (opened && userJutsus && !openRow) setOpened(null);
   const openId = openRow?.jutsuId ?? null;
+  const choice = useJutsuPlaceChoice({
+    rootRef,
+    openRow: openRow ?? undefined,
+    loadout,
+  });
+  const drag = useJutsuDragSource(rootRef, {
+    canDrag: (jutsuId, from) => {
+      const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
+      return (
+        loadout.isReady && !loadout.isChanging && !!row && isDraggedFrom(row, from)
+      );
+    },
+    onStart: choice.end,
+    onDrop: (change) => void loadout.submit(change),
+  });
+  const isNarrow = useIsNarrow(rootRef);
+  const titlePlace = (isNarrow && loadoutPlace) || null;
+  const loadoutSelector = (
+    <JutsuLoadoutSelector
+      variant="dropdown"
+      size="large"
+      renamable={!titlePlace}
+      disabled={loadout.isPending || actions.isPending}
+      onSelecting={(isSelecting) => {
+        setIsSelectingLoadout(isSelecting);
+        if (!isSelecting) return;
+        choice.end();
+        loadout.clearRefusal();
+      }}
+    />
+  );
 
   const search = filter.cf.values.name;
   const isSearching = isSearchOpened || !!search;
@@ -132,7 +163,7 @@ export function JutsuWindow<M extends string>({
     visibleRows && locks && !isFavoritesMissing
       ? getOwnedJutsuSections({
           userJutsus: visibleRows,
-          shownJutsuIds,
+          shownJutsuIds: loadout.shownJutsuIds,
           filter: listFilter,
           ...marks,
         })
@@ -143,7 +174,7 @@ export function JutsuWindow<M extends string>({
   const open = (jutsuId: string, from: JutsuOpener["from"]) => {
     if (openId === jutsuId) return close();
     // What was said about the jutsu before does not belong to this one.
-    clearRefusal();
+    loadout.clearRefusal();
     actions.clearFeedback();
     placeRef.current = measurePlace(listRef.current, jutsuId);
     setOpened({ jutsuId, from });
@@ -207,14 +238,17 @@ export function JutsuWindow<M extends string>({
   }, [choiceKey]);
 
   useEscapeKey(() => {
+    if (drag.cancel()) return true;
     // Menus and dialogs close themselves first, and other fields use the key as well.
     if (isOverlayOpen()) return false;
     if (document.activeElement === searchFieldRef.current && isSearching) closeSearch();
     else if (isTyping()) return false;
+    else if (choice.row) choice.cancel();
     else if (openId) close();
-    else closeSearch();
+    else if (isSearching) closeSearch();
+    else return false;
     return true;
-  }, !!openId || isSearching);
+  });
 
   return (
     <div ref={rootRef} data-jutsu-window className="@container">
@@ -282,6 +316,7 @@ export function JutsuWindow<M extends string>({
             }}
           />
           <div
+            data-jutsu-list-area
             className={cn(
               "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px]",
               openRow && "@min-[600px]:mr-[8px]",
@@ -361,15 +396,9 @@ export function JutsuWindow<M extends string>({
                 serverNow={serverNow}
                 lock={marks.locks.get(openRow.jutsuId)}
                 favorites={favorites}
-                loadout={{
-                  arrange,
-                  isPending,
-                  refusal,
-                  isReady: !!shownLoadout,
-                  isUnavailable: isLoadoutUnavailable,
-                  isFull: (allEquipped?.length ?? 0) >= maxEquip,
-                  isLocked: isSelectingLoadout,
-                }}
+                loadout={loadout}
+                isLoadoutUnavailable={isLoadoutUnavailable}
+                choice={choice}
                 actions={actions}
                 usedReskins={reskinnedJutsuIds.length}
                 hasReskinRecord={reskinnedJutsuIds.includes(openRow.jutsuId)}
@@ -379,33 +408,38 @@ export function JutsuWindow<M extends string>({
                 headingRef={headingRef}
               />
             )}
+            <JutsuListDrop />
           </div>
           {!openRow && <JutsuGroupStrip group={group} onChange={setGroup} />}
         </div>
 
         <JutsuActionBar
-          equipped={(allEquipped ?? [])
+          equipped={(loadout.equipped ?? [])
             .filter(isVisible)
-            .sort(compareByLoadoutOrder(shownJutsuIds))}
-          equippedCount={allEquipped?.length}
-          maxEquip={maxEquip}
+            .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
+          loadout={loadout}
+          choice={choice}
           serverNow={serverNow}
           locks={locks}
           openId={openId}
           onOpen={(jutsuId) => open(jutsuId, "slot")}
           hotkeys={hotkeys.byAction}
           onSetKey={setKeyOf}
-          onSelecting={setIsSelectingLoadout}
-          isLoadoutDisabled={isPending || actions.isPending}
+          loadoutSelector={titlePlace ? undefined : loadoutSelector}
           menu={
             <JutsuLoadoutMenu
               userData={userData}
-              equippedCount={allEquipped?.length ?? 0}
+              equippedCount={loadout.equipped?.length ?? 0}
               actions={actions}
-              isDisabled={isChanging}
+              isDisabled={loadout.isChanging}
+              canRename={!!titlePlace}
+              onReplace={loadout.clearRefusal}
             />
           }
         />
+        <p role="status" className="sr-only">
+          {loadout.done}
+        </p>
       </div>
       {isFilterOpen && (
         <JutsuFilterWindow
@@ -418,6 +452,8 @@ export function JutsuWindow<M extends string>({
           returnFocusRef={filterToolRef}
         />
       )}
+      {titlePlace && createPortal(loadoutSelector, titlePlace)}
+      <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
       {hotkeyDialog}
     </div>
   );
@@ -500,6 +536,10 @@ const restorePlace = (
   list.scrollTop += inner.top - outer.top - Math.min(offset, highest);
 };
 
+/** A jutsu taken out of the loadout meanwhile has no slot to be dragged from any more. */
+const isDraggedFrom = (row: UserJutsuWithRelations, from: JutsuOpener["from"]) =>
+  from === "tile" || row.equipped;
+
 const NO_LOCKS: JutsuLocks = new Map();
 
 /** The opened jutsu and which of its two places it was opened from. */
@@ -525,6 +565,11 @@ interface JutsuWindowProps<M extends string> {
   /** The active loadout with its stored order, which may list jutsu not equipped now. */
   loadout: { loadoutId: string; jutsuIds: string[] } | undefined;
   isLoadoutUnavailable: boolean;
+  /**
+   * An element in the page's title row that takes the loadout menu while the window is
+   * narrow. Without one the menu stays in the action bar.
+   */
+  loadoutPlace?: HTMLElement | null;
   favorites: ReturnType<typeof useFavoriteJutsu>;
   filter: JutsuFilteringState;
   actions: JutsuActions;
