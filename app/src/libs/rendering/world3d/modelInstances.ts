@@ -107,6 +107,7 @@ export const instanceWorldModel = (
   if (!(cellSize > 0)) throw new Error("Instance cells require a positive size");
   const container = new Group();
   const meshes: InstancedMesh[] = [];
+  const instanceTransform = new Matrix4();
   const worldCover = new Box3(),
     worldCentre = new Vector3();
   const pools: {
@@ -708,13 +709,13 @@ export const instanceWorldModel = (
           if (!pool.selected[index]) continue;
           const cover = pool.cover?.[index];
           if (cover?.some((entry) => entry.hidden)) {
-            for (const [i, entry] of cover.entries()) {
-              if (entry.hidden) continue;
-              if (index >= firstChanged)
-                pool.mesh.instanceMatrix.array.set(
-                  cell.instanceMatrix.array.subarray(i * 16, (i + 1) * 16),
-                  count * 16,
-                );
+            // Compact partial cells without a temporary buffer view for each placement.
+            for (let i = 0; i < cover.length; i++) {
+              if (cover[i]?.hidden) continue;
+              if (index >= firstChanged) {
+                cell.getMatrixAt(i, instanceTransform);
+                pool.mesh.setMatrixAt(count, instanceTransform);
+              }
               count++;
             }
           } else {
