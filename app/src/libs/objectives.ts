@@ -15,6 +15,7 @@ import {
   type AllObjectiveTask,
   allObjectiveTasks,
   type ObjectiveTrackerType,
+  type OnboardingStateTask,
   objectiveImageMap,
   type QuestTrackerType,
 } from "@/validators/objectives";
@@ -163,7 +164,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   choose_occupation: {
     href: "/occupation",
     label: "Choose a job",
-    hint: "Choose Gathering, Hunter or Crafting under Occupation. Check the wait before switching. If you already have a trade, keep it and reload once if needed.",
+    hint: "In Occupation, tap Select, then Confirm Selection and Choose. Check how long you’ll need to keep the job.",
   },
   join_clan: {
     href: "/clanhall",
@@ -470,22 +471,19 @@ const GEAR_SLOTS: readonly string[] = [
 export const hasObjectiveGear = (items?: readonly { equipped: string }[] | null) =>
   items?.some((entry) => GEAR_SLOTS.includes(entry.equipped)) ?? false;
 
-/** Only an active gear check needs a profile read after the inventory write. */
-export const hasOpenGearObjective = (
+/** Only reachable, unfinished steps need to reconcile a confirmed state change. */
+export const hasOpenStateObjective = (
   user: Pick<UserData, "questData"> & { userQuests: UserQuest[] },
+  task: OnboardingStateTask,
 ) =>
   user.userQuests?.some(({ questId, quest, completed, endAt }) => {
-    if (
-      completed ||
-      endAt ||
-      !quest.content.objectives.some((o) => o.task === "equip_item")
-    )
+    if (completed || endAt || !quest.content.objectives.some((o) => o.task === task))
       return false;
     const tracker = user.questData?.find((entry) => entry.id === questId);
     if (!tracker || tracker.failed) return false;
     return quest.content.objectives.some(
       (objective, index) =>
-        objective.task === "equip_item" &&
+        objective.task === task &&
         !tracker.goals.find((goal) => goal.id === objective.id)?.done &&
         isQuestObjectiveAvailable(quest, tracker, index),
     );

@@ -259,6 +259,9 @@ describe("getStoryObjectiveFocus", () => {
     }
     expect(choose?.how).toContain("current trade counts");
     expect(choose?.action).toContain("Confirm Selection");
+    expect(getObjectiveActionGuide({ task: "choose_occupation" })?.hint).not.toContain(
+      "reload",
+    );
     expect(work?.how).toContain("even in another trade");
     expect(work?.how).toContain("when it starts");
     expect(work?.action).toContain("final hunt");

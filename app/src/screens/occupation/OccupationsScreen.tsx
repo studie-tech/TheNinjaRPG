@@ -22,6 +22,7 @@ import {
   OCCUPATION_SWITCH_DELAY_HOURS,
 } from "@/drizzle/constants";
 import { type RecipeBookQuery, useRecipeBook } from "@/hooks/useRecipeBook";
+import { useStateObjectiveRefresh } from "@/hooks/useStateObjectiveRefresh";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
@@ -165,9 +166,7 @@ function OccupationTools({
   navigation: React.ReactNode;
   recipes: RecipeBookQuery;
 }) {
-  // Utils
-
-  // State
+  const refreshOccupation = useStateObjectiveRefresh("choose_occupation");
   const {
     data: userData,
     timeDiff,
@@ -197,7 +196,8 @@ function OccupationTools({
         setSelectedOccupation(null);
         setChangeDialogOpen(false);
         // A rejected choice has no patch, so refresh the job and cooldown from the server.
-        await updateUser(data, { revision });
+        const applied = await updateUser(data, { revision });
+        if (data.success && applied) await refreshOccupation();
       },
     });
 

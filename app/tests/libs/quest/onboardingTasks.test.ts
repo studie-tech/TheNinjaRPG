@@ -3,7 +3,7 @@ import { dailyDutyExperience } from "@/libs/dailyDutyExperience";
 import {
   getActiveObjective,
   hasObjectiveGear,
-  hasOpenGearObjective,
+  hasOpenStateObjective,
 } from "@/libs/objectives";
 import { calcLevelRequirements } from "@/libs/profile";
 import { getNewTrackers, hasOpenTask } from "@/libs/quest";
@@ -108,20 +108,20 @@ describe("story onboarding objective tasks", () => {
     );
     const user = makeUser([quest], [], { items: [] });
     user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
-    expect(hasOpenGearObjective(user)).toBe(false);
+    expect(hasOpenStateObjective(user, "equip_item")).toBe(false);
     const opening = goalOf({ trackers: user.questData }, quest.id, "opening");
     if (!opening) throw new Error("Missing first reply");
     opening.done = true;
     opening.selectedNextObjectiveId = "end";
-    expect(hasOpenGearObjective(user)).toBe(false);
+    expect(hasOpenStateObjective(user, "equip_item")).toBe(false);
     opening.selectedNextObjectiveId = "equip_item";
-    expect(hasOpenGearObjective(user)).toBe(true);
+    expect(hasOpenStateObjective(user, "equip_item")).toBe(true);
     for (const equipped of ["NONE", "THROWN", "KEYSTONE", "ITEM_1"])
       expect(hasObjectiveGear([{ equipped }])).toBe(false);
     expect(hasObjectiveGear([{ equipped: "NONE" }, { equipped: "HAND_2" }])).toBe(true);
     user.items = [{ equipped: "HEAD" }] as typeof user.items;
     user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
-    expect(hasOpenGearObjective(user)).toBe(false);
+    expect(hasOpenStateObjective(user, "equip_item")).toBe(false);
   });
 
   it("counts an equipped weapon as gear", () => {
