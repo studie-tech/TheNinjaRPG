@@ -438,7 +438,9 @@ function ResidentVisitButton({
     sector: u.sector,
     // Leaving the tile cancels a timed pickup, even when it belongs to another quest.
     hasPendingTimer: u.questData?.some(
-      (t) => !t.failed && t.goals.some((g) => g.timestamp && !g.done),
+      (t) =>
+        !t.failed &&
+        (!!t.fieldWork?.timer || t.goals.some((g) => g.timestamp && !g.done)),
     ),
   }));
   const { openVisit, viewport, isMeetingOpen } = useVillageMeeting(

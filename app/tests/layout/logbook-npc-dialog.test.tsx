@@ -871,10 +871,30 @@ describe("quest update travel", () => {
       },
     );
     const start = new Date().toISOString();
-    const entry = (timestamp?: string, done = false) => {
+    const entry = (timestamp?: string, done = false, gathering = false) => {
       const user = trackerUser(
         [quest],
-        [{ id: quest.id, goals: [{ id: "pick", timestamp, done }] }],
+        [
+          { id: quest.id, goals: [{ id: "pick", timestamp, done }] },
+          {
+            id: "mine",
+            goals: [{ id: "copper", done: false }],
+            fieldWork: {
+              historyId: "attempt",
+              mapId: "home",
+              revision: 1,
+              startedAt: 0,
+              timer: gathering
+                ? {
+                    id: "swing",
+                    start: Date.now(),
+                    deadline: Date.now() + 60000,
+                    bonus: 0,
+                  }
+                : undefined,
+            },
+          },
+        ],
         {
           status: "AWAKE",
           tutorialOn: false,
@@ -894,6 +914,8 @@ describe("quest update travel", () => {
     const travel = () => screen.queryByRole("link", { name: /Return to Home/ });
     const view = render(entry(start));
     expect(screen.getByText("Time left:")).toBeTruthy();
+    expect(travel()).toBeNull();
+    view.rerender(entry(undefined, false, true));
     expect(travel()).toBeNull();
     view.rerender(entry());
     expect(travel()?.textContent).toContain("Ask");
