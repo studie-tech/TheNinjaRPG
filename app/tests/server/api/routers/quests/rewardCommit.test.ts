@@ -4,9 +4,11 @@ import { MySqlDialect, QueryBuilder } from "drizzle-orm/mysql-core";
 import { QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
 import {
   bankTransfers,
+  item,
   quest,
   questHistory,
   userData,
+  userItem,
   village,
 } from "@/drizzle/schema";
 import { calcHP } from "@/libs/profile";
@@ -19,6 +21,7 @@ import { IncreaseGatheringYield } from "@/validators/combat";
 import { QuestTracker } from "@/validators/objectives";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import {
+  insertItems,
   insertQuestHistory,
   insertQuests,
   insertUsers,
@@ -124,6 +127,45 @@ const makeUser = (retryDelay: "none" | "daily" = "none") => {
   } as const;
 };
 
+/** A finished collection pays materials toward an independent, still-active herb goal. */
+const gatheringClaim = (gatheringBonusQuantity?: number) => {
+  const { user, missionHistory } = makeUser();
+  const quest = trackerQuest(
+    "gather",
+    [{ id: "collect", task: "collect_item" }],
+    "gathering",
+  );
+  const history = {
+    ...missionHistory,
+    quest,
+    questId: quest.id,
+    questType: quest.questType,
+  };
+  const tier = trackerQuest(
+    "herbalist",
+    [{ id: "herbs", task: "herbs_gathered", value: 10 }],
+    "tier",
+  );
+  const collection = QuestTracker.parse({
+    id: quest.id,
+    goals: [{ id: "collect", done: true, collected: true, gatheringBonusQuantity }],
+  });
+  const progress = QuestTracker.parse({
+    id: tier.id,
+    goals: [{ id: "herbs", value: 2 }],
+  });
+  return {
+    user: {
+      ...user,
+      occupation: "GATHERING" as const,
+      userQuests: [history, { ...user.userQuests[1], quest: tier, questId: tier.id }],
+    },
+    history,
+    trackers: [collection, progress],
+    rewards: PostProcessedRewardSchema.parse({ reward_gathering_items: true }),
+  };
+};
+
 /** Mock client whose UPDATE statements resolve in the supplied order and expose SET payloads. */
 const makeClient = (
   updateResults: { rowsAffected: number }[],
@@ -179,8 +221,7 @@ const makeClient = (
 };
 
 /**
- * Client for the gathering payout: updateRewards fetches gatherable items, then writes the
- * dropped items and the userData row. Every other reward branch stays empty and issues no query.
+ * Distinguish the material roll from the stack lookup for the items it awards.
  */
 const makeGatheringClient = () => {
   const sets: Record<string, unknown>[] = [];
@@ -250,7 +291,7 @@ describe("quest reward commit", () => {
     },
   );
 
-  it("grants gathering bonus units through the shared reward payout", async () => {
+  it("rolls base yield for gathering rewards without an earlier quest claim", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const { user } = makeUser();
     const { client } = makeGatheringClient();
@@ -262,34 +303,35 @@ describe("quest reward commit", () => {
     const result = await updateRewards({
       client,
       user: gatherer as never,
-      questUser: gatherer as never,
-      gatheringBonusQuantity: 2,
       reason: "Gathering reward",
       rewards: PostProcessedRewardSchema.parse({ reward_gathering_items: true }),
     });
-    expect(result.items).toEqual(
-      Array(3).fill({ id: "herb-1", name: "Herb", quantity: 1 }),
-    );
+    expect(result.items).toEqual([{ id: "herb-1", name: "Herb", quantity: 1 }]);
   });
 
-  it("leaves trackers alone when gathering awards no materials", async () => {
-    const { user } = makeUser();
-    const { client, sets } = makeGatheringClient();
-    const gatherer = { ...user, occupation: "GATHERING" };
-    const result = await updateRewards({
-      client,
-      user: gatherer as never,
-      questUser: gatherer as never,
-      reason: "QUEST",
-      rewards: PostProcessedRewardSchema.parse({
-        reward_gathering_items: true,
-        reward_gathering_items_ids: ["other-herb"],
-      }),
-    });
-    expect(result.items).toEqual([]);
-    expect(sets).toHaveLength(1);
-    expect(sets[0]).not.toHaveProperty("questData");
-  });
+  it.each([
+    { occupation: "GATHERING", roll: 0.99, allowed: "herb-1", lookups: 1 },
+    { occupation: "GATHERING", roll: 0, allowed: "other-herb", lookups: 1 },
+    { occupation: "CRAFTING", roll: 0, allowed: "herb-1", lookups: 0 },
+  ])(
+    "leaves herb progress unchanged for $occupation with allowed material $allowed and roll $roll",
+    async ({ occupation, roll, allowed, lookups }) => {
+      vi.spyOn(Math, "random").mockReturnValue(roll);
+      const { user, history, trackers, rewards } = gatheringClaim(2);
+      const { client, sets, inserted, listMaterials } = makeGatheringClient();
+      const result = await commit(client, { ...user, occupation }, history, {
+        trackers,
+        rewards: { ...rewards, reward_gathering_items_ids: [allowed] },
+      });
+      expect(result.outcome).toBe("claimed");
+      expect(listMaterials).toHaveBeenCalledTimes(lookups);
+      expect(inserted).toEqual([]);
+      expect(sets[1]).toMatchObject({
+        questData: [{ id: "herbalist", goals: [{ id: "herbs", value: 2 }] }],
+      });
+      expect(sets[2]).not.toHaveProperty("questData");
+    },
+  );
 
   it.each([
     { captured: 2, current: 0, expected: 3 },
@@ -300,50 +342,25 @@ describe("quest reward commit", () => {
     "pays captured gathering yield $captured with claim-time bonus $current",
     async ({ captured, current, expected }) => {
       vi.spyOn(Math, "random").mockReturnValue(0);
-      const { user, missionHistory } = makeUser();
-      const { client, inserted } = makeGatheringClient();
-      const gatheringHistory = {
-        ...missionHistory,
-        quest: {
-          ...missionHistory.quest,
-          questType: "gathering",
-          content: {
-            ...missionHistory.quest.content,
-            objectives: [{ id: "collect", task: "collect_item" }],
-          },
-        },
-      };
-      const result = await commitQuestObjectiveRewards({
+      const { user, history, trackers, rewards } = gatheringClaim(captured);
+      const { client, inserted, sets, listMaterials } = makeGatheringClient();
+      const result = await commit(
         client,
-        userId: user.userId,
-        user: {
+        {
           ...user,
-          occupation: "GATHERING",
           bloodline: { effects: [IncreaseGatheringYield.parse({ power: current })] },
-          userQuests: [gatheringHistory, ...user.userQuests.slice(1)],
-        } as never,
-        userQuest: gatheringHistory as never,
-        trackers: [
-          {
-            id: missionHistory.questId,
-            goals: [
-              {
-                id: "collect",
-                done: true,
-                collected: true,
-                gatheringBonusQuantity: captured,
-              },
-            ],
-          },
-        ] as never,
-        rewards: PostProcessedRewardSchema.parse({ reward_gathering_items: true }),
-        resolved: true,
-        notifications: [],
-        consequences: [],
-        existingHistory: missionHistory,
-      });
+        },
+        history,
+        { trackers, rewards },
+      );
       expect(result.outcome).toBe("claimed");
+      expect(listMaterials).toHaveBeenCalledTimes(1);
       expect(inserted.filter((row) => row.itemId === "herb-1")).toHaveLength(expected);
+      expect(sets[1]).toMatchObject({
+        updatedAt: expect.any(Date),
+        questData: [{ id: "herbalist", goals: [{ id: "herbs", value: 2 + expected }] }],
+      });
+      expect(sets[2]).not.toHaveProperty("questData");
     },
   );
   it.each([true, false])(
@@ -669,41 +686,6 @@ describe("quest reward commit", () => {
     expect(sets[2]).not.toHaveProperty("questData");
   });
 
-  it("keeps the resolved tracker dropped when the payout also folds in gathering drops", async () => {
-    // The user snapshot still reads the quest as active (the completion CAS only touched the
-    // DB row), so updateRewards' herbs_gathered fold would otherwise rebuild the tracker that
-    // was just removed and hand the replayed quest a head start.
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    const { user, missionHistory } = makeUser();
-    const { client, sets } = makeGatheringClient();
-
-    const result = await commit(
-      client,
-      { ...user, occupation: "GATHERING" },
-      missionHistory,
-      {
-        rewards: PostProcessedRewardSchema.parse({
-          reward_gathering_items: true,
-        }),
-        trackers: [
-          {
-            id: missionHistory.questId,
-            goals: [{ id: "obj-1", done: true, value: 1 }],
-          },
-        ] as never,
-      },
-    );
-
-    expect(result.outcome).toBe("claimed");
-    // The fold still runs (the tier quest keeps its tracker) — only the finished quest is gone.
-    const payout = sets.find((set) => "money" in set);
-    const persisted = (payout?.questData ?? []) as { id: string }[];
-    expect(persisted.map((tracker) => tracker.id)).not.toContain(
-      missionHistory.questId,
-    );
-    expect(persisted.length).toBeGreaterThan(0);
-  });
-
   describe("reward choice", () => {
     const rewardChoice = {
       id: "offer-1",
@@ -894,7 +876,7 @@ describe("quest reward commit", () => {
 
 describeWithDatabase("quest reward claims", () => {
   beforeEach(async () => {
-    await resetTables(bankTransfers, questHistory, quest, userData);
+    await resetTables(bankTransfers, questHistory, quest, userItem, item, userData);
   });
 
   it.each([
@@ -1012,6 +994,69 @@ describeWithDatabase("quest reward claims", () => {
       });
       expect(saved?.endAt === null).toBe(reopens);
       expect(saved?.completed).toBe(reopens ? 0 : 1);
+    },
+  );
+
+  it.each([
+    { stage: "claim", resolved: true },
+    { stage: "payout", resolved: false },
+    { stage: "payout", resolved: true },
+  ])(
+    "preserves a concurrent tracker update at the gathering $stage (resolved=$resolved)",
+    async ({ stage, resolved }) => {
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const database = await getTestDatabase();
+      const { user, history, trackers, rewards } = gatheringClaim(2);
+      const { userId, updatedAt, occupation } = user;
+      const { questId, questType } = history;
+      await insertUsers([
+        { userId, updatedAt, occupation, questData: structuredClone(trackers) },
+      ]);
+      await insertQuests([{ id: questId, questType }]);
+      await insertQuestHistory([{ userId, questId, questType }]);
+      await insertItems([{ id: "mint", canBeGathered: true, rarity: "COMMON" }]);
+      const read = () =>
+        database.query.userData.findFirst({ where: eq(userData.userId, userId) });
+      const later = QuestTracker.parse({ id: "new-assignment" });
+      const client = beforeStatements(
+        database,
+        userData,
+        [
+          async () => {
+            const saved = await read();
+            const claim = await claimUserSnapshot({
+              client: database,
+              userId,
+              updatedAt: saved!.updatedAt,
+              set: { questData: [...(saved!.questData ?? []), later] },
+            });
+            expect(claim.success).toBe(true);
+          },
+        ],
+        { when: (set) => (stage === "claim" ? "questData" in set : "money" in set) },
+      );
+      const result = await commit(client, user, history, {
+        trackers,
+        rewards,
+        resolved,
+      });
+      const won = stage === "payout";
+      const completed = won && resolved;
+      expect(result.outcome).toBe(won ? "claimed" : "state_changed");
+      const saved = (await read())!.questData!;
+      expect(saved).toContainEqual(later);
+      expect(saved.find((entry) => entry.id === "herbalist")?.goals[0]?.value).toBe(
+        won ? 5 : 2,
+      );
+      expect(saved.some((entry) => entry.id === questId)).toBe(!completed);
+      const items = await database.query.userItem.findMany({
+        where: eq(userItem.userId, userId),
+      });
+      expect(items.reduce((sum, item) => sum + item.quantity, 0)).toBe(won ? 3 : 0);
+      const receipt = await database.query.questHistory.findFirst({
+        where: eq(questHistory.userId, userId),
+      });
+      expect(receipt?.completed).toBe(completed ? 1 : 0);
     },
   );
 

@@ -17,11 +17,12 @@ import { appRouter } from "@/server/api/root";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
-import { DialogObjective } from "@/validators/objectives";
+import { DialogObjective, SimpleObjective } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import {
   insertItems,
   insertPetSpecies,
+  insertQuestHistory,
   insertQuests,
   insertUserItems,
   insertUserPets,
@@ -515,6 +516,20 @@ describeWithDatabase("companion profession task dispatch and rewards", () => {
   it("retains the accepted gathering drops after the owner changes profession", async () => {
     const database = await getTestDatabase();
     await insertItems([{ id: "herb", canBeGathered: true, rarity: "COMMON" }]);
+    await insertQuests([
+      {
+        id: "herbalist",
+        questType: "daily",
+        content: {
+          objectives: [
+            SimpleObjective.parse({ id: "herbs", task: "herbs_gathered", value: 3 }),
+          ],
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      { userId: ownerId, questId: "herbalist", questType: "daily" },
+    ]);
     await database
       .update(userData)
       .set({ occupation: "GATHERING" })
@@ -527,10 +542,29 @@ describeWithDatabase("companion profession task dispatch and rewards", () => {
       .set({ occupation: "CRAFTING" })
       .where(eq(userData.userId, ownerId));
     vi.spyOn(Math, "random").mockReturnValue(0);
-    expect(
-      (await callerForDatabase(questsRouter, ownerId, database).collectPetTask(task))
-        .success,
-    ).toBe(true);
+    let atPayout: Awaited<ReturnType<typeof readOwner>>;
+    const client = beforeStatements(
+      database,
+      userData,
+      [
+        async () => {
+          atPayout = await readOwner(database);
+        },
+      ],
+      { when: (set) => "gatheringExperience" in set },
+    );
+    const caller = callerForDatabase(questsRouter, ownerId, client);
+    expect((await caller.collectPetTask(task)).success).toBe(true);
+    expect(atPayout).toMatchObject({
+      petTask: null,
+      questData: expect.arrayContaining([
+        expect.objectContaining({
+          id: "herbalist",
+          goals: [expect.objectContaining({ id: "herbs", value: 1 })],
+        }),
+      ]),
+    });
+    expect((await caller.collectPetTask(task)).success).toBe(false);
     expect(await readOwner(database)).toMatchObject({
       occupation: "CRAFTING",
       gatheringExperience: 25,

@@ -21,6 +21,7 @@ import {
   eliteJoninMilestoneUpdate,
 } from "@/libs/eliteJonin";
 import { qualifiesForFarmActivityReward } from "@/libs/farming";
+import { getGatheringItemDrops } from "@/libs/gathering";
 import { isPetTaskAttempt } from "@/libs/pets/tasks";
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import { boostPvpGain, getPvpBoost } from "@/libs/pvpExperience";
@@ -64,6 +65,7 @@ import {
   listCarriedQuestItems,
   listQuestsByIds,
   revertQuestCompletionAfterFailedClaim,
+  selectItemForUpdateRewards2,
   selectQuestHistoryForWhere2,
   updateQuestHistoryForCommitQuestObjectiveRewards,
   updateQuestHistoryForExecuteClaimedQuestConsequences,
@@ -238,9 +240,19 @@ export const commitQuestObjectiveRewards = async (info: {
     user.rank === "GENIN" && userQuest?.quest.questType === "mission"
       ? user.senseiId
       : null;
-  const [sensei, pvpAverage] = await Promise.all([
+  // A delegated contract keeps the profession it was accepted under.
+  const rewardOccupation =
+    petTask && userQuest
+      ? userQuest.quest.questType === "hunting"
+        ? "HUNTER"
+        : "GATHERING"
+      : user.occupation;
+  const [sensei, pvpAverage, gatheringItems] = await Promise.all([
     senseiId ? findUserPvpRewardState(client, senseiId) : undefined,
     senseiId ? fetchPvpExperienceAverage(client) : undefined,
+    rewards.reward_gathering_items && rewardOccupation === "GATHERING"
+      ? selectItemForUpdateRewards2(client)
+      : undefined,
   ]);
   const senseiReward = Math.floor(
     boostPvpGain(
@@ -290,6 +302,24 @@ export const commitQuestObjectiveRewards = async (info: {
   const gatheringBonusQuantity = collectionBonuses.length
     ? Math.min(...collectionBonuses)
     : 0;
+  // Count the exact units this claim will pay. A later payout must leave any newer
+  // tracker snapshot intact, even when the roll produced no materials.
+  const preparedGatheringDrops = gatheringItems
+    ? getGatheringItemDrops(
+        user.gatheringExperience,
+        gatheringItems,
+        rewards.reward_gathering_items_ids,
+        gatheringBonusQuantity,
+      )
+    : [];
+  if (preparedGatheringDrops.length > 0) {
+    const progress = getNewTrackers(
+      { ...user, ...milestonePatch, questData: trackers },
+      [{ task: "herbs_gathered", increment: preparedGatheringDrops.length }],
+    );
+    trackers.length = 0;
+    trackers.push(...progress.trackers);
+  }
   user.questData = filterQuestTrackersForDbPersist(trackers, user);
   // Attached members retain terminal contributions and personal collected flags so a later
   // team sync can recover a failed publication. New assignments already clear old trackers.
@@ -553,28 +583,13 @@ export const commitQuestObjectiveRewards = async (info: {
   const rewardPromise = updateRewards({
     pvpBoostApplied: true,
     client,
-    user:
-      petTask && userQuest
-        ? {
-            ...user,
-            occupation:
-              userQuest.quest.questType === "hunting" ? "HUNTER" : "GATHERING",
-          }
-        : user,
+    user: petTask ? { ...user, occupation: rewardOccupation } : user,
     rewards,
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",
-    itemRolls: info.itemRolls,
-    questId: userQuest?.questId,
-    referenceId: rewardChoice?.id,
-    // Opt in to the herbs_gathered tracker: this is the gathering-claim path and `user`
-    // here is the fully-hydrated row (with quest relations).
-    questUser: user,
-    gatheringBonusQuantity,
+    preparedGatheringDrops,
     postClaimUserDataPatch: mergedUserDataPatch,
-    dropTrackerForQuestId:
-      resolved && !shouldRetainPartyTracker ? userQuest?.questId : undefined,
   });
 
   // Update database. Chain the farm bonus after payout so a failed reward write cannot still
@@ -688,7 +703,7 @@ export const commitQuestObjectiveRewards = async (info: {
     postNotifications.push("Active crop growth times reduced by 1 minute.");
   }
 
-  // Gathering drops use the filtered snapshot. Restore in-memory achievements for the response.
+  // Restore in-memory achievements for the response.
   user.questData = trackers;
 
   // Match the receipt to the memberships used for the group payouts.

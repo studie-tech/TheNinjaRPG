@@ -8,11 +8,7 @@ import { getHuntingItemDrops } from "@/libs/hunting";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getWarSide } from "@/libs/objectiveWar";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
-import {
-  filterQuestTrackersForDbPersist,
-  getNewTrackers,
-  type QuestCounterFieldName,
-} from "@/libs/quest";
+import type { QuestCounterFieldName } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import type { RewardItemRoll } from "@/libs/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
@@ -41,8 +37,6 @@ import {
 } from "@/queries/quests";
 import { deleteRequests } from "@/queries/sparring";
 import { incrementVillageTokens } from "@/queries/village";
-import { healWorldWarParticipantHealth } from "@/queries/worldWar";
-import type { UserWithRelations } from "@/routers/profile";
 import { fetchActiveWars } from "@/routers/war";
 import type { DrizzleClient } from "@/server/db";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
@@ -90,11 +84,6 @@ export const updateRewards = async (info: {
   pvpBoostApplied?: boolean;
   questCounterField?: QuestCounterFieldName;
   questFinishedAt?: Date;
-  // Fully-hydrated user (with quest relations) passed ONLY by callers whose gathering drops
-  // advance the herbs_gathered tracker; an explicit opt-in so other callers never increment it.
-  questUser?: NonNullable<UserWithRelations>;
-  /** Captured by the completed collection; ordinary rewards without a snapshot use base yield. */
-  gatheringBonusQuantity?: number;
   /** Units already rolled for the caller's guarded progress claim. An empty roll is final. */
   preparedGatheringDrops?: ReturnType<typeof getGatheringItemDrops>;
   // Extra userData columns folded into the single UPDATE below, so a caller that must also patch
@@ -102,10 +91,6 @@ export const updateRewards = async (info: {
   // same round-trip instead of a trailing sequential write. Values may be raw scalars or `sql`
   // expressions and win over the reward keys on any name clash.
   postClaimUserDataPatch?: Record<string, unknown>;
-  // Quest this payout terminally completes, if any. The herbs fold below recomputes trackers
-  // from `questUser`, whose in-memory history row still reads active (the completion CAS only
-  // touched the DB), so without this it would rebuild a tracker the caller just dropped.
-  dropTrackerForQuestId?: string;
 }) => {
   // Destructure
   const {
@@ -116,10 +101,8 @@ export const updateRewards = async (info: {
     questCounterField,
     questFinishedAt,
     reason,
-    questUser,
     preparedGatheringDrops,
     postClaimUserDataPatch,
-    dropTrackerForQuestId,
     pvpBoostApplied = false,
   } = info;
   // Check if we need to fetch war data
@@ -240,7 +223,6 @@ export const updateRewards = async (info: {
       user.gatheringExperience,
       gatheringItems || [],
       rewards.reward_gathering_items_ids,
-      info.gatheringBonusQuantity ?? 0,
     );
 
   // Expand reward items based on quantities, respecting stack sizes
@@ -264,19 +246,6 @@ export const updateRewards = async (info: {
     })),
   ];
 
-  // A later action can already have claimed a newer tracker snapshot by payout time.
-  // Only actual gathering drops add progress here, after the quest's guarded write.
-  const advancesGathering = droppedGatheringItems.length > 0 && !!questUser;
-  if (advancesGathering) {
-    const { trackers } = getNewTrackers({ ...questUser, questData: user.questData }, [
-      { task: "herbs_gathered", increment: droppedGatheringItems.length },
-    ]);
-    const persisted = filterQuestTrackersForDbPersist(trackers, questUser);
-    user.questData = dropTrackerForQuestId
-      ? removeQuestTrackerByQuestId(persisted, dropTrackerForQuestId)
-      : persisted;
-  }
-
   // Update userdata
   const getNewRank = rewards.reward_rank !== "NONE";
   const getNewVillage = rewards.reward_village_membership !== "NONE";
@@ -289,7 +258,6 @@ export const updateRewards = async (info: {
 
   const updatedUserData: Record<string, unknown> = {
     ...userRewardDataUpdate(rewards),
-    ...(advancesGathering ? { questData: user.questData } : {}),
     // Only write membership grants; echoing a snapshot would undo a concurrent village change.
     ...(getNewVillage && villageData
       ? {
