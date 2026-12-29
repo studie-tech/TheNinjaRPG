@@ -185,6 +185,20 @@ export const getUpdateUserJutsuOrderUserUpdate = ({
   userPatch: { loadout: { jutsuIds: newOrder } },
 });
 
+/** Show the active loadout's changed order and exactly the jutsu it now has equipped. */
+export const getArrangedLoadoutUserUpdate = ({
+  jutsuIds,
+  equippedJutsuIds,
+}: {
+  jutsuIds: string[];
+  equippedJutsuIds: string[];
+}) => ({
+  userPatch: {
+    loadout: { jutsuIds },
+    jutsus: equippedJutsuIds.map((jutsuId) => ({ jutsuId })),
+  },
+});
+
 const isFilteredInventory = (input: UserJutsuFilteringSchema) =>
   Object.entries(input).some(
     ([key, value]) => key !== "includeEquipped" && value !== undefined,
@@ -296,6 +310,38 @@ export const getLoadoutEquippedJutsus = <
   });
   // A jutsu learned in another session may be missing from the full inventory.
   return !filtered && remaining.size > 0 ? undefined : updated;
+};
+
+/** Mark exactly the listed jutsu as equipped, keeping every loaded row in its list. */
+export const getJutsusWithEquipped = <T extends { jutsuId: string; equipped: boolean }>(
+  rows: T[],
+  equippedJutsuIds: string[],
+): T[] => {
+  const ids = new Set(equippedJutsuIds);
+  return rows.map((row) =>
+    row.equipped === ids.has(row.jutsuId) ? row : { ...row, equipped: !row.equipped },
+  );
+};
+
+/**
+ * Set the equip flags a confirmed loadout change left. Lists that admit equipped rows are
+ * read again when they may gain or lose one: an unequipped jutsu may not match the filter,
+ * and an equipped one may not be loaded.
+ */
+export const getArrangedJutsus = <T extends { jutsuId: string; equipped: boolean }>(
+  rows: T[],
+  change: { equippedJutsuIds: string[]; unequipId?: string },
+  input: UserJutsuFilteringSchema,
+): T[] | undefined => {
+  const isFiltered = isFilteredInventory(input);
+  if (isFiltered && input.includeEquipped && change.unequipId) return;
+  const loaded = new Set(rows.map((row) => row.jutsuId));
+  if (
+    (!isFiltered || input.includeEquipped) &&
+    change.equippedJutsuIds.some((id) => !loaded.has(id))
+  )
+    return;
+  return getJutsusWithEquipped(rows, change.equippedJutsuIds);
 };
 
 /** Clear every equip flag; filtered lists that admit equipped rows need a read for membership. */

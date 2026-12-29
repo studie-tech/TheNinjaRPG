@@ -16,6 +16,7 @@ import {
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
+  getArrangedLoadoutUserUpdate,
   getCancelQueuedTrainingUserUpdate,
   getEvolveJutsuUserUpdate,
   getImportJutsuLoadoutUserUpdate,
@@ -71,7 +72,6 @@ import {
   computeJutsuLoadoutPreview,
   countEquippedByCap,
   filterFreeJutsuTransfers,
-  findExceededJutsuEquipCap,
   getFreeTransfers,
   getJutsuCapFlags,
   getReskinnedUserJutsu,
@@ -82,6 +82,11 @@ import {
   getJutsuReskinMechanics,
   inheritJutsuReskinEffects,
 } from "@/libs/jutsu/reskins";
+import {
+  arrangeJutsuLoadout,
+  findJutsuEquipError,
+  type JutsuLoadoutArrangement,
+} from "@/libs/jutsuLoadout";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import {
   calcJutsuEquipLimit,
@@ -120,6 +125,7 @@ import {
   deleteJutsuForDelete,
   deleteUserJutsuForDelete,
   deleteUserJutsuForForget,
+  executeArrangeJutsuLoadout,
   executeRowsForSelectJutsuLoadout,
   executeTransferredForTransferLevel,
   executeUnequipAllJutsus,
@@ -294,6 +300,7 @@ import {
   type JutsuFilteringSchema,
   jutsuFilteringSchema,
   jutsuLevelTransferSchema,
+  jutsuLoadoutChangeSchema,
   jutsuReskinCreateSchema,
   jutsuReskinUpdateSchema,
   type UserJutsuFilteringSchema,
@@ -364,6 +371,21 @@ const jutsuEquipChangeSchema = z.object({
   equipped: z.boolean(),
   jutsuId: z.string(),
   loadout: z.object({ id: z.string(), jutsuIds: z.array(z.string()) }).optional(),
+});
+
+/** One loadout change with the stored order and the equipment the player saw. */
+const arrangeLoadoutSchema = z.object({
+  loadoutId: z.string(),
+  change: jutsuLoadoutChangeSchema,
+  expectedJutsuIds: z.array(z.string()),
+  expectedEquippedIds: z.array(z.string()),
+});
+
+/** The stored order after a change, and the equipped jutsu in the order their slots show. */
+const arrangedLoadoutSchema = z.object({
+  loadoutId: z.string(),
+  jutsuIds: z.array(z.string()),
+  equippedJutsuIds: z.array(z.string()),
 });
 
 export const jutsuRouter = createTRPCRouter({
@@ -2000,53 +2022,23 @@ export const jutsuRouter = createTRPCRouter({
 
       const userjutsuObj = userjutsus.find((j) => j.id === input.userJutsuId);
       const isEquipped = userjutsuObj?.equipped || false;
-      const equippedJutsus = userjutsus.filter((j) => j.equipped);
-      const curEquip = equippedJutsus.length || 0;
       const maxEquip = calcJutsuEquipLimit(user);
-      const curJutsuFlags = userjutsuObj
-        ? getJutsuCapFlags(userjutsuObj.jutsu)
-        : undefined;
-      const equippedCapCounts = countEquippedByCap(equippedJutsus, caps);
       const newEquippedState = !isEquipped;
       const loadout = loadouts.find((l) => l.id === user.jutsuLoadout);
       let canProjectLoadout = false;
 
       // Guards
       if (!userjutsuObj) return errorResponse("Jutsu not found");
-      if (
-        !isEquipped &&
-        userjutsuObj.jutsu.hidden &&
-        !canChangeContent(getContentRole(user))
-      )
-        return errorResponse("Jutsu is hidden, cannot be equipped");
-
-      // Check if jutsu can be equipped (bloodline item handled separately below for a
-      // clearer error message, so skip it inside canUseJutsu here)
-      const masteries = effectiveMasteries(user);
-      if (!isEquipped && !canUseJutsu(userjutsuObj.jutsu, user, true, masteries)) {
-        return errorResponse("You cannot equip this jutsu due to missing requirements");
-      }
-      if (!isEquipped && !checkJutsuBloodlineItem(userjutsuObj.jutsu, user.items)) {
-        return errorResponse(
-          "You don't have the required bloodline item equipped for this jutsu",
-        );
-      }
-
-      if (!isEquipped && curEquip >= maxEquip) {
-        return errorResponse("You cannot equip more jutsu");
-      }
-      if (!isEquipped && curJutsuFlags) {
-        const exceeded = findExceededJutsuEquipCap(
-          curJutsuFlags,
-          equippedCapCounts,
-          caps,
-        );
-        if (exceeded) {
-          return errorResponse(
-            `You cannot equip more than ${exceeded.max} ${exceeded.label} jutsu`,
-          );
-        }
-      }
+      const equipError = isEquipped
+        ? undefined
+        : findJutsuEquipError({
+            incoming: userjutsuObj,
+            equipped: userjutsus.filter((j) => j.equipped),
+            user,
+            masteries: effectiveMasteries(user),
+            caps,
+          });
+      if (equipError) return errorResponse(equipError);
 
       // Calculate loadout after a successful equip/unequip write
       if (newEquippedState) {
@@ -2209,6 +2201,95 @@ export const jutsuRouter = createTRPCRouter({
           loadout: canProjectLoadout ? loadout : undefined,
         },
       };
+    }),
+
+  arrangeLoadout: protectedProcedure
+    .meta({
+      mcp: {
+        description:
+          "Place, swap, replace or remove one jutsu in the active jutsu loadout",
+      },
+    })
+    .input(arrangeLoadoutSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        data: arrangedLoadoutSchema.optional(),
+        /** The loadout is not as the player saw it, so their view needs a read. */
+        isLoadoutStale: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Like toggleEquip, this has no status requirement and needs no readiness.
+      const [caps, userjutsus, user, loadouts] = await Promise.all([
+        fetchJutsuEquipCaps(ctx.drizzle),
+        fetchUserJutsus(ctx.drizzle, ctx.userId),
+        fetchActionUser(ctx.drizzle, ctx.userId),
+        fetchJutsuLoadouts(ctx.drizzle, ctx.userId),
+      ]);
+      const { loadoutId, change, expectedJutsuIds, expectedEquippedIds } = input;
+      const loadout = loadouts.find((l) => l.id === loadoutId);
+      const equipped = userjutsus.filter((j) => j.equipped);
+
+      // Guards
+      if (!loadout) return errorResponse("Loadout not found");
+      const seenIds = new Set(expectedEquippedIds);
+      if (
+        user.jutsuLoadout !== loadoutId ||
+        JSON.stringify(loadout.jutsuIds) !== JSON.stringify(expectedJutsuIds) ||
+        seenIds.size !== equipped.length ||
+        equipped.some((j) => !seenIds.has(j.jutsuId))
+      ) {
+        return staleLoadoutResponse();
+      }
+      const arrangement = arrangeJutsuLoadout(
+        { jutsuIds: expectedJutsuIds, equippedJutsuIds: [...seenIds] },
+        change,
+      );
+      if (!arrangement) return errorResponse("This does not change your loadout");
+      const { jutsuIds, equippedJutsuIds, equipId, unequipId } = arrangement;
+      if (equipId !== undefined) {
+        const incoming = userjutsus.find((j) => j.jutsuId === equipId);
+        if (!incoming)
+          return { ...errorResponse("Jutsu not found"), isLoadoutStale: true };
+        const equipError = findJutsuEquipError({
+          incoming,
+          equipped,
+          outgoingId: unequipId,
+          user,
+          masteries: effectiveMasteries(user),
+          caps,
+        });
+        if (equipError) return errorResponse(equipError);
+      }
+
+      const confirmed = {
+        success: true,
+        message: "Loadout updated",
+        data: { loadoutId, jutsuIds, equippedJutsuIds },
+        ...getArrangedLoadoutUserUpdate(arrangement),
+      };
+      try {
+        const written = await retryOnDeadlock(async () =>
+          executeArrangeJutsuLoadout(ctx.drizzle, {
+            userId: ctx.userId,
+            loadoutId,
+            expectedJutsuIds,
+            expectedEquippedIds: [...seenIds],
+            jutsuIds,
+            equip:
+              equipId !== undefined ? { jutsuId: equipId, allowance: user } : undefined,
+            unequipId,
+          }),
+        );
+        // Every arrangement changes the order or a flag, so a matching guard changes rows.
+        return written.rowsAffected > 0 ? confirmed : staleLoadoutResponse();
+      } catch (error) {
+        // The write may have committed before its answer was lost. Only the stored result
+        // confirms it; otherwise the outcome stays unknown and the client reads again.
+        const isStored = await isLoadoutArranged(ctx.drizzle, ctx.userId, arrangement);
+        if (isStored) return confirmed;
+        throw error;
+      }
     }),
 
   updateUserJutsuOrder: protectedProcedure
@@ -2697,6 +2778,34 @@ const describeJutsuRelations = (relations: JutsuRelations) => [
 ];
 
 export type JutsuRelations = Awaited<ReturnType<typeof getJutsuRelations>>;
+
+/** Refuse a loadout change whose starting point is no longer what the player saw. */
+const staleLoadoutResponse = () => ({
+  ...errorResponse("Your loadout changed. Check it and try again."),
+  isLoadoutStale: true,
+});
+
+/** Whether the active loadout and the equipped flags already hold this arrangement. */
+const isLoadoutArranged = async (
+  client: DrizzleClient,
+  userId: string,
+  { jutsuIds, equippedJutsuIds, unequipId }: JutsuLoadoutArrangement,
+) => {
+  try {
+    const [activeIds, rows] = await Promise.all([
+      fetchActiveLoadoutJutsuIds(client, userId),
+      selectUserEquippedJutsus(client, userId),
+    ]);
+    const equipped = new Set(rows.map((row) => row.jutsuId));
+    return (
+      JSON.stringify(activeIds) === JSON.stringify(jutsuIds) &&
+      equippedJutsuIds.every((id) => equipped.has(id)) &&
+      (unequipId === undefined || !equipped.has(unequipId))
+    );
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Resolve current recipient, destination and eligibility for either sharing endpoint.

@@ -2,7 +2,9 @@ import { hashKey, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
+  getArrangedJutsus,
   getEquippedJutsus,
+  getJutsusWithEquipped,
   getLoadoutEquippedJutsus,
   hasLoadoutInventoryMismatch,
 } from "@/deltas/jutsu";
@@ -90,7 +92,45 @@ export const useLoadoutJutsusCacheUpdate = () => {
         );
       }),
     );
-  return { prepareLoadoutJutsusUpdate, updateLoadoutJutsus };
+  /**
+   * Show equip flags the server has not confirmed: a change in flight, or the flags from
+   * before it. Lists being read or changed since `snapshot` keep their rows.
+   */
+  const showLoadoutJutsus = (
+    equippedJutsuIds: string[],
+    snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
+  ) =>
+    Promise.all(
+      listings().map((query) =>
+        updateQueryCache<UserJutsus>(
+          client,
+          query.queryKey,
+          (rows) => getJutsusWithEquipped(rows, equippedJutsuIds),
+          { revision: snapshot.get(query.queryHash), refetch: false },
+        ),
+      ),
+    );
+  /** Patch each list after a confirmed loadout change; unknown memberships are read again. */
+  const updateArrangedJutsus = (
+    change: Parameters<typeof getArrangedJutsus>[1],
+    snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
+  ) =>
+    Promise.all(
+      listings().map((query) =>
+        updateQueryCache<UserJutsus>(
+          client,
+          query.queryKey,
+          (rows) => getArrangedJutsus(rows, change, getUserJutsusInput(query.queryKey)),
+          { revision: snapshot.get(query.queryHash) },
+        ),
+      ),
+    );
+  return {
+    prepareLoadoutJutsusUpdate,
+    updateLoadoutJutsus,
+    showLoadoutJutsus,
+    updateArrangedJutsus,
+  };
 };
 
 /** The filter a `getUserJutsus` query key was read with. */

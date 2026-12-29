@@ -28,6 +28,7 @@ import {
   JUTSU_TRANSFER_DAYS,
   JUTSU_TRANSFER_MAX_LEVEL,
 } from "@/drizzle/constants";
+import type { UserData } from "@/drizzle/schema";
 import {
   actionLog,
   aiProfile,
@@ -1040,6 +1041,76 @@ export const executeUnequipAllJutsus = (
     WHERE ${userData.userId} = ${userId}
   `);
 
+/**
+ * Store a changed order of the active loadout and flip only the equipped flags it changes,
+ * in one statement. It writes nothing unless the loadout is still active, still holds
+ * `expectedJutsuIds`, exactly `expectedEquippedIds` are equipped, and the slot allowance
+ * an equip was checked against is unchanged. The equipment count reads under lock, so a
+ * concurrent equip is either seen here or sees this one.
+ * The two affected jutsu join under their own aliases: the join yields a single row, so no
+ * assignment can change what the guard of a further row reads.
+ */
+export const executeArrangeJutsuLoadout = (
+  client: Pick<DrizzleClient, "execute">,
+  input: {
+    userId: string;
+    loadoutId: string;
+    expectedJutsuIds: string[];
+    expectedEquippedIds: string[];
+    jutsuIds: string[];
+    equip?: {
+      jutsuId: string;
+      allowance: Pick<
+        UserData,
+        "rank" | "federalStatus" | "staffAccount" | "extraJutsuSlots"
+      >;
+    };
+    unequipId?: string;
+  },
+) => {
+  const { userId, equip, unequipId } = input;
+  const joins = [
+    sql`INNER JOIN ${userData} ON ${userData.userId} = ${jutsuLoadout.userId}`,
+  ];
+  const assignments = [
+    sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(input.jutsuIds)} AS JSON)`,
+  ];
+  if (equip) {
+    joins.push(sql`INNER JOIN ${userJutsu} AS ${incomingUserJutsu}
+      ON ${incomingUserJutsu.userId} = ${userData.userId}
+      AND ${incomingUserJutsu.jutsuId} = ${equip.jutsuId}`);
+    // updatedAt stays: an equip that waited for this write ranks itself later by it and
+    // gives up the slot; see equipCapRollbackGuardSql.
+    assignments.push(sql`${incomingUserJutsu.equipped} = true`);
+  }
+  if (unequipId !== undefined) {
+    joins.push(sql`INNER JOIN ${userJutsu} AS ${outgoingUserJutsu}
+      ON ${outgoingUserJutsu.userId} = ${userData.userId}
+      AND ${outgoingUserJutsu.jutsuId} = ${unequipId}`);
+    assignments.push(sql`${outgoingUserJutsu.equipped} = false`);
+  }
+  const guard = and(
+    eq(jutsuLoadout.id, input.loadoutId),
+    eq(userData.userId, userId),
+    eq(userData.jutsuLoadout, input.loadoutId),
+    sql`${jutsuLoadout.jutsuIds} = CAST(${JSON.stringify(input.expectedJutsuIds)} AS JSON)`,
+    equippedJutsuMatchSql(userId, input.expectedEquippedIds),
+    equip &&
+      and(
+        eq(userData.rank, equip.allowance.rank),
+        eq(userData.federalStatus, equip.allowance.federalStatus),
+        eq(userData.staffAccount, equip.allowance.staffAccount),
+        eq(userData.extraJutsuSlots, equip.allowance.extraJutsuSlots),
+      ),
+  );
+  return client.execute(sql`
+    UPDATE ${jutsuLoadout}
+    ${sql.join(joins, sql` `)}
+    SET ${sql.join(assignments, sql`, `)}
+    WHERE ${guard}
+  `);
+};
+
 /** Build the `userJutsu` update for `toggleEquip`, setting `equipped`, using predicates on `id`, `userId`, `equipped`. */
 export const updateUserJutsuForToggleEquip = (
   client: Pick<DrizzleClient, "update" | "select">,
@@ -1997,9 +2068,31 @@ const equipCapCategorySql = (cap: JutsuEquipCap, table: CapJutsuAlias) => {
   return sql`JSON_SEARCH(${table.effects}, 'one', ${kind.effectType}, NULL, '$[*].type') IS NOT NULL`;
 };
 
+/**
+ * True when the player has exactly these jutsu equipped, leaving out AI jutsu as
+ * `fetchUserJutsus` does. A player owns a jutsu once, so equal counts mean equal sets.
+ * The derived table avoids MySQL ERROR 1093 on the table being updated.
+ */
+const equippedJutsuMatchSql = (userId: string, jutsuIds: string[]) => sql`(
+  SELECT c.total = ${jutsuIds.length} AND c.expected = ${jutsuIds.length}
+  FROM (
+    SELECT
+      COUNT(*) AS total,
+      COALESCE(SUM(${inArray(countedUserJutsu.jutsuId, jutsuIds)}), 0) AS expected
+    FROM ${userJutsu} AS ${countedUserJutsu}
+    INNER JOIN ${jutsu} AS ${countedJutsu} ON ${countedJutsu.id} = ${countedUserJutsu.jutsuId}
+    WHERE ${countedUserJutsu.userId} = ${userId}
+      AND ${countedUserJutsu.equipped} = true
+      AND ${countedJutsu.jutsuType} != 'AI'
+  ) AS c
+)`;
+
 /** Equipped peers counted by the cap guards; the derived tables keep these aliases. */
 const countedUserJutsu = alias(userJutsu, "uj_cap");
 const countedJutsu = alias(jutsu, "j_cap");
+/** The jutsu a loadout change equips and the one it unequips. */
+const incomingUserJutsu = alias(userJutsu, "uj_in");
+const outgoingUserJutsu = alias(userJutsu, "uj_out");
 const rankedUserJutsu = alias(userJutsu, "uj_rank");
 const rankedJutsu = alias(jutsu, "j_rank");
 type CapJutsuAlias = typeof countedJutsu | typeof rankedJutsu;

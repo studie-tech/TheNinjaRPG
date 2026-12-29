@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { getEquippedJutsuProfilePatch } from "@/deltas/jutsu";
+import {
+  getArrangedJutsus,
+  getArrangedLoadoutUserUpdate,
+  getEquippedJutsuProfilePatch,
+  getJutsusWithEquipped,
+} from "@/deltas/jutsu";
 import {
   getClearedItemLoadouts,
   getEquippedJutsuLoadouts,
@@ -115,4 +120,49 @@ describe("loadout hotkeys", () => {
   it("patches nothing when the loadout is not loaded", () => {
     expect(getLoadoutsWithHotkeys(rows, "missing", { e: "item-b" })).toBeUndefined();
   });
+});
+
+it("shows a changed loadout's order and equipment on the profile", () => {
+  expect(
+    getArrangedLoadoutUserUpdate({
+      jutsuIds: ["b", "stored", "a"],
+      equippedJutsuIds: ["b", "a"],
+    }),
+  ).toEqual({
+    userPatch: {
+      loadout: { jutsuIds: ["b", "stored", "a"] },
+      jutsus: [{ jutsuId: "b" }, { jutsuId: "a" }],
+    },
+  });
+});
+
+const owned = [
+  { jutsuId: "a", equipped: true },
+  { jutsuId: "b", equipped: false },
+];
+
+it("marks exactly the equipped jutsu and keeps unchanged rows", () => {
+  const rows = getJutsusWithEquipped(owned, ["a", "b", "not-loaded"]);
+  expect(rows).toEqual([
+    { jutsuId: "a", equipped: true },
+    { jutsuId: "b", equipped: true },
+  ]);
+  expect(rows[0]).toBe(owned[0]!);
+});
+
+it("reads a filtered list again only when its rows may change", () => {
+  const filter = { includeEquipped: true, name: "search" };
+  const swapped = { equippedJutsuIds: ["b"], unequipId: "a" };
+  const added = { equippedJutsuIds: ["a", "b"] };
+  const unloaded = { equippedJutsuIds: ["a", "not-loaded"] };
+  expect(getArrangedJutsus(owned, swapped, {})?.map((row) => row.equipped)).toEqual([
+    false,
+    true,
+  ]);
+  expect(getArrangedJutsus(owned, swapped, { name: "search" })).toBeDefined();
+  expect(getArrangedJutsus(owned, swapped, filter)).toBeUndefined();
+  expect(getArrangedJutsus(owned, added, filter)).toBeDefined();
+  expect(getArrangedJutsus(owned, unloaded, filter)).toBeUndefined();
+  expect(getArrangedJutsus(owned, unloaded, {})).toBeUndefined();
+  expect(getArrangedJutsus(owned, unloaded, { name: "search" })).toBeDefined();
 });
