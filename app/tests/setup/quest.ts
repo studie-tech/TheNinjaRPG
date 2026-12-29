@@ -276,10 +276,12 @@ export const coldTrailUser = (
   const goals = [
     { id: "d3", done: true, collected: true, selectedNextObjectiveId: "c4" },
     { id: "c4", done: false, value: 0, selectedNextObjectiveId: "d4" },
+    { id: "d4" },
+    { id: "w1" },
   ];
   return trackerUser(
     [
-      { quest, endAt: null },
+      { quest, endAt: null, userId: "u1", startedAt: new Date() },
       { quest: trackerQuest("tier", [], "tier"), endAt: null },
     ],
     [QuestTracker.parse({ id, goals })],
@@ -288,6 +290,69 @@ export const coldTrailUser = (
       updatedAt: new Date(),
       earnedExperience: 0,
       clanId: null,
+      ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
+    },
+  );
+};
+
+/** An outlaw who left the village with two C missions on record and patrol duty open. */
+export const activeDutyUser = () => {
+  const id = BLACKSTEEL_CHAPTERS.find((chapter) => chapter.chapter === 14)!.questId;
+  const quest = trackerQuest(
+    id,
+    [
+      {
+        id: "d1",
+        task: "dialog",
+        description: "Which book?",
+        nextObjectiveId: [
+          { text: "Patrols", nextObjectiveId: "c1" },
+          { text: "Medics", nextObjectiveId: "c1b" },
+        ],
+      },
+      { id: "c1", task: "c_missions_total", value: 3, nextObjectiveId: "d2" },
+      {
+        id: "c1b",
+        task: "medical_experience_gained",
+        value: 4000,
+        nextObjectiveId: "d2",
+      },
+      {
+        id: "d2",
+        task: "dialog",
+        description: "Where do the roads lead?",
+        nextObjectiveId: [{ text: "The valley", nextObjectiveId: "w1" }],
+      },
+      { id: "w1", task: "win_quest" },
+    ],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      successDescription: "You traced the detours.",
+      content: { reward: { reward_exp: 5250, reward_money: 13000 } },
+    },
+  );
+  const goals = [
+    { id: "d1", done: true, collected: true, selectedNextObjectiveId: "c1" },
+    { id: "c1", value: 2, selectedNextObjectiveId: "d2" },
+    { id: "c1b" },
+    { id: "d2" },
+    { id: "w1" },
+  ];
+  return trackerUser(
+    [
+      { quest, endAt: null, userId: "u1", startedAt: new Date() },
+      { quest: trackerQuest("tier", [], "tier"), endAt: null },
+    ],
+    [QuestTracker.parse({ id, goals })],
+    {
+      status: "AWAKE",
+      updatedAt: new Date(),
+      earnedExperience: 0,
+      isOutlaw: true,
+      missionsC: 2,
+      crimesC: 9,
+      medicalExperience: 5000,
       ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
     },
   );

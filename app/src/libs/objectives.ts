@@ -108,6 +108,16 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     label: "Open your farm",
     hint: `Go to Home and press Farm, then press Harvest all once crops are ready. ${FARM_HINT}`,
   },
+  c_missions_total: {
+    href: "/missionhall",
+    label: "Open the Mission Hall",
+    hint: "Check your daily limit. If a claim is missing, reload once before taking another job.",
+  },
+  medical_experience_gained: {
+    href: "/missionhall",
+    label: "Find medical missions",
+    hint: "Finish your current job first. Medical has its own daily limit. Cases count even at the medical XP cap.",
+  },
   bank_deposit: {
     href: "/bank",
     label: "Go to the bank",
@@ -194,6 +204,7 @@ export const getObjectiveActionGuide = (
   objective: GuidedObjective,
   isOutlaw = false,
 ): ObjectiveActionGuide | null => {
+  if (isOutlaw && objective.task === "c_missions_total") return null;
   if (canCountOutlawCrimes(objective, isOutlaw))
     return {
       href: "/missionhall",

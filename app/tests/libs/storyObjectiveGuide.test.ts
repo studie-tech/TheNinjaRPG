@@ -130,6 +130,56 @@ describe("getStoryObjectiveFocus", () => {
     expect(focus?.blockedReason).toContain("village D-rank missions");
   });
 
+  it("keeps village C-rank credit separate from the Crimes Board", () => {
+    const task = "c_missions_total";
+    const duty = quest(CHAPTER, "starter", [{ id: "c1", task, value: 3 }]);
+    const profile = user([duty], [tracker(CHAPTER, [{ id: "c1", value: 2 }])]);
+    const village = getStoryObjectiveFocus(profile, CHAPTER);
+    expect(village?.guide?.how).toContain("Earlier village C-rank missions");
+    expect(village?.guide?.targets).toContain("tutorial-missionhall-mission-c");
+    expect(getObjectiveActionGuide({ task })?.href).toBe(village?.guide?.page);
+    const outlaw = getStoryObjectiveFocus({ ...profile, isOutlaw: true }, CHAPTER);
+    expect(outlaw?.progress).toEqual({ value: 2, target: 3 });
+    expect(outlaw?.guide).toBeUndefined();
+    expect(outlaw?.blockedReason).toContain("village C-rank missions");
+    expect(getObjectiveActionGuide({ task }, true)).toBeNull();
+  });
+
+  it.each([false, true])(
+    "follows a Medical case through claim (outlaw %s)",
+    (isOutlaw) => {
+      const task = "medical_experience_gained";
+      const duty = quest(CHAPTER, "starter", [{ id: "c1b", task, value: 4000 }]);
+      const round = quest("case", "medical", [{ id: "inspect", task: "dialog" }]);
+      const profile = {
+        ...user(
+          [duty, round],
+          [
+            tracker(CHAPTER, [{ id: "c1b", value: 2000 }]),
+            tracker(round.id, [{ id: "inspect" }]),
+          ],
+        ),
+        isOutlaw,
+      };
+      expect(getStoryObjectiveFocus(profile, CHAPTER)).toMatchObject({
+        questId: round.id,
+        objective: { id: "inspect" },
+        countsFor: { progress: { value: 2000, target: 4000 } },
+      });
+      const goal = profile.questData?.[1]?.goals[0];
+      const entry = profile.userQuests?.[1];
+      if (!goal || !entry) throw new Error("Missing medical case");
+      goal.done = true;
+      expect(getStoryObjectiveFocus(profile, CHAPTER)?.isClaimable).toBe(true);
+      entry.completed = 1;
+      const guide = getStoryObjectiveFocus(profile, CHAPTER)?.guide;
+      expect(guide?.page).toBe("/missionhall");
+      expect(guide?.action).toContain(isOutlaw ? "Crimes Board" : "Mission Hall");
+      expect(guide?.action).toContain("Missions → Medical");
+      expect(getObjectiveActionGuide({ task }, isOutlaw)?.href).toBe(guide?.page);
+    },
+  );
+
   it("names the required offense classification in jutsu guidance", () => {
     const objective = {
       id: "learn",

@@ -334,7 +334,7 @@ export const STORY_SO_FAR: Record<number, string> = {
   11: "Violet residue scorched a raid site. The Sanctuary's pup howls at violet light.",
   12: "The pup tracked the debris: blacksteel, the same metal as the courier's shard.",
   13: "The glow made the pup ill. He’s eating again. Hayate marked the violet pools in the foothills beyond the trade junctions.",
-  14: "Every theft bends around one region, like water around a stone.",
+  14: "The thefts made the guards divert traffic around a valley. The scouts have our map.",
   15: "The insignia has a name: the Kuroganekai, the Order of Black Steel.",
   16: "The pup found the stronghold's hidden entrance. The masked courier fell inside.",
   17: "Lemu is drawing up Chunin teams to hunt the stronghold's commander.",

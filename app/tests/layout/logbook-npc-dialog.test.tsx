@@ -24,7 +24,13 @@ import {
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { DAY_S } from "@/utils/time";
-import { coldTrailUser, letterQuest, trackerQuest, trackerUser } from "../setup/quest";
+import {
+  activeDutyUser,
+  coldTrailUser,
+  letterQuest,
+  trackerQuest,
+  trackerUser,
+} from "../setup/quest";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -204,7 +210,32 @@ describe("logbook dialog steps", () => {
       );
       expect(screen.getByRole("link", { name: "Visit the clan hall" })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Go solo" }));
-      expect(checkRewards).toHaveBeenCalledWith({ questId, goSolo: true });
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
+    },
+  );
+
+  it.each(["default", "sector"] as const)(
+    "offers the medical route to an outlaw on patrol duty in %s",
+    (layout) => {
+      const user = activeDutyUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Switch to medical duty" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
     },
   );
 

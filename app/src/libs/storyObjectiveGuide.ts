@@ -26,13 +26,14 @@ export type StoryObjectiveGuide = {
 };
 
 /**
- * Tasks that count quests taken from the Mission Hall. Any solo assignment occupies
+ * Tasks that depend on the Mission Hall. Any solo assignment occupies
  * the slot until claimed, even when it will not increment the chapter's counter.
  */
 export const MISSION_HALL_COUNT_TASKS: readonly string[] = [
   "errands_total",
   "d_missions_total",
   "c_missions_total",
+  "medical_experience_gained",
 ];
 
 /**
@@ -102,8 +103,9 @@ const getOpenObjective = (
     ? "d_crimes_total"
     : objective.task;
   const blockedReason =
-    user.isOutlaw && guideTask === "d_missions_total"
-      ? "This goal counts village D-rank missions, including earlier ones. The Crimes Board keeps a separate record."
+    user.isOutlaw &&
+    (guideTask === "d_missions_total" || guideTask === "c_missions_total")
+      ? `This goal counts village ${guideTask === "d_missions_total" ? "D" : "C"}-rank missions, including earlier ones. The Crimes Board keeps a separate record.`
       : undefined;
   const guide = blockedReason
     ? undefined
@@ -256,9 +258,12 @@ const LEVEL_ACTIONS: Partial<Record<string, string>> = {
 /** The guide for an objective's task, or undefined for a task done where it is told. */
 export const getStoryObjectiveGuide = (task: string | undefined, isOutlaw = false) => {
   const guide = task ? GUIDES[task] : undefined;
-  return guide && isOutlaw && task === "errands_total"
-    ? { ...guide, action: "Take an errand at the Crimes Board." }
-    : guide;
+  if (!guide || !isOutlaw) return guide;
+  if (task === "errands_total")
+    return { ...guide, action: "Take an errand at the Crimes Board." };
+  if (task === "medical_experience_gained")
+    return { ...guide, action: "Open the Crimes Board and choose Missions → Medical." };
+  return guide;
 };
 
 /**
@@ -300,8 +305,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   c_missions_total: {
     page: "/missionhall",
-    how: "C-rank missions are the Mission Hall's real work, with pay to match.",
-    action: "Take a C-rank mission at the Mission Hall.",
+    how: "Earlier village C-rank missions count. Claim each mission’s reward. Crimes are tracked separately.",
+    action: "Choose Missions → C-rank at the Mission Hall for a random job.",
     targets: [missionHallAccept, "tutorial-missionhall-mission-c"],
   },
   bank_deposit: {
@@ -398,9 +403,9 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
     targets: [],
   },
   medical_experience_gained: {
-    page: "/hospital",
-    how: "Every heal earns medical experience.",
-    action: "Heal patients at the Hospital.",
+    page: "/missionhall",
+    how: "Solve a case and claim the reward. You can repeat it. Medical XP from healing with chakra also counts.",
+    action: "Open the Mission Hall and choose Missions → Medical.",
     targets: [],
   },
   move_to_location: {

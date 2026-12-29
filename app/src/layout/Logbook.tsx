@@ -58,6 +58,7 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
+import { getActiveDutyMedicalChoice } from "@/libs/quest/activeDuty";
 import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
@@ -579,6 +580,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     joinedVillageAt: u.joinedVillageAt,
     userQuests: u.userQuests,
     dailyMissions: u.dailyMissions,
+    isOutlaw: u.isOutlaw,
+    missionsC: u.missionsC,
     role: u.role,
     playsAsPlayer: u.playsAsPlayer,
     status: u.status,
@@ -708,8 +711,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
   const canGoSolo = !!getColdTrailSoloChoice(userQuest, tracker);
+  const canChangeRoute =
+    canGoSolo || !!getActiveDutyMedicalChoice(userQuest, tracker, userData);
   const awaitsPlayerAction =
-    canGoSolo ||
+    canChangeRoute ||
     (activeObjective?.task === "dialog" && !activeObjective.overworldPlacementId) ||
     (allDone && !userQuest.completed && quest.questType !== "achievement");
   const progressBlockedMessage =
@@ -1240,18 +1245,22 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           )}
 
         {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
-        {canProgress && canGoSolo && (
+        {canProgress && canChangeRoute && (
           <div className={cn("text-center", showScene && "px-3 pb-3")}>
             <Button
               type="button"
               variant="outline"
               className="w-full"
               disabled={isCheckingRewards}
-              onClick={() => checkRewards({ questId: quest.id, goSolo: true })}
+              onClick={() => checkRewards({ questId: quest.id, changeRoute: true })}
             >
-              Go solo
+              {canGoSolo ? "Go solo" : "Switch to medical duty"}
             </Button>
-            <p className="text-sm">Same rewards. Any pending request stays open.</p>
+            <p className="text-sm">
+              {canGoSolo
+                ? "Same rewards. Any pending request stays open."
+                : "You keep your mission record. Only new medical XP counts."}
+            </p>
           </div>
         )}
         {props.compact || focusesTutorialClaim ? questSummary : null}

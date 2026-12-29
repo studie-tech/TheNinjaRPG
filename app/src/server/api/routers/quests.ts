@@ -6,6 +6,7 @@ import {
   getCancelPetTaskUserUpdate,
   getClaimedRewardChoiceUserUpdate,
   getCollectPetTaskUserUpdate,
+  getQuestRewardCacheUpdate,
   getQuestRewardProjectionUpdate,
   getQuestStartUserUpdate,
   getRetryBattleUserUpdate,
@@ -61,6 +62,7 @@ import {
   getUserQuests,
   isLocationObjective,
 } from "@/libs/quest";
+import { getActiveDutyMedicalChoice } from "@/libs/quest/activeDuty";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
 import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import {
@@ -1648,7 +1650,7 @@ export const questsRouter = createTRPCRouter({
       z.object({
         questId: z.string(),
         nextObjectiveId: z.string().optional(),
-        goSolo: z.literal(true).optional(),
+        changeRoute: z.literal(true).optional(),
       }),
     )
     .output(
@@ -1756,15 +1758,62 @@ export const questsRouter = createTRPCRouter({
       );
       if (villageBlock) return errorResponse(villageBlock);
 
-      if (input.goSolo) {
-        const solo = getColdTrailSoloChoice(current, tracker);
-        if (!solo || input.nextObjectiveId !== undefined)
-          return errorResponse(
-            "Going solo is only available at the open clan step of The Cold Trail.",
-          );
-        // Change just the saved reply. The normal progress claim persists it without
-        // crediting a clan application or answering the next dialogue.
-        solo.answer.selectedNextObjectiveId = solo.nextObjectiveId;
+      if (input.changeRoute) {
+        const medical = getActiveDutyMedicalChoice(current, tracker, user);
+        const choice = medical ?? getColdTrailSoloChoice(current, tracker);
+        if (
+          !current ||
+          !choice ||
+          !readiness ||
+          input.nextObjectiveId !== undefined ||
+          user.questParty?.questId === input.questId
+        )
+          return errorResponse("You can't change your choice at this step.");
+        // Only the saved reply changes. A route change has no objective effects or payout.
+        choice.answer.selectedNextObjectiveId = choice.nextObjectiveId;
+        const claim = await claimUserSnapshot({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+          updatedAt: user.updatedAt,
+          readiness,
+          where: [
+            questAttemptIsActive(
+              ctx.drizzle,
+              { ...current, questVersion: current.quest.updatedAt },
+              getContentRole(user),
+            ),
+            // Rejoining a village need not advance the profile revision.
+            medical ? eq(userData.isOutlaw, true) : undefined,
+            medical ? eq(userData.missionsC, user.missionsC) : undefined,
+          ],
+          set: {
+            questData: filterQuestTrackersForDbPersist(user.questData ?? [], user),
+          },
+        });
+        if (!claim.success)
+          return errorResponse("Quest state changed, please try again");
+        user.updatedAt = claim.claimedAt;
+        const rewards = PostProcessedRewardSchema.parse({});
+        return actionReadinessResponse(
+          {
+            success: true,
+            message: "Quest progress updated",
+            notifications: toastMessages,
+            rewards,
+            resolved: false,
+            questCacheUpdate: getQuestRewardCacheUpdate(
+              current,
+              null,
+              rewards,
+              requiresUserRefresh,
+            ),
+            ...(!requiresProgressionRefresh
+              ? getUserProgressionUpdate(user, publishedAchievementIds)
+              : {}),
+          },
+          readiness,
+          ctx.drizzle,
+        );
       }
 
       // Figure out if any finished quests & get rewards
