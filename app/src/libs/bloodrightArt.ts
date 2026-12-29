@@ -6,10 +6,12 @@ export type BloodrightArt = {
   crest: string;
   /** Star points drawn behind the crest from the fourth option. */
   star: string;
-  /** Accent of the light, branches and boxes, matched to the artwork. */
+  /** Accent of the light, branches and circles, matched to the artwork. */
   color: string;
   /** Recolor shared artwork with the accent. */
   isTinted?: boolean;
+  /** Turn the artwork's yellow into orange and white. */
+  isEmber?: boolean;
 };
 
 /**
@@ -164,6 +166,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     crest: `${CDN}Hzww9EQvYURJYFKc9iVOMAlNnPZ41ev6fCGcFK3hmjX9I8W7`,
     star: `${CDN}Hzww9EQvYURJH4f3ATTQvYURJhgs76VZtf9wxpMa13Cq0iOn`,
     color: "#ff6834",
+    isEmber: true,
   },
   // Teno Yuki
   clh4d6qjs000gtb0hr357gjvv: {

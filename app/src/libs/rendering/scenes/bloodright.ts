@@ -1,4 +1,3 @@
-import alea from "alea";
 import {
   BufferImageSource,
   Container,
@@ -12,9 +11,9 @@ import {
 } from "pixi.js";
 import type { BloodrightArt } from "@/libs/bloodrightArt";
 import {
-  BLOODRIGHT_NODE_HEIGHT,
-  type BloodrightLayout,
-  branchPoints,
+  BLOODRIGHT_EMBLEM_EDGE,
+  type BloodrightFrame,
+  bloodrightRing,
 } from "@/libs/bloodrightLayout";
 import { AMBIENT_FRAME_RATE, MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import { createGlowTexture } from "@/libs/rendering/primitives/shadow";
@@ -24,44 +23,42 @@ import {
   BLOODRIGHT_STAGES,
   BRANCH_REACH,
   bloodrightBranchFragment,
-  bloodrightBranchVertex,
   bloodrightEmblemFragment,
   bloodrightLightFragment,
   bloodrightQuadVertex,
   EMBLEM_SIZE,
 } from "@/libs/rendering/scenes/bloodrightShaders";
-import type { ColorTheme } from "@/libs/themePreference";
 import { parseHexColor } from "@/utils/color";
 
 /**
  * The light behind a Bloodright picture: a shaft and a glowing branch for each active
  * option, and the emblem that gains one part per option and flares when complete. It draws
  * under the page's own option buttons, which carry every name, value and action.
- * Activating an option sends a pulse down its branch that lights the next part on arrival;
- * reduced motion shows the finished picture at once and holds it still.
+ * Activating an option runs light down its branch that lights the next part on arrival;
+ * reduced motion shows the finished picture at once and holds it still. Everything is
+ * placed in picture units and scaled to the mount's width.
  */
 export const createBloodrightScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
-  layout: BloodrightLayout;
+  /** Every option, clockwise from the top of the ring. */
+  optionIds: readonly string[];
+  frame: BloodrightFrame;
   art: BloodrightArt;
-  theme: ColorTheme;
   active: readonly string[];
 }) => {
-  const { layout, art } = options;
-  const isLight = options.theme === "light";
+  const { art, frame: picture, optionIds } = options;
+  const { width, height, centerX, centerY } = picture;
   const hue = colorChannels(art.color);
-  const ground = hue.map((value, index) =>
-    isLight ? (LIGHT_GROUND[index] ?? 1) * 0.92 + value * 0.08 : 0.03 + value * 0.055,
-  );
+  const ground = hue.map((value, index) => value * 0.06 + (GROUND[index] ?? 0));
   const game = await createGameRenderer({
     surface: "bloodright",
     mount: options.mount,
     signal: options.signal,
     onError: options.onError,
-    height: () => layout.height,
-    background: packColor(ground),
+    height: (mountWidth) => Math.round((mountWidth * height) / width),
+    background: packColor(ground.map((value) => value * 0.78)),
     // The picture scrolls with its page.
     touchAction: "auto",
   });
@@ -74,95 +71,110 @@ export const createBloodrightScene = async (options: {
 
     const noise = createNoiseTexture();
     const glow = createGlowTexture();
-    game.own(() => {
-      noise.destroy(true);
-      glow.destroy(true);
-    });
 
-    // Broad, soft light needs few pixels, so it is drawn small and stretched.
-    const lightTexture = RenderTexture.create({
-      width: game.renderer.width,
-      height: layout.height,
-      resolution: LIGHT_RESOLUTION,
-      antialias: false,
-    });
+    // Soft light is drawn once at CSS density and again only while it changes.
+    const lightTexture = RenderTexture.create({ width, height, antialias: false });
     const light = new UniformGroup({
       uHue: vec3(hue),
-      uTime: float(0),
       uFull: float(0),
-      uDeep: vec3(ground),
-      uCenter: { value: new Float32Array(2), type: "vec2<f32>" as const },
-      uIsLight: float(isLight ? 1 : 0),
+      uIsEmber: float(art.isEmber ? 1 : 0),
+      uGround: vec3(ground),
+      uCenter: {
+        value: new Float32Array([centerX, centerY]),
+        type: "vec2<f32>" as const,
+      },
       uWarmth: float(0),
       uSurge: float(1),
       uWave: { value: new Float32Array(2), type: "vec2<f32>" as const },
       uBeams: vec4Array(BLOODRIGHT_BEAMS),
     });
-    const lightMesh = createQuad(
+    const lightQuad = createQuad(
       bloodrightLightFragment,
       { light, uNoise: noise.source },
-      [0, 0, 1, 1],
+      [0, 0, width, height],
     );
-    const lightStage = new Container();
-    lightStage.addChild(lightMesh.mesh);
 
+    const ring = bloodrightRing(optionIds.length, picture);
     const emblem = new UniformGroup({
       uHue: vec3(hue),
       uTime: float(0),
       uFull: float(0),
       uIsTinted: float(art.isTinted ? 1 : 0),
-      uTurn: float(0),
+      uIsEmber: float(art.isEmber ? 1 : 0),
+      uBranches: float(optionIds.length),
+      uBranchStart: float(ring.branchStart),
       uStages: vec4Array(BLOODRIGHT_STAGES),
     });
     const half = EMBLEM_SIZE / 2;
-    const emblemMesh = createQuad(
+    const emblemQuad = createQuad(
       bloodrightEmblemFragment,
-      {
-        emblem,
-        uNoise: noise.source,
-        uCrest: crest.source,
-        uStar: star.source,
-      },
+      { emblem, uNoise: noise.source, uCrest: crest.source, uStar: star.source },
       [-half, -half, half, half],
     );
-    const branchLayer = new Container({ label: "bloodright-branches" });
-    const flash = new Sprite(glow);
+    emblemQuad.mesh.position.set(centerX, centerY);
+
+    const branches = new Map(
+      ring.places.map(({ angle }, index) => {
+        const uniforms = new UniformGroup({
+          uHue: vec3(hue),
+          uLevel: float(0),
+          uRun: float(1),
+          uAge: float(0),
+          uStart: float(ring.branchStart),
+        });
+        const quad = createQuad(bloodrightBranchFragment, { branch: uniforms }, [
+          BLOODRIGHT_EMBLEM_EDGE - BRANCH_REACH,
+          -BRANCH_REACH,
+          ring.branchStart + BRANCH_REACH,
+          BRANCH_REACH,
+        ]);
+        quad.mesh.position.set(centerX, centerY);
+        quad.mesh.rotation = angle - Math.PI / 2;
+        const branch: BranchState = {
+          angle,
+          uniforms,
+          quad,
+          line: createLevel(),
+          beam: createLevel(),
+          preview: createLevel(),
+          litAt: 0,
+          isArriving: false,
+        };
+        return [optionIds[index] ?? "", branch] as const;
+      }),
+    );
+
+    const root = new Container({ label: "bloodright-picture" });
     const flare = new Sprite(glow);
-    for (const sprite of [flash, flare]) {
+    const flash = new Sprite(glow);
+    for (const sprite of [flare, flash]) {
       sprite.anchor.set(0.5);
-      sprite.tint = packColor(hotter(hue, 0.3));
-      sprite.blendMode = isLight ? "normal" : "add";
+      sprite.blendMode = "screen";
       sprite.visible = false;
     }
-    const sparks = createSparks(glow, hue, isLight);
-    game.stage.addChild(
+    flare.position.set(centerX, centerY);
+    flare.tint = packColor(paler(hue, 0.35));
+    flash.tint = packColor(paler(hue, 0.5));
+    const sparks = createSparks(glow, hue, picture);
+    root.addChild(
       new Sprite(lightTexture),
-      branchLayer,
-      emblemMesh.mesh,
-      flash,
+      emblemQuad.mesh,
+      ...[...branches.values()].map(({ quad }) => quad.mesh),
       flare,
+      flash,
       sparks.container,
     );
+    game.stage.addChild(root);
     game.own(() => {
-      lightStage.destroy({ children: true });
-      lightTexture.destroy(true);
-      lightMesh.dispose();
-      emblemMesh.dispose();
+      for (const { dispose } of [
+        lightQuad,
+        emblemQuad,
+        ...[...branches.values()].map(({ quad }) => quad),
+      ])
+        dispose();
+      for (const texture of [lightTexture, noise, glow]) texture.destroy(true);
     });
 
-    const branches = new Map<string, BranchState>();
-    for (const branch of layout.branches)
-      branches.set(branch.optionId, {
-        branch,
-        node: layout.nodes.find((entry) => entry.optionId === branch.optionId),
-        line: createLevel(),
-        beam: createLevel(),
-        uniforms: createBranchUniforms(hue, isLight),
-        arrival: { x: 0, y: 0, distance: 0, angle: 0 },
-        boxAngle: 0,
-        pulseFrom: null,
-        ribbon: null,
-      });
     const stages = Array.from({ length: BLOODRIGHT_STAGES }, createLevel);
     const full = createLevel();
     const warmth = createLevel();
@@ -170,80 +182,65 @@ export const createBloodrightScene = async (options: {
     let requested: readonly string[] | null = options.active;
     /** The first state shown is the player's saved one, not something to celebrate. */
     let isFirst = true;
-    let waveFrom = Number.NEGATIVE_INFINITY;
+    let previewed: string | null = null;
+    let flareFrom = Number.POSITIVE_INFINITY;
     let isBurstDue = false;
     let quietFrom = 0;
-    let flashAt: { x: number; y: number; time: number } | null = null;
-    let width = game.renderer.width;
+    let lightDrawnAt = Number.NEGATIVE_INFINITY;
+    let flashFrom = Number.NEGATIVE_INFINITY;
 
-    game.own(() => {
-      for (const { ribbon } of branches.values()) ribbon?.dispose();
-    });
-    game.setResize((nextWidth) => {
-      width = nextWidth;
-      lightTexture.resize(width, layout.height, LIGHT_RESOLUTION);
-      lightMesh.mesh.scale.set(width, layout.height);
-      light.uniforms.uCenter[0] = width / 2;
-      light.uniforms.uCenter[1] = layout.centerY;
-      for (const sprite of [emblemMesh.mesh, flare])
-        sprite.position.set(width / 2, layout.centerY);
-      for (const entry of branches.values()) {
-        const points = branchPoints(entry.branch, width);
-        entry.ribbon?.dispose();
-        entry.ribbon = createRibbon(points, entry.uniforms);
-        branchLayer.addChild(entry.ribbon.mesh);
-        entry.arrival = arrivalOf(points, width / 2, layout.centerY);
-        if (entry.node)
-          entry.boxAngle = Math.atan2(
-            ((entry.node.x - 50) / 100) * width,
-            layout.centerY - (entry.node.y + BLOODRIGHT_NODE_HEIGHT / 2),
-          );
-      }
-    });
+    game.setResize((mountWidth) => root.scale.set(mountWidth / width));
 
     const apply = (ids: readonly string[], time: number, isInstant: boolean) => {
-      const next = new Set(ids.filter((id) => branches.has(id)));
+      // An active option missing from the ring still counts toward the emblem.
+      const next = new Set(ids);
       const before = Math.min(active.size, BLOODRIGHT_STAGES);
       const after = Math.min(next.size, BLOODRIGHT_STAGES);
-      const arrival = time + (isInstant ? 0 : PULSE_SECONDS);
-      for (const [id, entry] of branches) {
-        if (next.has(id) === active.has(id)) continue;
+      const arrival = time + (isInstant ? 0 : RUN_SECONDS);
+      const burn = isInstant ? 0 : BURN_SECONDS;
+      const cool = isInstant ? 0 : COOL_SECONDS;
+      for (const [id, branch] of branches) {
         const isOn = next.has(id);
-        moveLevel(entry.line, isOn ? 1 : 0, time, isInstant ? 0 : isOn ? 0.5 : 0.7);
-        moveLevel(
-          entry.beam,
-          isOn ? 1 : 0,
-          isOn ? arrival : time,
-          isInstant ? 0 : isOn ? 1.1 : 1.5,
-          isOn && !isInstant ? 1.1 : 0,
-        );
-        entry.pulseFrom = isOn && !isInstant ? time : null;
+        if (isOn === active.has(id)) continue;
+        if (isOn) {
+          moveLevel(branch.line, 1, time, 0);
+          moveLevel(branch.beam, 1, arrival, burn, isInstant ? 0 : 0.9);
+          branch.litAt = isInstant ? time - RUN_SECONDS : time;
+          branch.isArriving = !isInstant;
+        } else {
+          moveLevel(branch.line, 0, time, cool * 0.8);
+          moveLevel(branch.beam, 0, time, cool);
+          branch.isArriving = false;
+        }
       }
       // The emblem grows by how many options are active, never by which ones.
       stages.forEach((stage, index) => {
         if (index >= before && index < after)
-          moveLevel(
-            stage,
-            1,
-            arrival + (isInstant ? 0 : (index - before) * 0.12),
-            isInstant ? 0 : 1.15,
-            isInstant ? 0 : 1.2,
-          );
-        else if (index >= after && index < before)
-          moveLevel(stage, 0, time, isInstant ? 0 : 1.3);
+          moveLevel(stage, 1, arrival, burn, isInstant ? 0 : 1.2);
+        else if (index >= after && index < before) moveLevel(stage, 0, time, cool);
       });
-      moveLevel(warmth, after / BLOODRIGHT_STAGES, arrival, isInstant ? 0 : 1.2);
+      if (after !== before)
+        moveLevel(
+          warmth,
+          (after / BLOODRIGHT_STAGES) * 0.55,
+          after > before ? arrival : time,
+          after > before ? burn : cool,
+        );
       const isComplete = after === BLOODRIGHT_STAGES;
-      if (isComplete !== (before === BLOODRIGHT_STAGES)) {
-        const from = isComplete && !isInstant ? arrival + 0.35 : time;
-        moveLevel(full, isComplete ? 1 : 0, from, isInstant ? 0 : 1);
-        if (isComplete && !isInstant) {
-          waveFrom = from;
+      if (isComplete && before < BLOODRIGHT_STAGES) {
+        moveLevel(full, 1, time + (isInstant ? 0 : FLARE_DELAY), isInstant ? 0 : 0.5);
+        if (!isInstant) {
+          flareFrom = time + FLARE_DELAY;
           isBurstDue = true;
         }
+      } else if (!isComplete && before === BLOODRIGHT_STAGES) {
+        moveLevel(full, 0, time, cool);
+        flareFrom = Number.POSITIVE_INFINITY;
+        isBurstDue = false;
       }
       active = next;
-      quietFrom = time + 4;
+      quietFrom = time + (isInstant ? 0 : 6);
+      lightDrawnAt = Number.NEGATIVE_INFINITY;
     };
 
     game.setUpdate((frame) => {
@@ -254,107 +251,107 @@ export const createBloodrightScene = async (options: {
         requested = null;
         isFirst = false;
       }
-      // Noise repeats over whole cycles of this clock, so the light never jumps at its seam.
-      const clock = isStill ? STILL_CLOCK : time % CLOCK_SECONDS;
-      const sinceWave = time - waveFrom;
-      const surge = sinceWave < 0 ? 1 : 1 + 0.9 * Math.exp(-sinceWave * 1.7);
-      const wave = sinceWave < 0 ? 0 : Math.max(0, 1 - sinceWave / WAVE_SECONDS);
+      for (const [id, branch] of branches) {
+        const isPreviewed = id === previewed && !active.has(id);
+        if (branch.preview.to === Number(isPreviewed)) continue;
+        moveLevel(branch.preview, Number(isPreviewed), time, isStill ? 0 : 0.25);
+        quietFrom = Math.max(quietFrom, time + 0.4);
+      }
       const complete = levelAt(full, time);
+      const sinceFlare = time - flareFrom;
+      const surge = sinceFlare < 0 ? 1 : 1 + 0.4 * Math.exp(-sinceFlare * 1.9);
+      const isBusy = time < quietFrom;
 
       let beam = 0;
       light.uniforms.uBeams.fill(0);
-      for (const entry of branches.values()) {
-        const level = levelAt(entry.beam, time);
+      for (const branch of branches.values()) {
+        const { uniforms } = branch.uniforms;
+        const progress = Math.min(1, (time - branch.litAt) / RUN_SECONDS);
+        const preview = levelAt(branch.preview, time);
+        const level = Math.max(levelAt(branch.beam, time), preview * 0.3);
         if (level > 0.002 && beam < BLOODRIGHT_BEAMS)
           light.uniforms.uBeams.set(
-            [entry.boxAngle, level, heatAt(entry.beam, time)],
+            [branch.angle, level, heatAt(branch.beam, time)],
             beam++ * 4,
           );
-        const line = levelAt(entry.line, time);
-        const uniforms = entry.uniforms.uniforms;
-        const progress =
-          entry.pulseFrom === null ? 1 : (time - entry.pulseFrom) / PULSE_SECONDS;
-        uniforms.uTime = clock;
-        uniforms.uLevel = line;
-        uniforms.uPulse =
-          progress < 1
-            ? entry.arrival.distance * progress * progress * (1.6 - 0.6 * progress)
-            : -1;
-        entry.uniforms.update();
-        if (entry.ribbon) entry.ribbon.mesh.visible = line > 0.01;
-        if (entry.pulseFrom !== null && progress >= 1) {
-          entry.pulseFrom = null;
-          const { x, y, angle } = entry.arrival;
-          flashAt = { x, y, time };
-          sparks.burst(x, y, angle, { spread: 1.5, speed: 190, count: 26, life: 0.75 });
+        uniforms.uLevel = Math.max(levelAt(branch.line, time), preview * 0.4);
+        uniforms.uRun = progress * progress * (1.6 - 0.6 * progress);
+        uniforms.uAge = isStill ? 0 : (time - branch.litAt) % BEAD_CYCLE_SECONDS;
+        branch.uniforms.update();
+        branch.quad.mesh.visible = uniforms.uLevel > 0.01;
+        if (branch.isArriving && progress >= 1) {
+          branch.isArriving = false;
+          flashFrom = time;
+          flash.position.set(
+            centerX + Math.sin(branch.angle) * BLOODRIGHT_EMBLEM_EDGE,
+            centerY - Math.cos(branch.angle) * BLOODRIGHT_EMBLEM_EDGE,
+          );
         }
+        if (isStill || !branch.line.to) continue;
+        const rate = branch.isArriving ? 26 / RUN_SECONDS : active.size && 13;
+        if (Math.random() < frame.delta * rate)
+          sparks.add(branch.angle, branch.isArriving ? "run" : "drift");
+        // A slow frame owes the arriving light more than one spark.
+        if (branch.isArriving && Math.random() < frame.delta * rate - 1)
+          sparks.add(branch.angle, "run");
       }
-      light.uniforms.uTime = emblem.uniforms.uTime = clock;
-      light.uniforms.uFull = emblem.uniforms.uFull = complete;
-      light.uniforms.uWarmth = levelAt(warmth, time);
-      light.uniforms.uSurge = surge;
-      light.uniforms.uWave[0] =
-        40 + 780 * (1 - Math.max(0, 1 - Math.max(0, sinceWave) / WAVE_SECONDS) ** 1.7);
-      light.uniforms.uWave[1] = wave * wave * 1.3;
-      light.update();
-      game.renderer.render({ container: lightStage, target: lightTexture });
+      if (isBusy || time - lightDrawnAt > LIGHT_REFRESH_SECONDS) {
+        // An occasional redraw also restores the light after a lost graphics context.
+        lightDrawnAt = time;
+        light.uniforms.uFull = complete;
+        light.uniforms.uWarmth = levelAt(warmth, time);
+        light.uniforms.uSurge = surge;
+        const fade = sinceFlare < 0 ? 0 : Math.max(0, 1 - sinceFlare / WAVE_SECONDS);
+        light.uniforms.uWave[0] = 40 + 560 * (1 - fade ** 1.7);
+        light.uniforms.uWave[1] = 0.42 * fade * fade;
+        light.update();
+        game.renderer.render({ container: lightQuad.mesh, target: lightTexture });
+      }
 
-      const beat = 0.35 * Math.max(0, Math.sin(time * 1.9)) ** 6;
+      // The art shimmers in steps, like embers.
+      emblem.uniforms.uTime = isStill
+        ? STILL_CLOCK
+        : Math.floor((time % CLOCK_SECONDS) * 8) / 8;
+      emblem.uniforms.uFull = complete;
       stages.forEach((stage, index) => {
-        const level = levelAt(stage, time);
-        emblem.uniforms.uStages[index * 4] = level;
+        emblem.uniforms.uStages[index * 4] = levelAt(stage, time);
         emblem.uniforms.uStages[index * 4 + 1] = isStill
           ? 0
-          : heatAt(stage, time) + (surge - 1) * 0.55 + (index ? 0 : beat * level * 0.5);
+          : heatAt(stage, time) + (surge - 1) * 1.1;
       });
-      emblem.uniforms.uTurn = isStill ? 0 : (time * 0.035) % (Math.PI * 2);
       emblem.update();
 
-      if (isBurstDue && sinceWave >= 0) {
-        isBurstDue = false;
-        for (let index = 0; index < 10; index++) {
-          const angle = (index / 10) * Math.PI * 2;
-          sparks.burst(
-            width / 2 + Math.sin(angle) * 98,
-            layout.centerY - Math.cos(angle) * 98,
-            angle,
-            { spread: 0.7, speed: 260, count: 8, life: 1.1 },
-          );
-        }
+      const flashAge = (time - flashFrom) / 0.4;
+      flash.visible = flashAge < 1;
+      if (flash.visible) {
+        flash.setSize(GLOW_SPREAD * (13.3 + 12 * flashAge));
+        flash.alpha = (1 - flashAge) ** 2;
       }
-      const flashProgress = flashAt ? (time - flashAt.time) / 0.45 : 1;
-      flash.visible = flashProgress < 1;
-      if (flashAt && flash.visible) {
-        flash.position.set(flashAt.x, flashAt.y);
-        flash.setSize(60 + 140 * flashProgress);
-        flash.alpha = (1 - flashProgress) ** 2;
-      }
-      const flareProgress = sinceWave / 0.6;
-      flare.visible = flareProgress >= 0 && flareProgress < 1;
+      const flareAge = sinceFlare / 0.8;
+      flare.visible = flareAge >= 0 && flareAge < 1;
       if (flare.visible) {
-        flare.setSize(220 + 312 * flareProgress);
-        flare.alpha = (1 - flareProgress) ** 2 * 0.95;
+        flare.setSize(GLOW_SPREAD * (50 + 69 * flareAge));
+        flare.alpha = 0.85 * (1 - flareAge) ** 2;
       }
-      if (!isStill && active.size) {
-        const isEmber =
-          Math.random() < frame.delta * (1.8 * active.size + (complete > 0.5 ? 7 : 0));
-        if (isEmber)
-          sparks.ember(
-            width / 2,
-            layout.centerY,
-            EMBER_RADII[Math.min(EMBER_RADII.length, active.size) - 1] ?? 34,
-          );
+      if (isBurstDue && sinceFlare >= 0) {
+        isBurstDue = false;
+        for (let index = 0; index < 120; index++)
+          sparks.add(Math.random() * Math.PI * 2, "flare");
       }
-      sparks.update(isStill ? Number.POSITIVE_INFINITY : frame.delta, time);
-      const isBusy = time < quietFrom || sinceWave < WAVE_SECONDS;
+      sparks.update(isStill ? Number.POSITIVE_INFINITY : frame.delta);
       game.setAnimating(!isStill, isBusy ? MAX_FRAME_RATE : AMBIENT_FRAME_RATE);
     });
 
     return {
       dispose: game.dispose,
-      /** Shows these options as active; newly added ones are lit by a pulse. */
+      /** Shows these options as active; newly added ones are lit by light from their circle. */
       setActive: (ids: readonly string[]) => {
         requested = ids;
+        game.invalidate();
+      },
+      /** Glows faintly along the branch of an option the player is considering. */
+      setPreview: (id: string | null) => {
+        previewed = id;
         game.invalidate();
       },
     };
@@ -370,7 +367,6 @@ const createQuad = (
   resources: Record<string, unknown>,
   [left, top, right, bottom]: readonly [number, number, number, number],
 ) => {
-  const isUnit = right === 1 && bottom === 1;
   const geometry = new Geometry({
     attributes: {
       aPosition: {
@@ -385,7 +381,6 @@ const createQuad = (
     resources,
   });
   const mesh = new Mesh({ geometry, shader, eventMode: "none" });
-  mesh.label = isUnit ? "bloodright-light" : "bloodright-emblem";
   return {
     mesh,
     dispose: () => {
@@ -396,167 +391,62 @@ const createQuad = (
   };
 };
 
-const createBranchUniforms = (hue: Channels, isLight: boolean) =>
-  new UniformGroup({
-    uHue: vec3(hue),
-    uTime: float(0),
-    uIsLight: float(isLight ? 1 : 0),
-    uLevel: float(0),
-    uPulse: float(-1),
-  });
-
-/** A strip of constant width along a branch, measured from its option's box. */
-const createRibbon = (
-  points: readonly (readonly [number, number])[],
-  uniforms: UniformGroup,
-) => {
-  const positions = new Float32Array(points.length * 4);
-  const along = new Float32Array(points.length * 4);
-  const indices = new Uint16Array(Math.max(0, points.length - 1) * 6);
-  let distance = 0;
-  points.forEach((point, index) => {
-    const previous = points[index - 1] ?? point;
-    const next = points[index + 1] ?? point;
-    distance += Math.hypot(point[0] - previous[0], point[1] - previous[1]);
-    const dx = next[0] - previous[0],
-      dy = next[1] - previous[1];
-    const length = Math.hypot(dx, dy) || 1;
-    const nx = (-dy / length) * BRANCH_REACH,
-      ny = (dx / length) * BRANCH_REACH;
-    positions.set(
-      [point[0] + nx, point[1] + ny, point[0] - nx, point[1] - ny],
-      index * 4,
-    );
-    along.set([distance, BRANCH_REACH, distance, -BRANCH_REACH], index * 4);
-    if (index) {
-      const base = (index - 1) * 2;
-      indices.set(
-        [base, base + 1, base + 2, base + 1, base + 3, base + 2],
-        (index - 1) * 6,
-      );
-    }
-  });
-  const geometry = new Geometry({
-    attributes: {
-      aPosition: { buffer: positions, format: "float32x2" },
-      aAlong: { buffer: along, format: "float32x2" },
-    },
-    indexBuffer: indices,
-  });
-  const shader = Shader.from({
-    gl: { vertex: bloodrightBranchVertex, fragment: bloodrightBranchFragment },
-    resources: { branch: uniforms },
-  });
-  const mesh = new Mesh({ geometry, shader, eventMode: "none" });
-  return {
-    mesh,
-    dispose: () => {
-      if (!mesh.destroyed) mesh.destroy();
-      geometry.destroy(true);
-      shader.destroy();
-    },
-  };
-};
-
-/** The first point of a branch inside the emblem, seen from the option's box. */
-const arrivalOf = (
-  points: readonly (readonly [number, number])[],
-  centerX: number,
-  centerY: number,
-) => {
-  let distance = 0;
-  let previous = points[0];
-  for (const point of points) {
-    if (previous)
-      distance += Math.hypot(point[0] - previous[0], point[1] - previous[1]);
-    previous = point;
-    if (Math.hypot(point[0] - centerX, point[1] - centerY) < EMBLEM_EDGE) break;
-  }
-  const [x, y] = previous ?? [centerX, centerY];
-  return { x, y, distance, angle: Math.atan2(x - centerX, centerY - y) };
-};
-
-/** Pooled streaks: sparks thrown by an arriving pulse, and embers rising off the emblem. */
-const createSparks = (texture: Texture, hue: Channels, isLight: boolean) => {
+/** Pooled streaks that drift outward from the branches and burst from the emblem. */
+const createSparks = (texture: Texture, hue: Channels, frame: BloodrightFrame) => {
   const container = new Container({ label: "bloodright-sparks" });
   const live: SparkState[] = [];
   const idle: Sprite[] = [];
-  const add = (spark: Omit<SparkState, "sprite" | "age">) => {
-    if (live.length >= MAX_SPARKS) return;
-    const sprite = idle.pop() ?? new Sprite(texture);
-    sprite.anchor.set(0.5);
-    sprite.blendMode = isLight ? "normal" : "add";
-    sprite.tint = packColor(hotter(hue, isLight ? 0 : 0.45));
-    sprite.visible = true;
-    if (!sprite.parent) container.addChild(sprite);
-    live.push({ ...spark, sprite, age: 0 });
-  };
+  const tints = [paler(hue, 0.55), paler(hue, 0.2), hue].map(packColor);
   return {
     container,
-    burst: (
-      x: number,
-      y: number,
-      angle: number,
-      shape: { spread: number; speed: number; count: number; life: number },
-    ) => {
-      for (let index = 0; index < shape.count; index++) {
-        const heading = angle + (Math.random() - 0.5) * shape.spread;
-        const speed = shape.speed * (0.35 + Math.random() * 0.9);
-        add({
-          x,
-          y,
-          vx: Math.sin(heading) * speed,
-          vy: -Math.cos(heading) * speed,
-          life: shape.life * (0.5 + Math.random() * 0.7),
-          size: 3 + Math.random() * 4,
-          isEmber: false,
-        });
-      }
-    },
-    ember: (centerX: number, centerY: number, radius: number) => {
-      const angle = Math.random() * Math.PI * 2;
-      const distance = radius * (0.75 + Math.random() * 0.35);
-      add({
-        x: centerX + Math.sin(angle) * distance,
-        y: centerY - Math.cos(angle) * distance,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -14 - Math.random() * 20,
-        life: 1.8 + Math.random() * 2,
-        size: 3 + Math.random() * 3,
-        isEmber: true,
+    add: (angle: number, kind: keyof typeof SPARKS) => {
+      if (live.length >= MAX_SPARKS) return;
+      const { spread, start, travel, life, size, curve } = SPARKS[kind];
+      const sprite = idle.pop() ?? new Sprite(texture);
+      sprite.anchor.set(0.5);
+      sprite.blendMode = "screen";
+      sprite.visible = true;
+      if (!sprite.parent) container.addChild(sprite);
+      live.push({
+        sprite,
+        age: 0,
+        angle: angle + between(-spread, spread),
+        start: between(start, 1) * SPARK_ORIGIN,
+        travel: between(...travel),
+        life: between(...life),
+        size: between(...size),
+        curve: between(-curve, curve),
       });
     },
-    update: (delta: number, time: number) => {
+    update: (delta: number) => {
       for (let index = live.length - 1; index >= 0; index--) {
         const spark = live[index];
         if (!spark) continue;
-        spark.age += delta;
         const { sprite } = spark;
-        if (spark.age >= spark.life) {
+        spark.age += delta;
+        const progress = spark.age / spark.life;
+        if (progress >= 1) {
           sprite.visible = false;
           idle.push(sprite);
           live.splice(index, 1);
           continue;
         }
-        const drag = Math.max(0, 1 - (spark.isEmber ? 0.35 : 2.4) * delta);
-        spark.vx *= drag;
-        spark.vy = spark.vy * drag + (spark.isEmber ? -7 : 30) * delta;
-        const sway = spark.isEmber ? Math.sin(time * 2 + spark.life * 9) * 8 : 0;
-        spark.x += (spark.vx + sway) * delta;
-        spark.y += spark.vy * delta;
-        const remaining = 1 - spark.age / spark.life;
-        const speed = Math.hypot(spark.vx, spark.vy);
-        sprite.position.set(spark.x, spark.y);
-        sprite.rotation = Math.atan2(spark.vy, spark.vx);
-        sprite.width = spark.size + speed * (spark.isEmber ? 0.02 : 0.07);
-        sprite.height = spark.size;
-        sprite.alpha =
-          Math.min(1, remaining * 1.6) *
-          (spark.isEmber ? Math.min(1, spark.age * 3) : 1);
+        const angle = spark.angle + spark.curve * progress * 0.3;
+        const radius = spark.start + spark.travel * (1 - (1 - progress) ** 2);
+        const size = spark.size * (1 - 0.45 * progress);
+        sprite.position.set(
+          frame.centerX + Math.sin(angle) * radius,
+          frame.centerY - Math.cos(angle) * radius - 4.7 * progress ** 2,
+        );
+        sprite.rotation = angle - Math.PI / 2;
+        sprite.setSize(size * 5 * (1 + spark.travel / 47), size * 3.8);
+        sprite.tint = tints[progress < 0.12 ? 0 : progress < 0.5 ? 1 : 2] ?? 0xffffff;
+        sprite.alpha = (1 - progress) ** 1.3 * Math.min(1, progress * 8);
       }
     },
   };
 };
+const between = (low: number, high: number) => low + Math.random() * (high - low);
 
 /**
  * Four octaves of tiling value noise. Every shaft, shimmer and burning edge samples this one
@@ -564,7 +454,11 @@ const createSparks = (texture: Texture, hue: Channels, isLight: boolean) => {
  */
 const createNoiseTexture = () => {
   const values = new Float32Array(NOISE_SIZE * NOISE_SIZE);
-  const random = alea("bloodright-light");
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
   const smooth = (value: number) => value * value * (3 - 2 * value);
   let amplitude = 1;
   for (let cells = 5; cells <= 80; cells *= 2) {
@@ -627,7 +521,7 @@ const levelAt = ({ from, to, start, duration }: Level, time: number) => {
   return from + (to - from) * progress * progress * (3 - 2 * progress);
 };
 const heatAt = ({ heat, start }: Level, time: number) =>
-  time < start ? 0 : heat * Math.exp(-(time - start) * 1.5);
+  time < start ? 0 : heat * Math.exp(-(time - start) * 1.7);
 const moveLevel = (
   level: Level,
   to: number,
@@ -646,11 +540,8 @@ const colorChannels = (hex: string): Channels => {
   const color = parseHexColor(hex) ?? { r: 224, g: 103, b: 60 };
   return [color.r / 255, color.g / 255, color.b / 255];
 };
-const hotter = (channels: Channels, white: number) =>
-  channels.map((value) => {
-    const hot = Math.min(1, value * 1.35 + 0.2);
-    return hot + (1 - hot) * white;
-  });
+const paler = (channels: readonly number[], white: number) =>
+  channels.map((value) => value + (1 - value) * white);
 const packColor = (channels: readonly number[]) =>
   channels.reduce(
     (packed, value) =>
@@ -670,41 +561,89 @@ const vec4Array = (size: number) => ({
 
 type Channels = [number, number, number];
 type BranchState = {
-  branch: BloodrightLayout["branches"][number];
-  node: BloodrightLayout["nodes"][number] | undefined;
-  /** How far the branch itself and the light aimed at its box have lit up. */
+  /** Clockwise from the top. */
+  angle: number;
+  uniforms: UniformGroup<{
+    uHue: ReturnType<typeof vec3>;
+    uLevel: ReturnType<typeof float>;
+    uRun: ReturnType<typeof float>;
+    uAge: ReturnType<typeof float>;
+    uStart: ReturnType<typeof float>;
+  }>;
+  quad: ReturnType<typeof createQuad>;
+  /** How far the branch itself and the light aimed at its circle have lit up. */
   line: Level;
   beam: Level;
-  uniforms: ReturnType<typeof createBranchUniforms>;
-  /** Where a pulse meets the emblem, how far it travels there and its outward heading. */
-  arrival: { x: number; y: number; distance: number; angle: number };
-  boxAngle: number;
-  pulseFrom: number | null;
-  ribbon: ReturnType<typeof createRibbon> | null;
+  preview: Level;
+  litAt: number;
+  isArriving: boolean;
 };
 type SparkState = {
   sprite: Sprite;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
   age: number;
+  angle: number;
+  start: number;
+  travel: number;
   life: number;
   size: number;
-  isEmber: boolean;
+  curve: number;
 };
 
-const LIGHT_GROUND = [1, 0.98, 0.94];
-const LIGHT_RESOLUTION = 0.75;
-/** Distance from the middle at which a branch disappears under the emblem. */
-const EMBLEM_EDGE = 96;
-const PULSE_SECONDS = 0.62;
-const WAVE_SECONDS = 1.35;
+/** Added to a share of the accent for the picture's darkest color. */
+const GROUND = [0.042, 0.011, 0.035];
+/** From activation until the light reaches the emblem, and how long its part then burns in. */
+const RUN_SECONDS = 0.42;
+const BURN_SECONDS = 0.9;
+const COOL_SECONDS = 0.75;
+/** From the last activation until the complete emblem flares. */
+const FLARE_DELAY = 1.05;
+const WAVE_SECONDS = 1.2;
+const LIGHT_REFRESH_SECONDS = 1;
 const CLOCK_SECONDS = 4000;
 const STILL_CLOCK = 20;
 const NOISE_SIZE = 256;
-const MAX_SPARKS = 170;
-/** How far out embers rise from, by number of active options. */
-const EMBER_RADII = [34, 70, 92, 112, 118];
+const BEAD_CYCLE_SECONDS = 4000;
+/** Size of a glow sprite whose brightness falls to about a third at one unit from its middle. */
+const GLOW_SPREAD = 4;
+const MAX_SPARKS = 260;
+/** Radius of the emblem's art, from where sparks leave. */
+const SPARK_ORIGIN = 104;
+/** Sparks that follow arriving light, rise from lit branches and burst from the emblem. */
+const SPARKS = {
+  run: {
+    spread: 0.2,
+    start: 0.4,
+    travel: [40, 110],
+    life: [0.35, 0.75],
+    size: [0.67, 1.53],
+    curve: 0.8,
+  },
+  drift: {
+    spread: 0.17,
+    start: 0.35,
+    travel: [20, 50],
+    life: [0.6, 1.15],
+    size: [0.53, 1.2],
+    curve: 0.25,
+  },
+  flare: {
+    spread: 0,
+    start: 0.3,
+    travel: [60, 187],
+    life: [0.6, 1.3],
+    size: [0.47, 1.2],
+    curve: 0.3,
+  },
+} satisfies Record<
+  string,
+  {
+    spread: number;
+    start: number;
+    travel: [number, number];
+    life: [number, number];
+    size: [number, number];
+    curve: number;
+  }
+>;
 
 export type BloodrightScene = Awaited<ReturnType<typeof createBloodrightScene>>;

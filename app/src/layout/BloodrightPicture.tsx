@@ -1,72 +1,85 @@
 "use client";
 
+import "./bloodright.css";
 import { Check } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { MAX_BLOODRIGHT_OPTIONS } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
+import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import { bloodrightArt } from "@/libs/bloodrightArt";
-import { bloodrightGains } from "@/libs/bloodrightEffects";
+import { bloodrightGains, isBloodrightCurrent } from "@/libs/bloodrightEffects";
 import {
-  BLOODRIGHT_EMBLEM_SPACE,
-  BLOODRIGHT_NODE_HEIGHT,
-  bloodrightLayout,
-  branchPath,
+  BLOODRIGHT_EMBLEM_EDGE,
+  BLOODRIGHT_PICTURES,
+  type BloodrightFrame,
+  bloodrightFrame,
+  bloodrightRing,
 } from "@/libs/bloodrightLayout";
 import type { BloodrightScene } from "@/libs/rendering/scenes/bloodright";
 import { cn } from "@/libs/shadui";
-import { getEffectiveColorTheme } from "@/libs/themePreference";
-import { useActiveLayout } from "@/utils/LayoutContext";
 
-export type BloodrightPlayerOption =
-  RouterOutputs["bloodright"]["get"]["options"][number];
+type BloodrightOption = RouterOutputs["bloodright"]["get"]["options"][number];
 
 interface BloodrightPictureProps {
   bloodline: { id: string; name: string; image: string };
-  options: BloodrightPlayerOption[];
+  options: BloodrightOption[];
   activeIds: string[];
-  selectedId: string | null;
-  onSelect: (optionId: string, isKeyboard: boolean) => void;
+  silver: number;
+  isMutating: boolean;
+  onActivate: (optionId: string) => void;
+  onRefund: (optionId: string) => void;
 }
 
 /**
- * The player's Bloodright as a picture: the bloodline's emblem with a branch to every jutsu
- * and its options. Activating an option lights its own branch and adds a part to the emblem.
- * The page carries all names, gains and controls; the renderer only adds the light, so the
- * picture stays complete without it.
+ * The player's Bloodright as a picture: the bloodline's emblem in a ring of its options.
+ * Tapping an option shows what it adds; activating it sends light down its branch, which
+ * lights the next part of the emblem. The page carries all names, gains and controls and
+ * the renderer only adds the light, so the picture stays complete without it. It is a dark
+ * scene in every color theme. Where the page has room, the chosen option and the active ones
+ * stand beside the ring, and pointing at an option shows it before it is chosen.
  */
 export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
-  const { bloodline, options, activeIds, selectedId, onSelect } = props;
-  const theme = getEffectiveColorTheme(useActiveLayout());
-  const mount = useRef<HTMLDivElement>(null);
-  const emblem = useRef<HTMLDivElement>(null);
-  const shownActive = useRef<string[] | null>(null);
-  const byId = useMemo(
-    () => new Map(options.map((option) => [option.id, option])),
-    [options],
+  const { bloodline } = props;
+  const outer = useRef<HTMLDivElement>(null);
+  const [frame, setFrame] = useState<BloodrightFrame | null>(null);
+  useLayoutEffect(() => {
+    const element = outer.current;
+    if (!element) return;
+    const measure = () => setFrame(bloodrightFrame(element.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={outer}>
+      {frame && <FramedPicture key={bloodline.id} {...props} frame={frame} />}
+    </div>
   );
-  const jutsus = useMemo(() => {
-    const found = new Map<
-      string,
-      { id: string; name: string; image: string; optionIds: string[] }
-    >();
-    for (const { id, jutsu } of options) {
-      if (!jutsu) continue;
-      const entry = found.get(jutsu.id);
-      if (entry) entry.optionIds.push(id);
-      else
-        found.set(jutsu.id, {
-          id: jutsu.id,
-          name: jutsu.name,
-          image: jutsu.image,
-          optionIds: [id],
-        });
-    }
-    return found;
-  }, [options]);
-  const layout = useMemo(() => bloodrightLayout([...jutsus.values()]), [jutsus]);
+};
+
+const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame }> = (
+  props,
+) => {
+  const { bloodline, activeIds, frame } = props;
+  const isWide = frame === BLOODRIGHT_PICTURES.wide;
+  const mount = useRef<HTMLDivElement>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  // Options of one jutsu sit side by side.
+  const options = useMemo(() => {
+    const jutsuIds = [...new Set(props.options.map(({ jutsuId }) => jutsuId))];
+    return [...props.options].sort(
+      (a, b) => jutsuIds.indexOf(a.jutsuId) - jutsuIds.indexOf(b.jutsuId),
+    );
+  }, [props.options]);
+  const ring = useMemo(
+    () => bloodrightRing(options.length, frame),
+    [options.length, frame],
+  );
   const art = useMemo(
     () =>
       bloodrightArt(
@@ -79,6 +92,7 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
       ),
     [bloodline.id, options],
   );
+  const optionIds = options.map(({ id }) => id);
   const { scene, isReady, error } = useGameScene<BloodrightScene>(
     "bloodright",
     mount,
@@ -90,187 +104,507 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
         mount: element,
         signal,
         onError,
-        layout,
+        optionIds,
+        frame,
         art,
-        theme,
         active: activeIds,
       });
     },
-    // Positions follow from which options belong to which jutsu.
-    `${bloodline.id}:${theme}:${JSON.stringify([...jutsus.values()])}`,
+    `${frame.width}:${optionIds.join()}`,
   );
   const activeKey = activeIds.join();
   useEffect(() => {
-    const ids = activeKey ? activeKey.split(",") : [];
-    if (isReady) scene.current?.setActive(ids);
-    const added =
-      shownActive.current && ids.find((id) => !shownActive.current?.includes(id));
-    shownActive.current = ids;
-    const node = layout.nodes.find(({ optionId }) => optionId === added);
-    // Follow the light into the emblem when that keeps the chosen box in view too.
-    if (node && Math.abs(node.y - layout.centerY) < FOLLOW_DISTANCE)
-      emblem.current?.scrollIntoView({
-        block: "nearest",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
-  }, [activeKey, isReady, layout, scene]);
+    if (isReady) scene.current?.setActive(activeKey ? activeKey.split(",") : []);
+  }, [activeKey, isReady, scene]);
+  useEffect(() => {
+    if (isReady) scene.current?.setPreview(previewId);
+  }, [previewId, isReady, scene]);
+  const lit = useLitCount(activeIds.length);
+  const shown = options.find(({ id }) => id === (previewId ?? selectedId));
+  const free = MAX_BLOODRIGHT_OPTIONS - activeIds.length;
+  const used = activeIds.flatMap((id) => options.filter((option) => option.id === id));
 
-  const isFull = activeIds.length >= MAX_BLOODRIGHT_OPTIONS;
   return (
+    // The emblem's artwork is 256 px wide; these limits keep it sharp.
     <div
-      className="relative isolate mx-auto w-full max-w-[560px] overflow-hidden rounded-lg border bg-[color-mix(in_oklab,var(--bloodright)_9%,#fffaf0)] dark:bg-[color-mix(in_oklab,var(--bloodright)_9%,#08060a)]"
-      style={
-        { height: layout.height, "--bloodright": art.color } as React.CSSProperties
-      }
+      className={cn(
+        "@container mx-auto w-full",
+        isWide ? "max-w-[780px]" : "max-w-[480px]",
+      )}
     >
-      <div ref={mount} className="pointer-events-none absolute inset-0" aria-hidden />
-      <svg
-        className="pointer-events-none absolute inset-0 h-full w-full fill-none"
-        viewBox={`0 0 100 ${layout.height}`}
-        preserveAspectRatio="none"
-        aria-hidden
-      >
-        {layout.branches.map((branch) => {
-          const isActive = activeIds.includes(branch.optionId);
-          // The renderer draws lit branches itself.
-          if (isActive && isReady) return null;
-          return (
-            <path
-              key={branch.optionId}
-              d={branchPath(branch)}
-              vectorEffect="non-scaling-stroke"
-              strokeWidth={isActive ? 4 : 2}
-              className={
-                isActive
-                  ? "stroke-[var(--bloodright)]"
-                  : "stroke-[color-mix(in_oklab,var(--bloodright)_45%,var(--color-card))]"
-              }
-            />
-          );
-        })}
-      </svg>
       <div
-        ref={emblem}
-        role="img"
-        aria-label={`${bloodline.name} emblem, ${activeIds.length} of ${MAX_BLOODRIGHT_OPTIONS} parts lit`}
-        className="absolute left-1/2 flex w-[240px] -translate-x-1/2 scroll-mt-4 scroll-mb-[230px] items-center justify-center"
-        style={{
-          top: layout.centerY - BLOODRIGHT_EMBLEM_SPACE / 2,
-          height: BLOODRIGHT_EMBLEM_SPACE,
-        }}
+        className="bloodright-picture relative isolate overflow-hidden rounded-lg bg-(--bloodright-ground)"
+        style={
+          {
+            aspectRatio: frame.width / frame.height,
+            "--spacing": `calc(100cqw / ${frame.width})`,
+            "--bloodright": art.color,
+          } as React.CSSProperties
+        }
       >
+        <div ref={mount} className="pointer-events-none absolute inset-0" aria-hidden />
         {error && (
-          <div
-            className="rounded-full p-[7px]"
-            style={{
-              background: `conic-gradient(var(--bloodright) ${
-                (activeIds.length / MAX_BLOODRIGHT_OPTIONS) * 360
-              }deg, color-mix(in oklab, var(--bloodright) 25%, #18121a) 0)`,
-            }}
-          >
-            <Image
-              src={bloodline.image}
-              alt=""
-              width={128}
-              height={128}
-              className={cn(
-                "h-[128px] w-[128px] rounded-full object-cover",
-                !activeIds.length && "grayscale",
-              )}
-            />
-          </div>
+          <StillEmblem
+            image={bloodline.image}
+            frame={frame}
+            ring={ring}
+            active={activeIds.length}
+          />
         )}
-      </div>
-      {layout.hubs.map((hub) => {
-        const jutsu = jutsus.get(hub.jutsuId);
-        const isLit = hub.optionIds.some((id) => activeIds.includes(id));
-        return (
-          <div
-            key={hub.jutsuId}
-            className="pointer-events-none absolute flex w-[45%] -translate-x-1/2 flex-col items-center"
-            style={{ left: `${hub.x}%`, top: hub.y, height: layout.hubHeight }}
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0",
+            isWide ? "bloodright-shade-wide" : "bloodright-shade",
+          )}
+        />
+        <h3
+          className="bloodright-title absolute top-18 left-14.75 w-205 -translate-y-1/2 text-balance"
+          style={
+            // A long name takes two smaller lines.
+            bloodline.name.length > 18
+              ? fitText(bloodline.name.slice(0, bloodline.name.length / 1.7), 15, 205)
+              : fitText(bloodline.name, 25.3, 205)
+          }
+        >
+          {bloodline.name}
+        </h3>
+        <div
+          role="img"
+          aria-label={`${activeIds.length} of ${MAX_BLOODRIGHT_OPTIONS} active`}
+          className="absolute top-18 right-12 flex -translate-y-1/2 items-center gap-6.5"
+        >
+          <svg
+            viewBox={`0 0 ${MAX_BLOODRIGHT_OPTIONS * 17.33} 18`}
+            className="h-18"
+            aria-hidden
           >
-            {jutsu && (
-              <>
-                <Image
-                  src={jutsu.image}
-                  alt=""
-                  width={92}
-                  height={92}
-                  className={cn(
-                    "h-[46px] w-[46px] rounded-full border-[3px] object-cover transition duration-500",
-                    isLit
-                      ? "border-[var(--bloodright)] shadow-[0_0_18px_1px_var(--bloodright)]"
-                      : "border-[color-mix(in_oklab,var(--bloodright)_45%,var(--color-card))] brightness-75 grayscale-[.8]",
-                  )}
+            {Array.from({ length: MAX_BLOODRIGHT_OPTIONS }, (_, index) => (
+              <g key={index} transform={`translate(${(index + 0.5) * 17.33} 9)`}>
+                <path
+                  d="M0-7.33 7.33 0 0 7.33-7.33 0Z"
+                  className="fill-[#12070a] stroke-(--bloodright-hot) stroke-[1.33px]"
                 />
-                <h4
+                <g
                   className={cn(
-                    "bg-card z-10 -mt-[6px] max-w-full rounded-full border px-[8px] py-[3px] text-center text-[13px] leading-tight font-bold text-balance",
-                    isLit && "border-[var(--bloodright)]",
+                    "transition-transform duration-300 ease-[cubic-bezier(.34,1.8,.6,1)]",
+                    index >= lit && "scale-0",
                   )}
                 >
-                  {jutsu.name}
-                </h4>
-              </>
-            )}
-          </div>
-        );
-      })}
-      {layout.nodes.map(({ optionId, x, y }) => {
-        const option = byId.get(optionId);
-        if (!option) return null;
-        const isActive = activeIds.includes(optionId);
-        const gains = bloodrightGains(option.changes);
-        const [first] = gains;
-        return (
-          <button
-            key={optionId}
-            type="button"
-            aria-pressed={selectedId === optionId}
-            onClick={(event) => {
-              event.currentTarget.scrollIntoView({ block: "nearest" });
-              onSelect(optionId, event.detail === 0);
-            }}
-            data-bloodright-option={optionId}
-            className={cn(
-              "absolute flex w-[45%] -translate-x-1/2 scroll-mt-4 scroll-mb-[230px] flex-col items-center justify-center gap-px rounded-[10px] border-[1.5px] px-[4px] text-center transition duration-300",
-              "focus-visible:outline-foreground focus-visible:outline-3 focus-visible:outline-offset-2",
-              isActive
-                ? "border-[var(--bloodright)] bg-[color-mix(in_oklab,var(--bloodright)_24%,var(--color-card))] shadow-[0_0_16px_-2px_var(--bloodright)]"
-                : "bg-card border-[color-mix(in_oklab,var(--bloodright)_45%,var(--color-card))]",
-              isFull && !isActive && "text-muted-foreground",
-              selectedId === optionId &&
-                "outline-foreground outline-3 outline-offset-1",
-            )}
-            style={{ left: `${x}%`, top: y, height: BLOODRIGHT_NODE_HEIGHT }}
+                  <path d="M0-6.2 6.2 0 0 6.2-6.2 0Z" className="fill-(--bloodright)" />
+                  <path d="M0-2.8 2.8 0 0 2.8-2.8 0Z" className="fill-[#ffe8dc]" />
+                </g>
+              </g>
+            ))}
+          </svg>
+          <span
+            key={lit}
+            className="bloodright-count text-[calc(20*var(--spacing))] font-extrabold"
           >
-            <b className="line-clamp-2 text-[13.5px] leading-tight">{option.name}</b>
-            {first && (
-              <>
-                <span className="text-muted-foreground line-clamp-1 text-[12px] leading-tight">
-                  {first.label}
+            {lit}/{MAX_BLOODRIGHT_OPTIONS}
+          </span>
+        </div>
+        {options.map((option, index) => {
+          const place = ring.places[index];
+          if (!place) return null;
+          const isActive = activeIds.includes(option.id);
+          const isSelected = option.id === selectedId;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={`${option.name}, ${option.jutsu?.name}${isActive ? ", active" : ""}`}
+              onClick={() => setSelectedId(isSelected ? null : option.id)}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") setPreviewId(option.id);
+              }}
+              onPointerLeave={() => setPreviewId(null)}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(":focus-visible"))
+                  setPreviewId(option.id);
+              }}
+              onBlur={() => setPreviewId(null)}
+              className={cn(
+                "absolute aspect-square -translate-1/2 rounded-full",
+                // The touch target reaches past the circle.
+                "before:absolute before:-inset-6 before:rounded-full",
+                "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-white",
+              )}
+              style={{
+                left: `${(place.x / frame.width) * 100}%`,
+                top: `${(place.y / frame.height) * 100}%`,
+                width: `${((ring.radius * 2) / frame.width) * 100}%`,
+              }}
+            >
+              <span
+                className={cn(
+                  "absolute inset-0 rounded-full transition-shadow duration-100",
+                  isSelected && "bloodright-tapped",
+                  isActive
+                    ? "shadow-[0_0_0_calc(2.67*var(--spacing))_var(--bloodright-lit)]"
+                    : isSelected
+                      ? "shadow-[0_0_0_calc(2.67*var(--spacing))_#ffe8dc]"
+                      : "shadow-[0_0_0_calc(2*var(--spacing))_var(--bloodright-idle)]",
+                )}
+              >
+                <JutsuIcon option={option} />
+                <span
+                  className={cn(
+                    "absolute inset-0 isolate rounded-full transition-opacity duration-150",
+                    isActive
+                      ? "opacity-0"
+                      : (isSelected || option.id === previewId) && "opacity-45",
+                  )}
+                >
+                  <JutsuIcon option={option} className="grayscale" />
+                  <span className="absolute inset-0 rounded-full bg-(--bloodright-dim) mix-blend-multiply" />
                 </span>
-                <span className="text-[14px] leading-tight font-bold text-teal-700 dark:text-teal-300">
-                  {first.amount}
-                  {gains.length > 1 && ` and ${gains.length - 1} more`}
-                </span>
-              </>
-            )}
-            {isActive && (
-              <span className="border-card absolute -top-[10px] -right-[4px] grid h-[22px] w-[22px] place-items-center rounded-full border-2 bg-[var(--bloodright)] text-black">
-                <Check className="h-[13px] w-[13px]" strokeWidth={4} aria-hidden />
-                <span className="sr-only">Active</span>
               </span>
-            )}
-          </button>
-        );
-      })}
+            </button>
+          );
+        })}
+        {shown ? (
+          <OptionCard
+            {...props}
+            option={shown}
+            isActive={activeIds.includes(shown.id)}
+            isWide={isWide}
+          />
+        ) : (
+          (isWide || !activeIds.length) && (
+            <div
+              className={cn(
+                "absolute text-center",
+                isWide ? "top-108 right-12 w-224" : "inset-x-12 top-344.25",
+              )}
+            >
+              <p
+                className="bloodright-title"
+                style={fitText("PICK ANY 5", 39.3, isWide ? 190 : 336)}
+              >
+                {!activeIds.length
+                  ? `PICK ANY ${MAX_BLOODRIGHT_OPTIONS}`
+                  : free
+                    ? `PICK ${free} MORE`
+                    : "COMPLETE"}
+              </p>
+              <p className="mt-8 text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
+                {free
+                  ? `${options.length - used.length} upgrades to choose from`
+                  : "Select one to see it"}
+              </p>
+            </div>
+          )
+        )}
+        {(isWide || (!shown && !!activeIds.length)) && (
+          <ActiveList
+            options={used}
+            free={free}
+            isWide={isWide}
+            silver={props.silver}
+          />
+        )}
+      </div>
     </div>
   );
 };
 
-/** Farthest box, in pixels from the emblem, that shares a phone's screen with it. */
-const FOLLOW_DISTANCE = 330;
+/** What the chosen option adds, and its one action. */
+const OptionCard: React.FC<
+  BloodrightPictureProps & {
+    option: BloodrightOption;
+    isActive: boolean;
+    isWide: boolean;
+  }
+> = (props) => {
+  const { option, isActive, isWide, activeIds, silver, isMutating } = props;
+  const width = isWide ? 200 : 306;
+  const gains = bloodrightGains(option.changes);
+  const [only] = gains;
+  const cost = option.seichiSilverCost;
+  const obstacle =
+    !option.jutsu || !isBloodrightCurrent(option.changes, option.jutsu.effects)
+      ? "Awaiting a content update"
+      : activeIds.length >= MAX_BLOODRIGHT_OPTIONS
+        ? `All ${MAX_BLOODRIGHT_OPTIONS} are active. Refund one first.`
+        : silver < cost
+          ? `Costs ${cost.toLocaleString()} Silver, you have ${silver.toLocaleString()}`
+          : null;
+  return (
+    <section
+      aria-label={option.name}
+      aria-live="polite"
+      className={cn(
+        "absolute rounded-[calc(8.7*var(--spacing))] bg-(--bloodright-ground) text-center",
+        isWide ? "top-38 right-12 h-192 w-224" : "inset-x-12 top-304.75 h-152.5",
+        "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-9 motion-safe:duration-200",
+        "border-[calc(1*var(--spacing))] border-(--bloodright-edge)",
+        isActive &&
+          "border-(--bloodright-lit) shadow-[inset_0_0_0_calc(.7*var(--spacing))_var(--bloodright-lit)]",
+      )}
+    >
+      <h4
+        className="absolute inset-x-14 top-22 -translate-y-1/2 font-extrabold whitespace-nowrap"
+        style={fitText(option.name, 26, width)}
+      >
+        {option.name}
+      </h4>
+      <p
+        className="absolute inset-x-14 top-47.75 flex -translate-y-1/2 items-center justify-center gap-5 whitespace-nowrap text-(--bloodright-hot)"
+        style={fitText(option.jutsu?.name ?? "", 15.3, width - 26)}
+      >
+        <span className="relative h-20 w-20 shrink-0">
+          <JutsuIcon option={option} />
+        </span>
+        {option.jutsu?.name}
+      </p>
+      {gains.length === 1 && only ? (
+        <>
+          <p
+            className="absolute inset-x-14 top-72 -translate-y-1/2 whitespace-nowrap"
+            style={fitText(only.label, 19.3, width)}
+          >
+            {only.label}
+          </p>
+          <p
+            className="absolute inset-x-14 top-100.5 -translate-y-1/2 font-extrabold whitespace-nowrap text-(--bloodright-gain)"
+            style={fitText(only.amount, 39.3, width)}
+          >
+            {only.amount}
+          </p>
+        </>
+      ) : (
+        <ul
+          className="absolute inset-x-14 top-61 flex h-59 flex-col justify-center gap-[.3em] overflow-y-auto"
+          style={{
+            fontSize: `calc(${Math.min(
+              44 / gains.length,
+              ...gains.map(
+                ({ label, amount }) =>
+                  width / ((label.length + amount.length + 1) * 0.6),
+              ),
+            )} * var(--spacing))`,
+          }}
+        >
+          {gains.map(({ label, amount }, index) => (
+            <li key={index}>
+              {label}{" "}
+              <b className="font-extrabold text-(--bloodright-gain)">{amount}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {isWide && (
+        <p className="absolute inset-x-12 top-124 line-clamp-3 text-[calc(11*var(--spacing))] leading-[1.25] text-(--bloodright-muted) italic">
+          {option.description}
+        </p>
+      )}
+      {isActive ? (
+        <div
+          className={cn(
+            CARD_BAR,
+            "border-[calc(1.33*var(--spacing))] border-(--bloodright) bg-(--bloodright-active)",
+          )}
+        >
+          <Check
+            className="h-14 w-14 text-(--bloodright-hot)"
+            strokeWidth={3.5}
+            aria-hidden
+          />
+          Active
+          <Confirm
+            disabled={isMutating}
+            confirmDisabled={isMutating}
+            title="Refund Bloodright option"
+            triggerClassName="absolute inset-y-0 right-0 px-9 text-[calc(12*var(--spacing))] text-(--bloodright-muted) underline before:absolute before:-inset-y-11 before:-inset-x-2"
+            button="Refund"
+            onAccept={() => props.onRefund(option.id)}
+          >
+            Remove this option and refund its original Seichi Silver cost?
+          </Confirm>
+        </div>
+      ) : obstacle ? (
+        <p
+          className={cn(
+            CARD_BAR,
+            "border-[calc(1.33*var(--spacing))] border-(--bloodright-edge) text-[calc(13*var(--spacing))] text-(--bloodright-muted)",
+          )}
+        >
+          {obstacle}
+        </p>
+      ) : (
+        <button
+          type="button"
+          disabled={isMutating}
+          onClick={() => props.onActivate(option.id)}
+          className={cn(
+            CARD_BAR,
+            "bg-(--bloodright) text-(--bloodright-ink) transition-transform duration-75",
+            "before:absolute before:-inset-x-8 before:-top-15 before:-bottom-8",
+            "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white",
+            "active:scale-[.985] active:brightness-85 disabled:scale-[.985] disabled:brightness-85",
+          )}
+        >
+          Activate for {cost.toLocaleString()} Silver
+        </button>
+      )}
+    </section>
+  );
+};
+
+/** The options in use: always beside a wide ring, and below a tall one until one is chosen. */
+const ActiveList: React.FC<{
+  options: BloodrightOption[];
+  free: number;
+  isWide: boolean;
+  silver: number;
+}> = ({ options, free, isWide, silver }) => {
+  return (
+    <ul
+      className={cn(
+        "absolute",
+        isWide
+          ? "top-234 right-12 w-224 px-4 text-[calc(12*var(--spacing))]"
+          : "inset-x-16 top-306 text-[calc(16*var(--spacing))]",
+      )}
+    >
+      {options.map((option) => (
+        <li
+          key={option.id}
+          className={cn(
+            "flex items-center gap-6 whitespace-nowrap",
+            isWide ? "h-19" : "h-29.25",
+          )}
+        >
+          <span className="mr-auto font-bold">{option.name}</span>
+          {bloodrightGains(option.changes)
+            .slice(0, 1)
+            .map(({ label, amount }) => (
+              <span key={label} className="flex items-center gap-6">
+                {!isWide && (
+                  <span
+                    className="text-(--bloodright-muted)"
+                    style={fitText(
+                      label,
+                      12.7,
+                      310 - option.name.length * 9 - amount.length * 12,
+                    )}
+                  >
+                    {label}
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    "font-extrabold text-(--bloodright-gain)",
+                    !isWide && "text-[calc(18.7*var(--spacing))]",
+                  )}
+                >
+                  {amount}
+                </span>
+              </span>
+            ))}
+        </li>
+      ))}
+      {isWide
+        ? Array.from({ length: free }, (_, index) => (
+            <li key={index} className="flex h-19 items-center">
+              <span className="w-full border-t border-dashed border-(--bloodright-edge)" />
+              <span className="sr-only">Free slot</span>
+            </li>
+          ))
+        : !!free && (
+            <li className="flex h-29.25 items-center justify-center text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
+              Pick {free} more
+            </li>
+          )}
+      {isWide && (
+        <li className="pt-4 text-right text-(--bloodright-muted)">
+          {silver.toLocaleString()} Silver available
+        </li>
+      )}
+    </ul>
+  );
+};
+
+/** The bloodline's picture with a ring that fills up, for devices without the renderer. */
+const StillEmblem: React.FC<{
+  image: string;
+  frame: BloodrightFrame;
+  ring: ReturnType<typeof bloodrightRing>;
+  active: number;
+}> = ({ image, frame, ring, active }) => {
+  const { width, height, centerX, centerY } = frame;
+  return (
+    <>
+      <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0" aria-hidden>
+        {ring.places.map(({ angle }) => (
+          <line
+            key={angle}
+            y1={-ring.branchStart}
+            y2={-BLOODRIGHT_EMBLEM_EDGE}
+            transform={`translate(${centerX} ${centerY}) rotate(${(angle * 180) / Math.PI})`}
+            className="stroke-(--bloodright-edge) stroke-2"
+          />
+        ))}
+      </svg>
+      <div
+        className="absolute h-144 w-144 -translate-1/2 rounded-full p-7"
+        style={{
+          left: `${(centerX / width) * 100}%`,
+          top: `${(centerY / height) * 100}%`,
+          background: `conic-gradient(var(--bloodright) ${(active / MAX_BLOODRIGHT_OPTIONS) * 360}deg, var(--bloodright-active) 0)`,
+        }}
+      >
+        <Image
+          src={image}
+          alt=""
+          width={256}
+          height={256}
+          className={cn(
+            "h-full w-full rounded-full object-cover",
+            !active && "grayscale",
+          )}
+        />
+      </div>
+    </>
+  );
+};
+
+const JutsuIcon: React.FC<{ option: BloodrightOption; className?: string }> = (
+  props,
+) => (
+  <span className="absolute inset-0 overflow-hidden rounded-full">
+    {props.option.jutsu && (
+      <Image
+        src={props.option.jutsu.image}
+        alt=""
+        width={128}
+        height={128}
+        // Jutsu icons carry a frame at their edge.
+        className={cn("h-full w-full scale-[1.163] object-cover", props.className)}
+      />
+    )}
+  </span>
+);
+
+/** The count beside the name grows when the light reaches the emblem, not before. */
+const useLitCount = (count: number) => {
+  const [lit, setLit] = useState(count);
+  useEffect(() => {
+    if (lit === count) return;
+    const isInstant =
+      lit > count || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = setTimeout(() => setLit(count), isInstant ? 0 : LIGHT_TRAVEL_MS);
+    return () => clearTimeout(timer);
+  }, [count, lit]);
+  return lit;
+};
+
+/** The largest size, in picture units, at which a text of this length fits a width. */
+const fitText = (text: string, size: number, width: number) => ({
+  fontSize: `calc(${Math.min(size, width / (Math.max(1, text.length) * 0.6)).toFixed(1)} * var(--spacing))`,
+});
+
+const LIGHT_TRAVEL_MS = 420;
+const CARD_BAR =
+  "absolute inset-x-8 bottom-5 flex h-22.75 items-center justify-center gap-6 rounded-[calc(6*var(--spacing))] text-[calc(14.7*var(--spacing))] font-bold";
