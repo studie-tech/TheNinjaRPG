@@ -60,7 +60,7 @@ export function JutsuActionBar({
       <div className="flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]">
         {loadoutSelector && (
           // The menu and the rename button beside it stand on the dark frame.
-          <div className="max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-white/15 [&_[role=combobox]]:bg-white/10 [&_[role=combobox]]:text-current [&_[role=combobox]_svg]:text-current [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-white/10">
+          <div className="max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-white/15 [&_[role=combobox]]:bg-white/10 [&_[role=combobox]]:text-current [&_[role=combobox]_svg]:text-current [&_button_svg]:h-[17px] [&_button_svg]:w-[17px] [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-white/10 [&_input]:border-white/25 [&_input]:bg-black/30">
             {loadoutSelector}
           </div>
         )}

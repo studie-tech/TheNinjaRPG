@@ -81,7 +81,12 @@ export const compareJutsuLevels = (
   const effects = jutsu.effects.flatMap((effect, index): JutsuLevelRow[] => {
     const display = displayOf(effect);
     if (!display?.short) return [];
-    const use = { itemType: "JUTSU", target: rowTarget(effect, jutsu) };
+    const use = {
+      itemType: "JUTSU",
+      target: rowTarget(effect, jutsu),
+      // Like the ryo and XP beside them.
+      locale: "en-US",
+    };
     const [now] = effectRows([effect], from, use);
     const [next] = to === null ? [] : effectRows([effect], to, use);
     if (!now) return [];
@@ -132,7 +137,8 @@ const levelRow = ({
   };
 };
 
-const poolCostText = (cost: number) => (cost > 0 ? cost.toLocaleString() : "None");
+const poolCostText = (cost: number) =>
+  cost > 0 ? cost.toLocaleString("en-US") : "None";
 
 /** An effect's name with whom it touches, where that is not the obvious side. */
 const labelOf = (
