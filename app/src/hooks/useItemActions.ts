@@ -10,7 +10,10 @@ import {
   isStackDepleted,
 } from "@/deltas/item";
 import type { Item, UserItemWithRelations } from "@/drizzle/schema";
-import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import {
+  useGearObjectiveRefresh,
+  useInventoryCacheUpdate,
+} from "@/hooks/useInventoryCacheUpdate";
 import { useItemConsumptionCacheUpdate } from "@/hooks/useItemConsumptionCacheUpdate";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import {
@@ -56,6 +59,7 @@ export const useItemActions = ({
     invalidateInventory,
     reconcileCardMoves,
   } = useInventoryCacheUpdate();
+  const refreshGear = useGearObjectiveRefresh();
 
   // Dismiss the initiating view for actions that finish on settlement.
   const onSettled = () => {
@@ -151,13 +155,13 @@ export const useItemActions = ({
     onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
-        context.onAccepted?.();
-        await updateInventory(
-          (rows) => getEquippedInventory(rows, data.equipmentChanges),
-          context.inventory,
-        );
-      } else if (data.isInventoryStale) {
-        await invalidateInventory();
+        await Promise.all([
+          updateInventory(
+            (rows) => getEquippedInventory(rows, data.equipmentChanges),
+            context,
+          ),
+          refreshGear(data.equipmentChanges),
+        ]);
       }
     },
     onError: async (error) => {

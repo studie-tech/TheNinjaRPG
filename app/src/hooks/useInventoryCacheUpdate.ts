@@ -4,7 +4,20 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import type { UserItem } from "@/drizzle/schema";
 import { useKessenCardMoves } from "@/hooks/kessen/useKessenHubCache";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
-import { type QueryCacheUpdate, updateQueryCache } from "@/utils/queryCache";
+import { hasObjectiveGear, hasOpenGearObjective } from "@/libs/objectives";
+import type { QueryCacheUpdate } from "@/utils/queryCache";
+import { useUserInfo } from "@/utils/UserContext";
+
+/** The inventory change confirms the slot, but only the profile can resolve the next quest step. */
+export const useGearObjectiveRefresh = () => {
+  const utils = api.useUtils();
+  const { refreshUser } = useUserInfo();
+  return (changes?: readonly { equipped: string }[] | null) => {
+    if (!hasObjectiveGear(changes)) return;
+    const user = utils.profile.getUser.getData()?.userData;
+    if (user && hasOpenGearObjective(user)) return refreshUser();
+  };
+};
 
 /** Preserve each view's row extensions; undefined requests authoritative reconciliation. */
 type InventoryUpdate = <T extends UserItem>(rows: T[]) => T[] | undefined;

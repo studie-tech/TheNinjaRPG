@@ -6,7 +6,7 @@ import {
   VILLAGE_MISSION_ONLY_TASKS,
   VILLAGE_MISSION_TASKS,
 } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
+import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -153,7 +153,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   equip_item: {
     href: "/items",
     label: "Open your items",
-    hint: "Tap an armor slot or either Hand and choose Equip. Gear you already wear counts. If the logbook still asks, leave it equipped and reload the page once.",
+    hint: "Gear you already wear counts. Check either Hand or an armor slot. Thrown tools and keystones don’t count.",
   },
   get_sensei: {
     href: "/traininggrounds?section=Covert%20%26%20Sensei",
@@ -454,6 +454,42 @@ export const getActiveObjective = (quest: Quest, tracker: QuestTrackerType) => {
     return ids.includes(o.id) && !trackerObjective?.done;
   });
 };
+
+/** Equipment slots that hold armor or a weapon, as opposed to tools and keystones. */
+const GEAR_SLOTS: readonly string[] = [
+  "HEAD",
+  "CHEST",
+  "LEGS",
+  "FEET",
+  "HAND_1",
+  "HAND_2",
+  "WAIST",
+];
+
+/** Recognize the same equipped slots in a profile, a purchase and an inventory change. */
+export const hasObjectiveGear = (items?: readonly { equipped: string }[] | null) =>
+  items?.some((entry) => GEAR_SLOTS.includes(entry.equipped)) ?? false;
+
+/** Only an active gear check needs a profile read after the inventory write. */
+export const hasOpenGearObjective = (
+  user: Pick<UserData, "questData"> & { userQuests: UserQuest[] },
+) =>
+  user.userQuests?.some(({ questId, quest, completed, endAt }) => {
+    if (
+      completed ||
+      endAt ||
+      !quest.content.objectives.some((o) => o.task === "equip_item")
+    )
+      return false;
+    const tracker = user.questData?.find((entry) => entry.id === questId);
+    if (!tracker || tracker.failed) return false;
+    return quest.content.objectives.some(
+      (objective, index) =>
+        objective.task === "equip_item" &&
+        !tracker.goals.find((goal) => goal.id === objective.id)?.done &&
+        isQuestObjectiveAvailable(quest, tracker, index),
+    );
+  }) ?? false;
 
 /** Objectives that resolve by themselves, so their text is never put in front of the player. */
 const UNSEEN_DIALOGUE_TASKS = ["win_quest", "fail_quest", "reset_quest", "new_quest"];

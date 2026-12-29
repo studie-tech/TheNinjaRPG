@@ -3,7 +3,10 @@
 import React from "react";
 import { api } from "@/app/_trpc/client";
 import { getEquippedInventory } from "@/deltas/item";
-import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import {
+  useGearObjectiveRefresh,
+  useInventoryCacheUpdate,
+} from "@/hooks/useInventoryCacheUpdate";
 import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
@@ -22,6 +25,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   } = useUserDataSelector(fedItemLoadouts);
 
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
+  const refreshGear = useGearObjectiveRefresh();
 
   // How many loadouts?
   const maxLoadouts = availableSlots ?? 0;
@@ -42,6 +46,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
       showMutationToast(data, { hideSuccess: data.message === "Loadout selected" });
       if (data.success) {
         const profileApplied = await updateUser(data, { revision: context.revision });
+        if (profileApplied) void refreshGear(data.equipmentChanges);
         await updateInventory(
           profileApplied
             ? (rows) => getEquippedInventory(rows, data.equipmentChanges)

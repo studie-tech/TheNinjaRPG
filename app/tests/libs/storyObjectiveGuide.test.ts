@@ -201,7 +201,8 @@ describe("getStoryObjectiveFocus", () => {
   it("directs arena wins to the correct Battle Arena mode", () => {
     const guide = getStoryObjectiveGuide("arena_kills");
     expect(guide?.page).toBe("/battlearena");
-    expect(guide?.action).toContain("open Arena");
+    expect(guide?.action).toContain("Open Arena");
+    expect(guide?.action).toContain("Go Again");
     expect(guide?.how).toContain("Training and Sparring are separate");
   });
 
@@ -212,10 +213,9 @@ describe("getStoryObjectiveFocus", () => {
     expect(guide?.page).toBe(card?.href);
     expect(guide?.how).toContain("already equipped");
     expect(guide?.how).toContain("Thrown tools and keystones");
-    expect(guide?.action).toContain("either Hand");
+    expect(card?.hint).toContain("either Hand");
     expect(card?.hint).toContain("already wear");
-    expect(guide?.how).toContain("leave the gear on and reload the page once");
-    expect(card?.hint).toContain("leave it equipped and reload the page once");
+    expect(guide?.action).toContain("Items");
   });
 
   it("teaches the chapter's current objective with its count", () => {

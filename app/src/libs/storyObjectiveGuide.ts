@@ -343,8 +343,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   arena_kills: {
     page: "/battlearena",
-    how: "Only Arena wins count. Training and Sparring are separate modes. A loss leaves earlier wins intact.",
-    action: "In Battle Arena, open Arena, choose an opponent and tap Fight.",
+    how: "Training and Sparring are separate modes. You can beat the same opponent more than once.",
+    action: "Open Arena under Battle Arena. For a rematch, tap Go Again.",
     targets: [],
   },
   spars_won: {
@@ -355,8 +355,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   equip_item: {
     page: "/items",
-    how: "Armor and weapons count, even if already equipped. Thrown tools and keystones don’t. If the logbook still asks, leave the gear on and reload the page once.",
-    action: "In Items, tap an armor slot or either Hand, then choose Equip.",
+    how: "Armor and weapons count, even if already equipped. Thrown tools and keystones don’t.",
+    action: "Check your gear in Items. Missing a piece? Try the Item Shop.",
     targets: [],
   },
   choose_occupation: {

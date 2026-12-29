@@ -6,8 +6,11 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { getEquippedInventory, isStackDepleted } from "@/deltas/item";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
-import type { PrepareGearChange } from "@/hooks/useItemActions";
+import {
+  useGearObjectiveRefresh,
+  useInventoryCacheUpdate,
+} from "@/hooks/useInventoryCacheUpdate";
+import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -38,6 +41,11 @@ export function GearActions({
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
+  const refreshGear = useGearObjectiveRefresh();
+  const { prepareLoadoutUpdate, updateClearedLoadout } = useItemLoadoutCacheUpdate();
+  // Phones show the secondary actions on request; wider screens always show them.
+  const [showMore, setShowMore] = useState(false);
+  const moreActionsId = useId();
 
   const { mutate: autoEquipOptimal, isPending: isAutoEquipping } =
     api.item.autoEquipOptimal.useMutation({
@@ -45,10 +53,13 @@ export function GearActions({
       onSuccess: async (data, _variables, snapshot) => {
         showMutationToast(data, { hideSuccess: true });
         if (data.success) {
-          await updateInventory(
-            (rows) => getEquippedInventory(rows, data.equipmentChanges),
-            snapshot,
-          );
+          await Promise.all([
+            updateInventory(
+              (rows) => getEquippedInventory(rows, data.equipmentChanges),
+              snapshot,
+            ),
+            refreshGear(data.equipmentChanges),
+          ]);
         }
       },
     });

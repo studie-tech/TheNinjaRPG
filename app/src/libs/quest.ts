@@ -19,6 +19,7 @@ import {
   findCompletedPredecessor,
   findPredecessor,
   getActiveObjective,
+  hasObjectiveGear,
   isQuestObjectiveAvailable,
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
@@ -1736,17 +1737,6 @@ const evaluatePassiveGoalValue = (
   }
 };
 
-/** Equipment slots that hold armor or a weapon, as opposed to tools and keystones. */
-const GEAR_SLOTS: readonly string[] = [
-  "HEAD",
-  "CHEST",
-  "LEGS",
-  "FEET",
-  "HAND_1",
-  "HAND_2",
-  "WAIST",
-];
-
 /**
  * Progress of a story-onboarding goal read from the player's own state, or undefined
  * when the loaded user does not carry that state.
@@ -1762,11 +1752,7 @@ const onboardingStateValue = (user: TrackerUser, task: OnboardingStateTask) => {
     case "join_clan":
       return user.clanId ? 1 : 0;
     case "equip_item":
-      return user.items?.some((entry) => GEAR_SLOTS.includes(entry.equipped))
-        ? 1
-        : user.items
-          ? 0
-          : undefined;
+      return hasObjectiveGear(user.items) ? 1 : user.items ? 0 : undefined;
     case "job_contract_completed": {
       // Gathering jobs (and legacy hunting) work through contract quests; hunters finish
       // habitat contracts, which leave no quest history; a crafter's job is crafting

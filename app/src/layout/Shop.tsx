@@ -56,7 +56,7 @@ import {
 import type { Item, ItemType } from "@/drizzle/schema";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useGearObjectiveRefresh } from "@/hooks/useInventoryCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useShopPurchaseCacheUpdate } from "@/hooks/useShopPurchaseCacheUpdate";
 import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
@@ -129,6 +129,8 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
 
+  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const refreshGear = useGearObjectiveRefresh();
   // The Card Master stall sits under its own heading: one line of copy, card wording and
   // text no smaller than the stall's 12 px body size.
   const cardStall = !!props.cardStall;
@@ -263,8 +265,13 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
       else showMutationToast(data, { hideError: !!catalogRef.current });
       if (data.success) {
         setItemConfirmOpen(false);
-        updatePurchase(data, snapshots.purchase);
-        if (cardStall) {
+        const applied = updateUser(data.userPatch, { revision, delta: data.userDelta });
+        if (data.userPatch?.items) {
+          void applied.then((confirmed) => {
+            if (confirmed) void refreshGear(data.userPatch?.items);
+          });
+        }
+        if (cardStall && snapshots) {
           void hubCache.creditHubGrants(
             [{ itemId: variables.itemId, quantity: variables.stack }],
             snapshots.hub,
