@@ -318,6 +318,26 @@ const renderStatsTraining = (initialUser: ReturnType<typeof buildStatsUser>) => 
   };
 };
 
+it("saves a mastery interval only when the selection changes", () => {
+  vi.spyOn(QuestPicker, "default").mockReturnValue(null);
+  const changeSpeed = vi.fn();
+  Object.assign(client.api.train, {
+    updateTrainingSpeed: {
+      useMutation: () => ({ mutate: changeSpeed, isPending: false }),
+    },
+  });
+  const { view, rerenderWithUser } = renderStatsTraining(buildStatsUser());
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Masteries" }), { button: 0 });
+  fireEvent.click(view.getByRole("button", { name: /^15min/ }));
+  expect(changeSpeed).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: /^1hr/ }));
+  expect(changeSpeed).toHaveBeenCalledWith({ speed: "1hr" });
+
+  rerenderWithUser(buildStatsUser({ trainingSpeed: "1hr" }));
+  fireEvent.click(view.getByRole("button", { name: /^1hr/ }));
+  expect(changeSpeed).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   { curEnergy: 100, requested: 150, expectsSuggestion: false },
   { curEnergy: 40, requested: 80, expectsSuggestion: true },

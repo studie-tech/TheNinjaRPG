@@ -1259,6 +1259,7 @@ const StatsTraining: React.FC<
                     }));
                     return;
                   }
+                  if (value === selectedMasterySpeed) return;
                   changeSpeed({ speed: value as TrainingSpeed });
                 }}
               />
