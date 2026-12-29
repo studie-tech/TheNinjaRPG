@@ -715,7 +715,7 @@ export const warRouter = createTRPCRouter({
         const livingEnemies = getLivingWorldWarParticipants(activeWar).filter(
           (p) => p.villageId !== side && !!p.village,
         );
-        const livingEnemyIds = new Set(livingEnemies.map((p) => p.villageId));
+        const [shrine] = activeWar.warObjectives;
         if (
           objective.task === "espionage" &&
           !livingEnemies.some((p) => p.village.sector === user.sector)
@@ -726,13 +726,9 @@ export const warRouter = createTRPCRouter({
         if (
           objective.task === "sabotage" &&
           (!areWarObjectivesRevealed(activeWar, side) ||
-            !getWarObjectives(activeWar).some(
-              (o) =>
-                o.sector === user.sector &&
-                o.villageId !== side &&
-                !o.destroyed &&
-                livingEnemyIds.has(o.villageId),
-            ))
+            shrine?.sector !== user.sector ||
+            shrine.destroyed ||
+            !livingEnemies.some((p) => p.villageId === shrine.villageId))
         )
           return errorResponse(
             "Travel to a revealed enemy objective shrine to sabotage it",

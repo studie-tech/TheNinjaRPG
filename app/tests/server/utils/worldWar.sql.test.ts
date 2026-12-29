@@ -378,7 +378,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(hidden.warData?.[0]?.warObjectives).toEqual([]);
   });
 
-  it("reads only the mission sector for sabotage and keeps every shrine on the panel", async () => {
+  it("shows all shrines but starts sabotage only at a living enemy's local shrine", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -391,26 +391,50 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(objectives).toHaveLength(
       panel.war.participants.length * WORLD_WAR_SHRINES_PER_SIDE,
     );
-    const target = objectives.find((o) => o.villageId === "v-shroud")!;
-    const attempt = {
-      id: "sabotage",
-      warId: started.warId,
-      questId: "quest",
-      objectiveId: "target",
-      villageId: "v-konoki",
-      sideVillageId: "v-konoki",
-      sector: target.sector,
-      task: "sabotage" as const,
-      value: 10,
-      endsAt: new Date(Date.now() - 1000).toISOString(),
+    await insertQuests([
+      {
+        id: "sabotage",
+        questType: "war",
+        questRank: "C",
+        hidden: false,
+        content: {
+          objectives: [
+            SimpleObjective.parse({ id: "target", task: "sabotage", value: 10 }),
+          ],
+        },
+      },
+    ]);
+    const startAt = async (sector: number) => {
+      await db
+        .update(userData)
+        .set({ sector, status: "AWAKE", rank: "JONIN" })
+        .where(eq(userData.userId, userId));
+      return viewer.startWarMission({
+        warId: started.warId,
+        questId: "sabotage",
+        objectiveId: "target",
+      });
     };
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+    await db
+      .update(warParticipant)
+      .set({ eliminatedAt: new Date() })
+      .where(eq(warParticipant.villageId, VILLAGE_SYNDICATE_ID));
+    for (const owner of ["v-konoki", "f-hideout", VILLAGE_SYNDICATE_ID]) {
+      const shrine = objectives.find((o) => o.villageId === owner)!;
+      expect(await startAt(shrine.sector)).toMatchObject({
+        success: false,
+        message: expect.stringContaining("enemy objective shrine"),
+      });
+    }
+    const target = objectives.find((o) => o.villageId === "v-shroud")!;
+    const result = await startAt(target.sector);
+    expect(result.success, result.message).toBe(true);
+    const attempt = result.userPatch!.warMission!;
     await db
       .update(userData)
       .set({
-        sector: target.sector,
-        status: "AWAKE",
-        rank: "JONIN",
-        warMission: attempt,
+        warMission: { ...attempt, endsAt: new Date(Date.now() - 1000).toISOString() },
       })
       .where(eq(userData.userId, userId));
     const reads = await recordQueries(() =>

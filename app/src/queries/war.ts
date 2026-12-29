@@ -2346,19 +2346,21 @@ export const findWarForStartWarMission = (
   client: Pick<DrizzleClient, "query" | "select">,
   input: { warId: string },
   userId: string,
-) =>
-  client.query.war.findFirst({
+) => {
+  const relations = warMissionWarRelations(warMissionSector(client, userId));
+  return client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
-      ...warMissionWarRelations(warMissionSector(client, userId)),
+      ...relations,
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
       participants: {
-        columns: warParticipantColumns,
-        with: { village: { columns: { id: true, sector: true, name: true } } },
+        ...relations.participants,
+        with: { village: { columns: { sector: true } } },
       },
     },
   });
+};
 
 /** Build the `userData` update for `startWarMission`, including predicates on `userId`, `status`, `warMission`. */
 export const updateUserDataForStartWarMission = (
