@@ -153,13 +153,15 @@ export const fetchWorldWarRules = async (
 /** Tear down unclaimed MPVP lobbies and wake their queued players safely. */
 const teardownUnclaimedQueues = async (
   client: DrizzleClient,
-  queues: { id: string }[],
-  cutoff?: Date,
+  params: Parameters<typeof listUnclaimedQueuesForWarCleanup>[1],
 ) => {
+  const queues = await listUnclaimedQueuesForWarCleanup(client, params);
   if (!queues.length) return;
   // Waking players and deleting seats must commit together to retain a retry path.
   await retryOnDeadlock(() =>
-    client.transaction((tx) => teardownQueuesInTransaction(tx, queues, cutoff)),
+    client.transaction((tx) =>
+      teardownQueuesInTransaction(tx, queues, params.cleanupCutoff),
+    ),
   );
 };
 
@@ -342,13 +344,12 @@ export const startWorldWar = async (
   });
   const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} temporary shrines each!`;
   await Promise.all([
-    runAfterCommit("queue cleanup", async () => {
-      const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
+    runAfterCommit("queue cleanup", () =>
+      teardownUnclaimedQueues(client, {
         warIds: outcome.cancelledWarIds,
         villageIds: outcome.participantIds,
-      });
-      await teardownUnclaimedQueues(client, staleQueues);
-    }),
+      }),
+    ),
     runAfterCommit("audit", () =>
       insertActionLogForWorldWar(client, adminUserId, warId, "Triggered World War", [
         `Triggered World War (${outcome.participantCount} participants, ${outcome.cancelledWarIds.length} active wars cancelled, ${outcome.objectiveCount} objectives)`,
@@ -1116,14 +1117,13 @@ export const eliminateWorldWarParticipant = async (
     villageId,
   });
   await Promise.all([
-    runAfterCommit("queue cleanup", async () => {
-      const queues = await listUnclaimedQueuesForWarCleanup(client, {
+    runAfterCommit("queue cleanup", () =>
+      teardownUnclaimedQueues(client, {
         warIds: [warId],
         villageIds: [villageId],
         cypherVillageId: villageId,
-      });
-      await teardownUnclaimedQueues(client, queues);
-    }),
+      }),
+    ),
     villageName &&
       runAfterCommit("announcement", () =>
         announceWorldWar(
@@ -1361,14 +1361,13 @@ export const finishWorldWarSettlement = async (
       if (!delivered) return;
     }
 
-    const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-      warIds: [endedWar.id],
-      villageIds: receipt.villageIds,
-      cleanupCutoff: cutoff,
-    });
     await Promise.all([
       retryOnDeadlock(() => updateUserDataForFinishWarSettlement2(client, receipt)),
-      teardownUnclaimedQueues(client, staleQueues, cutoff),
+      teardownUnclaimedQueues(client, {
+        warIds: [endedWar.id],
+        villageIds: receipt.villageIds,
+        cleanupCutoff: cutoff,
+      }),
     ]);
     await retryOnDeadlock(() => updateWarForFinishWarSettlement(client, endedWar));
     endedWar.settlementPending = false;
