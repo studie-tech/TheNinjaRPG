@@ -278,7 +278,10 @@ export const timedPickup = (user: NonNullable<UserWithRelations>) => {
 /**
  * Project active targets without changing the authored or public quest definitions.
  */
-export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
+export const getActiveObjectives = (
+  user: Pick<NonNullable<UserWithRelations>, "userQuests" | "questData">,
+  scope?: "map",
+) => {
   const activeQuests = user.userQuests.map((uq) => uq.quest);
   // Objective ids repeat across quests, so each keeps the quest it belongs to.
   const activeObjectives: (AllObjectivesType & { questId: string })[] = [];
@@ -291,6 +294,21 @@ export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
       }
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal && goal.done === false) {
+        // A random objective starts with authored placeholders. Neither a sign nor
+        // its action belongs at that tile before the player rolls a destination.
+        if (
+          scope === "map" &&
+          (("sectorType" in objective &&
+            objective.sectorType !== "specific" &&
+            goal.sector === undefined) ||
+            ("locationType" in objective &&
+              objective.locationType !== "specific" &&
+              (goal.longitude === undefined || goal.latitude === undefined)) ||
+            (isQuestChallengeTask(objective.task) &&
+              "hideLocation" in objective &&
+              objective.hideLocation))
+        )
+          return;
         const resolved = { ...objective, questId: quest.id };
         resolved.sector = goal.sector ?? objective.sector;
         resolved.longitude = goal.longitude ?? objective.longitude;

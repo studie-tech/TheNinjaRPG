@@ -10,6 +10,7 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { questLocationId } from "@/libs/mapLocations";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
+import { isMapChallenge } from "@/libs/quest/challenge";
 import { hasFieldNotes } from "@/libs/quest/residentStory";
 import { hasRequiredRank } from "@/libs/rank";
 import { standingOffset } from "@/libs/rendering/terrainElevation";
@@ -20,6 +21,7 @@ import { canShowMapAttack } from "@/utils/alliance";
 import { aleaUint32 } from "@/utils/math";
 import type { CharacterDirection } from "@/validators/characterSprites";
 import type { VillagePost } from "@/validators/encounter";
+import type { QuestChallengeTask } from "@/validators/objectives";
 
 /** Characters walk on water; frozen lakes, bridges and foundations remain dry. */
 const isOpenWater = (tile: TerrainHex) =>
@@ -118,9 +120,10 @@ export const travelActorPlacements = (
     }
   }
   if (snapshot.viewer)
-    for (const objective of getActiveObjectives(snapshot.viewer)) {
-      const prop =
-        objective.task === "collect_item"
+    for (const objective of getActiveObjectives(snapshot.viewer, "map")) {
+      const prop = isMapChallenge(objective)
+        ? objective.task
+        : objective.task === "collect_item"
           ? objective.collectProp
           : objective.task === "deliver_item"
             ? objective.deliveryProp
@@ -152,22 +155,7 @@ export const travelActorPlacements = (
         row: Number(objective.latitude),
       });
       if (!tile) continue;
-      if (
-        prop &&
-        (objective.task === "deliver_item" ||
-          objective.task === "collect_item" ||
-          objective.task === "move_to_location")
-      ) {
-        // A random objective starts with authored placeholders until its tracker rolls a tile.
-        const goal = snapshot.viewer.questData
-          ?.find((q) => q.id === objective.questId)
-          ?.goals.find((g) => g.id === objective.id);
-        if (
-          (objective.sectorType !== "specific" && goal?.sector === undefined) ||
-          (objective.locationType !== "specific" &&
-            (goal?.longitude === undefined || goal.latitude === undefined))
-        )
-          continue;
+      if (prop) {
         landmarks.push({
           key,
           kind: prop,
@@ -279,7 +267,7 @@ export const travelAvatar = (
 /** Physical scenery stands on its own tile independently of character models and dialogue. */
 export type StoryLandmark = {
   key: string;
-  kind: NonNullable<VillagePost["prop"]>;
+  kind: NonNullable<VillagePost["prop"]> | QuestChallengeTask;
   /** Small props face the approach for a close-up and only shift aside for a resident. */
   facing?: CharacterDirection;
   besideResident?: boolean;

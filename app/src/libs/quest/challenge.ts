@@ -1,8 +1,25 @@
 import { isQuestObjectiveAvailable } from "@/libs/objectives";
 import { isObjectiveLocationSatisfied } from "@/libs/quest";
 import type { UserWithRelations } from "@/routers/profile";
-import type { AllObjectivesType, QuestChallengeTask } from "@/validators/objectives";
+import {
+  type AllObjectivesType,
+  isQuestChallengeTask,
+  type QuestChallengeTask,
+} from "@/validators/objectives";
 import type { QuestChallengeRequest } from "@/validators/questChallenge";
+
+export type ChallengeObjective = Extract<
+  AllObjectivesType,
+  { task: QuestChallengeTask }
+>;
+
+/** Anywhere challenges have no physical sign, even if a template contains coordinates. */
+export const isMapChallenge = <T extends AllObjectivesType>(
+  objective: T,
+): objective is T & ChallengeObjective =>
+  isQuestChallengeTask(objective.task) &&
+  "hideLocation" in objective &&
+  !objective.hideLocation;
 
 /**
  * The minigame challenge objective a request names, resolved for this player: its

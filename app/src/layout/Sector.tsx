@@ -80,6 +80,7 @@ import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
+import { QuestChallengeAction } from "@/layout/QuestChallengeAction";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
@@ -126,10 +127,12 @@ import {
 import type { WanderTile } from "@/libs/overworldWander";
 import {
   GATHERING_CANCEL_PREFIX,
+  getActiveObjectives,
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
   timedPickup,
 } from "@/libs/quest";
+import { isMapChallenge } from "@/libs/quest/challenge";
 import { encounterJourney } from "@/libs/quest/encounter";
 import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
@@ -733,6 +736,16 @@ const Sector = (props: SectorProps) => {
   // itself changes on every step, and a new list rebuilds the travel window.
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
+  // Only the local sign watches the player's position. Walking must not rebuild the quest list.
+  const challenges = useMemo(
+    () =>
+      userQuests && questData
+        ? getActiveObjectives({ userQuests, questData }, "map")
+            .filter(isMapChallenge)
+            .filter((o) => o.sector === sector)
+        : [],
+    [userQuests, questData, sector],
+  );
   // The officer can also draw an ordinary errand and send the player back to the hall.
   const assignments = thirdPerson
     ? userQuests?.filter(
@@ -3819,6 +3832,19 @@ const Sector = (props: SectorProps) => {
             moving={() => movePendingRef.current || walkAnimatingRef.current}
           />
         ) : null}
+        {props.isActive &&
+          travel.isReady &&
+          thirdPerson &&
+          !hasForegroundDialog &&
+          !props.showSorrounding &&
+          !encounter &&
+          challenges.map((objective) => (
+            <QuestChallengeAction
+              key={questLocationId(objective.questId, objective.id)}
+              questId={objective.questId}
+              objective={objective}
+            />
+          ))}
         <MapLocationActions
           arrived={arrivedLocations}
           hovered={locationSelection.location}

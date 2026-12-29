@@ -78,7 +78,13 @@ import {
   QuestTracker,
 } from "@/validators/objectives";
 import { deferred } from "../../setup/deferred";
-import { letterQuest } from "../../setup/quest";
+import {
+  letterQuest,
+  trackerBladeObjective,
+  trackerChallengeObjective,
+  trackerKessenObjective,
+  trackerStormObjective,
+} from "../../setup/quest";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 import { compile } from "../../setup/standardShader";
 
@@ -592,6 +598,60 @@ it.each([false, true])(
     expect(actors.records.has(key)).toBe(false);
   },
 );
+
+it.each([
+  trackerKessenObjective("card"),
+  trackerChallengeObjective("tower"),
+  trackerStormObjective("cloud"),
+  trackerBladeObjective("dagger"),
+])("places a $task charm at the rolled site only while it can be played", (base) => {
+  const { actors, snapshot } = fixture(true);
+  const objective = {
+    ...base,
+    sectorType: "random",
+    locationType: "random",
+    image: "https://uploadthing.b-cdn.net/f/mark.webp",
+  };
+  const quest = { id: "board", content: { objectives: [objective] } };
+  const goal = {
+    id: base.id,
+    done: false,
+    sector: snapshot.sector,
+    longitude: 2,
+    latitude: 2,
+  };
+  const tracker = { id: quest.id, goals: [goal] };
+  const viewer = {
+    ...snapshot.viewer,
+    sector: snapshot.sector,
+    userQuests: [{ questId: quest.id, quest }],
+    questData: [tracker],
+  } as unknown as NonNullable<TravelActorsSnapshot["viewer"]>;
+  const key = `quest:board:${base.id}`;
+  // The authored placeholder can itself be a valid tile.
+  objective.sector = snapshot.sector;
+  objective.longitude = 2;
+  objective.latitude = 2;
+  actors.sync({
+    ...snapshot,
+    viewer: {
+      ...viewer,
+      questData: [QuestTracker.parse({ id: quest.id, goals: [{ id: base.id }] })],
+    },
+  });
+  expect(actors.landmark(key)).toBeUndefined();
+  actors.sync({ ...snapshot, viewer });
+  expect(actors.landmark(key)?.root).toBeDefined();
+  expect(actors.records.get(key)?.placement.objective?.hasProp).toBe(true);
+  objective.hideLocation = true;
+  actors.sync({ ...snapshot, viewer });
+  expect(actors.landmark(key)).toBeUndefined();
+  expect(actors.records.has(key)).toBe(false);
+  objective.hideLocation = false;
+  goal.done = true;
+  actors.sync({ ...snapshot, viewer });
+  expect(actors.landmark(key)).toBeUndefined();
+});
 
 it.each(["mooringBuoy", ...arrivalProps] as const)(
   "shows %s beside its active marker until the objective is complete",

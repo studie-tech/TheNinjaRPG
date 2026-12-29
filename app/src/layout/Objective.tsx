@@ -11,7 +11,6 @@ import {
   MapPin,
   RotateCcw,
   Sprout,
-  Swords,
 } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useState } from "react";
@@ -28,6 +27,7 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
+import { QuestChallengeAction } from "@/layout/QuestChallengeAction";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
@@ -51,15 +51,8 @@ import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
-import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
-import type {
-  AllObjectivesType,
-  QuestTrackerType,
-  WinChakraStormType,
-  WinKessenChallengeType,
-  WinSilentBladeType,
-  WinTowerDefenseType,
-} from "@/validators/objectives";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
@@ -472,8 +465,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/towerDefense"
-              label="Take position"
+              onNavigate={leaveDialog}
             >
               Hold your ground through {parsed.waves === 1 ? "wave" : "waves"}{" "}
               {parsed.startWave}
@@ -486,8 +478,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/chakraStorm"
-              label="Enter the storm"
+              onNavigate={leaveDialog}
             >
               Survive {parsed.surviveMinutes}{" "}
               {parsed.surviveMinutes === 1 ? "minute" : "minutes"} of the Chakra Storm
@@ -498,8 +489,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/silentBlade"
-              label="Infiltrate"
+              onNavigate={leaveDialog}
             >
               Clear contract {parsed.contract} of{" "}
               {SILENT_BLADE_REGION_NAMES[parsed.region]}
@@ -510,8 +500,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/kessen"
-              label="Take a seat"
+              onNavigate={leaveDialog}
             >
               Win a Kessen match against {KESSEN_NPC_NAMES[parsed.npcKey]}, played at{" "}
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
@@ -548,52 +537,6 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
  * its location. A hidden location cannot be checked here, so the server decides.
  * Subscribes to a single boolean so movement re-renders it only when arriving or leaving.
  */
-const QuestChallengeAction = (props: {
-  questId: string;
-  objective: Pick<
-    | WinTowerDefenseType
-    | WinChakraStormType
-    | WinSilentBladeType
-    | WinKessenChallengeType,
-    "id" | "sector" | "longitude" | "latitude" | "hideLocation"
-  >;
-  /** The minigame page the challenge is played on. */
-  page: "/towerDefense" | "/chakraStorm" | "/silentBlade" | "/kessen";
-  label: string;
-  children: React.ReactNode;
-}) => {
-  const { objective } = props;
-  const leaveDialog = useContext(ObjectiveTravelContext);
-  const { data: isHere } = useUserDataSelector(
-    (u) =>
-      objective.hideLocation ||
-      (u.sector === objective.sector &&
-        u.longitude === objective.longitude &&
-        u.latitude === objective.latitude),
-  );
-  return (
-    <div className="@container mt-2 pr-3">
-      <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
-        <p className="grow text-sm">
-          {props.children}
-          {!isHere && " Travel to the position above to start."}
-        </p>
-        {isHere && (
-          <Button asChild size="sm" className="shrink-0">
-            <Link
-              onNavigate={leaveDialog}
-              href={`${props.page}?quest=${encodeURIComponent(props.questId)}&objective=${encodeURIComponent(objective.id)}`}
-            >
-              <Swords className="mr-2 h-4 w-4" aria-hidden="true" />
-              {props.label}
-            </Link>
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-};
-
 interface RewardProps {
   info?: AllObjectivesType | QuestRewardType | null;
   rewardMultiplier?: number;

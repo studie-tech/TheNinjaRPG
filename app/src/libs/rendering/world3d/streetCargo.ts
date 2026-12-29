@@ -8,6 +8,8 @@ import {
 } from "@/libs/rendering/world3d/streetBatch";
 import { lantern as hangingLantern } from "@/libs/rendering/world3d/streetFittings";
 
+import type { QuestChallengeTask } from "@/validators/objectives";
+
 export type StreetCargo = {
   kind: keyof typeof cargoHalfWidth;
   x: number;
@@ -23,6 +25,10 @@ export const cargoHalfWidth = {
   firewood: 0.51,
   supplies: 0.55,
   lantern: 0.18,
+  win_kessen_challenge: 0.3,
+  win_tower_defense: 0.3,
+  win_chakra_storm: 0.3,
+  win_silent_blade: 0.3,
   watchLamp: 0.4,
   coldLamp: 0.4,
   roadBell: 0.34,
@@ -184,6 +190,13 @@ export const createStreetCargo = (
       )
         penguin(face, kind);
       else if (kind === "fieldComputer") fieldComputer(face);
+      else if (
+        kind === "win_kessen_challenge" ||
+        kind === "win_tower_defense" ||
+        kind === "win_silent_blade" ||
+        kind === "win_chakra_storm"
+      )
+        challengeCharm(face, kind);
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "auditDesk") auditDesk(face);
@@ -1360,6 +1373,56 @@ const twinPeaks = (face: Face, x: number, y: number, z: number) => {
   face(shade, p(-0.074, 0), p(-0.061, 0.112), p(-0.016, 0));
   face(ink, p(0.016, 0), p(0.054, 0.132), p(0.07, 0.099), p(0.051, 0));
   face(shade, p(0.051, 0), p(0.07, 0.099), p(0.086, 0.117), p(0.128, 0));
+};
+
+/** A lacquered travel stand with a paper charm. The cutouts read from either
+ * approach and the cross-foot leaves room for the character on the same tile. */
+const challengeCharm = (face: Face, kind: QuestChallengeTask) => {
+  const paper: RGB = [255, 208, 112],
+    red: RGB = [182, 29, 12];
+  const silk =
+    kind === "win_chakra_storm"
+      ? canvas.snow
+      : kind === "win_tower_defense"
+        ? canvas.sand
+        : kind === "win_kessen_challenge"
+          ? canvas.leaf
+          : iron;
+  for (const x of [-0.14, 0.14]) {
+    plank(face, bark, x, 0, 0, 0.08, 0.065, 0.37);
+    plank(face, timber, x, 0.06, 0, 0.047, 0.78, 0.052);
+  }
+  plank(face, cut, 0, 0.12, 0, 0.41, 0.075, 0.07);
+  plank(face, bark, 0, 0.805, 0, 0.57, 0.058, 0.091);
+  for (const x of [-0.22, 0.22]) {
+    plank(face, straw, x, 0.798, 0, 0.046, 0.072, 0.102);
+    plank(face, red, x, 0.63, 0, 0.027, 0.17, 0.035);
+  }
+  plank(face, silk, 0, 0.285, 0, 0.384, 0.52, 0.085);
+  plank(face, straw, 0, 0.278, 0, 0.405, 0.026, 0.098);
+  // One embossed symbol, shared between both faces of the sign.
+  const mark = (x: number, y: number, width: number, h: number, ink = paper) =>
+    plank(face, ink, x, y, 0, width, h, 0.096);
+  if (kind === "win_kessen_challenge") {
+    mark(-0.066, 0.457, 0.115, 0.206);
+    mark(0.066, 0.395, 0.115, 0.206);
+    plank(face, red, 0.066, 0.43, 0, 0.049, 0.051, 0.103);
+  } else if (kind === "win_tower_defense") {
+    mark(0, 0.389, 0.142, 0.165);
+    mark(0, 0.554, 0.26, 0.047);
+    for (const x of [-0.1, 0, 0.1]) mark(x, 0.601, 0.059, 0.067);
+    plank(face, bark, 0, 0.389, 0, 0.054, 0.095, 0.103);
+  } else if (kind === "win_chakra_storm") {
+    mark(0, 0.543, 0.28, 0.078);
+    mark(-0.012, 0.621, 0.141, 0.052);
+    for (const z of [-0.05, 0.05])
+      face(paper, [-0.031, 0.539, z], [0.033, 0.539, z], [-0.065, 0.382, z]);
+  } else {
+    mark(0, 0.39, 0.035, 0.089, red);
+    mark(0, 0.479, 0.182, 0.031);
+    for (const z of [-0.05, 0.05])
+      face(paper, [-0.042, 0.51, z], [0.042, 0.51, z], [0, 0.716, z]);
+  }
 };
 
 const inkCase = (face: Face) => {

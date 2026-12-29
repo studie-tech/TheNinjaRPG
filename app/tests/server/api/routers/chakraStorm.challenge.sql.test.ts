@@ -149,6 +149,21 @@ describeWithDatabase("chakra storm quest challenges", () => {
     await insertQuestHistory([{ userId, questId: "cs-quest", questType: "mission" }]);
   };
 
+  it("keeps the previous run claimable when quest verification is paused", async () => {
+    await assignChallenge({ stage: "horizon", surviveMinutes: 3 });
+    await moveTo(spot);
+    const api = await callerFor(chakraStormRouter, userId);
+    expect((await api.startRun({ stage: "horizon", challenge: request })).success).toBe(
+      true,
+    );
+    const previous = await progressRow();
+    env.CHAKRA_STORM_CLAIMS_ENABLED = "false";
+    const paused = await api.startRun({ stage: "horizon", challenge: request });
+    expect(paused.success).toBe(false);
+    expect(paused.message).toContain("temporarily paused");
+    expect(await progressRow()).toEqual(previous);
+  });
+
   it("starts only at the objective's location, in its region even when locked", async () => {
     await assignChallenge({ stage: "hyorin", surviveMinutes: 4 });
     const api = await callerFor(chakraStormRouter, userId);
