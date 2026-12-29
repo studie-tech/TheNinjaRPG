@@ -121,13 +121,15 @@ export const createTreeTrunks = (offset: Vector3) => {
       }
       return false;
     },
-    standingOffset: (point: Footing, target: Footing) => {
+    standingOffset: (point: Footing, target: Footing, includeCanopy = false) => {
       const x = point.x - offset.x + target.x,
         z = point.z - offset.z + target.z;
       for (const tree of trunks) {
         const dx = x - tree.x,
           dz = z - tree.z,
-          margin = tree.radius + playerRadius + 0.01;
+          margin = includeCanopy
+            ? tree.radius * 5 + 0.55
+            : tree.radius + playerRadius + 0.01;
         if (dx * dx + dz * dz >= margin * margin) continue;
         const angle = Math.atan2(dz, dx);
         return clipFooting({

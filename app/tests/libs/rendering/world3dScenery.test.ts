@@ -640,6 +640,18 @@ it("keeps the walker clear of a trunk across sector shifts", () => {
   expect(trees.blocksStep(left, center)).toBeFalse();
 });
 
+it("makes room for the quarry beneath a low crown while keeping walking room unchanged", () => {
+  const trees = createTreeTrunks(new Vector3(10, 0, -12));
+  trees.add([new Matrix4().makeTranslation(3, 0, 2)], 7);
+  const target = { x: 14, z: -10 };
+  const centre = { x: 0, z: 0 };
+  expect(trees.standingOffset(target, centre)).toEqual(centre);
+  const clear = trees.standingOffset(target, centre, true);
+  expect(clear.x).toBeGreaterThan(0.7);
+  expect(clear.z).toBe(0);
+  expect(clear.x).toBeLessThan(1.7);
+});
+
 it("checks each tree's scaled height in world space for an airborne stride", () => {
   const sector = new Vector3(10, 2, -12);
   const trees = createTreeTrunks(sector);

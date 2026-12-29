@@ -98,6 +98,7 @@ const fixture = (
   footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
   useField = false,
   flight?: Parameters<typeof createWorldTravelActors>[0]["flight"],
+  standingOffset?: Parameters<typeof createWorldTravelActors>[0]["standingOffset"],
 ) => {
   if (!useField) vi.spyOn(rigs, "hasFittedBody").mockReturnValue(false);
   const controller = new AbortController();
@@ -129,6 +130,7 @@ const fixture = (
   const trackSurface = vi.fn<TrackSurface>(() => "snow");
   const terrain = { openWater: false };
   const actors = createWorldTravelActors({
+    standingOffset,
     zoomingOut,
     approachPixelsPerMetre,
     modelCeiling,
@@ -2167,6 +2169,36 @@ it("sounds nearby quarry breaking cover once and leaves other scripted walks qui
   walk.startAt = 2000;
   frame(2100);
   expect(f.sound).toHaveBeenCalledTimes(1);
+  f.actors.dispose();
+});
+
+it("takes the final step out of a tree crown once, including a stationary guard", () => {
+  const standingOffset = vi.fn(() => ({ x: 0.8, z: 0.2 }));
+  const f = fixture(false, undefined, undefined, false, undefined, standingOffset);
+  const actor = f.snapshot.users[0]!;
+  const approach = { x: 2, y: 2 };
+  const target = { x: 3, y: 2 };
+  actor.isStoryActor = true;
+  actor.npcPlacementId = "wolf";
+  actor.npcWalk = { tiles: [approach, target], startAt: 1000, stepMs: 1000 };
+  const scene = {
+    ...f.snapshot,
+    quarry: { track: { x: 1, y: 2 }, approach, target, placementId: "wolf" },
+  };
+  f.actors.sync(scene);
+  f.visible("near");
+  const frame = (time: number) => f.actors.update(time, 0.02, false, undefined, time);
+  frame(1500);
+  const root = f.actors.records.get("user:other")!.root;
+  expect(root.position.x).toBeCloseTo(7.9);
+  frame(2000);
+  expect(root.position.x).toBeCloseTo(9.8);
+  expect(root.position.z).toBeCloseTo(-5.8);
+  actor.npcWalk.tiles = [target];
+  f.actors.sync(scene);
+  frame(2200);
+  expect(root.position.x).toBeCloseTo(9.8);
+  expect(standingOffset).toHaveBeenCalledTimes(1);
   f.actors.dispose();
 });
 

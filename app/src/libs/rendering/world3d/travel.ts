@@ -293,13 +293,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       solid(start, target, feet)
     );
   };
-  const standingOffset = ({ sector, col, row }: TravelCell) => {
+  const standingOffset = ({ sector, col, row }: TravelCell, includeCanopy = false) => {
     const ground = groundPoint(sector, col, row);
     const model = sectors.get(sector)?.model;
     if (ground && model)
       return model.scenery.trunks.standingOffset(
         ground,
         model.structures.standingOffset(ground),
+        includeCanopy,
       );
   };
   // Bend only this stride. The held heading stays independent of
@@ -1093,6 +1094,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (stop && framedSign !== stop) {
           const destination = point(snapshot.sector, target.x, target.y);
           if (destination) {
+            if (actors.quarryOffset) {
+              destination.x += actors.quarryOffset.x;
+              destination.z += actors.quarryOffset.z;
+            }
             chase.faceQuarry(own, destination, actors.records.values());
             framedSign = stop;
           }

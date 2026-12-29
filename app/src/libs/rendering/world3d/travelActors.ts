@@ -205,7 +205,7 @@ export const createWorldTravelActors = (options: {
   turnTarget?: () => number | undefined;
   obscuresSpeaker?: (foot: Vector3) => boolean;
   footing?: (id: string) => TravelFooting | undefined;
-  standingOffset?: (cell: TravelCell) => Footing | undefined;
+  standingOffset?: (cell: TravelCell, includeCanopy?: boolean) => Footing | undefined;
   flight?: (delta: number, point: Footing, ground: number) => TravelFlight;
   blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
@@ -233,6 +233,7 @@ export const createWorldTravelActors = (options: {
   let lastLanding = -Infinity;
   let lastStrike = -1;
   let lastQuarryCue = -Infinity;
+  let quarryOffset: Footing | undefined;
   let working: NonNullable<TravelActorsSnapshot["resources"]>[number] | undefined;
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   // Rounded shoulders let taps beside a close character reach figures behind it.
@@ -476,6 +477,9 @@ export const createWorldTravelActors = (options: {
     container,
     dispose,
     records,
+    get quarryOffset() {
+      return quarryOffset;
+    },
     landmark: (key: string) => landmarks.get(key),
     /** A resting reduced-motion scene only needs a new frame at a patrol step. */
     patrolChanged: (clock: number) => {
@@ -498,6 +502,21 @@ export const createWorldTravelActors = (options: {
       const site = next.resources?.find((site) => site.timer);
       if (working?.timer?.id !== site?.timer?.id) lastStrike = -1;
       working = site;
+      // Only the last footprint needs space for the creature's silhouette. Keep
+      // the adjustment on its own tile and reuse it through presence refreshes.
+      if (next.quarry !== snapshot?.quarry || next.grid !== snapshot?.grid) {
+        const target = next.quarry?.target;
+        quarryOffset = target
+          ? options.standingOffset?.(
+              {
+                sector: next.sector,
+                col: target.x,
+                row: target.y,
+              },
+              true,
+            )
+          : undefined;
+      }
       snapshot = next;
       const { actors: placements, landmarks: sites } = travelActorPlacements(
         next,
@@ -943,16 +962,22 @@ export const createWorldTravelActors = (options: {
           const to = pose && options.point(snapshot.sector, pose.to.x, pose.to.y);
           if (pose && from && to) {
             const progress = reducedMotion ? Math.round(pose.progress) : pose.progress;
-            x = from.x + (to.x - from.x) * progress;
+            const huntTarget =
+              quarry?.placementId && quarry.placementId === user?.npcPlacementId
+                ? quarry.target
+                : undefined;
+            const shift =
+              huntTarget && pose.to.x === huntTarget.x && pose.to.y === huntTarget.y
+                ? quarryOffset
+                : undefined;
+            const dx = to.x - from.x + (shift?.x ?? 0);
+            const dz = to.z - from.z + (shift?.z ?? 0);
+            const stride = pose.from === pose.to ? 1 : progress;
+            x = from.x + dx * stride;
             y = from.y + (to.y - from.y) * progress;
-            z = from.z + (to.z - from.z) * progress;
+            z = from.z + dz * stride;
             walking = pose.isMoving && !reducedMotion;
-            if (
-              pose.isMoving &&
-              script.startAt !== lastQuarryCue &&
-              quarry?.placementId &&
-              quarry.placementId === user?.npcPlacementId
-            ) {
+            if (huntTarget && pose.isMoving && script.startAt !== lastQuarryCue) {
               lastQuarryCue = script.startAt;
               const col = viewer?.col ?? snapshot.viewer.longitude;
               const row = viewer?.row ?? snapshot.viewer.latitude;
@@ -963,7 +988,7 @@ export const createWorldTravelActors = (options: {
               }
             }
             record.yaw = pose.isMoving
-              ? Math.atan2(to.x - from.x, to.z - from.z)
+              ? Math.atan2(dx, dz)
               : characterModelYaw(script.facing ?? 2);
           }
         }
