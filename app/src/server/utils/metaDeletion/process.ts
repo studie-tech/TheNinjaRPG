@@ -48,6 +48,8 @@ const processDueDeletions = async (accepted?: MetaDeletionJob) => {
         if (!job.encryptedId) throw new Error("Missing pending ID");
         const id = decryptToken(job.encryptedId, metaQueueKey(job.code));
         const outcome = await removeFacebookLogin(id, job.issuedAt);
+        // The claim already schedules a retry after the daily email sync window.
+        if (outcome === "retry") continue;
         const hash = hashSanctionIdentifier("oauth", `facebook:${id}`);
         await retryOnDeadlock(() => removeMetaSanctionHash(drizzleDB, hash));
         const result = await finishMetaDeletionAttempt(

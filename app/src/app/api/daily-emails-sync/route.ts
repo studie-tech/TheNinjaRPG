@@ -13,6 +13,9 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { MONTH_S, secondsFromNow } from "@/utils/time";
 
 const ENDPOINT_NAME = "daily-emails-sync";
+// Meta deletion waits out this window before its final reminder scrub.
+export const maxDuration = 300;
+
 export async function GET(request: Request) {
   const authError = authenticateCronRequest(request);
   if (authError) return authError;

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { env } from "@/env/server.mjs";
+import { findGameSettingByName } from "@/queries/gamesettings";
 import { clearMetaReminderData } from "@/queries/metaDeletion";
 import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
+import { MINUTE_S, secondsFromNow } from "@/utils/time";
 
 // The SDK's user list lacks provider_user_id filtering. The raw account also
 // includes created_at, needed to protect a subsequent Facebook authorization.
@@ -84,9 +86,27 @@ const lookup = async (id: string, issuedAt: Date) => {
   );
   const account = matches[0];
   if (!account || matches.length !== 1) throw new Error("Unexpected Clerk match");
-  // Meta timestamps have second precision, Clerk timestamps have milliseconds.
-  if (Math.floor(account.created_at / 1000) > issuedAt.getTime() / 1000) return null;
+  // Meta gives only the second. A link from that same second may be a reconnection.
+  if (account.created_at >= issuedAt.getTime()) return null;
   return { user, account };
+};
+
+/** A daily sync can still insert a removed address from an earlier Clerk page.
+ * Read its claim before scrubbing because a failed sync can release it after inserting.
+ * Allow twice the route's five-minute execution limit for clock skew and writes in flight.
+ */
+const scrubReminders = async (
+  userId: string,
+  copiedNames: string[],
+  obsoleteEmail: string | null,
+) => {
+  const sync = obsoleteEmail
+    ? await findGameSettingByName(drizzleDB, "daily-emails-sync")
+    : undefined;
+  const needsRetry = sync && sync.time >= secondsFromNow(-10 * MINUTE_S);
+  if (copiedNames.length || obsoleteEmail)
+    await clearMetaReminderData(drizzleDB, userId, copiedNames, obsoleteEmail);
+  return needsRetry;
 };
 
 /** Remove Facebook-sourced fields before unlinking so a retry can still find the owner.
@@ -133,13 +153,12 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
       : null;
   const copiedNames = callNames.filter((name) => name !== user.username);
   // Preserve the name and link for a retry if either cleanup fails.
-  await Promise.all([
+  const [retryAfterSync] = await Promise.all([
+    scrubReminders(user.id, copiedNames, obsoleteEmail),
     removePhoto ? clerkRequest(`${path}/profile_image`, "DELETE") : undefined,
-    copiedNames.length || obsoleteEmail
-      ? clearMetaReminderData(drizzleDB, user.id, copiedNames, obsoleteEmail)
-      : undefined,
   ]);
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
+  if (retryAfterSync) return "retry" as const;
 
   // Defer only unlinking when the primary login may depend on Facebook.
   // If the owner disconnects during review, the next lookup loses the match.

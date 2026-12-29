@@ -14,9 +14,9 @@ TheNinja-RPG accepts [Meta data deletion callbacks](https://developers.facebook.
 
 The callback checks Meta's signature and accepts requests issued within seven days, allowing five minutes of clock skew. Each signed user ID and issuance time has one opaque receipt. The encrypted ID is available only while cleanup is pending. Keep the hashing secret stable while requests are outstanding. The hourly cleaner retries unfinished work while independently expiring up to 10,000 completed receipts older than 90 days, oldest first.
 
-The worker matches the exact Facebook provider ID in Clerk, clears matching names and Facebook profile images, unlinks the connection and removes its keyed hash from sanction records. It preserves independent email verification, unrelated providers and newer authorizations. An absent match can complete without revealing whether the person has an account.
+The worker matches the exact Facebook provider ID in Clerk, clears matching names and Facebook profile images, unlinks the connection and removes its keyed hash from sanction records. It preserves independent email verification and unrelated providers. Meta reports the request time to the second, so the worker skips cleanup of any authorization created during that second or later to protect possible reconnections. An absent match can complete without revealing whether the person has an account.
 
-Before unlinking, the worker clears matching Facebook names copied into email reminders. If the reminder uses the Facebook address and Clerk no longer lists it for the user, the worker clears that address and stops delivery. It preserves opt-outs and signup bonus eligibility.
+Before unlinking, the worker clears matching Facebook names copied into email reminders. If the reminder uses the Facebook address and Clerk no longer lists it for the user, the worker clears that address and stops delivery. It preserves opt-outs and signup bonus eligibility. If a daily sync could still insert the removed address from an earlier Clerk snapshot, the receipt stays pending and the cleaner repeats the scrub before unlinking.
 
 Anyone with the confirmation link can view the request status. For support at `contact@theninja-rpg.com`, share only the first 12 characters of the confirmation code. Keep the full code and link private.
 

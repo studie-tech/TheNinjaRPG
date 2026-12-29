@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { emailReminder } from "@/drizzle/schema";
+import { emailReminder, gameSetting } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
 import { findUserEmailReminder } from "@/queries/emailReminder";
 import { removeFacebookLogin } from "@/server/utils/metaDeletion/clerk";
+import { getSecondPrecisionDate } from "@/utils/time";
 import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
 import {
   describeWithDatabase,
@@ -11,7 +12,7 @@ import {
 } from "../../../setup/testDatabase";
 
 const id = "12345678901234567";
-const issued = new Date();
+const issued = getSecondPrecisionDate();
 const account = {
   id: "eac_fb",
   identification_id: "idn_fb",
@@ -114,19 +115,22 @@ describe("Facebook login removal", () => {
     expect(calls).toHaveBeenCalledTimes(3);
     expect(calls.mock.calls[1]?.[0]).toEndWith("/external_accounts/eac_fb");
   });
-  it("leaves a later authorization intact", async () => {
-    const calls = mockClerkFetch(
-      Response.json([
-        {
-          ...user,
-          external_accounts: [{ ...account, created_at: issued.getTime() + 2000 }],
-        },
-      ]),
-    );
-    await removeFacebookLogin(id, issued);
-    expect(calls).toHaveBeenCalledTimes(1);
-    expect(execute).not.toHaveBeenCalled();
-  });
+  it.each([0, 500, 2000])(
+    "preserves a Facebook authorization created %i ms into or after the request second",
+    async (offset) => {
+      const calls = mockClerkFetch(
+        Response.json([
+          {
+            ...user,
+            external_accounts: [{ ...account, created_at: issued.getTime() + offset }],
+          },
+        ]),
+      );
+      expect(await removeFacebookLogin(id, issued)).toBeUndefined();
+      expect(calls).toHaveBeenCalledTimes(1);
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
   it("clears a rehosted signup photo and matching names before email review", async () => {
     const signup = {
       ...user,
@@ -231,7 +235,7 @@ describeWithDatabase("Facebook reminder cleanup", () => {
     secret: "settings",
   };
   beforeEach(async () => {
-    await resetTables(emailReminder);
+    await resetTables(emailReminder, gameSetting);
   });
 
   it("scrubs the signup copy before unlinking, retaining opt-outs and unrelated data across retries", async () => {

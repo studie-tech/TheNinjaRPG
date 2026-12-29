@@ -11,13 +11,18 @@ import { createHmac } from "node:crypto";
 import * as sentry from "@sentry/nextjs";
 import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
 import { SITE_URL } from "@/drizzle/constants";
-import { metaDeletion, sanctionTombstone } from "@/drizzle/schema";
+import {
+  emailReminder,
+  gameSetting,
+  metaDeletion,
+  sanctionTombstone,
+} from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
 import * as queries from "@/queries/metaDeletion";
 import * as clerk from "@/server/utils/metaDeletion/clerk";
 import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
-import { DAY_S } from "@/utils/time";
+import { DAY_S, MINUTE_S, secondsFromNow } from "@/utils/time";
 import { afterTasks } from "../../../setup/after";
 import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
 import {
@@ -294,6 +299,56 @@ describeWithDatabase("durable Meta requests", () => {
     await processMetaDeletions();
     expect(remove).toHaveBeenCalledTimes(2);
     expect(sentry.captureException).toHaveBeenCalledTimes(2);
+  });
+  it("scrubs a late daily sync insert before unlinking and completing the receipt", async () => {
+    const db = await getTestDatabase();
+    await resetTables(emailReminder, gameSetting);
+    await db.insert(gameSetting).values({
+      id: "sync",
+      name: "daily-emails-sync",
+      time: new Date(),
+    });
+    const email = "obsolete@example.com";
+    const user = {
+      id: "user_test",
+      created_at: 1000,
+      updated_at: 2000,
+      first_name: null,
+      last_name: null,
+      has_image: false,
+      image_url: "",
+      email_addresses: [{ email_address: "current@example.com", linked_to: [] }],
+      external_accounts: [
+        {
+          id: "eac_fb",
+          provider: "oauth_facebook",
+          provider_user_id: id,
+          created_at: now * 1000 - 1,
+          email_address: email,
+        },
+      ],
+    };
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk request"))
+      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json([]));
+    const a = await accept();
+    await a.run();
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(await (await GET(a.link)).text()).toContain("Received");
+    expect(sentry.captureException).not.toHaveBeenCalled();
+
+    // The sync read this address before Clerk removed it, then wrote it after the scrub.
+    await db.insert(emailReminder).values({ userId: user.id, email, secret: "test" });
+    setSystemTime(secondsFromNow(11 * MINUTE_S));
+    await processMetaDeletions();
+    expect(calls.mock.calls[2]?.[0]).toEndWith("/external_accounts/eac_fb");
+    expect(await (await GET(a.link)).text()).toContain("Complete.");
+    const [row] = await db.select().from(emailReminder);
+    expect(row).toMatchObject({ userId: user.id, email: "", validated: false });
   });
   it("retries a failed lookup through the cleaner without claiming success", async () => {
     const db = await getTestDatabase();
