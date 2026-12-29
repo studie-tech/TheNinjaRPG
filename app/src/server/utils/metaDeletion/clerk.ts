@@ -104,9 +104,8 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
     !!account.image_url &&
     user.created_at === account.created_at &&
     user.updated_at === user.created_at;
-  if (user.has_image && (user.image_url === account.image_url || signupPhoto)) {
-    await clerkRequest(`${path}/profile_image`, "DELETE");
-  }
+  const removePhoto =
+    user.has_image && (user.image_url === account.image_url || signupPhoto);
 
   const names: Record<string, null> = {};
   if (user.first_name && user.first_name === account.first_name)
@@ -128,9 +127,13 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
       ? email
       : null;
   const copiedNames = callNames.filter((name) => name !== user.username);
-  if (copiedNames.length || obsoleteEmail) {
-    await clearMetaReminderData(drizzleDB, user.id, copiedNames, obsoleteEmail);
-  }
+  // Preserve the name and link for a retry if either cleanup fails.
+  await Promise.all([
+    removePhoto ? clerkRequest(`${path}/profile_image`, "DELETE") : undefined,
+    copiedNames.length || obsoleteEmail
+      ? clearMetaReminderData(drizzleDB, user.id, copiedNames, obsoleteEmail)
+      : undefined,
+  ]);
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
 
   // Defer only unlinking when the primary login may depend on Facebook.

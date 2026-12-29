@@ -69,11 +69,13 @@ export const finishMetaDeletionAttempt = (
     )
     .where(and(eq(metaDeletion.code, code), eq(metaDeletion.leaseId, leaseId)));
 
-/** Expire only completed receipts after the status retention period. */
+/** Expire one batch of the oldest receipts using the completedAt index prefix. */
 export const pruneMetaReceipts = (db: DrizzleClient) =>
   db
     .delete(metaDeletion)
-    .where(lt(metaDeletion.completedAt, secondsFromNow(-90 * 86400)));
+    .where(lt(metaDeletion.completedAt, secondsFromNow(-90 * 86400)))
+    .orderBy(metaDeletion.completedAt)
+    .limit(10_000);
 
 /** Remove only the matching, deduplicated provider hash, preserving all other sanction evidence. */
 export const removeMetaSanctionHash = (db: DrizzleClient, hash: string) => {

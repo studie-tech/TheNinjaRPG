@@ -5,6 +5,7 @@ import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
 import { SITE_URL } from "@/drizzle/constants";
 import { metaDeletion, sanctionTombstone } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import * as queries from "@/queries/metaDeletion";
 import * as clerk from "@/server/utils/metaDeletion/clerk";
 import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
@@ -149,6 +150,22 @@ describe("public Meta receipts", () => {
     const html = await error.text();
     expect(html).toContain("Refresh status");
     expect(html).not.toContain(id);
+  });
+});
+
+it("claims due work even when receipt cleanup fails and sanitizes the error", async () => {
+  const report = vi.spyOn(sentry, "captureException").mockReturnValue("test");
+  vi.spyOn(queries, "pruneMetaReceipts").mockRejectedValue(new Error(id));
+  const claim = vi.fn().mockResolvedValue({ rowsAffected: 0 });
+  stubDatabase({
+    query: { metaDeletion: { findMany: async () => [{ code: "due" }] } },
+    update: () => ({ set: () => ({ where: claim }) }),
+  });
+  await processMetaDeletions();
+  expect(claim).toHaveBeenCalledTimes(1);
+  expect(report).toHaveBeenCalledTimes(1);
+  expect(report).toHaveBeenCalledWith(new Error("Facebook receipt cleanup failed"), {
+    tags: { task: "meta-deletion" },
   });
 });
 

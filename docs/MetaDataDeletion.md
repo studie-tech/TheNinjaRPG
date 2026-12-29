@@ -12,7 +12,7 @@ TheNinja-RPG accepts [Meta data deletion callbacks](https://developers.facebook.
 
 ## Processing and recovery
 
-The callback checks Meta's signature and accepts requests issued within seven days, allowing five minutes of clock skew. Each signed user ID and issuance time has one opaque receipt. The encrypted ID is available only while cleanup is pending. Keep the hashing secret stable while requests are outstanding. The hourly cleaner retries unfinished work and expires completed receipts after 90 days.
+The callback checks Meta's signature and accepts requests issued within seven days, allowing five minutes of clock skew. Each signed user ID and issuance time has one opaque receipt. The encrypted ID is available only while cleanup is pending. Keep the hashing secret stable while requests are outstanding. The hourly cleaner retries unfinished work while independently expiring up to 10,000 completed receipts older than 90 days, oldest first.
 
 The worker matches the exact Facebook provider ID in Clerk, clears matching names and Facebook profile images, unlinks the connection and removes its keyed hash from sanction records. It preserves independent email verification, unrelated providers and newer authorizations. An absent match can complete without revealing whether the person has an account.
 

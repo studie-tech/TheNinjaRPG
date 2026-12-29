@@ -213,6 +213,7 @@ describe("Facebook login removal", () => {
       .mockResolvedValueOnce(Response.json([user]))
       .mockResolvedValueOnce(new Response("", { status: 429 }));
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow();
+    expect(execute).toHaveBeenCalledTimes(1);
     expect(calls).toHaveBeenCalledTimes(2);
   });
 });

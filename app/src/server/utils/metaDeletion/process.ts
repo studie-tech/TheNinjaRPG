@@ -18,12 +18,23 @@ import { decryptToken } from "@/server/utils/tokenEncryption";
  * raw exceptions or database parameters to error reporting.
  */
 export const processMetaDeletions = async (code?: string) => {
+  // A backlog of expired receipts must not consume the queue's claim window.
+  await Promise.all([
+    processDueDeletions(code),
+    code
+      ? undefined
+      : retryOnDeadlock(() => pruneMetaReceipts(drizzleDB)).catch(() => {
+          Sentry.captureException(new Error("Facebook receipt cleanup failed"), {
+            tags: { task: "meta-deletion" },
+          });
+        }),
+  ]);
+};
+
+const processDueDeletions = async (code?: string) => {
   try {
     const now = new Date();
-    const [jobs] = await Promise.all([
-      listDueMetaDeletions(drizzleDB, now, code),
-      code ? undefined : pruneMetaReceipts(drizzleDB),
-    ]);
+    const jobs = await listDueMetaDeletions(drizzleDB, now, code);
     // Leave room for the remaining hourly tasks. A started receipt can still
     // need five ten-second Clerk calls, so stop claiming after ten seconds.
     const claimDeadline = now.getTime() + 10_000;
