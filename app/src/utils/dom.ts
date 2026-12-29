@@ -28,3 +28,26 @@ export const downloadCsv = (rows: readonly (string | number)[][], filename: stri
   const csv = rows.map((row) => row.join(",")).join("\r\n");
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
 };
+
+/** Whether a text field or list of choices has the keyboard. */
+export const isTyping = () => {
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLElement &&
+    (active.isContentEditable ||
+      ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))
+  );
+};
+
+/** Whether a menu or dialog is open over the page, which can stand in a dialog itself. */
+export const isOverlayOpen = () => openOverlays().length > 0;
+
+/** The open menus, lists and dialogs, except a dialog that holds the page itself. */
+export const openOverlays = () =>
+  [
+    ...document.querySelectorAll(
+      "[role=dialog][data-state=open],[role=alertdialog],[role=menu][data-state=open],[role=listbox][data-state=open]",
+    ),
+  ].filter(
+    (overlay) => !overlay.querySelector("[data-items-page],[data-jutsu-window]"),
+  );

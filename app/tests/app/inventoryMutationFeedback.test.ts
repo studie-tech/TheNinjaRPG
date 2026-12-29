@@ -17,18 +17,14 @@ for (const procedure of [
   "item.sellUserItem",
   "item.sellUserItems",
   "item.toggleEquip",
-  "jutsu.toggleEquip",
 ]) {
   it(`${procedure} shows failures, recovers observed caches and releases the action`, async () => {
-    const isItem = procedure.startsWith("item.");
     const isMergeAll = procedure === "item.mergeAllStacks";
     const file = isMergeAll
       ? "../../src/layout/MergeAllStacksButton.tsx"
       : procedure === "item.sellUserItems"
         ? "../../src/hooks/useBulkSellItems.ts"
-        : isItem
-          ? "../../src/hooks/useItemActions.ts"
-          : "../../src/screens/jutsus/MyJutsuScreen.tsx";
+        : "../../src/hooks/useItemActions.ts";
     const source = readFileSync(join(import.meta.dirname, file), "utf8");
     const call = source.indexOf(`api.${procedure}.useMutation(`);
     const callbacks = source
@@ -44,9 +40,7 @@ for (const procedure of [
       },
     });
     const { promise: recovery, resolve: finishRecovery } = deferred<string>();
-    const caches = (
-      isItem ? ["inventory", "variants"] : ["jutsus", "loadouts", "profile"]
-    ).map((name) => {
+    const caches = ["inventory", "variants"].map((name) => {
       const queryKey = [name];
       client.setQueryData(queryKey, "stale");
       const { promise: started, resolve: startRecovery } = deferred<void>();
@@ -66,7 +60,6 @@ for (const procedure of [
     const showMutationToast = vi.fn();
     const onSettled = vi.fn();
     const onMerged = vi.fn();
-    const loadoutRequestInFlightRef = { current: true };
     const bindings = {
       prepareInventoryUpdate: vi.fn(),
       updateInventory: vi.fn(),
@@ -76,20 +69,11 @@ for (const procedure of [
       reconcileCardMoves: vi.fn(async () => undefined),
       useritem: undefined,
       prepareGearChange: undefined,
-      prepareJutsuUpdate: vi.fn(),
       prepareUserUpdate: vi.fn(),
-      prepareLoadoutUpdate: vi.fn(),
-      updateEquippedLoadout: vi.fn(),
-      updateJutsus: vi.fn(),
       updateUser: vi.fn(),
-      utils: {
-        jutsu: { getUserJutsus: caches[0], getLoadouts: caches[1] },
-        profile: { getUser: caches[2] },
-      },
       showMutationToast,
       onSettled,
       onMerged,
-      loadoutRequestInFlightRef,
     };
     const options = new Function(...Object.keys(bindings), `return (${callbacks});`)(
       ...Object.values(bindings),
@@ -136,7 +120,6 @@ for (const procedure of [
       if (isPackMerge) {
         expect(bindings.reconcileCardMoves).toHaveBeenCalledWith(["CONSUMABLE"]);
       }
-      if (!isItem) expect(loadoutRequestInFlightRef.current).toBe(false);
     } finally {
       finishRecovery("authoritative");
       await finished;

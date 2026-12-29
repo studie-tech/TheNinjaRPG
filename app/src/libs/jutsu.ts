@@ -1,11 +1,12 @@
-import type { FederalStatus } from "@/drizzle/constants";
-import { JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
+import type { ElementName, FederalStatus } from "@/drizzle/constants";
+import { JUTSU_TRANSFER_DAYS, JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { applyLinkedJutsuReskin } from "@/libs/jutsu/reskins";
 import { calcJutsuEquipLimit, canUseJutsu } from "@/libs/jutsuRequirements";
 import type { MasteryStatSource } from "@/libs/mastery";
 import type { UserWithRelations } from "@/routers/profile";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
+import { DAY_S, secondsFromDate } from "@/utils/time";
 import { tagTypes } from "@/validators/combat";
 import type { JutsuEquipLimit } from "@/validators/jutsuEquipLimit";
 
@@ -33,6 +34,42 @@ export const compareByLoadoutOrder =
 /** Number of free jutsu level transfers available for the federal status. */
 export const getFreeTransfers = (federalStatus: FederalStatus) =>
   JUTSU_TRANSFER_FREE[federalStatus];
+
+/**
+ * The free transfers a player has and has used, and when the oldest used one returns; null
+ * while none is used. `logs` are those of the last JUTSU_TRANSFER_DAYS.
+ */
+export const getJutsuTransferAllowance = (
+  logs: readonly { changes: unknown; createdAt: Date }[],
+  federalStatus: FederalStatus,
+) => {
+  const usedAt = filterFreeJutsuTransfers([...logs]).map(({ createdAt }) =>
+    new Date(createdAt).getTime(),
+  );
+  return {
+    free: getFreeTransfers(federalStatus),
+    used: usedAt.length,
+    returnsAt:
+      usedAt.length > 0
+        ? secondsFromDate(JUTSU_TRANSFER_DAYS * DAY_S, new Date(Math.min(...usedAt)))
+        : null,
+  };
+};
+
+/** The elements of a jutsu, its classification first and then those of its effects. */
+export const getJutsuElements = (
+  jutsu: Pick<Jutsu, "elementClassification" | "effects">,
+): ElementName[] => {
+  const elements = [
+    jutsu.elementClassification,
+    ...jutsu.effects.flatMap((effect) =>
+      "elements" in effect && effect.elements ? effect.elements : [],
+    ),
+  ];
+  return [...new Set(elements)].filter(
+    (element): element is ElementName => !!element && element !== "None",
+  );
+};
 
 export interface ComputedJutsuLoadout {
   equipIds: string[];

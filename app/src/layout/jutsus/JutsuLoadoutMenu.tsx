@@ -1,0 +1,182 @@
+"use client";
+
+import {
+  CircleFadingArrowUp,
+  Copy,
+  Download,
+  Ellipsis,
+  ListX,
+  type LucideIcon,
+  Upload,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { COST_EXTRA_JUTSU_SLOT, MAX_EXTRA_JUTSU_SLOTS } from "@/drizzle/constants";
+import type { JutsuActions } from "@/hooks/useJutsuActions";
+import {
+  JutsuLoadoutSharing,
+  type JutsuLoadoutSharingMode,
+} from "@/layout/JutsuLoadoutSharing";
+import Modal from "@/layout/Modal";
+import type { UserWithRelations } from "@/routers/profile";
+import { fedJutsuLoadouts } from "@/utils/paypal";
+
+/** The three dots of the action bar: copy, export, import, unequip all and one more slot. */
+export function JutsuLoadoutMenu({
+  userData,
+  equippedCount,
+  actions,
+  isDisabled,
+}: {
+  userData: NonNullable<UserWithRelations>;
+  equippedCount: number;
+  actions: Pick<JutsuActions, "unequipAll" | "buySlot">;
+  /** The loadout or a jutsu is being changed. */
+  isDisabled: boolean;
+}) {
+  const utils = api.useUtils();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [sharingMode, setSharingMode] = useState<JutsuLoadoutSharingMode | null>(null);
+  const [question, setQuestion] = useState<"unequip" | "upgrade" | null>(null);
+  const { unequipAll, buySlot } = actions;
+  const missingReputation = COST_EXTRA_JUTSU_SLOT - userData.reputationPoints;
+
+  const openSharing = (mode: JutsuLoadoutSharingMode) => {
+    setIsOpen(false);
+    // A copy source may have been edited in another session.
+    if (mode === "copy") void utils.jutsu.getLoadouts.invalidate();
+    setSharingMode(mode);
+  };
+  const ask = (next: "unequip" | "upgrade") => {
+    setIsOpen(false);
+    setQuestion(next);
+  };
+
+  return (
+    <>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label="Jutsu options"
+            title="Jutsu options"
+            className="flex h-[36px] w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-current pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+          >
+            <Ellipsis className="h-[18px] w-[18px]" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          aria-label="Jutsu options"
+          align="end"
+          collisionPadding={8}
+          className="w-64 space-y-1 p-2"
+          onCloseAutoFocus={(event) => {
+            // A selected action transfers focus to its dialog.
+            if (sharingMode || question) event.preventDefault();
+          }}
+        >
+          {fedJutsuLoadouts(userData) > 1 && (
+            <MenuEntry
+              icon={Copy}
+              label="Copy from loadout"
+              onClick={() => openSharing("copy")}
+            />
+          )}
+          <MenuEntry
+            icon={Download}
+            label="Export loadout"
+            onClick={() => openSharing("export")}
+          />
+          <MenuEntry
+            icon={Upload}
+            label="Import loadout"
+            onClick={() => openSharing("import")}
+          />
+          <div className="my-1 border-t" />
+          <MenuEntry
+            icon={ListX}
+            label="Unequip all jutsu"
+            disabled={isDisabled || equippedCount === 0}
+            onClick={() => ask("unequip")}
+          />
+          {userData.extraJutsuSlots < MAX_EXTRA_JUTSU_SLOTS && (
+            <MenuEntry
+              icon={CircleFadingArrowUp}
+              label="Purchase extra jutsu slot"
+              disabled={isDisabled}
+              onClick={() => ask("upgrade")}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
+      <JutsuLoadoutSharing
+        mode={sharingMode}
+        onClose={() => setSharingMode(null)}
+        returnFocusRef={triggerRef}
+      />
+      <Modal
+        title="Unequip all jutsu"
+        isOpen={question === "unequip"}
+        setIsOpen={() => setQuestion(null)}
+        returnFocusRef={triggerRef}
+        proceed_label="Unequip all"
+        proceedDisabled={isDisabled || equippedCount === 0}
+        onAccept={() => unequipAll.mutate()}
+      >
+        <p>
+          Remove all {equippedCount} equipped jutsu from your current loadout? You can
+          equip them again at any time.
+        </p>
+      </Modal>
+      <Modal
+        title="Extra Jutsu Slot"
+        isOpen={question === "upgrade"}
+        setIsOpen={() => setQuestion(null)}
+        returnFocusRef={triggerRef}
+        proceed_label={
+          missingReputation > 0
+            ? `Need ${missingReputation} more reps`
+            : `Purchase for ${COST_EXTRA_JUTSU_SLOT} reps`
+        }
+        proceed_loading_label="Purchasing"
+        keepOpenOnAccept
+        isLoading={buySlot.isPending}
+        proceedDisabled={isDisabled || missingReputation > 0}
+        onAccept={() => buySlot.buy(() => setQuestion(null))}
+      >
+        <p>
+          You are about to purchase an extra jutsu slot for {COST_EXTRA_JUTSU_SLOT}{" "}
+          reputation points. You currently have {userData.reputationPoints} points. Are
+          you sure?
+        </p>
+      </Modal>
+    </>
+  );
+}
+
+function MenuEntry({
+  icon: Icon,
+  label,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="w-full justify-start gap-2 pointer-coarse:h-[44px]"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon className="h-5 w-5" aria-hidden /> {label}
+    </Button>
+  );
+}

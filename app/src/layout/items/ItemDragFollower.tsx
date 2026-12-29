@@ -12,7 +12,8 @@ import {
   useItemDrag,
 } from "@/hooks/useItemDrag";
 import { useItemSlots } from "@/hooks/useItemSlots";
-import { DARK_SURFACE, ItemArt } from "@/layout/items/ItemCard";
+import { DARK_SURFACE } from "@/layout/items/controls";
+import { ItemArt } from "@/layout/items/ItemCard";
 import { applyActiveVariant, isHandSwap } from "@/libs/item";
 import { type ItemSlotLayout, inSlot, isPouchOnly } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";

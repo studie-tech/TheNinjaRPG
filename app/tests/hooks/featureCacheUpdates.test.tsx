@@ -6,6 +6,7 @@ import { observable } from "@trpc/server/observable";
 import type { ReactNode } from "react";
 import * as appClient from "@/app/_trpc/client";
 import { getEquippedInventory, getFavoriteInventory } from "@/deltas/item";
+import { getForgottenJutsus } from "@/deltas/jutsu";
 import type { UserItem } from "@/drizzle/schema";
 import type { useFavoriteItem as FavoriteHook } from "@/hooks/useFavoriteItem";
 import type { useInventoryCacheUpdate as InventoryCacheHook } from "@/hooks/useInventoryCacheUpdate";
@@ -282,33 +283,38 @@ it.each(["before", "after"])(
   },
 );
 
-it("reconciles the initiating jutsu filter after selection changes and marks other filters stale", async () => {
+it("patches every loaded jutsu list and rereads only one that was being read", async () => {
   const { client, requests, wrapper } = harness();
-  const first = { includeEquipped: true, name: "first" };
-  const second = { includeEquipped: true, name: "second" };
-  const firstKey = getQueryKey(testApi.jutsu.getUserJutsus, first, "query");
-  const secondKey = getQueryKey(testApi.jutsu.getUserJutsus, second, "query");
-  client.setQueryData(firstKey, [{ id: "owned", jutsuId: "jutsu", equipped: false }]);
-  const other = [{ id: "other", jutsuId: "another", equipped: false }];
-  client.setQueryData(secondKey, other);
-  const view = renderHook(({ input }) => useJutsuCacheUpdate(input), {
-    initialProps: { input: first },
-    wrapper,
-  });
+  const keyOf = (input: { effect?: string[]; name?: string }) =>
+    getQueryKey(testApi.jutsu.getUserJutsus, input, "query");
+  const [full, filtered, emptied, unread] = [
+    keyOf({}),
+    keyOf({ effect: ["heal"] }),
+    keyOf({ effect: ["stun"] }),
+    keyOf({ name: "late" }),
+  ];
+  const rows = [{ id: "gone" }, { id: "kept" }];
+  client.setQueryData(full, rows);
+  client.setQueryData(filtered, rows.slice(0, 1));
+  client.setQueryData(emptied, []);
+  const view = renderHook(() => useJutsuCacheUpdate(), { wrapper });
   const snapshot = view.result.current.prepareJutsuUpdate();
-  view.rerender({ input: second });
-  await act(async () =>
-    view.result.current.updateJutsus(
-      "owned",
-      { jutsuId: "jutsu", equipped: true },
+  // Read after the change was sent, so it may or may not hold it.
+  client.setQueryData(unread, rows);
+  await act(async () => {
+    await view.result.current.updateJutsuRows(
+      (list, input) => getForgottenJutsus(list, "gone", input),
       snapshot,
+    );
+  });
+  expect(client.getQueryData(full)).toEqual([{ id: "kept" }]);
+  expect(client.getQueryData(filtered)).toEqual([]);
+  expect(client.getQueryData(emptied)).toEqual([]);
+  expect(client.getQueryData(unread)).toBe(rows);
+  expect(
+    [full, filtered, emptied, unread].map(
+      (key) => client.getQueryState(key)?.isInvalidated,
     ),
-  );
-  expect(client.getQueryData(firstKey)).toEqual([
-    { id: "owned", jutsuId: "jutsu", equipped: true },
-  ]);
-  expect(client.getQueryData(secondKey)).toBe(other);
-  expect(client.getQueryState(secondKey)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(firstKey)?.isInvalidated).toBe(false);
+  ).toEqual([false, false, false, true]);
   expect(requests).toEqual([]);
 });

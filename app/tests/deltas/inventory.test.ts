@@ -20,7 +20,6 @@ import {
   withMergeReceipts,
 } from "@/deltas/item";
 import {
-  getEquippedJutsus,
   getForgottenJutsuProfilePatch,
   getForgottenJutsus,
   getInvalidatedJutsuUserUpdate,
@@ -157,44 +156,6 @@ describe("inventory reconciliation", () => {
   it("credits a bulk sell's summed ryo", () => {
     expect(getSaleUserUpdate(1_250)).toEqual({ userDelta: { money: 1_250 } });
   });
-});
-
-it("patches jutsu equipment but refetches membership-sensitive filtered unequips", () => {
-  const jutsus = [
-    { id: "one", jutsuId: "jutsu", equipped: true },
-    { id: "two", jutsuId: "other", equipped: false },
-  ];
-  expect(
-    getEquippedJutsus(
-      jutsus,
-      "one",
-      { equipped: false, jutsuId: "jutsu" },
-      { includeEquipped: true },
-    )?.[0]?.equipped,
-  ).toBe(false);
-  expect(
-    getEquippedJutsus(
-      jutsus,
-      "one",
-      { equipped: false, jutsuId: "jutsu" },
-      { includeEquipped: true, name: "search" },
-    ),
-  ).toBeUndefined();
-  expect(
-    getEquippedJutsus(
-      jutsus,
-      "one",
-      { equipped: true, jutsuId: "jutsu" },
-      { includeEquipped: true, name: "search" },
-    )?.[0]?.equipped,
-  ).toBe(true);
-  expect(
-    getEquippedJutsus(jutsus, "missing", { equipped: true, jutsuId: "jutsu" }, {}),
-  ).toBeUndefined();
-  expect(getEquippedJutsus(jutsus, "one", undefined, {})).toBeUndefined();
-  expect(
-    getEquippedJutsus(jutsus, "one", { equipped: true, jutsuId: "evolved" }, {}),
-  ).toBeUndefined();
 });
 
 it("gives merge keepers that take in units the newest receipt time and patches it", () => {
@@ -388,9 +349,13 @@ describe("jutsu mutation projections", () => {
     { id: "two", jutsuId: "b", equipped: false, level: 2 },
   ];
 
-  it("removes a forgotten jutsu and refetches a missing one", () => {
-    expect(getForgottenJutsus(jutsus, "one")).toEqual([jutsus[1]!]);
-    expect(getForgottenJutsus(jutsus, "missing")).toBeUndefined();
+  it("removes a forgotten jutsu and refetches a full inventory without it", () => {
+    expect(getForgottenJutsus(jutsus, "one", {})).toEqual([jutsus[1]!]);
+    expect(getForgottenJutsus(jutsus, "one", { effect: ["heal"] })).toEqual([
+      jutsus[1]!,
+    ]);
+    expect(getForgottenJutsus(jutsus, "missing", {})).toBeUndefined();
+    expect(getForgottenJutsus(jutsus, "missing", { effect: ["heal"] })).toBe(jutsus);
   });
 
   it("requires matching ownership and known profile equipment before projecting a forgotten jutsu", () => {
@@ -505,10 +470,19 @@ describe("jutsu mutation projections", () => {
       toLevel: 2,
       levels: 3,
     };
-    expect(getTransferredJutsus(jutsus, transfer)?.map((row) => row.level)).toEqual([
-      5, 5,
-    ]);
-    expect(getTransferredJutsus(jutsus, { ...transfer, toLevel: 3 })).toBeUndefined();
-    expect(getTransferredJutsus(jutsus, undefined)).toBeUndefined();
+    const levels = (rows = jutsus, input = {}) =>
+      getTransferredJutsus(rows, transfer, input)?.map((row) => row.level);
+    expect(levels()).toEqual([5, 5]);
+    expect(
+      getTransferredJutsus(jutsus, { ...transfer, toLevel: 3 }, {}),
+    ).toBeUndefined();
+    expect(getTransferredJutsus(jutsus, undefined, {})).toBeUndefined();
+    // A filter can leave out either jutsu; the full inventory holds both.
+    const [from, to] = jutsus.map((row) => [row]);
+    expect(levels(from, { effect: ["heal"] })).toEqual([5]);
+    expect(levels(to, { effect: ["heal"] })).toEqual([5]);
+    expect(levels([], { effect: ["heal"] })).toEqual([]);
+    expect(levels(from)).toBeUndefined();
+    expect(levels([{ ...jutsus[0]!, level: 9 }], { effect: ["heal"] })).toBeUndefined();
   });
 });

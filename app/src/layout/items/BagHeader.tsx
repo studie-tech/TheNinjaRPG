@@ -14,8 +14,8 @@ import { useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { isOverlayOpen, isTyping } from "@/layout/items/ItemShortcuts";
 import { cn } from "@/libs/shadui";
+import { isOverlayOpen, isTyping } from "@/utils/dom";
 
 /**
  * The head of a list of items: its title, the bags as words and the tools (Search, Filter,

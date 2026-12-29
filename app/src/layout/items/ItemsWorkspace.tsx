@@ -73,12 +73,7 @@ import { ItemArt, ItemHoverSummary, NEW_TAG } from "@/layout/items/ItemCard";
 import { type CardAction, ItemContextMenu } from "@/layout/items/ItemContextMenu";
 import { ItemDragFollower } from "@/layout/items/ItemDragFollower";
 import { ItemInspector } from "@/layout/items/ItemInspector";
-import {
-  isOverlayOpen,
-  isTyping,
-  useItemShortcuts,
-  usePointedTile,
-} from "@/layout/items/ItemShortcuts";
+import { useItemShortcuts, usePointedTile } from "@/layout/items/ItemShortcuts";
 import { type ItemsMode, ItemsModeSwitch } from "@/layout/items/ItemsModeSwitch";
 import { ItemTooltip } from "@/layout/items/ItemTooltip";
 import { SelectAction, SelectPanel } from "@/layout/items/SelectPanel";
@@ -123,7 +118,7 @@ import { cn } from "@/libs/shadui";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { getScrollBehavior } from "@/utils/dom";
+import { getScrollBehavior, isOverlayOpen, isTyping } from "@/utils/dom";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import type { CardPackReveal } from "@/validators/weightedCache";
 
