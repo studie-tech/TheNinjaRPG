@@ -417,7 +417,13 @@ export const LogbookHistory: React.FC = () => {
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
 
   const columns: ColumnDefinitionType<Entry, keyof Entry>[] = [
-    { key: "image", header: "", type: "avatar" },
+    // Below 336px the portrait pushes the replay control beyond the table's edge.
+    {
+      key: "image",
+      header: "",
+      type: "avatar",
+      className: "@max-[336px]/history:hidden",
+    },
     { key: "questType", header: "Type", type: "string" },
     { key: "name", header: "Title", type: "string" },
     { key: "info", header: "Info", type: "jsx" },
@@ -425,7 +431,11 @@ export const LogbookHistory: React.FC = () => {
 
   if (isPending) return <Loader explanation="Loading history..." />;
 
-  return <Table data={allHistory} columns={columns} setLastElement={setLastElement} />;
+  return (
+    <div className="@container/history">
+      <Table data={allHistory} columns={columns} setLastElement={setLastElement} />
+    </div>
+  );
 };
 
 interface LogbookEntryProps {

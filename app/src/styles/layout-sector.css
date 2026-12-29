@@ -496,7 +496,8 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 /* Until a 72rem Profile has room for Chat on either side, keep its last controls
    above the launcher. Each side needs the 44px button and its inset. */
 @container (max-width: calc(75rem + 88px)) {
-  .sector-screen-frame:has(#tutorial-profile) {
+  .sector-game:has(.sector-chat-launcher .sector-tool)
+    .sector-screen-frame:has(#tutorial-profile) {
     --corner-room: calc(var(--sector-chat-space) + 0.5rem);
   }
 }
