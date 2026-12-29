@@ -1,4 +1,4 @@
-import { Footprints, Leaf, Pickaxe, X } from "lucide-react";
+import { ChevronDown, Footprints, Leaf, Pickaxe, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -6,6 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { toast } from "@/components/ui/use-toast";
 import { type FieldSite, useGathering } from "@/hooks/useGathering";
 import Countdown from "@/layout/Countdown";
 import { formatSecondsToTimeDisplay } from "@/utils/time";
@@ -29,14 +30,22 @@ export function FieldAction({
   const mine = appearance.kind === "ore" || appearance.kind === "crystal";
   const Icon = mine ? Pickaxe : Leaf;
   const action = (verb: "start" | "finish" | "cancel") => {
-    if (!moving()) interact(site, verb);
+    if (moving()) {
+      toast({ title: "Wait until you finish walking.", duration: 2000 });
+      return;
+    }
+    interact(site, verb);
   };
   return (
-    <div className="world-glass pointer-events-auto rounded-lg p-2 text-white shadow-lg">
-      <div className="flex items-center gap-2 px-1 pb-1.5 font-semibold">
-        <Icon aria-hidden className="size-5" style={{ color: appearance.accent }} />
-        {appearance.name}
-      </div>
+    <div className="world-glass bg-background pointer-events-auto rounded-lg p-2 text-white shadow-lg">
+      {timer || sites.length === 1 ? (
+        <div className="flex items-center gap-2 px-1 pb-1.5 font-semibold">
+          <Icon aria-hidden className="size-5" style={{ color: appearance.accent }} />
+          {appearance.name}
+        </div>
+      ) : (
+        <LocalResources sites={sites} walk={walk} nearby={appearance} />
+      )}
       {!at ? (
         <Button
           size="sm"
@@ -102,20 +111,32 @@ export function FieldAction({
 function LocalResources({
   sites,
   walk,
+  nearby,
 }: {
   sites: FieldSite[];
+  nearby?: FieldSite["appearance"];
   walk: (point: { x: number; y: number }) => void;
 }) {
+  const Icon = nearby?.kind === "ore" || nearby?.kind === "crystal" ? Pickaxe : Leaf;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="world-glass pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow"
+          className={
+            nearby
+              ? "flex min-h-11 w-full items-center gap-2 rounded-sm px-1 hover:bg-amber-100/10"
+              : "world-glass bg-background pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow"
+          }
           aria-label="Find resources in this sector"
         >
-          <Leaf aria-hidden className="size-5 text-lime-300" />
-          <span className="font-semibold">Resources</span>
+          <Icon
+            aria-hidden
+            className="size-5 text-lime-300"
+            style={{ color: nearby?.accent }}
+          />
+          <span className="font-semibold">{nearby?.name ?? "Resources"}</span>
+          {nearby && <ChevronDown aria-hidden className="ml-auto size-4" />}
         </button>
       </PopoverTrigger>
       <PopoverContent

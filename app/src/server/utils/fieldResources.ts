@@ -13,15 +13,6 @@ import type { DrizzleClient } from "@/server/db";
 import { habitatSectorPool } from "@/server/utils/sectorMap";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 
-/** Unreleased harvests may neither surface nor reserve tiles on a player's map. */
-export const visibleResourceDefinitions = <T extends Pick<Quest, "hidden">>(
-  quests: T[],
-  user: Pick<UserData, "role" | "playsAsPlayer">,
-) =>
-  canPlayHiddenQuests(getContentRole(user))
-    ? quests
-    : quests.filter((quest) => !quest.hidden);
-
 /**
  * Random collections form personal seams across suitable land. A completed receipt
  * advances the entire seam. Travel, abandoning work and reopening the map never reroll it.
@@ -114,16 +105,40 @@ export const canPinResourceInSector = (
   quest: Parameters<typeof fieldObjective>[0] & Pick<Quest, "requiredVillage">,
   sector: number,
   villageId?: string,
+  homeSector = sector,
 ) => {
   const objective = fieldObjective(quest);
   if (!objective) return false;
-  if (objective.sectorType === "user_village" && quest.requiredVillage)
-    return quest.requiredVillage === villageId;
+  if (objective.sectorType === "user_village")
+    return (
+      homeSector === sector &&
+      (!quest.requiredVillage || quest.requiredVillage === villageId)
+    );
   if (objective.sectorType === "random") {
     const biome = resourceProfile(quest)?.biome;
     return habitatSectorPool(biome ? [biome] : OverworldHabitats).includes(sector);
   }
   return resourceSectors(quest, { userId: "", sector }, 0).includes(sector);
+};
+
+/** Reserve scarce ground only for species that grow here. Keep rank and completion
+ * out of this filter so neither a promotion nor another harvest shifts active work. */
+export const visibleResourceDefinitions = <T extends Quest>(
+  quests: T[],
+  user: Pick<UserData, "role" | "playsAsPlayer" | "sector" | "villageId"> & {
+    village?: { sector: number } | null;
+  },
+) => {
+  const hidden = canPlayHiddenQuests(getContentRole(user));
+  return quests.filter((quest) => {
+    if (quest.hidden && !hidden) return false;
+    return canPinResourceInSector(
+      quest,
+      user.sector,
+      user.villageId ?? undefined,
+      user.village?.sector,
+    );
+  });
 };
 
 /** Build the same receipt for the first insert and for the confirmed profile projection. */

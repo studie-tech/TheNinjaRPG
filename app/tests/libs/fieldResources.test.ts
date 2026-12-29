@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test";
 import { resourcePockets } from "@/libs/fieldResources";
 import { resourcePin } from "@/libs/sector-map/resources";
-import { postCells } from "@/libs/sector-map/validation";
+import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
 import { sectorMap } from "../setup/sectorMap";
 
 it("rotates deposits on dry reachable terrain and honors eligible designer anchors", () => {
@@ -59,4 +59,16 @@ it("uses the last open cells of a coastal village without occupying post or appr
   expect(
     [...resourcePockets({ ...map, anchors: [post] }).values()].flat(),
   ).toHaveLength(0);
+});
+
+it("keeps work clear of the second ring around building entrances", () => {
+  const entrance = { id: "tower", x: 6, y: 6 };
+  const map = sectorMap(15, 15, undefined, { buildings: [entrance] });
+  const cells = [...resourcePockets(map).values()].flat();
+  expect(cells.length).toBeGreaterThan(0);
+  for (const neighbor of getNeighborCoordinates(entrance))
+    for (const point of getNeighborCoordinates(neighbor)) {
+      expect(cells).not.toContainEqual(point);
+      expect(resourcePin(map, point, "test").error).toBeDefined();
+    }
 });

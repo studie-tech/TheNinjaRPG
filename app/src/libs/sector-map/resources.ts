@@ -6,6 +6,10 @@ import {
   postCells,
   resolveSectorAnchor,
 } from "@/libs/sector-map/validation";
+import {
+  getVillageWallFoundationKeys,
+  planVillageWalls,
+} from "@/libs/sector-map/village-walls";
 
 const key = (point: SectorCoordinate) => getSectorTileKey(point.x, point.y);
 
@@ -35,7 +39,16 @@ export const resourceGround = (map: NormalizedSectorMap) => {
       for (const point of postCells(anchor)) reserve(point);
     }
   }
-  for (const building of map.buildings ?? []) reserve(building);
+  if (map.buildings?.length) {
+    // The entrance is the front step. The building and its roof extend past the first ring.
+    const plan = planVillageWalls(
+      map,
+      map.buildings.map(({ x, y }) => ({ longitude: x, latitude: y })),
+    );
+    for (const id of getVillageWallFoundationKeys(plan)) excluded.add(id);
+    for (const building of map.buildings)
+      for (const neighbor of getNeighborCoordinates(building)) reserve(neighbor);
+  }
   const shade = new Set<string>();
   const rock = new Set<string>();
   const water = new Set<string>();
