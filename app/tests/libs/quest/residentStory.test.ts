@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
+  hasBriefingNotes,
   hasFieldNotes,
   residentGreeting,
   residentHome,
@@ -70,6 +71,26 @@ const done = QuestTracker.parse({
 const receipt = { ...attempt, id: "paid", completed: 1, endAt: new Date(1) };
 
 describe("Optional resident posts", () => {
+  it("allows scene-free solo starter briefings only when the entire route is unillustrated", () => {
+    const draft = { ...daily, questType: "starter", consecutiveObjectives: true };
+    const plain = QuestValidator.parse(draft);
+    expect(hasBriefingNotes(plain)).toBe(true);
+    expect(hasBriefingNotes(quest)).toBe(false);
+    expect(hasBriefingNotes({ ...plain, teamEnabled: true })).toBe(false);
+    expect(hasBriefingNotes({ ...plain, consecutiveObjectives: false })).toBe(false);
+    expect(
+      hasBriefingNotes({
+        ...plain,
+        content: { ...plain.content, postDialogue: undefined },
+      }),
+    ).toBe(false);
+    const art = structuredClone(plain);
+    art.content.sceneCharacters = ["watchman"];
+    expect(hasBriefingNotes(art)).toBe(false);
+    art.content.sceneCharacters = [];
+    art.content.objectives[2]!.sceneBackground = "summit";
+    expect(hasBriefingNotes(art)).toBe(false);
+  });
   it("finds the tutor's letter by its place in the story even if the editor reorders the rows", () => {
     const letter = trackerUser([letterQuest()]).userQuests[0]?.quest;
     if (!letter) throw new Error("Missing chapter");

@@ -28,6 +28,23 @@ export function residentHome(user: NonNullable<UserWithRelations>) {
   return user.village;
 }
 
+/** A local briefing can supply the story when the author leaves every illustrated scene empty. */
+export function hasBriefingNotes(
+  quest: Pick<Quest, "questType" | "consecutiveObjectives" | "teamEnabled" | "content">,
+) {
+  const { content } = quest;
+  return (
+    quest.questType === "starter" &&
+    quest.consecutiveObjectives &&
+    !quest.teamEnabled &&
+    !content.encounter &&
+    !!content.postDialogue?.briefing &&
+    !content.sceneBackground &&
+    !content.sceneCharacters?.length &&
+    content.objectives.every((o) => !o.sceneBackground && !o.sceneCharacters?.length)
+  );
+}
+
 /** A resident introducing the opening dialogue gives the player a letter to carry on the road. */
 export function hasFieldNotes(quest: Quest) {
   const visit = quest.content.postDialogue;

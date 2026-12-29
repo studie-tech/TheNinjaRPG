@@ -64,7 +64,12 @@ import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
-import { hasFieldNotes, residentHome, residentStory } from "@/libs/quest/residentStory";
+import {
+  hasBriefingNotes,
+  hasFieldNotes,
+  residentHome,
+  residentStory,
+} from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
@@ -642,16 +647,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If no background or scene, use default background & scene from quest
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
-  // The resident gives the briefing in person. Keep a field report compact unless
-  // the author supplied a scene for the quest or this particular stop.
-  const briefingNotes =
-    quest.questType === "starter" &&
-    quest.consecutiveObjectives &&
-    !!quest.content.postDialogue?.briefing &&
-    !quest.content.sceneBackground &&
-    !quest.content.sceneCharacters?.length &&
-    !activeObjective?.sceneBackground &&
-    !activeObjective?.sceneCharacters?.length;
+  const briefingNotes = hasBriefingNotes(quest);
   const meeting = quest.content.postDialogue?.meeting;
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   const showScene =

@@ -88,6 +88,7 @@ import {
   controlShownQuestLocationInformation,
   getPublicQuestUser,
 } from "@/libs/quest/projection";
+import { hasBriefingNotes } from "@/libs/quest/residentStory";
 import {
   type GetRewardResult,
   getExperienceTrackerTasks,
@@ -1065,7 +1066,8 @@ export const questsRouter = createTRPCRouter({
         !input.data.content.encounter &&
         (input.data.questType === "starter" || !input.data.content.postDialogue) &&
         !hasMainSceneCharacters &&
-        !allObjectivesHaveSceneCharacters
+        !allObjectivesHaveSceneCharacters &&
+        !hasBriefingNotes(input.data)
       ) {
         return errorResponse(
           "Quest must have either main sceneCharacters set or all objectives must have sceneCharacters defined",
