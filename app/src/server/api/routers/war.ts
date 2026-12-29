@@ -2359,14 +2359,8 @@ export const warRouter = createTRPCRouter({
       if (!activeWar) {
         return errorResponse("No active war found for the one listing the offer");
       }
-      if (
-        activeWar.type === "WORLD_WAR" ||
-        activeWars.some((w) => w.type === "WORLD_WAR")
-      ) {
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) {
         return errorResponse("War allies cannot join during a World War");
-      }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse(
@@ -2436,9 +2430,6 @@ export const warRouter = createTRPCRouter({
       }
       if (activeWar.type === "WORLD_WAR") {
         return errorResponse("You cannot surrender during a World War");
-      }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse("Cannot surrender this type of war");
