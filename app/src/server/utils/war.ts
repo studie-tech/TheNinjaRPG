@@ -117,27 +117,21 @@ export const handleWarEnd = async (
       await finishWarSettlement(client, current);
       return current;
     }
-    if (!current.attackerVillage || !current.defenderVillage) {
-      return current;
-    }
-    const twoSidedCurrent = {
-      ...current,
-      attackerVillage: current.attackerVillage,
-      defenderVillage: current.defenderVillage,
-    };
+    const { attackerVillage, defenderVillage } = current;
+    if (!attackerVillage || !defenderVillage) return current;
     if (
       options.shrineBuilderId &&
-      (twoSidedCurrent.type !== "SECTOR_WAR" ||
-        twoSidedCurrent.defenderShrineHp > 0 ||
-        twoSidedCurrent.attackerVillage.kageId !== options.shrineBuilderId ||
-        twoSidedCurrent.attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
+      (current.type !== "SECTOR_WAR" ||
+        current.defenderShrineHp > 0 ||
+        attackerVillage.kageId !== options.shrineBuilderId ||
+        attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
     )
       return current;
 
     const now = new Date();
     const endedAt = new Date(Math.min(now.getTime(), combatDeadline ?? now.getTime()));
-    const isRaid = twoSidedCurrent.type === "WAR_RAID";
-    const raidEnded = isRaid && shouldEndRaid(twoSidedCurrent, endedAt);
+    const isRaid = current.type === "WAR_RAID";
+    const raidEnded = isRaid && shouldEndRaid(current, endedAt);
     const losingVillageId = raidEnded ? undefined : options.losingVillageId;
     if (isRaid && !raidEnded && !losingVillageId) return current;
     if (
@@ -146,14 +140,14 @@ export const handleWarEnd = async (
       !options.shrineBuilderId &&
       !options.resolveByHealth &&
       !(combatDeadline !== null && Date.now() >= combatDeadline) &&
-      (twoSidedCurrent.rules || twoSidedCurrent.attackerVillage.tokens > 0) &&
-      (twoSidedCurrent.rules || twoSidedCurrent.defenderVillage.tokens > 0) &&
-      twoSidedCurrent.attackerWarHealth > 0 &&
-      twoSidedCurrent.defenderWarHealth > 0
+      (current.rules || attackerVillage.tokens > 0) &&
+      (current.rules || defenderVillage.tokens > 0) &&
+      current.attackerWarHealth > 0 &&
+      current.defenderWarHealth > 0
     )
       return current;
 
-    const isSector = twoSidedCurrent.type === "SECTOR_WAR";
+    const isSector = current.type === "SECTOR_WAR";
     const {
       isDraw,
       winnerId,
@@ -164,15 +158,13 @@ export const handleWarEnd = async (
       winnerTokens,
       attackerCooldown,
       defenderCooldown,
-    } = computeWarOutcome(twoSidedCurrent, losingVillageId, options, endedAt);
-    const sectorWars = isSector
-      ? await listWarForHandleWarEnd(client, twoSidedCurrent)
-      : [];
+    } = computeWarOutcome(current, losingVillageId, options, endedAt);
+    const sectorWars = isSector ? await listWarForHandleWarEnd(client, current) : [];
     const villageIds = [
       ...new Set([
-        twoSidedCurrent.attackerVillageId,
-        twoSidedCurrent.defenderVillageId,
-        ...twoSidedCurrent.warAllies.map((ally) => ally.villageId),
+        current.attackerVillageId,
+        current.defenderVillageId,
+        ...current.warAllies.map((ally) => ally.villageId),
         ...sectorWars.flatMap((other) => [
           other.attackerVillageId,
           other.defenderVillageId,
@@ -181,34 +173,32 @@ export const handleWarEnd = async (
       ]),
     ];
     const winnerName =
-      winnerId === twoSidedCurrent.attackerVillageId
-        ? twoSidedCurrent.attackerVillage.name
-        : twoSidedCurrent.defenderVillage.name;
+      winnerId === current.attackerVillageId
+        ? attackerVillage.name
+        : defenderVillage.name;
     const settlement: WarSettlement = {
       villageIds,
       winningVillageIds,
-      warIds: [
-        ...new Set([twoSidedCurrent.id, ...sectorWars.map((other) => other.id)]),
-      ],
+      warIds: [...new Set([current.id, ...sectorWars.map((other) => other.id)])],
       notificationContent: isRaid
-        ? `Raid between ${twoSidedCurrent.attackerVillage.name} and ${twoSidedCurrent.defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
+        ? `Raid between ${attackerVillage.name} and ${defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
         : isSector
-          ? `Sector ${twoSidedCurrent.sector} has been claimed by ${winnerName}. `
-          : `War between ${twoSidedCurrent.attackerVillage.name} and ${twoSidedCurrent.defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
+          ? `Sector ${current.sector} has been claimed by ${winnerName}. `
+          : `War between ${attackerVillage.name} and ${defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
       boostsDelivered: isRaid || isSector || isDraw,
       structuresDelivered: isRaid || isSector,
       warehouseDelivered: !(
         isRaid &&
-        twoSidedCurrent.targetStructureRoute === "/warehouse" &&
+        current.targetStructureRoute === "/warehouse" &&
         status === "ATTACKER_VICTORY"
       ),
       notified: false,
     };
     const membership = alias(warAlly, "wa");
 
-    const rosterMatches = twoSidedCurrent.warAllies.length
+    const rosterMatches = current.warAllies.length
       ? sql.join(
-          twoSidedCurrent.warAllies.map(
+          current.warAllies.map(
             (ally) =>
               sql`(${membership.villageId} = ${ally.villageId} AND ${membership.supportVillageId} = ${ally.supportVillageId})`,
           ),
@@ -228,7 +218,7 @@ export const handleWarEnd = async (
         sectorWars,
         settlement,
         isRaid,
-        twoSidedCurrent,
+        { ...current, attackerVillage, defenderVillage },
         status,
         endedAt,
         options,
