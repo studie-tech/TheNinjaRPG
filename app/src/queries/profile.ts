@@ -92,6 +92,7 @@ import {
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
 import { floatColumnMatches } from "@/queries/concurrency";
+import { visibleWorkItem } from "@/queries/craftingServices";
 import { revisionSql } from "@/queries/definitionRevisions";
 import { questPartyRelations } from "@/queries/questParty";
 import { questRevisionColumns, questRevisionRelation } from "@/queries/questRevisions";
@@ -692,7 +693,7 @@ export const selectUserJutsuForFetchJutsuTimers = (
     .orderBy(asc(userJutsu.finishTraining))
     .limit(1);
 
-/** Build the `userItem` selection for `getSidebarTimers`, using predicates on `userId` and `craftingFinishedAt`. */
+/** Show the earliest active personal craft or accepted crafting service. */
 export const selectUserItemForGetSidebarTimers = (
   client: Pick<DrizzleClient, "select">,
   ctx: { userId: string },
@@ -706,7 +707,7 @@ export const selectUserItemForGetSidebarTimers = (
     })
     .from(userItem)
     .innerJoin(item, eq(userItem.itemId, item.id))
-    .where(and(eq(userItem.userId, ctx.userId), gt(userItem.craftingFinishedAt, now)))
+    .where(and(visibleWorkItem(ctx.userId), gt(userItem.craftingFinishedAt, now)))
     .unionAll(
       client
         .select({
@@ -727,7 +728,7 @@ export const selectUserItemForGetSidebarTimers = (
     .orderBy(sql`craftingFinishedAt`)
     .limit(1);
 
-/** Build the `userItemImbuement` selection for `getSidebarTimers`, using predicates on `userId` and `craftingFinishedAt`. */
+/** Show the earliest active personal imbuement or accepted crystal service. */
 export const selectUserItemImbuementForGetSidebarTimers = (
   client: Pick<DrizzleClient, "select">,
   ctx: { userId: string },
@@ -746,10 +747,7 @@ export const selectUserItemImbuementForGetSidebarTimers = (
     .innerJoin(item, eq(userItem.itemId, item.id))
     .innerJoin(imbuedItem, eq(userItemImbuement.imbuementItemId, imbuedItem.id))
     .where(
-      and(
-        eq(userItem.userId, ctx.userId),
-        gt(userItemImbuement.craftingFinishedAt, now),
-      ),
+      and(visibleWorkItem(ctx.userId), gt(userItemImbuement.craftingFinishedAt, now)),
     )
     .unionAll(
       client

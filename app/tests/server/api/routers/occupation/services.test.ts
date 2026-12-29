@@ -1247,6 +1247,16 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     await caller.getUser();
     expect((await requireUser("crafter")).money).toBe(150);
   });
+  it("keeps a removal pending if the escrowed imbuement no longer matches", async () => {
+    const db = await getTestDatabase();
+    expect(await submit("DISIMBUE")).toMatchObject({ success: true });
+    await db
+      .update(userItemImbuement)
+      .set({ imbuementItemId: "material" })
+      .where(eq(userItemImbuement.id, "imb"));
+    expect(await accept()).toMatchObject({ success: false });
+    expect((await receipt()).status).toBe("PENDING");
+  });
   it("returns a disimbued crystal to the requester", async () => {
     const db = await getTestDatabase();
     expect(await submit("DISIMBUE")).toMatchObject({ success: true });
@@ -1439,18 +1449,41 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         expect(await accept()).toMatchObject({ success: true });
       },
     );
-    it("ignores hidden, missing, empty and other players' items when checking the crafting slot", async () => {
+    it("ignores hidden, missing, empty and other players' items for both slots and timers", async () => {
+      const db = await getTestDatabase();
       await insertItems([{ id: "hidden", hidden: true }]);
+      const rows = [
+        { id: "hidden-item", userId: "crafter", itemId: "hidden" },
+        { id: "missing-item", userId: "crafter", itemId: "deleted" },
+        { id: "empty", userId: "crafter", itemId: "material", quantity: 0 },
+        { id: "other", userId: "requester", itemId: "material" },
+      ];
       await insertUserItems(
-        [
-          { id: "hidden-item", userId: "crafter", itemId: "hidden" },
-          { id: "missing-item", userId: "crafter", itemId: "deleted" },
-          { id: "empty", userId: "crafter", itemId: "recipe", quantity: 0 },
-          { id: "other", userId: "requester", itemId: "recipe" },
-        ].map((row) => ({ ...row, craftingFinishedAt: future() })),
+        rows.map((row) => ({ ...row, craftingFinishedAt: future() })),
       );
-      expect(await submit("CRAFT")).toMatchObject({ success: true });
-      expect(await accept()).toMatchObject({ success: true });
+      await db.insert(userItemImbuement).values(
+        rows.map(({ id }) => ({
+          id: `imb-${id}`,
+          userItemId: id,
+          imbuementItemId: "crystal",
+          craftingFinishedAt: future(),
+        })),
+      );
+      for (const service of ["CRAFT", "DISIMBUE"] as const) {
+        expect(await submit(service)).toMatchObject({ success: true });
+        expect(await accept()).toMatchObject({ success: true });
+      }
+      const timers = await (
+        await callerFor(profileRouter, "crafter")
+      ).getSidebarTimers();
+      expect(timers).toMatchObject({
+        crafting: { itemName: "Service Sword" },
+        imbuement: {
+          service: "DISIMBUE",
+          targetName: "Service Sword",
+          imbuedName: "Service Crystal",
+        },
+      });
     });
     it.each(Object.entries(craftingWork).map(([name, start]) => ({ name, start })))(
       "rejects CRAFT work behind a running $name",
@@ -1587,19 +1620,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         .set({ startsAt: new Date(Date.now() - 1000) })
         .where(eq(userQueue.id, "own-queued"));
       expect(await settleCraftingQueue(db, "crafter")).toBe(1);
-    });
-    it("shows simultaneous services on their own sidebar timers", async () => {
-      await activeService("CRAFT");
-      await activeService("DISIMBUE");
-      const timers = await (
-        await callerFor(profileRouter, "crafter")
-      ).getSidebarTimers();
-      expect(timers.crafting?.itemName).toBe("Service Sword");
-      expect(timers.imbuement).toMatchObject({
-        service: "DISIMBUE",
-        targetName: "Service Sword",
-        imbuedName: "Service Crystal",
-      });
     });
     it("keeps the active imbue timer when the crystal definition is deleted", async () => {
       expect(await submit("IMBUE")).toMatchObject({ success: true });

@@ -223,6 +223,10 @@ export const findServiceEquipment = (
     ),
     with: { item: true, imbuements: { with: { item: true } } },
   });
+/** Only visible inventory can occupy a personal slot or contribute its sidebar timer. */
+export const visibleWorkItem = (userId: string) =>
+  and(eq(userItem.userId, userId), gt(userItem.quantity, 0), eq(item.hidden, false));
+
 /** Check the requested slot on visible inventory. Active crafts and imbued items cannot be merged. */
 export const findActivePersonalWork = (
   db: DrizzleClient,
@@ -233,11 +237,7 @@ export const findActivePersonalWork = (
     .select({ id: userItem.id })
     .from(userItem)
     .innerJoin(item, eq(userItem.itemId, item.id));
-  const visible = and(
-    eq(userItem.userId, userId),
-    gt(userItem.quantity, 0),
-    eq(item.hidden, false),
-  );
+  const visible = visibleWorkItem(userId);
   return isImbuingService(service)
     ? owned
         .innerJoin(userItemImbuement, eq(userItemImbuement.userItemId, userItem.id))
