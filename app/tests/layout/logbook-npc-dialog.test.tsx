@@ -292,6 +292,7 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
+  questType: "starter" | "tier" = "starter",
 ) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
@@ -301,7 +302,7 @@ const renderCompactEntry = (
   const quest = {
     id: "road",
     name: "Road",
-    questType: "starter",
+    questType,
     description: "",
     consecutiveObjectives: true,
     content: { objectives, reward },
@@ -424,6 +425,43 @@ describe("claims in the dock", () => {
     // The finished trip takes one line: no location or map details in the dock.
     expect(screen.queryByText("Sector:")).toBeNull();
     expect(arrived.querySelector('[aria-label="Done"]')).toBeTruthy();
+  });
+
+  it("offers one tier claim for the final reward and only the unpaid steps", () => {
+    renderCompactEntry(
+      [
+        {
+          id: "first",
+          task: "stats_trained",
+          value: 1,
+          reward_exp: 800,
+          nextObjectiveId: "last",
+        },
+        {
+          id: "last",
+          task: "stats_trained",
+          value: 1,
+          reward_packages: [
+            { id: "training", name: "Training", rewards: { reward_exp: 2000 } },
+          ],
+        },
+      ],
+      [
+        {
+          id: "first",
+          done: true,
+          collected: true,
+          value: 1,
+          selectedNextObjectiveId: "last",
+        },
+        { id: "last", done: true, collected: false, value: 1 },
+      ],
+      { reward_exp: 2000, reward_money: 5000 },
+      "tier",
+    );
+    const claims = screen.getAllByRole("button", { name: /^Claim/ });
+    expect(claims).toHaveLength(1);
+    expect(claims[0]?.textContent).toContain("Claim 4,000 XP + 5,000 ryo");
   });
 
   it("puts the finished quest's claim first, named like the objective claims", () => {

@@ -641,9 +641,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     const objective = quest.content.objectives[index];
     return (
       !!objective &&
-      hasReward(objective) &&
       isObjectiveComplete(tracker, objective).canCollect &&
-      isQuestObjectiveAvailable(quest, tracker, index)
+      isQuestObjectiveAvailable(quest, tracker, index) &&
+      rewardPayloads(objective).some(hasReward)
     );
   };
   const leadsWithObjectiveClaim = quest.content.objectives.some((_, index) =>
@@ -660,11 +660,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? questProgressBlockedMessage(userData?.status)
       : null;
   // The scene shows the current text itself; without it, keep what was said readable.
-  const [latestDialogue, ...earlierDialogue] = showScene
-    ? []
-    : getSeenQuestDialogue(quest, tracker)
-        .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
-        .reverse();
+  const [latestDialogue, ...earlierDialogue] =
+    showScene || (allDone && tierOrDaily && quest.content.postDialogue)
+      ? []
+      : getSeenQuestDialogue(quest, tracker)
+          .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
+          .reverse();
   const assetIds: string[] = [];
   let shownText = quest.description;
   if (quest.consecutiveObjectives) {
@@ -923,7 +924,15 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             ? "Choose your reward"
             : rewardMultiplier === 1
               ? getRewardClaimLabel(
-                  collapseRewards(rewardPayloads(quest.content.reward)),
+                  collapseRewards([
+                    ...rewardPayloads(quest.content.reward),
+                    // A completed tier pays all uncollected steps in the same claim.
+                    ...(quest.questType === "tier"
+                      ? quest.content.objectives.flatMap((step, index) =>
+                          isWaitingClaim(index) ? rewardPayloads(step) : [],
+                        )
+                      : []),
+                  ]),
                 )
               : "Claim reward"}
         </Button>
@@ -1234,6 +1243,7 @@ export const QuestObjectives: React.FC<{
         tracker={tracker}
         questType={quest.questType}
         acceptsQuickPvp={acceptsQuickPvp(quest)}
+        claimWithQuest={allDone && quest.questType === "tier"}
         checkRewards={checkRewards}
         key={objective.id}
         titlePrefix={quest.consecutiveObjectives ? "Objective: " : `${i + 1}. `}

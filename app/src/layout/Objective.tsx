@@ -84,6 +84,8 @@ interface ObjectiveProps {
   checkRewards: () => void;
   tier?: number;
   grayedOut?: boolean;
+  /** The parent shows a single claim for the quest and its remaining objectives. */
+  claimWithQuest?: boolean;
   hideIfNoRewards?: boolean | null;
   /** The narrow dock: a finished objective with nothing to claim takes one line. */
   compact?: boolean;
@@ -193,10 +195,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const defense = parsed.task === "protect_ally" ? parsed : undefined;
   const defenseDone = defense && done;
   const failedDefense = defenseDone && status?.recentlyDied;
-  const hasObjectiveReward = done && !failedDefense && hasReward(parsed);
+  const hasObjectiveReward =
+    done && !failedDefense && rewardPayloads(parsed).some(hasReward);
   const hasRewardWaiting = hasObjectiveReward && canCollect;
   const canClaim =
     hasRewardWaiting &&
+    !props.claimWithQuest &&
     !props.grayedOut &&
     (canAttemptAwakeAction(userData) ||
       (isBetweenPyramidBattles(userData) &&
