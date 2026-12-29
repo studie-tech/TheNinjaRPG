@@ -63,12 +63,14 @@ const OCCUPATION_DATA = [
     name: "Gathering",
     image: IMG_OCCUPATION_GATHERING,
     description: "Gather resources from the world",
+    questAcceptanceNote: "You can accept gathering quests outside the village.",
   },
   {
     type: "HUNTER" as const,
     name: "Hunter",
     image: IMG_OCCUPATION_HUNTER,
     description: "Hunt creatures and enemies",
+    questAcceptanceNote: "You can accept hunting contracts outside the village.",
   },
   {
     type: "CRAFTING" as const,
@@ -302,6 +304,9 @@ function OccupationTools({
                 </h3>
                 {occupationInfo && (
                   <p className="text-sm">{occupationInfo.description}</p>
+                )}
+                {occupationInfo?.questAcceptanceNote && (
+                  <p className="text-sm">{occupationInfo.questAcceptanceNote}</p>
                 )}
                 {jobStatus}
               </div>
