@@ -935,6 +935,63 @@ describe("quest update travel", () => {
     });
   });
 
+  it.each(["notes", "quest", "stop"])(
+    "uses a field briefing or its authored %s scene",
+    (art) => {
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+        testRouter("tally") as never,
+      );
+      const quest = trackerQuest(
+        "tally",
+        [
+          {
+            id: "mark",
+            task: "move_to_location",
+            description: "A slate in the sand.",
+            sector: 2,
+            longitude: 5,
+            latitude: 5,
+            sceneCharacters: art === "stop" ? ["spirit"] : [],
+          },
+        ],
+        "starter",
+        {
+          consecutiveObjectives: true,
+          content: {
+            sceneBackground: art === "quest" ? "office" : "",
+            postDialogue: {
+              briefing: { anchor: "hall", line: "A report.", questions: [] },
+              topics: [
+                { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
+              ],
+            },
+          },
+        },
+      );
+      const user = trackerUser([quest], [{ id: quest.id, goals: [{ id: "mark" }] }], {
+        status: "AWAKE",
+        tutorialOn: false,
+        sector: 2,
+        village: { id: "v1", type: "VILLAGE", sector: 1 },
+      });
+      mockUserContextValue({ data: user });
+      render(
+        <LayoutContextProvider value="sector" isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            showScene
+          />
+        </LayoutContextProvider>,
+      );
+      expect(!!screen.queryByAltText("SceneBackground")).toBe(art !== "notes");
+      expect(!!screen.queryByRole("region", { name: "Field notes" })).toBe(
+        art === "notes",
+      );
+      expect(screen.getByText("A slate in the sand.")).toBeTruthy();
+    },
+  );
+
   it("keeps a timed pickup visible without suggesting a trip home until it ends", () => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
       testRouter("pickup") as never,

@@ -595,15 +595,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
   const { userQuest, tracker, hideTitle } = props;
-  const fieldNotes = hasFieldNotes(userQuest.quest);
-  const meeting = userQuest.quest.content.postDialogue?.meeting;
-  const showScene =
-    props.showScene &&
-    !fieldNotes &&
-    !userData?.encounter &&
-    (userQuest.quest.questType === "starter" ||
-      !!meeting ||
-      !userQuest.quest.content.postDialogue);
   const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
@@ -651,6 +642,23 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If no background or scene, use default background & scene from quest
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
+  // The resident gives the briefing in person. Keep a field report compact unless
+  // the author supplied a scene for the quest or this particular stop.
+  const briefingNotes =
+    quest.questType === "starter" &&
+    quest.consecutiveObjectives &&
+    !!quest.content.postDialogue?.briefing &&
+    !quest.content.sceneBackground &&
+    !quest.content.sceneCharacters?.length &&
+    !activeObjective?.sceneBackground &&
+    !activeObjective?.sceneCharacters?.length;
+  const meeting = quest.content.postDialogue?.meeting;
+  const fieldNotes = hasFieldNotes(quest) || briefingNotes;
+  const showScene =
+    props.showScene &&
+    !fieldNotes &&
+    !userData?.encounter &&
+    (quest.questType === "starter" || !!meeting || !quest.content.postDialogue);
   const liveDialog =
     activeObjective?.task === "dialog" &&
     !!userData?.encounter?.steps.some(
@@ -922,7 +930,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           checkRewards={() => checkRewards({ questId: quest.id })}
           locked={!canProgress}
           include={include}
-          compact={props.compact}
+          compact={props.compact || briefingNotes}
         />
       </div>
     );
