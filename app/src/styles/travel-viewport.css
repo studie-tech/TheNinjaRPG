@@ -38,7 +38,7 @@
 }
 /* When actions follow the map, the dock and chat sit beside or below those
    actions. The map controls then only need their inset from the scene edge. */
-.sector-travel:has(> [data-travel-actions]) {
+.sector-travel:has(> [data-travel-actions]):not(:has([data-mission-scene])) {
   padding-bottom: var(--sector-bottom-nav-space);
   --sector-chat-space: 0px;
   --sector-corner-bottom: 1rem;
@@ -47,6 +47,10 @@
   & [data-travel-viewport] {
     --sector-bottom-nav-space: 0px;
   }
+}
+/* Keep travel actions mounted while a conversation uses the entire viewport. */
+.sector-travel:has([data-mission-scene]) > [data-travel-actions] {
+  display: none;
 }
 .sector-travel > [data-travel-actions] {
   flex: none;
