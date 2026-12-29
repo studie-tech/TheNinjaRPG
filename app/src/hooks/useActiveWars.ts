@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import {
+  getObjectiveWarDeadline,
   isLivingWorldWarParticipant,
   isWorldWarEligibleVillage,
 } from "@/libs/objectiveWar";
-import { DAY_S } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Discover participation slowly; keep visible war progress and known deadlines current. */
@@ -44,7 +44,7 @@ export const useActiveWars = (
       query.data?.flatMap((war) => [
         war.combatStartedAt,
         war.type !== "WORLD_WAR" && war.combatStartedAt && war.rules
-          ? war.combatStartedAt.getTime() + war.rules.durationDays * DAY_S * 1000
+          ? getObjectiveWarDeadline(war.combatStartedAt, war.rules)
           : null,
       ]) ?? [],
     [query.data],

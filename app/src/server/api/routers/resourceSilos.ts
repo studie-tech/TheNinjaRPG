@@ -223,7 +223,7 @@ export const resourceSilosRouter = createTRPCRouter({
           : undefined,
         (rewards.reward_war_damage > 0 || rewards.reward_war_healing > 0) &&
         user.villageId
-          ? fetchActiveWars(ctx.drizzle, user.villageId, user.userId, true)
+          ? fetchActiveWars(ctx.drizzle, user.villageId, user.userId)
           : [],
       ]);
       const payout = structuredClone(rewards);

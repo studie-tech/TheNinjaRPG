@@ -1456,7 +1456,7 @@ export const warRouter = createTRPCRouter({
     .input(z.object({ villageId: z.string(), isSummary: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const [wars, viewer] = await Promise.all([
-        fetchActiveWars(ctx.drizzle, undefined, undefined, input.isSummary),
+        fetchActiveWars(ctx.drizzle, undefined, undefined, input.isSummary ?? false),
         findWarViewer(ctx.drizzle, ctx.userId),
       ]);
       if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
@@ -1635,7 +1635,7 @@ export const warRouter = createTRPCRouter({
             client: ctx.drizzle,
             userId: ctx.userId,
           }),
-          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+          fetchActiveWars(ctx.drizzle),
           fetchVillages(ctx.drizzle),
           fetchAlliances(ctx.drizzle),
           fetchSector(ctx.drizzle, input.sectorId),
@@ -1832,7 +1832,7 @@ export const warRouter = createTRPCRouter({
         warRulesRead,
       ] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
-        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+        fetchActiveWars(ctx.drizzle),
         fetchVillages(ctx.drizzle),
         fetchAlliances(ctx.drizzle),
         fetchStructures(ctx.drizzle, input.targetVillageId),
@@ -2131,7 +2131,7 @@ export const warRouter = createTRPCRouter({
         }),
         fetchVillages(ctx.drizzle),
         fetchAlliances(ctx.drizzle),
-        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+        fetchActiveWars(ctx.drizzle),
       ]);
       // Derived
       const activeWar = allActiveWars.find((w) => w.id === input.warId);
@@ -2326,7 +2326,7 @@ export const warRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
-        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+        fetchActiveWars(ctx.drizzle),
         fetchRequest(ctx.drizzle, input.offerId, "WAR_ALLY", { allowMissing: true }),
         fetchAlliances(ctx.drizzle),
       ]);
@@ -2407,7 +2407,7 @@ export const warRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
-        fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+        fetchActiveWars(ctx.drizzle),
       ]);
       // Derived
       const activeWar = activeWars.find((w) => w.id === input.warId);
@@ -2681,7 +2681,7 @@ export const warRouter = createTRPCRouter({
         const [claimResult, defenderVillage, currentActiveWars] = await Promise.all([
           approvePendingWarDeclaration(ctx.drizzle, input.voteId),
           findVillageForVoteOnWarDeclaration(ctx.drizzle, voteRecord),
-          fetchActiveWars(ctx.drizzle, undefined, undefined, true),
+          fetchActiveWars(ctx.drizzle),
         ]);
         if (claimResult.rowsAffected === 0) {
           return errorResponse("Vote already processed");
@@ -2746,7 +2746,7 @@ export const warRouter = createTRPCRouter({
  * @param client - The database client
  * @param villageId - Optional village participation filter
  * @param userId - With villageId, filter by the player's effective allegiance instead
- * @param isSummary - Skip World War objectives and participant shrine settings on the list read
+ * @param isSummary - Skip objectives and participant shrine settings by default on the initial read
  * @param shrine - Limit the initial objective relation to a sector or its battle lobby
  * @returns The active wars
  */
@@ -2754,7 +2754,7 @@ export const fetchActiveWars = async (
   client: DrizzleClient,
   villageId?: string,
   userId?: string,
-  isSummary = false,
+  isSummary = true,
   shrine?: ShrineTarget,
 ) => {
   // Include pending settlements so ended wars can finish their strategic writes.

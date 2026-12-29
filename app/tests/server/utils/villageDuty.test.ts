@@ -84,7 +84,7 @@ it("loads authoritative wars for preloaded travel encounters before deciding hos
       preload,
     }),
   ).toBeNull();
-  expect(fetchWars).toHaveBeenCalledWith(client, undefined, undefined, true);
+  expect(fetchWars).toHaveBeenCalledWith(client);
   fetchWars.mockClear();
   expect(
     await prepareVillageDutyEncounter({

@@ -31,7 +31,6 @@ import { insertNotificationForSubmitNotification } from "@/queries/misc";
 import {
   clearWarMissionsForWars,
   deleteUnfinishedWarQuests,
-  deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
   deleteWarQueuesAndSeats,
@@ -47,7 +46,6 @@ import {
   markWarSettlementNotified,
   updateUserDataForFinishWarSettlement2,
   updateWarForFinishWarSettlement,
-  updateWarMercenaryForFinishWarSettlement,
   upsertWarContributionDeltas,
   wakeWarQueueUsers,
 } from "@/queries/war";
@@ -361,8 +359,6 @@ export const adminEndWorldWar = async (
       await deleteWarObjectivesByWarId(tx, activeWar.id);
       await deleteWarParticipantsByWarId(tx, activeWar.id);
       await deleteWarKillForAdminEndWar(tx, { warId: activeWar.id });
-      await deleteWarAllyForAdminEndWar(tx, { warId: activeWar.id });
-      await updateWarMercenaryForFinishWarSettlement(tx, new Date(), activeWar);
       await deleteUnfinishedWarQuests(tx, { villageIds });
       await clearWarMissionsForWars(tx, [activeWar.id]);
       await deleteWarForAdminEndWar(tx, { warId: activeWar.id });

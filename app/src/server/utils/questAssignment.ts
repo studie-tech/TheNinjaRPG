@@ -299,7 +299,7 @@ export const assignQuestToUser = async (args: {
     if (!user.villageId) {
       return errorResponse("You must be in a village for war missions");
     }
-    const warList = await fetchActiveWars(client, user.villageId, user.userId, true);
+    const warList = await fetchActiveWars(client, user.villageId, user.userId);
     if (
       !isWarMissionAvailable({
         questType: "war",
