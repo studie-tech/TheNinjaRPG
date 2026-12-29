@@ -285,6 +285,10 @@ it.each([
   ["ironPlate", 1, 0, undefined],
   ["supplyPost", 0, 2, undefined],
   ["brokenPost", 1, 0, undefined],
+  ["chalkOne", 0, 2, undefined],
+  ["chalkTwo", 1, 0, undefined],
+  ["chalkThree", 0, 2, undefined],
+  ["chalkFour", 1, 0, undefined],
   ["mapStand", 0, 2, undefined],
   ["surveyDraft", 0, 2, undefined],
   ["koiPond", 1, 0, undefined],
@@ -540,6 +544,40 @@ it("exposes the socket and darkens the recessed signal when the beacon cap is li
   const dark = sample(empty);
   expect(dark.blue).toBeLessThan(0.1);
   expect(dark.centre).toBeLessThan(dark.rim);
+});
+
+it.each([
+  ["chalkOne", 1],
+  ["chalkTwo", 2],
+  ["chalkThree", 3],
+  ["chalkFour", 4],
+] as const)("shows the %s tally on the approach side of the stone", (kind, count) => {
+  const { actors, snapshot } = fixture();
+  const site = { key: "corner", kind, x: 2, y: 3, facing: 2 } as const;
+  actors.sync({ ...snapshot, landmarks: [site] });
+  const mesh = actors.landmark(site.key)!.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error(`Missing ${kind}`);
+  const model = new Mesh(mesh.geometry, mesh.material);
+  const colour = model.geometry.getAttribute("color");
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1));
+  const chalk = (x: number, y: number) => {
+    ray.ray.origin.set(x, y, 1);
+    const hit = ray.intersectObject(model)[0];
+    return !!hit?.face && colour.getX(hit.face.a) > 0.75;
+  };
+  // Count above the crossing, then sample the diagonal in both gaps.
+  let strokes = 0,
+    inside = false;
+  for (let i = -36; i <= 36; i++) {
+    const white = chalk(i * 0.005, 0.426);
+    if (white && !inside) strokes++;
+    inside = white;
+  }
+  expect(strokes).toBe(Math.min(count, 3));
+  if (count >= 3) {
+    expect(chalk(-0.055, 0.325)).toBe(count === 4);
+    expect(chalk(0.055, 0.258)).toBe(count === 4);
+  }
 });
 
 it("cuts three distinct violet grooves into the face of the waymarker", () => {

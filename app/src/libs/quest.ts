@@ -474,9 +474,6 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
     const questId = resetQuest.ids[0]; // We only reset one quest at a time ever
     const quest = trackers.find((t) => t.id === questId);
     if (!quest) continue;
-    if (resetQuest.postObjectiveIds?.includes(resetQuest.info)) {
-      quest.hasRetriedEncounter = true;
-    }
     const target = quest.goals.find((g) => g.id === resetQuest.info);
     const objectiveIdsToRemove = [resetQuest.info];
     let goal = target;
@@ -500,7 +497,11 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
         collected,
       });
     });
-    if (target?.recentlyDied && awaitsRetry(quest.id)) {
+    // A village post already holds its own retry. Only automatic battles need
+    // a separate Retry action to stop them starting as soon as the player wakes.
+    if (resetQuest.postObjectiveIds?.includes(resetQuest.info)) {
+      quest.hasRetriedEncounter = true;
+    } else if (target?.recentlyDied && awaitsRetry(quest.id)) {
       quest.goals.push(ObjectiveTracker.parse({ id: target.id, recentlyDied: true }));
     }
   }

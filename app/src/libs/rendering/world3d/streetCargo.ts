@@ -47,6 +47,10 @@ export const cargoHalfWidth = {
   ironPlate: 0.3,
   supplyPost: 0.3,
   brokenPost: 0.3,
+  chalkOne: 0.27,
+  chalkTwo: 0.27,
+  chalkThree: 0.27,
+  chalkFour: 0.27,
   mapStand: 0.34,
   surveyDraft: 0.34,
   noticeBoard: 0.34,
@@ -152,6 +156,10 @@ export const createStreetCargo = (
         kind === "brokenPost"
       )
         brokenPost(face, kind);
+      else if (kind === "chalkOne") chalkPost(face, 1);
+      else if (kind === "chalkTwo") chalkPost(face, 2);
+      else if (kind === "chalkThree") chalkPost(face, 3);
+      else if (kind === "chalkFour") chalkPost(face, 4);
       else if (kind === "mapStand" || kind === "surveyDraft")
         mapStand(face, kind === "mapStand");
       else if (kind === "noticeBoard" || kind === "guardBoard")
@@ -1953,6 +1961,76 @@ const beacon = (face: Face, lit: boolean) => {
   capRing(face, gold, lid, [0, 1.01, 0]);
   for (const x of [-0.081, 0.081]) plank(face, brass, x, 1.01, 0, 0.033, 0.1, 0.05);
   plank(face, gold, 0, 1.11, 0, 0.23, 0.04, 0.056);
+};
+
+/** Keep the tally on the broad face, clear of the chipped corners. */
+const chalkPost = (face: Face, count: 1 | 2 | 3 | 4) => {
+  const slate: RGB = [18, 26, 34],
+    edge: RGB = [56, 68, 77],
+    dust: RGB = [139, 151, 149];
+  const p = (x: number, y: number, lift = 0): Point => [x, y, 0.161 - 0.14 * y + lift];
+  const rim = [
+    p(-0.233, 0),
+    p(0.23, 0),
+    p(0.212, 0.443),
+    p(0.153, 0.517),
+    p(0.064, 0.523),
+    p(0.031, 0.547),
+    p(-0.143, 0.565),
+    p(-0.21, 0.512),
+    p(-0.205, 0.269),
+  ];
+  const shoulder = rim.map(
+    ([x, y, z], i): Point => [1.14 * x, y * 1.06, z - (i % 2 ? 0.046 : 0.029)],
+  );
+  const back = shoulder.map(
+    ([x, y], i): Point => [x * 0.96, y * 0.95, i % 2 ? -0.153 : -0.126],
+  );
+  capRing(face, slate, rim, p(0, 0.28));
+  joinRings(face, edge, rim, shoulder, false);
+  joinRings(face, slate, shoulder, back, false);
+  capRing(face, slate, back, [0, 0.28, -0.14]);
+  stoneChips(face, slate, edge, 0.068, 0.47, 0.77);
+  face(edge, p(-0.187, 0.53, 0.001), p(-0.157, 0.552, 0.001), p(-0.114, 0.493, 0.001));
+  face(edge, p(0.223, 0.081, 0.001), p(0.218, 0.132, 0.001), p(0.116, 0.082, 0.001));
+
+  const chalk = surfaceVeins(face, p, [
+    [1.22, 0.001, dust],
+    [1, 0.002, [255, 255, 235]],
+  ]);
+  const strokes = Math.min(count, 3);
+  for (let i = 0; i < strokes; i++) {
+    const x = (i - (strokes - 1) / 2) * 0.112,
+      y = 0.115 + (i % 2) * 0.022;
+    chalk([
+      [x - 0.029, y, 0.009],
+      [x - 0.025, y + 0.013, 0.018],
+      [x + 0.007 * (i - 1), 0.308, 0.016],
+      [x + 0.011, 0.377, 0.021],
+      [x + 0.028, 0.46 - 0.012 * i, 0.015],
+      [x + 0.023, 0.474 - 0.012 * i, 0.012],
+    ]);
+    // Loose grains catch at the edges of each stroke and fall below it.
+    for (let j = 0; j < 19; j++) {
+      const grain = 0.007 * Math.cos(2.4 * j + i),
+        v = y - 0.056 + j * 0.021,
+        u = x + (v - 0.3) * 0.17 + 0.028 * Math.sin(8 * j + i);
+      face(
+        dust,
+        p(u, v, 0.003),
+        p(u + grain, v, 0.003),
+        p(u + 0.004, v + 2 * grain, 0.003),
+      );
+    }
+  }
+  if (count === 4)
+    chalk([
+      [-0.191, 0.418, 0],
+      [-0.142, 0.377, 0.038],
+      [0.03, 0.273, 0.029],
+      [0.153, 0.202, 0.036],
+      [0.199, 0.166, 0],
+    ]);
 };
 
 /** The splintered crown stays behind when the plate or supplies are taken. */

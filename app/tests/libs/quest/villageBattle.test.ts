@@ -210,6 +210,26 @@ describe("Village battle stops", () => {
     },
   );
 
+  it("keeps a single post when an automatic rematch becomes a village fight", () => {
+    const user = mission([{ id: "b1", recentlyDied: true, ...road }]);
+    const quest = user.userQuests[0]!.quest;
+    const reset = quest.content.objectives.find((o) => o.task === "reset_quest")!;
+    reset.resetObjectiveId = "b1";
+    const loss = getNewTrackers(user, [outcome("Lost")], context);
+    const [retry] = applyQuestResets(
+      loss.trackers,
+      loss.consequences.filter((c) => c.type === "reset_quest"),
+    );
+    expect(retry?.goals.filter((g) => g.id === "b1")).toHaveLength(1);
+    expect(retry?.goals.find((g) => g.id === "d1")?.done).toBe(true);
+    expect(encounterJourney(quest, retry)?.destination).toMatchObject({
+      id: "b1",
+      ...road,
+      done: false,
+      recentlyDied: false,
+    });
+  });
+
   it("snaps a completed opening dialogue to the village desk on the first reset", () => {
     const user = mission();
     const quest = user.userQuests[0]!.quest;
