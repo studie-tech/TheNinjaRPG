@@ -86,11 +86,10 @@ export function TavernScreen() {
   );
 
   return (
-    // A fallback must never show the inaccessible tavern's messages while it loads.
     <Conversation
-      key={lostAccess ? "fallback" : "selected"}
       {...convoProps}
       convo_title={conversation}
+      availableTaverns={availTaverns}
       tavernStyling
       allowChallenge
       topRightContent={

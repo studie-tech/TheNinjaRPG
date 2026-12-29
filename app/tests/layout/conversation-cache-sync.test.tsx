@@ -1023,9 +1023,9 @@ it.each(["", "<p>Unsent Tavern draft</p>"])(
   },
 );
 
-it("waits for the requested conversation before accepting new writing", async () => {
+it("keeps drafts separate and hides inaccessible history while switching taverns", async () => {
   const loaded = (id: string, title: string) => ({
-    data: [],
+    data: [comment(id, `Messages from ${title}`)],
     convo: { id, title, isPublic: true },
     nextCursor: null,
   });
@@ -1045,7 +1045,9 @@ it("waits for the requested conversation before accepting new writing", async ()
   vi.spyOn(contentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));
-  vi.spyOn(conversationComments, "ConversationComments").mockReturnValue(<div />);
+  vi.spyOn(conversationComments, "ConversationComments").mockImplementation(
+    ({ pages }) => <div>{pages?.[0]?.data[0]?.content}</div>,
+  );
   vi.spyOn(richInput, "default").mockImplementation(({ control, id, disabled }) => {
     const { field } = useController({ control, name: id });
     return (
@@ -1057,25 +1059,35 @@ it("waits for the requested conversation before accepting new writing", async ()
       />
     );
   });
-  const view = render(
-    <Conversation convo_title="A" refreshKey={0} title="Tavern" subtitle="" />,
-    { wrapper },
+  const tavern = (title: string, availableTaverns = ["A", "B"]) => (
+    <Conversation
+      convo_title={title}
+      availableTaverns={availableTaverns}
+      refreshKey={0}
+      title="Tavern"
+      subtitle=""
+    />
   );
-  await view.findByRole("textbox", { name: "Composer" });
+  const view = render(tavern("A"), { wrapper });
+  const composer = await view.findByRole("textbox", { name: "Composer" });
+  fireEvent.change(composer, { target: { value: "Only for A" } });
   writePlayerDraft(
     playerDraftKey("me", "conversation:b"),
     { comment: "Saved writing for B", quoteIds: null },
     { comment: "", quoteIds: null },
   );
-  view.rerender(
-    <Conversation convo_title="B" refreshKey={0} title="Tavern" subtitle="" />,
-  );
+  view.rerender(tavern("B"));
   expect(await view.findByText("Loading conversation…")).toBeTruthy();
   expect(view.queryByRole("textbox", { name: "Composer" })).toBeNull();
+  expect(view.getByText("Messages from A")).toBeTruthy();
+  view.rerender(tavern("B", ["B"]));
+  expect(view.queryByText("Messages from A")).toBeNull();
   await act(async () => finish(loaded("b", "B")));
   await waitFor(() =>
     expect(
       (view.getByRole("textbox", { name: "Composer" }) as HTMLTextAreaElement).value,
     ).toBe("Saved writing for B"),
   );
+  view.rerender(tavern("A"));
+  expect(await view.findByDisplayValue("Only for A")).toBeTruthy();
 });

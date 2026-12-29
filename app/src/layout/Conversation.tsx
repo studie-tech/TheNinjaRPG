@@ -50,6 +50,7 @@ import { mutateCommentSchema } from "@/validators/comments";
 /** Props that select a conversation and react to its events. */
 export interface ConversationLogicProps {
   convo_title?: string;
+  availableTaverns?: readonly string[];
   convo_id?: string;
   refreshKey: number;
   /** The compact panel remains visible while its phone dialog covers the full page. */
@@ -164,7 +165,12 @@ export const useConversation = (props: ConversationLogicProps) => {
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    placeholderData: (previousData) => previousData,
+    // Access to the last loaded tavern can change while another tab is loading.
+    placeholderData: (previousData) => {
+      if (!props.availableTaverns) return previousData;
+      const title = previousData?.pages[0]?.convo?.title;
+      return title && props.availableTaverns.includes(title) ? previousData : undefined;
+    },
   });
   const conversation = comments?.pages[0]?.convo;
   useConversationViewing(conversation?.id, isPageActive, props.isInChatPanel);

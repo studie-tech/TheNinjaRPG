@@ -160,15 +160,23 @@ it.each(["Global", "Konoki"])(
   },
 );
 
-it("leaves a tavern picked with staff access once staff play as a regular player", () => {
+it("keeps tab focus when switching from a hidden staff tavern's fallback", () => {
   storedTavern = "Shroud";
   role = "MODERATOR";
   const view = render(<Tavern />);
-  const staff = view.getByRole("heading", { name: "Conversation Shroud" });
+  const heading = view.getByRole("heading", { name: "Conversation Shroud" });
   playsAsPlayer = true;
   view.rerender(<Tavern />);
-  // A reused conversation would keep the previous messages while Global loads.
-  expect(staff.isConnected).toBe(false);
-  expect(view.getByRole("heading", { name: "Conversation Global" })).toBeDefined();
+  expect(heading.textContent).toBe("Conversation Global");
   expect(view.queryByRole("combobox")).toBeNull();
+  expect(conversation.default).toHaveBeenLastCalledWith(
+    expect.objectContaining({ availableTaverns: ["Global", "Konoki"] }),
+    undefined,
+  );
+  const konoki = view.getByRole("button", { name: "Konoki" });
+  konoki.focus();
+  storedTavern = "Konoki";
+  view.rerender(<Tavern />);
+  expect(heading.textContent).toBe("Conversation Konoki");
+  expect(document.activeElement).toBe(konoki);
 });
