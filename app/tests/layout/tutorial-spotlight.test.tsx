@@ -110,6 +110,18 @@ const stubHits = (hits: () => Element[]) =>
 describe("tutorial spotlight", () => {
   const box = { top: 100, left: 50, width: 120, height: 160 };
 
+  it("retains the ring without clipping a label over the top of a compact HUD", () => {
+    const mark = {
+      key: "ap",
+      label: "Turn and AP",
+      box: { ...box, top: 8, height: 44 },
+    };
+    render(<Spotlight box={box} pointer={false} marks={[mark]} />);
+    const tab = document.querySelector("[data-spotlight-keep].border-dashed span");
+    expect(tab?.textContent).toBe(mark.label);
+    expect(tab?.classList.contains("sr-only")).toBe(true);
+  });
+
   it("rings a map tile's hex and cuts the same hex from the dimmed page", () => {
     stubHits(() => [document.body]);
     render(<Spotlight box={box} pointer={false} shape="hex" />);

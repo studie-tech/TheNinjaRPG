@@ -348,6 +348,9 @@ export const SpotlightMarks = ({ marks }: { marks: SpotlightMark[] }) => (
 const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
   const { box, label } = mark;
   if (!label) return null;
+  // A short HUD at the viewport edge has no space for a tab above its counters.
+  const above = box.height < MARK_TAB_MIN_HEIGHT_PX;
+  const fits = box.top >= MARK_PADDING_PX + (above ? 22 : 6);
   return (
     <div
       data-spotlight-keep
@@ -361,13 +364,17 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
       }}
     >
       <span
-        className={cn(
-          "absolute max-w-[160px] truncate rounded-sm bg-sky-300 px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-sky-950 shadow",
-          // Inside the edge of a bar or a row of buttons the name would cover all of it.
-          box.height < MARK_TAB_MIN_HEIGHT_PX
-            ? "-top-0.5 left-0 -translate-y-full"
-            : "-top-2 left-1/2 -translate-x-1/2",
-        )}
+        className={
+          !fits
+            ? "sr-only"
+            : cn(
+                "absolute max-w-[160px] truncate rounded-sm bg-sky-300 px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-sky-950 shadow",
+                // Inside the edge of a bar or a row of buttons the name would cover all of it.
+                above
+                  ? "-top-0.5 left-0 -translate-y-full"
+                  : "-top-2 left-1/2 -translate-x-1/2",
+              )
+        }
       >
         {label}
       </span>
