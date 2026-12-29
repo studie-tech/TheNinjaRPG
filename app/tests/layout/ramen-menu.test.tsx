@@ -5,7 +5,7 @@ import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import type { UserStatus } from "@/drizzle/constants";
-import { IMG_RAMEN_WELCOME } from "@/drizzle/constants";
+import { IMG_RAMEN_WELCOME, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
 import * as ContentBox from "@/layout/ContentBox";
@@ -35,7 +35,7 @@ type PurchaseOptions = {
 let purchaseOptions: PurchaseOptions;
 let purchaseResult: FoodResult;
 let isPending = false;
-let sectorVillage: { id: string; structures: never[] } | null;
+let sectorVillage: { id: string; name: string; structures: never[] } | null;
 const replace = vi.fn();
 const prepareUserUpdate = vi.fn(() => 17);
 const completeTutorialAction = vi.fn(async () => {});
@@ -65,9 +65,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   isPending = false;
   user.status = "AWAKE";
+  user.isOutlaw = false;
   user.autoWakeUp = true;
   user.activeWars = [];
-  sectorVillage = { id: "host", structures: [] };
+  sectorVillage = { id: "host", name: "Shroud", structures: [] };
   purchaseResult = {
     success: true,
     message: "Food purchased",
@@ -132,6 +133,18 @@ describe("ramen menu", () => {
       expect(view.queryByRole("button")).toBeNull();
       expect(purchase).not.toHaveBeenCalled();
       expect(completeTutorialAction).not.toHaveBeenCalled();
+
+      user.isOutlaw = true;
+      host.villageId = VILLAGE_SYNDICATE_ID;
+      sectorVillage = { id: VILLAGE_SYNDICATE_ID, name: "Syndicate", structures: [] };
+      view.rerender(shop());
+      const notice = view.getByRole("status");
+      expect(notice.id).toBe("tutorial-ramen-menu");
+      expect(notice.textContent).toContain("Syndicate is a World War rival");
+      expect(notice.textContent).toContain(
+        "a ramen shop in your settlement or a safe zone",
+      );
+      expect(view.queryByRole("button")).toBeNull();
 
       host.warHealth = 0;
       view.rerender(shop());

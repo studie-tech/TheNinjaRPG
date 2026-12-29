@@ -20,7 +20,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Pagination from "@/layout/Pagination";
 import { QueryError } from "@/layout/QueryError";
-import Table from "@/layout/Table";
+import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { CypherBossLobby } from "@/layout/WarEventControls";
 import {
   areWarObjectivesRevealed,
@@ -102,6 +102,14 @@ export const WorldWarPanel = ({
     [participants],
   );
   const dailyKills = useMemo(() => data?.dailyKills ?? {}, [data?.dailyKills]);
+  const contributions = full.data?.contributions;
+  const strategic = useMemo(
+    () =>
+      showContributions && contributions
+        ? [...contributions].sort((a, b) => b.damage - a.damage)
+        : [],
+    [showContributions, contributions],
+  );
 
   const sortedParticipants = useMemo(
     () =>
@@ -1048,49 +1056,72 @@ export const WorldWarPanel = ({
         )}
         {!isFieldView && full.data && (
           <TabsContent value="contributions" className="space-y-4">
-            <div className="space-y-2">
-              <h4 className="text-sm font-semibold">Strategic Contributions</h4>
-              {full.data.contributions.length === 0 ? (
-                <p className="text-muted-foreground text-xs">
-                  No strategic contributions recorded yet.
-                </p>
-              ) : (
-                <Table
-                  data={full.data.contributions}
-                  columns={[
-                    { key: "username", header: "Ninja", type: "string" },
-                    { key: "damage", header: "War Points", type: "number" },
-                    { key: "recovery", header: "Recovery", type: "number" },
-                  ]}
-                  linkColumn="userId"
-                  linkPrefix="/userid/"
-                  linkDisabled={(row) => !row.userId}
-                />
-              )}
-            </div>
-            <div className="space-y-2">
-              <h4 className="text-sm font-semibold">Combat Record</h4>
-              {full.data.combatContributions.length === 0 ? (
-                <p className="text-muted-foreground text-xs">
-                  No PvP kills recorded yet.
-                </p>
-              ) : (
-                <Table
-                  data={full.data.combatContributions}
-                  columns={[
-                    { key: "username", header: "Ninja", type: "string" },
-                    { key: "kills", header: "Kills", type: "number" },
-                    { key: "losses", header: "Losses", type: "number" },
-                  ]}
-                  linkColumn="userId"
-                  linkPrefix="/userid/"
-                  linkDisabled={(row) => !row.userId}
-                />
-              )}
-            </div>
+            <ContributionTable
+              title="Strategic Contributions"
+              emptyText="No strategic contributions recorded yet."
+              rows={strategic}
+              columns={[
+                { key: "username", header: "Ninja", type: "string" },
+                { key: "damage", header: "War Points", type: "number" },
+                { key: "recovery", header: "Recovery", type: "number" },
+              ]}
+            />
+            <ContributionTable
+              title="Combat Record"
+              emptyText="No PvP kills recorded yet."
+              rows={full.data.combatContributions}
+              columns={[
+                { key: "username", header: "Ninja", type: "string" },
+                { key: "kills", header: "Kills", type: "number" },
+                { key: "losses", header: "Losses", type: "number" },
+              ]}
+            />
           </TabsContent>
         )}
       </Tabs>
     </div>
+  );
+};
+
+/** Keep both records within reach by paging each list independently in short groups. */
+const ContributionTable = <T extends { userId: string | null }>({
+  title,
+  emptyText,
+  rows,
+  columns,
+}: {
+  title: string;
+  emptyText: string;
+  rows: T[];
+  columns: ColumnDefinitionType<T, keyof T>[];
+}) => {
+  const [page, setPage] = useState(0);
+  const pageSize = 10;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground text-xs">{emptyText}</p>
+      ) : (
+        <Table
+          data={rows.slice(current * pageSize, (current + 1) * pageSize)}
+          columns={columns}
+          linkColumn="userId"
+          linkPrefix="/userid/"
+          linkDisabled={(row) => !row.userId}
+          compact
+        />
+      )}
+      {pages > 1 && (
+        <Pagination
+          current={current}
+          total={pages}
+          setPage={setPage}
+          className="my-0"
+        />
+      )}
+    </section>
   );
 };

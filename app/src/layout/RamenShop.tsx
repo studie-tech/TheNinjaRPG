@@ -80,8 +80,9 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
   if (sectorVillage && isWorldWarRival(userData, sectorVillage.id)) {
     return (
       <p id="tutorial-ramen-menu" role="status" className="p-3 text-center text-sm">
-        You cannot buy ramen in an enemy village during a World War. Leave this sector
-        to eat.
+        {userData.isOutlaw
+          ? `${sectorVillage.name} is a World War rival. Visit a ramen shop in your settlement or a safe zone.`
+          : "You cannot buy ramen in an enemy village during a World War. Leave this sector to eat."}
       </p>
     );
   }

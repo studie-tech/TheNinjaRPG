@@ -9,7 +9,13 @@ import {
 } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render as renderView } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderView,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import {
@@ -492,6 +498,50 @@ describe("WorldWarPanel", () => {
     expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
     expect(view.getByText("Shroud")).toBeDefined();
     expect(view.queryByText("Syndicate")).toBeNull();
+  });
+
+  it("pages ranked war points and combat records independently and preserves profile links", () => {
+    const contributions = Array.from({ length: 200 }, (_, i) => ({
+      userId: i ? `u-${i}` : null,
+      username: i ? `Ninja ${i}` : "Unknown ninja",
+      damage: i,
+      recovery: 0,
+    }));
+    const combatContributions = contributions.map(({ userId, username }, i) => ({
+      userId,
+      username,
+      kills: 200 - i,
+      losses: i,
+    }));
+    info = makeWorldWarInfo({ contributions, combatContributions });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Contributions" }), {
+      button: 0,
+    });
+    const strategic = within(
+      view.getByRole("region", { name: "Strategic Contributions" }),
+    );
+    const combat = within(view.getByRole("region", { name: "Combat Record" }));
+    expect(strategic.getAllByRole("row")).toHaveLength(11);
+    expect(combat.getAllByRole("row")).toHaveLength(11);
+    expect(strategic.getAllByRole("link")[0]?.getAttribute("href")).toBe(
+      "/userid/u-199",
+    );
+    expect(combat.getByText("Unknown ninja").closest("a")).toBeNull();
+    expect(contributions[0]?.damage).toBe(0);
+
+    fireEvent.click(strategic.getByRole("button", { name: "Page 20" }));
+    expect(strategic.getByText("Unknown ninja").closest("a")).toBeNull();
+    expect(combat.getByText("Unknown ninja")).toBeDefined();
+    fireEvent.click(combat.getByRole("button", { name: "Page 20" }));
+    expect(combat.getByRole("link", { name: "Ninja 199" })).toBeDefined();
+    expect(strategic.getByText("Unknown ninja")).toBeDefined();
+
+    info = makeWorldWarInfo({ contributions: contributions.slice(0, 3) });
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(strategic.getAllByRole("row")).toHaveLength(4);
+    expect(combat.getByText("No PvP kills recorded yet.")).toBeDefined();
+    expect(view.queryByRole("navigation")).toBeNull();
   });
 
   it("pages shrine cards after filtering and keeps the local attack on the first page", () => {
