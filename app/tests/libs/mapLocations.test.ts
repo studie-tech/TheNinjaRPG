@@ -5,6 +5,7 @@ import {
   getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
+  getUnmarkedObjectiveIds,
   groupMapLocations,
   publicQuestLocations,
 } from "@/libs/mapLocations";
@@ -365,6 +366,20 @@ describe("globe quest goals", () => {
 });
 
 describe("personal structure lifecycle", () => {
+  it("scopes structure exclusions to their quest and active target while keeping lesson ids", () => {
+    const actor = user([
+      { ...arrival, done: true, selectedNextObjectiveId: "dialog" },
+      { id: "dialog", done: false },
+    ]);
+    const active = getQuestMapLocations(actor, []);
+    expect(active[0]?.id).toBe("quest:q1:arrival");
+    const lesson = STARTER_QUEST_OBJECTIVES.pup;
+    const ids = getUnmarkedObjectiveIds(
+      [...active, ...publicQuestLocations([quest])],
+      [lesson],
+    );
+    expect([...ids].sort()).toEqual([lesson, "quest:q1:dialog"].sort());
+  });
   it("does not show private structures to visitors", () => {
     expect(getQuestMapLocations(user([], { userQuests: [] }), [])).toEqual([]);
   });
@@ -1202,14 +1217,14 @@ const renderThenMove = async (
     });
   group.children = project(locations);
   const sprites = [...group.children];
-  const recipes = travelActorPlacements({
+  const { actors: recipes } = travelActorPlacements({
     grid,
     viewer: actor,
     users: [],
     sector: actor.sector,
     bracketFilter: null,
     showUsers: true,
-    unmarkedObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
+    unmarkedObjectiveIds: getUnmarkedObjectiveIds(locations),
   });
   expect(recipes.filter((recipe) => recipe.questId)).toEqual([]);
   const client = new QueryClient();

@@ -361,20 +361,22 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   choose_occupation: {
     page: "/occupation",
-    how: "A trade earns ryo and materials on top of your missions.",
-    action: "Choose a trade under Jobs.",
+    how: "Your current trade counts. Check what each job needs and how long you’ll have to wait to switch.",
+    action: "In Jobs → Occupation, pick Select, Confirm Selection, then Choose.",
     targets: [],
   },
   job_contract_completed: {
     page: "/occupation",
-    how: "Contracts are your trade's daily work. A hunting contract counts once you win its last hunt; for crafters, any craft that earns crafting experience counts.",
-    action: "Complete a job contract.",
+    how: "Earlier work counts, even in another trade. Hunting quests count too. For crafters, a recipe showing EXP counts when it starts, even from the queue.",
+    action:
+      "Claim a Gathering quest, win the final hunt of a contract or earn crafting experience.",
     targets: [],
   },
   join_clan: {
     page: "/clanhall",
-    how: "Sending a request is enough; the clan decides whether to take you in.",
-    action: "Join a clan at the Clan Hall.",
+    how: "Membership or a new request counts. An earlier pending request alone won’t. In The Cold Trail, Go solo leaves pending requests open.",
+    action:
+      "In Clan Hall, open a clan or faction with a leader and use Requests → Send Request.",
     targets: [],
   },
   cook_meal: {
@@ -409,7 +411,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   collect_item: {
     page: "/travel",
-    how: "What you need is at the spot marked on your map. Walk there to pick it up.",
+    how: "If a timer starts, stay on the tile until the logbook confirms collection. Leaving early resets the timer.",
     action: "Walk to the marked spot on the map.",
     targets: [TUTORIAL_OBJECTIVE_MARKER_ID],
   },

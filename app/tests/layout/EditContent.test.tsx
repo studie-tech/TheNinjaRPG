@@ -456,9 +456,9 @@ const savedStructureQuest = {
   },
 } as Quest;
 
-const StructureObjectiveForm = () => {
+const StructureObjectiveForm = ({ quest = savedStructureQuest }: { quest?: Quest }) => {
   const { form, objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
-    savedStructureQuest,
+    quest,
     async () => undefined,
   );
   return (
@@ -466,8 +466,8 @@ const StructureObjectiveForm = () => {
       <FormErrorSummary form={form} />
       <ObjectiveFormWrapper
         idx={0}
-        quest={savedStructureQuest}
-        availableTags={["move_to_location"]}
+        quest={quest}
+        availableTags={[quest.content.objectives[0]!.task]}
         hideTagType
         objective={objectives[0]!}
         objectives={objectives}
@@ -481,6 +481,54 @@ const StructureObjectiveForm = () => {
 };
 
 describe("quest structure drafts", () => {
+  withRadixBrowserGlobals();
+  it("sets and clears a prop without replacing a story item's name or marker", async () => {
+    const objective = getObjectiveSchema("collect_item").parse({
+      id: "find",
+      task: "collect_item",
+      sector: 5,
+      longitude: 3,
+      latitude: 4,
+      item_name: "Metal shard",
+      image: "https://uploadthing.b-cdn.net/f/shard.webp",
+    });
+    const quest = {
+      ...savedObjectiveQuest,
+      content: { ...savedObjectiveQuest.content, objectives: [objective] },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    fireEvent.click(view.getByRole("combobox", { name: "Collection prop (optional)" }));
+    fireEvent.click(
+      await view.findByRole("option", { name: "Blacksteel shard in split stone" }),
+    );
+    expect(await view.findByDisplayValue("Metal shard")).toBeTruthy();
+    for (const collectProp of ["blacksteelShard", ""]) {
+      if (!collectProp) {
+        await setField(view, "item_name", "M");
+        fireEvent.click(
+          view.getByRole("button", { name: "Clear Collection prop (optional)" }),
+        );
+        const input = view.getByLabelText("Collection item name");
+        await act(async () => {
+          input.focus();
+        });
+        for (const value of ["Me", "Met", "Meta", "Metal shard"]) {
+          await act(async () => {
+            fireEvent.input(input, { target: { value } });
+          });
+          expect(view.queryByLabelText("Collection item name") === input).toBe(true);
+          expect(document.activeElement === input).toBe(true);
+        }
+        fireEvent.blur(input);
+      }
+      fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+      await waitFor(() =>
+        expect(saveQuest.mock.lastCall?.[0]).toMatchObject({
+          data: { content: { objectives: [{ ...objective, collectProp }] } },
+        }),
+      );
+    }
+  });
   it.each([
     ["structureScale", "6", "2"],
     ["locationName", "N".repeat(101), "Repaired tower"],

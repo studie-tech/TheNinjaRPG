@@ -834,11 +834,21 @@ export const EncountersAtLocation = z.object({
   task: z.literal("win_encounter_at_location"),
 });
 
+/** Small ground props leave the centre of a collection tile free for the player. */
+export const collectionProps = [
+  "blacksteelShard",
+  "resonantFork",
+  "inkCase",
+  "ledgerPacket",
+  "oilFlask",
+] as const;
+
 export const CollectItem = z.object({
   ...baseObjectiveFields,
   task: z.literal("collect_item"),
   item_name: z.string().min(3).prefault("Secret scroll"),
   collectItemIds: z.array(z.string()).prefault([]),
+  collectProp: z.enum(["", ...collectionProps]).optional(),
   delete_on_complete: z.coerce.boolean().prefault(false),
   collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
   resourceKind: z

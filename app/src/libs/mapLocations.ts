@@ -64,7 +64,7 @@ export const isQuestPresentationOnlyChange = <
       ...value.content,
       nodePositions: undefined,
       objectives: value.content.objectives.map((objective) => {
-        const fields = new Set(Object.keys(mapLocationFields));
+        const fields = new Set([...Object.keys(mapLocationFields), "collectProp"]);
         return Object.fromEntries(
           Object.entries(objective).filter(([key]) => !fields.has(key)),
         );
@@ -77,6 +77,20 @@ export const isQuestPresentationOnlyChange = <
 /** Stable artwork identity lets an active quest enrich public scenery without duplicating it. */
 export const questLocationId = (questId: string, objectiveId: string) =>
   `quest:${questId}:${objectiveId}`;
+
+/** Structures can inherit the artwork of an earlier objective. Hide only their active
+ * target’s pin. A tutorial conversation or actor names its objective directly. */
+export const getUnmarkedObjectiveIds = (
+  locations: readonly MapLocation[],
+  storyIds: readonly string[] = [],
+) => {
+  const ids = new Set(storyIds);
+  for (const { active, questId, objectiveId } of locations) {
+    if (active && questId && objectiveId)
+      ids.add(questLocationId(questId, objectiveId));
+  }
+  return ids;
+};
 
 /** Only neutral location presentation crosses the public boundary. */
 export const publicQuestLocations = (

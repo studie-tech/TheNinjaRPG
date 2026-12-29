@@ -60,7 +60,7 @@ const recipes = (users: SectorUser[], patch: Partial<TravelActorsSnapshot> = {})
     showUsers: true,
     unmarkedObjectiveIds: new Set(),
     ...patch,
-  });
+  }).actors;
 
 describe("travel actor snapshots", () => {
   it("shows duty copies across brackets with profile information but no combat or healing actions", () => {
@@ -307,7 +307,7 @@ describe("travel actor snapshots", () => {
     users.push(player({ userId: "fighter", status: "BATTLE", battleId: "fight" }));
     const initial = recipes(users);
     const previous = new Map(initial.map((recipe) => [recipe.key, recipe]));
-    const next = travelActorPlacements(
+    const { actors: next } = travelActorPlacements(
       {
         grid,
         users: [
@@ -329,7 +329,7 @@ describe("travel actor snapshots", () => {
         .map((recipe) => [recipe.key, recipe.offset])
         .sort(),
     ).toEqual(initial.map((recipe) => [recipe.key, recipe.offset]).sort());
-    const remaining = travelActorPlacements(
+    const { actors: remaining } = travelActorPlacements(
       {
         grid,
         users: [users[3]!],

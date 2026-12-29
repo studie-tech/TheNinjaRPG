@@ -243,6 +243,42 @@ describe("getStoryObjectiveFocus", () => {
     expect(focus?.countsFor).toBeUndefined();
   });
 
+  it("keeps a timed collection on the map until the logbook confirms it", () => {
+    const guide = getStoryObjectiveGuide("collect_item");
+    expect(guide?.page).toBe("/travel");
+    expect(guide?.how).toContain("stay on the tile");
+    expect(guide?.how).toContain("resets the timer");
+  });
+
+  it("credits an existing trade and work across occupations", () => {
+    const choose = getStoryObjectiveGuide("choose_occupation");
+    const work = getStoryObjectiveGuide("job_contract_completed");
+    for (const task of ["choose_occupation", "job_contract_completed"] as const) {
+      expect(getStoryObjectiveGuide(task)?.page).toBe("/occupation");
+      expect(getObjectiveActionGuide({ task })?.href).toBe("/occupation");
+    }
+    expect(choose?.how).toContain("current trade counts");
+    expect(choose?.action).toContain("Confirm Selection");
+    expect(work?.how).toContain("even in another trade");
+    expect(work?.how).toContain("when it starts");
+    expect(work?.action).toContain("final hunt");
+    expect(work?.action).toContain("Gathering quest");
+  });
+
+  it("distinguishes a new application from going solo with a pending request", () => {
+    const guide = getStoryObjectiveGuide("join_clan");
+    const card = getObjectiveActionGuide({ task: "join_clan" });
+    expect(guide?.page).toBe("/clanhall");
+    expect(card?.href).toBe(guide?.page);
+    expect(guide?.how).toContain("Membership or a new request counts");
+    expect(guide?.how).toContain("earlier pending request");
+    expect(guide?.action).toContain("clan or faction");
+    expect(guide?.action).toContain("Requests → Send Request");
+    expect(card?.hint).toContain("real application");
+    expect(guide?.how).toContain("Go solo leaves pending requests open");
+    expect(card?.hint).toContain("Go solo pays the same");
+  });
+
   it("follows a running errand that counts towards the chapter", () => {
     const focus = getStoryObjectiveFocus(
       user(

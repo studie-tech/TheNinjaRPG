@@ -308,17 +308,15 @@ export const createWorldTravelActors = (options: {
     }
   >();
   const landmarkPosition = (key: string) => landmarks.get(key)?.root.position;
-  const syncLandmarks = (next: TravelActorsSnapshot) => {
+  const syncLandmarks = (sector: number, sites: readonly StoryLandmark[]) => {
     for (const [key, prop] of landmarks) {
-      if (next.landmarks?.some((site) => site.key === key && site.kind === prop.kind))
-        continue;
+      if (sites.some((site) => site.key === key && site.kind === prop.kind)) continue;
       prop.root.removeFromParent();
       prop.release();
       landmarks.delete(key);
     }
-    if (!next.landmarks) return;
-    for (const site of next.landmarks) {
-      const point = options.point(next.sector, site.x, site.y);
+    for (const site of sites) {
+      const point = options.point(sector, site.x, site.y);
       if (!point) continue;
       const prop = landmarkPlacement[site.kind];
       let root = landmarks.get(site.key)?.root;
@@ -337,8 +335,12 @@ export const createWorldTravelActors = (options: {
       if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
       // Large props share space with a resident only at staffed posts. Keep
       // unattended wells on their own tile, clear of lamps on adjacent roads.
-      const offset =
-        site.besideResident && site.facing !== undefined ? (prop?.beside ?? 0.9) : 0;
+      // Leave the 1.8 m objective marker and the player's standing spot clear.
+      const offset = site.besideMarker
+        ? 1.3
+        : site.besideResident && site.facing !== undefined
+          ? (prop?.beside ?? 0.9)
+          : 0;
       const centre = site.kind === "well" && !site.besideResident;
       const x =
         point.x + (centre ? 0 : (prop?.x ?? 0)) + offset * Math.cos(root.rotation.y);
@@ -492,11 +494,12 @@ export const createWorldTravelActors = (options: {
       if (working?.timer?.id !== site?.timer?.id) lastStrike = -1;
       working = site;
       snapshot = next;
-      if (landmarks.size || next.landmarks?.length) syncLandmarks(next);
-      const placements = travelActorPlacements(
+      const { actors: placements, landmarks: sites } = travelActorPlacements(
         next,
         new Map([...records].map(([key, record]) => [key, record.placement])),
       );
+      // Collection props share the rendering lifecycle of posts, but never block a route.
+      if (landmarks.size || sites.length) syncLandmarks(next.sector, sites);
       const wanted = new Set(placements.map((placement) => placement.key));
       for (const [key, record] of records)
         if (!wanted.has(key)) {

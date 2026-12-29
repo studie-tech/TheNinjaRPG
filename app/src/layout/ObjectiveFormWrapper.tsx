@@ -33,9 +33,11 @@ import type { DeepPartial } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { ZodAllTags } from "@/validators/combat";
 import { getTagSchema, questBuffTypes, questDebuffTypes } from "@/validators/combat";
+import { villageScenery } from "@/validators/encounter";
 import { supportsMapStructure } from "@/validators/mapLocation";
 import type { AllObjectivesType } from "@/validators/objectives";
 import {
+  collectionProps,
   getObjectiveSchema,
   InstantTasks,
   ProtectAllyObjective,
@@ -309,13 +311,19 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           "task",
           "id",
           "image",
-          "item_name",
           "reward",
           "completed",
           // Mastery promotions are claimed only with the quest's final reward.
           "reward_mastery_stat",
           "reward_mastery_rank",
         ].includes(value),
+    )
+    .filter(
+      (value) =>
+        String(value) !== "item_name" ||
+        (watchTask === "collect_item" &&
+          ((watchAll.collectProp !== undefined && !watchAll.collectItemIds?.length) ||
+            !objectiveSchema.shape[value].safeParse(watchAll[value]).success)),
     )
     .filter((value) => {
       return (
@@ -388,6 +396,16 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const innerType = unwrapFieldSchema(objectiveSchema.shape[value]);
       const rewardCatalogEntry = rewardCatalogFormEntry(value, rewardCatalogs);
       if (rewardCatalogEntry) return rewardCatalogEntry;
+      if (String(value) === "collectProp")
+        return {
+          id: value,
+          type: "db_values",
+          label: "Collection prop (optional)",
+          values: collectionProps.map((id) => ({ id, name: villageScenery[id].label })),
+          resetButton: true,
+        };
+      if (String(value) === "item_name")
+        return { id: value, type: "text", label: "Collection item name" };
       if (value === "structureAssetId")
         return {
           id: value,

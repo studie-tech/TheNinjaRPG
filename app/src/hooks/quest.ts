@@ -181,6 +181,11 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       if (objective.task === "move_to_location" && data.image) {
         objective.image = data.image;
       } else if (objective.task === "collect_item") {
+        // Story props can have an authored name and marker without an inventory item.
+        if (objective.collectProp !== undefined && !objective.collectItemIds.length) {
+          objective.image ||= IMG_AVATAR_DEFAULT;
+          return objective;
+        }
         objective.image = IMG_AVATAR_DEFAULT;
         objective.item_name = "Unknown";
         const subset = items?.filter((i) => objective.collectItemIds.includes(i.id));

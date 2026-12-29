@@ -58,6 +58,7 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp } from "@/libs/quest";
+import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -702,7 +703,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const focusesTutorialClaim =
     userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
+  const canGoSolo = !!getColdTrailSoloChoice(userQuest, tracker);
   const awaitsPlayerAction =
+    canGoSolo ||
     (activeObjective?.task === "dialog" && !activeObjective.overworldPlacementId) ||
     (allDone && !userQuest.completed && quest.questType !== "achievement");
   const progressBlockedMessage =
@@ -1233,6 +1236,20 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           )}
 
         {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
+        {canProgress && canGoSolo && (
+          <div className={cn("text-center", showScene && "px-3 pb-3")}>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={isCheckingRewards}
+              onClick={() => checkRewards({ questId: quest.id, goSolo: true })}
+            >
+              Go solo
+            </Button>
+            <p className="text-sm">Same rewards. Any pending request stays open.</p>
+          </div>
+        )}
         {props.compact || focusesTutorialClaim ? questSummary : null}
         {!props.compact && questAction}
       </div>

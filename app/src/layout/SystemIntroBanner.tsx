@@ -84,12 +84,12 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
     body: "Buy special items and trade with other players here. Your primary element awakens automatically at Genin; optional element re-rolls are in your profile settings.",
   },
   clan: {
-    title: "Clans",
-    body: "A clan shares a hall, battles and bonuses. Send a request to join one, or found your own later when you can afford it.",
+    title: "Clans and factions",
+    body: "Clans and Syndicate factions fight together. Requests → Send Request sends an application to the leader. In The Cold Trail, you can choose Go solo in your logbook and keep any pending request open.",
   },
   occupation: {
     title: "Jobs",
-    body: "Choose gathering, hunting or crafting; you keep your experience when you switch. Visit Tasks for a daily assignment or Supply Request to exchange extra items.",
+    body: "Choose Gathering, Hunter or Crafting under Occupation. Check the wait before switching jobs. You keep your experience. Tasks offers daily work and Supply Request lets you trade spare items.",
   },
   auction: {
     title: "The Auction House",

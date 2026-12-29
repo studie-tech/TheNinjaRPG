@@ -68,6 +68,27 @@ describe("quest structure authoring", () => {
     after.content.objectives[0]!.longitude = 12;
     expect(isQuestPresentationOnlyChange(before, after)).toBe(false);
   });
+  it("treats a collection prop as optional scenery and keeps its timer mechanical", () => {
+    const quest = (collectProp?: string, collect_time_minutes = 0.5) =>
+      QuestValidator.parse({
+        ...draft,
+        publicLocations: false,
+        content: {
+          ...draft.content,
+          objectives: [
+            { id: "find", task: "collect_item", collectProp, collect_time_minutes },
+          ],
+        },
+      });
+    const withProp = quest("blacksteelShard");
+    expect(withProp.content.objectives[0]).toMatchObject({
+      collectProp: "blacksteelShard",
+    });
+    expect(isQuestPresentationOnlyChange(quest(), withProp)).toBe(true);
+    expect(isQuestPresentationOnlyChange(withProp, quest(""))).toBe(true);
+    expect(isQuestPresentationOnlyChange(withProp, quest("", 1))).toBe(false);
+    expect(() => quest("gate")).toThrow();
+  });
   it("preserves designer positions through validation without invalidating quest runs", () => {
     const before = QuestValidator.parse(draft);
     expect(before.content.nodePositions).toBeUndefined();

@@ -1,7 +1,8 @@
-import type { QuestType } from "@/drizzle/constants";
+import { BLACKSTEEL_CHAPTERS, MasteryNames, type QuestType } from "@/drizzle/constants";
 import type { getNewTrackers } from "@/libs/quest";
 import type { RewardChoiceOwnership } from "@/libs/rewardChoice";
 import {
+  QuestTracker,
   WinChakraStorm,
   WinKessenChallenge,
   WinSilentBlade,
@@ -239,3 +240,55 @@ export const comparableTrackers = <T extends { id: string; startAt?: string }>(
   trackers
     ?.map(({ startAt: _startAt, ...tracker }) => tracker)
     .sort((a, b) => a.id.localeCompare(b.id));
+
+/** The Cold Trail after choosing to apply, before sending a request. */
+export const coldTrailUser = (
+  id: string = BLACKSTEEL_CHAPTERS.find((chapter) => chapter.chapter === 12)!.questId,
+) => {
+  const quest = trackerQuest(
+    id,
+    [
+      {
+        id: "d3",
+        task: "dialog",
+        description: "Ask a clan?",
+        nextObjectiveId: [
+          { text: "Apply", nextObjectiveId: "c4" },
+          { text: "Alone", nextObjectiveId: "d4" },
+        ],
+      },
+      { id: "c4", task: "join_clan", value: 1, nextObjectiveId: "d4" },
+      {
+        id: "d4",
+        task: "dialog",
+        description: "Which tin?",
+        nextObjectiveId: [{ text: "Check the lids", nextObjectiveId: "w1" }],
+      },
+      { id: "w1", task: "win_quest" },
+    ],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      successDescription: "You found it.",
+      content: { reward: { reward_exp: 3750 } },
+    },
+  );
+  const goals = [
+    { id: "d3", done: true, collected: true, selectedNextObjectiveId: "c4" },
+    { id: "c4", done: false, value: 0, selectedNextObjectiveId: "d4" },
+  ];
+  return trackerUser(
+    [
+      { quest, endAt: null },
+      { quest: trackerQuest("tier", [], "tier"), endAt: null },
+    ],
+    [QuestTracker.parse({ id, goals })],
+    {
+      status: "AWAKE",
+      updatedAt: new Date(),
+      earnedExperience: 0,
+      clanId: null,
+      ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
+    },
+  );
+};

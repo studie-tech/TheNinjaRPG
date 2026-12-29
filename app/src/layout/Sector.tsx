@@ -103,6 +103,7 @@ import {
   getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
+  getUnmarkedObjectiveIds,
   groupMapLocations,
 } from "@/libs/mapLocations";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
@@ -3196,8 +3197,7 @@ const Sector = (props: SectorProps) => {
   const showsPup = !!ridge;
   const unmarkedObjectiveIds = useMemo(
     () =>
-      new Set([
-        ...questLocations.filter((l) => l.active).map((l) => l.objectiveId),
+      getUnmarkedObjectiveIds(questLocations, [
         ...(showsPup ? [STARTER_QUEST_OBJECTIVES.pup] : []),
         ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
       ]),

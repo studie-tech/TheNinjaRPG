@@ -25,6 +25,11 @@ import {
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
+import {
+  getGlobeQuestGoals,
+  getQuestMapLocations,
+  getUnmarkedObjectiveIds,
+} from "@/libs/mapLocations";
 import * as wander from "@/libs/overworldWander";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
@@ -58,6 +63,7 @@ import { sectorNeighborDirections } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { type VillagePost, villagePost } from "@/validators/encounter";
+import { CollectItem, QuestTracker } from "@/validators/objectives";
 import { deferred } from "../../setup/deferred";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 import { compile } from "../../setup/standardShader";
@@ -418,6 +424,112 @@ it("adds a separate white strip beside the first in the narrow recovery close-up
   }
   expect(ready.right.min.x - ready.left.max.x).toBeGreaterThan(0.1);
 });
+
+it.each([false, true])(
+  "keeps collection scenery beside the rolled tile through cancellation and return (third person %s)",
+  async (thirdPerson) => {
+    const { actors, snapshot, visible, update, pickAt } = fixture(true, () => 1.5);
+    vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+      sprite: new Sprite(),
+      dispose: vi.fn(),
+    }));
+    const objective = CollectItem.parse({
+      id: "c1",
+      task: "collect_item",
+      image: "https://uploadthing.b-cdn.net/f/shard.webp",
+      sectorType: "random",
+      locationType: "random",
+      collect_time_minutes: 0.5,
+      collectProp: "blacksteelShard",
+    });
+    const quest = { id: "trail", content: { objectives: [objective] } };
+    const tracker = QuestTracker.parse({
+      id: quest.id,
+      goals: [{ id: objective.id, done: false, sector: snapshot.sector }],
+    });
+    const viewer = {
+      ...snapshot.viewer,
+      sector: snapshot.sector,
+      userQuests: [{ questId: quest.id, quest }],
+      questData: [tracker],
+    } as unknown as NonNullable<TravelActorsSnapshot["viewer"]>;
+    const key = "quest:trail:c1";
+    const goal = tracker.goals[0]!;
+    const sync = (sector = snapshot.sector) => {
+      actors.sync({ ...snapshot, viewer, sector, thirdPerson });
+      return actors.landmark(key)?.root;
+    };
+    expect(sync()).toBeUndefined();
+    goal.longitude = 2;
+    goal.latitude = 2;
+    const root = sync()!;
+    expect(root.children[0]).toBeInstanceOf(Mesh);
+    const bounds = new Box3().setFromObject(root);
+    expect(bounds.min.y).toBeCloseTo(1.5);
+    expect(bounds.min.x).toBeGreaterThan(6.9);
+    for (const point of [bounds.min, bounds.max])
+      expect(insideTravelCell({ x: point.x - 6, z: point.z + 6 })).toBe(true);
+    expect(getQuestMapLocations(viewer, [])).toEqual([]);
+    expect(getGlobeQuestGoals(viewer)[0]?.tile).toEqual({ col: 2, row: 2 });
+    const structure = {
+      active: true,
+      questId: "other",
+      objectiveId: objective.id,
+      id: "quest:other:c1",
+      sector: snapshot.sector + 1,
+      longitude: 1,
+      latitude: 1,
+      name: "Tower",
+      description: "",
+      assetId: "tower",
+      scale: 1,
+    };
+    snapshot.unmarkedObjectiveIds = getUnmarkedObjectiveIds([structure]);
+    expect(sync() === root).toBe(true);
+    expect(actors.records.has(key)).toBe(true);
+    snapshot.unmarkedObjectiveIds = getUnmarkedObjectiveIds([
+      { ...structure, sector: snapshot.sector },
+    ]);
+    expect(sync() === root).toBe(true);
+    visible("near");
+    update(1000);
+    await settle();
+    const player = actors.records.get("user:viewer")!;
+    expect(player.placement.offset).toEqual({ x: 0, y: 0 });
+    expect(pickAt(player.proxy)).toMatchObject({
+      type: "questMarker",
+      questId: quest.id,
+    });
+    goal.timestamp = new Date(0).toISOString();
+    goal.collectDeadline = new Date(30000).toISOString();
+    expect(sync()).toBe(root);
+    delete goal.timestamp;
+    delete goal.collectDeadline;
+    expect(sync()).toBe(root);
+    expect(sync(snapshot.sector + 1)).toBeUndefined();
+    expect(root.parent).toBeNull();
+    const recovered = sync()!;
+    expect(recovered.position).toEqual(root.position);
+    goal.done = true;
+    expect(sync()).toBeUndefined();
+    expect(recovered.parent).toBeNull();
+    expect(actors.records.has(key)).toBe(false);
+    goal.done = false;
+    snapshot.unmarkedObjectiveIds = getUnmarkedObjectiveIds([
+      {
+        ...structure,
+        questId: quest.id,
+        id: "quest:trail:d1",
+        sector: snapshot.sector,
+      },
+    ]);
+    expect(sync()).toBeUndefined();
+    expect(actors.records.has(key)).toBe(false);
+    snapshot.unmarkedObjectiveIds = getUnmarkedObjectiveIds([], [objective.id]);
+    expect(sync()).toBeUndefined();
+    expect(actors.records.has(key)).toBe(false);
+  },
+);
 
 it("leaves the red cord and brass bell in place when the unlit shard comes free", () => {
   const { actors, snapshot } = fixture();

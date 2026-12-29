@@ -24,7 +24,7 @@ import {
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { DAY_S } from "@/utils/time";
-import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
+import { coldTrailUser, letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -182,6 +182,32 @@ const renderDialogStep = (
 };
 
 describe("logbook dialog steps", () => {
+  it.each(["default", "sector"] as const)(
+    "offers Go solo beside the open clan objective in %s",
+    (layout) => {
+      const user = coldTrailUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      expect(screen.getByRole("link", { name: "Visit the clan hall" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Go solo" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, goSolo: true });
+    },
+  );
+
   it("sends a live choice to its saved post and leaves ordinary fallback replies available", () => {
     const quest = {
       id: "copies",

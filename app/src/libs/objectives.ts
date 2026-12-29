@@ -163,17 +163,17 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   choose_occupation: {
     href: "/occupation",
     label: "Choose a job",
-    hint: "Pick a job: gathering, hunting or crafting.",
+    hint: "Choose Gathering, Hunter or Crafting under Occupation. Check the wait before switching. If you already have a trade, keep it and reload once if needed.",
   },
   join_clan: {
     href: "/clanhall",
     label: "Visit the clan hall",
-    hint: "Send a join request to a clan, or found one of your own.",
+    hint: "Membership counts. At home, open a clan or faction with a leader. Requests → Send Request sends a real application. In The Cold Trail, Go solo pays the same and keeps pending requests open.",
   },
   job_contract_completed: {
     href: "/occupation",
     label: "Open your job",
-    hint: "Finish one contract of your job: win every hunt of a hunting contract, complete a gathering contract, or craft an item that earns crafting experience.",
+    hint: "In Occupation, claim a Gathering quest, win the final hunt of a contract or earn crafting experience. Earlier work counts. If it’s already recorded, reload once before doing more.",
   },
 };
 

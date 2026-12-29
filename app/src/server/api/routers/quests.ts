@@ -62,6 +62,7 @@ import {
   isLocationObjective,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import {
   atHandIn,
   canFinishInteraction,
@@ -1643,7 +1644,13 @@ export const questsRouter = createTRPCRouter({
 
   checkRewards: protectedProcedure
     .meta({ mcp: { description: "Check and claim quest rewards" } })
-    .input(z.object({ questId: z.string(), nextObjectiveId: z.string().optional() }))
+    .input(
+      z.object({
+        questId: z.string(),
+        nextObjectiveId: z.string().optional(),
+        goSolo: z.literal(true).optional(),
+      }),
+    )
     .output(
       userDeltaResponseSchema.extend({
         // Only a newly committed Genin graduation carries a conversion receipt.
@@ -1730,9 +1737,8 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
-      const definition = user.userQuests.find(
-        (entry) => entry.questId === input.questId,
-      )?.quest;
+      const current = user.userQuests.find((entry) => entry.questId === input.questId);
+      const definition = current?.quest;
       const tracker = user.questData?.find((t) => t.id === input.questId);
       if (tracker?.fieldWork)
         return errorResponse("Finish gathering at the resource on the map.");
@@ -1749,6 +1755,17 @@ export const questsRouter = createTRPCRouter({
         input.nextObjectiveId,
       );
       if (villageBlock) return errorResponse(villageBlock);
+
+      if (input.goSolo) {
+        const solo = getColdTrailSoloChoice(current, tracker);
+        if (!solo || input.nextObjectiveId !== undefined)
+          return errorResponse(
+            "Going solo is only available at the open clan step of The Cold Trail.",
+          );
+        // Change just the saved reply. The normal progress claim persists it without
+        // crediting a clan application or answering the next dialogue.
+        solo.answer.selectedNextObjectiveId = solo.nextObjectiveId;
+      }
 
       // Figure out if any finished quests & get rewards
       const reward = getReward(user, input.questId, input.nextObjectiveId, settings);

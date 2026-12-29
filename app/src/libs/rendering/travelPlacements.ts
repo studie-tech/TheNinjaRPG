@@ -7,6 +7,7 @@ import {
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ResourceSite } from "@/libs/fieldResources";
 import type { TerrainHex } from "@/libs/hexgrid";
+import { questLocationId } from "@/libs/mapLocations";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
@@ -44,8 +45,9 @@ export const travelActorPlacements = (
     string,
     Pick<TravelActorPlacement, "tile" | "offset">
   > = new Map(),
-): TravelActorPlacement[] => {
+) => {
   const recipes: TravelActorPlacement[] = [];
+  const landmarks = snapshot.landmarks?.slice() ?? [];
   const grouped = new Map<string, SectorUser[]>();
   for (const user of snapshot.users) {
     if (!canShowTravelUser(snapshot, user)) continue;
@@ -121,25 +123,48 @@ export const travelActorPlacements = (
         objective.questId === snapshot.liveQuestId ||
         snapshot.unmarkedObjectiveIds.has(objective.id) ||
         !("image" in objective) ||
-        !objective.image ||
+        (!objective.image &&
+          !(objective.task === "collect_item" && objective.collectProp)) ||
         !("longitude" in objective) ||
         !("latitude" in objective)
       )
         continue;
+      const key = questLocationId(objective.questId, objective.id);
+      if (snapshot.unmarkedObjectiveIds.has(key)) continue;
       const tile = snapshot.grid.getHex({
         col: Number(objective.longitude),
         row: Number(objective.latitude),
       });
       if (!tile) continue;
+      if (objective.task === "collect_item" && objective.collectProp) {
+        // A random objective starts with authored placeholders until its tracker rolls a tile.
+        const goal = snapshot.viewer.questData
+          ?.find((q) => q.id === objective.questId)
+          ?.goals.find((g) => g.id === objective.id);
+        if (
+          (objective.sectorType === "specific" || goal?.sector !== undefined) &&
+          (objective.locationType === "specific" ||
+            (goal?.longitude !== undefined && goal.latitude !== undefined))
+        ) {
+          landmarks.push({
+            key,
+            kind: objective.collectProp,
+            x: tile.col,
+            y: tile.row,
+            besideMarker: true,
+          });
+        }
+      }
+      if (!objective.image) continue;
       recipes.push({
-        key: `quest:${objective.questId}:${objective.id}`,
+        key,
         tile,
         questId: objective.questId,
         offset: { x: 0, y: 0 },
         objective: { image: objective.image, task: objective.task },
       });
     }
-  return recipes;
+  return { actors: recipes, landmarks };
 };
 
 /** Seeded, well-separated ground spots expand crowds without moving their existing members. */
@@ -238,6 +263,7 @@ export type StoryLandmark = {
   /** Small props face the approach for a close-up and only shift aside for a resident. */
   facing?: CharacterDirection;
   besideResident?: boolean;
+  besideMarker?: boolean;
   onVisit?: string;
   x: number;
   y: number;
@@ -252,7 +278,8 @@ export type TravelActorsSnapshot = {
   /** Shared scouting selection; null shows all. Viewer, NPCs and duty copies bypass it. */
   bracketFilter: readonly number[] | null;
   showUsers: boolean;
-  unmarkedObjectiveIds: ReadonlySet<string | undefined>;
+  /** Quest-qualified structure targets and the tutorial’s local objective ids. */
+  unmarkedObjectiveIds: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
