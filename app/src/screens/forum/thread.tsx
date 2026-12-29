@@ -15,7 +15,7 @@ import {
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useForumCacheUpdate } from "@/hooks/useForumCacheUpdate";
-import { type ForumSeed, useForumSeed } from "@/hooks/useForumSeed";
+import { type ForumSeed, forumPagingOptions, useForumSeed } from "@/hooks/useForumSeed";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { CopyButton } from "@/layout/CopyButton";
@@ -78,7 +78,7 @@ export default function Thread(
       initialData: seeded && page === initialCursor ? initialPage : undefined,
       initialDataUpdatedAt: fetchedAt,
       // Keep the current page on screen, dimmed, while the next one loads.
-      placeholderData: (previous) => previous,
+      ...forumPagingOptions(user?.playsAsPlayer),
       staleTime: 15000,
       refetchInterval: 20000,
     },

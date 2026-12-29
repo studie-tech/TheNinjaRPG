@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { forumPagingOptions } from "@/hooks/useForumSeed";
 import ContentBox from "@/layout/ContentBox";
 import { ForumNavigation } from "@/layout/Forum";
 import { ForumAnalytics } from "@/layout/ForumAnalytics";
@@ -55,6 +56,7 @@ import {
 export function ForumManagementScreen() {
   const fieldPrefix = useId();
   const { data: user } = useUserDataSelector((u) => ({
+    playsAsPlayer: u.playsAsPlayer,
     canResumeModeration:
       u.playsAsPlayer && !u.isBanned && !u.isSilenced && canModerate(u.role),
   }));
@@ -64,7 +66,7 @@ export function ForumManagementScreen() {
   const debouncedQuery = useDebouncedValue(query);
   const data = api.forum.administration.useQuery(
     { query: debouncedQuery, reviewPage },
-    { enabled: !!user, placeholderData: (previous) => previous },
+    { enabled: !!user, ...forumPagingOptions(user?.playsAsPlayer) },
   );
   const canManage = data.data?.canManage;
   const canModerateBoards =

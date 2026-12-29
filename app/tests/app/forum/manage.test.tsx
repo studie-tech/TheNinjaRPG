@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -8,10 +8,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import ForumManagement from "@/app/[shell]/forum/manage/page";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import * as ContentBox from "@/layout/ContentBox";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as toast from "@/libs/toast";
@@ -19,7 +21,8 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
-import { TrpcTestProviders, testApi } from "../../setup/trpc";
+import { deferred } from "../../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let queryClient: QueryClient;
@@ -166,6 +169,67 @@ async function renderManagement(tab = "Staff") {
   if (tab !== "Approvals") fireEvent.click(target);
   return view;
 }
+
+it.each([false, true])(
+  "drops staff controls while paging into player view (first page observed=%s)",
+  async (observed) => {
+    trackPlayerViewReads(queryClient);
+    const readProfile = async (playsAsPlayer: boolean) => {
+      const data = { userId: "staff", role: "MODERATOR", playsAsPlayer };
+      mockUserContextValue({ data });
+      await queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        queryFn: async () => ({ userData: data }),
+      });
+    };
+    await readProfile(false);
+    const staffPage = {
+      canManage: true,
+      boards: [],
+      posts: [],
+      threads: [],
+      hasMoreReviews: true,
+    };
+    const pending = deferred<typeof staffPage>();
+    const trpcClient = fakeTrpcClient((_path, input) =>
+      (input as RouterInputs["forum"]["administration"]).reviewPage === 0
+        ? staffPage
+        : pending.promise,
+    );
+    const page = () => (
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <ForumManagement />
+      </TrpcTestProviders>
+    );
+    const view = render(page());
+    fireEvent.click(await view.findByRole("button", { name: "Next" }));
+    expect(view.getByText("Loading approvals and recovery…")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Staff" })).toBeTruthy();
+
+    const firstPage = getQueryKey(
+      testApi.forum.administration,
+      { query: "", reviewPage: 0 },
+      "query",
+    );
+    const unsubscribe = observed
+      ? new QueryObserver(queryClient, {
+          queryKey: firstPage,
+          enabled: false,
+        }).subscribe(() => {})
+      : undefined;
+    await act(() => readProfile(true));
+    expect(!!queryClient.getQueryState(firstPage)).toBe(observed);
+    expect(queryClient.getQueryData(firstPage)).toBeUndefined();
+    unsubscribe?.();
+    view.rerender(page());
+    expect(view.queryByRole("button", { name: "Staff" })).toBeNull();
+    expect(view.getByText("Loading staff workspace…")).toBeTruthy();
+
+    pending.resolve({ ...staffPage, canManage: false, hasMoreReviews: false });
+    expect(await view.findByRole("button", { name: "Approvals" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Staff" })).toBeNull();
+  },
+);
 
 it("directs moderators in player view to the switch instead of denying permission", async () => {
   mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: true } });

@@ -1,4 +1,5 @@
 import { useUser } from "@clerk/nextjs";
+import type { Query } from "@tanstack/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 
 /**
@@ -20,6 +21,13 @@ export const useForumSeed = (
   });
   return seeded;
 };
+
+/** An observer can retain a page after eviction. Only reuse it within the same player view. */
+export const forumPagingOptions = (playsAsPlayer: boolean | undefined) => ({
+  meta: { playsAsPlayer },
+  placeholderData: <T>(previous: T, query?: Pick<Query, "meta">) =>
+    query?.meta?.playsAsPlayer === playsAsPlayer ? previous : undefined,
+});
 
 export type ForumSeed = {
   initialContext: RouterOutputs["forum"]["getContext"];
