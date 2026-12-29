@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  PET_TASK_QUEST_TYPES,
   POST_DIALOGUE_QUEST_TYPES,
   QUEST_MAX_ATTACKERS,
   type QuestType,
@@ -99,6 +100,17 @@ export const villagePost = z
     prop: scenery.optional(),
     visitorFrom: anchor.optional(),
     propOnVisit: z.literal(true).optional(),
+    // The local story can change without revising a companion's accepted terms.
+    companion: z
+      .strictObject({
+        questId: anchor,
+        questType: z.enum(PET_TASK_QUEST_TYPES),
+        prompt: label,
+        assignment: line,
+        searching: line,
+        returned: line,
+      })
+      .optional(),
     resident: z
       .object({
         name: label,
@@ -119,6 +131,9 @@ export const villagePost = z
   })
   .refine((post) => !(post.visitorFrom && post.resident), {
     message: "Choose a resident or a visiting character for this post.",
+  })
+  .refine((post) => !post.companion || (post.resident && !post.resident.onVisit), {
+    message: "Companion tasks need a permanent resident.",
   });
 export type VillagePost = z.infer<typeof villagePost>;
 

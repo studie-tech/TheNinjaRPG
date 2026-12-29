@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/portal-container";
 import {
   COMBAT_BIOMES,
+  isPetTaskQuestType,
   MAP_SECTOR_ID_MAX,
   MAP_SECTOR_ID_MIN,
   SECTOR_MAP_VERSION,
@@ -1511,6 +1512,7 @@ export function VillagePostEditor({
   save: (post?: VillagePost) => void;
 }) {
   const [person, enablePerson] = useState(!!post?.resident);
+  const [tasks, enableTasks] = useState(!!post?.companion);
   const [problem, report] = useState("");
   const { data } = api.worldMap.encounterPosts.useQuery();
   const dependencies = data?.routes
@@ -1530,6 +1532,17 @@ export function VillagePostEditor({
           prop: read("prop") || undefined,
           propOnVisit: read("prop") && read("propOnVisit") ? true : undefined,
           visitorFrom: read("visitorFrom") || undefined,
+          companion:
+            person && tasks
+              ? {
+                  questId: read("questId"),
+                  questType: read("questType"),
+                  prompt: read("prompt"),
+                  assignment: read("assignment"),
+                  searching: read("searching"),
+                  returned: read("returned"),
+                }
+              : undefined,
           resident: person
             ? {
                 name: read("name"),
@@ -1668,6 +1681,15 @@ export function VillagePostEditor({
               required
             />
           </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={tasks}
+              onChange={(e) => enableTasks(e.target.checked)}
+            />
+            Offer a companion task
+          </label>
+          {tasks && <CompanionTaskEditor task={post?.companion} />}
           <ResidentOutfit
             portrait={resident?.npcPortrait}
             field={field}
@@ -1717,6 +1739,65 @@ export function VillagePostEditor({
         </button>
       )}
     </form>
+  );
+}
+
+/** Keep an unavailable assignment visible so editing a greeting cannot silently replace it. */
+function CompanionTaskEditor({ task }: { task?: VillagePost["companion"] }) {
+  const [id, choose] = useState(task?.questId ?? "");
+  const names = api.quests.getAllNames.useQuery();
+  const choices = names.data?.filter((q) => isPetTaskQuestType(q.questType));
+  const selected = choices?.find((q) => q.id === id);
+  return (
+    <fieldset className="space-y-2 border border-white/15 p-2">
+      <legend>Companion assignment</legend>
+      <p className="text-xs text-slate-300">
+        Enable companion tasks on the chosen quest. Only its final rewards apply.
+      </p>
+      <input
+        type="hidden"
+        name="questType"
+        value={selected?.questType ?? task?.questType ?? ""}
+      />
+      <label>
+        Contract
+        <select
+          required
+          className={field}
+          name="questId"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Choose a contract</option>
+          {id && !selected && <option value={id}>{id}</option>}
+          {choices?.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.name} · {q.questType}
+            </option>
+          ))}
+        </select>
+      </label>
+      {names.isError && <p role="alert">Could not load the contracts.</p>}
+      {(
+        [
+          ["prompt", "Question about the task"],
+          ["assignment", "Resident’s answer"],
+          ["searching", "While the companion is away"],
+          ["returned", "After a successful return"],
+        ] as const
+      ).map(([name, text]) => (
+        <label key={name}>
+          {text}
+          <textarea
+            name={name}
+            className={cn(field, "h-20")}
+            defaultValue={task?.[name]}
+            required
+            maxLength={name === "prompt" ? 100 : 1200}
+          />
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

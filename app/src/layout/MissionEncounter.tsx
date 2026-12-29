@@ -1,9 +1,10 @@
 import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
-import { ChevronLeft, ChevronRight, MapPin, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import type { Quest } from "@/drizzle/schema";
@@ -17,6 +18,8 @@ import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
+import { CompanionPostTask } from "@/layout/PetTasks";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import {
   dialogChoiceContentId,
   getActiveObjective,
@@ -128,6 +131,56 @@ export function MissionEncounter(props: Props) {
   if (stage && typeof stage === "object")
     return <ResidentConversation {...props} visit={stage} />;
   return <MissionDialogue key={quest?.id} {...props} />;
+}
+
+/** Only nearby contracts for this profession or its returning companion offer a shortcut. */
+export function NearbyCompanionPost({
+  posts,
+  greet,
+  sector,
+  walk,
+  moving,
+}: Pick<Props, "sector" | "walk" | "moving"> & {
+  posts: NormalizedSectorMap["anchors"];
+  greet: (placement: string) => void;
+}) {
+  const { data: user } = useRequiredUserDataSelector((u) => ({
+    x: u.longitude,
+    y: u.latitude,
+    sector: u.sector,
+    occupation: u.occupation,
+    away: u.petTask?.questId,
+  }));
+  if (!user || user.sector !== sector) return null;
+  const distance = (point: { x: number; y: number }) =>
+    oddQHexDistance(user.x, user.y, point.x, point.y);
+  const nearest = posts
+    .filter(({ post }) => {
+      const task = post?.companion;
+      if (!task || !post.resident) return false;
+      return user.away
+        ? user.away === task.questId
+        : user.occupation === (task.questType === "hunting" ? "HUNTER" : "GATHERING");
+    })
+    .sort((a, b) => distance(a) - distance(b))[0];
+  if (!nearest || distance(nearest) > 3) return null;
+  const here = distance(nearest) === 0;
+  return (
+    <Button
+      className="world-glass pointer-events-auto max-w-full text-white any-pointer-coarse:min-h-[44px]"
+      size="sm"
+      onClick={() => {
+        if (moving()) return;
+        if (here) greet(storyPlacementId(`post:${nearest.key}`));
+        else walk({ x: nearest.x, y: nearest.y });
+      }}
+    >
+      <PawPrint className="size-4 shrink-0" aria-hidden />
+      <span className="truncate">
+        {here ? "Talk to" : "Find"} {nearest.post?.resident?.name}
+      </span>
+    </Button>
+  );
 }
 
 /** Only a resident conversation reads optional topics. Keep them out of the movement loop. */
@@ -250,6 +303,11 @@ function MissionDialogue({
   const store = useStore();
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
+  const post =
+    greeting && !greeting.visit.selection && map?.sector === sector
+      ? map.anchors.find((a) => a.key === greeting.visit.post)?.post
+      : undefined;
+  const commission = post?.companion;
   const {
     data: user,
     canReadAccount,
@@ -264,6 +322,15 @@ function MissionDialogue({
     sector: u.sector,
     longitude: u.longitude,
     latitude: u.latitude,
+    expedition:
+      commission &&
+      (u.petTask?.questId === commission.questId
+        ? "away"
+        : u.completedQuests?.some(
+              (q) => q.questId === commission.questId && q.completed,
+            )
+          ? "returned"
+          : undefined),
     greeting:
       map?.sector === sector &&
       ((stage === "offer" && !quest) || (greeting && !greeting.visit.selection))
@@ -405,9 +472,9 @@ function MissionDialogue({
     letter?.nextObjectiveId ??
     (!supplies && objective?.task === "dialog" ? objective.nextObjectiveId : undefined);
   const inspecting =
-    working &&
     questionIndex !== undefined &&
-    !!step?.questions[questionIndex]?.showDetail;
+    ((working && !!step?.questions[questionIndex]?.showDetail) ||
+      (!!commission && !!post?.prop && !post.propOnVisit));
   // Return from a question before showing replies that commit the player's choice.
   const reading = inspecting || (!!replies && questionIndex !== undefined);
   const replyMenu = replies && !reading ? (letter?.id ?? step?.objectiveId) : undefined;
@@ -540,6 +607,7 @@ function MissionDialogue({
     step?.objectiveId,
     greeting?.story?.selection.attempt,
     greeting?.topic?.objectiveId,
+    user?.expedition,
     letter?.id,
   ]);
   useLayoutEffect(() => {
@@ -672,7 +740,19 @@ function MissionDialogue({
     );
   const other = offer && quest && !scene;
   const dialogue = greeting
-    ? (greeting.topic ?? greeting.story?.dialogue)
+    ? (greeting.topic ??
+      greeting.story?.dialogue ??
+      (commission && !user.greeting
+        ? {
+            line:
+              user.expedition === "away"
+                ? commission.searching
+                : user.expedition === "returned"
+                  ? commission.returned
+                  : resident?.greeting,
+            questions: [{ prompt: commission.prompt, answer: commission.assignment }],
+          }
+        : undefined))
     : offer
       ? {
           line: resident?.greeting ?? dutyOfficer.greeting,
@@ -799,7 +879,7 @@ function MissionDialogue({
             {offer
               ? "Mission Hall"
               : idle
-                ? (greeting.story?.name ?? "Village")
+                ? (greeting.story?.name ?? (commission ? "Companions" : "Village"))
                 : quest?.name}
             {resident?.role && ` · ${resident.role}`}
           </p>
@@ -839,6 +919,29 @@ function MissionDialogue({
           {greeting && !letter && resident && questionIndex === undefined && (
             <ResidentTopics greeting={greeting} disabled={busy || !ready} />
           )}
+          {commission &&
+            anchor &&
+            !user.greeting &&
+            (questionIndex !== undefined || user.expedition === "away") &&
+            (user.longitude === anchor.x &&
+            user.latitude === anchor.y &&
+            user.sector === sector ? (
+              <div className="bg-background text-foreground rounded-md p-3 text-sm">
+                <CompanionPostTask assignment={commission} />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="mission-choice"
+                disabled={busy}
+                onClick={() => {
+                  leave();
+                  walk(anchor);
+                }}
+              >
+                <MapPin size={16} /> Approach
+              </button>
+            ))}
           {farmGuide && stage === "followUp" ? (
             <Link className="mission-choice" href={farmGuide.href} onNavigate={leave}>
               <ChevronRight size={16} /> {farmGuide.label}

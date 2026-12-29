@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
-import { PetTaskDispatch, PetTasks } from "@/layout/PetTasks";
+import { CompanionPostTask, PetTaskDispatch, PetTasks } from "@/layout/PetTasks";
 import * as RewardChoice from "@/layout/RewardChoice";
 import * as toast from "@/libs/toast";
 import { questsRouter } from "@/server/api/routers/quests";
@@ -88,7 +88,7 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 
-const mount = (dispatch = false) => {
+const mount = (dispatch: boolean | string = false) => {
   const trpcClient = fakeTrpcClient(async (path, input) => {
     if (path === "quests.getPetTask") return task;
     if (path === "quests.specificQuests")
@@ -97,6 +97,7 @@ const mount = (dispatch = false) => {
           id: "contract",
           name: "Hunt creature",
           questType: "hunting",
+          questRank: "D",
           petTaskMinutes: 30,
           entryRequirements: [],
         },
@@ -137,7 +138,18 @@ const mount = (dispatch = false) => {
   });
   return render(
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
-      {dispatch ? (
+      {typeof dispatch === "string" ? (
+        <CompanionPostTask
+          assignment={{
+            questId: dispatch,
+            questType: "hunting",
+            prompt: "Read the note",
+            assignment: "Bring back the names.",
+            searching: "Still searching.",
+            returned: "Names recovered.",
+          }}
+        />
+      ) : dispatch ? (
         <PetTaskDispatch
           questId="contract"
           questName="Hunt creature"
@@ -150,6 +162,61 @@ const mount = (dispatch = false) => {
     </TrpcTestProviders>,
   );
 };
+
+it("offers the resident's exact task and preserves the confirmation", async () => {
+  const view = mount("contract");
+  await view.findByRole("combobox", { name: "Companion for contract" });
+  fireEvent.click(
+    view
+      .getAllByRole("button", { name: "Send companion" })
+      .find((b) => b.tagName === "BUTTON")!,
+  );
+  const dialog = await view.findByRole("dialog", {
+    name: "Send Kumo on Hunt creature?",
+  });
+  expect(dialog.textContent).toContain("30m");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Proceed" }));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith({ petId: "pet", questId: "contract" }),
+  );
+});
+
+it.each(["missing", "disabled"])(
+  "never substitutes another companion contract for a %s one",
+  async (questId) => {
+    const view = mount(questId);
+    await view.findByText(/currently unavailable/);
+    expect(view.queryByRole("button", { name: "Send companion" })).toBeNull();
+  },
+);
+
+it("leaves an existing personal assignment in the Logbook", () => {
+  Object.assign(owner, {
+    userQuests: [{ questId: "contract", completed: false, endAt: null }],
+  });
+  const view = mount("contract");
+  expect(view.getByText(/personal assignment/)).toBeTruthy();
+  expect(view.queryByRole("combobox")).toBeNull();
+});
+
+it("accepts a matching return after a profession change without offering cancellation", async () => {
+  const ready = { ...receipt, finishesAt: Date.now() - 1 };
+  owner.petTask = ready;
+  owner.occupation = "CRAFTING";
+  task = { ...task, task: ready };
+  const view = mount("contract");
+  fireEvent.click(await view.findByRole("button", { name: "Collect results" }));
+  await waitFor(() => expect(collect).toHaveBeenCalledWith(ready));
+  expect(view.queryByText("Return without rewards")).toBeNull();
+});
+
+it("does not collect a replacement attempt from an earlier conversation", async () => {
+  owner.petTask = receipt;
+  task = { ...task, task: { ...receipt, startedAt: receipt.startedAt + 1 } };
+  const view = mount("contract");
+  await view.findByText("Check companion status");
+  expect(view.queryByRole("button", { name: "Collect results" })).toBeNull();
+});
 
 it("confirms the selected contract duration and final-only rewards before dispatch", async () => {
   const view = mount();

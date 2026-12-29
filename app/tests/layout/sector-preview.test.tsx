@@ -82,6 +82,43 @@ function applyPost(view: ReturnType<typeof render>) {
   }
 }
 
+it("keeps unavailable companion tasks editable and limits new choices to profession contracts", () => {
+  const contracts = [
+    { id: "herbs", name: "Herb field", questType: "gathering" },
+    { id: "mission", name: "Mail run", questType: "mission" },
+  ];
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    profile: { getAllAiNames: { useQuery: () => ({}) } },
+    quests: { getAllNames: { useQuery: () => ({ data: contracts }) } },
+  });
+  const save = vi.fn();
+  const companion = {
+    questId: "retired",
+    questType: "hunting" as const,
+    prompt: "Read note",
+    assignment: "Recover names.",
+    searching: "Searching.",
+    returned: "Found them.",
+  };
+  const post = { side: 1, resident: dutyOfficer, companion };
+  const view = render(<VillagePostEditor anchor="watch" post={post} save={save} />);
+  expect(view.queryByRole("option", { name: /Mail run/ })).toBeNull();
+  applyPost(view);
+  expect(save).toHaveBeenLastCalledWith(post);
+  fireEvent.change(view.getByRole("combobox", { name: /Contract/ }), {
+    target: { value: "herbs" },
+  });
+  applyPost(view);
+  expect(save).toHaveBeenLastCalledWith({
+    ...post,
+    companion: { ...companion, questId: "herbs", questType: "gathering" },
+  });
+  fireEvent.click(view.getByLabelText("Offer a companion task"));
+  applyPost(view);
+  expect(save).toHaveBeenLastCalledWith({ side: 1, resident: dutyOfficer });
+});
+
 it("offers only direct visiting residents and saves the source across post edits", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },

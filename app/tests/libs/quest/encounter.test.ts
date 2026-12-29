@@ -714,6 +714,30 @@ describe("Village encounters", () => {
       expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 2 });
     }
   });
+  it("packs companion assignments only with permanent residents", () => {
+    const companion = {
+      questId: "cargo",
+      questType: "hunting",
+      prompt: "Read the seal",
+      assignment: "Bring back the names.",
+      searching: "No tracks yet.",
+      returned: "The porters are safe.",
+    };
+    const post = villagePost.parse({ side: 1, resident: dutyOfficer, companion });
+    const map = sectorMap(6, 6);
+    map.anchors.push({ key: "cargo", x: 2, y: 3, post });
+    expect(unpackSectorMap(packSectorMap(map)).anchors.at(-1)?.post?.companion).toEqual(
+      companion,
+    );
+    for (const resident of [undefined, { ...dutyOfficer, onVisit: true }])
+      expect(villagePost.safeParse({ ...post, resident }).success).toBeFalse();
+    expect(
+      villagePost.safeParse({
+        ...post,
+        companion: { ...companion, questType: "mission" },
+      }).success,
+    ).toBeFalse();
+  });
   it("uses the combat outfit for a visiting thief and keeps unknown portraits off the actor", () => {
     const avatar = "https://utfs.io/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png";
     const resident = { ...dutyOfficer, name: "Thief", onVisit: true };

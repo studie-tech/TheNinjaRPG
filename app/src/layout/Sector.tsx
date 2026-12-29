@@ -67,7 +67,11 @@ import {
   MapLocationActions,
   useMapLocationSelection,
 } from "@/layout/MapLocationActions";
-import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
+import {
+  MissionEncounter,
+  type MissionFrame,
+  NearbyCompanionPost,
+} from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
 import { HuntAction, HuntTracks } from "@/layout/map/HuntAction";
@@ -3227,6 +3231,10 @@ const Sector = (props: SectorProps) => {
       ]),
     [questLocations, lessonDialogIds, showsPup],
   );
+  const companionPosts = useMemo(
+    () => sectorMap?.anchors.filter((a) => a.post?.companion),
+    [sectorMap?.anchors],
+  );
   const hunts = useHuntTrails(
     sector,
     props.isActive &&
@@ -3741,6 +3749,26 @@ const Sector = (props: SectorProps) => {
             <Countdown timeDiff={timeDiff} targetDate={new Date(pickup.deadline)} />
           </div>
         )}
+        {companionPosts?.length &&
+        props.isActive &&
+        travel.isReady &&
+        thirdPerson &&
+        profile?.status === "AWAKE" &&
+        sectorMap?.sector === sector &&
+        !hasForegroundDialog &&
+        !props.showSorrounding &&
+        !pickup &&
+        !encounter &&
+        !arrivedLocations.length &&
+        !hunts.trails?.some((h) => h.session) ? (
+          <NearbyCompanionPost
+            greet={(id) => missionFrame.current.greet?.(id)}
+            sector={sector}
+            posts={companionPosts}
+            walk={setTarget}
+            moving={() => movePendingRef.current || walkAnimatingRef.current}
+          />
+        ) : null}
         {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <HuntAction
             key={sector}

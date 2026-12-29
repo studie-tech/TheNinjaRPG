@@ -16,7 +16,12 @@ import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
 import * as Logbook from "@/layout/Logbook";
-import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
+import {
+  MissionEncounter,
+  type MissionFrame,
+  NearbyCompanionPost,
+} from "@/layout/MissionEncounter";
+import * as companions from "@/layout/PetTasks";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
@@ -390,6 +395,107 @@ function renderCopiesEncounter(active: "arrival" | "ask") {
     ask,
   };
 }
+
+it.each(["default", "sector"] as const)(
+  "approaches a nearby companion contact before dispatch and reads the return in %s",
+  (layout) => {
+    vi.useFakeTimers();
+    const { interact, checkRewards } = mockEncounter();
+    const walk = vi.fn();
+    const user = trackerUser([], [], {
+      status: "AWAKE",
+      sector: 1,
+      occupation: "HUNTER",
+      longitude: 6,
+      latitude: 3,
+      tutorialOn: false,
+    });
+    mockUserContextValue(() => ({ data: { ...user } }) as never);
+    const companion = {
+      questId: "cargo",
+      questType: "hunting" as const,
+      prompt: "Open the letter",
+      assignment: "Bring back the names.",
+      searching: "Waiting for news.",
+      returned: "The porters are safe.",
+    };
+    vi.spyOn(companions, "CompanionPostTask").mockImplementation(({ assignment }) => (
+      <span>{assignment.questId}</span>
+    ));
+    const frame: MissionFrame = {};
+    const map = sectorMap(8, 8);
+    map.anchors.push({
+      key: "clerk",
+      x: 2,
+      y: 3,
+      post: {
+        side: 1,
+        prop: "letterCrate",
+        resident: { ...dutyOfficer, name: "Clerk" },
+        companion,
+      },
+    });
+    const setup = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <NearbyCompanionPost
+          greet={(id) => frame.greet?.(id)}
+          posts={map.anchors}
+          walk={walk}
+          sector={1}
+          moving={() => false}
+        />
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={walk}
+        />
+      </LayoutContextProvider>
+    );
+    const ready = () => {
+      act(() => frame.dialogue?.speaker?.onFramed?.());
+      act(() => vi.advanceTimersByTime(430));
+    };
+    const view = render(setup());
+    expect(view.queryByText("Find Clerk")).toBeNull();
+    Object.assign(user, { longitude: 4 });
+    view.rerender(setup());
+    fireEvent.click(view.getByText("Find Clerk"));
+    expect(walk).toHaveBeenLastCalledWith({ x: 2, y: 3 });
+    act(() => {
+      frame.greet?.(storyPlacementId("post:clerk"));
+    });
+    ready();
+    fireEvent.click(view.getByText(companion.prompt));
+    expect(frame.dialogue?.speaker?.showDetail).toBe(true);
+    expect(view.queryByText("cargo")).toBeNull();
+    fireEvent.click(view.getByText("Approach"));
+    Object.assign(user, { longitude: 2 });
+    view.rerender(setup());
+    fireEvent.click(view.getByText("Talk to Clerk"));
+    ready();
+    fireEvent.click(view.getByText(companion.prompt));
+    expect(view.getByText("cargo")).toBeTruthy();
+    Object.assign(user, { occupation: "CRAFTING", petTask: { questId: "cargo" } });
+    view.rerender(setup());
+    ready();
+    expect(view.getByText(companion.searching)).toBeTruthy();
+    expect(view.getByText("cargo")).toBeTruthy();
+    Object.assign(user, {
+      petTask: null,
+      completedQuests: [{ questId: "cargo", completed: true }],
+    });
+    view.rerender(setup());
+    ready();
+    expect(view.getByText(companion.returned)).toBeTruthy();
+    expect(view.queryByText("cargo")).toBeNull();
+    expect(interact).not.toHaveBeenCalled();
+    expect(checkRewards).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["default", "sector"] as const)(
   "keeps the offer and the resident's own replies available during a starter greeting in %s",
