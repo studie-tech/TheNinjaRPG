@@ -1853,7 +1853,9 @@ const getLocatedGoalsToCheck = (
     goal: ObjectiveTrackerType;
     objective: AllObjectivesType;
     anchor?: string;
+    tutorialAnchor?: string;
   }[] = [];
+  const guided = !user.isOutlaw && isTutorialActive(user);
   for (const quest of getUserQuests(user)) {
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker) continue;
@@ -1891,7 +1893,14 @@ const getLocatedGoalsToCheck = (
       ) {
         continue;
       }
-      located.push({ goal, objective, anchor });
+      // Guided travel uses the local village's coordinates when available, but still
+      // completes on arrival. Only live interactions can require a checked post.
+      const tutorialAnchor =
+        guided && "sectorType" in objective && objective.sectorType === "user_village"
+          ? quest.content.encounter?.steps.find((s) => s.objectiveId === goal.id)
+              ?.anchor
+          : undefined;
+      located.push({ goal, objective, anchor, tutorialAnchor });
     }
   }
   return located;
@@ -1928,7 +1937,7 @@ export const snapQuestTargetsToReachable = (
   >,
 ) => {
   let changed = false;
-  for (const { goal, objective, anchor } of getLocatedGoalsToCheck(
+  for (const { goal, objective, anchor, tutorialAnchor } of getLocatedGoalsToCheck(
     user,
     trackers,
     true,
@@ -1936,7 +1945,8 @@ export const snapQuestTargetsToReachable = (
     // Without a published map (or any walkable tile) the goal stays unchecked so it is
     // re-evaluated once the sector has a usable map.
     const map = maps.get(goal.sector as number);
-    const post = anchor && map?.anchors.find((a) => a.key === anchor);
+    const key = anchor ?? tutorialAnchor;
+    const post = key && map?.anchors.find((a) => a.key === key);
     // A cached map can predate publication of the route. Retry a missing post
     // on the next refresh instead of certifying the fallback tile as its location.
     if (anchor && !post) {
@@ -1965,7 +1975,7 @@ export const snapQuestTargetsToReachable = (
     ) {
       continue;
     }
-    if (anchor && (goal.longitude !== reachable.x || goal.latitude !== reachable.y)) {
+    if (post && (goal.longitude !== reachable.x || goal.latitude !== reachable.y)) {
       goal.timestamp = undefined;
       goal.collectDeadline = undefined;
     }

@@ -111,10 +111,28 @@ describe("Village battle stops", () => {
     expect(trackerGoal(launched, source.questId, "b1")?.done).toBe(false);
   });
 
-  it("keeps the ordinary tile trigger while the tutorial is guiding travel", () => {
+  it("guides ordinary tutorial combat to the local post without requiring a conversation", () => {
     const user = { ...mission(), tutorialOn: true, tutorialStep: 0 };
-    const arrival = getNewTrackers(user, [{ task: "defeat_opponents" }]);
+    const map = sectorMap(12, 12);
+    const maps = new Map([[road.sector, map]]);
+    const trackers = user.questData ?? [];
+    const goal = trackerGoal({ trackers }, source.questId, "b1");
+    // A village without this post still uses the authored target.
+    snapQuestTargetsToReachable(user, trackers, maps);
+    expect(goal).toMatchObject(road);
+
+    map.anchors.push({ key: "road", x: 2, y: 3, post: { side: 0 } });
+    snapQuestTargetsToReachable(user, trackers, maps);
+    expect(goal).toMatchObject({ longitude: 2, latitude: 3 });
+    expect(goal?.checkedPost).toBeUndefined();
+    const arrival = getNewTrackers({ ...user, longitude: 2, latitude: 3 }, [
+      { task: "defeat_opponents" },
+    ]);
     expect(arrival.consequences).toMatchObject([{ type: "combat", ...source }]);
+
+    user.tutorialOn = false;
+    snapQuestTargetsToReachable(user, trackers, maps);
+    expect(goal?.checkedPost).toBe("road");
   });
 
   it("requires the actual opponent and originating objective, then waits for hand-in", () => {
