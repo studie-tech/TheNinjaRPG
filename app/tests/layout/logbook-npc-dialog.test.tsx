@@ -637,7 +637,11 @@ describe("claims in the dock", () => {
 });
 
 /** Render a quest whose player has answered three dialogs and reached a fourth. */
-const renderLongConversation = (compact?: boolean, description = "") => {
+const renderLongConversation = (
+  compact?: boolean,
+  description = "",
+  reader = false,
+) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
     prepareUserUpdate: () => 1,
@@ -647,15 +651,32 @@ const renderLongConversation = (compact?: boolean, description = "") => {
   const quest = {
     id: "saga",
     name: "Saga",
-    questType: "event",
+    questType: reader ? "special" : "event",
     description,
     consecutiveObjectives: true,
     content: {
+      postDialogue: reader
+        ? {
+            topics: [],
+            meeting: {
+              reader: {},
+              sector: 42,
+              longitude: 5,
+              latitude: 2,
+              label: "Visit the officer",
+            },
+          }
+        : undefined,
       objectives: steps.map((id, i) => ({
         id,
         task: "dialog",
         description: `${id} words`,
-        nextObjectiveId: [{ text: `After ${id}`, nextObjectiveId: steps[i + 1] }],
+        nextObjectiveId: [
+          {
+            text: `After ${id}`,
+            nextObjectiveId: steps[i + 1] ?? (reader ? "end" : undefined),
+          },
+        ],
       })),
       reward: {},
     },
@@ -678,12 +699,25 @@ const renderLongConversation = (compact?: boolean, description = "") => {
       }
       tracker={{ id: "saga", goals } as never}
       compact={compact}
+      showScene={reader}
       hideTitle
     />,
   );
 };
 
 describe("logbook earlier dialogue", () => {
+  it("keeps the private reader’s conditions in the same scroll as the choices", () => {
+    renderLongConversation(false, "Terms", true);
+    const words = screen.getByText("fourth words");
+    expect(
+      words.closest("[data-reading-text]")?.classList.contains("overflow-y-auto"),
+    ).toBe(false);
+    expect(screen.getByText("After fourth")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Visit the officer/ }).getAttribute("href"),
+    ).toBe("/travel?sector=42&longitude=5&latitude=2&reader=saga");
+  });
+
   it("keeps earlier dialogue folded behind a link until the player opens it", () => {
     renderLongConversation();
     const toggle = screen.getByRole("button", { name: "Show dialogue (3)" });

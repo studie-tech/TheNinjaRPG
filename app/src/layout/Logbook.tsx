@@ -1174,11 +1174,19 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           <ResidentVisitButton userQuest={userQuest} tracker={tracker} />
         )}
         {showScene && (
-          <QuestDialogScene
-            background={background}
-            characters={characters}
-            description={shownText}
-          />
+          <>
+            <QuestDialogScene
+              background={background}
+              characters={characters}
+              description={meeting?.reader ? undefined : shownText}
+            />
+            {/* Keep a private reader’s terms on the same scroll as the choices. */}
+            {meeting?.reader && shownText && (
+              <div data-reading-text className="px-3">
+                {parseHtml(shownText)}
+              </div>
+            )}
+          </>
         )}
         {latestDialogue && (
           <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
