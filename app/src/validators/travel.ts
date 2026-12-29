@@ -43,7 +43,12 @@ export const travelLocationSchema = z.object({
 });
 export type TravelLocation = z.infer<typeof travelLocationSchema>;
 /** A trip asked for on the travel page; `confirmed` when the control that asked named it. */
-export type TravelRequest = TravelLocation & { confirmed?: boolean };
+export const travelRequestSchema = travelLocationSchema.extend({
+  readerQuestId: z.string().min(1).max(64).optional(),
+});
+export type TravelRequest = z.infer<typeof travelRequestSchema> & {
+  confirmed?: boolean;
+};
 
 /**
  * The travel page's link to a place. The page asks before setting out unless the control
@@ -53,12 +58,14 @@ export const getTravelHref = (location: {
   sector?: number;
   longitude?: number;
   latitude?: number;
+  readerQuestId?: string;
 }) => {
   if (location.sector === undefined) return "/travel";
   const params = new URLSearchParams({ sector: String(location.sector) });
   if (location.longitude !== undefined && location.latitude !== undefined) {
     params.set("longitude", String(location.longitude));
     params.set("latitude", String(location.latitude));
+    if (location.readerQuestId) params.set("reader", location.readerQuestId);
   }
   return `/travel?${params}`;
 };

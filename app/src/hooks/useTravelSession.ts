@@ -51,7 +51,6 @@ import {
   type SectorForm,
   type SectorFormInput,
   sectorFormSchema,
-  type TravelLocation,
   type TravelPin,
   type TravelRequest,
 } from "@/validators/travel";
@@ -99,7 +98,7 @@ export function useTravelSession(isInteractive = true) {
   const [hasOpenedSector, setHasOpenedSector] = useState(false);
 
   const [locationRequest, setLocationRequest] = useState<TravelRequest | null>(null);
-  const [autoDestination, setAutoDestination] = useState<TravelLocation | null>(null);
+  const [autoDestination, setAutoDestination] = useState<TravelRequest | null>(null);
   const [pinLabel, setPinLabel] = useState("");
   const [isQuickTravelOpen, setQuickTravelOpen] = useState(false);
   const [storedPins, setStoredPins] = useLocalStorage<Record<string, TravelPin[]>>(
@@ -115,7 +114,9 @@ export function useTravelSession(isInteractive = true) {
 
   // Current and target sectors & positions
   const [currentPosition, setCurrentPosition] = useState<SectorPoint | null>(null);
-  const [targetPosition, setTargetPosition] = useState<SectorPoint | null>(null);
+  const [targetPosition, setTargetPosition] = useState<
+    (SectorPoint & Pick<TravelRequest, "readerQuestId">) | null
+  >(null);
   const [targetSector, setTargetSector] = useState<number | null>(null);
   const [storedJourney, setStoredJourney] = useLocalStorage<unknown>(
     "worldTravelJourney",
@@ -701,7 +702,11 @@ export function useTravelSession(isInteractive = true) {
       });
     } else {
       setActiveTab(sectorLink);
-      setTargetPosition(destination);
+      setTargetPosition(
+        autoDestination.readerQuestId
+          ? { ...destination, readerQuestId: autoDestination.readerQuestId }
+          : destination,
+      );
     }
     setAutoDestination(null);
   }, [autoDestination, userData, currentSectorMap, isStartingTravel, sectorLink]);

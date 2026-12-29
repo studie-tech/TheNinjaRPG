@@ -13,7 +13,7 @@ import { showMutationToast } from "@/libs/toast";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { TravelView } from "@/screens/travel/TravelView";
 import { useAwake, usePublicPathname } from "@/utils/routing";
-import { getTravelHref, travelLocationSchema } from "@/validators/travel";
+import { getTravelHref, travelRequestSchema } from "@/validators/travel";
 
 /** Host the travel session in a route or retained map viewport with a loading boundary. */
 export function TravelScreen({
@@ -58,7 +58,8 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
     const key = searchParams.toString();
     if (requestedLocationRef.current === key) return;
     requestedLocationRef.current = key;
-    const parsed = travelLocationSchema.safeParse({
+    const parsed = travelRequestSchema.safeParse({
+      readerQuestId: searchParams.get("reader") ?? undefined,
       sector: searchParams.get("sector"),
       longitude: searchParams.get("longitude") ?? undefined,
       latitude: searchParams.get("latitude") ?? undefined,

@@ -1,4 +1,5 @@
-import type { TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import { storyActorKey } from "@/libs/storyActors";
 import type { MapLocation } from "@/validators/mapLocation";
 
 // The window store replaces immutable maps on publication. Keep the token
@@ -39,4 +40,39 @@ export const travelSectorKey = (
     lightLayout,
     locations,
   ]);
+};
+
+/** A visit link may turn toward its private reader once. A manual orbit cancels that request. */
+export const createReaderArrival = () => {
+  let request: TravelSnapshot["routeTarget"];
+  let walking = false;
+  return (
+    {
+      routeTarget,
+      sector,
+      col,
+      row,
+    }: Pick<TravelSnapshot, "routeTarget" | "sector" | "col" | "row">,
+    manual: boolean,
+    ready: boolean,
+  ) => {
+    if (request !== routeTarget) {
+      request = routeTarget;
+      walking =
+        !!request?.readerQuestId &&
+        request.sector === sector &&
+        (request.x !== col || request.y !== row);
+    }
+    if (manual || request?.sector !== sector) walking = false;
+    if (
+      !walking ||
+      !request?.readerQuestId ||
+      !ready ||
+      request.x !== col ||
+      request.y !== row
+    )
+      return;
+    walking = false;
+    return storyActorKey(`post:field:${request.readerQuestId}`);
+  };
 };

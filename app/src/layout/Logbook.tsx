@@ -1193,7 +1193,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           !isAnsweredInLesson &&
           meeting && (
             <Button asChild variant="outline" className="w-full">
-              <Link href={getTravelHref(meeting)} onNavigate={() => onTravel?.()}>
+              <Link
+                href={getTravelHref({
+                  ...meeting,
+                  readerQuestId: meeting.reader ? quest.id : undefined,
+                })}
+                onNavigate={() => onTravel?.()}
+              >
                 {meeting.label} · Sector {meeting.sector}
               </Link>
             </Button>

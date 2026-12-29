@@ -24,7 +24,10 @@ import type {
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
 import { TRAVEL_MAX_ZOOM, TRAVEL_MIN_ZOOM } from "@/libs/rendering/scenes/travel";
-import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
+import {
+  createReaderArrival,
+  travelSectorKey,
+} from "@/libs/rendering/scenes/travelData";
 import {
   travelViewportHeight,
   watchTravelViewport,
@@ -194,6 +197,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let viewerId: string | undefined;
   let previewSector: number | undefined;
   let framedActor: Vector3Like | undefined;
+  const readerArrival = createReaderArrival();
   let framedSign: { x: number; y: number } | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
@@ -1084,7 +1088,24 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // Turn once on arrival. Manual orbit remains free while the hunter inspects the scene.
       const quarry = snapshot.quarry;
       if (!quarry) {
+        const reader =
+          snapshot.routeTarget?.readerQuestId &&
+          readerArrival(
+            snapshot,
+            manualCamera || !!turn || !!snapshot.speaker,
+            !!chase &&
+              !!own &&
+              !snapshot.cameraFocus &&
+              !routing &&
+              !driving &&
+              !viewer?.speed &&
+              !snapshot.travelling,
+          );
         if (framedSign) chase?.releaseQuarry();
+        if (reader && own) {
+          const position = actors.records.get(reader)?.root.position;
+          if (position) chase?.faceQuarry(own, position, actors.records.values());
+        }
         framedSign = undefined;
       } else if (
         chase &&

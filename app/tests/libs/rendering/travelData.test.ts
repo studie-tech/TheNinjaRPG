@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { TravelWindowEntry } from "@/libs/rendering/scenes/travel";
-import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
+import {
+  createReaderArrival,
+  travelSectorKey,
+} from "@/libs/rendering/scenes/travelData";
 import { groundedSectorKey } from "@/libs/rendering/sectorGeneration";
 
 const structure = {
@@ -50,4 +53,29 @@ describe("travel sector identity", () => {
     expect(groundedSectorKey(key(), new Set(["5,0", "4,0"]))).toBe(a);
     expect(groundedSectorKey(key(), new Set(["6,0"]))).not.toBe(a);
   });
+});
+
+it("faces an explicitly requested reader once, without steering a return or manual orbit", () => {
+  const arrive = createReaderArrival();
+  const visit = {
+    sector: 210,
+    col: 7,
+    row: 3,
+    routeTarget: { sector: 210, x: 5, y: 2, readerQuestId: "chart" },
+  };
+  const here = { ...visit, col: 5, row: 2 };
+  expect(arrive(visit, false, true)).toBeUndefined();
+  expect(arrive(here, false, false)).toBeUndefined();
+  expect(arrive(here, false, true)).toContain("post:field:chart");
+  expect(arrive(here, false, true)).toBeUndefined();
+  arrive(visit, false, true);
+  expect(arrive(here, false, true)).toBeUndefined();
+  const next = { ...visit.routeTarget };
+  arrive({ ...visit, routeTarget: next }, false, true);
+  arrive({ ...visit, routeTarget: next }, true, true);
+  expect(arrive({ ...here, routeTarget: next }, false, true)).toBeUndefined();
+  expect(arrive({ ...here, routeTarget: { ...next } }, false, true)).toBeUndefined();
+  const tile = { x: 5, y: 2, sector: 210 };
+  arrive({ ...visit, routeTarget: tile }, false, true);
+  expect(arrive({ ...here, routeTarget: tile }, false, true)).toBeUndefined();
 });

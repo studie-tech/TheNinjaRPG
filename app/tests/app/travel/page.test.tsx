@@ -855,6 +855,11 @@ it.each([
 
 it.each([
   ["a pasted link", "sector=1539&confirmed=1", null],
+  [
+    "a reader outside the confirmed route",
+    "sector=1539&longitude=5&latitude=2&reader=chart",
+    "/travel?sector=1539&longitude=5&latitude=2",
+  ],
   ["another place's confirmation", "sector=1539", "/travel?sector=1540"],
   ["the control that named it", "sector=1539", "/travel?sector=1539"],
 ] as const)(
