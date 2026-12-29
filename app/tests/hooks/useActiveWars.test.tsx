@@ -418,6 +418,53 @@ it("ignores ineligible settlements and other villages' war lists", async () => {
   expect(refreshUser).not.toHaveBeenCalled();
 });
 
+it.each(["War Room", "field"])(
+  "retries a failed %s profile refresh on the next identical summary",
+  async (surface) => {
+    const { user, refreshUser } = fieldProfile("world");
+    const tab = warClient();
+    const retry = deferred<boolean>();
+    refreshUser.mockResolvedValueOnce(false).mockReturnValueOnce(retry.promise);
+    const useSurface =
+      surface === "War Room"
+        ? () => useWarRoomWars("own", user.activeWorldWarId, true, 0)
+        : () => useWarField(false);
+    renderHook(() => useSurface(), { wrapper: tab.wrapper });
+    await settle();
+    await advance(12_000);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+
+    for (let focus = 1; focus <= 3; focus++) {
+      await act(async () => {
+        now += 1000;
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await settle();
+      expect(tab.read).toHaveBeenCalledTimes(focus + 1);
+      expect(refreshUser).toHaveBeenCalledTimes(2);
+      if (focus === 2) retry.resolve(true);
+    }
+  },
+);
+
+it("retries a cancelled elimination refresh on the next successful field poll", async () => {
+  const { refreshUser } = fieldProfile("war");
+  const tab = warClient([
+    { ...war(), type: "WORLD_WAR", participants: [participant("own", 0)] },
+  ]);
+  refreshUser.mockResolvedValueOnce(false);
+  renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  await settle();
+  tab.fail(true);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  tab.fail(false);
+  await advance(60_000);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(2);
+});
+
 it.each(["empty", "SECTOR_WAR"] as const)(
   "refreshes a stale World War lock once when the War Room opens to a confirmed %s summary",
   async (type) => {
@@ -602,8 +649,13 @@ it("allows later cancellations and World War starts while a pre-war profile refr
   tab.set([{ ...war(), type: "WORLD_WAR", id: "world" }]);
   await tab.invalidate();
   await settle();
-  pending.resolve(true);
+  expect(refreshUser).toHaveBeenCalledTimes(3);
+  // A cancelled older read must not release the World War refresh for the same profile.
+  pending.resolve(false);
   await first;
+  await advance(1000);
+  await tab.invalidate();
+  await settle();
   expect(refreshUser).toHaveBeenCalledTimes(3);
 });
 

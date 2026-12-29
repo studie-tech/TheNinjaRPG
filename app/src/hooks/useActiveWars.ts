@@ -85,6 +85,7 @@ export const useWarRoomWars = (
   // Both tabs display the map and need its declaration lock to follow invalidations.
   const {
     data: wars,
+    dataUpdatedAt,
     refetch,
     fetchStatus,
     isFetchedAfterMount,
@@ -93,12 +94,15 @@ export const useWarRoomWars = (
   } = useActiveWars(villageId, { timeDiff });
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
   // The card may already be refreshing the profile when its invalidation removes it.
-  // An undefined ID identifies a pre-war profile. Null means no refresh yet.
-  const refreshedWarId = useRef<string | undefined | null>(null);
+  // Distinguish attempts even when successive cancellations share a pre-war profile.
+  const profileRefresh = useRef<{ warId: string | undefined } | null>(null);
   const refreshWarProfile = useCallback(async () => {
-    if (refreshedWarId.current === activeWorldWarId) return;
-    refreshedWarId.current = activeWorldWarId;
-    await refreshUser();
+    if (profileRefresh.current && profileRefresh.current.warId === activeWorldWarId)
+      return;
+    const attempt = { warId: activeWorldWarId };
+    profileRefresh.current = attempt;
+    if (!(await refreshUser()) && profileRefresh.current === attempt)
+      profileRefresh.current = null;
   }, [activeWorldWarId, refreshUser]);
   const wasActiveTab = useRef(isActiveTab);
   useEffect(() => {
@@ -114,10 +118,10 @@ export const useWarRoomWars = (
     // An ordinary cancellation can leave both IDs undefined. Once the list
     // confirms that, the next cancellation or World War needs its own refresh.
     if (
-      refreshedWarId.current !== activeWorldWarId ||
+      profileRefresh.current?.warId !== activeWorldWarId ||
       (confirmed && listedWorldWarId === activeWorldWarId)
     )
-      refreshedWarId.current = null;
+      profileRefresh.current = null;
     if (returning && isStale) {
       void refetch({ cancelRefetch: false });
       return;
@@ -129,7 +133,7 @@ export const useWarRoomWars = (
       ? previous.activeWorldWarId !== activeWorldWarId
       : isEligible && !confirmed;
     if (shouldCheck) void refetch({ cancelRefetch: false });
-    else if (confirmed && isEligible) void refreshWarProfile();
+    else if (confirmed && isEligible && !isStale) void refreshWarProfile();
   }, [
     isActiveTab,
     isStale,
@@ -140,6 +144,7 @@ export const useWarRoomWars = (
     isFetchedAfterMount,
     isSuccess,
     wars,
+    dataUpdatedAt,
     fetchStatus,
     refetch,
     refreshWarProfile,
@@ -172,15 +177,12 @@ export const useWarField = (isOpen: boolean) => {
       user.village.id === user.villageId &&
       isWorldWarEligibleVillage(user.village),
   }));
-  const {
-    data: wars,
-    isFetchedAfterMount,
-    isSuccess,
-  } = useActiveWars(user?.villageId ?? "", {
+  const query = useActiveWars(user?.villageId ?? "", {
     enabled: !!user,
     polling: isOpen ? "live" : "discovery",
     timeDiff,
   });
+  const { data: wars, isFetchedAfterMount, isSuccess } = query;
 
   // The profile records the global war, but the list includes only participating villages,
   // including eliminated ones. Cached or failed reads cannot confirm a change.
@@ -195,6 +197,9 @@ export const useWarField = (isOpen: boolean) => {
     ) ?? false;
   const staleParticipation = eliminated && user?.participantWarId === listedWarId;
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
+  // Track identical reads for retries only while the profile disagrees with the field.
+  const mismatchUpdatedAt =
+    confirmed && (warChanged || staleParticipation) ? query.dataUpdatedAt : undefined;
   const observed = useRef<{
     villageId: string;
     warId?: string;
@@ -210,9 +215,12 @@ export const useWarField = (isOpen: boolean) => {
       observed.current.eliminated === eliminated
     )
       return;
-    observed.current = { villageId, warId: listedWarId, eliminated };
+    const attempt = { villageId, warId: listedWarId, eliminated };
+    observed.current = attempt;
     if (!warChanged && !staleParticipation) return;
-    void refreshUser();
+    void refreshUser().then((success) => {
+      if (!success && observed.current === attempt) observed.current = null;
+    });
     // Defeat and settlement can change the Town Hall discount on village upgrades.
     if (eliminated || activeWorldWarId)
       void utils.village.get.invalidate({ id: villageId });
@@ -227,6 +235,7 @@ export const useWarField = (isOpen: boolean) => {
   }, [
     villageId,
     confirmed,
+    mismatchUpdatedAt,
     isOpen,
     activeWorldWarId,
     warChanged,
