@@ -201,6 +201,37 @@ describeWithDatabase("combat lobby jutsu gates", () => {
     expect(after.curHealth).toBe(before.curHealth);
   });
 
+  it("keeps the saved jutsu order after switching jutsu or item loadouts in the lobby", async () => {
+    const db = await getTestDatabase();
+    // Levels rise along the saved order, so sorting by level would reverse it.
+    for (const [index, jutsuId] of VALID.entries()) {
+      await db
+        .update(userJutsu)
+        .set({ level: index + 1 })
+        .where(eq(userJutsu.id, `owned-${jutsuId}`));
+    }
+    await db
+      .insert(jutsuLoadout)
+      .values({ id: "ordered", userId: USER, jutsuIds: VALID });
+    await db.insert(itemLoadout).values([
+      { id: "items-a", userId: USER, itemData: [] },
+      { id: "items-b", userId: USER, itemData: [] },
+    ]);
+    await seedLobby();
+    const api = await callerFor(combatRouter, USER);
+    const battleOrder = async () =>
+      (await storedBattle(db, BATTLE))!.usersState[0]!.jutsus.map(
+        (owned) => owned.jutsuId,
+      );
+
+    await api.updateCombatLoadout({ battleId: BATTLE, jutsuLoadoutId: "ordered" });
+    expect(await battleOrder()).toEqual(VALID);
+
+    // An item switch reapplies the jutsu loadout, which must not reorder it either.
+    await api.updateCombatLoadout({ battleId: BATTLE, itemLoadoutId: "items-b" });
+    expect(await battleOrder()).toEqual(VALID);
+  });
+
   it("fights with the AI rules of the jutsu loadout chosen in the lobby", async () => {
     const db = await getTestDatabase();
     await db

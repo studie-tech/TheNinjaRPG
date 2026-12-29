@@ -1817,6 +1817,9 @@ export const combatRouter = createTRPCRouter({
             : combatant.aiProfile,
         sageMode: equippedSageMode ?? null,
         jutsuLoadout: jId ?? user.jutsuLoadout,
+        // Battle state does not keep the loadout row, which sets the jutsu order.
+        loadout:
+          jutsuLoadouts.find((row) => row.id === (jId ?? user.jutsuLoadout)) ?? null,
         itemLoadout: iId ?? user.itemLoadout,
         jutsus: hydratedJutsus,
         items: hydratedItems,
