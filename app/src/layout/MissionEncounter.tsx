@@ -194,7 +194,7 @@ export function NearbyMissionPost({
       ) : (
         <PawPrint className="size-4 shrink-0" aria-hidden />
       )}
-      <span className="truncate">
+      <span className="min-w-0 leading-tight text-balance wrap-anywhere">
         {here ? "Talk to" : "Find"} {nearest.post?.resident?.name}
       </span>
     </button>
