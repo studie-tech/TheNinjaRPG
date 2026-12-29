@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  vi,
+} from "bun:test";
 import { createHmac } from "node:crypto";
 import * as sentry from "@sentry/nextjs";
 import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
@@ -9,6 +17,7 @@ import * as queries from "@/queries/metaDeletion";
 import * as clerk from "@/server/utils/metaDeletion/clerk";
 import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
+import { DAY_S } from "@/utils/time";
 import { afterTasks } from "../../../setup/after";
 import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
 import {
@@ -46,6 +55,7 @@ beforeEach(() => {
   env.CLERK_SECRET_KEY = "test-clerk-key";
 });
 afterEach(() => {
+  setSystemTime();
   Object.assign(env, original);
   resetServerModuleStubs();
   vi.restoreAllMocks();
@@ -66,7 +76,7 @@ describe("Meta callback authentication", () => {
       `${sign()}.extra`,
       sign({ algorithm: "SHA256" }),
       sign({ issued_at: now + 600 }),
-      sign({ issued_at: now - 8 * 86400 }),
+      sign({ issued_at: now - 8 * DAY_S }),
       sign({ user_id: 123 }),
       sign({ user_id: "not-an-id" }),
     ]) {
@@ -268,11 +278,13 @@ describeWithDatabase("durable Meta requests", () => {
   });
   it("defers manual review for a day and alerts staff on each review", async () => {
     const db = await getTestDatabase();
+    // Hold the application clock behind MySQL to exercise the immediate claim.
+    setSystemTime(new Date(now * 1000));
     const remove = vi.spyOn(clerk, "removeFacebookLogin").mockResolvedValue("review");
     const a = await accept();
     await a.run();
     const [row] = await db.select().from(metaDeletion);
-    expect(row?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 86_390_000);
+    expect(row?.nextAttemptAt.getTime()).toBe(Date.now() + DAY_S * 1000);
     expect(row?.leaseId).toBeNull();
     expect(row?.encryptedId).toBeTruthy();
     await (await accept()).run();
@@ -287,6 +299,7 @@ describeWithDatabase("durable Meta requests", () => {
     const db = await getTestDatabase();
     const lookup = vi
       .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk request"))
       .mockResolvedValueOnce(new Response("", { status: 503 }))
       .mockResolvedValueOnce(Response.json([]));
     const a = await accept();

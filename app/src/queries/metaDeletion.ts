@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { emailReminder, metaDeletion, sanctionTombstone } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
-import { secondsFromNow } from "@/utils/time";
+import { DAY_S, MINUTE_S, secondsFromNow } from "@/utils/time";
 
 export type MetaDeletionJob = { code: string; encryptedId: string; issuedAt: Date };
 
@@ -9,7 +9,8 @@ export type MetaDeletionJob = { code: string; encryptedId: string; issuedAt: Dat
 export const enqueueMetaDeletion = (db: DrizzleClient, request: MetaDeletionJob) =>
   db
     .insert(metaDeletion)
-    .values(request)
+    // Use the same clock as the immediate claim, even when MySQL runs ahead.
+    .values({ ...request, nextAttemptAt: new Date() })
     .onDuplicateKeyUpdate({
       set: { code: request.code },
     });
@@ -44,7 +45,7 @@ export const claimMetaDeletion = (
     .set({
       leaseId,
       attempts: sql`${metaDeletion.attempts} + 1`,
-      nextAttemptAt: secondsFromNow(10 * 60),
+      nextAttemptAt: secondsFromNow(10 * MINUTE_S),
     })
     .where(and(eq(metaDeletion.code, code), due(now)));
 
@@ -59,7 +60,7 @@ export const finishMetaDeletionAttempt = (
     .update(metaDeletion)
     .set(
       outcome === "review"
-        ? { leaseId: null, nextAttemptAt: secondsFromNow(86400) }
+        ? { leaseId: null, nextAttemptAt: secondsFromNow(DAY_S) }
         : { encryptedId: null, leaseId: null, completedAt: new Date() },
     )
     .where(and(eq(metaDeletion.code, code), eq(metaDeletion.leaseId, leaseId)));
@@ -68,7 +69,7 @@ export const finishMetaDeletionAttempt = (
 export const pruneMetaReceipts = (db: DrizzleClient) =>
   db
     .delete(metaDeletion)
-    .where(lt(metaDeletion.completedAt, secondsFromNow(-90 * 86400)))
+    .where(lt(metaDeletion.completedAt, secondsFromNow(-90 * DAY_S)))
     .orderBy(metaDeletion.completedAt)
     .limit(10_000);
 

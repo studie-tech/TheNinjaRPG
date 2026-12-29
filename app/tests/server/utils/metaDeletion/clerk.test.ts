@@ -50,6 +50,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const mockClerkFetch = (...responses: Response[]) => {
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Unexpected Clerk request"));
+  for (const response of responses) calls.mockResolvedValueOnce(response);
+  return calls;
+};
+
 describe("Facebook login removal", () => {
   const execute = vi.fn();
   beforeEach(() => {
@@ -62,15 +70,13 @@ describe("Facebook login removal", () => {
       id: account.identification_id,
       external_account_id: "eac_external",
     };
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json([{ ...user, external_accounts: [facebook] }]),
-      )
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json([]));
+    const calls = mockClerkFetch(
+      Response.json([{ ...user, external_accounts: [facebook] }]),
+      Response.json({}),
+      Response.json({}),
+      Response.json({}),
+      Response.json([]),
+    );
     await removeFacebookLogin(id, issued);
     const base = "https://api.clerk.com/v1/users";
     expect(
@@ -92,26 +98,24 @@ describe("Facebook login removal", () => {
     ]);
   });
   it("preserves edited fields, a custom photo and other providers", async () => {
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json([
-          {
-            ...user,
-            image_url: "custom",
-            first_name: "Edited",
-            external_accounts: [account, { ...account, provider: "google" }],
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json([]));
+    const calls = mockClerkFetch(
+      Response.json([
+        {
+          ...user,
+          image_url: "custom",
+          first_name: "Edited",
+          external_accounts: [account, { ...account, provider: "google" }],
+        },
+      ]),
+      Response.json({}),
+      Response.json([]),
+    );
     await removeFacebookLogin(id, issued);
     expect(calls).toHaveBeenCalledTimes(3);
     expect(calls.mock.calls[1]?.[0]).toEndWith("/external_accounts/eac_fb");
   });
   it("leaves a later authorization intact", async () => {
-    const calls = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const calls = mockClerkFetch(
       Response.json([
         {
           ...user,
@@ -136,12 +140,11 @@ describe("Facebook login removal", () => {
         },
       ],
     };
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected Clerk mutation"))
-      .mockResolvedValueOnce(Response.json([signup]))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json({}));
+    const calls = mockClerkFetch(
+      Response.json([signup]),
+      Response.json({}),
+      Response.json({}),
+    );
     expect(await removeFacebookLogin(id, issued)).toBe("review");
     expect(calls).toHaveBeenCalledTimes(3);
     expect(calls.mock.calls[1]?.[0]).toEndWith("/user_test/profile_image");
@@ -154,9 +157,7 @@ describe("Facebook login removal", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
   it("requires independent verification before unlinking a Facebook email", async () => {
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected Clerk mutation"));
+    const calls = mockClerkFetch();
     for (const [link, strategy, status] of [
       [account.identification_id, "email_code", "failed"],
       [account.identification_id, "email_link", "expired"],
@@ -189,7 +190,7 @@ describe("Facebook login removal", () => {
     expect(execute).not.toHaveBeenCalled();
   });
   it("stops on ambiguous results or a mismatched identity", async () => {
-    const calls = vi.spyOn(globalThis, "fetch");
+    const calls = mockClerkFetch();
     for (const result of [
       [user, user],
       [{ ...user, external_accounts: [{ ...account, provider: "discord" }] }],
@@ -203,11 +204,7 @@ describe("Facebook login removal", () => {
     );
   });
   it("keeps the Facebook link available if reminder cleanup fails", async () => {
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected Clerk mutation"))
-      .mockResolvedValueOnce(Response.json([user]))
-      .mockResolvedValueOnce(Response.json({}));
+    const calls = mockClerkFetch(Response.json([user]), Response.json({}));
     execute.mockRejectedValueOnce(new Error("Reminder write failed"));
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
       "Reminder write failed",
@@ -216,10 +213,10 @@ describe("Facebook login removal", () => {
     expect(calls.mock.calls[1]?.[0]).toEndWith("/user_test/profile_image");
   });
   it("keeps the identity available for retry when profile cleanup fails", async () => {
-    const calls = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json([user]))
-      .mockResolvedValueOnce(new Response("", { status: 429 }));
+    const calls = mockClerkFetch(
+      Response.json([user]),
+      new Response("", { status: 429 }),
+    );
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow();
     expect(execute).toHaveBeenCalledTimes(1);
     expect(calls).toHaveBeenCalledTimes(2);
@@ -250,12 +247,13 @@ describeWithDatabase("Facebook reminder cleanup", () => {
       has_image: false,
       email_addresses: [{ email_address: "new@example.com", linked_to: [] }],
     };
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json([edited]))
-      .mockResolvedValueOnce(new Response("", { status: 503 }))
-      .mockResolvedValueOnce(Response.json([edited]))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json([]));
+    mockClerkFetch(
+      Response.json([edited]),
+      new Response("", { status: 503 }),
+      Response.json([edited]),
+      Response.json({}),
+      Response.json([]),
+    );
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
       "Clerk request failed",
     );
@@ -294,12 +292,13 @@ describeWithDatabase("Facebook reminder cleanup", () => {
         ...address,
         verification: { strategy, status: "verified" },
       }));
-      vi.spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(Response.json([{ ...user, email_addresses }]))
-        .mockResolvedValueOnce(Response.json({}))
-        .mockResolvedValueOnce(Response.json({}))
-        .mockResolvedValueOnce(Response.json({}))
-        .mockResolvedValueOnce(Response.json([]));
+      mockClerkFetch(
+        Response.json([{ ...user, email_addresses }]),
+        Response.json({}),
+        Response.json({}),
+        Response.json({}),
+        Response.json([]),
+      );
       expect(await removeFacebookLogin(id, issued)).toBe(
         strategy === "email_code" ? undefined : "review",
       );

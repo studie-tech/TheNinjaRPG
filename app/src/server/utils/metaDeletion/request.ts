@@ -3,6 +3,7 @@ import { z } from "zod";
 import { constantTimeEquals } from "@/server/utils/constantTime";
 import { getIpHashSecret } from "@/server/utils/ipHash";
 import { encryptToken } from "@/server/utils/tokenEncryption";
+import { MINUTE_S, WEEK_S } from "@/utils/time";
 
 const payloadSchema = z.object({
   algorithm: z.literal("HMAC-SHA256"),
@@ -24,7 +25,7 @@ export const verifyMetaDeletion = (signed: string, secret: string) => {
     );
     // Bound replays even after receipt expiry. Allow delayed delivery and modest clock skew.
     const age = Date.now() / 1000 - data.issued_at;
-    if (age < -300 || age > 7 * 86400) return null;
+    if (age < -5 * MINUTE_S || age > WEEK_S) return null;
     return data;
   } catch {
     return null;
