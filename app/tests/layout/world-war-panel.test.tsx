@@ -34,6 +34,12 @@ import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGl
 
 const NOW = Date.parse("2026-06-01T12:00:00Z");
 
+const espionageMission = {
+  questId: "mission",
+  name: "Mission",
+  objective: { task: "espionage", id: "obj", value: 10, durationSeconds: 60 },
+};
+
 const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
   war: {
     id: "ww-1",
@@ -906,6 +912,37 @@ describe("WorldWarPanel", () => {
     expect(start.hasAttribute("disabled")).toBe(false);
   });
 
+  it("only shows espionage destinations while choosing an available mission", () => {
+    info.war.participants[0]!.espionage = 0;
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Missions" }), { button: 0 });
+    expect(view.getByText(/No war missions available/)).toBeDefined();
+    expect(view.queryByText(/Start espionage/)).toBeNull();
+    expect(view.queryByRole("link", { name: /Shroud/ })).toBeNull();
+
+    info = makeWorldWarInfo({ ...info, missions: [espionageMission] });
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByRole("link", { name: /Shroud/ }).getAttribute("href")).toBe(
+      "/travel?sector=20",
+    );
+
+    viewerSector = 20;
+    info = makeWorldWarInfo({
+      ...info,
+      attempt: {
+        id: "attempt",
+        warId: "ww-1",
+        task: "espionage",
+        sector: viewerSector,
+        endsAt: new Date(NOW + 60_000).toISOString(),
+      },
+    });
+    view.rerender(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByText(/Active espionage mission/)).toBeDefined();
+    expect(view.queryByText(/Start espionage/)).toBeNull();
+    expect(view.queryByRole("link", { name: /Shroud/ })).toBeNull();
+  });
+
   it("returns to standings on elimination and keeps events and contributions readable", () => {
     viewerVillageId = VILLAGE_SYNDICATE_ID;
     const eliminated = info.war.participants[2]!;
@@ -915,6 +952,7 @@ describe("WorldWarPanel", () => {
         ...info.war,
         participants: info.war.participants.map((p) => (p === eliminated ? active : p)),
       },
+      missions: [espionageMission],
       viewerParticipant: active,
     });
     const view = render(<WorldWarPanel warId="ww-1" />);

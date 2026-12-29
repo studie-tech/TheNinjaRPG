@@ -210,6 +210,7 @@ export const WorldWarPanel = ({
   const livingEnemyParticipants = livingParticipants.filter(
     (p) => p.villageId !== side,
   );
+  const canChooseMission = !data.attempt && data.missions.length > 0;
   const atMissionSector = revealed
     ? intactEnemyShrines.some((o) => o.sector === user.sector)
     : livingEnemyParticipants.some((p) => p.village.sector === user.sector);
@@ -680,16 +681,13 @@ export const WorldWarPanel = ({
 
           {side && (
             <>
-              {revealed &&
-                !data.attempt &&
-                !atMissionSector &&
-                data.missions.length > 0 && (
-                  <p className="text-muted-foreground text-xs">
-                    {noSabotageMessage ??
-                      "Travel to an intact enemy shrine in the Shrines tab to start sabotage."}
-                  </p>
-                )}
-              {!revealed && livingEnemyParticipants.length > 0 && (
+              {canChooseMission && revealed && !atMissionSector && (
+                <p className="text-muted-foreground text-xs">
+                  {noSabotageMessage ??
+                    "Travel to an intact enemy shrine in the Shrines tab to start sabotage."}
+                </p>
+              )}
+              {canChooseMission && !revealed && livingEnemyParticipants.length > 0 && (
                 <div className="bg-popover space-y-1.5 rounded-lg border p-3">
                   <p className="text-xs font-medium">
                     Start espionage in a living enemy’s home sector.
