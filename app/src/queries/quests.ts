@@ -1593,6 +1593,11 @@ export const findQuestHistoryForUpsertQuestEntry = (
     ),
   });
 
+/** Field work and companion dispatch own both the account tracker and its live history generation. */
+export const canOpenProfessionAttempt = (questId: string) =>
+  sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${questId}
+      AND NOT COALESCE(JSON_CONTAINS(${userData.questData}, JSON_OBJECT('id', ${questId}, 'fieldWork', JSON_OBJECT())), 0)`;
+
 /** Build the `questHistory` update for `upsertQuestEntry`, using predicates on `id`. */
 export const updateQuestHistoryForUpsertQuestEntry = (
   client: Pick<DrizzleClient, "update">,
@@ -1693,9 +1698,11 @@ export const updateUserDataForUpsertQuestEntry = (
       and(
         eq(userData.userId, user.userId),
         readiness?.where,
-        professionContract
-          ? sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${quest.id}`
-          : undefined,
+        professionContract ? canOpenProfessionAttempt(quest.id) : undefined,
+        // A stale assignment can otherwise replace a timer or recreate one after walking away.
+        user.questData?.some((tracker) => tracker.fieldWork)
+          ? eq(userData.updatedAt, user.updatedAt)
+          : sql`(${userData.updatedAt} = ${user.updatedAt} OR NOT COALESCE(JSON_CONTAINS_PATH(${userData.questData}, 'one', '$[*].fieldWork'),0))`,
       ),
     );
 

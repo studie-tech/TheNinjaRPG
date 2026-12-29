@@ -11,6 +11,8 @@ import {
 import { Pusher } from "@/libs/pusher";
 import { updateUserDataForMoveInSector } from "@/queries/travel";
 import { appRouter } from "@/server/api/root";
+import { fetchUpdatedUser } from "@/server/api/routers/profile";
+import { upsertQuestEntry } from "@/server/utils/questAssignment";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { CollectItem } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
@@ -42,17 +44,15 @@ describeWithDatabase("personal gathering", () => {
     invalidatePublishedMapCache();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     const db = await getTestDatabase();
-    await db
-      .insert(sectorMap)
-      .values({
-        id: "map-a",
-        name: "Mine",
-        sector,
-        width: map.width,
-        height: map.height,
-        normalizedJson: map,
-        status: "PUBLISHED",
-      });
+    await db.insert(sectorMap).values({
+      id: "map-a",
+      name: "Mine",
+      sector,
+      width: map.width,
+      height: map.height,
+      normalizedJson: map,
+      status: "PUBLISHED",
+    });
     await insertUsers([
       {
         userId,
@@ -198,6 +198,42 @@ describeWithDatabase("personal gathering", () => {
       ).success,
     ).toBe(true);
     expect(await db.query.userItem.findMany()).toHaveLength(0);
+  });
+  it("preserves the live field attempt when a stale companion assignment collides at insert", async () => {
+    const database = await getTestDatabase();
+    const [snapshot, definition] = await Promise.all([
+      fetchUpdatedUser({ client: database, userId }),
+      database.query.quest.findFirst(),
+    ]);
+    if (!snapshot.user || !definition) throw new Error("Missing collector");
+    const { db, caller, timer, finish } = await setup();
+    await upsertQuestEntry(db, snapshot.user, definition, "pet_task", null);
+    expect(
+      (await db.query.userData.findFirst())?.questData?.[0]?.fieldWork?.timer,
+    ).toEqual(timer);
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      previousAttempts: 1,
+      startedAt: new Date(timer.start),
+    });
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(true);
+  });
+  it("abandons a field receipt without a payout and never accepts its stale timer again", async () => {
+    const { db, caller, site, timer, finish } = await setup();
+    expect((await caller.quests.abandon({ id: questId })).success).toBe(true);
+    setSystemTime(new Date(timer.deadline));
+    const retry = await caller.gathering.work({ ...site, action: "start" });
+    if (!retry.success || !retry.timer) throw new Error(retry.message);
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
+    setSystemTime(new Date(retry.timer.deadline));
+    expect(
+      (await caller.gathering.work({ ...finish, timerId: retry.timer.id })).success,
+    ).toBe(true);
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      previousAttempts: 2,
+      previousCompletes: 1,
+    });
   });
   it("fails closed after a map publication or an inventory failure", async () => {
     const { db, caller, timer, finish } = await setup();

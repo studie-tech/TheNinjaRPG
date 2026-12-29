@@ -33,6 +33,8 @@ import {
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
+  canOpenProfessionAttempt,
+  fetchQuestEntryInventory,
   type fetchUserQuestByQuestId,
   findOverworldAiPlacementQuestForAssignQuestToUser,
   findQuestHistoryForUpsertQuestEntry,
@@ -537,9 +539,8 @@ export const upsertQuestEntry = async (
   const promises: Promise<unknown>[] = [];
   const professionContract =
     quest.questType === "hunting" || quest.questType === "gathering";
-  // A stale ordinary start can arrive after dispatch. Keep its tracker and reused
-  // history row untouched while the live account receipt owns this contract.
-  const noDelegatedAttempt = sql`NOT EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${user.userId} AND JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')) = ${quest.id})`;
+  // The account and the reused history row must agree on who owns a profession attempt.
+  const noDelegatedAttempt = sql`EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${user.userId} AND ${canOpenProfessionAttempt(quest.id)})`;
   // Restarting a quest must discard any stale tracker from prior attempts before recomputing.
   // An attempt that is still open is being re-entered, not restarted — a `start_quest`
   // objective consequence can name a quest the player is part way through — so keep its tracker.
