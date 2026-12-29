@@ -1859,7 +1859,12 @@ export const findWarForGetObjectiveWarInfo = (
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
-      ...warSideRelations(),
+      warAllies: warSideRelations().warAllies,
+      warMercenaries: {
+        where: isNotNull(warMercenary.acceptedAt),
+        columns: { userId: true, sideVillageId: true, endedAt: true },
+      },
+      warCamps: { where: isNull(warCamp.resolvedAt), with: { scores: true } },
       warObjectives: true,
       attackerVillage: { columns: { name: true, sector: true } },
       defenderVillage: { columns: { name: true, sector: true } },
@@ -1898,16 +1903,6 @@ export const listQuestForGetObjectiveWarInfo = (
       ),
     )
     .where(and(eq(quest.questType, "war"), eq(quest.hidden, false)));
-
-/** Build the `warCamp` listing for `getObjectiveWarInfo`, using predicates on `warId` and `resolvedAt`. */
-export const listWarCampForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "query">,
-  input: { warId: string },
-) =>
-  client.query.warCamp.findMany({
-    where: and(eq(warCamp.warId, input.warId), isNull(warCamp.resolvedAt)),
-    with: { scores: true },
-  });
 
 /** Build the current `warCypherHunt` listing for `getObjectiveWarInfo` (unresolved or active window). */
 export const listWarCypherHuntForGetObjectiveWarInfo = (

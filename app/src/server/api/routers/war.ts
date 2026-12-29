@@ -148,7 +148,6 @@ import {
   listCypherQueuesForSide,
   listQuestForGetObjectiveWarInfo,
   listUserDataForDeclareVillageWarOrRaid,
-  listWarCampForGetObjectiveWarInfo,
   listWarCypherHuntForGetObjectiveWarInfo,
   listWarCypherHuntForNotices,
   listWarForFetchActiveWars,
@@ -512,31 +511,31 @@ export const warRouter = createTRPCRouter({
         warInfo,
         user,
         missions,
-        camps,
         rawCypherHunts,
         contributions,
         combatContributions,
-        mercenaryHistory,
         mercenaryWarId,
       ] = await Promise.all([
         findWarForGetObjectiveWarInfo(ctx.drizzle, input, getUtcDayKey(now)),
         findObjectiveWarViewer(ctx.drizzle, ctx.userId),
         listQuestForGetObjectiveWarInfo(ctx.drizzle, ctx.userId),
-        listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
         listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
         input.isFieldView
           ? []
           : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
         input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
-        listAcceptedWarMercenaries(ctx.drizzle, input),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!warInfo?.rules) return null;
+      const { warCamps: camps, warMercenaries: mercenaryHistory, ...war } = warInfo;
       const dailyKills: Record<string, number> = {};
       const activeWar = {
-        ...warInfo,
-        participants: warInfo.participants.map(({ killsToday, ...participant }) => {
+        ...war,
+        warMercenaries: mercenaryHistory
+          .filter(({ endedAt }) => endedAt === null)
+          .map(({ userId, sideVillageId }) => ({ userId, sideVillageId })),
+        participants: war.participants.map(({ killsToday, ...participant }) => {
           if (killsToday) dailyKills[participant.villageId] = killsToday;
           return participant;
         }),

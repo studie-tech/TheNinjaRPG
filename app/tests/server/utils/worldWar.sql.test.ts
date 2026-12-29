@@ -2637,9 +2637,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     await resolveWorldWarCamp(db, camp("empty"));
     await resolveWorldWarCamp(db, camp("tie"));
 
-    await db
-      .insert(warCampScore)
-      .values({ campId: last.id, villageId: "f-hideout", score: 5 });
+    const score = { campId: last.id, villageId: "f-hideout", score: 5 };
+    await db.insert(warCampScore).values(score);
+    const viewer = callerForDatabase(warRouter, "kage-konoki", db);
+    const field = await recordQueries(() =>
+      viewer.getObjectiveWarInfo({ warId: started.warId, isFieldView: true }),
+    );
+    expect(field.result?.camps).toEqual([{ ...last, scores: [score] }]);
+    expect(field.result?.war).not.toHaveProperty("warCamps");
+    expect(field.statements).toHaveLength(5);
+
     await db.delete(village).where(eq(village.id, "f-hideout"));
     const { resolution, waited } = await db.transaction(async (tx) => {
       await tx.select().from(warCamp).where(eq(warCamp.id, last.id)).for("share");
