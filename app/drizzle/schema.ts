@@ -3703,6 +3703,10 @@ export const userData = mysqlTable(
       villageDutyIdx: index("UserData_villageDutyVillageId_idx").on(
         table.villageDutyVillageId,
       ),
+      // World War settlement spans all villages. Only live participation timers need locks.
+      warParticipantUntilIdx: index("UserData_warParticipantUntil_idx").on(
+        table.warParticipantUntil,
+      ),
       battleIdIdx: index("UserData_battleId_idx").on(table.battleId),
       statusIdx: index("UserData_status_idx").on(table.status),
       sectorUpdatedAtIdx: index("UserData_sector_updatedAt_idx").on(

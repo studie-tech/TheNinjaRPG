@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "328df163-6207-47bb-9387-cdc97f9de0e8",
+  "id": "d53441bf-f176-4738-8fee-98944d5eeb5e",
   "prevId": "01204b10-2d1d-489b-a7f8-96460b5c12bd",
   "tables": {
     "AbEvent": {
@@ -23210,6 +23210,13 @@
           "name": "UserData_villageDutyVillageId_idx",
           "columns": [
             "villageDutyVillageId"
+          ],
+          "isUnique": false
+        },
+        "UserData_warParticipantUntil_idx": {
+          "name": "UserData_warParticipantUntil_idx",
+          "columns": [
+            "warParticipantUntil"
           ],
           "isUnique": false
         },

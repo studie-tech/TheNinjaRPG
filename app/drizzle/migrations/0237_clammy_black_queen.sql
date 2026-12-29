@@ -84,3 +84,4 @@ CREATE INDEX `WarObjective_sector_destroyed_idx` ON `WarObjective` (`sector`,`de
 CREATE INDEX `WarObjective_warId_villageId_idx` ON `WarObjective` (`warId`,`villageId`);
 CREATE INDEX `WarParticipant_villageId_idx` ON `WarParticipant` (`villageId`);
 CREATE INDEX `WarParticipant_warId_eliminatedAt_idx` ON `WarParticipant` (`warId`,`eliminatedAt`);
+CREATE INDEX `UserData_warParticipantUntil_idx` ON `UserData` (`warParticipantUntil`);
