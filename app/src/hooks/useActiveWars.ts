@@ -58,29 +58,32 @@ export const useActiveWars = (
   return query;
 };
 
-/** A World War replaces even raids and sector wars, whose cards have no objective poll. */
+/** Reconcile the shared summary on opening the War Room and when the global war changes. */
 export const useWarRoomWars = (
   villageId: string,
   activeWorldWarId: string | undefined,
   enabled: boolean,
   timeDiff: number,
+  isEligible = true,
 ) => {
   const { data: wars, refetch } = useActiveWars(villageId, { enabled, timeDiff });
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
-  const observed = useRef({ villageId, activeWorldWarId });
+  const observed = useRef<{ villageId: string; activeWorldWarId?: string } | null>(
+    null,
+  );
   useEffect(() => {
     if (!enabled) return;
     const previous = observed.current;
     observed.current = { villageId, activeWorldWarId };
-    // Excluded settlements can have a global lock with no card. Only a profile
-    // transition warrants a read, and a cancellation refresh may already cover it.
-    if (
-      previous.villageId === villageId &&
-      previous.activeWorldWarId !== activeWorldWarId &&
-      listedWorldWarId !== activeWorldWarId
-    )
+    // Travel can cache the list before the profile changes. Excluded settlements
+    // legitimately have the global lock without a participant card.
+    const shouldCheck =
+      previous?.villageId === villageId
+        ? previous.activeWorldWarId !== activeWorldWarId
+        : isEligible;
+    if (shouldCheck && listedWorldWarId !== activeWorldWarId)
       void refetch({ cancelRefetch: false });
-  }, [enabled, villageId, activeWorldWarId, listedWorldWarId, refetch]);
+  }, [enabled, villageId, activeWorldWarId, listedWorldWarId, isEligible, refetch]);
   return {
     // Hide cancelled actions while the replacement card loads.
     activeWars: activeWorldWarId

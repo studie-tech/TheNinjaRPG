@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
+import { useShrineQueueSeat } from "@/hooks/useQueueSeat";
 import * as quick from "@/hooks/useQuickPvp";
 import * as queueCount from "@/hooks/useRankedQueueCount";
 import * as Link from "@/layout/Link";
@@ -90,7 +91,9 @@ beforeEach(() => {
   });
   const utils = {
     pvpRank: { getRankedPvpQueue: { invalidate: refreshRankedQueue } },
-    raids: { getQueuedActivity: { invalidate: refreshActivity } },
+    raids: {
+      getQueuedActivity: { getData: () => activity, invalidate: refreshActivity },
+    },
     war: { getObjectiveWarInfo: { invalidate: vi.fn() } },
     profile: {
       getUser: { getData: () => ({ userData: { userId: "player", status } }) },
@@ -239,9 +242,14 @@ describe("queue notice", () => {
     expect(refreshActivity).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["AWAKE", "BATTLE", "QUEUED"])(
-    "reconciles one lost shrine seat when the player's confirmed status is %s",
-    async (confirmedStatus) => {
+  it.each([
+    ["AWAKE", "open"],
+    ["AWAKE", "remounted"],
+    ["BATTLE", "remounted"],
+    ["QUEUED", "remounted"],
+  ] as const)(
+    "reconciles %s once after losing a seat in the %s shrine lobby",
+    async (confirmedStatus, lobby) => {
       vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({} as never);
       vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
         prepareCombatEntry: vi.fn(),
@@ -250,6 +258,7 @@ describe("queue notice", () => {
       activity = { kind: "SHRINE", lobbyId: "party", sector: 7 };
       let lobbyId: string | undefined = activity.lobbyId;
       let isSuccess = true;
+      let isFetchedAfterMount = true;
       const mutation = { useMutation: () => ({ mutate: vi.fn() }) };
       Object.assign(client.api.shrine, {
         challengeShrine: mutation,
@@ -258,7 +267,7 @@ describe("queue notice", () => {
         getShrineBattles: {
           useQuery: () => ({
             isSuccess,
-            isFetchedAfterMount: true,
+            isFetchedAfterMount,
             data: lobbyId ? [{ id: lobbyId, queue: [{ userId: "player" }] }] : [],
           }),
         },
@@ -276,7 +285,14 @@ describe("queue notice", () => {
       );
       const view = render(page());
       expect(view.getByRole("button", { name: "Leave" })).toBeDefined();
+      if (lobby === "remounted") {
+        // Switching to Solo Battle unmounts only the team lobby.
+        view.rerender(<QueueNotice />);
+        isFetchedAfterMount = false;
+      }
       lobbyId = undefined;
+      if (!isFetchedAfterMount) view.rerender(page());
+      isFetchedAfterMount = true;
       isSuccess = false;
       view.rerender(page());
       expect(refreshUser).not.toHaveBeenCalled();
@@ -317,6 +333,22 @@ describe("queue notice", () => {
       expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each([
+    { kind: "SHRINE", lobbyId: "party", sector: 8 },
+    { kind: "CYPHER_HUNT", lobbyId: "boss", sector: 7 },
+  ] as const)("ignores an empty shrine lobby for %j", (queued) => {
+    activity = queued;
+    renderHook(() =>
+      useShrineQueueSeat({
+        userId: "player",
+        sectorNumber: 7,
+        confirmed: true,
+        isExiting: false,
+      }),
+    );
+    expect(refreshUser).not.toHaveBeenCalled();
+  });
 
   it("waits for details while the queued activity is unknown", () => {
     activity = { kind: "UNKNOWN" };

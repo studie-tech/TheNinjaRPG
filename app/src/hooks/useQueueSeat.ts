@@ -13,7 +13,7 @@ export const useRefreshQueueSeat = () => {
   }, [refreshUser, utils]);
 };
 
-/** Reconcile remote exits from a shrine party observed by this sector's lobby poll. */
+/** Reconcile a lost shrine seat on the first confirmed lobby read and later changes. */
 export const useShrineQueueSeat = ({
   userId,
   sectorNumber,
@@ -32,18 +32,24 @@ export const useShrineQueueSeat = ({
   const observed = useRef<{
     userId: string;
     sectorNumber: number;
-    lobbyId: string;
+    lobbyId?: string;
   } | null>(null);
   useEffect(() => {
     if (!confirmed || isExiting) return;
     const previous = observed.current;
-    observed.current = lobbyId ? { userId, sectorNumber, lobbyId } : null;
-    if (
-      previous?.userId !== userId ||
-      previous.sectorNumber !== sectorNumber ||
-      previous.lobbyId === lobbyId
-    )
-      return;
+    observed.current = { userId, sectorNumber, lobbyId };
+    if (previous?.userId === userId && previous.sectorNumber === sectorNumber) {
+      if (!previous.lobbyId || previous.lobbyId === lobbyId) return;
+    } else {
+      // The queue notice keeps the seat while Solo Battle unmounts the team lobby.
+      const seat = utils.raids.getQueuedActivity.getData();
+      if (
+        seat?.kind !== "SHRINE" ||
+        seat.sector !== sectorNumber ||
+        seat.lobbyId === lobbyId
+      )
+        return;
+    }
     const user = utils.profile.getUser.getData()?.userData;
     if (user?.userId !== userId || user.status !== "QUEUED") return;
     void refreshSeat();

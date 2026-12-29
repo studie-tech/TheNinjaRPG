@@ -13,6 +13,7 @@ import { VillageWar } from "@/layout/VillageWar";
 import { WarMap } from "@/layout/WarMap";
 import { WorldWarCard } from "@/layout/WorldWarCard";
 import { WorldWarAdminControls } from "@/layout/WorldWarRulesForm";
+import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
 import { isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import { isKage } from "@/utils/kage";
@@ -38,6 +39,9 @@ export const WarRoom: React.FC<{
     user.activeWorldWarId,
     warType === "Active",
     timeDiff,
+    !!user.village &&
+      user.village.id === user.villageId &&
+      isWorldWarEligibleVillage(user.village),
   );
 
   const { data: endedWars } = api.war.getEndedWars.useQuery(

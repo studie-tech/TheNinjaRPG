@@ -363,6 +363,25 @@ it("ignores ineligible settlements and other villages' war lists", async () => {
   expect(refreshUser).not.toHaveBeenCalled();
 });
 
+it.each(["empty", "WAR_RAID"] as const)(
+  "replaces a fresh %s summary on opening the War Room after a World War starts",
+  async (type) => {
+    const tab = setup(type === "empty" ? [] : [{ ...war(), type, rules: null }]);
+    await settle();
+    tab.unmount();
+    tab.set([{ ...war(), id: "world", type: "WORLD_WAR" }]);
+    const open = () => useWarRoomWars("own", "world", true, 0);
+    const room = renderHook(open, { wrapper: tab.wrapper });
+    expect(room.result.current.activeWars).toEqual([]);
+    await settle();
+    expect(room.result.current.activeWars?.[0]?.id).toBe("world");
+    room.unmount();
+    renderHook(open, { wrapper: tab.wrapper });
+    await advance(60_000);
+    expect(tab.read).toHaveBeenCalledTimes(2);
+  },
+);
+
 it.each(["WAR_RAID", "SECTOR_WAR"] as const)(
   "replaces an open %s on a profile transition without polling the War Room",
   async (type) => {
@@ -419,17 +438,17 @@ it("shares an objective cancellation read and skips an already reconciled list",
 it("keeps excluded villages locked without retrying a missing participant card", async () => {
   const tab = warClient();
   let activeWorldWarId: string | undefined;
-  const view = renderHook(() => useWarRoomWars("own", activeWorldWarId, true, 0), {
-    wrapper: tab.wrapper,
-  });
+  const room = () => useWarRoomWars("own", activeWorldWarId, true, 0, false);
+  const view = renderHook(room, { wrapper: tab.wrapper });
   await settle();
   activeWorldWarId = "world";
   view.rerender();
   await settle();
-  view.rerender();
+  view.unmount();
+  const reopened = renderHook(room, { wrapper: tab.wrapper });
   await advance(60_000);
-  expect(view.result.current.hasActiveWorldWar).toBe(true);
-  expect(view.result.current.hasWorldWarCard).toBe(false);
+  expect(reopened.result.current.hasActiveWorldWar).toBe(true);
+  expect(reopened.result.current.hasWorldWarCard).toBe(false);
   expect(tab.read).toHaveBeenCalledTimes(2);
 });
 
