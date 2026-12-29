@@ -23,6 +23,7 @@ import {
 } from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { DAY_S } from "@/utils/time";
 import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
@@ -733,6 +734,44 @@ describe("quest scene cast", () => {
     expect(cast).toHaveLength(1);
     expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
   });
+});
+
+it("reconciles an open loyalty card once when the last membership day elapses", () => {
+  vi.useFakeTimers();
+  try {
+    const quest = trackerQuest(
+      "loyalty",
+      [{ id: "days", task: "days_in_village", value: 120 }],
+      "achievement",
+    );
+    const user = trackerUser(
+      [quest],
+      [{ id: quest.id, goals: [{ id: "days", value: 119, done: false }] }],
+      {
+        status: "AWAKE",
+        joinedVillageAt: new Date(Date.now() - 120 * DAY_S * 1000 + 5000),
+      },
+    );
+    const refreshUser = vi.fn(async () => true);
+    mockUserContextValue({ data: user, refreshUser, timeDiff: 2000 });
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("profile") as never,
+    );
+    render(
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={user.questData![0]!}
+      />,
+    );
+    act(() => vi.advanceTimersByTime(6000));
+    expect(refreshUser).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(2500));
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60000));
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("quest update travel", () => {

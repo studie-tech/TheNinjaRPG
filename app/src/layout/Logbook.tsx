@@ -17,6 +17,7 @@ import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Accordion from "@/layout/Accordion";
@@ -90,6 +91,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
+import { DAY_S, secondsFromDate } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector, useUserInfo } from "@/utils/UserContext";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -564,7 +566,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     data: userData,
     prepareUserUpdate,
     updateUser,
+    refreshUser,
+    timeDiff,
   } = useRequiredUserDataSelector((u) => ({
+    joinedVillageAt: u.joinedVillageAt,
     userQuests: u.userQuests,
     dailyMissions: u.dailyMissions,
     role: u.role,
@@ -767,6 +772,24 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // Mutations
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const lastAchievementAutoClaimKeyRef = useRef<string | null>(null);
+
+  // A membership milestone can pass without an action. An unfinished tracker may
+  // predate opening the card, so also reconcile a threshold already crossed.
+  const joined = userData?.joinedVillageAt;
+  useRefreshAt(
+    joined && quest.questType === "achievement" && !userQuest.completed && !allDone
+      ? quest.content.objectives.flatMap((objective) =>
+          objective.task === "days_in_village" &&
+          !isObjectiveComplete(tracker, objective).done
+            ? [secondsFromDate(objective.value * DAY_S, joined)]
+            : [],
+        )
+      : [],
+    refreshUser,
+    timeDiff,
+    true,
+    joined,
+  );
 
   /** Auto-claim achievements when objectives are satisfied.
    * Deduplicate by quest + completion state + history counters so `userData` refetches from
