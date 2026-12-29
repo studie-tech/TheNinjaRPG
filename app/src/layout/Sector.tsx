@@ -41,6 +41,7 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
+import { useHuntTrails } from "@/hooks/useHuntTrails";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
@@ -68,6 +69,7 @@ import {
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
+import { HuntAction, HuntTracks } from "@/layout/map/HuntAction";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
@@ -2882,6 +2884,14 @@ const Sector = (props: SectorProps) => {
     // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
     if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
       if (missionFrame.current.dialogue?.tap(actor.npcPlacementId)) return;
+      const quarry = hunts.cast.current;
+      if (
+        quarry?.placement === actor.npcPlacementId &&
+        quarry.sector === sectorRef.current
+      ) {
+        setTarget(quarry.approach);
+        return;
+      }
       const tap = onStoryTapRef.current(actor.npcPlacementId);
       if (!tap && missionFrame.current.greet?.(actor.npcPlacementId)) return;
       if (tap?.attacked) setTargetUser(tap.attacked);
@@ -3033,6 +3043,8 @@ const Sector = (props: SectorProps) => {
             actorRevisionRef.current,
             missionFrame.current.dialogue?.stops,
           );
+          const actors = cast?.users ?? users;
+          const quarry = hunts.cast.current;
           return {
             ...travelSnapshot.current,
             travelling: movePendingRef.current || walkAnimatingRef.current,
@@ -3041,7 +3053,8 @@ const Sector = (props: SectorProps) => {
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
             sector: sectorRef.current,
             viewer: userRef.current,
-            users: cast?.users ?? users,
+            users:
+              quarry?.sector === sectorRef.current ? quarry.withQuarry(actors) : actors,
             residents: cast?.residents,
             speaker: missionFrame.current.dialogue?.speaker ?? storySpeakerRef.current,
             landmarks: missionFrame.current.cast?.landmarksFor(
@@ -3188,6 +3201,16 @@ const Sector = (props: SectorProps) => {
         ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
       ]),
     [questLocations, lessonDialogIds, showsPup],
+  );
+  const hunts = useHuntTrails(
+    sector,
+    props.isActive &&
+      thirdPerson &&
+      profile?.occupation === "HUNTER" &&
+      profile.sector === sector,
+    () => {
+      actorRevisionRef.current++;
+    },
   );
   const gathers = props.isActive && thirdPerson && profile?.occupation === "GATHERING";
   const { data: resources } = api.gathering.sources.useQuery(
@@ -3491,6 +3514,9 @@ const Sector = (props: SectorProps) => {
             className="story-flash pointer-events-none absolute inset-0 z-10"
           />
         )}
+        {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
+          <HuntTracks anchors={mapAnchors} trails={hunts.trails} />
+        ) : null}
         <MapSpeech
           anchors={mapAnchors}
           lines={storyScene.lines}
@@ -3636,6 +3662,27 @@ const Sector = (props: SectorProps) => {
         data-map-hud=""
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
+        {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
+          <HuntAction
+            key={sector}
+            sector={sector}
+            trails={hunts.trails}
+            walk={setTarget}
+            moving={() => movePendingRef.current || walkAnimatingRef.current}
+          />
+        ) : null}
+        {hunts.error &&
+          !hunts.trails &&
+          !hasForegroundDialog &&
+          !props.showSorrounding && (
+            <Button
+              className="pointer-events-auto"
+              size="sm"
+              onClick={() => void hunts.refetch()}
+            >
+              Retry finding tracks
+            </Button>
+          )}
         {fieldSites?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <FieldAction
             key={sector}
@@ -3723,6 +3770,7 @@ const Sector = (props: SectorProps) => {
               buildings={structures}
               locations={questLocations}
               resources={fieldSites}
+              trails={hunts.trails}
               home={profile.village}
               villages={props.compassVillages}
               tutorial={isTutorialActive(profile)}

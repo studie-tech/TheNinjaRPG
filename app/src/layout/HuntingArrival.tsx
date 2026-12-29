@@ -60,7 +60,8 @@ export function HuntingArrival({ blocked = false }: { blocked?: boolean }) {
         </Button>
       </p>
     );
-  if (!session || !isAtEncounter || session.battleId) return null;
+  if (!session || !isAtEncounter || session.battleId || session.content?.fieldHunt)
+    return null;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-3">

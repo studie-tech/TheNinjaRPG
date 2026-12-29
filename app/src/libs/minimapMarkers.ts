@@ -40,6 +40,11 @@ export const minimapSymbols = {
     color: "#ff916c",
     path: "M-6 6V0A6 6 0 0 1 6 0V6H3V0A3 3 0 0 0 -3 0V6Z",
   },
+  hunting: {
+    label: "Hunting tracks",
+    color: "#ffc166",
+    path: "M-6 4Q-4 -1 0 -2Q4 -1 6 4Q5 7 0 5Q-5 7 -6 4ZM-7 -4H-4V0H-7ZM-3 -7H0V-3H-3ZM1 -7H4V-3H1ZM5 -4H8V0H5Z",
+  },
   gathering: {
     label: "Gathering",
     color: "#99f489",
@@ -81,6 +86,12 @@ export function minimapMarkers(
   locations: readonly MapLocation[],
   destination?: number,
   resources?: readonly ResourceSite[],
+  trails?: readonly {
+    sector: number;
+    track: { x: number; y: number };
+    approach: { x: number; y: number };
+    session: { readyAt: Date | null } | null;
+  }[],
 ) {
   const markers: MinimapMarker[] = [];
   if (destination !== undefined && destination !== sector)
@@ -117,6 +128,11 @@ export function minimapMarkers(
       sector,
       tile: { col: site.x, row: site.y },
     });
+  }
+  for (const trail of trails ?? []) {
+    if (trail.sector !== sector) continue;
+    const point = trail.session?.readyAt ? trail.approach : trail.track;
+    markers.push({ kind: "hunting", sector, tile: { col: point.x, row: point.y } });
   }
   return markers;
 }

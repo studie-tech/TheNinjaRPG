@@ -1,4 +1,5 @@
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
+import { publishedHuntMap } from "@/queries/hunting";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
 import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
@@ -1472,6 +1473,13 @@ export const updateUserDataForCreateBattle = (
               isNull(userData.battleId),
               eq(userData.occupation, "HUNTER"),
               eq(userData.sector, sector ?? -1),
+              ...(info.hunting.mapId
+                ? [
+                    eq(userData.longitude, longitude ?? -1),
+                    eq(userData.latitude, latitude ?? -1),
+                    publishedHuntMap(client, info.hunting.mapId, sector ?? -1),
+                  ]
+                : []),
               gte(
                 userData.huntingExperience,
                 HUNTING_REQUIRED_EXP[info.hunting.contract.rank],

@@ -26,6 +26,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import type { VillageStructure } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
+import type { LocalHunt } from "@/hooks/useHuntTrails";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ResourceSite } from "@/libs/fieldResources";
 import type { GlobeQuestGoal } from "@/libs/mapLocations";
@@ -55,6 +56,7 @@ export function TravelMinimap({
   buildings,
   locations,
   resources,
+  trails,
   home,
   villages,
   tutorial,
@@ -69,6 +71,7 @@ export function TravelMinimap({
   buildings?: readonly VillageStructure[];
   locations?: readonly MapLocation[];
   resources?: readonly ResourceSite[];
+  trails?: readonly LocalHunt[];
   home?: { name: string; sector: number } | null;
   villages?: readonly CompassVillage[];
   tutorial?: boolean;
@@ -113,6 +116,7 @@ export function TravelMinimap({
                     locations ?? [],
                     destination,
                     resources,
+                    trails,
                   ).filter((marker) => layers?.[marker.kind] !== false),
               northUp,
               guiding: !!guide,
@@ -131,6 +135,7 @@ export function TravelMinimap({
       buildings,
       locations,
       resources,
+      trails,
       destination,
       layers,
     ],

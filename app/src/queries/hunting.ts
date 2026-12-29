@@ -21,6 +21,8 @@ import {
   huntingReceipt,
   huntingSession,
   item,
+  sectorMap,
+  type UserData,
   userData,
 } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
@@ -256,6 +258,71 @@ export const insertHuntingProgressForAccept = (
     .values({ userId: ctx.userId, contractId: contract.id })
     .onDuplicateKeyUpdate({ set: { contractId: contract.id } });
 
+/** Do not open or prepare a trail after movement, combat, a rank change or republication. */
+export const huntingTrailGuard = (
+  client: Pick<DrizzleClient, "select">,
+  user: Pick<
+    UserData,
+    "userId" | "sector" | "longitude" | "latitude" | "huntingExperience"
+  >,
+  mapId: string,
+  contractId: string,
+  progressVersion: number,
+) =>
+  and(
+    exists(
+      client
+        .select({ one: sql`1` })
+        .from(userData)
+        .where(
+          and(
+            eq(userData.userId, user.userId),
+            eq(userData.sector, user.sector),
+            eq(userData.longitude, user.longitude),
+            eq(userData.latitude, user.latitude),
+            eq(userData.huntingExperience, user.huntingExperience),
+            eq(userData.occupation, "HUNTER"),
+            eq(userData.isAi, false),
+            eq(userData.isBanned, false),
+            isNull(userData.battleId),
+            eq(userData.status, "AWAKE"),
+          ),
+        ),
+    ),
+    publishedHuntMap(client, mapId, user.sector),
+    exists(
+      client
+        .select({ one: sql`1` })
+        .from(huntingProgress)
+        .where(
+          and(
+            eq(huntingProgress.userId, user.userId),
+            eq(huntingProgress.contractId, contractId),
+            eq(huntingProgress.version, progressVersion),
+          ),
+        ),
+    ),
+  );
+
+/** Keep the displayed approach tied to the same immutable terrain until the claim commits. */
+export const publishedHuntMap = (
+  client: Pick<DrizzleClient, "select">,
+  mapId: string,
+  sector: number,
+) =>
+  exists(
+    client
+      .select({ one: sql`1` })
+      .from(sectorMap)
+      .where(
+        and(
+          eq(sectorMap.id, mapId),
+          eq(sectorMap.sector, sector),
+          eq(sectorMap.status, "PUBLISHED"),
+        ),
+      ),
+  );
+
 /** Execute the database statement for `accept`. */
 export const executeSavedForAccept = (
   client: Pick<DrizzleClient, "execute">,
@@ -267,6 +334,7 @@ export const executeSavedForAccept = (
     content: HuntingHabitatContent;
     sector: number;
     startedAt: Date;
+    readyAt?: Date;
     version: number;
   },
   previousContract: undefined | import("@/validators/hunting").HuntingContract,
@@ -306,7 +374,7 @@ export const executeSavedForAccept = (
                   (userId, id, habitatId, contractId, content, sector, readyAt,
                    battleId, version, startedAt, lastResult)
                 SELECT ${ctx.userId}, ${next.id}, ${next.habitatId}, ${next.contractId},
-                       ${JSON.stringify(next.content)}, ${next.sector}, NULL, NULL,
+                       ${JSON.stringify(next.content)}, ${next.sector}, ${next.readyAt ?? null}, NULL,
                        ${next.version}, ${next.startedAt}, NULL
                 FROM ${huntingHabitat} WHERE ${targetHabitatGuard}
               `,

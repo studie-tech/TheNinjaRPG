@@ -3,11 +3,16 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getUnchangedHuntingUserUpdate } from "@/deltas/hunting";
 import { huntingHabitat, huntingSession } from "@/drizzle/schema";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { huntingAllowance, huntingEligibility } from "@/libs/hunting/contracts";
+import { hasHuntTrails, huntTrail } from "@/libs/hunting/trails";
 import { getEffectiveStackSize } from "@/libs/item";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
+import {
+  findNearestReachableCoordinate,
+  getSectorTile,
+} from "@/libs/sector-map/validation";
 import { listAiUserIds } from "@/queries/ai";
 import {
   deleteHuntingHabitatForDelete,
@@ -18,6 +23,7 @@ import {
   findHuntingProgressForAccept,
   findHuntingSessionForUser,
   findUserDataForGetBoard,
+  huntingTrailGuard,
   insertActionLogForDelete,
   insertActionLogForSave,
   insertHuntingHabitatForSave,
@@ -35,11 +41,8 @@ import {
   updateHuntingSessionForSessionAction,
 } from "@/queries/hunting";
 import { listItemForGrantUserItems } from "@/queries/item";
-import {
-  fetchAllGameSettings,
-  findUserById,
-  findUserRoleById,
-} from "@/queries/profile";
+import { fetchAllGameSettings, findUserRoleById } from "@/queries/profile";
+import { listStoryCast } from "@/queries/travel";
 import { initiateBattle } from "@/routers/combat";
 import {
   createTRPCRouter,
@@ -55,10 +58,14 @@ import {
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
-import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
+import {
+  fetchPublishedMapRevision,
+  fetchPublishedSectorMaps,
+} from "@/server/utils/sectorMap";
 import { getRandomElement } from "@/utils/array";
 import { canChangeContent } from "@/utils/permissions";
 import { huntingHabitatSchema } from "@/validators/hunting";
+import { sectorIdSchema } from "@/validators/travel";
 import {
   battleStartResponseSchema,
   userDeltaResponseSchema,
@@ -73,11 +80,18 @@ const saveHuntingHabitatSchema = z.object({
 /** Identify the habitat or personal session addressed by its procedure. */
 const huntingIdSchema = z.object({ id: z.string().min(1) });
 
+const trailSchema = z.object({
+  mapId: z.string().min(1).max(191),
+  used: z.int().nonnegative(),
+});
+const moved = "The trail changed. Check the tracks and approach again.";
+
 /** A null version creates a session; an existing version guards contract switching. */
 const acceptHuntingContractSchema = z.object({
   habitatId: z.string().min(1),
   contractId: z.string().min(1),
   version: z.number().int().nullable(),
+  trail: trailSchema.extend({ revision: z.int() }).optional(),
 });
 
 /** Both preparation and finish must claim the exact session version displayed to the player. */
@@ -85,6 +99,7 @@ const huntingSessionActionSchema = z.object({
   id: z.string().min(1),
   version: z.number().int(),
   action: z.enum(["prepare", "finish"]),
+  trail: trailSchema.optional(),
 });
 
 /** Staff-authored definitions and version-guarded, personal hunting sessions. */
@@ -110,6 +125,92 @@ export const huntingRouter = createTRPCRouter({
       serverTime,
     };
   }),
+  /** A hunter sees the tracks of eligible local quarry, or only their frozen personal encounter. */
+  getTrails: protectedProcedure
+    .input(z.object({ sector: sectorIdSchema }))
+    .query(async ({ ctx, input }) => {
+      if (!hasHuntTrails(input.sector)) return [];
+      const [user, habitats, session, progress, world] = await Promise.all([
+        findUserDataForGetBoard(ctx.drizzle, ctx),
+        listHuntingHabitats(ctx.drizzle),
+        findHuntingSessionForUser(ctx.drizzle, ctx),
+        listHuntingProgressForGetBoard(ctx.drizzle, ctx),
+        fetchPublishedMapRevision(ctx.drizzle, input.sector),
+      ]);
+      if (
+        !world ||
+        user?.occupation !== "HUNTER" ||
+        user.sector !== input.sector ||
+        (session &&
+          (!session.content?.fieldHunt ||
+            session.battleId ||
+            session.sector !== input.sector))
+      )
+        return [];
+      const offers = session?.content
+        ? [
+            {
+              id: session.habitatId,
+              content: session.content,
+              updatedAt: session.startedAt,
+            },
+          ]
+        : habitats.filter(
+            (h) => h.content.enabled && h.content.sectors.includes(input.sector),
+          );
+      const trails = offers.flatMap((h) =>
+        h.content.contracts.flatMap((contract) => {
+          if (
+            (session ? session.contractId !== contract.id : !contract.enabled) ||
+            !huntingEligibility(user.occupation, user.huntingExperience, contract)
+          )
+            return [];
+          const allowance = huntingAllowance(
+            contract,
+            progress.find((p) => p.contractId === contract.id),
+          );
+          if (allowance.cooling || !allowance.remaining) return [];
+          const trail = huntTrail(world.map, contract, allowance.used);
+          if (!trail) return [];
+          return [
+            {
+              ...trail,
+              sector: input.sector,
+              habitatId: h.id,
+              contractId: contract.id,
+              aiId: contract.aiId,
+              name: contract.name,
+              rank: contract.rank,
+              preparationSeconds: contract.preparationSeconds,
+              remaining: allowance.remaining,
+              claim: {
+                mapId: world.id,
+                used: allowance.used,
+                revision: h.updatedAt.getTime(),
+              },
+              session: session
+                ? { id: session.id, version: session.version, readyAt: session.readyAt }
+                : null,
+            },
+          ];
+        }),
+      );
+      // A prepared hunt needs its actual AI on the map. Unselected signs need no rig payload.
+      const [actor] =
+        session?.readyAt && trails[0]
+          ? await listStoryCast(ctx.drizzle, [trails[0].aiId])
+          : [];
+      const art = actor
+        ? {
+            avatar: actor.avatar || actor.avatarLight,
+            spriteAppearance: resolveNpcEquipment(
+              { ...actor, isAi: true },
+              { omitPortrait: true },
+            ),
+          }
+        : undefined;
+      return trails.map((trail) => ({ ...trail, art }));
+    }),
   /** Load the visible board and session together; filter independent catalogs after parallel reads. */
   getBoard: protectedProcedure.query(async ({ ctx }) => {
     const [user, habitats, session, progress, materials, creatures] = await Promise.all(
@@ -300,6 +401,14 @@ export const huntingRouter = createTRPCRouter({
         return errorResponse("This contract is on cooldown.");
       if ((session?.version ?? null) !== input.version || session?.battleId)
         return errorResponse("Your hunting session changed. Refresh the board.");
+      if (
+        input.trail &&
+        (session ||
+          input.trail.revision !== habitat.updatedAt.getTime() ||
+          input.trail.used !== allowance.used ||
+          !contract.sectors.includes(user.sector))
+      )
+        return errorResponse(moved);
       if (session?.contractId === contract.id)
         return {
           success: true,
@@ -308,11 +417,16 @@ export const huntingRouter = createTRPCRouter({
         };
       // The contract's sectors are known only after the guards; a metadata probe confirms
       // they are still published while cached maps skip the blob read.
-      const reachableSectors = getReachableHuntingSectors(
-        await fetchPublishedSectorMaps(ctx.drizzle, contract.sectors, {
-          revalidate: true,
-        }),
-      );
+      const world = input.trail
+        ? await fetchPublishedMapRevision(ctx.drizzle, user.sector)
+        : undefined;
+      if (input.trail && world?.id !== input.trail.mapId) return errorResponse(moved);
+      const maps = world
+        ? new Map([[user.sector, world.map]])
+        : await fetchPublishedSectorMaps(ctx.drizzle, contract.sectors, {
+            revalidate: true,
+          });
+      const reachableSectors = getReachableHuntingSectors(maps);
       const locations = contract.sectors.filter(
         (s) => habitat.content.sectors.includes(s) && reachableSectors.has(s),
       );
@@ -321,12 +435,26 @@ export const huntingRouter = createTRPCRouter({
         return errorResponse(
           "There are no approved reachable locations for this contract.",
         );
+      const map = maps.get(sector);
+      const trail = map && huntTrail(map, contract, allowance.used);
+      if (
+        input.trail &&
+        (!trail || user.longitude !== trail.track.x || user.latitude !== trail.track.y)
+      )
+        return errorResponse(moved);
       // Retain habitat metadata for the board, but freeze only the selected contract.
       const next = {
         id: nanoid(),
         habitatId: habitat.id,
         contractId: contract.id,
-        content: { ...habitat.content, contracts: [contract] },
+        content: {
+          ...habitat.content,
+          contracts: [contract],
+          ...(trail ? { fieldHunt: true } : {}),
+        },
+        readyAt: input.trail
+          ? new Date(Date.now() + contract.preparationSeconds * 1000)
+          : undefined,
         sector,
         startedAt: new Date(),
         version: (session?.version ?? -1) + 1,
@@ -342,6 +470,15 @@ export const huntingRouter = createTRPCRouter({
       const targetHabitatGuard = and(
         eq(huntingHabitat.id, habitat.id),
         eq(huntingHabitat.updatedAt, habitat.updatedAt),
+        world
+          ? huntingTrailGuard(
+              ctx.drizzle,
+              user,
+              world.id,
+              contract.id,
+              progress?.version ?? 0,
+            )
+          : undefined,
       );
       try {
         // Switching and reconciling the old allowance share one guarded statement.
@@ -388,7 +525,9 @@ export const huntingRouter = createTRPCRouter({
         {
           success: true,
           ...getUnchangedHuntingUserUpdate(),
-          message: `Contract accepted. Travel to sector ${sector}.`,
+          message: input.trail
+            ? `Tracking ${contract.name}.`
+            : `Contract accepted. Travel to sector ${sector}.`,
         },
         readiness,
         ctx.drizzle,
@@ -470,9 +609,43 @@ export const huntingRouter = createTRPCRouter({
           ...getUnchangedHuntingUserUpdate(),
           message: "Preparation has already started.",
         };
+      let onTrack: ReturnType<typeof huntingTrailGuard>;
+      if (session.content?.fieldHunt) {
+        if (!input.trail)
+          return errorResponse("Find this quarry's tracks on the sector map.");
+        const [world, progress] = await Promise.all([
+          fetchPublishedMapRevision(ctx.drizzle, user.sector),
+          findHuntingProgressForAccept(ctx.drizzle, ctx, session),
+        ]);
+        const allowance = huntingAllowance(contract, progress);
+        const trail = world && huntTrail(world.map, contract, allowance.used);
+        if (
+          !world ||
+          !progress ||
+          !trail ||
+          allowance.cooling ||
+          !allowance.remaining ||
+          world.id !== input.trail.mapId ||
+          allowance.used !== input.trail.used ||
+          user.longitude !== trail.track.x ||
+          user.latitude !== trail.track.y
+        )
+          return errorResponse(moved);
+        onTrack = huntingTrailGuard(
+          ctx.drizzle,
+          user,
+          world.id,
+          contract.id,
+          progress.version,
+        );
+      }
       // A raced preparation changes only this account's reversible session; recover in the same write phase.
       const [saved, recovery] = await Promise.all([
-        updateHuntingSessionForSessionAction(ctx.drizzle, contract, guard),
+        updateHuntingSessionForSessionAction(
+          ctx.drizzle,
+          contract,
+          and(guard, onTrack),
+        ),
         readiness?.notice
           ? claimUserSnapshot({
               client: ctx.drizzle,
@@ -499,7 +672,12 @@ export const huntingRouter = createTRPCRouter({
   /** Validate accepted terms and preload combat data before guarded encounter admission. */
   start: protectedProcedure
     .use(ratelimitMiddleware)
-    .input(huntingIdSchema.extend({ originSocketId: z.string().max(128).optional() }))
+    .input(
+      huntingIdSchema.extend({
+        originSocketId: z.string().max(128).optional(),
+        trail: trailSchema.extend({ version: z.int() }).optional(),
+      }),
+    )
     .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [initialUser, actionSettings, session, progressRows, materials] =
@@ -535,8 +713,16 @@ export const huntingRouter = createTRPCRouter({
         return errorResponse("Finish preparing before starting combat.");
       if (!progress || allowance.cooling || allowance.remaining < 1)
         return errorResponse("This contract is on cooldown.");
-      const [maps, grantStacks] = await Promise.all([
-        fetchPublishedSectorMaps(ctx.drizzle, [session.sector], { revalidate: true }),
+      const field = session.content?.fieldHunt;
+      if (
+        field &&
+        (!input.trail ||
+          input.trail.version !== session.version ||
+          input.trail.used !== allowance.used)
+      )
+        return errorResponse(moved);
+      const [world, grantStacks] = await Promise.all([
+        fetchPublishedMapRevision(ctx.drizzle, session.sector),
         listItemForGrantUserItems(
           ctx.drizzle,
           ctx.userId,
@@ -544,14 +730,23 @@ export const huntingRouter = createTRPCRouter({
           new Date(),
         ),
       ]);
-      const reachableSectors = getReachableHuntingSectors(maps);
       if (
+        !world ||
         !contract.sectors.includes(session.sector) ||
-        !reachableSectors.has(session.sector)
+        !findNearestReachableCoordinate(world.map, { x: 0, y: 0 })
       )
         return errorResponse(
           "The encounter location is no longer approved. Select another contract.",
         );
+      const trail = field ? huntTrail(world.map, contract, allowance.used) : undefined;
+      if (
+        field &&
+        (!trail ||
+          world.id !== input.trail?.mapId ||
+          user.longitude !== trail.approach.x ||
+          user.latitude !== trail.approach.y)
+      )
+        return errorResponse(moved);
       if (contract.rewards.some((r) => !materials.some((m) => m.id === r.itemId)))
         return errorResponse(
           "A contract material is unavailable. Please contact staff.",
@@ -566,11 +761,19 @@ export const huntingRouter = createTRPCRouter({
           userIds: [ctx.userId],
           targetIds: [contract.aiId],
           sector: user.sector,
+          ...(trail
+            ? {
+                longitude: user.longitude,
+                latitude: user.latitude,
+                biome: getSectorTile(world.map, trail.target)?.battleBiome,
+              }
+            : {}),
           // Hunts are PvE, so honour the hunter's saved auto combat preference.
           autoCombatFromDefaults: true,
           hunting: {
             // initiateBattle captures the eligible passive bonus from its preloaded hunter.
             huntingBonusQuantity: 0,
+            ...(trail ? { mapId: world.id } : {}),
             userId: ctx.userId,
             sessionId: session.id,
             sessionVersion: session.version,

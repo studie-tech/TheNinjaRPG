@@ -572,3 +572,21 @@ it.each([0, 12])(
     expect(view.getByRole("dialog")).toBeTruthy();
   },
 );
+
+it("keeps a physical encounter on its map without replacing legacy arrival controls", () => {
+  user.sector = session.sector;
+  const content = { ...session.content, fieldHunt: true };
+  currentSession = boardSession = { ...session, content };
+  const view = render(
+    <>
+      <HuntingArrival />
+      <HuntingBoard />
+    </>,
+  );
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(view.queryByRole("button", { name: /^Prepare/ })).toBeNull();
+  expect(view.getByRole("link", { name: "Find tracks" }).getAttribute("href")).toBe(
+    "/travel",
+  );
+  expect(view.getByRole("button", { name: "Finish Hunting" })).toBeTruthy();
+});

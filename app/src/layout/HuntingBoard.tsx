@@ -6,15 +6,14 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HUNTING_RANKS } from "@/drizzle/constants";
-import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
+import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { HuntingRewards } from "@/layout/CombatRewards";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { actionStatusMessage, canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { getHuntingRank, getHuntingRankProgress } from "@/libs/hunting";
 import {
@@ -24,10 +23,7 @@ import {
   huntingSessionStage,
 } from "@/libs/hunting/contracts";
 import { getScrollBehavior } from "@/utils/dom";
-import { pushToCombat } from "@/utils/routing";
-import { useUserInfo } from "@/utils/UserContext";
 import type { HuntingReceipt } from "@/validators/hunting";
-import type { UserDeltaResponse } from "@/validators/userCache";
 
 /**
  * Browse and manage the same personal session from the occupation or combat result.
@@ -45,87 +41,18 @@ export function HuntingBoard({
   sessionOnly?: boolean;
 }) {
   const router = useRouter();
-  const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const utils = api.useUtils();
-  const { updateUser, prepareUserUpdate, pusher, timeDiff } = useUserInfo();
+  const { message, accept, action, start, pending, pusher, timeDiff } =
+    useHuntingActions(onStarted);
   const [habitatId, setHabitatId] = useState("");
   const [creature, setCreature] = useState("");
   const [rank, setRank] = useState("");
   const [material, setMaterial] = useState("");
   const [showSelector, setShowSelector] = useState(!victory);
   const selector = useRef<HTMLDivElement>(null);
-  const [message, setMessage] = useState("");
   const board = api.hunting.getBoard.useQuery(undefined, {
     refetchInterval: (q) => huntingRefetchInterval(q.state.data),
     refetchOnMount: "always",
   });
-  /** Keep expected rejections beside the action and refetch authoritative state after success. */
-  const refresh = async (
-    result: UserDeltaResponse,
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    showActionReadinessToast(result);
-    if (
-      result.success ||
-      result.userPatch ||
-      result.actionNotice ||
-      result.userRecovery
-    )
-      await updateUser(result, {
-        revision,
-        refetch: !!(result.success || result.userPatch),
-      });
-    setMessage(result.message);
-    if (result.success)
-      await Promise.all([board.refetch(), utils.hunting.getSession.invalidate()]);
-  };
-  const accept = api.hunting.accept.useMutation({
-    onSuccess: refresh,
-    onMutate: prepareUserUpdate,
-    onError: (e) => setMessage(e.message),
-  });
-  const action = api.hunting.sessionAction.useMutation({
-    onSuccess: refresh,
-    onMutate: prepareUserUpdate,
-    onError: (e) => setMessage(e.message),
-  });
-  const start = api.hunting.start.useMutation({
-    onMutate: () => {
-      if (!onStarted) prepareCombatEntry();
-      return prepareUserUpdate();
-    },
-    onSuccess: async (result, _variables, revision) => {
-      showActionReadinessToast(result);
-      setMessage(result.message);
-      if (result.success && "battleId" in result && result.battleId) {
-        if (!onStarted) loadBattle(result.battleId, result.battle);
-        // Clear the previous result before publishing the new battle, as arena starts do.
-        onStarted?.();
-        await updateUser(result, { revision });
-        if (onStarted) {
-          // Embedded hunts stay on this page, which shows the battle and the board.
-          await Promise.all([
-            utils.hunting.getBoard.invalidate(),
-            utils.hunting.getSession.invalidate(),
-            utils.combat.getBattle.invalidate(),
-          ]);
-        } else {
-          pushToCombat(router, result.battleId);
-          // The board refetches when the player returns to it; the battle keeps its prefetch.
-          void utils.hunting.getBoard.invalidate(undefined, { refetchType: "none" });
-          void utils.hunting.getSession.invalidate(undefined, { refetchType: "none" });
-        }
-      } else {
-        if (result.userRecovery) await updateUser(result, { revision, refetch: false });
-        await board.refetch();
-      }
-    },
-    onError: (e) => {
-      setMessage(e.message);
-    },
-  });
-  const pending = accept.isPending || action.isPending || start.isPending;
   const data = board.data;
   const session = data?.session;
   const user = data?.user;
@@ -237,6 +164,12 @@ export function HuntingBoard({
             {progress?.cooldownUntil && allowance?.cooling && (
               <p>Available again: {progress.cooldownUntil.toLocaleString()}</p>
             )}
+            {activeHabitat?.fieldHunt && !session.battleId && (
+              <p>
+                Look for paw prints on the sector map. Follow the tracks and approach
+                your quarry to fight.
+              </p>
+            )}
             {!active && (
               <p>
                 The accepted contract is unavailable. Finish this session and select a
@@ -257,7 +190,16 @@ export function HuntingBoard({
                 </Button>
               ) : (
                 <>
-                  {!session.readyAt && active && (
+                  {activeHabitat?.fieldHunt &&
+                    active &&
+                    user?.sector === session.sector && (
+                      <Button asChild>
+                        <Link href="/travel">
+                          {session.readyAt ? "Follow the trail" : "Find tracks"}
+                        </Link>
+                      </Button>
+                    )}
+                  {!activeHabitat?.fieldHunt && !session.readyAt && active && (
                     <Button
                       disabled={
                         pending ||
@@ -275,7 +217,7 @@ export function HuntingBoard({
                       Prepare ({active.preparationSeconds}s)
                     </Button>
                   )}
-                  {session.readyAt && active && (
+                  {!activeHabitat?.fieldHunt && session.readyAt && active && (
                     <Button
                       loading={start.isPending}
                       disabled={
