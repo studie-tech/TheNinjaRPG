@@ -2263,7 +2263,8 @@ export const selectWarContributionForGetObjectiveWarInfo = (
     .leftJoin(userData, eq(userData.userId, warContribution.userId))
     .where(eq(warContribution.warId, input.warId));
 
-const warViewer = {
+/** Membership and leadership fields used to decide which war objectives the viewer can see. */
+export const warViewer = {
   columns: { userId: true, villageId: true, isElder: true },
   with: {
     village: { columns: { id: true, kageId: true, type: true } },

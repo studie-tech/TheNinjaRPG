@@ -37,7 +37,7 @@ import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
 import { listVillageDutyPatrols } from "@/queries/villageDuty";
-import { warSideRelations } from "@/queries/war";
+import { warSideRelations, warViewer } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { scopedRead } from "@/server/requestScope";
 import {
@@ -251,14 +251,7 @@ export const findUserDataForGetSectorData = (
       anbuSquad: {
         columns: { id: true, name: true, image: true, villageId: true },
       },
-      village: { columns: { id: true, kageId: true, type: true } },
-      clan: {
-        columns: {
-          coLeader1: true,
-          coLeader2: true,
-          coLeader3: true,
-        },
-      },
+      ...warViewer.with,
       questParty: {
         columns: {
           id: true,

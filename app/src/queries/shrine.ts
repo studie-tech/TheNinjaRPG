@@ -37,6 +37,7 @@ import {
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
+import { warViewer } from "@/queries/war";
 import { lockActiveWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -64,24 +65,9 @@ export const findUserDataForGetSectorShrine = (
   userId: string,
 ) =>
   client.query.userData.findFirst({
-    columns: {
-      userId: true,
-      villageId: true,
-      sector: true,
-      status: true,
-      isElder: true,
-    },
+    columns: { ...warViewer.columns, sector: true, status: true },
     where: eq(userData.userId, userId),
-    with: {
-      village: { columns: { id: true, kageId: true, type: true } },
-      clan: {
-        columns: {
-          coLeader1: true,
-          coLeader2: true,
-          coLeader3: true,
-        },
-      },
-    },
+    with: warViewer.with,
   });
 
 /** Build the home-village lookup for `getSectorShrine`, selecting only whether one exists. */
