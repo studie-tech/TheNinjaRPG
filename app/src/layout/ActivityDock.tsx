@@ -45,6 +45,7 @@ import {
   activityDockRequestAtom,
   activityDockStateAtom,
   collapsedLessonWordsAtom,
+  embeddedMinigameAtom,
 } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
@@ -150,16 +151,16 @@ export function ActivityDock({
     if (!travelVisit) return;
     return () => setEncounter((current) => (current === travelVisit ? null : current));
   }, [travelVisit, setEncounter]);
-  // An open quest log would cover the fighters on entry. Let the player reopen
-  // it during combat without changing the state they return to in the world.
-  const isFreeFight = pathname === "/combat" && !isTutorialRunning && !guided;
-  const [fightOpen, setFightOpen] = useState(false);
+  // Leave the playfield clear without changing the player's usual dock preference.
+  const embedded = useAtomValue(embeddedMinigameAtom);
+  const playing = (embedded || pathname === "/combat") && !isTutorialRunning && !guided;
+  const [playOpen, setPlayOpen] = useState(false);
   useEffect(() => {
-    if (!isFreeFight) setFightOpen(false);
-  }, [isFreeFight]);
+    if (!playing) setPlayOpen(false);
+  }, [playing]);
   const open =
     awaitsAnswer ||
-    ((guided ? guided.open : isFreeFight ? fightOpen : storedOpen === true) &&
+    ((guided ? guided.open : playing ? playOpen : storedOpen === true) &&
       chat.owner === null);
   // The player collapsed the dock on a running lesson, rather than chat taking its place.
   const isLessonCollapsed =
@@ -180,8 +181,8 @@ export function ActivityDock({
       setGuidedView({ ...guided, open: next });
       return;
     }
-    if (isFreeFight) {
-      setFightOpen(next);
+    if (playing) {
+      setPlayOpen(next);
       return;
     }
     setOpen(next);

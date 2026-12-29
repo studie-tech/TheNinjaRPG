@@ -1,10 +1,12 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import { DoorOpen } from "lucide-react";
-import { useContext } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { WorldStageContext } from "@/hooks/useWorldStage";
 import { MinigamePlayerContext } from "@/layout/ArenaStatus";
 import ContentBox, { type ContentBoxProps } from "@/layout/ContentBox";
+import { embeddedMinigameAtom } from "@/libs/activityDock";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep the game heading for screen readers and the guarded exit within reach during play. */
@@ -19,6 +21,12 @@ export function MinigameRun({
   "title" | "subtitle" | "onBack" | "backDisabled" | "children"
 >) {
   const world = useContext(WorldStageContext);
+  const setEmbedded = useSetAtom(embeddedMinigameAtom);
+  useLayoutEffect(() => {
+    if (world) return;
+    setEmbedded(true);
+    return () => setEmbedded(false);
+  }, [setEmbedded, world]);
   const { data: player } = useUserDataSelector(({ username, avatar, level }) => ({
     username,
     avatar,

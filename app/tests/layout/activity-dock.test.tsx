@@ -10,7 +10,7 @@ import * as storyGuidanceHook from "@/hooks/useStoryGuidance";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
-import { collapsedLessonWordsAtom } from "@/libs/activityDock";
+import { collapsedLessonWordsAtom, embeddedMinigameAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { calcLevelRequirements } from "@/libs/profile";
@@ -292,6 +292,26 @@ it("leaves an open quest log behind during an unguided fight and restores it on 
   path.mockReturnValue("/combat");
   view.rerender(<ActivityDock>Log</ActivityDock>);
   expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
+it("keeps the open story off embedded game controls until the player returns to the lobby", () => {
+  user.tutorialOn = false;
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/towerDefense");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const launcher = () => view.queryByRole("button", { name: "Open Activity" });
+  expect(launcher()).toBeNull();
+  const store = getDefaultStore();
+  try {
+    act(() => store.set(embeddedMinigameAtom, true));
+    expect(launcher()).toBeTruthy();
+    fireEvent.click(launcher()!);
+    expect(launcher()).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+  } finally {
+    act(() => store.set(embeddedMinigameAtom, false));
+  }
+  expect(launcher()).toBeNull();
 });
 
 it("keeps the player's own side in a fight outside the tutorial", () => {
