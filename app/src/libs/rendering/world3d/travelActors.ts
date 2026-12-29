@@ -636,6 +636,15 @@ export const createWorldTravelActors = (options: {
           ? options.footing?.(snapshot.viewer.userId)
           : undefined;
 
+      const workId =
+        viewer &&
+        working &&
+        !speaker &&
+        working.sector === viewer.sector &&
+        working.x === viewer.col &&
+        working.y === viewer.row
+          ? working.timer?.id
+          : undefined;
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
@@ -677,14 +686,20 @@ export const createWorldTravelActors = (options: {
           user &&
           !user.npcWander &&
           !user.npcWalk &&
-          Math.hypot(viewer.x - offset.x, viewer.z - offset.z) < 0.72
+          (workId
+            ? record.clearedWork !== workId
+            : Math.hypot(viewer.x - offset.x, viewer.z - offset.z) < 0.72)
         ) {
+          // A harvest centres the worker and the source on the same tile. Leave the
+          // reach clear once per attempt, even if a crowded tile has no open slot.
+          record.clearedWork = workId;
           const next = spaceBesideViewer(
             viewer,
             offset,
             record,
             records,
             options.blocked,
+            !!workId,
           );
           if (next) {
             offset = next;
@@ -1418,15 +1433,19 @@ const spaceBesideViewer = (
   actor: Actor,
   records: Map<string, Actor>,
   blocked?: (from: SectorFooting, to: Footing) => boolean,
+  harvesting = false,
 ) => {
   const tile = actor.placement.tile;
   const from = { ...viewer, ...offset };
-  const angle = Math.atan2(offset.z - viewer.z, offset.x - viewer.x);
-  for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+  const angle = harvesting
+    ? Math.atan2(-resourceOffset.z, -resourceOffset.x)
+    : Math.atan2(offset.z - viewer.z, offset.x - viewer.x);
+  const radius = harvesting ? 1.56 : 0.94;
+  for (const turn of harvesting ? [0, 2, -2, 1, -1] : [0, 1, -1, 2, -2, 3, -3, 4]) {
     const yaw = angle + (turn * Math.PI) / 4;
     const target = {
-      x: viewer.x + Math.cos(yaw) * 0.94,
-      z: viewer.z + Math.sin(yaw) * 0.94,
+      x: (harvesting ? 0 : viewer.x) + Math.cos(yaw) * radius,
+      z: (harvesting ? 0 : viewer.z) + Math.sin(yaw) * radius,
     };
     if (!insideTravelCell(target) || blocked?.(from, target)) continue;
     let occupied = false;
@@ -1457,6 +1476,7 @@ type Actor = {
   placed?: boolean;
   precise?: boolean;
   steppingAside?: boolean;
+  clearedWork?: string;
   edge?: { startedAt: number; x: number; z: number };
   pending?: { controller: AbortController; detail?: CharacterModelDetail };
   modelSignature?: string;

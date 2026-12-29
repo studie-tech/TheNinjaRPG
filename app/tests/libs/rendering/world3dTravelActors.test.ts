@@ -47,6 +47,7 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import { createChaseCamera } from "@/libs/rendering/world3d/exploration";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import { resourceOffset } from "@/libs/rendering/world3d/resourceSites";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
@@ -3283,6 +3284,56 @@ it("moves a tile-only bystander aside without moving either reported footing", a
   for (let i = 31; i <= 60; i++) f.update(1000 + i * 20);
   expect(other.root.position.x).toBeCloseTo(6.25);
   expect(other.root.position.z).toBeCloseTo(-6 + viewer.z);
+});
+
+it("keeps a shared harvest clear without moving bystanders with exact positions", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: -0.5, z: 0 };
+  const f = fixture(true, undefined, (id) =>
+    id === "viewer" ? viewer : id === "standing" ? { ...viewer, x: 0.4 } : undefined,
+  );
+  for (const userId of ["other", "second", "standing"])
+    f.snapshot.users.push({ ...f.snapshot.users[0]!, userId });
+  f.actors.sync({
+    ...f.snapshot,
+    thirdPerson: true,
+    resources: [
+      {
+        x: 2,
+        y: 2,
+        sector: 724,
+        mapId: "village",
+        questId: "herb",
+        generation: 0,
+        revision: 1,
+        seconds: 12,
+        appearance: {
+          name: "Muskshade",
+          kind: "flower",
+          color: "#aa667f",
+          accent: "#ffeef3",
+          habitat: "shade",
+        },
+        timer: { id: "harvest", start: 0, deadline: 12000 },
+      },
+    ],
+  });
+  f.visible("near");
+  f.actors.update(1000, 0.02, false, undefined, 1000);
+  await settle();
+  for (let i = 1; i <= 30; i++)
+    f.actors.update(1000 + i * 20, 0.02, false, undefined, 1000 + i * 20);
+  const at = (id: string) => f.actors.records.get(`user:${id}`)!.root.position;
+  expect(at("viewer").x).toBeCloseTo(6);
+  expect(at("standing").x).toBeCloseTo(6.4);
+  expect(at("other").distanceTo(at("second"))).toBeGreaterThan(0.68);
+  for (const id of ["other", "second"]) {
+    const x = at(id).x - 6,
+      z = at(id).z + 6;
+    expect(insideTravelCell({ x, z })).toBeTrue();
+    expect(Math.hypot(x, z)).toBeGreaterThan(1.4);
+    expect(Math.hypot(x - resourceOffset.x, z - resourceOffset.z)).toBeGreaterThan(1.4);
+  }
+  f.actors.dispose();
 });
 
 it("advances the local stride during both steering and routed travel with idle animations disabled", async () => {
