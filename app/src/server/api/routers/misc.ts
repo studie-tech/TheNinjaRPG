@@ -522,8 +522,8 @@ export const miscRouter = createTRPCRouter({
   getPersonalEmailReminder: protectedProcedure
     .meta({ mcp: { description: "Get user's email reminder settings" } })
     .query(async ({ ctx }) => {
-      const reminder = await findUserEmailReminder(ctx.drizzle, ctx);
-      return reminder?.email ? reminder : null;
+      const reminder = await findUserEmailReminder(ctx.drizzle, ctx, "settings");
+      return reminder ?? null;
     }),
 
   getEmailReminder: publicProcedure

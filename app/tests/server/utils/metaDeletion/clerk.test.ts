@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { emailReminder } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import { findUserEmailReminder } from "@/queries/emailReminder";
 import { removeFacebookLogin } from "@/server/utils/metaDeletion/clerk";
 import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
 import {
@@ -272,6 +273,16 @@ describeWithDatabase("Facebook reminder cleanup", () => {
     expect(beforeRetry[2]).toMatchObject({ ...other, validated: true });
     await removeFacebookLogin(id, issued);
     expect(await rows()).toEqual(beforeRetry);
+    expect(await findUserEmailReminder(db, reminder, "settings")).toMatchObject(custom);
+    expect(await findUserEmailReminder(db, other, "settings")).toMatchObject(other);
+  });
+
+  it("counts a scrubbed reminder for signup but hides it in settings", async () => {
+    const db = await getTestDatabase();
+    const scrubbed = { ...reminder, email: "", validated: false };
+    await db.insert(emailReminder).values(scrubbed);
+    expect(await findUserEmailReminder(db, reminder, "settings")).toBeUndefined();
+    expect(await findUserEmailReminder(db, reminder, "signup")).toMatchObject(scrubbed);
   });
 
   it.each(["email_code", "from_oauth_facebook"])(

@@ -2,7 +2,7 @@
  * Database access for email reminder; authorization and transaction scopes stay in callers.
  */
 
-import { and, asc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   EMAIL_REMINDER_EXPERIENCE_REWARD,
   TUTORIAL_STEPS_COUNT,
@@ -154,13 +154,18 @@ export const fetchEmailReminder = async (
   });
 };
 
-/** Build the `emailReminder` lookup, using predicates on `userId`. */
+/** Scrubbed rows still qualify for the signup bonus, but settings need an address. */
 export const findUserEmailReminder = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
+  purpose: "settings" | "signup",
 ) =>
   client.query.emailReminder.findFirst({
-    where: eq(emailReminder.userId, ctx.userId),
+    where: and(
+      eq(emailReminder.userId, ctx.userId),
+      sql`BINARY ${emailReminder.userId} = ${ctx.userId}`,
+      purpose === "settings" ? ne(emailReminder.email, "") : undefined,
+    ),
   });
 
 /**
