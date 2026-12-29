@@ -35,14 +35,14 @@ import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
 import { prettyNumber } from "@/utils/string";
 import { formatDateTimeShort } from "@/utils/time";
-import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
+import { useRequireInVillage } from "@/utils/UserContext";
 import type { ProfileVillageStructure } from "@/utils/village";
 
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
   // State
-  const { userData, sectorVillage, timeDiff, access } = useRequireInVillage();
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { userData, sectorVillage, timeDiff, access, prepareUserUpdate, updateUser } =
+    useRequireInVillage();
   // Newly unlocked systems, and a chapter waiting at the Academy, are marked "New".
   const newSystems = useNewSystemBadges();
   const { item: storyItem } = useStoryGuidance();
@@ -55,11 +55,14 @@ export function VillageOverviewScreen() {
     { id: sectorVillage?.id ?? "" },
     { enabled: access && !!sectorVillage },
   );
-  // One clock keeps every tile and its Town Hall discount current without polling.
+  // Raid benefits and war levels expire independently, sharing one timer across all tiles.
   const [now, setNow] = useState(Date.now);
   const structureTime = new Date(Math.max(now, dataUpdatedAt) - timeDiff);
   useRefreshAt(
-    data?.villageData.structures.map((s) => s.temporaryLevelBonusExpiresAt) ?? [],
+    data?.villageData.structures.flatMap((s) => [
+      s.temporaryLevelBonusExpiresAt,
+      s.raidBoostExpiresAt,
+    ]) ?? [],
     () => setNow(Date.now()),
     timeDiff,
     access,

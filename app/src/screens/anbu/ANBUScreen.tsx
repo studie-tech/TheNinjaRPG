@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { UsersRound } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { AutoAttackToggle } from "@/layout/AutoAttackModal";
 import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import BanInfo from "@/layout/BanInfo";
@@ -37,7 +39,7 @@ export function ANBUScreen() {
   const utils = api.useUtils();
 
   // Must be in allied village
-  const { userData, sectorVillage, access } = useRequireInVillage("/anbu");
+  const { userData, sectorVillage, access, timeDiff } = useRequireInVillage("/anbu");
   const homeHall = userData?.village?.structures?.find((s) => s.name === "ANBU");
 
   // Queries
@@ -48,6 +50,22 @@ export function ANBUScreen() {
       select: ({ villageData }) =>
         villageData.structures.find((s) => s.name === "ANBU"),
     },
+  );
+  // Upgrades refresh the village overview first. Once the profile catches up, use
+  // its war penalties even if the overview still shows an earlier victory.
+  const hall =
+    cachedHall?.lastUpgradedAt &&
+    (!homeHall?.lastUpgradedAt || cachedHall.lastUpgradedAt > homeHall.lastUpgradedAt)
+      ? cachedHall
+      : homeHall;
+  const [now, setNow] = useState(Date.now);
+  const hallTime = new Date(now - timeDiff);
+  useRefreshAt(
+    [hall?.temporaryLevelBonusExpiresAt],
+    () => setNow(Date.now()),
+    timeDiff,
+    access,
+    hallTime,
   );
   const { data } = api.anbu.getAll.useQuery(
     { villageId: userData?.villageId ?? "" },
@@ -136,14 +154,8 @@ export function ANBUScreen() {
   // Derived
   const isKage = userData.userId === userData.village?.kageId;
   const isElder = userData.isElder;
-  // Upgrades refresh the village overview first. Once the profile catches up, use
-  // its war penalties even if the overview still shows an earlier victory.
-  const hall =
-    cachedHall?.lastUpgradedAt &&
-    (!homeHall?.lastUpgradedAt || cachedHall.lastUpgradedAt > homeHall.lastUpgradedAt)
-      ? cachedHall
-      : homeHall;
-  const canCreateMore = hall && allSquads && allSquads.length < getAnbuSquadLimit(hall);
+  const canCreateMore =
+    hall && allSquads && allSquads.length < getAnbuSquadLimit(hall, hallTime);
 
   return (
     <>

@@ -49,7 +49,7 @@ const Building: React.FC<BuildingProps> = (props) => {
   // Blocks
   const TextBlock = (
     <div className="min-w-0 space-y-1 text-xs">
-      {getRaidStructureMultiplier(structure) > 1 && (
+      {getRaidStructureMultiplier(structure, now) > 1 && (
         <p className="text-green-500">
           Raid bonus: +{FACTION_RAID_BOOST_PERCENT}% benefits until{" "}
           {new Date(structure.raidBoostExpiresAt!).toLocaleString()}
@@ -328,7 +328,7 @@ export const structureRewardEntries = (structure: VillageStructure, now?: Date) 
         bonus.key === "anbuSquadsPerLvl"
           ? getAnbuSquadLimit(structure, now)
           : computeBonusValue(bonus, perLvl, bonusLevel) *
-            getRaidStructureMultiplier(structure);
+            getRaidStructureMultiplier(structure, now);
       const effectiveValue =
         bonus.key === "patrolSlotsPerLvl"
           ? Math.min(VILLAGE_DUTY_MAX_PATROLS, Math.floor(boostedValue))

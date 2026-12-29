@@ -39,6 +39,7 @@ const setup = () => {
     userData: { userId: "kage", villageId: village.id, village, isElder: false },
     sectorVillage: village,
     access: true,
+    timeDiff: 0,
   };
   vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue(context as never);
   vi.spyOn(ContentBox, "default").mockImplementation(
@@ -113,6 +114,25 @@ it("unlocks the upgraded home hall slot before the profile refresh and respects 
   Object.assign(hall, upgrade, { temporaryLevelBonus: 0, temporaryLevelCap: 2 });
   view.rerender(<ANBUScreen />);
   expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+});
+
+it("restores a squad slot when the home hall penalty expires on server time", () => {
+  vi.useFakeTimers();
+  try {
+    const { context, hall, squads } = setup();
+    context.timeDiff = -120_000;
+    hall.temporaryLevelBonus = -1;
+    hall.temporaryLevelBonusExpiresAt = new Date(
+      Date.now() - context.timeDiff + 60_000,
+    );
+    squads.push({ members: [] });
+    render(<ANBUScreen />);
+    expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+    act(() => vi.advanceTimersByTime(61_000));
+    expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("uses home leadership and capacity during an authorized allied visit", () => {

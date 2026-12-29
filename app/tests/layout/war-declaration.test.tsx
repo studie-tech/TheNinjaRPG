@@ -412,7 +412,6 @@ describe("World War village restrictions", () => {
     vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
       () => ({ userData: user, sectorVillage, access: true, timeDiff }) as never,
     );
-    vi.spyOn(UserContext, "useRequiredUserInfo").mockReturnValue({} as never);
     vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
     vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
     const upgrade = mutation();
@@ -579,6 +578,31 @@ describe("World War village restrictions", () => {
     ];
     view.rerender(<VillageOverviewScreen />);
     expect(dialog.textContent).toContain("Next level provides");
+  });
+
+  it("removes the raid notice before the war bonus expires without refetching", () => {
+    vi.useFakeTimers();
+    try {
+      const timeDiff = -120_000;
+      const now = Date.now() - timeDiff;
+      const grounds = {
+        ...trainingGrounds,
+        raidBoostExpiresAt: new Date(now + 20_000),
+        temporaryLevelBonus: 3,
+        temporaryLevelBonusExpiresAt: new Date(now + 60_000),
+      };
+      const { query } = setupOverview(own, [grounds], timeDiff);
+      const view = render(<VillageOverviewScreen />);
+      expect(view.getByText(/Raid bonus:/)).toBeDefined();
+      act(() => vi.advanceTimersByTime(21_000));
+      expect(view.queryByText(/Raid bonus:/)).toBeNull();
+      expect(view.getByText("(+3)")).toBeDefined();
+      act(() => vi.advanceTimersByTime(40_000));
+      expect(view.queryByText("(+3)")).toBeNull();
+      expect(query.refetch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retires an open quote when the Town Hall boost expires and reconciles a rejected price", async () => {
