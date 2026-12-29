@@ -36,6 +36,8 @@ export const cargoHalfWidth = {
   ledgerPacket: 0.35,
   sealedCargo: 0.3,
   seedPotatoes: 0.28,
+  grainWall: 0.35,
+  grainDrop: 0.35,
   raidStone: 0.35,
   recoveryStone: 0.35,
   blacksteelShard: 0.35,
@@ -139,6 +141,8 @@ export const createStreetCargo = (
       else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "sealedCargo") sealedCargo(face);
       else if (kind === "seedPotatoes") seedPotatoes(face);
+      else if (kind === "grainWall" || kind === "grainDrop")
+        grainWall(face, kind === "grainDrop");
       else if (kind === "raidStone" || kind === "recoveryStone")
         raidStone(face, kind === "recoveryStone");
       else if (
@@ -1413,6 +1417,104 @@ const seedPotatoes = (face: Face) => {
       );
     }
   }
+};
+
+/** A loose stone sits back from the lip of the course below it. */
+const grainWall = (face: Face, hasBox: boolean) => {
+  const slate: RGB = [51, 56, 58],
+    granite: RGB = [87, 85, 76],
+    mortar: RGB = [14, 15, 17],
+    linen: RGB = [209, 146, 73],
+    rice: RGB = [252, 235, 185];
+  const block = (
+    left: number,
+    right: number,
+    base: number,
+    top: number,
+    z: number,
+    colour: RGB,
+    rear = -0.15,
+  ) => {
+    const rim = (depth: number, d: number): [Point, Point, Point, Point] => [
+      [left + d, base + d, depth],
+      [right - d, base + 0.7 * d, depth],
+      [right - d, top - d, depth],
+      [left + 0.6 * d, top - 0.7 * d, depth],
+    ];
+    const front = rim(z, 0.018),
+      edge = rim(z - 0.014, 0.002),
+      back = rim(rear, 0.002);
+    face(colour, ...front);
+    joinRings(face, colour, front, edge, false);
+    joinRings(face, colour, edge, back, false);
+    face(slate, ...back);
+  };
+  plank(face, mortar, 0, 0, -0.09, 0.59, 0.5, 0.066);
+  block(-0.31, -0.116, 0, 0.148, 0.01, slate);
+  block(-0.116, 0.095, 0, 0.148, 0.017, granite);
+  block(0.095, 0.314, 0, 0.148, 0.008, slate);
+  block(-0.315, 0.036, 0.148, 0.31, 0, granite);
+  block(0.036, 0.307, 0.148, 0.31, 0.006, slate);
+  block(-0.307, -0.139, 0.31, 0.554, 0.008, slate);
+  block(-0.13, 0.12, 0.31, 0.512, -0.043, granite);
+  block(0.144, 0.309, 0.31, 0.567, 0, granite);
+  block(-0.133, 0.132, 0.249, 0.312, 0.192, slate, -0.026);
+  face(granite, [-0.29, 0.49, 0.009], [-0.257, 0.54, 0.009], [-0.234, 0.537, 0.009]);
+  face(slate, [0.2, 0.545, 0.001], [0.218, 0.55, 0.001], [0.243, 0.475, 0.001]);
+  face(slate, [0.243, 0.475, 0.001], [0.234, 0.484, 0.001], [0.207, 0.432, 0.001]);
+
+  // The left sack is cinched shut. The right one has its rim folded over the rice.
+  for (const x of [-0.232, 0.232]) {
+    turn(face, x, 0.117, 8, [
+      [0, 0.076, cut],
+      [0.035, 0.102, straw],
+      [0.087, 0.108, linen],
+      [0.103, 0.108, bark],
+      [0.21, 0.102, linen],
+    ]);
+  }
+  turn(face, -0.232, 0.117, 8, [
+    [0.21, 0.102, linen],
+    [0.27, 0.084, linen],
+    [0.316, 0.028, straw, -0.244],
+    [0.336, 0.026, rope, -0.244],
+    [0.38, 0.055, linen, -0.259],
+    [0.365, 0, cut, -0.259],
+  ]);
+  turn(face, 0.232, 0.117, 8, [
+    [0.21, 0.102, linen],
+    [0.223, 0.109, cut],
+    [0.251, 0.109, straw],
+    [0.254, 0.094, linen],
+    [0.24, 0.09, bark],
+    [0.265, 0.053, rice],
+    [0.272, 0, rice],
+  ]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4,
+      x = 0.232 + 0.052 * Math.sin(a),
+      z = 0.117 + 0.052 * Math.cos(a);
+    face(
+      straw,
+      [x - 0.012, 0.266, z],
+      [x, 0.269, z - 0.005],
+      [x + 0.012, 0.266, z],
+      [x, 0.269, z + 0.005],
+    );
+  }
+  if (!hasBox) return;
+  // The folded corner projects from the gap to the right of the loose block.
+  const fold: Point = [0.091, 0.518, 0.004],
+    tip: Point = [0.023, 0.478, 0.019];
+  face([255, 253, 232], tip, fold, [0.135, 0.487, -0.059], [0.134, 0.414, -0.057]);
+  face([205, 178, 122], tip, fold, [0.05, 0.456, 0.019]);
+  plank(face, crate, 0, 0.31, 0.084, 0.218, 0.091, 0.145);
+  plank(face, rope, 0, 0.401, 0.084, 0.223, 0.009, 0.15);
+  plank(face, bark, 0, 0.41, 0.084, 0.223, 0.032, 0.15);
+  for (const x of [-0.076, 0.076])
+    plank(face, brass, x, 0.31, 0.084, 0.017, 0.136, 0.157);
+  plank(face, brass, 0, 0.369, 0.162, 0.036, 0.049, 0.013);
+  plank(face, iron, 0, 0.382, 0.17, 0.009, 0.015, 0.005);
 };
 
 const sealedCargo = (face: Face) => {

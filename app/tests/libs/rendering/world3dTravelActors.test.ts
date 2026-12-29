@@ -57,7 +57,7 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { sectorNeighborDirections } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
-import { villagePost } from "@/validators/encounter";
+import { type VillagePost, villagePost } from "@/validators/encounter";
 import { deferred } from "../../setup/deferred";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 import { compile } from "../../setup/standardShader";
@@ -274,6 +274,8 @@ it.each([
   ["ledgerPacket", 1, 0, true],
   ["sealedCargo", 1, 0, true],
   ["seedPotatoes", 1, 0, true],
+  ["grainWall", 0, 2, undefined],
+  ["grainDrop", 1, 0, undefined],
   ["raidStone", 1, 0, undefined],
   ["recoveryStone", 0, 2, undefined],
   ["blacksteelShard", 1, 0, undefined],
@@ -439,8 +441,8 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
 });
 
 const removePendingProp = (
-  pendingProp: "resonantFork" | "ironPlate" | "signalBeacon" | "supplyPost",
-  prop: "shardCut" | "brokenPost" | "darkBeacon",
+  pendingProp: NonNullable<VillagePost["prop"]>,
+  prop: NonNullable<VillagePost["prop"]>,
 ) => {
   const { actors, snapshot } = fixture();
   const map = sectorMap(6, 6);
@@ -464,6 +466,32 @@ const removePendingProp = (
   }
   return { pending, empty };
 };
+
+it("clears the payment box and paper, leaving the ledge and loose stone between the sacks", () => {
+  const { pending, empty } = removePendingProp("grainDrop", "grainWall");
+  const drop = new Mesh(pending.geometry, pending.material);
+  const wall = new Mesh(empty.geometry, empty.material);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1));
+  const front = (mesh: Mesh, x: number, y: number) => {
+    ray.ray.origin.set(x, y, 1);
+    const hit = ray.intersectObject(mesh)[0]!;
+    const colour = mesh.geometry.getAttribute("color");
+    return {
+      z: hit.point.z,
+      colour: new Vector3().fromBufferAttribute(colour, hit.face!.a),
+    };
+  };
+  const stone = front(wall, 0, 0.38);
+  const ledge = front(wall, 0, 0.28);
+  const strap = front(drop, -0.076, 0.38);
+  const paper = front(drop, 0.085, 0.481);
+  expect(stone.z).toBeLessThan(front(wall, -0.2, 0.38).z);
+  expect(strap.colour.x).toBeGreaterThan(0.9);
+  expect(strap.z).toBeLessThan(ledge.z);
+  expect(paper.colour.z).toBeGreaterThan(0.8);
+  expect(paper.z).toBeLessThan(strap.z);
+  expect(paper.z).toBeGreaterThan(stone.z);
+});
 
 it("removes both tuning fork prongs without changing the split stone or bell", () => {
   const { pending: fork, empty } = removePendingProp("resonantFork", "shardCut");
