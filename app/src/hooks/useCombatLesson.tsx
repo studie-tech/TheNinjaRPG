@@ -114,6 +114,7 @@ export function useCombatLesson(
       !markField &&
       (observing ||
         (lesson === "First Spar" && index === 2) ||
+        (lesson === "Initiative" && index === 2) ||
         (lesson === "Pierce" && index === 1) ||
         (lesson === "Control" && index === 2));
     const step: GuidedLessonStep = {

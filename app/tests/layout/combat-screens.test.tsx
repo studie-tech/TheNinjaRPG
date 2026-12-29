@@ -496,6 +496,7 @@ describe("world combat", () => {
 
   it.each([
     ["First Spar", 2],
+    ["Initiative", 2],
     ["Pierce", 1],
     ["Control", 2],
   ] as const)(

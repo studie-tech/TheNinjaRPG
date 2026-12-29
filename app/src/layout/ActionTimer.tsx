@@ -23,6 +23,7 @@ interface ActionTimerProps {
   sessionUserId?: string;
   battle: ReturnedBattle;
   isPending: boolean;
+  isFinished: boolean;
   options?: React.ReactNode;
   world?: boolean;
 }
@@ -30,7 +31,7 @@ interface ActionTimerProps {
 /** Shows turn timing, projected AP and layout controls within the available width. */
 const ActionTimer: React.FC<ActionTimerProps> = (props) => {
   // Destructure props
-  const { action, user, sessionUserId, battle, isPending } = props;
+  const { action, user, sessionUserId, battle, isPending, isFinished } = props;
 
   // Data from the DB
   const { timeDiff } = useUserInfo();
@@ -76,6 +77,8 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
   // Active updating of this component
   useLayoutEffect(() => {
     const nextTimerState = () => {
+      // A drill can finish while both fighters are alive and the opponent still has time.
+      if (isFinished) return { label: "Finished!", canAct: false, waiting: false };
       const {
         actor,
         changedActor,
@@ -141,11 +144,12 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
     };
 
     updateState();
-    if (!isPageActive) return;
+    if (isFinished || !isPageActive) return;
     const interval = setInterval(updateState, 100);
     return () => clearInterval(interval);
   }, [
     isPending,
+    isFinished,
     battle,
     user,
     sessionUserId,

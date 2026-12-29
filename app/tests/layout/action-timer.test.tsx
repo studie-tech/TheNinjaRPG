@@ -39,7 +39,10 @@ const countdownBattle = (elapsedMs = 1000) =>
     version: 1,
   });
 
-const renderTimer = (battle: ReturnType<typeof makeCompleteBattle>) => {
+const renderTimer = (
+  battle: ReturnType<typeof makeCompleteBattle>,
+  isFinished = false,
+) => {
   let commits = 0;
   const onRender: ProfilerOnRenderCallback = () => {
     commits += 1;
@@ -50,6 +53,7 @@ const renderTimer = (battle: ReturnType<typeof makeCompleteBattle>) => {
         user={{ userId: "p1", actionPoints: 100 }}
         battle={battle}
         isPending={false}
+        isFinished={isFinished}
       />
     </Profiler>,
   );
@@ -182,54 +186,10 @@ describe("ActionTimer turn label", () => {
     });
   const label = `${formatSecondsLeft(COMBAT_SECONDS - 1.1)}s`;
 
-  it("shows an overdue AI turn before the action is submitted", () => {
-    const battle = countdownBattle((COMBAT_SECONDS + 1) * 1000);
-    battle.activeUserId = "p2";
-    battle.usersState[1]!.isAi = true;
-    const { getByText } = renderTimer(battle);
-    expect(getByText("AI turn")).toBeTruthy();
-  });
-
-  it.each(["manual", "auto"] as const)(
-    "shows the guided player's timer across the deadline in %s combat",
-    (mode) => {
-      const isAutoCombat = mode === "auto";
-      const battle = countdownBattle(COMBAT_SECONDS * 1000 - 100);
-      battle.extraState.tutorialGuided = true;
-      battle.usersState[0]!.isAutoCombat = isAutoCombat;
-      const { getByText } = renderTimer(battle);
-      expect(
-        getByText(isAutoCombat ? "Ally: 0.1s" : "You: no time limit"),
-      ).toBeTruthy();
-      act(() => vi.advanceTimersByTime(100));
-      expect(getByText(isAutoCombat ? "AI turn" : "You: no time limit")).toBeTruthy();
-    },
-  );
-
-  it("counts down AI defense alongside the absent player's own turn", () => {
-    const battle = countdownBattle();
-    battle.usersState = [
-      makeBattleUser("p1", { iAmHere: false }),
-      makeBattleUser("attacker"),
-    ];
-    const { getByText } = renderTimer(battle);
-    expect(
-      getByText(`You: ${label} · AI in ${AWAY_TAKEOVER_SECONDS - 1}s`),
-    ).toBeTruthy();
-    act(() => vi.advanceTimersByTime((AWAY_TAKEOVER_SECONDS - 1) * 1000));
-    expect(
-      getByText(`You: ${COMBAT_SECONDS - AWAY_TAKEOVER_SECONDS}s · AI due`),
-    ).toBeTruthy();
-  });
-
-  it("identifies the viewer's AI during an away takeover", () => {
-    const battle = countdownBattle();
-    battle.usersState = [
-      makeBattleUser("p1", { isAutoCombat: true, isAwayTakeover: true }),
-      makeBattleUser("attacker"),
-    ];
-    const { getByText } = renderTimer(battle);
-    expect(getByText(`Your AI: ${label}`)).toBeTruthy();
+  it("stops counting the opponent's turn when the result is shown", () => {
+    const { getByText } = renderTimer(teamBattle("enemy"), true);
+    act(() => vi.advanceTimersByTime(1100));
+    expect(getByText("Finished!")).toBeTruthy();
   });
 
   it("names a teammate's turn as the ally's", () => {

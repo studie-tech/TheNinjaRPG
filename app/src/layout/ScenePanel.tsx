@@ -59,7 +59,7 @@ export function ScenePanel({
         align="end"
         collisionPadding={8}
         aria-label={label}
-        className="scene-details world-preview world-glass z-[110] max-h-[var(--radix-popover-content-available-height)] w-[min(94vw,34rem)] [scrollbar-width:thin] space-y-3 overflow-y-auto overscroll-contain rounded-xl p-3 text-[#fff6e6]"
+        className="scene-details world-preview world-glass max-h-[var(--radix-popover-content-available-height)] w-[min(94vw,34rem)] [scrollbar-width:thin] space-y-3 overflow-y-auto overscroll-contain rounded-xl p-3 text-[#fff6e6]"
       >
         <div
           ref={hold}

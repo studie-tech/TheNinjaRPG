@@ -9,6 +9,10 @@ body:has([data-world-stage])
 [data-world-stage] {
   background: #101b2c;
 }
+/* History opens inside the field's stacking context, above the guided lesson at 61. */
+.sector-screen-layer[data-world-stage]:has(#combat-history[data-state="open"]) {
+  z-index: 62;
+}
 [data-world-stage] .sector-screen-viewport {
   inset: 0;
 }

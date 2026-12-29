@@ -190,7 +190,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Your guard is ready for next round. End your turn so it activates before my next hit. Compare the damage from my two attacks in History.",
+        "Your guard is ready for next round. End your turn so it activates before my next hit. Compare my two hits on the action timeline.",
       ],
       [
         "basicAttack",
@@ -439,7 +439,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "pierce",
-        "Guard is still there. Pierce goes through it for this hit. Compare the two damage numbers in History to see when bypassing a defense pays off.",
+        "Guard is still there. Pierce goes through it for this hit. Compare the two damage numbers on the timeline to see when bypassing a defense pays off.",
       ],
     ],
   ),
