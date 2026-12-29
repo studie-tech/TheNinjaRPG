@@ -95,6 +95,8 @@ export const updateRewards = async (info: {
   questUser?: NonNullable<UserWithRelations>;
   /** Captured by the completed collection; ordinary rewards without a snapshot use base yield. */
   gatheringBonusQuantity?: number;
+  /** Units already rolled for the caller's guarded progress claim. An empty roll is final. */
+  preparedGatheringDrops?: ReturnType<typeof getGatheringItemDrops>;
   // Extra userData columns folded into the single UPDATE below, so a caller that must also patch
   // this user's row on the reward-claim path (e.g. release an NPC-mission slot) does it in the
   // same round-trip instead of a trailing sequential write. Values may be raw scalars or `sql`
@@ -115,6 +117,7 @@ export const updateRewards = async (info: {
     questFinishedAt,
     reason,
     questUser,
+    preparedGatheringDrops,
     postClaimUserDataPatch,
     dropTrackerForQuestId,
     pvpBoostApplied = false,
@@ -169,8 +172,10 @@ export const updateRewards = async (info: {
         ? selectMaterialsForUpdateRewards(client, "canBeHunted")
         : undefined,
     () =>
-      rewards.reward_gathering_items && user.occupation === "GATHERING"
-        ? selectMaterialsForUpdateRewards(client, "canBeGathered")
+      preparedGatheringDrops === undefined &&
+      rewards.reward_gathering_items &&
+      user.occupation === "GATHERING"
+        ? selectItemForUpdateRewards2(client)
         : undefined,
     async () => {
       if (!uniqueItemIds.size) return [];
@@ -229,13 +234,14 @@ export const updateRewards = async (info: {
     rewards.reward_hunter_items_ids,
     itemRolls,
   );
-  const droppedGatheringItems = getGatheringItemDrops(
-    user.gatheringExperience,
-    gatheringItems || [],
-    rewards.reward_gathering_items_ids,
-    info.gatheringBonusQuantity ?? 0,
-    itemRolls,
-  );
+  const droppedGatheringItems =
+    preparedGatheringDrops ??
+    getGatheringItemDrops(
+      user.gatheringExperience,
+      gatheringItems || [],
+      rewards.reward_gathering_items_ids,
+      info.gatheringBonusQuantity ?? 0,
+    );
 
   // Expand reward items based on quantities, respecting stack sizes
   const expandedRewardItems: { id: string; name: string; quantity: number }[] = [];

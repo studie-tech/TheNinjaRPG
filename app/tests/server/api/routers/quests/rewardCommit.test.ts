@@ -195,11 +195,12 @@ const makeGatheringClient = () => {
           },
         },
   );
+  const listMaterials = vi
+    .fn()
+    .mockResolvedValue([{ id: "herb-1", name: "Herb", rarity: "COMMON" }]);
   const select = vi.fn(() => ({
     from: vi.fn(() => ({
-      where: vi
-        .fn()
-        .mockResolvedValue([{ id: "herb-1", name: "Herb", rarity: "COMMON" }]),
+      where: listMaterials,
       // The player carries no stack the gathered herbs could join.
       leftJoin: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })),
     })),
@@ -222,10 +223,33 @@ const makeGatheringClient = () => {
     } as never,
     sets,
     inserted,
+    listMaterials,
   };
 };
 
 describe("quest reward commit", () => {
+  it.each([0, 2])(
+    "delivers exactly %i prepared gathering units without another roll",
+    async (count) => {
+      const { user } = makeUser();
+      const { client, sets, inserted, listMaterials } = makeGatheringClient();
+      const material = { id: "mint", name: "Mint", rarity: "COMMON" as const };
+      const result = await updateRewards({
+        client,
+        user: { ...user, occupation: "GATHERING" } as never,
+        reason: "QUEST",
+        rewards: PostProcessedRewardSchema.parse({ reward_gathering_items: true }),
+        preparedGatheringDrops: Array.from({ length: count }, () => material),
+      });
+      expect(listMaterials).not.toHaveBeenCalled();
+      expect(result.items).toEqual(
+        Array(count).fill({ id: "mint", name: "Mint", quantity: 1 }),
+      );
+      expect(inserted.map((row) => row.itemId)).toEqual(Array(count).fill("mint"));
+      expect(sets[0]).not.toHaveProperty("questData");
+    },
+  );
+
   it("grants gathering bonus units through the shared reward payout", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const { user } = makeUser();
