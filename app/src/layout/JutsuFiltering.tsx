@@ -21,16 +21,9 @@ import {
   useContentEditContext,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
-import NavTabs from "@/layout/NavTabs";
 import { formatBattleUsageType } from "@/utils/string";
 import { tagTypes } from "@/validators/combat";
-import {
-  getJutsuStatQuickFilter,
-  jutsuStatQuickFilterSelection,
-  jutsuStatQuickFilters,
-  rarities,
-  statFilters,
-} from "@/validators/statFilters";
+import { rarities, statFilters } from "@/validators/statFilters";
 
 // Single-source schema
 const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
@@ -63,12 +56,7 @@ const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
         includeNone: true,
         emptyValues: ["None"],
         dataSource: "bloodlines",
-        filterOptions: (opts, ctx) => {
-          const fixed = (ctx as { fixedBloodline?: string } | undefined)
-            ?.fixedBloodline;
-          const filtered = fixed ? opts.filter((o) => o.value === fixed) : opts;
-          return filtered.sort((a, b) => a.label.localeCompare(b.label));
-        },
+        filterOptions: (opts) => opts.sort((a, b) => a.label.localeCompare(b.label)),
       },
       {
         id: "element",
@@ -184,7 +172,6 @@ export type JutsuFilteringState = ReturnType<typeof useFiltering>;
 
 interface JutsuFilteringProps {
   state: JutsuFilteringState;
-  fixedBloodline?: string | null;
   disabled?: boolean;
 }
 
@@ -199,15 +186,11 @@ export const useFiltering = (
     cf,
     setEffect: cf.setters.effect,
     setRank: cf.setters.rank,
-    setStat: cf.setters.stat,
   };
 };
 
 const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
-  const context = {
-    ...useContentEditContext(),
-    fixedBloodline: props.fixedBloodline ?? undefined,
-  };
+  const context = useContentEditContext();
   return (
     <ContentFiltering
       schema={makeJutsuFilteringSchema()}
@@ -219,32 +202,6 @@ const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
 };
 
 export default JutsuFiltering;
-
-/**
- * One-tap stat filters above a jutsu list. They drive the same "Stat" field as the full
- * filter, so both stay in sync; a custom stat selection leaves no quick filter active.
- */
-export const JutsuStatQuickFilters: React.FC<{ state: JutsuFilteringState }> = ({
-  state,
-}) => {
-  const current = getJutsuStatQuickFilter(state.stat);
-  return (
-    <div className="overflow-x-auto overflow-y-hidden">
-      <div className="mx-auto w-max min-w-full">
-        <NavTabs
-          remember={false}
-          current={current ?? "Custom"}
-          options={jutsuStatQuickFilters}
-          onChange={(value) => {
-            const option = jutsuStatQuickFilters.find((o) => o === value);
-            if (option) state.setStat(jutsuStatQuickFilterSelection(option));
-          }}
-          className="min-h-10 whitespace-nowrap px-2 py-2"
-        />
-      </div>
-    </div>
-  );
-};
 
 /** Every jutsu filter and exclusion, for the jutsu window's own filter window. */
 export const JutsuFilterFields: React.FC<{ state: JutsuFilteringState }> = ({

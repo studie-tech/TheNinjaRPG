@@ -121,6 +121,10 @@ export const formatAmount = (value: number) =>
 export const formatQuantity = (name: string, quantity: number) =>
   quantity > 1 ? `${name} ×${formatAmount(quantity)}` : name;
 
+/** An amount for narrow places, exact below 10,000: "3,913", "44k". */
+export const formatShortAmount = (value: number) =>
+  value < 10_000 ? formatAmount(value) : `${formatAmount(value / 1000)}k`;
+
 /** One-decimal percentage, or a dash when there is no value. */
 export const formatPercent = (value: number | null) =>
   value == null ? "—" : `${value.toFixed(1)}%`;

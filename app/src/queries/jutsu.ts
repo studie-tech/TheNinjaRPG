@@ -286,9 +286,8 @@ export const listJutsuForGetAllNames = (
 /**
  * Build the `jutsu` listing for `getAll` as revisions, whose complete definitions the
  * router attaches from `jutsuDefinitions`. Uses predicates on `jutsuType`. `favoriteIds`
- * come first, then the opening active/queued IDs, then with an `ownerId` that player's
- * jutsu. The owned block keeps catalogue order, so training levels never move rows across
- * offset pages; only a newly owned jutsu shifts them, which callers mark stale.
+ * come first, then the opening active/queued IDs. Nothing the player learns or trains moves
+ * rows across offset pages.
  */
 export const listJutsuRevisionsForGetAll = (
   client: Pick<DrizzleClient, "query">,
@@ -313,28 +312,19 @@ type GetAllListing = [
   baseFilters: (undefined | SQL<unknown>)[],
   input: { hideAi?: undefined | false | true; limit: number },
   skip: number,
-  priority?: { ownerId?: string; favoriteIds?: string[]; trainingIds?: string[] },
+  priority?: { favoriteIds?: string[]; trainingIds?: string[] },
 ];
 
 const getAllListingConfig = (
   ...[baseFilters, input, skip, priority = {}]: GetAllListing
 ) => {
-  const { ownerId, favoriteIds, trainingIds } = priority;
-  const owned = sql.identifier("ownedJutsu");
+  const { favoriteIds, trainingIds } = priority;
   return {
     where: and(...baseFilters, ...(input.hideAi ? [ne(jutsu.jutsuType, "AI")] : [])),
     // The id breaks updatedAt ties for deterministic offset pages.
     orderBy: (table: (typeof jutsu)["_"]["columns"]) => [
       ...(favoriteIds?.length ? [desc(inArray(table.id, favoriteIds))] : []),
       ...(trainingIds?.length ? [desc(inArray(table.id, trainingIds))] : []),
-      ...(ownerId
-        ? [
-            desc(
-              // Relational queries re-alias table columns, so the subquery names its own.
-              sql`exists (select 1 from ${userJutsu} ${owned} where ${owned}.${sql.identifier("userId")} = ${ownerId} and ${owned}.${sql.identifier("jutsuId")} = ${table.id})`,
-            ),
-          ]
-        : []),
       desc(table.updatedAt),
       asc(table.id),
     ],

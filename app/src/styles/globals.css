@@ -1038,6 +1038,16 @@
   animation-delay: 0.15s;
 }
 
+/* The ring around a jutsu in training closes over the time it takes. */
+@keyframes jutsu-training-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @keyframes story-flash {
   0% {
     opacity: 0;

@@ -32,10 +32,8 @@ export const useJutsuTrainingCacheUpdate = () => {
     await utils.jutsu.getTrainingQueue.invalidate();
     await Promise.all([
       utils.jutsu.getUserJutsus.invalidate(),
+      // The jutsu catalogue holds no ownership, so learning one leaves its pages as they are.
       utils.profile.getSidebarTimers.invalidate(),
-      // A newly learned jutsu joins the owned block and shifts later offset pages. Loaded
-      // rows re-sort locally, so the catalogue rereads on its next mount, not now.
-      utils.jutsu.getAll.invalidate({ ownedFirst: true }, { refetchType: "none" }),
     ]);
   };
   /** Preserve queue settlement ordering when learned jutsus, successors or uncertain writes require reads. */

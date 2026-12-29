@@ -11,29 +11,18 @@ import {
   Handshake,
   Info,
   ListPlus,
-  Loader2,
   Medal,
   Moon,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Star,
   Swords,
   Timer,
   UserRoundCheck,
   XCircle,
   Zap,
 } from "lucide-react";
-import {
-  type Dispatch,
-  type SetStateAction,
-  startTransition,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { RouterOutputs } from "@/app/_trpc/client";
+import { startTransition, useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +49,6 @@ import {
   CombatStatNames,
   ELEMENTAL_MASTERY_BOOST,
   ELEMENTAL_MASTERY_CAP,
-  ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER,
   IMG_TRAIN_BUKI_DEF,
   IMG_TRAIN_BUKI_OFF,
   IMG_TRAIN_GEN_DEF,
@@ -73,11 +61,9 @@ import {
   IMG_TRAIN_TAI_DEF,
   IMG_TRAIN_TAI_OFF,
   IMG_TRAIN_WILLPOWER,
-  JUTSU_LEVEL_CAP,
   MASTERY_QUEUE_KIND_LABELS,
   MASTERY_RANK_CAPS,
   MAX_DAILY_TRAININGS,
-  MAX_JUTSU_TRAIN_TIME_MS,
   MasteryNames,
   SENSEI_JUTSU_TRAINING_BOOST_PERC,
   SENSEI_REQUIRED_RANK,
@@ -88,18 +74,11 @@ import {
   TOTAL_MASTERY_CAP,
   TRAINING_CAPTCHA_SOLVED_GRACE_MINUTES,
   TrainingSpeeds,
-  TUTORIAL_JUTSU_ID,
 } from "@/drizzle/constants";
-import type { Jutsu } from "@/drizzle/schema";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { canFavoriteJutsu, useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
-import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
-import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate";
 import { useMasteryTrainingQueue } from "@/hooks/useMasteryTrainingQueue";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
-import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useStatTrainingCacheUpdate } from "@/hooks/useStatTrainingCacheUpdate";
-import { ActionSelector } from "@/layout/CombatActions";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
@@ -112,20 +91,13 @@ import {
 } from "@/layout/EnergyTrainingQueue";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
-import ItemWithEffects from "@/layout/ItemWithEffects";
-import JutsuFiltering, {
-  getFilter,
-  JutsuStatQuickFilters,
-  useFiltering,
-} from "@/layout/JutsuFiltering";
+import { JutsuWorkspace } from "@/layout/jutsus/JutsuWorkspace";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { MasteryTrainingQueue } from "@/layout/MasteryTrainingQueue";
-import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import { LazyPublicUser } from "@/layout/publicUser/LazyPublicUser";
 import QuestPicker from "@/layout/QuestPicker";
-import { TimedQueue } from "@/layout/TimedQueue";
 import { UserAvatarTile } from "@/layout/UserAvatarTile";
 import UserRequestSystem from "@/layout/UserRequestSystem";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -137,38 +109,20 @@ import {
 } from "@/libs/actionReadiness";
 import { showTrainingCapcha } from "@/libs/captcha";
 import { providedElements } from "@/libs/elementalMastery";
-import {
-  canTrainJutsu,
-  checkJutsuBloodline,
-  checkJutsuRank,
-  checkJutsuVillage,
-} from "@/libs/jutsuRequirements";
-import { uniqueJutsus } from "@/libs/jutsuSections";
-import {
-  compareTrainableJutsu,
-  getEvolvedAncestorIds,
-  getTrainedJutsuLevel,
-  getTrainingJutsuIds,
-  isTrainableJutsu,
-  planJutsuTraining,
-} from "@/libs/jutsuTraining";
-import { effectiveMasteries } from "@/libs/mastery";
 import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
-import { useInfinitePagination } from "@/libs/pagination";
 import {
   type AwayTraining,
   getAwayTraining,
   getEnergyQueue,
   getMasteryQueue,
 } from "@/libs/queue";
-import { availableRanks, hasRequiredRank } from "@/libs/rank";
+import { hasRequiredRank } from "@/libs/rank";
 import { trainingEnergyNow } from "@/libs/regeneration";
 import { cn } from "@/libs/shadui";
 import { getStealthStatus } from "@/libs/stealth";
 import { showMutationToast } from "@/libs/toast";
 import {
   estimateAwayTraining,
-  findJutsuInTraining,
   getMasteryTrainingState,
   getTrainingSections,
   isJutsuInTraining,
@@ -180,14 +134,12 @@ import {
   trainEfficiency,
   trainingEnergyMessage,
 } from "@/libs/train";
-import { isJutsuAheadOfLesson, isTutorialJutsuPickStep } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { isInArray } from "@/utils/array";
 import { getQueueTotalCapacity, getQueueWaitingSlots } from "@/utils/paypal";
 import { useUserPicker } from "@/utils/search";
 import { safeLocalStorageSetItem } from "@/utils/storage";
-import { capitalizeFirstLetter, formatAmount } from "@/utils/string";
-import { getTimeLeftStr } from "@/utils/time";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
 import type { BaseServerResponse } from "@/validators/base";
 
@@ -307,7 +259,13 @@ export function TrainingScreen() {
           />
         )}
         {activeSection === "Jutsu" && (
-          <JutsuTraining userData={userData} timeDiff={timeDiff} />
+          <JutsuWorkspace
+            userData={userData}
+            timeDiff={timeDiff}
+            startMode="train"
+            trainingAccess={{ isAllowed: true }}
+            initialBreak
+          />
         )}
         {activeSection === trainingSections.covertSection && (
           <>
@@ -1437,538 +1395,6 @@ const StatsTraining: React.FC<
   );
 };
 
-/** Component for jutsu training */
-const JutsuTraining: React.FC<TrainingProps> = (props) => {
-  const actionFeedback = useMutationFeedback();
-  // Settings
-  const { userData, timeDiff } = props;
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [jutsu, setJutsu] = useState<Jutsu | undefined>(undefined);
-  // Successive levels of the selected jutsu to buy in one go
-  const [levelCount, setLevelCount] = useState<number>(1);
-  const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
-  // finishTraining is a server timestamp; compare it on the server clock, the same one
-  // the countdown and the server's training guards use. The clock is state so typing in
-  // the confirm dialog reuses the sorted list; it moves when a training ends or the rows
-  // change, since the refetch after a finished countdown can return the same rows.
-  const [clientNow, setClientNow] = useState(() => Date.now());
-  const serverNow = clientNow - timeDiff;
-
-  // Two-level filtering
-  const [initialRanks] = useState(() => availableRanks(userData.rank));
-  const state = useFiltering(initialRanks);
-  const previousRank = useRef(userData.rank);
-
-  // Rank changes update only ranks, preserving other filters and mount-time defaults.
-  useEffect(() => {
-    if (previousRank.current === userData.rank) return;
-    previousRank.current = userData.rank;
-    state.setRank(availableRanks(userData.rank));
-  }, [userData.rank, state.setRank]);
-
-  const {
-    favoriteJutsuIds,
-    toggleFavorite,
-    isSaving: isSavingFavorite,
-    isError: isFavoritesUnavailable,
-  } = useFavoriteJutsu();
-  // Ownership and queue data also determine the catalogue's opening priority.
-  const {
-    data: userJutsus,
-    isPending: isRefetchingUserJutsu,
-    isError: isOwnershipUnavailable,
-  } = api.jutsu.getUserJutsus.useQuery({});
-  useEffect(() => {
-    if (userJutsus) setClientNow(Date.now());
-  }, [userJutsus]);
-  useRefreshAt(
-    (userJutsus ?? []).map((owned) => owned.finishTraining),
-    () => setClientNow(Date.now()),
-    timeDiff,
-  );
-  const { data: trainingQueue, isError: isQueueUnavailable } =
-    api.jutsu.getTrainingQueue.useQuery(undefined);
-  // Keep priorities fixed across offset pages; later favorite, training and level changes
-  // re-sort loaded rows locally. Newly owned jutsu mark the catalogue stale in the cache hook.
-  const [listPriorities, setListPriorities] = useState<{
-    favoriteIds: string[];
-    trainingIds: string[];
-  } | null>(null);
-  useEffect(() => {
-    if (listPriorities !== null) return;
-    if (!favoriteJutsuIds && !isFavoritesUnavailable) return;
-    if (!userJutsus && !isOwnershipUnavailable) return;
-    if (!trainingQueue && !isQueueUnavailable) return;
-    setListPriorities({
-      favoriteIds: favoriteJutsuIds ?? [],
-      trainingIds: [
-        ...(userJutsus ?? [])
-          .filter((owned) => isJutsuInTraining(owned, Date.now() - timeDiff))
-          .map((owned) => owned.jutsuId),
-        ...(trainingQueue?.waiting ?? []).map((job) => job.jutsuId),
-      ],
-    });
-  }, [
-    listPriorities,
-    favoriteJutsuIds,
-    isFavoritesUnavailable,
-    userJutsus,
-    isOwnershipUnavailable,
-    trainingQueue,
-    isQueueUnavailable,
-    timeDiff,
-  ]);
-
-  // Jutsus
-  const {
-    data: jutsus,
-    isPlaceholderData: isFilteringJutsus,
-    isFetchingNextPage,
-    fetchNextPage,
-    hasNextPage,
-  } = api.jutsu.getAll.useInfiniteQuery(
-    // Favorites and learned jutsu come first, so later pages only add new ones below them.
-    {
-      limit: 100,
-      hideAi: true,
-      ownedFirst: true,
-      favoriteIds: listPriorities?.favoriteIds.slice(0, 500),
-      trainingIds: listPriorities?.trainingIds.slice(0, 500),
-      ...getFilter(state),
-    },
-    {
-      enabled: listPriorities !== null,
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
-    },
-  );
-  useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
-
-  // Get user students
-  const { data: students } = api.sensei.getStudents.useQuery({
-    userId: userData.userId,
-  });
-
-  // Worn gear and activated skills raise masteries, as the server's training gate counts
-  const { data: userItems } = api.item.getUserItems.useQuery(undefined);
-  // Tutorial management hook
-  const { currentStep, completeTutorialAction } = useTutorialStep();
-  const isJutsuPickStep = isTutorialJutsuPickStep(currentStep);
-
-  const { data: tutorialJutsu } = api.jutsu.get.useQuery(
-    { id: TUTORIAL_JUTSU_ID },
-    { enabled: isJutsuPickStep },
-  );
-
-  const { prepareTrainingUpdate, updateTraining, refreshTraining } =
-    useJutsuTrainingCacheUpdate();
-  const { prepareLoadoutUpdate, updateEquippedLoadout } = useJutsuLoadoutCacheUpdate();
-  // Mutations
-  const { mutate: train, isPending: isStartingTrain } =
-    api.jutsu.startTraining.useMutation({
-      onMutate: () => ({
-        revision: prepareUserUpdate(),
-        training: prepareTrainingUpdate(),
-        loadouts: prepareLoadoutUpdate(),
-      }),
-      onSuccess: async (result, variables, context) => {
-        actionFeedback.report(result);
-        if (!result.success && result.userRecovery)
-          await updateUser(result, { revision: context.revision, refetch: false });
-        if (result.success && result.data) {
-          sendGTMEvent({ event: "jutsu_training" });
-          await Promise.allSettled([
-            updateUser(result, { revision: context.revision, refetch: false }),
-            // An auto-equipped jutsu joined the active loadout.
-            result.equip && updateEquippedLoadout(result.equip, context.loadouts),
-          ]);
-          if (variables.jutsuId === TUTORIAL_JUTSU_ID) {
-            void completeTutorialAction("trainJutsu");
-          }
-        }
-        await updateTraining(result, context.training);
-      },
-      onError: async (error, _input, context) => {
-        showMutationToast({ success: false, message: error.message });
-        await updateTraining(undefined, context?.training ?? prepareTrainingUpdate());
-      },
-      onSettled: () => {
-        setIsOpen(false);
-        setJutsu(undefined);
-      },
-    });
-
-  const { mutate: cancel, isPending: isStoppingTrain } =
-    api.jutsu.stopTraining.useMutation({
-      onSuccess: async (data) => {
-        showMutationToast(data, { hideSuccess: true });
-        await refreshTraining();
-      },
-      onSettled: () => {
-        setIsOpen(false);
-        setJutsu(undefined);
-      },
-    });
-
-  const { mutate: cancelQueued, isPending: isCancellingQueued } =
-    api.jutsu.cancelQueuedTraining.useMutation({
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _variables, revision) => {
-        actionFeedback.report(data);
-        await refreshTraining();
-        if (data.success) {
-          await updateUser(undefined, { revision, delta: data.userDelta });
-        }
-      },
-    });
-
-  // Mutation loading
-  const isPending = isStartingTrain || isStoppingTrain || isCancellingQueued;
-
-  // Selecting a jutsu restyles every tile of the grid and mounts or unmounts the confirm
-  // modal; as a transition, that render does not block the tap's next paint.
-  const setJutsuConfirmOpen: Dispatch<SetStateAction<boolean>> = (open) => {
-    const next = typeof open === "function" ? open(isOpen) : open;
-    startTransition(() => {
-      setIsOpen(next);
-      if (!next) setJutsu(undefined);
-      setLevelCount(1);
-    });
-  };
-
-  // Memoized so the tiles keep their identity while the confirm dialog's level count changes
-  const jutsuPages = jutsus?.pages;
-  const { alljutsus, userJutsuCounts } = useMemo(
-    () =>
-      buildTrainableJutsuTiles({
-        pages: jutsuPages,
-        userJutsus,
-        trainingQueue,
-        userData,
-        userItems,
-        favoriteJutsuIds,
-        tutorialJutsu,
-        isJutsuPickStep,
-        serverNow,
-      }),
-    [
-      jutsuPages,
-      userJutsus,
-      trainingQueue,
-      userData,
-      userItems,
-      favoriteJutsuIds,
-      tutorialJutsu,
-      isJutsuPickStep,
-      serverNow,
-    ],
-  );
-
-  // Training time
-  const finishTrainingAt = findJutsuInTraining(userJutsus, serverNow);
-
-  // Derived calculations. Behind an active training the level is queued: it builds on
-  // the stored level plus the levels of this jutsu already waiting.
-  const queuedJobs = trainingQueue?.waiting ?? [];
-  // The same jutsu can be bought several levels at once, up to the free queue slots
-  // (all of them, the active one included, when nothing is training) and the level cap.
-  const plan =
-    jutsu &&
-    planJutsuTraining({
-      jutsu,
-      user: userData,
-      students,
-      storedLevel: userJutsus?.find((uj) => uj.jutsuId === jutsu.id)?.level,
-      levels: levelCount,
-      capacity: trainingQueue?.capacity ?? 1,
-      activeFinish: finishTrainingAt?.finishTraining,
-      waiting: queuedJobs,
-    });
-  const level = plan?.fromLevel ?? 0;
-  const isQueueing = !!plan?.isQueueing;
-  const isQueueFull = !!plan?.isQueueFull;
-  const maxLevelCount = Math.max(1, plan?.maxLevels ?? 1);
-  const count = plan?.levels ?? 1;
-  const trainTimeLabel = plan && getTimeLeftStr(plan.durationMs);
-  const cost = plan?.ryo ?? 0;
-  const okRank = checkJutsuRank(jutsu?.jutsuRank, userData.rank);
-  const okVillage = checkJutsuVillage(jutsu, userData);
-  const okBloodline = checkJutsuBloodline(jutsu, userData);
-  const canAfford = cost && userData.money >= cost;
-  const isCapped = level >= JUTSU_LEVEL_CAP;
-  const isAheadOfLesson = isJutsuAheadOfLesson(currentStep, jutsu?.id);
-  const canTrain =
-    !isAheadOfLesson &&
-    okRank &&
-    okVillage &&
-    okBloodline &&
-    !isCapped &&
-    canAfford &&
-    !isQueueFull &&
-    Number.isFinite(levelCount);
-
-  // Label for proceed button
-  let proceed_label: string | undefined;
-  if (!isPending && !isCapped) {
-    if (isAheadOfLesson) {
-      proceed_label = `Learn ${tutorialJutsu?.name ?? "the highlighted jutsu"} first`;
-    } else if (!Number.isFinite(levelCount)) {
-      proceed_label = "Enter a number of levels";
-    } else if (!canAfford) {
-      proceed_label = `Need ${formatAmount(cost - userData.money)} more ryo`;
-    } else if (isCapped) {
-      proceed_label = `Level capped`;
-    } else if (!okRank) {
-      proceed_label = `Cannot train ${jutsu?.jutsuRank} rank`;
-    } else if (!okVillage) {
-      proceed_label = `Wrong village`;
-    } else if (!okBloodline) {
-      proceed_label = `Wrong bloodline`;
-    } else if (isQueueFull) {
-      proceed_label = `Training queue full`;
-    } else if (trainTimeLabel && cost) {
-      proceed_label = `${isQueueing ? "Queue" : level === 0 ? "Learn" : "Train"}${count > 1 ? ` ${count} levels` : ""} [${trainTimeLabel}, ${cost} ryo]`;
-    }
-  }
-
-  const activeTraining = finishTrainingAt?.finishTraining
-    ? {
-        title: finishTrainingAt.jutsu?.name ?? "Jutsu",
-        detail: `level ${finishTrainingAt.level}`,
-        finishesAt: finishTrainingAt.finishTraining,
-        stopControl: isRefetchingUserJutsu ? undefined : (
-          <Confirm
-            title="Stop jutsu training"
-            disabled={isPending}
-            triggerLabel="Stop training (no refund)"
-            button={
-              <span className="flex h-9 w-9 items-center justify-center">
-                <XCircle className="h-4 w-4 text-red-600" aria-hidden />
-              </span>
-            }
-            proceed_label="Stop training"
-            proceed_loading_label="Stopping"
-            confirmClassName="bg-red-600 text-white hover:bg-red-700"
-            isLoading={isStoppingTrain}
-            keepOpenOnAccept
-            onAccept={(_e, { close }) =>
-              cancel(undefined, {
-                onSuccess: (data) => {
-                  if (data.success) close();
-                },
-              })
-            }
-          >
-            <p>
-              Stop training {finishTrainingAt.jutsu?.name ?? "this jutsu"} to level{" "}
-              {finishTrainingAt.level}? It has{" "}
-              <Countdown
-                targetDate={finishTrainingAt.finishTraining}
-                timeDiff={timeDiff}
-              />{" "}
-              left. The level is not gained, and the ryo paid for it is not refunded.
-            </p>
-          </Confirm>
-        ),
-      }
-    : null;
-
-  return (
-    <>
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
-      {(activeTraining || queuedJobs.length > 0) && (
-        <TimedQueue
-          id="tutorial-jutsu-queue"
-          title="Jutsu training queue"
-          subtitle="Levels that start when the active training ends"
-          capacity={trainingQueue?.capacity ?? 1}
-          help="Select a jutsu while another is training to queue its next level. Its ryo is paid when queued and refunded if you cancel it before it starts. Queued levels start one after another, also while you are offline; a level that became cheaper by then refunds the difference."
-          active={activeTraining}
-          waiting={queuedJobs.map((job) => ({
-            id: job.id,
-            title: job.name,
-            detail: `to level ${job.level}, ${job.reservedRyo.toLocaleString()} ryo`,
-            startsAt: job.startsAt,
-            finishesAt: job.finishesAt,
-          }))}
-          cancelLabel="Cancel and refund"
-          onCancel={(queueId) => cancelQueued({ queueId })}
-          isPending={isPending}
-          timeDiff={timeDiff}
-          emptyText="Nothing in training. Select a jutsu below to start."
-          onActiveFinish={async () => {
-            setClientNow(Date.now());
-            await refreshTraining();
-          }}
-        />
-      )}
-      <ContentBox
-        title="Techniques"
-        subtitle="Jutsu Techniques"
-        initialBreak
-        topRightContent={
-          <JutsuFiltering state={state} fixedBloodline={userData.bloodlineId} />
-        }
-      >
-        <JutsuStatQuickFilters state={state} />
-        {/* Bound the selector's scroll area; retain its height while jutsu load. */}
-        <div className={cn("pt-3", !jutsus && "min-h-[320px]")}>
-          <div
-            id="jutsu-training-picker"
-            className="max-h-[min(60vh,32rem)] overflow-y-auto overscroll-contain pr-1"
-          >
-            <ActionSelector
-              gridClassNameOverwrite="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]"
-              items={alljutsus}
-              counts={userJutsuCounts}
-              selectedId={jutsu?.id}
-              labelSingles={true}
-              emptyText="No jutsu available for your rank"
-              onClick={(id) => {
-                if (id === jutsu?.id) {
-                  setJutsuConfirmOpen(false);
-                } else {
-                  const selected = alljutsus?.find((jutsu) => jutsu.id === id);
-                  startTransition(() => {
-                    setJutsu(selected);
-                    setLevelCount(1);
-                    setIsOpen(true);
-                  });
-                }
-              }}
-              showBgColor={false}
-              showLabels={true}
-              setLastElement={setLastElement}
-            />
-          </div>
-          {isOpen && jutsu && (
-            <Modal
-              // The lesson points at this confirm only for the jutsu it teaches.
-              id={isAheadOfLesson ? undefined : "tutorial-traininggrounds-trainJutsu"}
-              title={level === 0 ? `Learn ${jutsu.name}` : `Train ${jutsu.name}`}
-              proceed_label={proceed_label}
-              proceedDisabled={!Number.isFinite(levelCount)}
-              isOpen={isOpen}
-              setIsOpen={setJutsuConfirmOpen}
-              keepOpenOnAccept
-              onClose={() => startTransition(() => setJutsu(undefined))}
-              onAccept={() => {
-                if (canTrain && !isPending) {
-                  train({ jutsuId: jutsu.id, levels: count });
-                } else {
-                  setJutsuConfirmOpen(false);
-                }
-              }}
-              confirmClassName={
-                canTrain
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "bg-red-600 text-white hover:bg-red-700"
-              }
-            >
-              <div className="relative">
-                <p className="pb-3">
-                  You have {userData.money.toLocaleString()} ryo in your pocket
-                </p>
-                {jutsu.requiredRank === "ELITE JONIN" && (
-                  <p className="pb-3 text-muted-foreground text-sm">
-                    Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as
-                    long to train, up to{" "}
-                    {(MAX_JUTSU_TRAIN_TIME_MS *
-                      ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) /
-                      3_600_000}{" "}
-                    hours per level. Training Grounds cap: level {JUTSU_LEVEL_CAP}.
-                  </p>
-                )}
-                {!isPending && maxLevelCount > 1 && (
-                  <div className="mb-3 rounded-lg bg-slate-100 p-3 dark:bg-slate-800">
-                    <label
-                      htmlFor="jutsu-level-count"
-                      className="mb-2 block font-medium text-sm"
-                    >
-                      Levels to {isQueueing ? "queue" : "train"} (Max: {maxLevelCount})
-                    </label>
-                    {/* A short centred count beside its explanation reads as a value, not an empty field. */}
-                    <div className="flex items-center gap-3">
-                      <NumberInput
-                        id="jutsu-level-count"
-                        inputMode="numeric"
-                        min={1}
-                        max={maxLevelCount}
-                        value={levelCount}
-                        onValueChange={setLevelCount}
-                        emptyFallback={1}
-                        className="w-20 shrink-0 text-center text-base tabular-nums"
-                      />
-                      <p className="min-w-0 flex-1 text-muted-foreground text-xs">
-                        {count > 1
-                          ? `Levels ${level + 1}-${level + count}, trained one after another. Each level is priced at the level it trains.`
-                          : `Level ${level + 1}. Raise this to queue further levels of the same jutsu.`}
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {!isPending && canFavoriteJutsu(jutsu) && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mb-3 flex items-center gap-2"
-                    disabled={!favoriteJutsuIds || isSavingFavorite}
-                    onClick={() => toggleFavorite(jutsu.id)}
-                  >
-                    {isSavingFavorite ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Saving
-                      </>
-                    ) : (
-                      <>
-                        <Star
-                          className={`h-4 w-4 ${favoriteJutsuIds?.includes(jutsu.id) ? "fill-yellow-400 text-yellow-400" : "text-gray-400"}`}
-                        />
-                        {favoriteJutsuIds?.includes(jutsu.id)
-                          ? "Unfavorite"
-                          : "Favorite"}
-                      </>
-                    )}
-                  </Button>
-                )}
-                {!isPending && (
-                  <ItemWithEffects
-                    item={jutsu}
-                    key={jutsu.id}
-                    showStatistic="jutsu"
-                    showEvolutions
-                  />
-                )}
-                {isPending && <Loader explanation={`Training ${jutsu.name}`} />}
-              </div>
-            </Modal>
-          )}
-        </div>
-        {isFetchingNextPage && (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-2 py-3 text-sm"
-          >
-            <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-            Loading more jutsu
-          </div>
-        )}
-        {/* The list can be taller than the screen, so the loader sticks in view. Only a
-            first load or a filter change covers it; later pages load below the list. */}
-        {(listPriorities === null || !jutsus || isFilteringJutsus) && (
-          <div className="absolute inset-0 z-10 bg-slate-950/10 backdrop-blur-sm">
-            <div className="sticky top-24 flex justify-center py-16">
-              <Loader explanation="Loading jutsu" />
-            </div>
-          </div>
-        )}
-      </ContentBox>
-    </>
-  );
-};
-
 /** Component for covert operations training (stealth & sensory) */
 const CovertTraining: React.FC<TrainingProps> = (props) => {
   const { userData, timeDiff } = props;
@@ -2284,93 +1710,6 @@ const getTrainingLabel = (stat: CombatStatName | TimedMasteryName) => {
     default:
       return stat.charAt(0).toUpperCase() + stat.slice(1);
   }
-};
-
-/**
- * Training-grid tiles and the trained level of every owned jutsu. One call over the query
- * data, so the compiler reuses both while the confirm dialog's level count changes.
- */
-const buildTrainableJutsuTiles = (input: {
-  pages: RouterOutputs["jutsu"]["getAll"][] | undefined;
-  userJutsus: RouterOutputs["jutsu"]["getUserJutsus"] | undefined;
-  trainingQueue: RouterOutputs["jutsu"]["getTrainingQueue"] | undefined;
-  userData: NonNullable<UserWithRelations>;
-  userItems: RouterOutputs["item"]["getUserItems"] | undefined;
-  favoriteJutsuIds: string[] | undefined;
-  tutorialJutsu: RouterOutputs["jutsu"]["get"] | undefined;
-  isJutsuPickStep: boolean;
-  serverNow: number;
-}) => {
-  const { pages, userJutsus, trainingQueue, userData, userItems, tutorialJutsu } =
-    input;
-  const { isJutsuPickStep, serverNow } = input;
-  const favoriteJutsuIds = input.favoriteJutsuIds ?? [];
-  const userJutsuById = new Map(
-    (userJutsus ?? []).map((owned) => [owned.jutsuId, owned]),
-  );
-
-  const masteries = effectiveMasteries({
-    ...userData,
-    items: userItems ?? [],
-  });
-
-  const userJutsuCounts = userJutsus?.map((userJutsu) => ({
-    id: userJutsu.jutsuId,
-    quantity: getTrainedJutsuLevel(userJutsu, serverNow),
-  }));
-
-  const access = {
-    userData,
-    masteries,
-    ownedJutsuIds: userJutsuById,
-    evolvedAncestorIds: getEvolvedAncestorIds(userJutsus ?? []),
-  };
-  // A jutsu learned after the opening pages shifts later offset pages by one, so a row
-  // can arrive twice until the catalogue rereads.
-  const alljutsus = uniqueJutsus((pages ?? []).flatMap((page) => page.data))
-    .filter((j) => isTrainableJutsu(j, access))
-    .map((j) => ({
-      ...j,
-      level: userJutsuById.get(j.id)?.level || 0,
-      highlight: isJutsuPickStep && j.id === TUTORIAL_JUTSU_ID,
-      isFavorite: favoriteJutsuIds.includes(j.id),
-    }))
-    .filter((j) => j.level < JUTSU_LEVEL_CAP)
-    .sort(
-      compareTrainableJutsu(
-        new Set(favoriteJutsuIds),
-        getTrainingJutsuIds(userJutsus ?? [], trainingQueue?.waiting ?? [], serverNow),
-      ),
-    );
-
-  const tutorialJutsuLevel =
-    userJutsus?.find((uj) => uj.jutsuId === TUTORIAL_JUTSU_ID)?.level || 0;
-  if (
-    isJutsuPickStep &&
-    tutorialJutsu &&
-    canTrainJutsu(tutorialJutsu, userData, masteries) &&
-    // The list drops capped jutsu; pinning one back would show a tile whose
-    // confirm modal can only say "Level capped".
-    tutorialJutsuLevel < JUTSU_LEVEL_CAP &&
-    !alljutsus.some((j) => j.id === tutorialJutsu.id)
-  ) {
-    alljutsus.unshift({
-      // jutsu.get carries no relations, unlike the paginated jutsu.getAll rows
-      bloodline: null,
-      ...tutorialJutsu,
-      level: tutorialJutsuLevel,
-      highlight: true,
-      isFavorite: favoriteJutsuIds.includes(tutorialJutsu.id),
-    });
-  } else if (isJutsuPickStep) {
-    const pinnedIdx = alljutsus.findIndex((j) => j.id === TUTORIAL_JUTSU_ID);
-    if (pinnedIdx > 0) {
-      const [pinned] = alljutsus.splice(pinnedIdx, 1);
-      if (pinned) alljutsus.unshift(pinned);
-    }
-  }
-
-  return { alljutsus, userJutsuCounts };
 };
 
 /** Stats gained from an Energy amount before training bonuses, rounded for a preview. */

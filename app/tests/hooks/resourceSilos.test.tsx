@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 it.each(["success", "uncertain response", "rejected"])(
-  "reconciles granted ownership and marks owned-first catalogue pages stale without rereading them: %s",
+  "reconciles granted ownership and leaves the jutsu catalogue, which holds none, alone: %s",
   async (outcome) => {
     const client = new QueryClient({
       defaultOptions: {
@@ -44,12 +44,7 @@ it.each(["success", "uncertain response", "rejected"])(
       { name: "Reward" },
       "query",
     );
-    const catalogueKey = getQueryKey(
-      testApi.jutsu.getAll,
-      { limit: 1, ownedFirst: true },
-      "infinite",
-    );
-    const ordinaryKey = getQueryKey(testApi.jutsu.getAll, { limit: 1 }, "infinite");
+    const catalogueKey = getQueryKey(testApi.jutsu.getAll, { limit: 1 }, "infinite");
     const profileKey = getQueryKey(testApi.profile.getUser, undefined, "query");
     const historyKey = getQueryKey(
       testApi.bloodline.getUserHistoricBloodlines,
@@ -83,10 +78,6 @@ it.each(["success", "uncertain response", "rejected"])(
     client.setQueryData(ownedKey, before);
     client.setQueryData(filteredKey, []);
     client.setQueryData(catalogueKey, {
-      pages: [{ data: [{ id: "existing" }], nextCursor: 1 }],
-      pageParams: [0],
-    });
-    client.setQueryData(ordinaryKey, {
       pages: [{ data: [{ id: "existing" }], nextCursor: 1 }],
       pageParams: [0],
     });
@@ -165,24 +156,15 @@ it.each(["success", "uncertain response", "rejected"])(
       await pending;
     });
     const shouldReconcile = outcome !== "rejected";
-    for (const key of [ownedKey, filteredKey, catalogueKey, historyKey, publicKey])
+    for (const key of [ownedKey, filteredKey, historyKey, publicKey])
       expect(client.getQueryState(key)?.isInvalidated).toBe(shouldReconcile);
-    for (const key of [ordinaryKey, otherPublicKey, ...catalogues])
+    for (const key of [catalogueKey, otherPublicKey, ...catalogues])
       expect(client.getQueryState(key)?.isInvalidated).toBe(false);
-    // The claim marks the catalogue stale without rereading it while it is shown.
     expect(requests).not.toContain("jutsu.getAll");
     // Ownership views must recover on return even with an infinite stale time.
     const owned = renderHook(() => testApi.jutsu.getUserJutsus.useQuery({}), {
       wrapper,
     });
-    const catalogue = renderHook(
-      () =>
-        testApi.jutsu.getAll.useInfiniteQuery(
-          { limit: 1, ownedFirst: true },
-          { getNextPageParam: (page) => page.nextCursor },
-        ),
-      { wrapper },
-    );
     const history = renderHook(
       () => testApi.bloodline.getUserHistoricBloodlines.useQuery(),
       { wrapper },
@@ -196,11 +178,6 @@ it.each(["success", "uncertain response", "rejected"])(
         expect(
           owned.result.current.data?.map(({ id, jutsuId }) => ({ id, jutsuId })),
         ).toEqual(after),
-      );
-      await waitFor(() =>
-        expect(
-          catalogue.result.current.data?.pages[0]?.data.map((row) => row.id),
-        ).toEqual(["reward"]),
       );
       await waitFor(() =>
         expect(history.result.current.data?.map((row) => row.id)).toEqual([

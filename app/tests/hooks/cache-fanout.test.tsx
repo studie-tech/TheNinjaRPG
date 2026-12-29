@@ -271,22 +271,13 @@ it("recovers the dependent timer after the ownership baseline rejects a training
   expect(t.client.getQueryData(t.keys[3]!)).toEqual(t.values[3]);
 });
 
-it.each([
-  ["start", false],
-  ["cancel", true],
-  ["unknown outcome", true],
-] as const)(
-  "keeps loaded owned-first pages after training %s, marking them stale only when ownership may grow",
-  async (action, marksStale) => {
+it.each(["start", "cancel", "unknown outcome"] as const)(
+  "leaves the loaded jutsu catalogue alone after training %s, as it holds no ownership",
+  async (action) => {
     const t = setup(),
       hook = t.view.result.current.training;
-    const queryKey = getQueryKey(
-      api.jutsu.getAll,
-      { limit: 1, ownedFirst: true },
-      "infinite",
-    );
-    const ordinaryKey = getQueryKey(api.jutsu.getAll, { limit: 1 }, "infinite");
-    const order = ["owned", "other"];
+    const queryKey = getQueryKey(api.jutsu.getAll, { limit: 1 }, "infinite");
+    const order = ["first", "other"];
     const queryFn = vi.fn(async ({ pageParam }: { pageParam: number }) => ({
       data: [order[pageParam]],
       nextCursor: pageParam + 1 < order.length ? pageParam + 1 : undefined,
@@ -299,10 +290,6 @@ it.each([
     });
     stops.push(observer.subscribe(() => {}));
     await observer.refetch();
-    t.client.setQueryData(ordinaryKey, {
-      pages: [{ data: ["ordinary"] }],
-      pageParams: [0],
-    });
     await act(async () =>
       action === "start"
         ? hook.updateTraining(
@@ -313,14 +300,12 @@ it.each([
           ? hook.refreshTraining()
           : hook.updateTraining(undefined, hook.prepareTrainingUpdate()),
     );
-    // A newly learned jutsu rereads the catalogue on its next mount, never during the action.
-    expect(t.client.getQueryState(queryKey)?.isInvalidated).toBe(marksStale);
+    expect(t.client.getQueryState(queryKey)?.isInvalidated).toBe(false);
     expect(queryFn).toHaveBeenCalledTimes(1);
-    expect(t.client.getQueryState(ordinaryKey)?.isInvalidated).toBe(false);
     await observer.fetchNextPage();
     expect(
       observer.getCurrentResult().data?.pages.flatMap((page) => page.data),
-    ).toEqual(["owned", "other"]);
+    ).toEqual(["first", "other"]);
   },
 );
 

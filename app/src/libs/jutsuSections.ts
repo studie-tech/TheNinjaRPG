@@ -211,6 +211,20 @@ export const getLearnJutsuSections = <T extends Jutsu>({
   return filledSections([{ key: "learn", title: "To learn", rows }]);
 };
 
+/** The lesson's jutsu above all others, whatever the filters leave of the list. */
+export const pinLessonJutsu = <T extends { jutsuId: string }>(
+  sections: JutsuSection<T>[],
+  row: T,
+): JutsuSection<T>[] => [
+  { key: "lesson", title: "Your first jutsu", rows: [row] },
+  ...filledSections(
+    sections.map((section) => ({
+      ...section,
+      rows: section.rows.filter(({ jutsuId }) => jutsuId !== row.jutsuId),
+    })),
+  ),
+];
+
 /** Each jutsu once, where it came first. */
 export const uniqueJutsus = <T extends { id: string }>(jutsus: readonly T[]): T[] => {
   const seen = new Set<string>();
@@ -243,7 +257,8 @@ type JutsuSectionKey =
   | "loadout"
   | "favorites"
   | "belowCap"
-  | "learn";
+  | "learn"
+  | "lesson";
 
 type OwnedJutsuCategory =
   | "equipped"

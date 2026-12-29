@@ -1,95 +1,87 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import { Search, SlidersHorizontal, X } from "lucide-react";
-import type React from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
-import { Button } from "@/components/ui/button";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import { BookOpen, GraduationCap, Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import { useIsNarrow } from "@/hooks/useIsNarrow";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
 import { useJutsuDragSource } from "@/hooks/useJutsuDrag";
+import type { JutsuLesson } from "@/hooks/useJutsuLesson";
+import type { JutsuListView, JutsuMode } from "@/hooks/useJutsuListView";
 import { useJutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import { useJutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
+import { useJutsuSections } from "@/hooks/useJutsuSections";
+import type { JutsuTraining } from "@/hooks/useJutsuTraining";
+import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
+import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
+import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
-import { DARK_SURFACE, isNarrowPage } from "@/layout/items/controls";
-import { type JutsuFilteringState, useJutsuFilterCount } from "@/layout/JutsuFiltering";
+import { DARK_SURFACE } from "@/layout/items/controls";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { JutsuActionBar } from "@/layout/jutsus/JutsuActionBar";
-import { JutsuDetails } from "@/layout/jutsus/JutsuDetails";
 import { JutsuDragFollower, JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
 import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
-import { JutsuList } from "@/layout/jutsus/JutsuList";
+import { JutsuHeader, useJutsuSearch } from "@/layout/jutsus/JutsuHeader";
+import { JutsuLists } from "@/layout/jutsus/JutsuLists";
 import { JutsuLoadoutMenu } from "@/layout/jutsus/JutsuLoadoutMenu";
-import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips";
-import { JutsuTile } from "@/layout/jutsus/JutsuTile";
-import Loader from "@/layout/Loader";
-import { ModeSwitch } from "@/layout/ModeSwitch";
-import { QueryError } from "@/layout/QueryError";
-import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
-import type { JutsuEffectGroup } from "@/libs/jutsuDisplay";
-import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import {
-  getOwnedJutsuSections,
-  type JutsuCategory,
-  type JutsuListFilter,
-  matchesJutsuListFilter,
-} from "@/libs/jutsuSections";
-import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
+  getJutsuLock,
+  JutsuOpenDetails,
+  JutsuUnreadDetails,
+} from "@/layout/jutsus/JutsuOpenDetails";
+import { JutsuQueueRow } from "@/layout/jutsus/JutsuQueueRow";
+import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips";
+import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
+import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
+import type { JutsuLocks } from "@/libs/jutsuRequirements";
+import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { isOverlayOpen, isTyping } from "@/utils/dom";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 
 /**
- * The player's jutsu in one framed window: what it shows in the header, categories at the
+ * The player's jutsu in one framed window: the three lists in the header, categories at the
  * sides, the scrolling list with the details of the opened jutsu beside it, and the loadout
- * at the foot. Narrow windows show the details over the list. The name filter and the
- * search field are one state; categories and what a jutsu does are filtered here.
+ * at the foot. Narrow windows show the details over the list. Training and changes of the
+ * loadout wait for each other, as a newly learned jutsu is equipped at once; of what came of
+ * them only the last is told.
  */
-export function JutsuWindow<M extends string>({
-  modes,
-  mode,
-  onModeChange,
+export function JutsuWindow({
+  view,
   userData,
-  serverNow,
+  userItems,
   userJutsus,
   listedJutsus,
   isUpdatingList,
   readError,
+  learnable,
   locks,
+  access,
   loadout: activeLoadout,
   isLoadoutUnavailable,
-  loadoutPlace,
+  titlePlace: givenPlace,
   favorites,
-  filter,
   actions,
+  training: queue,
+  trainingAccess,
+  lesson,
   reskinnedJutsuIds,
   transferAllowance,
-}: JutsuWindowProps<M>) {
+}: JutsuWindowProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const searchToolRef = useRef<HTMLButtonElement>(null);
-  const searchFieldRef = useRef<HTMLInputElement>(null);
   const filterToolRef = useRef<HTMLButtonElement>(null);
-  /** What gets the focus back once the details close. */
-  const openerRef = useRef<JutsuOpener | null>(null);
-  /** A tile and where it stood, kept while the list changes its columns. */
-  const placeRef = useRef<ReturnType<typeof measurePlace>>(null);
-  const wasOpenRef = useRef(false);
-
-  const [category, setCategory] = useState<JutsuCategory>("all");
-  const [group, setGroup] = useState<JutsuEffectGroup | null>(null);
-  const [isSearchOpened, setIsSearchOpened] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isSelectingLoadout, setIsSelectingLoadout] = useState(false);
-  const [opened, setOpened] = useState<JutsuOpener | null>(null);
 
+  const { mode, category, group } = view;
+  const { serverNow } = queue;
   // Hidden content is only for its editors, like in battle.
   const canSeeHidden = canChangeContent(getContentRole(userData));
   const isVisible = ({ jutsu }: UserJutsuWithRelations) =>
@@ -99,8 +91,46 @@ export function JutsuWindow<M extends string>({
     userData,
     userJutsus,
     loadout: activeLoadout,
-    isBusy: isSelectingLoadout || actions.isPending,
+    isBusy: isSelectingLoadout || actions.isPending || queue.isPending,
+    onSubmit: queue.clearOutcome,
   });
+  const isBusy = loadout.isChanging;
+  const opened = useOpenedJutsu({
+    rootRef,
+    listRef,
+    headingRef,
+    userJutsus,
+    catalogue: learnable.jutsus,
+    onOpen: () => {
+      // What was said about the jutsu before does not belong to this one.
+      loadout.clearRefusal();
+      queue.clearRefusal();
+      actions.clearFeedback();
+    },
+  });
+  const { openId, row: openRow, uncoverList } = opened;
+  const training: JutsuTraining = {
+    ...queue,
+    start: async (jutsuId, levels) => {
+      if (isBusy) return false;
+      loadout.clearRefusal();
+      const isStarted = await queue.start(jutsuId, levels);
+      // The lesson goes on at the queue.
+      if (isStarted && lesson.isOn && jutsuId === lesson.jutsuId)
+        opened.closeOnly(jutsuId);
+      return isStarted;
+    },
+    cancel: async (job) => {
+      if (isBusy) return false;
+      loadout.clearRefusal();
+      return queue.cancel(job);
+    },
+    stop: async (jutsuId) => {
+      if (isBusy) return false;
+      loadout.clearRefusal();
+      return queue.stop(jutsuId);
+    },
+  };
 
   const {
     hotkeys,
@@ -112,143 +142,98 @@ export function JutsuWindow<M extends string>({
   const setKeyOf = ({ jutsuId, jutsu }: UserJutsuWithRelations) =>
     assignHotkey({ id: jutsuId, name: jutsu.name, kind: "jutsu" });
 
-  // A forgotten or evolved jutsu takes its details along.
-  const openRow = opened && userJutsus?.find((row) => row.jutsuId === opened.jutsuId);
-  if (opened && userJutsus && !openRow) setOpened(null);
-  const openId = openRow?.jutsuId ?? null;
-  const choice = useJutsuPlaceChoice({
-    rootRef,
-    openRow: openRow ?? undefined,
-    loadout,
-  });
+  const choice = useJutsuPlaceChoice({ rootRef, openRow, loadout });
   const drag = useJutsuDragSource(rootRef, {
     canDrag: (jutsuId, from) => {
       const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
-      return (
-        loadout.isReady && !loadout.isChanging && !!row && isDraggedFrom(row, from)
-      );
+      // One taken out of the loadout meanwhile has no slot to be dragged from any more.
+      const isThere = !!row && (from === "tile" || row.equipped);
+      return loadout.isReady && !isBusy && isThere;
     },
     onStart: choice.end,
     onDrop: (change) => void loadout.submit(change),
   });
-  const isNarrow = useIsNarrow(rootRef);
-  const titlePlace = (isNarrow && loadoutPlace) || null;
-  const loadoutSelector = (
-    <JutsuLoadoutSelector
-      variant="dropdown"
-      size="large"
-      renamable={!titlePlace}
-      disabled={loadout.isPending || actions.isPending}
-      onSelecting={(isSelecting) => {
-        setIsSelectingLoadout(isSelecting);
-        if (!isSelecting) return;
-        choice.end();
-        loadout.clearRefusal();
-      }}
-    />
-  );
 
-  const search = filter.cf.values.name;
-  const isSearching = isSearchOpened || !!search;
-  const filterCount = useJutsuFilterCount(filter) + (group ? 1 : 0) - (search ? 1 : 0);
-  const listFilter: JutsuListFilter = { category, group, search };
-  const marks = {
-    favoriteJutsuIds: new Set(favorites.favoriteJutsuIds),
-    locks: locks ?? NO_LOCKS,
-  };
+  const search = useJutsuSearch(view);
   const visibleRows = listedJutsus?.filter(isVisible);
-  // Favorites and what cannot be used now are not guessed while they are being read.
-  const isFavoritesMissing = category === "favorites" && !favorites.favoriteJutsuIds;
-  const sections =
-    visibleRows && locks && !isFavoritesMissing
-      ? getOwnedJutsuSections({
-          userJutsus: visibleRows,
-          shownJutsuIds: loadout.shownJutsuIds,
-          filter: listFilter,
-          ...marks,
-        })
-      : null;
-  const shownCount =
-    sections?.reduce((count, section) => count + section.rows.length, 0) ?? 0;
-
-  const open = (jutsuId: string, from: JutsuOpener["from"]) => {
-    if (openId === jutsuId) return close();
-    // What was said about the jutsu before does not belong to this one.
-    loadout.clearRefusal();
-    actions.clearFeedback();
-    placeRef.current = measurePlace(listRef.current, jutsuId);
-    setOpened({ jutsuId, from });
+  const sections = useJutsuSections({
+    mode,
+    userJutsus,
+    rows: visibleRows,
+    learnable,
+    shownJutsuIds: loadout.shownJutsuIds,
+    training,
+    access,
+    locks,
+    favoriteJutsuIds: favorites.favoriteJutsuIds,
+    filter: view.listFilter,
+    lesson,
+  });
+  const changeMode = (next: JutsuMode) => {
+    uncoverList();
+    view.setMode(next);
   };
-  const close = () => {
-    placeRef.current = measurePlace(listRef.current, openId);
-    openerRef.current = opened;
-    setOpened(null);
-  };
-  /** Details over the list would hide what a new category or filter shows. */
-  const uncoverList = () => {
-    if (isNarrowPage(rootRef.current?.clientWidth ?? 0)) setOpened(null);
-  };
-  const closeSearch = () => {
-    // The field leaves with the focus in it, which goes to its tool.
-    if (document.activeElement === searchFieldRef.current)
-      searchToolRef.current?.focus();
-    filter.cf.setters.name("");
-    setIsSearchOpened(false);
-  };
-  const clearFilters = () => {
-    filter.cf.reset();
-    setGroup(null);
-  };
-
-  // The list changes its columns with the details, so the tile the player looks at would
-  // move away without this.
-  useLayoutEffect(() => {
-    const place = placeRef.current;
-    placeRef.current = null;
-    if (listRef.current && place) restorePlace(listRef.current, place);
-  }, [openId]);
-
-  useEffect(() => {
-    const wasOpen = wasOpenRef.current;
-    wasOpenRef.current = !!openId;
-    const root = rootRef.current;
-    if (!root) return;
-    if (openId) {
-      if (isNarrowPage(root.clientWidth))
-        headingRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const opener = openerRef.current;
-    openerRef.current = null;
-    // Without an opener something else has the focus, unless it left with the details.
-    if (!wasOpen || (!opener && document.activeElement !== document.body)) return;
-    const control = opener && findJutsuControl(root, opener);
-    (control ?? listRef.current)?.focus({ preventScroll: true });
-  }, [openId]);
 
   // Another choice shows other jutsu, which start at the top.
-  const choiceKey = JSON.stringify([
-    category,
-    group,
-    filter.cf.values,
-    filter.cf.excluded,
-  ]);
+  const { key: viewKey } = view;
   useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = 0;
-  }, [choiceKey]);
+    if (viewKey && listRef.current) listRef.current.scrollTop = 0;
+  }, [viewKey]);
 
   useEscapeKey(() => {
     if (drag.cancel()) return true;
     // Menus and dialogs close themselves first, and other fields use the key as well.
     if (isOverlayOpen()) return false;
-    if (document.activeElement === searchFieldRef.current && isSearching) closeSearch();
+    const { isSearching } = search;
+    if (isSearching && document.activeElement === search.fieldRef.current)
+      search.close();
     else if (isTyping()) return false;
     else if (choice.row) choice.cancel();
-    else if (openId) close();
-    else if (isSearching) closeSearch();
+    else if (openId) opened.close();
+    else if (isSearching) search.close();
     else return false;
     return true;
   });
+
+  // The loadout menu and the running training share one place in the page's title row, so
+  // both are there or here together and the title row shares out its width once.
+  const isNarrow = useIsNarrow(rootRef);
+  const titlePlace = (isNarrow && givenPlace) || null;
+  const loadoutSelector = (
+    <JutsuLoadoutSelector
+      variant="dropdown"
+      size="large"
+      renamable={!titlePlace}
+      disabled={loadout.isPending || actions.isPending || queue.isPending}
+      onSelecting={(isSelecting) => {
+        setIsSelectingLoadout(isSelecting);
+        if (!isSelecting) return;
+        choice.end();
+        loadout.clearRefusal();
+        queue.clearOutcome();
+      }}
+    />
+  );
+  const chip = (
+    <JutsuTrainingChip
+      // In Train the queue itself carries it.
+      id={mode === "train" ? undefined : "tutorial-jutsu-queue"}
+      training={queue}
+      hasWords={!!titlePlace || !search.isSearching}
+      onOpen={() => changeMode("train")}
+    />
+  );
+  const modes = MODES.map((entry) =>
+    entry.value === "learn" && mode !== "learn" && lesson.isLearning
+      ? { ...entry, id: "tutorial-jutsu-learn" }
+      : entry,
+  );
+
+  const openJutsu = opened.jutsu;
+  const openLock =
+    openRow || !openJutsu || !userItems
+      ? locks?.get(openId ?? "")
+      : getJutsuLock(openJutsu, userData, userItems);
 
   return (
     <div ref={rootRef} data-jutsu-window className="@container">
@@ -261,47 +246,21 @@ export function JutsuWindow<M extends string>({
           DARK_SURFACE,
         )}
       >
-        <div className="flex h-[52px] shrink-0 items-center gap-[4px] px-[6px] @min-[600px]:h-[56px] @min-[600px]:px-[10px]">
-          <ModeSwitch modes={modes} mode={mode} onChange={onModeChange} />
-          <span className="flex min-w-0 flex-1 justify-end">
-            {isSearching && (
-              <input
-                ref={searchFieldRef}
-                type="search"
-                aria-label="Search jutsu by name"
-                placeholder="Name"
-                value={search}
-                onChange={(event) => filter.cf.setters.name(event.target.value)}
-                className="text-scaled-13 h-[36px] w-full max-w-[180px] min-w-0 rounded-[10px] border border-white/25 bg-black/30 px-[10px] text-current outline-none! placeholder:text-white/60 focus-visible:ring-2 focus-visible:ring-current pointer-coarse:h-[44px] pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))] [&::-webkit-search-cancel-button]:hidden"
-              />
-            )}
-          </span>
-          <HeaderTool
-            ref={searchToolRef}
-            icon={isSearching ? X : Search}
-            label={isSearching ? "Close search" : "Search"}
-            onClick={() => {
-              if (isSearching) return closeSearch();
-              uncoverList();
-              // At once, so the field takes the focus within the same press.
-              flushSync(() => setIsSearchOpened(true));
-              searchFieldRef.current?.focus();
-            }}
-          />
-          <HeaderTool
-            ref={filterToolRef}
-            icon={SlidersHorizontal}
-            label={filterCount > 0 ? `Filter, ${filterCount} on` : "Filter"}
-            count={filterCount}
-            aria-haspopup="dialog"
-            onClick={() => {
-              uncoverList();
-              setIsFilterOpen(true);
-            }}
-          />
-        </div>
+        <JutsuHeader
+          modes={modes}
+          view={view}
+          search={search}
+          chip={titlePlace ? null : chip}
+          filterToolRef={filterToolRef}
+          onMode={changeMode}
+          onSearch={uncoverList}
+          onFilter={() => {
+            uncoverList();
+            setIsFilterOpen(true);
+          }}
+        />
 
-        {!openRow && actions.feedback && (
+        {!openId && actions.feedback && (
           <div className="bg-card text-card-foreground mx-[8px] mb-[6px] shrink-0 rounded-[10px]">
             <FeedbackAlert feedback={actions.feedback} foreground />
           </div>
@@ -312,105 +271,81 @@ export function JutsuWindow<M extends string>({
             category={category}
             onChange={(next) => {
               uncoverList();
-              setCategory(next);
+              view.setCategory(next);
             }}
           />
           <div
             data-jutsu-list-area
             className={cn(
-              "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px]",
-              openRow && "@min-[600px]:mr-[8px]",
+              "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px]",
+              openId && "@min-[600px]:mr-[8px]",
             )}
           >
-            <JutsuList
-              ref={listRef}
-              sections={sections ?? []}
-              isBesideDetails={!!openRow}
-              isUpdating={isUpdatingList}
-              renderTile={(row) => (
-                <JutsuTile
-                  userJutsu={row}
-                  level={getTrainedJutsuLevel(row, serverNow)}
-                  lock={marks.locks.get(row.jutsuId)}
-                  isFavorite={marks.favoriteJutsuIds.has(row.jutsuId)}
-                  isOpen={openId === row.jutsuId}
-                  onOpen={(jutsuId) => open(jutsuId, "tile")}
-                />
-              )}
-            >
-              {sections?.length ? null : (
-                <div className="text-muted-foreground text-scaled-13/18 px-[10px] py-[40px] text-center">
-                  {readError ? (
-                    <QueryError
-                      message="Your jutsu could not be loaded."
-                      layout="stacked"
-                      messageClassName="mb-[10px]"
-                      onRetry={readError.onRetry}
-                      isRetrying={readError.isRetrying}
-                    />
-                  ) : isFavoritesMissing && favorites.isError ? (
-                    <QueryError
-                      message="Your favorites could not be loaded."
-                      layout="stacked"
-                      messageClassName="mb-[10px]"
-                      onRetry={() => void favorites.refetch()}
-                      isRetrying={favorites.isFetching}
-                    />
-                  ) : !sections || !userJutsus ? (
-                    <Loader explanation="Loading jutsu" />
-                  ) : !userJutsus.some(isVisible) ? (
-                    <p>
-                      You have not learned any jutsu. Go to the training grounds in your
-                      village to learn some.
-                    </p>
-                  ) : visibleRows?.some(({ jutsu }) =>
-                      matchesJutsuListFilter(jutsu, listFilter, marks),
-                    ) ? (
-                    <p>All of these are equipped. They are in the bar below.</p>
-                  ) : (
-                    <>
-                      <p className="mb-[10px]">No jutsu matches.</p>
-                      <Button
-                        variant="outline"
-                        className="bg-card pointer-coarse:h-[44px]"
-                        onClick={() => {
-                          clearFilters();
-                          setCategory("all");
-                          // This button leaves with the empty list.
-                          listRef.current?.focus({ preventScroll: true });
-                        }}
-                      >
-                        Clear
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
-            </JutsuList>
-            {openRow && userJutsus && (
-              <JutsuDetails
-                key={openRow.jutsuId}
-                userJutsu={openRow}
-                userJutsus={userJutsus}
-                userData={userData}
-                serverNow={serverNow}
-                lock={marks.locks.get(openRow.jutsuId)}
-                favorites={favorites}
-                loadout={loadout}
-                isLoadoutUnavailable={isLoadoutUnavailable}
-                choice={choice}
-                actions={actions}
-                usedReskins={reskinnedJutsuIds.length}
-                hasReskinRecord={reskinnedJutsuIds.includes(openRow.jutsuId)}
-                transferAllowance={transferAllowance}
-                onSetKey={() => setKeyOf(openRow)}
-                onClose={close}
-                headingRef={headingRef}
+            {mode === "train" && (
+              <JutsuQueueRow
+                training={training}
+                openId={openId}
+                onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
+                isBusy={isBusy}
               />
             )}
+            {/* Not a containing block, so narrow details cover the queue as well. */}
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <JutsuLists
+                ref={listRef}
+                view={view}
+                sections={sections}
+                rows={visibleRows}
+                isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
+                isUpdating={isUpdatingList}
+                readError={readError}
+                learnable={learnable}
+                favorites={favorites}
+                locks={locks}
+                training={training}
+                userData={userData}
+                lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
+                openId={openId}
+                onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
+                onLearn={() => changeMode("learn")}
+                onClear={() => {
+                  view.clearAll();
+                  // This button leaves with the empty list.
+                  listRef.current?.focus({ preventScroll: true });
+                }}
+              />
+              {openJutsu && userJutsus ? (
+                <JutsuOpenDetails
+                  key={openJutsu.id}
+                  jutsu={openJutsu}
+                  userJutsu={openRow}
+                  training={training}
+                  trainingAccess={trainingAccess}
+                  access={access}
+                  lesson={lesson}
+                  userJutsus={userJutsus}
+                  userData={userData}
+                  serverNow={serverNow}
+                  lock={openLock}
+                  favorites={favorites}
+                  loadout={loadout}
+                  isLoadoutUnavailable={isLoadoutUnavailable}
+                  choice={choice}
+                  actions={actions}
+                  usedReskins={reskinnedJutsuIds.length}
+                  hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
+                  transferAllowance={transferAllowance}
+                  onSetKey={() => openRow && setKeyOf(openRow)}
+                  onClose={opened.close}
+                  headingRef={headingRef}
+                />
+              ) : (
+                openId && <JutsuUnreadDetails opened={opened} />
+              )}
+            </div>
             <JutsuListDrop />
           </div>
-          {!openRow && <JutsuGroupStrip group={group} onChange={setGroup} />}
+          {!openId && <JutsuGroupStrip group={group} onChange={view.setGroup} />}
         </div>
 
         <JutsuActionBar
@@ -418,11 +353,12 @@ export function JutsuWindow<M extends string>({
             .filter(isVisible)
             .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
           loadout={loadout}
+          training={training}
           choice={choice}
           serverNow={serverNow}
           locks={locks}
           openId={openId}
-          onOpen={(jutsuId) => open(jutsuId, "slot")}
+          onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
           hotkeys={hotkeys.byAction}
           onSetKey={setKeyOf}
           loadoutSelector={titlePlace ? undefined : loadoutSelector}
@@ -431,128 +367,59 @@ export function JutsuWindow<M extends string>({
               userData={userData}
               equippedCount={loadout.equipped?.length ?? 0}
               actions={actions}
-              isDisabled={loadout.isChanging}
+              isDisabled={isBusy}
               canRename={!!titlePlace}
-              onReplace={loadout.clearRefusal}
+              onReplace={() => {
+                loadout.clearRefusal();
+                queue.clearOutcome();
+              }}
             />
           }
         />
         <p role="status" className="sr-only">
-          {loadout.done}
+          {queue.outcome?.success ? queue.outcome.message : loadout.done}
         </p>
       </div>
       {isFilterOpen && (
         <JutsuFilterWindow
-          state={filter}
+          state={view.filter}
           group={group}
-          onGroup={setGroup}
-          onClear={clearFilters}
-          shownCount={shownCount}
+          onGroup={view.setGroup}
+          onClear={view.clearFilters}
+          shownCount={sections.count}
+          hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
           onClose={() => setIsFilterOpen(false)}
           returnFocusRef={filterToolRef}
         />
       )}
-      {titlePlace && createPortal(loadoutSelector, titlePlace)}
+      {titlePlace &&
+        createPortal(
+          <>
+            <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
+              {loadoutSelector}
+            </div>
+            {chip}
+          </>,
+          titlePlace,
+        )}
       <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
       {hotkeyDialog}
     </div>
   );
 }
 
-/** One tool of the header: an icon on the dark frame, with a count while it is in use. */
-function HeaderTool({
-  icon: Icon,
-  label,
-  count = 0,
-  ...props
-}: {
-  icon: LucideIcon;
-  label: string;
-  count?: number;
-} & Pick<React.ComponentProps<"button">, "ref" | "onClick" | "aria-haspopup">) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cn(
-        "relative flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-current",
-        count > 0 && "bg-white/15",
-      )}
-      {...props}
-    >
-      <Icon className="h-[19px] w-[19px]" aria-hidden />
-      {count > 0 && (
-        <span
-          aria-hidden
-          className="bg-card text-card-foreground text-scaled-11 leading-scaled-16 absolute top-[2px] right-[2px] min-w-[16px] rounded-full px-[4px] text-center font-bold tabular-nums"
-        >
-          {count}
-        </span>
-      )}
-    </button>
-  );
-}
+const MODES = [
+  { value: "owned", label: "Owned", icon: BookOpen },
+  { value: "train", label: "Train", icon: GraduationCap },
+  { value: "learn", label: "To learn", icon: Plus },
+] as const;
 
-/** The tile or slot of a jutsu: the one it was opened from, else where it stands now. */
-const findJutsuControl = (root: HTMLElement, { jutsuId, from }: JutsuOpener) => {
-  const find = (place: JutsuOpener["from"]) =>
-    [...root.querySelectorAll<HTMLElement>(`[data-jutsu-${place}]`)].find(
-      (control) => control.getAttribute(`data-jutsu-${place}`) === jutsuId,
-    );
-  return find(from) ?? find(from === "tile" ? "slot" : "tile");
-};
-
-const listTiles = (list: HTMLElement) => [
-  ...list.querySelectorAll<HTMLElement>("[data-jutsu-tile]"),
-];
-
-/**
- * Where a tile stands in the list's view: that of `jutsuId`, or the first in view when that
- * one is out of sight.
- */
-const measurePlace = (list: HTMLElement | null, jutsuId: string | null) => {
-  if (!list) return null;
-  const { top, bottom } = list.getBoundingClientRect();
-  const inView = listTiles(list).filter((tile) => {
-    const rect = tile.getBoundingClientRect();
-    return rect.bottom > top && rect.top < bottom;
-  });
-  const tile = inView.find((entry) => entry.dataset.jutsuTile === jutsuId) ?? inView[0];
-  const id = tile?.dataset.jutsuTile;
-  return id ? { jutsuId: id, offset: tile.getBoundingClientRect().top - top } : null;
-};
-
-/** Scrolls a tile back to where it stood, and as far up as it takes to show it whole. */
-const restorePlace = (
-  list: HTMLElement,
-  { jutsuId, offset }: NonNullable<ReturnType<typeof measurePlace>>,
-) => {
-  const tile = listTiles(list).find((entry) => entry.dataset.jutsuTile === jutsuId);
-  if (!tile) return;
-  const outer = list.getBoundingClientRect();
-  const inner = tile.getBoundingClientRect();
-  const highest = Math.max(0, outer.height - inner.height);
-  list.scrollTop += inner.top - outer.top - Math.min(offset, highest);
-};
-
-/** A jutsu taken out of the loadout meanwhile has no slot to be dragged from any more. */
-const isDraggedFrom = (row: UserJutsuWithRelations, from: JutsuOpener["from"]) =>
-  from === "tile" || row.equipped;
-
-const NO_LOCKS: JutsuLocks = new Map();
-
-/** The opened jutsu and which of its two places it was opened from. */
-type JutsuOpener = { jutsuId: string; from: "tile" | "slot" };
-
-interface JutsuWindowProps<M extends string> {
-  /** What the window can show, in the header's switch. */
-  modes: readonly { value: M; label: string; icon: LucideIcon }[];
-  mode: M;
-  onModeChange: (mode: M) => void;
+interface JutsuWindowProps {
+  /** Which list is shown and what narrows it. */
+  view: JutsuListView;
   userData: NonNullable<UserWithRelations>;
-  /** The server's clock in epoch ms. */
-  serverNow: number;
+  /** Worn gear counts toward what can be used; undefined until it is read. */
+  userItems: UserItemWithItem[] | undefined;
   /** Every owned jutsu, for the loadout, transfers and the opened one. */
   userJutsus: UserJutsuWithRelations[] | undefined;
   /** The owned jutsu that pass the filters the server applies. */
@@ -560,19 +427,25 @@ interface JutsuWindowProps<M extends string> {
   isUpdatingList: boolean;
   /** Set when there is nothing to show because a read failed. */
   readError: { onRetry: () => void; isRetrying: boolean } | null;
+  learnable: LearnableJutsu;
   /** What cannot be used now; undefined until everything it depends on is read. */
   locks: JutsuLocks | undefined;
+  /** What decides which jutsu can be trained; undefined until it is read. */
+  access: JutsuTrainingAccess | undefined;
   /** The active loadout with its stored order, which may list jutsu not equipped now. */
   loadout: { loadoutId: string; jutsuIds: string[] } | undefined;
   isLoadoutUnavailable: boolean;
   /**
-   * An element in the page's title row that takes the loadout menu while the window is
-   * narrow. Without one the menu stays in the action bar.
+   * An element in the page's title row that takes the loadout menu and the running training
+   * while the window is narrow. Without one they stay in the window.
    */
-  loadoutPlace?: HTMLElement | null;
+  titlePlace: HTMLElement | null;
   favorites: ReturnType<typeof useFavoriteJutsu>;
-  filter: JutsuFilteringState;
   actions: JutsuActions;
+  training: JutsuTraining;
+  /** Whether training can be started where the player stands. */
+  trainingAccess: JutsuTrainingPlace;
+  lesson: JutsuLesson;
   /** The jutsu the player has made a reskin for, in use or not. */
   reskinnedJutsuIds: string[];
   transferAllowance: ReturnType<typeof getJutsuTransferAllowance>;
