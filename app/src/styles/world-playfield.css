@@ -800,6 +800,7 @@ body:has([data-world-stage])
   z-index: 11;
   top: max(env(safe-area-inset-top), 9px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   width: min(21%, 232px);
   max-height: 62%;
