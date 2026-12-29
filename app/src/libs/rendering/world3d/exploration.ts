@@ -668,16 +668,18 @@ export const createChaseCamera = (
       const bearing = Math.atan2(dx, dz);
       const angle = orbit.getAzimuthalAngle() - bearing;
       const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
-      let offset = Math.sign(shortest || 1) * Math.atan2(1.05, Math.hypot(dx, dz));
+      const shoulderAngle = (width: number) =>
+        Math.sign(shortest || 1) * Math.atan2(width, Math.hypot(dx, dz));
+      let offset = shoulderAngle(1.05);
       // Choose a clear shoulder once. Nearby players keep their actual footing.
       if (actors || cameraLimit) {
         const pivot = new Vector3(hunter.x, hunter.y + 1.25 * scale, hunter.z);
-        const shot = (yaw: number) => {
+        const shot = (turn: number) => {
           const view = new Vector3()
             .setFromSphericalCoords(
               orbit.getDistance() * scale,
               orbit.getPolarAngle(),
-              yaw,
+              bearing + turn,
             )
             .add(pivot);
           const subject = new Vector3(target.x, target.y + 0.9 * scale, target.z);
@@ -686,12 +688,18 @@ export const createChaseCamera = (
             ? Math.min(cameraLimit(pivot, view, true), cameraLimit(subject, view, true))
             : 1;
           return {
+            turn,
+            visible,
             line: new Line3(view.setY(0), subject.setY(0)),
             clearance: 0.65 ** 2 * visible,
           };
         };
-        const near = shot(bearing + offset);
-        const far = shot(bearing - offset);
+        const shots = [shot(offset), shot(-offset)];
+        // A tree immediately behind the hunter can cover both shoulders.
+        if (shots.every((s) => s.visible < 1)) {
+          const wider = shoulderAngle(1.68);
+          shots.push(shot(wider), shot(-wider));
+        }
         const body = new Vector3();
         const nearest = new Vector3();
         for (const { root } of actors ?? []) {
@@ -703,16 +711,17 @@ export const createChaseCamera = (
           )
             continue;
           body.set(x, 0, z);
-          near.clearance = Math.min(
-            near.clearance,
-            near.line.closestPointToPoint(body, true, nearest).distanceToSquared(body),
-          );
-          far.clearance = Math.min(
-            far.clearance,
-            far.line.closestPointToPoint(body, true, nearest).distanceToSquared(body),
-          );
+          for (const candidate of shots) {
+            candidate.line.closestPointToPoint(body, true, nearest);
+            candidate.clearance = Math.min(
+              candidate.clearance,
+              nearest.distanceToSquared(body),
+            );
+          }
         }
-        if (far.clearance > near.clearance) offset = -offset;
+        offset = shots.reduce((best, candidate) =>
+          candidate.clearance > best.clearance ? candidate : best,
+        ).turn;
       }
       const turn = shortest - offset;
       turnToQuarry = Math.atan2(Math.sin(turn), Math.cos(turn));

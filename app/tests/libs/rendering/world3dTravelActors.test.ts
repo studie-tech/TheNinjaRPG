@@ -3542,3 +3542,23 @@ it("avoids a canopy between the hunter and quarry on arrival without probing eve
   expect(chase.yaw()).toBeCloseTo(aimed);
   expect(checks()).toBe(checked);
 });
+
+it("looks around a crown covering both shoulders without losing the target on a phone", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const forest = createTreeTrunks(new Vector3());
+  forest.add([new Matrix4().makeTranslation(0.32, 0, -3.46)], 6.41);
+  const chase = createChaseCamera(canvas, 0, vi.fn(), forest.cameraLimit);
+  cleanups.push(chase.dispose);
+  const hunter = new Vector3();
+  const quarry = new Vector3(0, 0, 3.46);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry);
+  chase.follow(hunter, 200, undefined, true);
+  expect(forest.cameraLimit(chase.target, chase.camera.position, true)).toBe(1);
+  expect(forest.cameraLimit(quarry, chase.camera.position, true)).toBe(1);
+  expect(Math.abs(quarry.clone().project(chase.camera).x)).toBeLessThan(0.92);
+});
