@@ -11,9 +11,12 @@ import type { LogType } from "@/drizzle/constants";
 import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import * as toast from "@/libs/toast";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
+const profileKey = getQueryKey(testApi.profile.getUser, undefined, "query");
 let queryClient: QueryClient;
 let requests: { path: string; input: unknown }[];
 let success: boolean;
@@ -42,6 +45,7 @@ afterEach(() => {
 const mount = (playsAsPlayer = false) => {
   mockUserContextValue({
     userId: "viewer",
+    prepareUserUpdate: () => prepareUserUpdate(queryClient, profileKey),
     data: { playsAsPlayer },
     updateUser,
     refreshUser,
@@ -124,7 +128,7 @@ const trackProfileReads = () => {
   trackPlayerViewReads(queryClient);
   return (playsAsPlayer: boolean) =>
     queryClient.fetchQuery({
-      queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+      queryKey: profileKey,
       queryFn: async () => ({
         userData: { userId: "viewer", role: "MODERATOR", playsAsPlayer },
       }),
@@ -244,7 +248,7 @@ it.each([false, true])("switches player view from %p", async (initialView) => {
     getQueryKey(testApi.forum.uploads, undefined, "query"),
     getQueryKey(testApi.profile.getDashboard, undefined, "query"),
     getQueryKey(testApi.profile.getPublicUser, { userId: "viewer" }, "query"),
-    getQueryKey(testApi.profile.getUser, undefined, "query"),
+    profileKey,
   ];
 
   for (const key of [...filteredKeys, ...retainedKeys])
@@ -277,6 +281,53 @@ it.each([false, true])("switches player view from %p", async (initialView) => {
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
   }
 });
+
+it.each([
+  ["settled", 0, 1],
+  ["polling", 2, 0],
+  ["invalidated", 1, 0],
+  ["failed", 1, 1],
+] as const)(
+  "refreshes the profile unless recovery already succeeded (%s)",
+  async (scenario, expectedReads, expectedRefreshes) => {
+    const initial = await trackProfileReads()(false);
+    const poll = deferred<typeof initial>();
+    const read = vi.fn(async () => {
+      if (scenario === "failed") throw new Error("Profile unavailable");
+      return { userData: { ...initial.userData, playsAsPlayer: true } };
+    });
+    if (scenario === "polling") read.mockImplementationOnce(() => poll.promise);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: profileKey,
+      queryFn: read,
+      retry: false,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    if (scenario === "polling") void observer.refetch();
+    else if (scenario !== "settled")
+      await queryClient.invalidateQueries({
+        queryKey: profileKey,
+        refetchType: "none",
+      });
+    updateUser.mockImplementation((patch) =>
+      updateUserCache(queryClient, profileKey, patch),
+    );
+    const view = mount();
+    const toggle = view.getByRole("switch", { name: "Play as a regular player" });
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    await waitFor(() => {
+      expect(updateUser).toHaveBeenCalledTimes(1);
+      expect(toggle.hasAttribute("disabled")).toBe(false);
+    });
+    unsubscribe();
+    poll.resolve(initial);
+    expect(read).toHaveBeenCalledTimes(expectedReads);
+    expect(refreshUser).toHaveBeenCalledTimes(expectedRefreshes);
+  },
+);
 
 it("keeps the switch pending until filtered content has reloaded", async () => {
   let settleRefresh: (value: boolean) => void = () => {};

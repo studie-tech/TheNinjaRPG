@@ -15,14 +15,19 @@ import { useUserInfo } from "@/utils/UserContext";
 /** Reconcile content filtered by the saved player view, including omitted profile relations. */
 export const useStaffPlayerViewCacheUpdate = () => {
   const client = useQueryClient();
-  const { userId, updateUser, refreshUser } = useUserInfo();
+  const { userId, prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
 
   /** Apply the saved preference and reload content that cannot be recovered from cached rows. */
   const updatePlayerView = async (playsAsPlayer: boolean) => {
     const predicate = preparePlayerViewRefresh(client, userId);
-    await updateUser({ playsAsPlayer });
-    // Changing the view can hide or restore quest history and concealed locations.
-    await Promise.all([refreshUser(), client.invalidateQueries({ predicate })]);
+    const patched = await updateUser({ playsAsPlayer });
+    // A local patch cannot restore hidden relations. Reuse an awaited recovery
+    // only when the profile has settled successfully.
+    const needsProfile = patched || prepareUserUpdate() === undefined;
+    await Promise.all([
+      needsProfile && refreshUser(),
+      client.invalidateQueries({ predicate }),
+    ]);
   };
 
   return { updatePlayerView };
