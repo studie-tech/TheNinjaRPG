@@ -1996,11 +1996,7 @@ const Sector = (props: SectorProps) => {
       originRef.current &&
       pathFinderRef.current
     ) {
-      const path = pathFinderRef.current.getShortestPath(
-        originRef.current,
-        target,
-        scene.routeFilter(sectorRef.current),
-      );
+      const path = scene.walkPath(pathFinderRef.current, originRef.current, target);
       if (!path) {
         setTarget(null);
         buildingEntryRef.current = null;
@@ -3015,6 +3011,7 @@ const Sector = (props: SectorProps) => {
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
             window: travelWindow.current,
             nav: windowNavRef.current,
+            localPathFinder: pathFinderRef.current,
             enabled:
               isActiveRef.current &&
               canAttemptAwakeAction(userRef.current) &&

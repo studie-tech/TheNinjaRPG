@@ -1,5 +1,5 @@
 import type { MapAsset, VillageStructure } from "@/drizzle/schema";
-import type { TerrainHex } from "@/libs/hexgrid";
+import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchor, MapAnchors } from "@/libs/mapAnchors";
 import type {
   TravelActorHit,
@@ -82,6 +82,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   travelling?: boolean;
   window: TravelWindowEntry[];
   nav: WindowNav | null;
+  /** Local previews use the very same terrain costs and obstacles as the selected walk. */
+  localPathFinder?: PathCalculator | null;
   col: number;
   row: number;
   enabled: boolean;

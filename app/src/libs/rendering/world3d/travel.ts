@@ -14,7 +14,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import type { TerrainHex } from "@/libs/hexgrid";
+import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import type {
@@ -191,6 +191,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
+  let routeLandmarks: TravelSnapshot["landmarks"];
+  let routeFinder: TravelSnapshot["localPathFinder"];
   let routeKey = "",
     pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
   let actorHover: string | null | undefined;
@@ -359,13 +361,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const base = groundPoint(cell.sector, cell.col, cell.row);
     if (!base) return;
     const offset = start && sameTravelCell(cell, start) ? start : standingOffset(cell);
-    return { x: base.x + (offset?.x ?? 0), z: base.z + (offset?.z ?? 0) };
+    return {
+      x: base.x + (offset?.x ?? 0),
+      z: base.z + (offset?.z ?? 0),
+      openWater: base.openWater,
+    };
   };
   /** Route the centres actually visited, including the first partial stride.
    * Walls are valid edges. Trunks and building footprints require a detour. */
-  const routeFilter = (space: number | WindowNav, own = true) => {
-    if (!options.getSnapshot().thirdPerson) return;
-    const samples = new Map<TerrainHex, Footing>();
+  const routeFilter = (
+    space: number | WindowNav,
+    own = true,
+    snapshot = options.getSnapshot(),
+  ) => {
+    if (!snapshot.thirdPerson) return;
+    const samples = new Map<TerrainHex, NonNullable<ReturnType<typeof waypoint>>>();
     const start = own ? walker.point() : undefined;
     const at = (tile: TerrainHex) => {
       const cached = samples.get(tile);
@@ -383,11 +393,45 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (p) samples.set(tile, p);
       return p;
     };
-    return (from: TerrainHex, to: TerrainHex) => {
+    return (from: TerrainHex, to: TerrainHex, grounded = false) => {
       const a = at(from),
         b = at(to);
-      return !!a && !!b && !solid(a, b);
+      return (
+        !!a &&
+        !!b &&
+        !solid(a, b) &&
+        (!grounded || (!b.openWater && wallTop(a, b) === undefined))
+      );
     };
+  };
+  /** Keep visible village props out of a walk when a short, dry detour exists.
+   * Endpoints stay selectable and a prop can never cut off a narrow passage. */
+  const walkPath = (
+    finder: PathCalculator,
+    start: TerrainHex,
+    end: TerrainHex,
+    snapshot = options.getSnapshot(),
+  ) => {
+    const canWalk = routeFilter(snapshot.sector, true, snapshot);
+    const path = finder.getShortestPath(start, end, canWalk);
+    if (!canWalk || !path || path.length < 3 || !snapshot.landmarks?.length)
+      return path;
+    const occupied = new Set<TerrainHex>();
+    for (const { x, y } of snapshot.landmarks) {
+      const tile = finder.grid.getHex({ col: x, row: y });
+      if (tile && tile !== start && tile !== end) occupied.add(tile);
+    }
+    if (!path.some((tile) => occupied.has(tile))) return path;
+    const clear = finder.getShortestPath(
+      start,
+      end,
+      (a, b) => !occupied.has(b) && canWalk(a, b, true),
+    );
+    if (!clear || clear.length > path.length + 2) return path;
+    // The endpoints cancel. A* counts interior tiles twice, so two extra cheap tiles add minStepCost to the tile sum.
+    const cost = (tiles: TerrainHex[]) =>
+      tiles.reduce((sum, tile) => sum + tile.cost, 0);
+    return cost(clear) <= cost(path) + finder.minStepCost ? clear : path;
   };
   const vault = (
     from: TravelMotionStep["from"],
@@ -729,25 +773,45 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         : null;
     const key =
       snapshot.enabled && target
-        ? `${snapshot.sector}:${snapshot.col},${snapshot.row}:${target.sector}:${target.x},${target.y}:${generation}`
+        ? `${snapshot.sector}:${snapshot.col},${snapshot.row}:${target.sector}:${target.x},${target.y}:${generation}:${snapshot.thirdPerson}`
         : "";
-    if (key === routeKey) return false;
+    const finder =
+      target?.sector === snapshot.sector && snapshot.thirdPerson
+        ? snapshot.localPathFinder
+        : null;
+    if (
+      key === routeKey &&
+      (!key || (routeLandmarks === snapshot.landmarks && routeFinder === finder))
+    )
+      return false;
+    routeLandmarks = snapshot.landmarks;
+    routeFinder = finder;
     routeKey = key;
     const points: Vector3[] = [];
-    const nav = snapshot.nav,
-      from = snapshot.window.find((e) => e.sector === snapshot.sector),
-      to = snapshot.window.find((e) => e.sector === target?.sector);
-    const start = from && nav?.toUnified(from.dx, from.dy, snapshot.col, snapshot.row);
-    const end = to && target && nav?.toUnified(to.dx, to.dy, target.x, target.y);
-    const path =
-      key && start && end
-        ? nav?.pathFinder.getShortestPath(start, end, routeFilter(nav))
-        : null;
-    if (path && nav)
+    const nav = snapshot.nav;
+    let path: TerrainHex[] | undefined;
+    if (key && target && finder) {
+      const start = finder.grid.getHex({ col: snapshot.col, row: snapshot.row });
+      const end = finder.grid.getHex({ col: target.x, row: target.y });
+      if (start && end) path = walkPath(finder, start, end, snapshot);
+    } else if (key && target && nav) {
+      const from = nav.offsetOf(snapshot.sector),
+        to = nav.offsetOf(target.sector);
+      const start = from && nav.toUnified(from.dx, from.dy, snapshot.col, snapshot.row);
+      const end = to && nav.toUnified(to.dx, to.dy, target.x, target.y);
+      if (start && end)
+        path = nav.pathFinder.getShortestPath(
+          start,
+          end,
+          routeFilter(nav, true, snapshot),
+        );
+    }
+    if (path)
       for (const hex of path) {
-        const local = nav.fromUnified(hex),
-          sector = nav.sectorAt(local.dx, local.dy),
-          p = sector === undefined ? null : point(sector, local.col, local.row);
+        const offset = !finder && nav ? nav.fromUnified(hex) : undefined;
+        const local = offset ?? hex;
+        const sector = offset ? nav?.sectorAt(offset.dx, offset.dy) : snapshot.sector;
+        const p = sector === undefined ? null : point(sector, local.col, local.row);
         if (p && sector !== undefined) {
           const at = snapshot.thirdPerson
             ? waypoint({ sector, col: local.col, row: local.row }, walker.point())
@@ -1827,6 +1891,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     jump,
     vault,
     routeFilter,
+    walkPath,
     receiveFooting: (event: FootingEvent) => {
       if ((remote.get(event.userId)?.at ?? -Infinity) >= event.at) return;
       // Server timestamps order events. Play short arcs on the same monotonic

@@ -22,7 +22,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import { createHexGrid } from "@/libs/hexgrid";
+import { createHexGrid, PathCalculator } from "@/libs/hexgrid";
 import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
@@ -321,6 +321,52 @@ it("keeps north on the stick aligned with steering at street and overhead zoom",
   expect(replacement.style.getPropertyValue("--north")).toBe(
     marker.style.getPropertyValue("--north"),
   );
+  scene.dispose();
+});
+
+it("walks around a visible post but still reaches the post and a narrow lane behind it", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  const scene = await createWorldTravelScene(f.options);
+  const { grid } = scene.sectors.get(724)!;
+  const start = grid.getHex({ col: 4, row: 4 })!;
+  const end = grid.getHex({ col: 4, row: 6 })!;
+  const post = grid.getHex({ col: 4, row: 5 })!;
+  const local = new PathCalculator(grid);
+  const walk = () => scene.walkPath(local, start, end);
+  expect(walk()).toEqual([start, post, end]);
+  f.state.landmarks = [{ key: "pile", kind: "firewood", x: 4, y: 5 }];
+  const around = walk();
+  expect(around).toHaveLength(4);
+  expect(around).not.toContain(post);
+  expect(scene.walkPath(local, start, post)).toEqual([start, post]);
+  f.state.localPathFinder = local;
+  f.state.routeTarget = { sector: 724, x: 4, y: 6 };
+  const route = f.game.scene.children.find((child) => child instanceof Line)!;
+  scene.recenter();
+  f.advance(1000);
+  expect(route.geometry.getAttribute("position").count).toBe(4);
+  f.state.landmarks = [];
+  scene.recenter();
+  f.advance(1200);
+  expect(route.geometry.getAttribute("position").count).toBe(3);
+  f.state.landmarks = [{ key: "pile", kind: "firewood", x: 4, y: 5 }];
+  scene.recenter();
+  f.advance(1400);
+  expect(route.geometry.getAttribute("position").count).toBe(4);
+  // A new map can put expensive ground on the same detour under a stationary cursor.
+  for (const tile of grid) if (tile.col !== 4) tile.cost = 30;
+  f.state.localPathFinder = new PathCalculator(grid);
+  scene.recenter();
+  f.advance(1600);
+  expect(route.geometry.getAttribute("position").count).toBe(3);
+  for (const tile of grid) tile.blocked = tile.col !== 4;
+  expect(scene.walkPath(new PathCalculator(grid), start, end)).toEqual([
+    start,
+    post,
+    end,
+  ]);
   scene.dispose();
 });
 
