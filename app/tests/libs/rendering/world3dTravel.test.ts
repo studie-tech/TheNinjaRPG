@@ -89,6 +89,7 @@ const emptyScenery = () => {
     container,
     missingAssets: 0,
     lanterns: [],
+    sightLine: () => () => 1,
     trunks: createTreeTrunks(container.position),
     updateCulling: vi.fn(),
     dispose: () => {

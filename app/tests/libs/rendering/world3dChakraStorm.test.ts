@@ -45,6 +45,7 @@ describe("native scouting ground and equipment", () => {
     const layer = () => ({
       container: new Group(),
       lanterns: [],
+      sightLine: () => () => 1,
       trunks: createTreeTrunks(new Vector3()),
       dispose: vi.fn(),
       updateCulling: vi.fn(),

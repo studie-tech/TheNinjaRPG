@@ -3860,7 +3860,7 @@ it.each([
     });
     const player = new Vector3(110, 0, 3);
     const reader = new Vector3(110, 0, 1.27);
-    const prop = new Mesh(new BoxGeometry(1.2, 4, 1.2));
+    const prop = new Mesh(new BoxGeometry(1.2, 4, 1.2), new MeshBasicMaterial());
     const batch = instanceWorldModel(
       prop,
       [new Matrix4().makeTranslation(1.4 * side, 2, 2.4)],
