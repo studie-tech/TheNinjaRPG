@@ -4,6 +4,7 @@ import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { useWarRoomWars } from "@/hooks/useActiveWars";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useAllyOfferActions } from "@/hooks/useWarActions";
 import ContentBox from "@/layout/ContentBox";
 import NavTabs from "@/layout/NavTabs";
@@ -34,14 +35,13 @@ export const WarRoom: React.FC<{
   const [warType, setWarType] = useState<"Active" | "Ended">("Active");
 
   // Queries
+  const profileVillage = user.village?.id === user.villageId ? user.village : null;
   const { activeWars, hasActiveWorldWar, hasWorldWarCard } = useWarRoomWars(
     user.villageId ?? "",
     user.activeWorldWarId,
     warType === "Active",
     timeDiff,
-    !!user.village &&
-      user.village.id === user.villageId &&
-      isWorldWarEligibleVillage(user.village),
+    !!profileVillage && isWorldWarEligibleVillage(profileVillage),
   );
 
   const { data: endedWars } = api.war.getEndedWars.useQuery(
@@ -65,6 +65,13 @@ export const WarRoom: React.FC<{
   const isLeader = isKage(user);
   const villages = villageData?.villages;
   const userVillage = villages?.find((v) => v.id === user.villageId);
+  // The profile and alliance list refresh independently when a war ends.
+  const exhaustionEndsAt = Math.max(
+    profileVillage?.warExhaustionEndedAt?.getTime() ?? 0,
+    userVillage?.warExhaustionEndedAt?.getTime() ?? 0,
+  );
+  useRefreshAt([exhaustionEndsAt], () => undefined, timeDiff);
+  const now = Date.now() - timeDiff;
   const relationships = villageData?.relationships || [];
   // Ended sector wars have no ended view, so only village wars are listed as ended
   const shownWars =
@@ -113,24 +120,22 @@ export const WarRoom: React.FC<{
       </ContentBox>
 
       {/* War Exhaustion Status */}
-      {userVillage?.warExhaustionEndedAt &&
-        userVillage.warExhaustionEndedAt > new Date() && (
-          <ContentBox
-            title="War Exhaustion"
-            subtitle="Village is under war exhaustion"
-            initialBreak={true}
-          >
-            <div className="space-y-2 text-center">
-              <p className="text-muted-foreground">
-                Your village cannot declare war until the exhaustion period ends.
-              </p>
-              <p className="font-semibold text-lg">
-                Exhaustion ends:{" "}
-                {new Date(userVillage.warExhaustionEndedAt).toLocaleString()}
-              </p>
-            </div>
-          </ContentBox>
-        )}
+      {exhaustionEndsAt > now && (
+        <ContentBox
+          title="War Exhaustion"
+          subtitle="Village is under war exhaustion"
+          initialBreak={true}
+        >
+          <div className="space-y-2 text-center">
+            <p className="text-muted-foreground">
+              Your village cannot declare war until the exhaustion period ends.
+            </p>
+            <p className="text-lg font-semibold">
+              Exhaustion ends: {new Date(exhaustionEndsAt).toLocaleString()}
+            </p>
+          </div>
+        </ContentBox>
+      )}
 
       <ContentBox
         title={`${warType} Wars`}
@@ -165,11 +170,9 @@ export const WarRoom: React.FC<{
           )}
           {shownWars && shownWars.length === 0 && (
             <p>
-              {warType === "Ended"
-                ? "No ended wars"
-                : hasActiveWorldWar
-                  ? "No active wars are listed for your settlement."
-                  : "No active wars"}
+              {warType === "Active" && hasActiveWorldWar
+                ? "No active wars are listed for your settlement."
+                : `No ${warType.toLowerCase()} wars`}
             </p>
           )}
         </div>

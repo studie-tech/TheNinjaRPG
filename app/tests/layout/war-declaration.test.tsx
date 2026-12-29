@@ -198,7 +198,7 @@ const mount = (hasActiveWorldWar = false) =>
   );
 
 describe("war room participation", () => {
-  it("loads active wars without village membership and keeps village history unavailable", () => {
+  const setupRoom = (villages: Village[] = []) => {
     vi.spyOn(ContentBox, "default").mockImplementation(
       ({ title, children, topRightContent }) => (
         <>
@@ -208,11 +208,10 @@ describe("war room participation", () => {
         </>
       ),
     );
-    user = { ...user, villageId: null, village: null };
     const activeWars = vi.fn(() => ({ data: [] }));
     const endedWars = vi.fn(() => ({ data: undefined }));
     Object.assign(client.api.village, {
-      getAlliances: { useQuery: () => ({ data: { villages: [], relationships: [] } }) },
+      getAlliances: { useQuery: () => ({ data: { villages, relationships: [] } }) },
     });
     Object.assign(client.api.war, {
       getActiveWars: { useQuery: activeWars },
@@ -222,11 +221,18 @@ describe("war room participation", () => {
       rejectAllyOffer: declarations,
       cancelAllyOffer: declarations,
     });
-    const view = render(
+    const room = () => (
       <AppRouterContext.Provider value={testRouter("war-room")}>
         <WarRoom user={user} />
-      </AppRouterContext.Provider>,
+      </AppRouterContext.Provider>
     );
+    return { room, activeWars, endedWars };
+  };
+
+  it("loads active wars without village membership and keeps village history unavailable", () => {
+    user = { ...user, villageId: null, village: null };
+    const { room, activeWars, endedWars } = setupRoom();
+    const view = render(room());
     expect(activeWars).toHaveBeenCalledWith(
       { villageId: "", isSummary: true },
       expect.objectContaining({ enabled: true }),
@@ -240,6 +246,44 @@ describe("war room participation", () => {
     expect(view.getByText("No active wars")).toBeDefined();
     expect(view.queryByText("Join a village first")).toBeNull();
     expect(view.queryByRole("button", { name: "Ended" })).toBeNull();
+  });
+
+  it.each([
+    ["missing", null],
+    ["expired", new Date(0)],
+  ] as const)(
+    "shows the refreshed profile's cooldown when the alliance list's cooldown is %s",
+    (_, warExhaustionEndedAt) => {
+      const { room } = setupRoom([{ ...own, warExhaustionEndedAt }]);
+      const view = render(room());
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+
+      const end = new Date(Date.now() + 60_000);
+      user = { ...user, village: { ...own, warExhaustionEndedAt: end } };
+      view.rerender(room());
+      expect(view.getByText(`Exhaustion ends: ${end.toLocaleString()}`)).toBeDefined();
+
+      user = { ...user, villageId: target.id };
+      view.rerender(room());
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+    },
+  );
+
+  it("shows a newer alliance cooldown until it expires with the room open", () => {
+    vi.useFakeTimers();
+    try {
+      user = { ...user, village: { ...own, warExhaustionEndedAt: new Date(0) } };
+      const end = new Date(Date.now() + 60_000);
+      const { room } = setupRoom([{ ...own, warExhaustionEndedAt: end }]);
+      const view = render(room());
+      expect(view.getByText(`Exhaustion ends: ${end.toLocaleString()}`)).toBeDefined();
+      act(() => {
+        vi.advanceTimersByTime(61_000);
+      });
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
