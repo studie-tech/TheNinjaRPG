@@ -685,12 +685,12 @@ export const createChaseCamera = (
             .add(pivot);
           const subject = new Vector3(target.x, target.y + 0.9 * scale, target.z);
           // Test both sightlines against the same walls and crowns as a conversation.
-          const visible = cameraLimit
-            ? Math.min(cameraLimit(pivot, view, true), cameraLimit(subject, view, true))
-            : 1;
+          const subjectView = cameraLimit?.(subject, view, true) ?? 1;
+          const visible = Math.min(cameraLimit?.(pivot, view, true) ?? 1, subjectView);
           return {
             turn,
             visible,
+            subjectView,
             // When foliage covers both sides, favour a clear path past the bark.
             solid: visible < 1 && cameraLimit ? cameraLimit(subject, view) : 1,
             line: new Line3(view.setY(0), subject.setY(0)),
@@ -711,6 +711,13 @@ export const createChaseCamera = (
           const wider = shoulderAngle(width);
           const sides = [shot(wider), shot(-wider)];
           if (!narrow || sides.some((side) => side.visible === 1)) shots.push(...sides);
+          else if (shots.every((side) => side.subjectView < 1)) {
+            // A gap between overlapping crowns may reveal the quarry even if
+            // the hunter remains under branches. Keep both inside the phone.
+            const gap = shoulderAngle(1.44);
+            for (const candidate of [shot(gap), shot(-gap)])
+              if (candidate.subjectView === 1) shots.push(candidate);
+          }
         }
         const body = new Vector3();
         const nearest = new Vector3();
