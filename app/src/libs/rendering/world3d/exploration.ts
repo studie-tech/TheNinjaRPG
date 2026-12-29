@@ -691,13 +691,15 @@ export const createChaseCamera = (
             turn,
             visible,
             line: new Line3(view.setY(0), subject.setY(0)),
-            clearance: 0.65 ** 2 * visible,
+            clearance: 0.65 ** 2,
           };
         };
         const shots = [shot(offset), shot(-offset)];
         // A tree immediately behind the hunter can cover both shoulders.
         if (shots.every((s) => s.visible < 1)) {
-          const wider = shoulderAngle(1.68);
+          // A narrow viewport still needs to hold the animal at the edge.
+          const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+          const wider = shoulderAngle(MathUtils.clamp(3 * aspect, 1.68, 2.7));
           shots.push(shot(wider), shot(-wider));
         }
         const body = new Vector3();
@@ -719,9 +721,12 @@ export const createChaseCamera = (
             );
           }
         }
-        offset = shots.reduce((best, candidate) =>
-          candidate.clearance > best.clearance ? candidate : best,
-        ).turn;
+        // A passing player must not push the camera into a tree or wall.
+        offset = shots.reduce((best, candidate) => {
+          if (candidate.visible !== best.visible)
+            return candidate.visible > best.visible ? candidate : best;
+          return candidate.clearance > best.clearance ? candidate : best;
+        }).turn;
       }
       const turn = shortest - offset;
       turnToQuarry = Math.atan2(Math.sin(turn), Math.cos(turn));
