@@ -571,7 +571,7 @@ export const getDefaultBasicActions = (
       id: "basicAttack",
       name: "Basic Attack",
       image: IMG_BASIC_ATTACK,
-      battleDescription: "%user perform a basic physical strike against %target",
+      battleDescription: "%user performs a basic physical strike against %target",
       type: "basic" as const,
       target: "OTHER_USER" as const,
       method: "SINGLE" as const,

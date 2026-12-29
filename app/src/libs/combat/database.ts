@@ -1552,8 +1552,19 @@ export const updateUser = async (
     (curBattle.extraState.tournamentGameId || curBattle.extraState.combatLesson)
   ) {
     const lesson = curBattle.extraState.combatLesson;
-    if (lesson && result.outcome !== "Won")
-      result.notifications.push(curriculum[lesson].tip);
+    if (lesson && result.outcome !== "Won") {
+      const plan = curriculum[lesson];
+      // A knockout is still a failed demonstration if the effects never overlapped.
+      const missedCombo =
+        plan.stanceFinish === "overlap" &&
+        curBattle.round <= plan.rounds &&
+        curBattle.usersState.some((fighter) => fighter.isAi && fighter.curHealth <= 0);
+      result.notifications.push(
+        missedCombo
+          ? "A knockout alone won’t count. Strike while Attack boost is active on you and Exposed is active on Lemu."
+          : plan.tip,
+      );
+    }
     const lessonTrackers = curBattle.extraState.combatLesson
       ? settleCombatLesson(curBattle.extraState, userId, result.outcome === "Won")
       : undefined;

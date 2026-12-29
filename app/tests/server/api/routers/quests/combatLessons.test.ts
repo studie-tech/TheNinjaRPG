@@ -226,6 +226,12 @@ describeWithDatabase("Academy lesson settlement", () => {
     { lesson: 4, moves: ["wait"], outcome: "Lost" },
     { lesson: 5, moves: ["tonic", "wave", "wait", "basicAttack"], outcome: "Won" },
     { lesson: 5, moves: ["wave", "wait"], outcome: "Lost" },
+    { lesson: 8, moves: ["expose", "offensiveStance", "basicAttack"], outcome: "Lost" },
+    {
+      lesson: 8,
+      moves: ["expose", "offensiveStance", "wait", "basicAttack"],
+      outcome: "Won",
+    },
   ])(
     "resolves lesson $lesson as $outcome after $moves",
     async ({ lesson, moves, outcome }) => {
@@ -246,7 +252,12 @@ describeWithDatabase("Academy lesson settlement", () => {
           battleId: created.id,
           version,
           actionId,
-          longitude: actionId === "wave" ? 4 : actionId === "basicAttack" ? 3 : 2,
+          longitude:
+            actionId === "wave"
+              ? 4
+              : actionId === "basicAttack" || actionId === "expose"
+                ? 3
+                : 2,
           latitude: 2,
         });
         const next = response.battleUpdate;
@@ -263,7 +274,14 @@ describeWithDatabase("Academy lesson settlement", () => {
           }
         } else {
           expect(response.result?.outcome).toBe(outcome);
-          if (outcome === "Lost") expect(player?.curHealth).toBe(0);
+          if (outcome === "Lost" && lesson === 8) {
+            expect(
+              next.usersState.find((user) => user.isAi)?.curHealth,
+            ).toBeLessThanOrEqual(0);
+            expect(response.result?.notifications.join(" ")).toContain(
+              "A knockout alone",
+            );
+          } else if (outcome === "Lost") expect(player?.curHealth).toBe(0);
         }
       }
     },

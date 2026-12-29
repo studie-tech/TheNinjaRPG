@@ -192,10 +192,7 @@ export function currentLessonProgress(
   const { steps, stanceFinish } = curriculum[combatLesson];
   if (!stanceFinish) return lessonProgress;
   const strike = steps.length - 1;
-  // Lemu already answered the opening turn even if movement used the last AP.
-  const { step } = lessonProgress;
-  if (combatLesson === "Layering" && step === 0 && battle.round > 1) return { step: 1 };
-  if (step !== strike && step !== strike - 1) return lessonProgress;
+  if (lessonProgress.step !== strike) return lessonProgress;
   const ready =
     hasActiveEffectOfType(playerId, battle.usersEffects, "increasedamagegiven") &&
     (stanceFinish === "boost" ||
@@ -204,8 +201,7 @@ export function currentLessonProgress(
         battle.usersEffects,
         "increasedamagetaken",
       ));
-  if (ready) return step === strike ? lessonProgress : { step: strike };
-  if (step !== strike) return lessonProgress;
+  if (ready) return lessonProgress;
   return {
     step: steps.findIndex(([move]) => move === "offensiveStance"),
     feedback:
@@ -238,9 +234,18 @@ export function recordLessonMove(
     (expected !== "field" || distance === 0) &&
     (expected !== "move" || (lesson === "Recovery" ? distance > 1 : distance === 1)) &&
     (expected !== "replacementTechnique" || distance === lessonJumpDistance(lesson));
+  // Spending the last AP hands the turn to Lemu just like pressing End Turn.
+  const next = step + Number(valid);
+  const autoEnd =
+    player.actionPoints === 0 &&
+    action.id !== "wait" &&
+    action.id !== "flee" &&
+    plan.steps[next]?.[0] === "wait";
   const feedback =
-    valid || !expected ? undefined : lessonFeedback(action.id, plan, expected);
-  battle.extraState.lessonProgress = { step: step + Number(valid), feedback };
+    valid || autoEnd || !expected
+      ? undefined
+      : lessonFeedback(action.id, plan, expected);
+  battle.extraState.lessonProgress = { step: next + Number(autoEnd), feedback };
 }
 
 function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {

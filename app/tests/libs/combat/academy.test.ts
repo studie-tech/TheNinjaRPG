@@ -292,6 +292,18 @@ describe("Academy practice", () => {
     },
   );
 
+  it("advances to the counter when Heavy Guard spends the last AP", () => {
+    const cleared = play(practice("Defense"), "clear", 3);
+    const prepared = play(cleared, "defensiveStance", 2);
+    const guarded = play(prepared, "guard", 2);
+    expect(guarded.usersState[0]?.actionPoints).toBe(0);
+    const ready = nextRound(guarded);
+    expect(ready.extraState.lessonProgress?.step).toBe(3);
+    expect(calcBattleResult(play(ready, "basicAttack", 3), "player")?.outcome).toBe(
+      "Won",
+    );
+  });
+
   it("recognizes the opening Clear when the student spent the first turn moving", () => {
     let battle = practice("Layering");
     for (let i = 0; i < 10; i++) battle = play(battle, "move", i % 2 === 0 ? 1 : 2);

@@ -289,7 +289,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Your stance starts next round. End this turn while my weakness still has time left.",
+        "Wait for your stance. Even a knockout won’t count until both effects are active. Choose End Turn.",
       ],
       [
         "basicAttack",
@@ -305,15 +305,15 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     [
       [
         "clear",
-        "My attack boost is large enough to knock you out through a guard. Clear targets me and removes the source of the danger.",
+        "My attack boost makes each hit harder. Use Clear on me to take it away.",
       ],
       [
         "defensiveStance",
-        "The big boost is gone. You still have AP to reduce the ordinary hit that’s coming. Put Defensive Stance on yourself.",
+        "The boost is gone. Take Defensive Stance on yourself. Your guard starts next round.",
       ],
       [
         "wait",
-        "End your turn and watch your health. I’ll attack without my boost, into your prepared guard.",
+        "End your turn. Watch my punch land without the boost, then check your guard.",
       ],
       [
         "basicAttack",
