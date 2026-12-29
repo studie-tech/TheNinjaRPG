@@ -251,7 +251,7 @@ describe("backpack filtering", () => {
   );
 
   it("builds chips from present types only", () => {
-    expect(backpackFilterChips(rows)).toEqual([
+    expect(backpackFilterChips([...rows].reverse())).toEqual([
       { value: "ALL", label: "All", count: 3 },
       { value: "WEAPON", label: "Weapons", count: 1 },
       { value: "CONSUMABLE", label: "Consumables", count: 1 },

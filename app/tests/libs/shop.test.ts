@@ -10,10 +10,13 @@ import {
   getMaxItemShopPurchaseQuantity,
   getShopDiscounts,
   getShopStackPrice,
-  healItemDiscountPerc,
+  type healItemDiscountPerc,
   isItemAvailableInStore,
+  missingForPrices,
   shopItemDiscountFactor,
+  shopItemPrices,
 } from "@/libs/shop";
+import { sortShopItems } from "@/libs/shopCatalog";
 
 describe("getMaxItemShopPurchaseQuantity", () => {
   it("uses the item's smaller stack size", () => {
@@ -111,5 +114,77 @@ describe("getShopStackPrice", () => {
       repsCost: 0,
       seichiSilverCost: 0,
     });
+  });
+});
+
+describe("shopItemPrices", () => {
+  it("lists each currency the item costs, with ryo after discounts", () => {
+    expect(
+      shopItemPrices({ cost: 100, repsCost: 5, seichiSilverCost: 0 }, 0.9),
+    ).toEqual([
+      { currency: "ryo", amount: 90 },
+      { currency: "rep", amount: 5 },
+    ]);
+    expect(shopItemPrices({ cost: 0, repsCost: 0, seichiSilverCost: 3 }, 0.9)).toEqual([
+      { currency: "silver", amount: 3 },
+    ]);
+  });
+
+  it("prices a stack the way the purchase charges it", () => {
+    expect(
+      shopItemPrices({ cost: 45, repsCost: 2, seichiSilverCost: 0 }, 0.9, 3),
+    ).toEqual([
+      { currency: "ryo", amount: 122 },
+      { currency: "rep", amount: 6 },
+    ]);
+  });
+
+  it("rounds discounted ryo up, as the purchase does", () => {
+    expect(shopItemPrices({ cost: 45, repsCost: 0, seichiSilverCost: 0 }, 0.9)).toEqual(
+      [{ currency: "ryo", amount: 41 }],
+    );
+  });
+});
+
+describe("missingForPrices", () => {
+  const wallet = { ryo: 1_000, rep: 11, silver: 0 };
+  it("is empty when the player can pay", () => {
+    expect(missingForPrices([{ currency: "rep", amount: 5 }], wallet)).toEqual([]);
+  });
+
+  it("says how much of each currency is missing", () => {
+    expect(
+      missingForPrices(
+        [
+          { currency: "ryo", amount: 1_800 },
+          { currency: "rep", amount: 15 },
+        ],
+        wallet,
+      ),
+    ).toEqual([
+      { currency: "ryo", amount: 800 },
+      { currency: "rep", amount: 4 },
+    ]);
+  });
+});
+
+describe("sortShopItems", () => {
+  const items = [
+    { item: { name: "Bow", rarity: "RARE", itemType: "WEAPON" }, price: 300 },
+    { item: { name: "Axe", rarity: "RARE", itemType: "WEAPON" }, price: 300 },
+    { item: { name: "Sword", rarity: "RARE", itemType: "WEAPON" }, price: 200 },
+  ] as const;
+  const names = (sorted: readonly { item: { name: string } }[]) =>
+    sorted.map((row) => row.item.name);
+
+  it("breaks rarity ties by price, then name", () => {
+    expect(names(sortShopItems([...items], "rarity"))).toEqual(["Sword", "Axe", "Bow"]);
+    expect(names(sortShopItems([...items], "price"))).toEqual(["Sword", "Axe", "Bow"]);
+  });
+
+  it("leaves the input order alone", () => {
+    const input = [...items];
+    sortShopItems(input, "name");
+    expect(names(input)).toEqual(["Bow", "Axe", "Sword"]);
   });
 });

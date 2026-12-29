@@ -875,6 +875,29 @@ describe("routing", () => {
 });
 
 describe("highlight placement", () => {
+  it("highlights the purchase confirmation ahead of the underlying shop Buy button", () => {
+    const shopStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "tools-buy-shuriken",
+    );
+    show(
+      shopStep,
+      {},
+      "/itemshop",
+      <>
+        <div aria-hidden="true">
+          <Target id="tutorial-itemshop-buy" />
+        </div>
+        <Target
+          id="tutorial-itemshop-confirmPurchase-proceed"
+          box={new DOMRect(240, 400, 160, 48)}
+        />
+      </>,
+    );
+    expect(
+      overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg")?.style.transform,
+    ).toBe("translate(232px, 392px)");
+  });
+
   const index = TUTORIAL_STEPS.findIndex((step) => step.id === "academy-building");
   const target = () => TUTORIAL_STEPS[index]!.elementIds![0]!;
 

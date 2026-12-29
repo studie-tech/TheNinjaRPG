@@ -681,6 +681,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     action: `Tap Shuriken, then buy ${EXPRESS_TRIALS_SHURIKEN}.`,
     elementIds: [
       "tutorial-itemshop-confirmPurchase-proceed",
+      "tutorial-itemshop-buy",
       "tutorial-itemshop-item",
       `tutorial-combat-action-${TUTORIAL_ITEM_ID}`,
     ],

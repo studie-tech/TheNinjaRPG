@@ -27,7 +27,9 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { api } from "@/app/_trpc/client";
@@ -54,7 +56,10 @@ import {
 import type { Item, ItemType } from "@/drizzle/schema";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useShopPurchaseCacheUpdate } from "@/hooks/useShopPurchaseCacheUpdate";
+import { useShopPurchaseChecks } from "@/hooks/useShopPurchaseChecks";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -72,25 +77,27 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
+import { BloodlineOdds } from "@/layout/shop/BloodlineOdds";
+import { MobileShop } from "@/layout/shop/MobileShop";
+import { ITEM_TYPE_LABELS } from "@/libs/itemsPage";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { KESSEN_FACTION_NAMES, kessenVillagePackFaction } from "@/libs/kessen/packs";
 import { useInfinitePagination } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
 import {
   canAffordShopPrice,
-  getMaxItemShopPurchaseQuantity,
   getShopDiscounts,
   getShopStackPrice,
   isItemAvailableInStore,
   shopItemDiscountFactor,
 } from "@/libs/shop";
+import { SILVER_COPY } from "@/libs/shopCatalog";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 import { humanizeConstant } from "@/utils/string";
-import { useUserInfo } from "@/utils/UserContext";
 import type { KessenFaction } from "@/validators/itemCard";
 
 // The Kessen card face and its stylesheet load only when the Card Master shows a card.
@@ -99,12 +106,28 @@ const CardFace = dynamic(
   { ssr: false },
 );
 
+/**
+ * Mount only the active shop layout so hidden catalogs do not issue queries. The Card
+ * Master stall has one layout of its own for every screen size.
+ */
 const Shop: React.FC<ShopProps> = (props) => {
+  const isMobile = useMediaQuery("(max-width: 599px)");
+  const [isReady, setIsReady] = useState(false);
+  useEffect(() => setIsReady(true), []);
+  if (!isReady) return <Loader explanation="Loading shop" />;
+  return isMobile && !props.cardStall ? (
+    <MobileShop {...props} />
+  ) : (
+    <DesktopShop {...props} />
+  );
+};
+
+/** Category tabs and purchase dialogs for desktop shops and the Card Master stall at any width. */
+const DesktopShop: React.FC<ShopProps> = (props) => {
   const saveFeedback = useMutationFeedback();
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
 
-  const { prepareUserUpdate, updateUser } = useUserInfo();
   // The Card Master stall sits under its own heading: one line of copy, card wording and
   // text no smaller than the stall's 12 px body size.
   const cardStall = !!props.cardStall;
@@ -122,14 +145,15 @@ const Shop: React.FC<ShopProps> = (props) => {
   const [item, setItem] = useState<Item | undefined>(undefined);
   const [requestedStacksize, setStacksize] = useState<number>(1);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
-  const allowance = api.item.getPurchaseAllowance.useQuery(
-    { id: item?.id ?? "" },
-    { enabled: isOpen && !!item, staleTime: 0, refetchInterval: 30_000 },
-  );
-  const maxPurchaseQuantity = Math.min(
-    item?.canStack ? getMaxItemShopPurchaseQuantity(item.stackSize) : 1,
-    allowance.data?.remaining ?? Number.POSITIVE_INFINITY,
-  );
+  const catalogRef = useRef<HTMLDivElement>(null);
+  const {
+    isPurchasing,
+    allowance,
+    maxQuantity: maxPurchaseQuantity,
+    hasBloodlineRoll,
+    rollOdds,
+    canReviewRollOdds,
+  } = useShopPurchaseChecks(item, isOpen);
   const stacksize = Math.min(requestedStacksize, Math.max(1, maxPurchaseQuantity));
   const canPurchaseQuantity =
     !!allowance.data &&
@@ -145,20 +169,10 @@ const Shop: React.FC<ShopProps> = (props) => {
   );
 
   const utils = api.useUtils();
-
-  const hasBloodlineRoll = item?.effects.some(
-    (effect) => effect.type === "rollbloodline",
+  const { preparePurchaseUpdate, updatePurchase } = useShopPurchaseCacheUpdate(
+    item,
+    "all",
   );
-  const rollOdds = api.item.getBloodlineRollOdds.useQuery(
-    { id: item?.id ?? "" },
-    { enabled: isOpen && !!hasBloodlineRoll, staleTime: 0 },
-  );
-  const canReviewRollOdds =
-    !hasBloodlineRoll ||
-    (!rollOdds.isFetching &&
-      !rollOdds.isError &&
-      !!rollOdds.data?.length &&
-      rollOdds.data.every((roll) => roll.outcomes.length > 0));
 
   const {
     data: items,
@@ -236,36 +250,31 @@ const Shop: React.FC<ShopProps> = (props) => {
     placeholderData: (previous) => previous,
   });
 
-  const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
-    onMutate: () => ({
-      revision: prepareUserUpdate(),
+  const { mutate: purchase } = api.item.buy.useMutation({
+    onMutate: (variables) => ({
+      purchase: preparePurchaseUpdate(variables),
       hub: hubCache.prepareHubUpdate(),
       allowanceKey: stallAllowanceKey,
     }),
     onSuccess: (data, variables, snapshots) => {
-      if (data.success) saveFeedback.report(data);
-      else showMutationToast(data, { hideSuccess: true, hideError: true });
-      const revision = snapshots?.revision;
+      // Crossing the phone breakpoint unmounts both the dialog and the catalog feedback.
+      if (data.success && catalogRef.current) saveFeedback.report(data);
+      else showMutationToast(data, { hideError: !!catalogRef.current });
       if (data.success) {
         setItemConfirmOpen(false);
-        void updateUser(data.userPatch, { revision, delta: data.userDelta });
-        if (cardStall && snapshots) {
+        updatePurchase(data, snapshots.purchase);
+        if (cardStall) {
           void hubCache.creditHubGrants(
             [{ itemId: variables.itemId, quantity: variables.stack }],
             snapshots.hub,
           );
         }
-        void utils.item.getUserItems.invalidate();
-        void utils.item.getPurchaseAllowance.invalidate();
-        if (snapshots?.allowanceKey.ids.length) {
+        if (snapshots.allowanceKey.ids.length) {
           utils.item.getPurchaseAllowances.setData(snapshots.allowanceKey, (current) =>
             current
               ? getPurchasedAllowances(current, variables.itemId, variables.stack)
               : current,
           );
-        }
-        if (item?.itemType === "FURNITURE") {
-          void utils.home.getUserHome.invalidate();
         }
         if (isItemBuyStep && variables.itemId === TUTORIAL_ITEM_ID) {
           void completeTutorialAction("buyItem");
@@ -273,11 +282,10 @@ const Shop: React.FC<ShopProps> = (props) => {
       } else {
         setPurchaseError(data.message);
         void allowance.refetch();
-        if (snapshots?.allowanceKey.ids.length)
+        if (snapshots.allowanceKey.ids.length)
           void utils.item.getPurchaseAllowances.invalidate(snapshots.allowanceKey);
       }
     },
-    onError: (error) => setPurchaseError(error.message),
   });
 
   // Kessen goods keep their listed prices: discounts would undercut the packs' ryo sink.
@@ -341,7 +349,7 @@ const Shop: React.FC<ShopProps> = (props) => {
     : 0;
 
   const selectedItemType = filteringState.itemType as ItemType;
-  const tabLabels = cardStall ? CARD_STALL_TAB_LABEL : SHOP_ITEM_TYPE_TAB_LABEL;
+  const tabLabels = cardStall ? CARD_STALL_TAB_LABEL : ITEM_TYPE_LABELS;
   // The Card Master's singles can be narrowed to one faction.
   const isStallCards = cardStall && selectedItemType === "CARD";
   const stallFactions = isStallCards
@@ -536,70 +544,7 @@ const Shop: React.FC<ShopProps> = (props) => {
       )}
       {!isPurchasing && !cardStall && (
         <>
-          {hasBloodlineRoll && (
-            <div
-              className="rounded-lg border bg-background p-3 text-sm"
-              aria-live="polite"
-            >
-              <h4 className="font-semibold">Bloodline odds</h4>
-              {rollOdds.isFetching ? (
-                <Loader explanation="Loading your possible bloodlines" />
-              ) : rollOdds.isError || !rollOdds.data?.length ? (
-                <div className="space-y-2">
-                  <p>Could not load the odds. Please retry before buying.</p>
-                  <Button variant="outline" onClick={() => void rollOdds.refetch()}>
-                    Retry
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-muted-foreground">
-                    Odds per use with your current village and roll history. Each use
-                    rolls again; changing villages or rolling bloodlines can change the
-                    pool. A successful roll replaces your equipped bloodline.
-                  </p>
-                  {rollOdds.data.length > 1 && (
-                    <p>
-                      Rolls run in order; the last successful roll determines your
-                      bloodline.
-                    </p>
-                  )}
-                  {rollOdds.data.map((roll, index) => (
-                    <div key={`${roll.rank}-${index}`}>
-                      <p className="font-medium">
-                        {roll.rank}-rank roll
-                        {roll.outcomes.length > 0 && `: ${roll.successChance}% success`}
-                      </p>
-                      {roll.outcomes.length === 0 ? (
-                        <p role="alert">
-                          No bloodlines are currently available for this roll.
-                        </p>
-                      ) : (
-                        <ul>
-                          {roll.outcomes.map((outcome) => (
-                            <li key={outcome.id} className="flex justify-between gap-3">
-                              <span className="min-w-0 break-words">
-                                {outcome.name}
-                              </span>
-                              <span className="shrink-0 tabular-nums">
-                                {outcome.chance.toLocaleString(undefined, {
-                                  maximumFractionDigits: 4,
-                                })}
-                                %
-                              </span>
-                            </li>
-                          ))}
-                          {roll.successChance < 100 && (
-                            <li>No new bloodline: {100 - roll.successChance}%</li>
-                          )}
-                        </ul>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {hasBloodlineRoll && <BloodlineOdds rollOdds={rollOdds} />}
           {isStarterPurchase ? (
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
@@ -695,6 +640,7 @@ const Shop: React.FC<ShopProps> = (props) => {
       )}
 
       <Tabs
+        ref={catalogRef}
         value={selectedItemType}
         onValueChange={selectCategory}
         className={cardStall ? "contents" : "@container/shop"}
@@ -1463,19 +1409,6 @@ const stallAllowanceLabel = (allowance: StallAllowance, itemId: string) => {
 /** First-page catalog size; further rows load through the existing infinite-query cursor. */
 const SHOP_CATALOG_PAGE_SIZE = 30;
 
-const SILVER_COPY = {
-  seichi: {
-    catalog: "seichi",
-    purchase: "seichi silver",
-    wallet: "Seichi Silver:",
-  },
-  silver: {
-    catalog: "silver",
-    purchase: "silver",
-    wallet: "Silver:",
-  },
-} as const;
-
 /** Tabs of shops that do not restrict their types; cards sell only at the Card Master stall. */
 const GENERAL_SHOP_ITEM_TYPES = ItemTypes.filter((type) => type !== "CARD");
 
@@ -1511,25 +1444,9 @@ const SHOP_ITEM_TYPE_TAB_HINT: Record<ItemType, string> = {
   OTHER: "Other — miscellaneous goods in stock.",
 };
 
-const SHOP_ITEM_TYPE_TAB_LABEL: Record<ItemType, string> = {
-  WEAPON: "Weapons",
-  CONSUMABLE: "Consumables",
-  ARMOR: "Armor",
-  ACCESSORY: "Accessories",
-  MATERIAL: "Materials",
-  COOKING: "Cooking",
-  MEAL: "Meals",
-  FURNITURE: "Furniture",
-  COSMETIC: "Cosmetics",
-  CARD: "Cards",
-  KEYSTONE: "Keystones",
-  CRYSTAL: "Crystals",
-  OTHER: "Other",
-};
-
 /** Card Master stall tab names: its consumables are card packs. */
 const CARD_STALL_TAB_LABEL: Record<ItemType, string> = {
-  ...SHOP_ITEM_TYPE_TAB_LABEL,
+  ...ITEM_TYPE_LABELS,
   CONSUMABLE: "Packs",
   CARD: "Cards",
 };
@@ -1570,7 +1487,7 @@ interface StallAllowance {
   remaining: number | null;
 }
 
-interface ShopProps {
+export interface ShopProps {
   userData: NonNullable<UserWithRelations>;
   defaultType: ItemType;
   restrictTypes?: ItemType[];

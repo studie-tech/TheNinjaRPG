@@ -20,6 +20,8 @@ interface ItemShopFilteringProps {
   state: ItemShopFilteringState;
   /** Popover trigger button id (unique when several shops on one page). */
   filterTriggerId?: string;
+  /** Show the trigger as an icon where its label would crowd a phone toolbar. */
+  iconOnly?: boolean;
 }
 
 const makeItemShopSchema = (types: readonly string[], itemTypeDefault?: ItemType) => {
@@ -39,7 +41,14 @@ const makeItemShopSchema = (types: readonly string[], itemTypeDefault?: ItemType
         // Item type is driven by the shop tabs, so the popover never shows it
         visibleIf: () => false,
       },
-      { id: "name", label: "Name", type: "text", defaultValue: "" },
+      {
+        id: "name",
+        label: "Name",
+        type: "text",
+        defaultValue: "",
+        // The mobile toolbar owns both partial names and checked items.
+        visibleIf: (context) => context !== "mobile",
+      },
       {
         id: "effect",
         label: "Effects",
@@ -96,8 +105,13 @@ const ItemShopFiltering: React.FC<ItemShopFilteringProps> = (props) => {
   return (
     <ContentFiltering
       schema={itemShopSchema}
+      context={props.iconOnly ? "mobile" : undefined}
       state={props.state.cf}
-      triggerLabel="Filters"
+      triggerLabel={props.iconOnly ? undefined : "Filters"}
+      buttonSize={props.iconOnly ? "icon" : undefined}
+      triggerClassName={
+        props.iconOnly ? "pointer-coarse:h-[44px] pointer-coarse:w-[44px]" : undefined
+      }
       buttonVariant="outline"
       triggerButtonId={props.filterTriggerId ?? "filter-item"}
     />

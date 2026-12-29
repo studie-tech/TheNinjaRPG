@@ -8,6 +8,7 @@ import ItemShopPage from "@/app/[shell]/itemshop/page";
 import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
+import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as preview from "@/layout/CharacterPreview";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentImage from "@/layout/ContentImage";
@@ -38,7 +39,8 @@ const actualModal = Modal.default;
 type Purchase = { itemId: string; stack: number; villageId?: string | null };
 type PurchaseResult = { success: boolean; message: string };
 type PurchaseOptions = {
-  onSuccess: (result: PurchaseResult, input: Purchase, revision: unknown) => void;
+  onMutate: (input: Purchase) => unknown;
+  onSuccess: (result: PurchaseResult, input: Purchase, snapshot: unknown) => void;
 };
 let purchaseOptions: PurchaseOptions;
 let purchaseResult: PurchaseResult = { success: true, message: "Purchased" };
@@ -87,11 +89,12 @@ const catalogQuery = vi.fn(() => ({
   hasNextPage: false,
   fetchNextPage: vi.fn(),
 }));
-const purchase = vi.fn((input: Purchase) =>
-  purchaseOptions.onSuccess(purchaseResult, input, undefined),
-);
+const purchase = vi.fn((input: Purchase) => {
+  const snapshot = purchaseOptions.onMutate(input);
+  purchaseOptions.onSuccess(purchaseResult, input, snapshot);
+});
 
-/** The Card Master's hub cache binding needs a query client; other shops ignore it. */
+/** Pending purchases and the Card Master hub use the shop’s query client. */
 const renderShop = (ui: ReactNode) => {
   const client = new QueryClient();
   return render(ui, {
@@ -112,6 +115,7 @@ const user = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(false);
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
     userData: user,
@@ -142,6 +146,7 @@ beforeEach(() => {
       },
       getPurchaseAllowances: { useQuery: () => ({ data: undefined }) },
       buy: {
+        _def: () => ({ path: ["item", "buy"] }),
         useMutation: (options: PurchaseOptions) => {
           purchaseOptions = options;
           return { mutate: purchase, isPending: false };
@@ -496,11 +501,7 @@ describe("furniture catalog integration", () => {
         { enabled: false },
       );
       expect(view.container.querySelector("#tutorial-itemshop-item")).toBeNull();
-      purchaseOptions.onSuccess(
-        purchaseResult,
-        { itemId: TUTORIAL_ITEM_ID, stack: 1 },
-        undefined,
-      );
+      purchase({ itemId: TUTORIAL_ITEM_ID, stack: 1 });
       expect(completeTutorialAction).not.toHaveBeenCalled();
     },
   );
