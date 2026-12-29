@@ -91,5 +91,6 @@ const reminderName = (user: User) => {
       ((user.firstName && user.firstName === account.firstName) ||
         (user.lastName && user.lastName === account.lastName)),
   );
-  return hasFacebookName ? null : `${user.firstName} ${user.lastName}`;
+  if (hasFacebookName) return null;
+  return [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || null;
 };

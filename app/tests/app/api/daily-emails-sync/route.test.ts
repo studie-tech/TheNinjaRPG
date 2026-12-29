@@ -159,6 +159,31 @@ describe("daily-emails-sync cron", () => {
     ]);
   });
 
+  it("uses only names left after Facebook is unlinked before the first sync", async () => {
+    const values = vi.fn().mockResolvedValue(undefined);
+    insert.mockReturnValue({ values });
+    execute.mockResolvedValue({ rowsAffected: 0 });
+    const unlinked = {
+      username: null,
+      externalAccounts: [],
+      firstName: null,
+      lastName: null,
+      primaryEmailAddress: { emailAddress: "player@example.com" },
+    };
+    clerkUsers([
+      { ...unlinked, id: "cleared" },
+      { ...unlinked, id: "first", firstName: "Ada" },
+      { ...unlinked, id: "last", lastName: "Lee" },
+    ]);
+
+    expect((await GET(cronRequest())).status).toBe(200);
+    expect(values.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({ userId: "cleared", callName: null }),
+      expect.objectContaining({ userId: "first", callName: "Ada" }),
+      expect.objectContaining({ userId: "last", callName: "Lee" }),
+    ]);
+  });
+
   it("only rewrites reminders whose lastActivity changed", async () => {
     execute.mockResolvedValue({ rowsAffected: 0 });
 
