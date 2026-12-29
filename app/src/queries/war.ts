@@ -100,6 +100,7 @@ import {
   livingWorldWarParticipantWhere,
   pendingWarStep,
   stepReceipt,
+  villageExists,
   villageNotFrozenByWorldWar,
   worldWarDayKills,
 } from "@/queries/worldWar";
@@ -2930,7 +2931,7 @@ export const listActiveWarsWithRules = (client: Pick<DrizzleClient, "query">) =>
 
 /** Place due events using the settlements and shrine locations left after replay. */
 export const listWorldWarsForEventPlacement = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   warIds: string[],
 ) =>
   client.query.war.findMany({
@@ -2938,6 +2939,7 @@ export const listWorldWarsForEventPlacement = (
     columns: { id: true },
     with: {
       participants: {
+        where: (participant) => villageExists(client, participant.villageId),
         columns: { villageId: true, warHealth: true, eliminatedAt: true },
       },
       warObjectives: { columns: { sector: true, destroyed: true } },

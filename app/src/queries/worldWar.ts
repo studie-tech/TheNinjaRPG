@@ -518,7 +518,7 @@ export const selectWarParticipantsForUpdate = (
     .for("update");
 
 /** Check for disbandment without extending the outer FOR UPDATE to Village. */
-const villageExists = (
+export const villageExists = (
   client: Pick<DrizzleClient, "select">,
   villageId: typeof warObjective.villageId | typeof warParticipant.villageId,
 ) =>

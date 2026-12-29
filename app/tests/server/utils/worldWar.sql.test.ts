@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, spyOn } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   ELDER_MIN_VOTING_COUNT,
   TERR_BOT_ID,
@@ -65,6 +65,7 @@ import {
   findWarForStartWarMission,
   findWarForUserWarMission,
   insertWorldWarCypherHunt,
+  listActiveWarsWithRules,
   updateUserDataForStartWarMission,
 } from "@/queries/war";
 import { listOpenWars } from "@/queries/warehouse";
@@ -2176,6 +2177,35 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       ["v-konoki", "f-hideout", VILLAGE_SYNDICATE_ID].sort(),
     );
   });
+
+  it.each([
+    { defeated: [], entrants: ["v-konoki", "v-shroud", VILLAGE_SYNDICATE_ID] },
+    { defeated: ["v-shroud", VILLAGE_SYNDICATE_ID], entrants: [] },
+  ])(
+    "excludes a disbanded faction from a due Cypher Hunt before the next reset (%o)",
+    async ({ defeated, entrants }) => {
+      const db = await seedWorld();
+      const now = new Date();
+      const started = await startWorldWar(db, "owner-1", now);
+      if (!started.success) throw new Error(started.message);
+      await db
+        .update(userData)
+        .set({ isCypherBoss: true })
+        .where(eq(userData.userId, "cypher-boss"));
+      await db
+        .update(warParticipant)
+        .set({ warHealth: 0 })
+        .where(inArray(warParticipant.villageId, defeated));
+      await db.delete(village).where(eq(village.id, "f-hideout"));
+
+      await syncWarCamps(db, await listActiveWarsWithRules(db), now);
+      const bosses = await db.query.warCypherHuntParticipant.findMany();
+      expect(bosses.map((p) => p.villageId).sort()).toEqual(entrants.sort());
+      expect(await db.query.warCypherHunt.findMany()).toHaveLength(
+        entrants.length ? 1 : 0,
+      );
+    },
+  );
 
   it("blocks overlapping World War events until an early Cypher kill frees the window", async () => {
     const db = await seedWorld();
