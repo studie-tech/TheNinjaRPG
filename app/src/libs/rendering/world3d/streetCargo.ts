@@ -39,6 +39,7 @@ export const cargoHalfWidth = {
   inkCase: 0.3,
   ledgerPacket: 0.35,
   auditDesk: 0.55,
+  canalPost: 0.47,
   archiveFiles: 0.55,
   coalChute: 0.57,
   sealedCargo: 0.3,
@@ -124,7 +125,7 @@ export const createStreetCargo = (
       depth = 0.48;
       height = kind === "archiveFiles" ? 1.22 : 0.94;
       centre.y = y + height / 2;
-    } else if (cherry || kind === "auditDesk") {
+    } else if (cherry || kind === "auditDesk" || kind === "canalPost") {
       height = cherry ? 1.36 : 1.08;
       centre.y = y + height / 2;
     } else if (station || kind === "lantern") {
@@ -186,6 +187,7 @@ export const createStreetCargo = (
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
       else if (kind === "auditDesk") auditDesk(face);
+      else if (kind === "canalPost") canalPost(face);
       else if (kind === "archiveFiles") archiveFiles(face);
       else if (kind === "coalChute") coalChute(face);
       else if (kind === "sealedCargo") sealedCargo(face);
@@ -3951,6 +3953,94 @@ const cherryStump = (face: Face, saved: boolean) => {
   }
 };
 
+const breakingWave = (face: Face, colour: RGB, y: number, z: number, scale = 1) => {
+  const p = (u: number, v: number): Point => [u * scale, y + v * scale, z];
+  face(colour, p(-0.15, 0.008), p(-0.07, 0.038), p(-0.008, 0.01));
+  face(colour, p(-0.07, 0.038), p(-0.028, 0.089), p(-0.014, 0.042), p(-0.008, 0.01));
+  face(colour, p(-0.028, 0.089), p(0.024, 0.104), p(0.009, 0.067), p(-0.014, 0.042));
+  face(colour, p(0.024, 0.104), p(0.064, 0.082), p(0.038, 0.066), p(0.009, 0.067));
+  face(colour, p(0.064, 0.082), p(0.052, 0.042), p(0.038, 0.066));
+  face(colour, p(-0.008, 0.01), p(-0.014, 0.042), p(0.018, 0.016));
+  face(colour, p(-0.008, 0.01), p(0.024, 0), p(0.105, 0.025), p(0.018, 0.016));
+  face(colour, p(0.024, 0), p(0.15, 0.01), p(0.105, 0.025));
+  face(colour, p(0.077, 0.045), p(0.091, 0.074), p(0.104, 0.063));
+};
+
+/** The old level gauge remains legible below the four pinned service tags. */
+const canalPost = (face: Face) => {
+  const slate: RGB = [17, 26, 34],
+    edge: RGB = [61, 77, 84],
+    dark: RGB = [5, 9, 14],
+    chalk: RGB = [218, 234, 210];
+  plank(face, slate, 0, 0, 0, 0.94, 0.068, 0.52);
+  plank(face, edge, 0, 0.068, 0, 0.88, 0.045, 0.437);
+  const p = (x: number, y: number, lift = 0.002): Point => [x, y, 0.148 + lift];
+  const rim = [
+    p(-0.373, 0.11, 0),
+    p(0.374, 0.11, 0),
+    p(0.362, 0.814, 0),
+    p(0.303, 0.93, 0),
+    p(0.112, 0.991, 0),
+    p(-0.078, 1, 0),
+    p(-0.267, 0.943, 0),
+    p(-0.345, 0.872, 0),
+    p(-0.371, 0.485, 0),
+  ];
+  const bevel = rim.map(
+    ([x, y], i): Point => [1.12 * x, 1.05 * y, i % 2 ? 0.086 : 0.112],
+  );
+  const back = bevel.map(([x, y]): Point => [x * 0.96, y * 0.97, -0.164]);
+  capRing(face, slate, rim, p(0, 0.56, 0));
+  joinRings(face, edge, rim, bevel, false);
+  joinRings(face, slate, bevel, back, false);
+  capRing(face, dark, back, [0, 0.56, -0.164]);
+  const crack = surfaceVeins(face, p, [[1, 0.001, dark]]);
+  crack([
+    [-0.267, 0.943, 0.013],
+    [-0.253, 0.882, 0.007],
+    [-0.214, 0.865, 0],
+  ]);
+  crack([
+    [0.353, 0.363, 0],
+    [0.291, 0.305, 0.005],
+    [0.313, 0.286, 0.009],
+    [0.265, 0.112, 0.017],
+  ]);
+  breakingWave(face, [3, 92, 250], 0.741, 0.15, 1.93);
+  face(chalk, p(-0.158, 0.156), p(-0.145, 0.156), p(-0.145, 0.447), p(-0.158, 0.447));
+  for (let i = 0; i < 7; i++) {
+    const y = 0.156 + i * 0.046,
+      end = i % 2 ? 0.004 : 0.145;
+    face(chalk, p(-0.145, y), p(end, y), p(end, y + 0.015), p(-0.145, y + 0.015));
+  }
+  for (const x of [-0.24, -0.08, 0.08, 0.24]) {
+    const tag = [
+      p(x - 0.036, 0.498),
+      p(x + 0.036, 0.498),
+      p(x + 0.058, 0.52),
+      p(x + 0.058, 0.667),
+      p(x + 0.031, 0.694),
+      p(x - 0.031, 0.694),
+      p(x - 0.058, 0.667),
+      p(x - 0.058, 0.52),
+    ];
+    const lip = tag.map(([u, v]): Point => [x + 0.88 * (u - x), 0.06 + 0.9 * v, 0.172]);
+    joinRings(face, [154, 77, 10], tag, lip, false);
+    capRing(face, brass, lip, [x, 0.596, 0.176]);
+    capRing(face, iron, frontRing(0.652, 8, x)(0.016, 0.177), [x, 0.652, 0.186]);
+    for (const y of [0.55, 0.577]) {
+      const end = x + (y < 0.57 ? 0.012 : 0.031);
+      face(
+        bark,
+        p(x - 0.03, y, 0.029),
+        p(end, y, 0.029),
+        p(end, y + 0.009, 0.029),
+        p(x - 0.03, y + 0.009, 0.029),
+      );
+    }
+  }
+};
+
 const cornerChair = (face: Face) => {
   const lacquer: RGB = [23, 6, 4],
     worn: RGB = [93, 34, 11],
@@ -4010,15 +4100,7 @@ const cornerChair = (face: Face) => {
   }
   face(worn, [0.29, 0.374, 0.294], [0.19, 0.37, 0.294], [0.298, 0.363, 0.294]);
   face(worn, [-0.297, 0.287, 0.264], [-0.285, 0.26, 0.264], [-0.297, 0.204, 0.264]);
-  face(gold, p(-0.15, 0.714), p(-0.07, 0.744), p(-0.008, 0.716));
-  face(gold, p(-0.07, 0.744), p(-0.028, 0.795), p(-0.014, 0.748), p(-0.008, 0.716));
-  face(gold, p(-0.028, 0.795), p(0.024, 0.81), p(0.009, 0.773), p(-0.014, 0.748));
-  face(gold, p(0.024, 0.81), p(0.064, 0.788), p(0.038, 0.772), p(0.009, 0.773));
-  face(gold, p(0.064, 0.788), p(0.052, 0.748), p(0.038, 0.772));
-  face(gold, p(-0.008, 0.716), p(-0.014, 0.748), p(0.018, 0.722));
-  face(gold, p(-0.008, 0.716), p(0.024, 0.706), p(0.105, 0.731), p(0.018, 0.722));
-  face(gold, p(0.024, 0.706), p(0.15, 0.716), p(0.105, 0.731));
-  face(gold, p(0.077, 0.751), p(0.091, 0.78), p(0.104, 0.769));
+  breakingWave(face, gold, 0.706, -0.173);
 
   // Chamfer the cushion corners and swell the seam around the gold piping.
   const rim: [number, number][] = [

@@ -40,6 +40,7 @@ export const villageScenery = {
   inkCase: { label: "Sealed ink case", closeUp: true },
   ledgerPacket: { label: "Ledger packet", closeUp: true },
   auditDesk: { label: "Clerk’s desk with open ledger", closeUp: true },
+  canalPost: { label: "Canal marker with service tags", closeUp: true },
   archiveFiles: { label: "Archive cabinet with autumn index", closeUp: true },
   coalChute: { label: "Open coal chute", closeUp: true },
   koiPond: { label: "Koi pond", closeUp: true },

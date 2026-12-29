@@ -148,6 +148,7 @@ const landmarkPlacement: Partial<
   savedCherry: cherryStump,
   archiveFiles: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.39 },
   auditDesk: { scale: 1, beside: 1, detailScale: 1.73, detailFocus: 0.34 },
+  canalPost: { scale: 1, beside: 0.96, detailScale: 1.52, detailFocus: 0.28 },
   coalChute: { scale: 1, beside: 1.15, detailScale: 1.8, detailFocus: 0.32 },
   letterCrate: { scale: 1, detailScale: 1.82, detailFocus: 0.15 },
   moonSignal: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.28 },

@@ -276,6 +276,7 @@ it.each([
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
   ["auditDesk", 1, 0, true],
+  ["canalPost", 0, 2, true],
   ["archiveFiles", 1, 0, true],
   ["coalChute", 0, 2, true],
   ["sealedCargo", 1, 0, true],
@@ -681,27 +682,27 @@ it("exposes the sealed letter through the drop side with all six lid nails in pl
   expect(((wax(0.047) - wax(-0.047)) * narrowWidth) / 2).toBeGreaterThan(18);
 });
 
-it("keeps five vermilion seals visible beside the ledger fold at a staffed post", () => {
+const staffedDetail = (kind: "auditDesk" | "canalPost") => {
   const { actors, snapshot } = fixture();
-  const desk = {
-    key: "desk",
-    kind: "auditDesk",
+  const prop = {
+    key: kind,
+    kind,
     x: 2,
     y: 3,
     facing: 2,
     besideResident: true,
   } as const;
-  actors.sync({ ...snapshot, landmarks: [desk] });
-  const site = actors.landmark(desk.key)!;
+  actors.sync({ ...snapshot, landmarks: [prop] });
+  const site = actors.landmark(prop.key)!;
   const mesh = site.root.children[0];
-  if (!(mesh instanceof Mesh)) throw new Error("Missing audit desk");
+  if (!(mesh instanceof Mesh)) throw new Error(`Missing ${kind}`);
   expect(mesh.geometry.index?.count).toBeLessThan(3 * 400);
   mesh.updateWorldMatrix(true, false);
-  const clerk = new Vector3(6, 0, -9);
-  expect(new Box3().setFromObject(mesh).min.x - clerk.x).toBeGreaterThan(0.4);
+  const resident = new Vector3(6, 0, -9);
+  expect(new Box3().setFromObject(mesh).min.x - resident.x).toBeGreaterThan(0.4);
   const chase = narrowCamera();
   chase.follow(
-    clerk.add(new Vector3(0, 0, 3.46)),
+    resident.add(new Vector3(0, 0, 3.46)),
     100,
     undefined,
     true,
@@ -710,7 +711,45 @@ it("keeps five vermilion seals visible beside the ledger fold at a staffed post"
     undefined,
     site,
   );
-  const model = new Mesh(mesh.geometry, mesh.material);
+  return { mesh, chase, model: new Mesh(mesh.geometry, mesh.material) };
+};
+
+it("shows exactly four separate brass tags between the canal wave and level marks", () => {
+  const { mesh, chase, model } = staffedDetail("canalPost");
+  expect(front(model, 0, 0.912).colour.z).toBeGreaterThan(0.9);
+  for (let i = 0; i < 7; i++)
+    expect(front(model, -0.09, 0.163 + i * 0.046).colour.x).toBeGreaterThan(0.8);
+  // Count uninterrupted spans of brass across the face above the engraved lines.
+  const tags: number[][] = [];
+  let span: number[] | undefined;
+  for (let i = -36; i <= 36; i++) {
+    const x = i / 100;
+    const { colour, z } = front(model, x, 0.612);
+    if (colour.x < 0.85 || colour.y < 0.45 || colour.z > 0.15) {
+      span = undefined;
+      continue;
+    }
+    if (!span) {
+      span = [];
+      tags.push(span);
+    }
+    const at = new Vector3(x, 0.612, z)
+      .applyMatrix4(mesh.matrixWorld)
+      .project(chase.camera);
+    span.push(((at.x + 1) * narrowWidth) / 2);
+  }
+  expect(tags).toHaveLength(4);
+  let end = 0;
+  for (const tag of tags) {
+    expect(tag[0]! - end).toBeGreaterThan(8);
+    expect(tag.at(-1)! - tag[0]!).toBeGreaterThan(20);
+    end = tag.at(-1)!;
+  }
+  expect(end).toBeLessThan(narrowWidth);
+});
+
+it("keeps five vermilion seals visible beside the ledger fold at a staffed post", () => {
+  const { mesh, chase, model } = staffedDetail("auditDesk");
   let last = 0;
   for (let i = 0; i < 5; i++) {
     const y = 0.742 + 0.05 * i;
