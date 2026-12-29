@@ -282,7 +282,26 @@ const actorMayAct = (
       ),
   );
 
-/** Execute the database statement for `applyObjectiveWarAction`. */
+/** Bind two-sided war actions and Cypher Boss rewards to the acting side's columns. */
+export const getObjectiveWarColumns = (isAttacker: boolean) => {
+  const own = isAttacker ? "attacker" : "defender";
+  const enemy = isAttacker ? "defender" : "attacker";
+  return {
+    ownHp: war[`${own}WarHealth`],
+    ownMax: war[`${own}WarHealthMax`],
+    enemyHp: war[`${enemy}WarHealth`],
+    spyPath: `$.${own}Espionage`,
+    campScore: warCamp[`${own}Score`],
+    progress: warCypherHunt[`${own}Progress`],
+    decryptedAt: warCypherHunt[`${own}DecryptedAt`],
+    bossHp: warCypherHunt[`${own}BossCurrentHealth`],
+    enemyDecryptedAt: warCypherHunt[`${enemy}DecryptedAt`],
+    enemyBossHp: warCypherHunt[`${enemy}BossCurrentHealth`],
+    enemyBossMaxHp: warCypherHunt[`${enemy}BossMaxHealth`],
+  } as const;
+};
+
+/** Apply the claimed war deltas and any camp or Cypher Hunt progress in one update. */
 export const executeRowsForApplyObjectiveWarAction = (
   client: Pick<DrizzleClient, "execute">,
   action: {
@@ -295,36 +314,14 @@ export const executeRowsForApplyObjectiveWarAction = (
     cypherEnemyBossHealPercent?: undefined | number;
   },
   objective: undefined | import("@/validators/war").WarObjectiveState,
-  enemyHp:
-    | typeof import("@/drizzle/schema").war["attackerWarHealth"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealth"],
-  ownHp:
-    | typeof import("@/drizzle/schema").war["attackerWarHealth"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealth"],
-  ownMax:
-    | typeof import("@/drizzle/schema").war["attackerWarHealthMax"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealthMax"],
+  columns: ReturnType<typeof getObjectiveWarColumns>,
   path: string,
   hp: SQL<unknown>,
-  spyPath: "$.attackerEspionage" | "$.defenderEspionage",
-  isAttacker: false | true,
   activeWar: { id: string },
 ) => {
-  const ownCypherProgress = isAttacker
-    ? warCypherHunt.attackerProgress
-    : warCypherHunt.defenderProgress;
-  const ownCypherDecryptedAt = isAttacker
-    ? warCypherHunt.attackerDecryptedAt
-    : warCypherHunt.defenderDecryptedAt;
-  const enemyCypherDecryptedAt = isAttacker
-    ? warCypherHunt.defenderDecryptedAt
-    : warCypherHunt.attackerDecryptedAt;
-  const enemyCypherBossHp = isAttacker
-    ? warCypherHunt.defenderBossCurrentHealth
-    : warCypherHunt.attackerBossCurrentHealth;
-  const enemyCypherBossMaxHp = isAttacker
-    ? warCypherHunt.defenderBossMaxHealth
-    : warCypherHunt.attackerBossMaxHealth;
+  const { enemyHp, ownHp, ownMax, spyPath, campScore } = columns;
+  const { progress, decryptedAt, enemyDecryptedAt, enemyBossHp, enemyBossMaxHp } =
+    columns;
   return client.execute(sql`
       UPDATE ${war} INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${action.id}
       INNER JOIN ${warContribution} ON ${warContribution.warId} = ${war.id} AND ${warContribution.userId} = ${action.userId}
@@ -343,9 +340,9 @@ export const executeRowsForApplyObjectiveWarAction = (
               : sql``
           }
           ${action.espionage ? sql`, ${war.objectiveState} = JSON_SET(${war.objectiveState}, ${spyPath}, LEAST(${WAR_ESPIONAGE_TARGET}, CAST(JSON_EXTRACT(${war.objectiveState}, ${spyPath}) AS UNSIGNED) + ${action.espionage}))` : sql``}
-          ${action.camp ? sql`, ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} = ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} + ${WAR_CAMP_SCORE_PER_WIN}` : sql``}
-          ${action.cypherHuntId && action.cypherProgress ? sql`, ${ownCypherProgress} = CASE WHEN ${activeCypherHuntSql()} AND ${ownCypherDecryptedAt} IS NULL THEN LEAST(${cypherHuntTargetSql()}, ${ownCypherProgress} + ${action.cypherProgress}) ELSE ${ownCypherProgress} END` : sql``}
-          ${action.cypherHuntId && action.cypherEnemyBossHealPercent ? sql`, ${enemyCypherBossHp} = CASE WHEN ${activeCypherHuntSql()} AND ${enemyCypherDecryptedAt} IS NOT NULL AND ${enemyCypherBossHp} > 0 THEN LEAST(${enemyCypherBossMaxHp}, ${enemyCypherBossHp} + CEIL(${enemyCypherBossMaxHp} * ${action.cypherEnemyBossHealPercent} / 100)) ELSE ${enemyCypherBossHp} END` : sql``}
+          ${action.camp ? sql`, ${campScore} = ${campScore} + ${WAR_CAMP_SCORE_PER_WIN}` : sql``}
+          ${action.cypherHuntId && action.cypherProgress ? sql`, ${progress} = CASE WHEN ${activeCypherHuntSql()} AND ${decryptedAt} IS NULL THEN LEAST(${cypherHuntTargetSql()}, ${progress} + ${action.cypherProgress}) ELSE ${progress} END` : sql``}
+          ${action.cypherHuntId && action.cypherEnemyBossHealPercent ? sql`, ${enemyBossHp} = CASE WHEN ${activeCypherHuntSql()} AND ${enemyDecryptedAt} IS NOT NULL AND ${enemyBossHp} > 0 THEN LEAST(${enemyBossMaxHp}, ${enemyBossHp} + CEIL(${enemyBossMaxHp} * ${action.cypherEnemyBossHealPercent} / 100)) ELSE ${enemyBossHp} END` : sql``}
       WHERE ${war.id} = ${activeWar.id} AND ${warActionReceipt.applied} = TRUE
     `);
 };
@@ -602,12 +599,7 @@ export const executeRowsForDecryptCypherHunt = (
   warId: string,
   isAttacker: boolean,
 ) => {
-  const progress = isAttacker
-    ? warCypherHunt.attackerProgress
-    : warCypherHunt.defenderProgress;
-  const decryptedAt = isAttacker
-    ? warCypherHunt.attackerDecryptedAt
-    : warCypherHunt.defenderDecryptedAt;
+  const { progress, decryptedAt } = getObjectiveWarColumns(isAttacker);
   return client.execute(sql`
     UPDATE ${warCypherHunt} INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
     SET ${decryptedAt} = SYSDATE(3)
@@ -633,15 +625,8 @@ export const executeClaimCypherBossBattleResult = (
   isAttacker: boolean,
   totalDamage: number,
 ) => {
-  const enemyHp = isAttacker ? war.defenderWarHealth : war.attackerWarHealth;
-  const ownHp = isAttacker ? war.attackerWarHealth : war.defenderWarHealth;
-  const ownMax = isAttacker ? war.attackerWarHealthMax : war.defenderWarHealthMax;
-  const bossHp = isAttacker
-    ? warCypherHunt.attackerBossCurrentHealth
-    : warCypherHunt.defenderBossCurrentHealth;
-  const decryptedAt = isAttacker
-    ? warCypherHunt.attackerDecryptedAt
-    : warCypherHunt.defenderDecryptedAt;
+  const { enemyHp, ownHp, ownMax, bossHp, decryptedAt } =
+    getObjectiveWarColumns(isAttacker);
   const willKill = sql`(${bossHp} <= ${totalDamage})`;
   const cypherDamage = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntDamage') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntDamage})`;
   const cypherHealing = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntHealing') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntHealing})`;
@@ -676,12 +661,7 @@ export const executeApplyCypherBossBattleResult = (
   isAttacker: boolean,
   totalDamage: number,
 ) => {
-  const enemyHp = isAttacker ? war.defenderWarHealth : war.attackerWarHealth;
-  const ownHp = isAttacker ? war.attackerWarHealth : war.defenderWarHealth;
-  const ownMax = isAttacker ? war.attackerWarHealthMax : war.defenderWarHealthMax;
-  const bossHp = isAttacker
-    ? warCypherHunt.attackerBossCurrentHealth
-    : warCypherHunt.defenderBossCurrentHealth;
+  const { enemyHp, ownHp, ownMax, bossHp } = getObjectiveWarColumns(isAttacker);
   return client.execute(sql`
     UPDATE ${war}
     INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${receiptId}

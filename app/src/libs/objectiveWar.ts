@@ -847,6 +847,19 @@ export const maskWorldWarCypherHuntForViewer = (
   };
 };
 
+/** Read one side of a two-sided hunt, including its private boss location for admission. */
+export const getCypherHuntSideState = (hunt: WarCypherHunt, isAttacker: boolean) => {
+  const side = isAttacker ? "attacker" : "defender";
+  return {
+    progress: hunt[`${side}Progress`],
+    sector: hunt[`${side}Sector`],
+    decryptedAt: hunt[`${side}DecryptedAt`],
+    bossId: hunt[`${side}BossId`],
+    bossMaxHealth: hunt[`${side}BossMaxHealth`],
+    bossCurrentHealth: hunt[`${side}BossCurrentHealth`],
+  };
+};
+
 /** Mask hidden sectors and project a viewer-safe Cypher Hunt view for the viewer's war side. */
 export const maskCypherHuntForViewer = (
   hunt: WarCypherHunt,
@@ -854,34 +867,19 @@ export const maskCypherHuntForViewer = (
   activeWar: Pick<War, "attackerVillageId"> & { rules?: Partial<WarRules> | null },
 ): MaskedWarCypherHunt => {
   const isAttacker = sideVillageId === activeWar.attackerVillageId;
-  const decryptedAt = isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt;
-  const enemyDecryptedAt = isAttacker
-    ? hunt.defenderDecryptedAt
-    : hunt.attackerDecryptedAt;
-  const own = {
-    progress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
-    sector: isAttacker ? hunt.attackerSector : hunt.defenderSector,
-    decryptedAt,
-  };
+  const own = getCypherHuntSideState(hunt, isAttacker);
+  const enemy = getCypherHuntSideState(hunt, !isAttacker);
   return {
     ...getCypherHuntNotice(hunt, own, activeWar.rules),
     warId: hunt.warId,
     startsAt: hunt.startsAt,
-    enemyProgress: isAttacker ? hunt.defenderProgress : hunt.attackerProgress,
-    decryptedAt,
-    enemyDecrypted: !!enemyDecryptedAt,
-    ownBossMaxHealth: isAttacker
-      ? hunt.attackerBossMaxHealth
-      : hunt.defenderBossMaxHealth,
-    ownBossCurrentHealth: isAttacker
-      ? hunt.attackerBossCurrentHealth
-      : hunt.defenderBossCurrentHealth,
-    enemyBossMaxHealth: isAttacker
-      ? hunt.defenderBossMaxHealth
-      : hunt.attackerBossMaxHealth,
-    enemyBossCurrentHealth: isAttacker
-      ? hunt.defenderBossCurrentHealth
-      : hunt.attackerBossCurrentHealth,
+    enemyProgress: enemy.progress,
+    decryptedAt: own.decryptedAt,
+    enemyDecrypted: !!enemy.decryptedAt,
+    ownBossMaxHealth: own.bossMaxHealth,
+    ownBossCurrentHealth: own.bossCurrentHealth,
+    enemyBossMaxHealth: enemy.bossMaxHealth,
+    enemyBossCurrentHealth: enemy.bossCurrentHealth,
     winnerVillageId: hunt.winnerVillageId,
     resolvedAt: hunt.resolvedAt,
   };

@@ -1041,6 +1041,12 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     }))!;
     expect(afterPvp.attackerProgress).toBe(30);
     expect(afterPvp.defenderBossCurrentHealth).toBe(520);
+    await insertUsers([{ userId: "ka", username: "kage", villageId: "a" }]);
+    const kage = callerForDatabase(warRouter, "ka", db);
+    expect(await kage.decryptCypherHunt({ huntId: "live-hunt" })).toMatchObject({
+      success: true,
+      sector: 201,
+    });
 
     // Partial boss battle damage persists to defenderBossCurrentHealth without closing the hunt.
     const makeBossBattle = (id: string, initialBossHp: number, dealt: number) =>

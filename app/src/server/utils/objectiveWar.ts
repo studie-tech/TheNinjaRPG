@@ -35,6 +35,7 @@ import {
   executeRowsForSyncWarCamps,
   executeRowsForSyncWarCypherHunts,
   findWarActionReceiptById,
+  getObjectiveWarColumns,
   insertWarActionReceiptForApplyObjectiveWarAction,
   insertWarContributionForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
@@ -114,11 +115,10 @@ export const applyObjectiveWarAction = async (
   }
   const rules = activeWar.rules;
   if (!rules || !activeWar.objectiveState) return false;
-  const isAttacker = action.sideVillageId === activeWar.attackerVillageId;
-  const ownHp = isAttacker ? war.attackerWarHealth : war.defenderWarHealth;
-  const enemyHp = isAttacker ? war.defenderWarHealth : war.attackerWarHealth;
-  const ownMax = isAttacker ? war.attackerWarHealthMax : war.defenderWarHealthMax;
-  const spyPath = isAttacker ? "$.attackerEspionage" : "$.defenderEspionage";
+  const columns = getObjectiveWarColumns(
+    action.sideVillageId === activeWar.attackerVillageId,
+  );
+  const { enemyHp, ownHp, ownMax, spyPath } = columns;
   const objective =
     action.objectiveIndex === undefined
       ? undefined
@@ -164,13 +164,9 @@ export const applyObjectiveWarAction = async (
         tx,
         action,
         objective,
-        enemyHp,
-        ownHp,
-        ownMax,
+        columns,
         path,
         hp,
-        spyPath,
-        isAttacker,
         activeWar,
       );
       // A destroyed ordinary objective is gone for good: its owner loses the sector and

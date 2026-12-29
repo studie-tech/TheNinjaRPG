@@ -47,6 +47,7 @@ import { castElderVoteEntry, fetchElderVotes } from "@/libs/elder";
 import {
   areWarObjectivesRevealed,
   getCypherHuntNotice,
+  getCypherHuntSideState,
   getLivingWorldWarParticipants,
   getWarObjectives,
   getWarSide,
@@ -2840,15 +2841,7 @@ const getCypherHuntSide = (hunt: CypherHunt, sideVillageId: string) => {
   }
   const isAttacker = sideVillageId === activeWar.attackerVillageId;
   if (!isAttacker && sideVillageId !== activeWar.defenderVillageId) return;
-  return {
-    progress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
-    decryptedAt: isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt,
-    sector: isAttacker ? hunt.attackerSector : hunt.defenderSector,
-    bossId: isAttacker ? hunt.attackerBossId : hunt.defenderBossId,
-    bossCurrentHealth: isAttacker
-      ? hunt.attackerBossCurrentHealth
-      : hunt.defenderBossCurrentHealth,
-  };
+  return getCypherHuntSideState(hunt, isAttacker);
 };
 
 /** Accepted contracts keep identities private after dismissal, except from the viewer. */
