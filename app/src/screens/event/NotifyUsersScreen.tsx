@@ -86,9 +86,10 @@ const EventGainMultiplierPanel: React.FC<{
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector(getContentRole);
+  const canModify = !!role && canModifyEventGains(role);
   const { data: settingData } = api.misc.getSetting.useQuery(
     { name: setting },
-    { enabled: !!role },
+    { enabled: canModify },
   );
 
   const { mutate: setEventGameSetting, isPending } =
@@ -122,7 +123,7 @@ const EventGainMultiplierPanel: React.FC<{
     }
   }, [settingData, timeDiff, form]);
 
-  if (!role || !canModifyEventGains(role)) return null;
+  if (!canModify) return null;
 
   return (
     <ContentBox title={title} subtitle={subtitle} initialBreak={initialBreak}>
