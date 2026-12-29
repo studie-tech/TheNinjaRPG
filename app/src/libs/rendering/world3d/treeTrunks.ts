@@ -129,19 +129,31 @@ export const createTreeTrunks = (offset: Vector3) => {
       }
       return false;
     },
-    standingOffset: (point: Footing, target: Footing, includeCanopy = false) => {
+    standingOffset: (point: Footing, target: Footing, approach?: Footing | null) => {
       const originX = point.x - offset.x,
         originZ = point.z - offset.z;
       // The low branches of a cedar reach beyond its camera collision
       // volume. Pick the widest gap, regardless of scenery load order.
-      if (includeCanopy && target.x === 0 && target.z === 0) {
+      if (approach && target.x === 0 && target.z === 0) {
         const clearance = (foot: Footing) => {
+          const x = point.x + foot.x - approach.x;
+          const z = point.z + foot.z - approach.z;
+          const length = x * x + z * z;
           let gap = Infinity;
           for (const tree of trunks) {
             const dx = originX + foot.x - tree.x;
             const dz = originZ + foot.z - tree.z;
             const margin = Math.min(3, tree.radius * 10 + 0.55);
             gap = Math.min(gap, (dx * dx + dz * dz) / (margin * margin));
+            // An open patch behind the hunter's nearest trunk still hides the animal.
+            const along = dx * x + dz * z;
+            if (along > 0 && along < length) {
+              const cross = dz * x - dx * z;
+              gap = Math.min(
+                gap,
+                (cross * cross) / (length * (tree.radius + 0.6) ** 2),
+              );
+            }
           }
           return gap;
         };

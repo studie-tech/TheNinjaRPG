@@ -206,7 +206,10 @@ export const createWorldTravelActors = (options: {
   turnTarget?: () => number | undefined;
   obscuresSpeaker?: (foot: Vector3) => boolean;
   footing?: (id: string) => TravelFooting | undefined;
-  standingOffset?: (cell: TravelCell, includeCanopy?: boolean) => Footing | undefined;
+  standingOffset?: (
+    cell: TravelCell,
+    approach?: SectorCoordinate,
+  ) => Footing | undefined;
   flight?: (delta: number, point: Footing, ground: number) => TravelFlight;
   blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
@@ -514,7 +517,7 @@ export const createWorldTravelActors = (options: {
                 col: target.x,
                 row: target.y,
               },
-              true,
+              next.quarry?.approach,
             )
           : undefined;
       }

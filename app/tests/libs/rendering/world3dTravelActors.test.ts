@@ -3807,3 +3807,82 @@ it.each([
       ).toBeGreaterThan(0.18);
   },
 );
+
+it.each([
+  [390, 844],
+  [590, 640],
+])(
+  "leaves room for the quarry beyond a palm on the hunter's tile at %i by %i",
+  (width, height) => {
+    const canvas = document.createElement("canvas");
+    Object.defineProperties(canvas, {
+      clientWidth: { value: width },
+      clientHeight: { value: height },
+    });
+    const trees = createTreeTrunks(new Vector3());
+    trees.add([new Matrix4().makeTranslation(-1.03, 0, -0.49)], 9);
+    trees.add([new Matrix4().makeTranslation(3.36, 0, -1.73)], 6);
+    trees.add([new Matrix4().makeTranslation(-2.6, 0, -5.2)], 7);
+    const hunter = new Vector3();
+    const centre = new Vector3(-3, 0, -Math.sqrt(3));
+    const offset = trees.standingOffset(centre, { x: 0, z: 0 }, hunter);
+    const quarry = centre.add(new Vector3(offset.x, 0, offset.z));
+    const chase = createChaseCamera(canvas, 0, vi.fn(), trees.cameraLimit);
+    cleanups.push(chase.dispose);
+    chase.follow(hunter, 100, undefined, true);
+    chase.faceQuarry(hunter, quarry, []);
+    chase.follow(hunter, 200, undefined, true);
+    const screen = (p: Vector3) => p.clone().setY(1.3).project(chase.camera).x;
+    expect(Math.abs(screen(quarry))).toBeLessThan(0.75);
+    expect(
+      Math.abs(screen(quarry) - screen(new Vector3(-1.03, 0, -0.49))),
+    ).toBeGreaterThan((0.38 * height) / width);
+  },
+);
+
+it("keeps a nearby guard inside the phone when only a few branches graze the shot", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const trees = createTreeTrunks(new Vector3());
+  for (const [x, z, height] of [
+    [-3.4, -5.2, 6],
+    [-3, 1.73, 6.5],
+    [-0.64, 4.41, 7],
+    [1.01, -0.52, 7],
+    [3.48, -5.2, 6.5],
+    [5.6, 0, 6.25],
+    [3.36, 1.73, 6.25],
+  ] as const)
+    trees.add([new Matrix4().makeTranslation(x, 0, z)], height);
+  const hunter = new Vector3();
+  const centre = new Vector3(0, 0, Math.sqrt(12));
+  const offset = trees.standingOffset(centre, { x: 0, z: 0 }, hunter);
+  const quarry = centre.add(new Vector3(offset.x, 0, offset.z));
+  const chase = createChaseCamera(canvas, 0, vi.fn(), trees.cameraLimit);
+  cleanups.push(chase.dispose);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 200, undefined, true);
+  expect(Math.abs(quarry.clone().setY(1.2).project(chase.camera).x)).toBeLessThan(0.7);
+});
+
+it("keeps a trunk out of the way when both sightlines pass foliage", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const trees = createTreeTrunks(new Vector3());
+  trees.add([new Matrix4().makeTranslation(0.42, 0, 1.06)], 8.3);
+  const hunter = new Vector3();
+  const quarry = new Vector3(-3, 0, -Math.sqrt(3));
+  const chase = createChaseCamera(canvas, 0, vi.fn(), trees.cameraLimit);
+  cleanups.push(chase.dispose);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 200, undefined, true);
+  expect(trees.cameraLimit(quarry, chase.camera.position)).toBe(1);
+});

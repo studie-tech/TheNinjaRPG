@@ -668,8 +668,9 @@ export const createChaseCamera = (
       const bearing = Math.atan2(dx, dz);
       const angle = orbit.getAzimuthalAngle() - bearing;
       const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
+      const range = Math.hypot(dx, dz);
       const shoulderAngle = (width: number) =>
-        Math.sign(shortest || 1) * Math.atan2(width, Math.hypot(dx, dz));
+        Math.sign(shortest || 1) * Math.atan2(width, range);
       let offset = shoulderAngle(1.05);
       // Choose a clear shoulder once. Nearby players keep their actual footing.
       if (actors || cameraLimit) {
@@ -690,17 +691,26 @@ export const createChaseCamera = (
           return {
             turn,
             visible,
+            // When foliage covers both sides, favour a clear path past the bark.
+            solid: visible < 1 && cameraLimit ? cameraLimit(subject, view) : 1,
             line: new Line3(view.setY(0), subject.setY(0)),
             clearance: 0.65 ** 2,
           };
         };
         const shots = [shot(offset), shot(-offset)];
-        // A tree immediately behind the hunter can cover both shoulders.
-        if (shots.every((s) => s.visible < 1)) {
-          // A narrow viewport still needs to hold the animal at the edge.
-          const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-          const wider = shoulderAngle(MathUtils.clamp(3 * aspect, 1.68, 2.7));
-          shots.push(shot(wider), shot(-wider));
+        // A tree immediately behind the hunter can cover both shoulders. A
+        // close animal fills the edge of a phone, so limit a wider turn to
+        // two thirds of its range and require an unobstructed view.
+        const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+        const narrow = aspect < 0.65;
+        const width = MathUtils.clamp(3 * aspect, 1.68, 2.7);
+        if (
+          shots.every((s) => s.visible < 1) &&
+          (!narrow || width <= (range * 2) / 3)
+        ) {
+          const wider = shoulderAngle(width);
+          const sides = [shot(wider), shot(-wider)];
+          if (!narrow || sides.some((side) => side.visible === 1)) shots.push(...sides);
         }
         const body = new Vector3();
         const nearest = new Vector3();
@@ -723,6 +733,8 @@ export const createChaseCamera = (
         }
         // A passing player must not push the camera into a tree or wall.
         offset = shots.reduce((best, candidate) => {
+          if (candidate.solid !== best.solid)
+            return candidate.solid > best.solid ? candidate : best;
           if (candidate.visible !== best.visible)
             return candidate.visible > best.visible ? candidate : best;
           return candidate.clearance > best.clearance ? candidate : best;

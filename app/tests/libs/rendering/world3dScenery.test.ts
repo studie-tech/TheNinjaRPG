@@ -647,7 +647,7 @@ it("makes room for the quarry beneath a low crown while keeping walking room unc
   const target = { x: 14, z: -10 };
   const centre = { x: 0, z: 0 };
   expect(trees.standingOffset(target, centre)).toEqual(centre);
-  const clear = trees.standingOffset(target, centre, true);
+  const clear = trees.standingOffset(target, centre, { x: 17, z: -10 });
   expect(clear.x).toBeGreaterThan(1.6);
   expect(clear.z).toBe(0);
   expect(insideTravelCell(clear)).toBeTrue();
@@ -661,7 +661,7 @@ it("keeps a second tree out of the landing under two broad crowns", () => {
   ]) {
     const trees = createTreeTrunks(new Vector3());
     for (const x of order) trees.add([new Matrix4().makeTranslation(x, 0, 0)], 7);
-    const clear = trees.standingOffset(centre, centre, true);
+    const clear = trees.standingOffset(centre, centre, { x: 0, z: 3.46 });
     expect(insideTravelCell(clear)).toBeTrue();
     for (const x of order)
       expect(Math.hypot(clear.x - x, clear.z)).toBeGreaterThan(2.1);

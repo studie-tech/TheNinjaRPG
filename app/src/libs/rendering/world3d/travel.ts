@@ -102,6 +102,7 @@ import {
   type TravelCell,
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
+import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { polarDirection } from "@/libs/sector-map/world-grid";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
@@ -293,14 +294,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       solid(start, target, feet)
     );
   };
-  const standingOffset = ({ sector, col, row }: TravelCell, includeCanopy = false) => {
+  const standingOffset = (
+    { sector, col, row }: TravelCell,
+    approach?: SectorCoordinate,
+  ) => {
     const ground = groundPoint(sector, col, row);
     const model = sectors.get(sector)?.model;
     if (ground && model)
       return model.scenery.trunks.standingOffset(
         ground,
         model.structures.standingOffset(ground),
-        includeCanopy,
+        approach ? groundPoint(sector, approach.x, approach.y) : undefined,
       );
   };
   // Bend only this stride. The held heading stays independent of
