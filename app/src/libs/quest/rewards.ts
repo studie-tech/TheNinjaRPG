@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
+  CHUNIN_EXAM_QUEST_ID,
   MISSIONS_FULL_REWARD_COUNT,
   SENSEI_MAX_STUDENT_LEVEL,
   SENSEI_STUDENT_MISSION_EXP_BOOST_PERC,
@@ -345,6 +346,13 @@ export const getReward = (
       reward_stats: userQuest.quest.content.reward.reward_stats,
     };
   }
+  // An old entrant may already hold a higher rank. Preserve the rest of the payout.
+  if (
+    questId === CHUNIN_EXAM_QUEST_ID &&
+    rawRewards.reward_rank === "CHUNIN" &&
+    user.rank !== "GENIN"
+  )
+    rawRewards.reward_rank = "NONE";
   // Final rewards (some need a bit pose-processing)
   const rewards = postProcessRewards(rawRewards, undefined, itemRolls);
 

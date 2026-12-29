@@ -1198,7 +1198,14 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   craftingExperience: sql`${userData.craftingExperience} + ${rewards.reward_crafting_experience ?? 0}`,
   gatheringExperience: sql`${userData.gatheringExperience} + ${rewards.reward_gathering_experience ?? 0}`,
   sageMasteryExperience: sql`LEAST(${userData.sageMasteryExperience} + ${rewards.reward_sage_mastery_experience ?? 0}, ${SAGE_MASTERY_EXP_CAP})`,
-  ...(rewards.reward_rank !== "NONE" ? { rank: rewards.reward_rank } : {}),
+  // A concurrent promotion can land after the completion claim but before this payout.
+  ...(rewards.reward_rank === "CHUNIN"
+    ? {
+        rank: sql`CASE WHEN ${userData.rank} = 'GENIN' THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
+      }
+    : rewards.reward_rank !== "NONE"
+      ? { rank: rewards.reward_rank }
+      : {}),
 });
 
 /** Build the `userData` update for `updateRewards`, using predicates on `userId`. */

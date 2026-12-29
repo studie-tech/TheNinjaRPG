@@ -1,5 +1,6 @@
 import {
   BLACKSTEEL_CHAPTERS,
+  CHUNIN_EXAM_QUEST_ID,
   type GATHERING_RANK,
   GATHERING_RANKS,
   type HUNTING_RANK,
@@ -91,6 +92,8 @@ export type QuestAvailabilityUser = Pick<
  */
 export const isAvailableUserQuests = (
   questAndUserQuestInfo: MasteryRequirementFields & {
+    id?: string;
+    questId?: string;
     content?: Pick<QuestContentType, "reward" | "rewardMode"> & {
       objectives?: readonly AvailabilityObjective[];
     };
@@ -125,6 +128,19 @@ export const isAvailableUserQuests = (
   ignorePreviousAttempts = false,
   isConcurrentWarMission = false,
 ) => {
+  // Discovery uses the definition id. A joined history can shadow it with its own id.
+  // Keep old entrants' trackers readable even if their rank changed during the exam.
+  if (
+    (questAndUserQuestInfo.questId ?? questAndUserQuestInfo.id) ===
+      CHUNIN_EXAM_QUEST_ID &&
+    user.rank !== "GENIN" &&
+    !(
+      ignorePreviousAttempts &&
+      questAndUserQuestInfo.completed === 0 &&
+      !questAndUserQuestInfo.endAt
+    )
+  )
+    return { check: false, message: "Only Genin can start the Chunin Exams." };
   if (
     questAndUserQuestInfo.questType === "war" &&
     !hasRequiredRank(user.rank, WAR_MISSION_REQUIRED_RANK)
