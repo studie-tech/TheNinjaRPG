@@ -2131,7 +2131,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
   });
 
-  it("preserves PvP damage but skips a shrine whose owner disbanded during combat", async () => {
+  it("rejects hits on a disbanded faction but preserves PvP damage to a living rival", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -2145,9 +2145,19 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       shrineDamage: shrine.hp,
     };
     await db.delete(village).where(eq(village.id, shrine.villageId));
+    expect(
+      await applyWorldWarAction(db, snapshot, {
+        id: "disbanded",
+        userId: hit.userId,
+        sideVillageId: hit.sideVillageId,
+        targetVillageId: shrine.villageId,
+        damage: 5,
+      }),
+    ).toBe(false);
     expect(await applyWorldWarAction(db, snapshot, { ...hit, id: "guardian" })).toBe(
       false,
     );
+    expect(await db.query.warActionReceipt.findMany()).toHaveLength(0);
     expect(
       await applyWorldWarAction(db, snapshot, {
         ...hit,

@@ -491,7 +491,10 @@ export const deleteWarCypherHuntsByWarId = (
 // World War Combat, Shrine, Camp & Cypher Actions
 // =============================================
 
-/** After locking the war, check the actor and lock affected participants in village ID order. */
+/**
+ * Lock affected participants in village ID order, excluding disbanded settlements.
+ * Check elimination in memory so MySQL won't scan and lock all living sides via the elimination index.
+ */
 export const selectWarParticipantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
@@ -511,6 +514,7 @@ export const selectWarParticipantsForUpdate = (
       and(
         eq(warParticipant.warId, warId),
         inArray(warParticipant.villageId, [...new Set(villageIds)].sort()),
+        villageExists(client, warParticipant.villageId),
         exists(findEligibleWorldWarActor(client, action.userId, action.sideVillageId)),
       ),
     )
@@ -520,13 +524,13 @@ export const selectWarParticipantsForUpdate = (
 /** Check for disbandment without extending the outer FOR UPDATE to Village. */
 export const villageExists = (
   client: Pick<DrizzleClient, "select">,
-  villageId: typeof warObjective.villageId | typeof warParticipant.villageId,
+  villageId: typeof warParticipant.villageId,
 ) =>
   exists(
     client.select({ id: village.id }).from(village).where(eq(village.id, villageId)),
   );
 
-/** A shrine's owner can disband between the battle snapshot and settlement. */
+/** Lock the shrine before checking its owner with the other affected participants. */
 export const selectWarObjectiveForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
@@ -535,13 +539,7 @@ export const selectWarObjectiveForUpdate = (
   client
     .select()
     .from(warObjective)
-    .where(
-      and(
-        eq(warObjective.warId, warId),
-        eq(warObjective.sector, sectorNum),
-        villageExists(client, warObjective.villageId),
-      ),
-    )
+    .where(and(eq(warObjective.warId, warId), eq(warObjective.sector, sectorNum)))
     .for("update");
 
 /** Hold the active war open while locking the rows affected by a strategic action. */
