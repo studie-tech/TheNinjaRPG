@@ -55,6 +55,7 @@ export const villageScenery = {
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
   sealedCargo: { label: "Sealed transit crate", closeUp: true },
+  letterCrate: { label: "Freight crate with sealed letter", closeUp: true },
   seedPotatoes: { label: "Seed potato crate", closeUp: true },
   grainWall: { label: "Loose wall stone between rice sacks", closeUp: true },
   grainDrop: { label: "Payment box between rice sacks", closeUp: true },

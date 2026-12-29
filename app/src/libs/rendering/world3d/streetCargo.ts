@@ -42,6 +42,7 @@ export const cargoHalfWidth = {
   archiveFiles: 0.55,
   coalChute: 0.57,
   sealedCargo: 0.3,
+  letterCrate: 0.52,
   seedPotatoes: 0.28,
   grainWall: 0.35,
   grainDrop: 0.35,
@@ -115,6 +116,10 @@ export const createStreetCargo = (
       depth = 0.46;
       height = 1.2;
       centre.y = y + height / 2;
+    } else if (kind === "letterCrate") {
+      depth = 0.65;
+      height = 0.97;
+      centre.y = y + height / 2;
     } else if (kind === "archiveFiles" || kind === "coalChute") {
       depth = 0.48;
       height = kind === "archiveFiles" ? 1.22 : 0.94;
@@ -184,6 +189,7 @@ export const createStreetCargo = (
       else if (kind === "archiveFiles") archiveFiles(face);
       else if (kind === "coalChute") coalChute(face);
       else if (kind === "sealedCargo") sealedCargo(face);
+      else if (kind === "letterCrate") letterCrate(face);
       else if (kind === "seedPotatoes") seedPotatoes(face);
       else if (kind === "grainWall" || kind === "grainDrop")
         grainWall(face, kind === "grainDrop");
@@ -1357,8 +1363,7 @@ const twinPeaks = (face: Face, x: number, y: number, z: number) => {
 const inkCase = (face: Face) => {
   const brass: RGB = [219, 128, 25],
     cedar: RGB = [191, 99, 39],
-    cord: RGB = [6, 5, 85],
-    wax: RGB = [228, 3, 5];
+    cord: RGB = [6, 5, 85];
   // Two skids carry the short planked step.
   for (const s of [-1, 1]) {
     plank(face, crate, s * 0.205, 0, 0, 0.081, 0.078, 0.402);
@@ -1395,26 +1400,31 @@ const inkCase = (face: Face) => {
       );
     }
   }
-  const ring = (r: number, z: number) =>
+  waxSeal(face, 0.132, 0.37, 0.187);
+};
+
+/** A raised wax rim surrounds a pressed four-point mark. */
+const waxSeal = (face: Face, x: number, y: number, z: number) => {
+  const ring = (r: number, depth: number) =>
     Array.from({ length: 16 }, (_, i): Point => {
       const a = (i * Math.PI) / 8;
       const radius = r * (i % 2 ? 0.95 : 1);
-      return [0.132 + radius * Math.cos(a), 0.37 + radius * Math.sin(a), z];
+      return [x + radius * Math.cos(a), y + radius * Math.sin(a), depth];
     });
-  const lip = ring(0.073, 0.192),
-    stamp = ring(0.056, 0.187);
-  joinRings(face, [104, 1, 2], ring(0.078, 0.154), lip, false);
+  const lip = ring(0.073, z + 0.005),
+    stamp = ring(0.056, z);
+  joinRings(face, [104, 1, 2], ring(0.078, z - 0.033), lip, false);
   joinRings(face, [255, 18, 8], lip, stamp, false);
-  joinRings(face, wax, stamp, ring(0, 0.187), true);
+  capRing(face, [228, 3, 5], stamp, [x, y, z]);
   for (const s of [-1, 1]) {
-    const tip: Point = [0.132, 0.37 + s * 0.047, 0.189];
+    const tip: Point = [x, y + s * 0.047, z + 0.002];
     for (const side of [-1, 1]) {
       face(
         s * side > 0 ? [88, 1, 2] : [255, 54, 6],
-        [0.132, 0.37, 0.19],
+        [x, y, z + 0.003],
         tip,
-        [0.132 + side * 0.011, 0.37 + s * 0.011, 0.19],
-        [0.132 + side * 0.041, 0.37, 0.189],
+        [x + side * 0.011, y + s * 0.011, z + 0.003],
+        [x + side * 0.041, y, z + 0.002],
       );
     }
   }
@@ -2049,6 +2059,79 @@ const coalChute = (face: Face) => {
   }
   stoneChips(face, coal, sheen, 0.108, 1.8, 1.42);
   stoneChips(face, coal, sheen, 0.032, 2.26, 1.12);
+};
+
+/** The drop side opens independently of the nailed battens across the lid. */
+const letterCrate = (face: Face) => {
+  const cedar: RGB = [176, 90, 31],
+    steel: RGB = [58, 60, 67],
+    shadow: RGB = [15, 6, 3];
+  plank(face, crate, 0, 0.058, -0.2, 1.032, 0.128, 0.62);
+  plank(face, shadow, 0, 0.186, -0.32, 0.86, 0.56, 0.354);
+  plank(face, bark, 0, 0.746, -0.2, 1.04, 0.092, 0.64);
+  for (let i = 0; i < 4; i++)
+    plank(face, i % 2 ? cedar : cut, 0, 0.838, 0.04 - i * 0.16, 1.04, 0.064, 0.154);
+  const drop = ([x, y, z]: Point): Point => [
+    x,
+    0.18 + 0.968 * (y - 0.045) - 0.25 * z,
+    0.11 + 0.25 * (y - 0.045) + 0.968 * z,
+  ];
+  const panel: Face = (rgb, a, b, c, d) =>
+    face(rgb, drop(a), drop(b), drop(c), d && drop(d));
+  for (let i = 0; i < 3; i++)
+    plank(panel, i % 2 ? cut : timber, 0, 0.001, 0.091 + i * 0.182, 0.83, 0.044, 0.178);
+  for (const s of [-1, 1]) {
+    const x = s * 0.468;
+    plank(face, bark, s * 0.405, 0, -0.2, 0.11, 0.058, 0.608);
+    plank(face, timber, x, 0.186, -0.2, 0.092, 0.56, 0.616);
+    face(
+      cut,
+      [s * 0.515, 0.186, -0.508],
+      [s * 0.515, 0.186, 0.108],
+      [s * 0.515, 0.746, 0.108],
+      [s * 0.515, 0.746, -0.508],
+      "crate",
+    );
+    plank(face, timber, s * 0.405, 0.902, -0.2, 0.115, 0.051, 0.64);
+    for (const z of [-0.446, -0.2, 0.046])
+      turn(face, s * 0.405, z, 8, [
+        [0.953, 0.034, iron],
+        [0.965, 0.029, iron],
+        [0.966, 0, steel],
+      ]);
+    capRing(face, iron, frontRing(0.792, 8, x)(0.026, 0.121), [x, 0.792, 0.127]);
+    // The pair of short iron straps bridges the joint at the sill.
+    const hinge = s * 0.293;
+    plank(panel, bark, hinge, 0.045, 0.316, 0.076, 0.031, 0.454);
+    plank(panel, iron, hinge, 0.045, 0.054, 0.079, 0.016, 0.105);
+    plank(face, steel, hinge, 0.164, 0.119, 0.116, 0.043, 0.044);
+  }
+  // Lean the letter against the dark back so the folds face the approach.
+  const p = ([x, y, z]: Point): Point => [
+    x,
+    0.191 + 0.9 * y + 0.436 * z,
+    0.077 - 0.436 * y + 0.9 * z,
+  ];
+  const paper: Face = (rgb, a, b, c, d) => face(rgb, p(a), p(b), p(c), d && p(d));
+  const ivory: RGB = [255, 242, 195];
+  plank(paper, [213, 162, 85], 0, 0.001, 0, 0.676, 0.487, 0.025);
+  for (const s of [-1, 1]) {
+    paper(
+      ivory,
+      [s * 0.338, 0.018, 0.014],
+      [s * 0.338, 0.488, 0.014],
+      [0, 0.229, 0.014],
+    );
+  }
+  paper(
+    [245, 212, 145],
+    [-0.338, 0.001, 0.016],
+    [0.338, 0.001, 0.016],
+    [0, 0.225, 0.016],
+  );
+  paper([98, 48, 16], [-0.338, 0.488, 0.018], [0.338, 0.488, 0.018], [0, 0.188, 0.018]);
+  paper(ivory, [-0.338, 0.488, 0.02], [0.338, 0.488, 0.02], [0, 0.214, 0.02]);
+  waxSeal(paper, 0, 0.226, 0.045);
 };
 
 const sealedCargo = (face: Face) => {

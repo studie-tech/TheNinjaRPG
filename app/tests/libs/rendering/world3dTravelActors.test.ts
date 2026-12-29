@@ -279,6 +279,7 @@ it.each([
   ["archiveFiles", 1, 0, true],
   ["coalChute", 0, 2, true],
   ["sealedCargo", 1, 0, true],
+  ["letterCrate", 0, 2, true],
   ["seedPotatoes", 1, 0, true],
   ["grainWall", 0, 2, undefined],
   ["grainDrop", 1, 0, undefined],
@@ -642,6 +643,42 @@ it("replaces the red rope with a cloth sling and bamboo stake under the same blo
     const cloth = front(saved, x, 0.68).colour;
     expect(Math.min(cloth.x, cloth.y, cloth.z)).toBeGreaterThan(0.8);
   }
+});
+
+it("exposes the sealed letter through the drop side with all six lid nails in place", () => {
+  const { actors, snapshot } = fixture();
+  const crate = { key: "cargo", kind: "letterCrate", x: 2, y: 3, facing: 2 } as const;
+  actors.sync({ ...snapshot, landmarks: [crate] });
+  const site = actors.landmark(crate.key)!;
+  const mesh = site.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing letter crate");
+  expect(mesh.geometry.index?.count).toBeLessThan(3 * 700);
+  mesh.updateWorldMatrix(true, false);
+  const model = new Mesh(mesh.geometry, mesh.material);
+  const top = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  for (const x of [-0.405, 0.405]) {
+    for (const z of [-0.446, -0.2, 0.046]) {
+      top.ray.origin.set(x, 2, z);
+      const nail = top.intersectObject(model)[0]!;
+      expect(nail.point.y).toBeGreaterThan(0.96);
+      expect(mesh.geometry.getAttribute("color").getX(nail.face!.a)).toBeLessThan(0.3);
+    }
+  }
+  const paper = front(model, 0.23, 0.433);
+  expect(paper.colour.y).toBeGreaterThan(0.9);
+  expect(front(model, 0.38, 0.433).z).toBeLessThan(paper.z);
+  expect(front(model, 0, 0.1).z).toBeGreaterThan(0.4);
+  const chase = narrowCamera();
+  const player = site.root.position.clone().add(new Vector3(0, 0, 3.46));
+  chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
+  const wax = (x: number) => {
+    const { colour, z } = front(model, x, 0.433);
+    expect(colour.x).toBeGreaterThan(0.8);
+    expect(colour.y).toBeLessThan(0.05);
+    return new Vector3(x, 0.433, z).applyMatrix4(mesh.matrixWorld).project(chase.camera)
+      .x;
+  };
+  expect(((wax(0.047) - wax(-0.047)) * narrowWidth) / 2).toBeGreaterThan(18);
 });
 
 it("keeps five vermilion seals visible beside the ledger fold at a staffed post", () => {
