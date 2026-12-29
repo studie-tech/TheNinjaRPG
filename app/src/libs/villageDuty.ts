@@ -32,7 +32,7 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { listVillageDutyPatrols } from "@/queries/villageDuty";
 import { type BoostStructure, getStrucBoost } from "@/utils/village";
 
-/** Structure and temporary level boosts share the normal rules, with a hard ceiling of twenty bodies. */
+/** Sum patrol contributions, including raid bonuses, before rounding down to whole slots. */
 export const villageDutyCapacity = (structures?: BoostStructure[]) =>
   Math.min(
     VILLAGE_DUTY_MAX_PATROLS,

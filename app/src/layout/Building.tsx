@@ -31,6 +31,7 @@ import {
   getAnbuSquadLimit,
   getEffectiveStructureLevel,
   getRaidStructureMultiplier,
+  getStructureBonusLevel,
   type StructureAttribute,
 } from "@/utils/village";
 
@@ -332,10 +333,11 @@ export const structureRewardEntries = (structure: VillageStructure) => {
       const perLvl = (structure[bonus.key] as number) ?? 0;
       if (perLvl <= 0) continue;
       const baseValue = computeBonusValue(bonus, perLvl, baseLevel);
+      const bonusLevel = getStructureBonusLevel(bonus.key, structure, effectiveLevel);
       const boostedValue =
         bonus.key === "anbuSquadsPerLvl"
           ? getAnbuSquadLimit(structure)
-          : computeBonusValue(bonus, perLvl, effectiveLevel) *
+          : computeBonusValue(bonus, perLvl, bonusLevel) *
             getRaidStructureMultiplier(structure);
       const effectiveValue =
         bonus.key === "patrolSlotsPerLvl"

@@ -224,6 +224,16 @@ export const getEffectiveStructureLevel = (
   return Math.max(0, level);
 };
 
+/** Patrol slots use the lower of the built and effective levels to preserve war penalties. */
+export const getStructureBonusLevel = (
+  attribute: StructureAttribute,
+  structure: StructureLevel,
+  effectiveLevel = getEffectiveStructureLevel(structure),
+) =>
+  attribute === "patrolSlotsPerLvl"
+    ? Math.min(structure.level, effectiveLevel)
+    : effectiveLevel;
+
 /**
  * Calculates the total boost for a given structure attribute in a village.
  * @param attribute - The attribute to calculate the boost for.
@@ -236,9 +246,11 @@ export const getStrucBoost = (
 ) => {
   return (
     structures?.reduce(
-      (a, b) =>
-        a +
-        b[attribute] * getEffectiveStructureLevel(b) * getRaidStructureMultiplier(b),
+      (total, structure) =>
+        total +
+        structure[attribute] *
+          getStructureBonusLevel(attribute, structure) *
+          getRaidStructureMultiplier(structure),
       0,
     ) ?? 0
   );
