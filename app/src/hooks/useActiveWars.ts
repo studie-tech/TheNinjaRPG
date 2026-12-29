@@ -6,7 +6,7 @@ import {
   isLivingWorldWarParticipant,
   isWorldWarEligibleVillage,
 } from "@/libs/objectiveWar";
-import { useUserDataSelector } from "@/utils/UserContext";
+import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
 /** Discover participation slowly; keep visible war progress and known deadlines current. */
 export const useActiveWars = (
@@ -66,24 +66,57 @@ export const useWarRoomWars = (
   timeDiff: number,
   isEligible = true,
 ) => {
-  const { data: wars, refetch } = useActiveWars(villageId, { enabled, timeDiff });
+  const { refreshUser } = useUserInfo();
+  const {
+    data: wars,
+    refetch,
+    isFetchedAfterMount,
+    isSuccess,
+  } = useActiveWars(villageId, { enabled, timeDiff });
+  const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
-  const observed = useRef<{ villageId: string; activeWorldWarId?: string } | null>(
-    null,
-  );
+  const observed = useRef<{
+    villageId: string;
+    activeWorldWarId?: string;
+    openingWarId?: string;
+  } | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    const previous = observed.current;
-    observed.current = { villageId, activeWorldWarId };
+    const previous =
+      observed.current?.villageId === villageId ? observed.current : null;
+    const openingWarId = previous ? previous.openingWarId : activeWorldWarId;
+    observed.current = {
+      villageId,
+      activeWorldWarId,
+      openingWarId: confirmed ? undefined : openingWarId,
+    };
     // Travel can cache the list before the profile changes. Excluded settlements
     // legitimately have the global lock without a participant card.
-    const shouldCheck =
-      previous?.villageId === villageId
-        ? previous.activeWorldWarId !== activeWorldWarId
-        : isEligible;
+    const shouldCheck = previous
+      ? previous.activeWorldWarId !== activeWorldWarId
+      : isEligible;
     if (shouldCheck && listedWorldWarId !== activeWorldWarId)
       void refetch({ cancelRefetch: false });
-  }, [enabled, villageId, activeWorldWarId, listedWorldWarId, isEligible, refetch]);
+    // A war cancelled while away leaves no card to refresh the profile. Only
+    // reconcile the opening lock, never a newer profile against an older list.
+    if (
+      confirmed &&
+      isEligible &&
+      openingWarId &&
+      openingWarId === activeWorldWarId &&
+      !listedWorldWarId
+    )
+      void refreshUser();
+  }, [
+    enabled,
+    villageId,
+    activeWorldWarId,
+    listedWorldWarId,
+    isEligible,
+    confirmed,
+    refetch,
+    refreshUser,
+  ]);
   return {
     // Hide cancelled actions while the replacement card loads.
     activeWars: activeWorldWarId

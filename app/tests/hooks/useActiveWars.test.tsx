@@ -416,6 +416,63 @@ it("ignores ineligible settlements and other villages' war lists", async () => {
   expect(refreshUser).not.toHaveBeenCalled();
 });
 
+it.each(["empty", "SECTOR_WAR"] as const)(
+  "refreshes a stale World War lock once when the War Room opens to a confirmed %s summary",
+  async (type) => {
+    const { user, refreshUser } = fieldProfile("world");
+    const wars: Wars = type === "empty" ? [] : [{ ...war(), type }];
+    const tab = warClient(wars);
+    const view = renderHook(
+      () => useWarRoomWars("own", user.activeWorldWarId, true, 0),
+      {
+        wrapper: tab.wrapper,
+      },
+    );
+    expect(refreshUser).not.toHaveBeenCalled();
+    await settle();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    expect(view.result.current.hasActiveWorldWar).toBe(true);
+    await tab.invalidate();
+    await settle();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+
+    user.activeWorldWarId = undefined;
+    view.rerender();
+    await settle();
+    expect(view.result.current.hasActiveWorldWar).toBe(false);
+    expect(view.result.current.activeWars).toEqual(wars);
+    expect(tab.read).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("keeps the War Room lock until a successful read confirms a cached empty list", async () => {
+  const { refreshUser } = fieldProfile("world");
+  const tab = setup();
+  await settle();
+  tab.unmount();
+  tab.fail(true);
+  renderHook(() => useWarRoomWars("own", "world", true, 0), { wrapper: tab.wrapper });
+  await settle();
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.fail(false);
+  await tab.invalidate();
+  await settle();
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
+
+it("does not refresh a newer profile from an in-flight War Room summary", async () => {
+  const { user, refreshUser } = fieldProfile("world");
+  const tab = warClient();
+  const view = renderHook(() => useWarRoomWars("own", user.activeWorldWarId, true, 0), {
+    wrapper: tab.wrapper,
+  });
+  user.activeWorldWarId = "replacement";
+  view.rerender();
+  await settle();
+  expect(view.result.current.hasActiveWorldWar).toBe(true);
+  expect(refreshUser).not.toHaveBeenCalled();
+});
+
 it.each(["empty", "WAR_RAID"] as const)(
   "replaces a fresh %s summary on opening the War Room after a World War starts",
   async (type) => {
@@ -438,6 +495,7 @@ it.each(["empty", "WAR_RAID"] as const)(
 it.each(["WAR_RAID", "SECTOR_WAR"] as const)(
   "replaces an open %s on a profile transition without polling the War Room",
   async (type) => {
+    const { refreshUser } = fieldProfile();
     const tab = warClient([{ ...war(), type, rules: null }]);
     let activeWorldWarId: string | undefined;
     const view = renderHook(() => useWarRoomWars("own", activeWorldWarId, true, 0), {
@@ -462,6 +520,7 @@ it.each(["WAR_RAID", "SECTOR_WAR"] as const)(
     await settle();
     expect(view.result.current.hasActiveWorldWar).toBe(false);
     expect(tab.read).toHaveBeenCalledTimes(3);
+    expect(refreshUser).not.toHaveBeenCalled();
   },
 );
 
@@ -489,6 +548,7 @@ it("shares an objective cancellation read and skips an already reconciled list",
 });
 
 it("keeps excluded villages locked without retrying a missing participant card", async () => {
+  const { refreshUser } = fieldProfile("world");
   const tab = warClient();
   let activeWorldWarId: string | undefined;
   const room = () => useWarRoomWars("own", activeWorldWarId, true, 0, false);
@@ -503,6 +563,7 @@ it("keeps excluded villages locked without retrying a missing participant card",
   expect(reopened.result.current.hasActiveWorldWar).toBe(true);
   expect(reopened.result.current.hasWorldWarCard).toBe(false);
   expect(tab.read).toHaveBeenCalledTimes(2);
+  expect(refreshUser).not.toHaveBeenCalled();
 });
 
 it("bounds closed discovery to 181 reads per tab over three quiet hours", async () => {
