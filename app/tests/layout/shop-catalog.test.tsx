@@ -137,6 +137,8 @@ const names = (view: ReturnType<typeof render>) =>
   within(view.getByRole("list", { name: "Shop items" }))
     .queryAllByRole("button")
     .map((button) => button.getAttribute("data-item-name"));
+const searchTrigger = (view: ReturnType<typeof render>) =>
+  view.getByRole("combobox", { name: "Search items" });
 const category = (view: ReturnType<typeof render>) =>
   view.getByRole("combobox", { name: "Category" });
 const chooseCategory = (view: ReturnType<typeof render>, name: string) => {
@@ -270,7 +272,11 @@ describe("shop catalog", () => {
     const view = renderShop();
     const status = view.getByRole("status");
     expect(status.textContent).toBe("2 items shown");
-    fireEvent.change(view.getByRole("searchbox"), { target: { value: "bow" } });
+    fireEvent.click(searchTrigger(view));
+    fireEvent.change(view.getByPlaceholderText("Search items…"), {
+      target: { value: "bow" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
     expect(names(view)).toEqual(["Bow"]);
     expect(status.textContent).toBe("1 item shown");
     chooseCategory(view, "Armor (1)");
@@ -283,6 +289,27 @@ describe("shop catalog", () => {
           !("name" in (input as object)) && !("itemType" in (input as object)),
       ),
     ).toBe(true);
+  });
+
+  it("selects several matching names, removes one and clears the search", () => {
+    const view = renderShop();
+    fireEvent.click(searchTrigger(view));
+    const input = view.getByPlaceholderText("Search items…");
+    fireEvent.change(input, { target: { value: "bo" } });
+    expect(view.queryByRole("option", { name: "Axe" })).toBeNull();
+    fireEvent.click(view.getByRole("option", { name: "Bow" }));
+    expect(names(view)).toEqual(["Bow"]);
+    fireEvent.click(view.getByRole("option", { name: "Axe" }));
+    const done = view.getByRole("button", { name: "Done (2)" });
+    expect(fireEvent.keyDown(done, { key: "Enter" })).toBe(true);
+    fireEvent.click(done);
+    expect(names(view)).toEqual(["Axe", "Bow"]);
+    expect(searchTrigger(view).textContent).toContain("2 selected");
+    fireEvent.click(searchTrigger(view));
+    fireEvent.click(view.getByRole("option", { name: "Bow, selected" }));
+    expect(names(view)).toEqual(["Axe"]);
+    fireEvent.click(view.getByRole("button", { name: "Clear" }));
+    expect(names(view)).toEqual(["Axe", "Bow"]);
   });
 
   it("distinguishes an empty shop from a filter that matched nothing", () => {
@@ -433,7 +460,7 @@ describe("shop catalog", () => {
       },
     });
     expect(view.baseElement.querySelector("header")?.textContent).toBe("Currency tabs");
-    expect(view.getByRole("searchbox").id).toBe("rep-search");
+    expect(searchTrigger(view).id).toBe("rep-search");
     const filter = view.getByRole("button", { name: "Filter" });
     expect(filter.id).toBe("rep");
     expect(filter.textContent).toBe("");
@@ -445,7 +472,7 @@ describe("shop catalog", () => {
     expect(filter.className).toContain("pointer-coarse:h-[44px]");
     expect(filter.className).toContain("pointer-coarse:w-[44px]");
     for (const control of [
-      view.getByRole("searchbox").closest("label"),
+      searchTrigger(view),
       view.getByRole("combobox", { name: "Sort" }),
       category(view),
     ])
@@ -897,7 +924,7 @@ describe("shop catalog", () => {
       finish(purchaseResult);
       await act(flushRadixFocus);
       expect(document.activeElement).toBe(view.getByRole("button", { name: /Bow/ }));
-      const search = view.getByRole("searchbox");
+      const search = searchTrigger(view);
       if (focus === "search") search.focus();
       view.rerender(
         <MobileShop userData={{ ...user, money: 0 }} defaultType="WEAPON" />,

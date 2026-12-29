@@ -1,9 +1,9 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
 import {
   Select,
   SelectContent,
@@ -55,6 +55,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
   const listRef = useRef<HTMLUListElement>(null);
   const categoryId = `${catalog?.searchId ?? "shop-catalog-search"}-category`;
   const [category, setCategory] = useState<string>(defaultType);
+  const [searchIds, setSearchIds] = useState<string[]>([]);
   const [sort, setSort] = useLocalStorage<ShopSort>(
     `shop:sort:${userData.userId}`,
     "rarity",
@@ -156,16 +157,21 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
   const activeCategory = categories.some((entry) => entry.value === category)
     ? category
     : "ALL";
-  const search = filteringState.name.trim().toLowerCase();
-  const shown = sortShopItems(
-    rows
-      .filter((row) => row.item.name.toLowerCase().includes(search))
-      .filter((row) =>
-        activeCategory === "AFFORDABLE"
-          ? row.missing.length === 0
-          : activeCategory === "ALL" || row.item.itemType === activeCategory,
-      ),
+  // Keep the search options in the same order as the cards.
+  const categoryRows = sortShopItems(
+    rows.filter((row) =>
+      activeCategory === "AFFORDABLE"
+        ? row.missing.length === 0
+        : activeCategory === "ALL" || row.item.itemType === activeCategory,
+    ),
     SHOP_SORTS.some((option) => option.value === sort) ? sort : "rarity",
+  );
+  const search = filteringState.name.trim().toLowerCase();
+  const selectedIds = new Set(searchIds);
+  const shown = categoryRows.filter(({ item }) =>
+    selectedIds.size
+      ? selectedIds.has(item.id)
+      : item.name.toLowerCase().includes(search),
   );
   // The tutorial's item leads the list while its step is open.
   if (isItemBuyStep && tutorialItem) {
@@ -229,7 +235,13 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
         <div className="flex flex-col gap-2 border-b p-2">
           <div className="flex items-center gap-3">
             <Label htmlFor={categoryId}>Category</Label>
-            <Select value={activeCategory} onValueChange={setCategory}>
+            <Select
+              value={activeCategory}
+              onValueChange={(value) => {
+                setCategory(value);
+                setSearchIds([]);
+              }}
+            >
               <SelectTrigger
                 id={categoryId}
                 className="min-w-0 flex-1 pointer-coarse:h-[44px]"
@@ -246,18 +258,21 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             </Select>
           </div>
           <div className="flex gap-2">
-            <label className="bg-background text-muted-foreground focus-within:ring-ring flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 focus-within:ring-2 pointer-coarse:h-[44px]">
-              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="sr-only">Search items</span>
-              <input
-                id={catalog?.searchId}
-                type="search"
-                value={filteringState.name}
-                onChange={(event) => filteringState.setName(event.target.value)}
-                placeholder="Search"
-                className="text-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))]"
-              />
-            </label>
+            <MultiSelect
+              aria-label="Search items"
+              placeholder="Search"
+              compactSearch={{
+                id: catalog?.searchId,
+                value: filteringState.name,
+                onChange: filteringState.setName,
+              }}
+              options={categoryRows.map(({ item }) => ({
+                label: item.name,
+                value: item.id,
+              }))}
+              selected={searchIds}
+              onChange={setSearchIds}
+            />
             <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
               Sort
               <select

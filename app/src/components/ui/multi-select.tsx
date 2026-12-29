@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Plus, X } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,15 @@ import {
   CommandGroup,
   CommandInput,
   CommandItem,
+  CommandList,
 } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/libs/shadui";
 
 export type OptionType = {
@@ -33,6 +39,12 @@ interface MultiSelectProps {
   disabled?: boolean;
   /** Show the badges in the selection's own order, where that order has a meaning. */
   isOrdered?: boolean;
+  /** A single-line trigger for narrow toolbars. Unselected text also filters the caller's list. */
+  compactSearch?: {
+    id?: string;
+    value: string;
+    onChange: (value: string) => void;
+  };
 }
 
 function MultiSelect({
@@ -48,6 +60,7 @@ function MultiSelect({
   placeholder,
   disabled = false,
   isOrdered = false,
+  compactSearch,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [newItemInput, setNewItemInput] = React.useState("");
@@ -77,26 +90,41 @@ function MultiSelect({
     options.find((option) => option.value === value)?.label ??
     getSelectedLabel?.(value);
   // Sort badges for display without changing the caller's selection order.
-  const sortedSelected = isOrdered
-    ? selected
-    : [...selected].sort((a, b) => getLabel(a)?.localeCompare(getLabel(b) ?? "") ?? 0);
+  const sortedSelected =
+    isOrdered || compactSearch
+      ? selected
+      : [...selected].sort(
+          (a, b) => getLabel(a)?.localeCompare(getLabel(b) ?? "") ?? 0,
+        );
+
+  const singleLabel =
+    compactSearch && selected.length === 1 && selected[0]
+      ? getLabel(selected[0])
+      : undefined;
+  const summary = selected.length
+    ? (singleLabel ?? `${selected.length} selected`)
+    : compactSearch?.value;
 
   return (
     <Popover
       open={disabled ? false : open}
       onOpenChange={(nextOpen) => {
         if (!disabled) setOpen(nextOpen);
+        if (!nextOpen && selected.length) compactSearch?.onChange("");
       }}
     >
       <PopoverTrigger asChild>
         <div
+          id={compactSearch?.id}
           role="combobox"
+          aria-description={compactSearch ? summary : undefined}
           aria-label={ariaLabel}
           aria-expanded={disabled ? false : open}
           aria-disabled={disabled}
           tabIndex={disabled ? -1 : 0}
           className={cn(
             "flex h-max min-w-0 w-full cursor-pointer items-center justify-between gap-1 rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+            compactSearch && "h-9 flex-1 px-2 pointer-coarse:h-[44px]",
             isDirty ? "border-orange-300" : "border-input",
             disabled && "cursor-not-allowed opacity-50",
           )}
@@ -109,7 +137,17 @@ function MultiSelect({
           }}
         >
           <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-            {sortedSelected.length > 0 ? (
+            {compactSearch ? (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Search
+                  className="text-muted-foreground size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className={cn("truncate", !summary && "text-muted-foreground")}>
+                  {summary || placeholder}
+                </span>
+              </span>
+            ) : sortedSelected.length > 0 ? (
               sortedSelected.map((item, i) => {
                 const label = getLabel(item) ?? item;
                 return (
@@ -149,35 +187,59 @@ function MultiSelect({
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </div>
       </PopoverTrigger>
-      <PopoverContent className="w-full p-0">
-        <Command className={className}>
-          <CommandInput placeholder="Search ..." />
-          <CommandEmpty>No items found.</CommandEmpty>
-          <CommandGroup className="max-h-64 overflow-auto">
-            {options.map((option, i) => (
-              <CommandItem
-                key={`${option.value}-${i}`}
-                value={option.label}
-                keywords={[option.label]}
-                onSelect={() => {
-                  onChange(
-                    selected.includes(option.value)
-                      ? selected.filter((item) => item !== option.value)
-                      : [...selected, option.value],
-                  );
-                  setOpen(true);
-                }}
-              >
-                <Check
-                  className={cn(
-                    "mr-2 h-4 w-4",
-                    selected.includes(option.value) ? "opacity-100" : "opacity-0",
-                  )}
-                />
-                {option.label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
+      <PopoverContent
+        align={compactSearch ? "start" : "center"}
+        className={
+          compactSearch
+            ? "flex max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] flex-col p-0"
+            : "w-full p-0"
+        }
+      >
+        <Command label={ariaLabel} className={className}>
+          <CommandInput
+            placeholder={compactSearch ? "Search items…" : "Search ..."}
+            value={compactSearch?.value}
+            onValueChange={compactSearch?.onChange}
+            className={
+              compactSearch &&
+              "pointer-coarse:h-[44px] pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))]"
+            }
+          />
+          <CommandList className="max-h-64">
+            <CommandEmpty>No items found.</CommandEmpty>
+            <CommandGroup>
+              {options.map((option, i) => (
+                <CommandItem
+                  key={`${option.value}-${i}`}
+                  className={compactSearch && "pointer-coarse:min-h-[44px]"}
+                  aria-label={
+                    compactSearch && selected.includes(option.value)
+                      ? `${option.label}, selected`
+                      : undefined
+                  }
+                  value={compactSearch ? option.value : option.label}
+                  keywords={[option.label]}
+                  onSelect={() => {
+                    onChange(
+                      selected.includes(option.value)
+                        ? selected.filter((item) => item !== option.value)
+                        : [...selected, option.value],
+                    );
+                    compactSearch?.onChange("");
+                    setOpen(true);
+                  }}
+                >
+                  <Check
+                    className={cn(
+                      "mr-2 h-4 w-4",
+                      selected.includes(option.value) ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  {option.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
           {allowAddNew && (
             <div className="border-t p-2">
               <div className="flex items-center space-x-2">
@@ -205,6 +267,28 @@ function MultiSelect({
             </div>
           )}
         </Command>
+        {/* Keep footer keystrokes outside Command so Enter activates the focused button. */}
+        {compactSearch && (
+          <div className="flex items-center justify-between border-t p-1">
+            <Button
+              type="button"
+              variant="ghost"
+              className="pointer-coarse:h-[44px]"
+              disabled={!selected.length && !compactSearch.value}
+              onClick={() => {
+                onChange([]);
+                compactSearch.onChange("");
+              }}
+            >
+              Clear
+            </Button>
+            <PopoverClose asChild>
+              <Button type="button" className="pointer-coarse:h-[44px]">
+                Done{selected.length > 0 && ` (${selected.length})`}
+              </Button>
+            </PopoverClose>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
