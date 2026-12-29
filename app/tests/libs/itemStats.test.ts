@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { ElementNames } from "@/drizzle/constants";
+import { ElementNames, MAX_ACTIVITY_REDUCTION_PERCENT } from "@/drizzle/constants";
 import { damageDerivedTagTypes } from "@/libs/combat/constants";
 import { getEffectPower } from "@/libs/combat/power";
 import { heal } from "@/libs/combat/tags";
 import type { Consequence } from "@/libs/combat/types";
-import type { Fortification } from "@/libs/fortify";
 import {
+  asUserItem,
   type ComparedItem,
   compareItems,
   compareUserItems,
@@ -25,7 +25,7 @@ import {
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { literalType } from "@/validators/base";
 import type { ZodAllTags } from "@/validators/combat";
-import { AllTags, isActivityBonus } from "@/validators/combat";
+import { AllTags, activityBonusTypes, isActivityBonus } from "@/validators/combat";
 import {
   REWARD_CHOICE_AMOUNT_FIELDS,
   REWARD_CHOICE_CONTENT_FIELDS,
@@ -46,21 +46,6 @@ const item = (effects: ZodAllTags[], extra: Record<string, number> = {}) => ({
   ...extra,
 });
 
-/** An item as if carried: new, unless a test gives the copy a state. */
-const asUserItem = <T extends { maxDurability: number }>(
-  item: T,
-  owned: { level?: number; fortification?: Fortification } = {},
-) => ({
-  equipped: "NONE" as const,
-  level: 1,
-  experience: 0,
-  durability: item.maxDurability,
-  fortification: null,
-  imbuements: [],
-  ...owned,
-  item,
-});
-
 describe("effectLabel", () => {
   it("names effects in words", () => {
     expect(effectLabel("damage")).toBe("Damage");
@@ -79,6 +64,17 @@ describe("effectRows", () => {
     expect(row?.unit).toBe("power");
     expect(row?.description.length).toBeGreaterThan(0);
   });
+});
+
+describe("activity bonuses", () => {
+  it.each([...activityBonusTypes])(
+    "explains %s to the player, not the editor",
+    (type) => {
+      const [row] = effectRows([tag({ type, power: 5 })], 0);
+      expect(row?.description).toContain("together with your bloodline, skills");
+      expect(row?.description).not.toMatch(/power|units/);
+    },
+  );
 });
 
 describe("shownEffectRows", () => {
@@ -143,6 +139,18 @@ describe("mealEffectRows", () => {
 
   it("leaves out an effect without power, such as pet food's", () => {
     expect(texts({ type: "increaseregeneration", power: 0 })).toEqual([]);
+  });
+
+  it("says what a crafting meal shortens and what it does not", () => {
+    expect(
+      texts({ type: "decreasecraftingtime", power: 10, calculation: "percentage" }),
+    ).toEqual([
+      [
+        "Faster crafting",
+        "10%",
+        `Items you start crafting take less time, up to ${MAX_ACTIVITY_REDUCTION_PERCENT}% together with your bloodline, skills, gear and meal. Imbuing is not faster`,
+      ],
+    ]);
   });
 });
 
@@ -1136,12 +1144,27 @@ describe("itemDetailRows", () => {
       canBeImbued: false,
       maxImbueNumber: 1,
       stackSize: 1,
+      effects: [],
+      isFarmFertilizer: false,
       ...fields,
     }) as DetailedItem;
   const rowsOf = (...args: Parameters<typeof itemDetailRows>) =>
     Object.fromEntries(
       itemDetailRows(...args).map(({ label, value }) => [label, value]),
     );
+
+  it("gives goods no battle rows, whatever type they are stored as", () => {
+    const effects = [{ type: "heal" }] as never;
+    for (const good of [
+      { itemType: "OTHER" as const },
+      { itemType: "CONSUMABLE" as const, effects, isFarmFertilizer: true },
+    ]) {
+      const labels = Object.keys(rowsOf(catalogue(good)));
+      expect(labels).not.toContain("Target");
+      expect(labels).not.toContain("Battle type");
+    }
+    expect(rowsOf(catalogue({ itemType: "OTHER", effects }))).toHaveProperty("Target");
+  });
 
   it("lists what an item asks for, with names for ids", () => {
     const rows = rowsOf(
@@ -1229,7 +1252,7 @@ describe("itemDetailRows", () => {
     const barred = { slot: "ITEM", xpToLevel: 100, preventBattleUsage: true } as const;
     expect(rowsOf(catalogue({ ...barred, itemType: "CONSUMABLE" }))).toEqual({
       "Battle type": "Not usable in battle",
-      Slot: "Item",
+      Slot: "Pouch",
       Tradeable: "No",
     });
     // Worn gear acts in battle whatever the flag says, without being aimed or paid for.
@@ -1501,3 +1524,12 @@ const FIELD_VALUES: Record<string, unknown[]> = {
     ),
   ),
 };
+
+it("counts an item that is not owned as new, or with the state of the copy on offer", () => {
+  const sword = { maxDurability: 80 };
+  expect(asUserItem(sword)).toMatchObject({ level: 1, durability: 80 });
+  expect(asUserItem(sword, { level: 7, durability: 12 })).toMatchObject({
+    level: 7,
+    durability: 12,
+  });
+});

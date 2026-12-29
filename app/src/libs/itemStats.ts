@@ -3,7 +3,10 @@ import {
   BATTLE_HEAL_SCALE,
   ElementNames,
   GeneralTypes,
+  MAX_ACTIVITY_REDUCTION_PERCENT,
   MAX_EXTRA_JUTSU_SLOTS,
+  MAX_GATHERING_BONUS_QUANTITY,
+  MAX_HUNTING_BONUS_QUANTITY,
   MaxPoolTypes,
   NonBattleItemTypes,
   PET_MAX_COLLECTION_SLOTS,
@@ -21,7 +24,7 @@ import {
 } from "@/libs/farming";
 import { type Fortification, fortifiedEffects } from "@/libs/fortify";
 import { finishedImbuementItems, userItemDisplay } from "@/libs/item";
-import { fittingSlots } from "@/libs/itemsPage";
+import { fittingSlots, itemPlaceName } from "@/libs/itemsPage";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { ROW_LABELS } from "@/libs/kessen/text";
 import { isWornGear } from "@/libs/mastery";
@@ -639,6 +642,35 @@ export const shownEffectRows = (
       ? []
       : userItemEffectRows(userItem);
 
+/**
+ * An item as if carried, for details and comparisons of what is not owned: new from a shop
+ * it is at level 1 and unused; an auction lot brings its own level, wear and upgrades.
+ */
+export const asUserItem = <T extends { maxDurability: number }>(
+  item: T,
+  owned?: Partial<OwnedState>,
+) => ({
+  equipped: "NONE" as const,
+  level: owned?.level ?? 1,
+  experience: owned?.experience ?? 0,
+  durability: owned?.durability ?? item.maxDurability,
+  fortification: owned?.fortification ?? null,
+  imbuements: owned?.imbuements ?? [],
+  item,
+});
+
+/** What one physical copy of an item has of its own. */
+export type OwnedState = {
+  level: number;
+  experience: number;
+  durability: number;
+  fortification: Fortification;
+  imbuements: {
+    craftingFinishedAt: Date | null;
+    item: { name: string; effects: ZodAllTags[] };
+  }[];
+};
+
 /** Whether an item's card shows details of its own instead of battle stats. */
 export const isNonCombatItem = (item: Pick<Item, "id" | "itemType">) =>
   isKessenGood(item) || NON_COMBAT_TYPES.includes(item.itemType);
@@ -941,9 +973,17 @@ const BEARER_DEEDS: Record<string, readonly [you: string, others: string]> = {
   ],
 };
 
+const FASTER_AT_MOST = `up to ${MAX_ACTIVITY_REDUCTION_PERCENT}% together with your bloodline, skills, gear and meal`;
+
 /** Short explanations for effects whose default one is written for the content editor. */
 const PLAIN_EXPLANATIONS: Record<string, string> = {
   barrier: "Creates a barrier of that level",
+  decreasecookingtime: `Meals you start cooking take less time, ${FASTER_AT_MOST}`,
+  decreasecraftingtime: `Items you start crafting take less time, ${FASTER_AT_MOST}. Imbuing is not faster`,
+  decreasefarmingtime: `Crops you plant take less time, ${FASTER_AT_MOST}`,
+  decreasegatheringtime: `Gathering you start takes less time, ${FASTER_AT_MOST}`,
+  increasegatheringyield: `Adds that many to each material you gather, up to ${MAX_GATHERING_BONUS_QUANTITY} together with your bloodline, skills and gear`,
+  increasehuntingyield: `Adds that many to each material you get from hunting, up to ${MAX_HUNTING_BONUS_QUANTITY} together with your bloodline, skills and gear`,
   increasejutsuslots: `Adds jutsu slots for good, up to ${MAX_EXTRA_JUTSU_SLOTS} together with bought ones`,
   increasepetslots: `Adds companion slots for good, up to ${PET_MAX_COLLECTION_SLOTS} together with bought ones`,
   injectjutsus: "Adds jutsu to your actions for a while",
@@ -1304,7 +1344,10 @@ export const itemDetailRows = (
   const add = (label: string, value: string | number) =>
     rows.push({ label, value: String(value) });
   const isBarred = isBarredFromBattle(item);
-  const isBattleType = !NON_BATTLE_TYPES.includes(item.itemType);
+  const isGood = isGoodsItem(item);
+  const isBattleType = !NON_BATTLE_TYPES.includes(item.itemType) && !isGood;
+  if (item.itemType === "MEAL" && item.mealDurationSeconds)
+    add("Lasts", formatExactLength(item.mealDurationSeconds));
   // Worn gear works by itself: it is never aimed, paid for or waited on.
   if (isBattleType && !isBarred && !isWornGear(item)) {
     add("Target", formatAttackTarget(item.target));
@@ -1328,10 +1371,12 @@ export const itemDetailRows = (
     add("Battle type", formatBattleUsageType(item.battleUsageType));
   if (isBattleType && isBarred) add("Battle type", "Not usable in battle");
   if (item.slot !== "NONE" && (isBattleType || item.itemType === "COSMETIC"))
-    add("Slot", formatEnumLabel(item.slot));
+    add("Slot", itemPlaceName(item));
   if (isBattleType && !isBarred && item.xpToLevel > 0)
     add("XP per level", item.xpToLevel.toLocaleString());
-  if (item.requiredLevel > 1) add("Req. level", item.requiredLevel);
+  // Goods ask for a level only when equipping, as in `goodDetailRows`.
+  const needsLevel = !isGood || fittingSlots(item).length > 0;
+  if (item.requiredLevel > 1 && needsLevel) add("Req. level", item.requiredLevel);
   rows.push(...requirementRows(item, names));
   if (item.canBeImbued && item.maxImbueNumber > 0)
     add("Max imbues", item.maxImbueNumber);
@@ -1341,7 +1386,8 @@ export const itemDetailRows = (
   if (item.destroyOnUse) add("Used up on use", "Yes");
   add("Tradeable", item.canBeTraded ? "Yes" : "No");
   const sources = [
-    item.canBeCrafted && "crafting",
+    // Meals are cooked, though they are stored as crafted.
+    item.canBeCrafted && (item.itemType === "MEAL" ? "cooking" : "crafting"),
     item.canBeHunted && "hunting",
     item.canBeGathered && "gathering",
   ].filter((source): source is string => !!source);
@@ -1488,13 +1534,16 @@ export type DetailedItem = Pick<
   | "crystalTargetTypes"
   | "stackSize"
   | "destroyOnUse"
+  | "maxEquips"
   | "canBeTraded"
   | "canBeCrafted"
   | "canBeHunted"
   | "canBeGathered"
   | "isEventItem"
+  | "effects"
+  | "isFarmFertilizer"
 > &
-  Partial<Pick<Item, "preventBattleUsage">> &
+  Partial<Pick<Item, "preventBattleUsage" | "mealDurationSeconds">> &
   ShopItem;
 
 /**

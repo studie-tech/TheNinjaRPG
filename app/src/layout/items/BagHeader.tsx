@@ -245,13 +245,13 @@ export function PanelTitle({
   );
 }
 
-/** The filters that are on, each with its count and a way to take it off. */
+/** The filters that are on, each with its count where known, and a way to take it off. */
 export function FilterChips({
   chips,
   onClear,
   onTaken,
 }: {
-  chips: { key: string; label: string; count: number; onRemove: () => void }[];
+  chips: { key: string; label: string; count?: number; onRemove: () => void }[];
   onClear: () => void;
   /** A filter was taken off here, whose button leaves with the focus. */
   onTaken: () => void;
@@ -275,9 +275,11 @@ export function FilterChips({
         >
           <span className="bg-muted group-hover:bg-muted/70 text-scaled-13 flex h-[30px] items-center gap-[6px] rounded-full pr-[10px] pl-[13px] font-bold">
             {chip.label}
-            <span className="text-muted-foreground text-scaled-12 font-medium tabular-nums">
-              {chip.count}
-            </span>
+            {chip.count !== undefined && (
+              <span className="text-muted-foreground text-scaled-12 font-medium tabular-nums">
+                {chip.count}
+              </span>
+            )}
             <X className="h-[14px] w-[14px]" aria-hidden />
           </span>
         </button>

@@ -102,3 +102,24 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "More bags to the right" }));
   expect(scrollBy).toHaveBeenCalledWith({ left: 140, behavior });
 });
+
+it("brings a selected tab into view, as it does a pressed button", () => {
+  restores.push(
+    swapProperty(
+      HTMLElement.prototype,
+      "getBoundingClientRect",
+      function (this: HTMLElement) {
+        const left = this.getAttribute("role") === "tab" ? 500 : 0;
+        return { left, right: left + 100, top: 0, bottom: 40, height: 40 };
+      },
+    ),
+  );
+  render(
+    <ScrollStrip active="a" noun="bags">
+      <button type="button" role="tab" aria-selected="true">
+        Gear
+      </button>
+    </ScrollStrip>,
+  );
+  expect(screen.getByRole("tab").parentElement?.scrollLeft).toBeGreaterThan(0);
+});

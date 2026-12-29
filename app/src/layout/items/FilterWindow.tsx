@@ -23,7 +23,8 @@ import { cn } from "@/libs/shadui";
 /**
  * Sorting and filtering in one window: the order, one kind of item to show and any
  * rarities. Every choice acts on the list at once and the chosen kind clears itself again;
- * the foot says how many items are left.
+ * the foot says how many items are left. Lists that load page by page know no counts and
+ * leave them out; a list with one order or one kind has no such group.
  */
 export function FilterWindow<S extends string, K extends string>({
   sorts,
@@ -45,15 +46,15 @@ export function FilterWindow<S extends string, K extends string>({
   sort: S;
   onSort: (sort: S) => void;
   /** What the list can be narrowed to, everything first. */
-  kinds: { value: K; label: string; icon: LucideIcon; count: number }[];
+  kinds: { value: K; label: string; icon: LucideIcon; count?: number }[];
   kind: K;
   onKind: (kind: K) => void;
   /** How many items of each rarity the chosen kind has. */
-  rarities: { rarity: ItemRarity; count: number }[];
+  rarities: { rarity: ItemRarity; count?: number }[];
   pickedRarities: ItemRarity[];
   onRarity: (rarity: ItemRarity) => void;
   onClear: () => void;
-  shownCount: number;
+  shownCount?: number;
   noun?: string;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -90,29 +91,33 @@ export function FilterWindow<S extends string, K extends string>({
           Choices change the list at once.
         </DialogDescription>
         <div className={cn(WINDOW_BODY, "pb-[14px]")}>
-          <h3 id={`${id}-sort`} className={cn(GROUP_TITLE, "mt-[8px]")}>
-            Sort by
-          </h3>
-          <fieldset
-            aria-labelledby={`${id}-sort`}
-            className={cn(TRAY, "flex flex-wrap")}
-          >
-            {sorts.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={option.value === sort}
-                onClick={() => onSort(option.value)}
-                className={cn(
-                  CHOICE,
-                  "flex-auto justify-center px-[4px]",
-                  option.value === sort ? RAISED : FLAT,
-                )}
+          {sorts.length > 1 && (
+            <>
+              <h3 id={`${id}-sort`} className={cn(GROUP_TITLE, "mt-[8px]")}>
+                Sort by
+              </h3>
+              <fieldset
+                aria-labelledby={`${id}-sort`}
+                className={cn(TRAY, "flex flex-wrap")}
               >
-                {option.label}
-              </button>
-            ))}
-          </fieldset>
+                {sorts.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={option.value === sort}
+                    onClick={() => onSort(option.value)}
+                    className={cn(
+                      CHOICE,
+                      "flex-auto justify-center px-[4px]",
+                      option.value === sort ? RAISED : FLAT,
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </fieldset>
+            </>
+          )}
           {kinds.length > 1 && (
             <>
               <h3 id={`${id}-kind`} className={GROUP_TITLE}>
@@ -132,7 +137,7 @@ export function FilterWindow<S extends string, K extends string>({
                       key={value}
                       type="button"
                       aria-pressed={isOn}
-                      aria-label={`${label}, ${count}`}
+                      aria-label={withCount(label, count)}
                       // The chosen kind clears itself, back to everything.
                       onClick={() =>
                         onKind((isOn ? kinds[0]?.value : undefined) ?? value)
@@ -145,9 +150,11 @@ export function FilterWindow<S extends string, K extends string>({
                     >
                       <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
                       <span className="min-w-0 truncate">{label}</span>
-                      <span className="text-scaled-12 ml-auto tabular-nums">
-                        {count}
-                      </span>
+                      {count !== undefined && (
+                        <span className="text-scaled-12 ml-auto tabular-nums">
+                          {count}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -157,7 +164,10 @@ export function FilterWindow<S extends string, K extends string>({
           <h3 id={`${id}-rarity`} className={GROUP_TITLE}>
             Rarity
           </h3>
-          <fieldset aria-labelledby={`${id}-rarity`} className="flex gap-[6px]">
+          <fieldset
+            aria-labelledby={`${id}-rarity`}
+            className="flex flex-wrap gap-[6px]"
+          >
             {rarities.map(({ rarity, count }) => {
               const isOn = pickedRarities.includes(rarity);
               return (
@@ -165,7 +175,7 @@ export function FilterWindow<S extends string, K extends string>({
                   key={rarity}
                   type="button"
                   aria-pressed={isOn}
-                  aria-label={`${rarityLabel[rarity]}, ${count}`}
+                  aria-label={withCount(rarityLabel[rarity], count)}
                   // A rarity the kind has none of can only be taken off again.
                   disabled={count === 0 && !isOn}
                   onClick={() => onRarity(rarity)}
@@ -179,9 +189,11 @@ export function FilterWindow<S extends string, K extends string>({
                   )}
                 >
                   {rarityLabel[rarity]}
-                  <span className="text-scaled-11/13 font-medium tabular-nums">
-                    {count}
-                  </span>
+                  {count !== undefined && (
+                    <span className="text-scaled-11/13 font-medium tabular-nums">
+                      {count}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -193,9 +205,11 @@ export function FilterWindow<S extends string, K extends string>({
           </Button>
           <Button onClick={onClose}>
             <span aria-live="polite">
-              {shownCount === 0
-                ? `No ${noun}s match`
-                : `Show ${shownCount} ${noun}${shownCount === 1 ? "" : "s"}`}
+              {shownCount === undefined
+                ? `Show ${noun}s`
+                : shownCount === 0
+                  ? `No ${noun}s match`
+                  : `Show ${shownCount} ${noun}${shownCount === 1 ? "" : "s"}`}
             </span>
           </Button>
         </div>
@@ -203,6 +217,9 @@ export function FilterWindow<S extends string, K extends string>({
     </Dialog>
   );
 }
+
+const withCount = (label: string, count: number | undefined) =>
+  count === undefined ? label : `${label}, ${count}`;
 
 const GROUP_TITLE =
   "mt-[14px] mb-[8px] font-bold text-scaled-13/16 text-muted-foreground";

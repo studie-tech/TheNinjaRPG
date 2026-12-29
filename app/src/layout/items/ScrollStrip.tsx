@@ -9,7 +9,8 @@ import { getScrollBehavior } from "@/utils/dom";
 /**
  * A row (or upright, a column) of buttons that scrolls without a scrollbar: an end fades
  * while more is hidden there, and in a row an arrow over it scrolls that way. The pressed
- * button is scrolled into view whenever `active` changes, without moving the page.
+ * button or selected tab is scrolled into view whenever `active` changes, without moving
+ * the page.
  */
 export function ScrollStrip({
   active,
@@ -66,7 +67,9 @@ export function ScrollStrip({
   // Not scrollIntoView, which would scroll the page as well.
   useEffect(() => {
     const strip = ref.current;
-    const pressed = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const pressed = strip?.querySelector<HTMLElement>(
+      '[aria-pressed="true"], [aria-selected="true"]',
+    );
     if (!strip || !pressed) return;
     const outer = strip.getBoundingClientRect();
     const inner = pressed.getBoundingClientRect();

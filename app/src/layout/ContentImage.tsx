@@ -32,6 +32,11 @@ interface ContentImageProps {
    */
   eager?: boolean;
   onClick?: () => void;
+  /**
+   * Pixel width of the still image file to load, for places that show the art larger than
+   * the usual icon.
+   */
+  renditionWidth?: number;
   /** Draw the first frame without starting playback. */
   paused?: boolean;
   /** Report sprite-sheet load failure so callers can render recovery feedback. */
@@ -43,6 +48,7 @@ const ContentImage: React.FC<ContentImageProps> = (props) => {
   // The image to show
   const imgRef = useRef<HTMLCanvasElement>(null);
   const pixels = 112;
+  const renditionWidth = props.renditionWidth ?? 125;
   const tailwindSize = "max-w-40 max-h-40 w-full h-full";
 
   useEffect(() => {
@@ -122,8 +128,8 @@ const ContentImage: React.FC<ContentImageProps> = (props) => {
           )}
           src={props.image}
           alt={props.alt}
-          width={125}
-          height={125}
+          width={renditionWidth}
+          height={renditionWidth}
           loading={props.eager ? "eager" : "lazy"}
           onClick={props.onClick}
         />
@@ -149,8 +155,8 @@ const ContentImage: React.FC<ContentImageProps> = (props) => {
             )}
             src={getRarityBackground(props.rarity)}
             alt={props.alt}
-            width={125}
-            height={125}
+            width={renditionWidth}
+            height={renditionWidth}
             loading={props.eager ? "eager" : "lazy"}
             onClick={props.onClick}
           />

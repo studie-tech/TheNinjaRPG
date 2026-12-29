@@ -8,11 +8,13 @@ beforeEach(() => {
     src,
     alt,
     className,
+    width,
   }: {
     src: string;
     alt: string;
     className?: string;
-  }) => <img src={src} alt={alt} className={className} />) as never);
+    width?: number;
+  }) => <img src={src} alt={alt} className={className} width={width} />) as never);
 });
 afterEach(() => {
   cleanup();
@@ -40,6 +42,25 @@ it("keeps item art inside its frame's border when the caller sets a size", () =>
   expect(classes).toContain("w-full");
   expect(classes).not.toContain("h-11");
   expect(classes).not.toContain("w-11");
+});
+
+it("asks for a larger file, of the texture too, only where the caller shows it larger", () => {
+  const widths = (renditionWidth?: number) => {
+    const view = render(
+      <ContentImage
+        image="/art.webp"
+        alt="Sword"
+        rarity="EPIC"
+        className=""
+        renditionWidth={renditionWidth}
+      />,
+    );
+    const found = [...view.container.querySelectorAll("img")].map((img) => img.width);
+    view.unmount();
+    return found;
+  };
+  expect(widths()).toEqual([125, 125]);
+  expect(widths(400)).toEqual([400, 400]);
 });
 
 it("keeps the caller's other classes on the art, such as its rounding", () => {
