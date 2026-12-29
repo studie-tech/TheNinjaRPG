@@ -1960,6 +1960,31 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
   });
 
+  it("opens a Cypher Hunt only for settlements surviving the midnight replay", async () => {
+    const db = await seedWorld();
+    const midnight = periodStart("daily", new Date());
+    const started = await startWorldWar(
+      db,
+      "owner-1",
+      new Date(midnight.getTime() - 3600_000),
+    );
+    if (!started.success) throw new Error(started.message);
+    await db
+      .update(userData)
+      .set({ isCypherBoss: true })
+      .where(eq(userData.userId, "cypher-boss"));
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 1 })
+      .where(eq(warParticipant.villageId, "v-shroud"));
+    const beforeReset = (await fetchSettlementWar(db, started.warId))!;
+    await syncWarCamps(db, [beforeReset], midnight);
+    const entrants = await db.query.warCypherHuntParticipant.findMany();
+    expect(entrants.map((p) => p.villageId).sort()).toEqual(
+      ["v-konoki", "f-hideout", VILLAGE_SYNDICATE_ID].sort(),
+    );
+  });
+
   it("blocks overlapping World War events until an early Cypher kill frees the window", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");

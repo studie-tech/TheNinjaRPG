@@ -3297,6 +3297,7 @@ const fetchUpdatedUserOnce = async (
   }
   let user:
     | (NonNullable<typeof fetchedUser> & {
+        activeWorldWarId?: string;
         regenerationWithoutTimedBuffs?: number;
         baseRegeneration?: number;
         requiresProgressionRefresh?: boolean;
@@ -3530,13 +3531,14 @@ const fetchUpdatedUserOnce = async (
         );
   }
 
-  if (user && includeNotifications) {
+  if (user) {
     // Membership and diplomacy restrictions outlast a settlement's participation in activeWars.
     const worldWar = allActiveWars.find(
       (w) => w.type === "WORLD_WAR" && w.status === "ACTIVE",
     );
-    if (worldWar)
-      (user as NonNullable<UserWithRelations>).activeWorldWarId = worldWar.id;
+    if (worldWar) user.activeWorldWarId = worldWar.id;
+  }
+  if (user && includeNotifications) {
     (user as NonNullable<UserWithRelations>).activeRaids = listVillageRaids(
       user,
       activeRaids,

@@ -152,6 +152,8 @@ describeWithDatabase("profile faction attachments", () => {
     const member = await fetchProfile("member");
     expect(member?.activeWorldWarId).toBe("world");
     expect(member?.activeWars).toEqual([]);
+    const snapshot = await fetchUpdatedUser({ client: db, userId: "wanderer" });
+    expect(snapshot.user?.activeWorldWarId).toBe("world");
     await db
       .update(war)
       .set({ status: "DRAW", endedAt: new Date() })

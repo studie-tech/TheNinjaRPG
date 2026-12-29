@@ -117,7 +117,9 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     expect(waiting.statements.join("\n")).not.toContain("WarCamp");
 
     setSystemTime(new Date(now.getTime() + 60000));
-    expect((await GET(request())).status).toBe(200);
+    const idle = await recordQueries(() => GET(request()));
+    expect(idle.result.status).toBe(200);
+    expect(idle.statements.join("\n")).not.toMatch(/`War(Participant|Objective)`/);
     expect(await db.query.warCamp.findMany()).toHaveLength(1);
 
     await db.update(warCamp).set({ attackerScore: 20, defenderScore: 10 });

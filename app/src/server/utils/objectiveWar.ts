@@ -48,6 +48,7 @@ import {
   listWarCampAiUserIds,
   listWarCampForSyncWarCamps,
   listWarCypherHuntForSync,
+  listWorldWarsForEventPlacement,
   releaseStaleCypherClaims,
   updateWarForApplyObjectiveWarDecay,
   upsertWarContributionDeltas,
@@ -408,14 +409,7 @@ const applyTwoSidedCypherBossResult = async (
  */
 export const syncWarCamps = async (
   client: DrizzleClient,
-  wars: (War & {
-    participants?: {
-      villageId: string;
-      warHealth: number;
-      eliminatedAt: Date | null;
-    }[];
-    warObjectives?: { sector: number; destroyed: boolean }[];
-  })[],
+  wars: War[],
   now = new Date(),
 ) => {
   const warIds = wars.map((w) => w.id);
@@ -442,7 +436,9 @@ export const syncWarCamps = async (
     now,
   );
   const dueEvents = wars.flatMap((w) => {
-    if (!isObjectiveWarActive(w, now) || !w.combatStartedAt) return [];
+    // World War eligibility depends on the roster after camp damage and midnight drain.
+    if (!w.combatStartedAt || (!isWorldWar(w) && !isObjectiveWarActive(w, now)))
+      return [];
     const rules = resolveWarRules(w.rules);
     const campEnd = latestCampEnds.find((l) => l.warId === w.id)?.endsAt;
     const huntEnd = latestCypherEnds.find((l) => l.warId === w.id)?.endsAt;
@@ -455,12 +451,15 @@ export const syncWarCamps = async (
   });
   if (!dueEvents.length) return;
 
-  const [sectors, villageSectors, guardians, cypherBosses] = await Promise.all([
-    listSectorForSyncWarCamps(client),
-    listVillageSectorsForSyncWarEvents(client),
-    listWarCampAiUserIds(client),
-    listCypherBossAis(client),
-  ]);
+  const worldWarIds = dueEvents.flatMap(({ w }) => (isWorldWar(w) ? [w.id] : []));
+  const [sectors, villageSectors, guardians, cypherBosses, worldWars] =
+    await Promise.all([
+      listSectorForSyncWarCamps(client),
+      listVillageSectorsForSyncWarEvents(client),
+      listWarCampAiUserIds(client),
+      listCypherBossAis(client),
+      worldWarIds.length ? listWorldWarsForEventPlacement(client, worldWarIds) : [],
+    ]);
   // Travel requires membership in every war at a destination. Reserve both boss
   // sectors before decryption and each new pick before yielding to the insert.
   const excludedSectors = villageSectors.map((v) => v.sector);
@@ -473,7 +472,10 @@ export const syncWarCamps = async (
     }
   }
   await Promise.all(
-    dueEvents.map(async ({ w, rules, dueAt, wasCamp }) => {
+    dueEvents.map(async ({ w: schedule, rules, dueAt, wasCamp }) => {
+      const placement = worldWars.find((row) => row.id === schedule.id);
+      const w = { ...schedule, ...placement };
+      if (isWorldWar(w) && (!placement || !isObjectiveWarActive(w, now))) return;
       const openWindow = (durationHours: number) => {
         const durationMs = durationHours * 3600000;
         // An event that could not open during its whole window (e.g. no eligible sector) opens late.

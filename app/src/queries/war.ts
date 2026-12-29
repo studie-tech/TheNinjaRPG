@@ -95,6 +95,7 @@ import { insertValuesWhere, staleBattleClaim } from "@/queries/concurrency";
 import { announcementDeliverySet } from "@/queries/notifications";
 import {
   activeCypherHuntSql,
+  activeWorldWarWhere,
   cypherHuntTargetSql,
   livingWorldWarParticipantWhere,
   pendingWarStep,
@@ -2918,16 +2919,25 @@ export const selectVillageForGetVillageMemberCount = (
     .from(village)
     .where(eq(village.id, villageId));
 
-/** Build the `war` listing, using predicates on `status` and `rules`. */
+/** Load the schedules for replay before choosing any new camp or hunt locations. */
 export const listActiveWarsWithRules = (client: Pick<DrizzleClient, "query">) =>
   client.query.war.findMany({
     where: and(eq(war.status, "ACTIVE"), isNotNull(war.rules)),
+  });
+
+/** Place due events using the settlements and shrine locations left after replay. */
+export const listWorldWarsForEventPlacement = (
+  client: Pick<DrizzleClient, "query">,
+  warIds: string[],
+) =>
+  client.query.war.findMany({
+    where: and(activeWorldWarWhere(), inArray(war.id, warIds)),
+    columns: { id: true },
     with: {
       participants: {
-        columns: warParticipantColumns,
-        with: { village: { columns: { id: true, name: true, sector: true } } },
+        columns: { villageId: true, warHealth: true, eliminatedAt: true },
       },
-      warObjectives: true,
+      warObjectives: { columns: { sector: true, destroyed: true } },
     },
   });
 

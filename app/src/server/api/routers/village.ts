@@ -357,20 +357,17 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx }) => {
       // Queries
-      const [updatedUser, activeWorldWar] = await Promise.all([
-        fetchUpdatedUser({
-          client: ctx.drizzle,
-          userId: ctx.userId,
-        }),
-        findActiveWorldWar(ctx.drizzle),
-      ]);
+      const updatedUser = await fetchUpdatedUser({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+      });
       let { user } = updatedUser;
       const { settings } = updatedUser;
       const village = user?.village;
 
       // Guards
       if (!user) return errorResponse("User does not exist");
-      if (activeWorldWar) {
+      if (user.activeWorldWarId) {
         return errorResponse("You cannot leave your village during a World War");
       }
       if (user.isOutlaw) return errorResponse("You are already an outlaw");
@@ -417,15 +414,14 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Queries
-      const [updatedUser, village, activeWorldWar] = await Promise.all([
+      const [updatedUser, village] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
         fetchVillage(ctx.drizzle, input.villageId),
-        findActiveWorldWar(ctx.drizzle),
       ]);
       let user = updatedUser.user;
       // Guards
       if (!user) return errorResponse("User does not exist");
-      if (activeWorldWar) {
+      if (user.activeWorldWarId) {
         return errorResponse("You cannot join a village during a World War");
       }
       if (!village) return errorResponse("Village does not exist");
@@ -562,11 +558,10 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetches
-      const [{ user, villages, relationships, requests }, activeWorldWar] =
-        await Promise.all([
-          fetchAllianceInfo(ctx.drizzle, ctx.userId),
-          findActiveWorldWar(ctx.drizzle),
-        ]);
+      const { user, villages, relationships, requests } = await fetchAllianceInfo(
+        ctx.drizzle,
+        ctx.userId,
+      );
 
       // Derived
       const villageId = user?.villageId;
@@ -599,7 +594,7 @@ export const villageRouter = createTRPCRouter({
       if (request) return errorResponse("Already have a pending request");
 
       // Check if alliance is possible
-      if (activeWorldWar) {
+      if (user.activeWorldWarId) {
         return errorResponse(
           input.type === "ALLIANCE"
             ? "Alliances cannot be formed during a World War"
@@ -651,11 +646,10 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetches
-      const [{ user, villages, relationships, requests }, activeWorldWar] =
-        await Promise.all([
-          fetchAllianceInfo(ctx.drizzle, ctx.userId),
-          findActiveWorldWar(ctx.drizzle),
-        ]);
+      const { user, villages, relationships, requests } = await fetchAllianceInfo(
+        ctx.drizzle,
+        ctx.userId,
+      );
 
       // Derived
       const request = requests.find((r) => r.id === input.id);
@@ -672,7 +666,7 @@ export const villageRouter = createTRPCRouter({
       if (request.status !== "PENDING") return errorResponse("Request not pending");
 
       // Check if alliance is possible
-      if (activeWorldWar) {
+      if (user.activeWorldWarId) {
         return errorResponse(
           request.type === "ALLIANCE"
             ? "Alliances cannot be formed during a World War"
