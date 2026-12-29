@@ -703,15 +703,21 @@ it.each([
   },
 );
 
-it("renders travel tools in the bottom bar", () => {
-  const view = render(
+it("pauses war discovery in the bottom bar while a building is open", () => {
+  const screen = (isInteractive: boolean) => (
     <TravelNavigationHarness>
-      <TravelScreen immersive />
-    </TravelNavigationHarness>,
+      <TravelScreen immersive isInteractive={isInteractive} />
+    </TravelNavigationHarness>
   );
+  const view = render(screen(true));
   fireEvent.click(view.getByRole("button", { name: "Map controls" }));
   expect(view.getByRole("button", { name: "Quick Travel" })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
+  expect(view.getByText("War")).toBeTruthy();
+  view.rerender(screen(false));
+  expect(view.queryByText("War")).toBeNull();
+  view.rerender(screen(true));
+  expect(view.getByText("War")).toBeTruthy();
 });
 
 it.each([false, true])(

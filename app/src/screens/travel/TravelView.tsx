@@ -567,7 +567,7 @@ export function TravelView({
       key: "operations",
       priority: 10,
       // Caravans stay out of the tutorial's guided map lessons.
-      node: (
+      node: isInteractive && (
         <WarFieldActions
           asMenu={immersive}
           includeCaravans={immersive && isSectorTools && !tutorialRunning}
