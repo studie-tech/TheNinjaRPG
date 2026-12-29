@@ -31,7 +31,6 @@ export const useActiveWars = (
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: "always",
       refetchOnReconnect: "always",
-      notifyOnChangeProps: ["data", "isFetchedAfterMount", "isSuccess"],
     },
   );
   const { refetch } = query;
@@ -70,52 +69,41 @@ export const useWarRoomWars = (
   const {
     data: wars,
     refetch,
+    fetchStatus,
     isFetchedAfterMount,
     isSuccess,
   } = useActiveWars(villageId, { enabled, timeDiff });
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
   // The card may already be refreshing the profile when its invalidation removes it.
-  const refreshedWarId = useRef<string | null>(null);
+  // An undefined ID identifies a pre-war profile. Null means no refresh yet.
+  const refreshedWarId = useRef<string | undefined | null>(null);
   const refreshWarProfile = useCallback(async () => {
-    if (!activeWorldWarId || refreshedWarId.current === activeWorldWarId) return;
+    if (!isEligible || refreshedWarId.current === activeWorldWarId) return;
     refreshedWarId.current = activeWorldWarId;
     await refreshUser();
-  }, [activeWorldWarId, refreshUser]);
+  }, [activeWorldWarId, isEligible, refreshUser]);
   const observed = useRef<{
     villageId: string;
     activeWorldWarId?: string;
-    trackedWarId?: string;
   } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     const previous =
       observed.current?.villageId === villageId ? observed.current : null;
-    const trackedWarId = previous ? previous.trackedWarId : activeWorldWarId;
-    const matchingWarId =
-      listedWorldWarId === activeWorldWarId ? listedWorldWarId : undefined;
-    observed.current = {
-      villageId,
-      activeWorldWarId,
-      trackedWarId: confirmed ? matchingWarId : trackedWarId,
-    };
+    // Remember the opening profile. A later change must wait for an older read
+    // to settle so the follow-up cannot join the request it needs to replace.
+    if (previous && fetchStatus !== "idle") return;
+    observed.current = { villageId, activeWorldWarId };
+    if (refreshedWarId.current !== activeWorldWarId) refreshedWarId.current = null;
+    if (listedWorldWarId === activeWorldWarId) return;
     // Travel can cache the list before the profile changes. Excluded settlements
     // legitimately have the global lock without a participant card.
     const shouldCheck = previous
       ? previous.activeWorldWarId !== activeWorldWarId
-      : isEligible;
-    if (shouldCheck && listedWorldWarId !== activeWorldWarId)
-      void refetch({ cancelRefetch: false });
-    // A summary can unmount the card before it sees the end. Reconcile only the
-    // opening lock or a war the profile and a confirmed summary agreed on.
-    if (
-      confirmed &&
-      isEligible &&
-      trackedWarId &&
-      trackedWarId === activeWorldWarId &&
-      listedWorldWarId !== trackedWarId
-    )
-      void refreshWarProfile();
+      : isEligible && !confirmed;
+    if (shouldCheck) void refetch({ cancelRefetch: false });
+    else if (confirmed) void refreshWarProfile();
   }, [
     enabled,
     villageId,
@@ -123,6 +111,7 @@ export const useWarRoomWars = (
     listedWorldWarId,
     isEligible,
     confirmed,
+    fetchStatus,
     refetch,
     refreshWarProfile,
   ]);
