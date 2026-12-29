@@ -47,7 +47,6 @@ import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
-import { resourcePin } from "@/libs/fieldResources";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import type { SectorTool } from "@/libs/rendering/world3d/sectorPreview";
 import {
@@ -59,6 +58,7 @@ import {
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { applyBrush, brushCells, moveAnchor } from "@/libs/sector-map/editing";
 import { generateSectorMap } from "@/libs/sector-map/generate";
+import { resourcePin } from "@/libs/sector-map/resources";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import {

@@ -201,6 +201,45 @@ describeWithDatabase("personal gathering", () => {
       stopped.userPatch?.questData?.find((row) => row.id === questId)?.fieldWork?.timer,
     ).toBeUndefined();
   });
+  it("keeps unreleased deposits out of both ordinary and staff play-as-player rotations", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing definition");
+    await db
+      .update(sectorMap)
+      .set({
+        normalizedJson: {
+          ...map,
+          anchors: map.anchors.filter((a) => a.key === "spawn.default"),
+        },
+      })
+      .where(eq(sectorMap.id, "map-a"));
+    const visible = await caller.gathering.sources({ sector });
+    const hiddenId = "6ZJXM2gA85XXlLc5jwjPQ";
+    await insertQuests([
+      { ...definition, id: hiddenId, hidden: true, name: "Fractured Ore" },
+    ]);
+    expect(await caller.gathering.sources({ sector })).toEqual(visible);
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, userId));
+    const site = (await caller.gathering.sources({ sector })).find(
+      (q) => q.questId === hiddenId,
+    );
+    if (!site) throw new Error("Missing editor preview");
+    expect(site.appearance.name).toBe("Fractured Ore");
+    await db
+      .update(userData)
+      .set({ playsAsPlayer: true, longitude: site.x, latitude: site.y })
+      .where(eq(userData.userId, userId));
+    expect(await caller.gathering.sources({ sector })).toEqual(visible);
+    expect((await caller.gathering.work({ ...site, action: "start" })).success).toBe(
+      false,
+    );
+    expect(await db.query.questHistory.findMany()).toHaveLength(0);
+  });
   it("holds work across refreshes and pays both parts of the collection once across tabs", async () => {
     const { db, caller, site, timer, finish } = await setup();
     expect(timer.deadline - timer.start).toBe(12000);

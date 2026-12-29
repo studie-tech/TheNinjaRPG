@@ -1,6 +1,6 @@
 import alea from "alea";
 import { MAP_WORLD_COLUMNS, OverworldHabitats } from "@/drizzle/constants";
-import type { Quest, QuestHistory } from "@/drizzle/schema";
+import type { Quest, QuestHistory, UserData } from "@/drizzle/schema";
 import {
   fieldObjective,
   type ResourceSite,
@@ -11,6 +11,16 @@ import { sectorGridPosition } from "@/libs/sector-map/world-grid";
 import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { habitatSectorPool } from "@/server/utils/sectorMap";
+import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
+
+/** Unreleased harvests may neither surface nor reserve tiles on a player's map. */
+export const visibleResourceDefinitions = <T extends Pick<Quest, "hidden">>(
+  quests: T[],
+  user: Pick<UserData, "role" | "playsAsPlayer">,
+) =>
+  canPlayHiddenQuests(getContentRole(user))
+    ? quests
+    : quests.filter((quest) => !quest.hidden);
 
 /**
  * Random collections form personal seams across suitable land. A completed receipt

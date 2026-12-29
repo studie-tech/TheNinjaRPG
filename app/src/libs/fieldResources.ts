@@ -1,14 +1,9 @@
 import alea from "alea";
 import type { OverworldHabitat } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { resourceGround } from "@/libs/sector-map/resources";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
-import {
-  getConnectedWalkableKeys,
-  getNeighborCoordinates,
-  getSectorTileKey,
-  postCells,
-  resolveSectorAnchor,
-} from "@/libs/sector-map/validation";
+import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { rewardPayloads } from "@/validators/rewardPackages";
 
 export type ResourceKind = "ore" | "flower" | "moss" | "grass" | "crystal";
@@ -42,7 +37,7 @@ const mineral = (
 ): ResourceProfile => ({ name, kind, color, accent, habitat: "rock", biome });
 
 /** Appearance defaults for published resource collections. All terms and rewards come from the quest. */
-const profiles: Readonly<Record<string, ResourceProfile>> = {
+const standardProfiles: Readonly<Record<string, ResourceProfile>> = {
   etRS8lEAPgfAf7wl8iyl_: mineral("Copper vein", "#da6931", "#65d4b8"),
   HPUZcNvaep3HcymPIFbOC: mineral("Iron vein", "#96b3d2", "#ebede6"),
   TXtI1f_Z7XoZMqG4WxGdd: plant("Murkshade", "shade", "#8c55d7", "#f8bb70"),
@@ -108,6 +103,19 @@ const profiles: Readonly<Record<string, ResourceProfile>> = {
     "snow",
     "crystal",
   ),
+};
+
+/** Visibility comes from the live quest and the viewer's content role, never its appearance. */
+const profiles: Readonly<Record<string, ResourceProfile>> = {
+  ...standardProfiles,
+  "2Dr12Fbf3q1p4ic1O_cw6": plant("Celestial Thristle", "shore", "#9274fb", "#d9ffff"),
+  qc1_GDR6_nzscDO9SHVUO: plant("Shadeleaf", "shade", "#416b75", "#67d6a5", "grass"),
+  ziucpd6c2NALT3_Hfa0Rj: plant("Shiverthorn", "rock", "#8abee4", "#fcdbff", "grass"),
+  _N1TWmzKDwpuo7RGDRn1I: plant("Solar Petal", "sun", "#f7b609", "#fff4b8"),
+  "6ZJXM2gA85XXlLc5jwjPQ": mineral("Fractured Ore", "#827c8a", "#ebddac", "desert"),
+  Ak2VzIKCIAPfmxwBExzVg: plant("Starfire Petal", "sun", "#ee6049", "#fee789"),
+  fdRCEuN0S2H1Lc9CzgIfE: plant("Widow's Kiss", "shade", "#62245d", "#e3355e"),
+  HDr66lj_pbpBo6NWhy1S2: plant("Zephyr Seed", "sun", "#7aba7c", "#e4fece", "grass"),
 };
 
 /** Solo timed collections can settle together. Keep adventures and edited reward modes on their own path. */
@@ -191,113 +199,6 @@ export type ResourceSite = SectorCoordinate & {
 
 const key = (point: SectorCoordinate) => getSectorTileKey(point.x, point.y);
 
-const resourceGround = (map: NormalizedSectorMap) => {
-  const spawn = resolveSectorAnchor(map, "spawn.default");
-  if (!spawn) return [];
-  const reachable = getConnectedWalkableKeys(map, spawn);
-  const excluded = new Set<string>();
-  const reserve = (point: SectorCoordinate) => {
-    excluded.add(key(point));
-    for (const neighbor of getNeighborCoordinates(point)) excluded.add(key(neighbor));
-  };
-  const approaches = new Set<string>();
-  const residents = new Set<string>();
-  const exits = new Set(map.exits.map((exit) => exit.fromAnchor));
-  for (const anchor of map.anchors) {
-    if (anchor.post && !exits.has(anchor.key) && !anchor.key.startsWith("spawn.")) {
-      // A post occupies the speaker's tile and the player's approach. The open ground
-      // next to them is a last resort on islands with little room between residents.
-      for (const point of postCells(anchor)) {
-        excluded.add(key(point));
-        const border = point === anchor ? approaches : residents;
-        for (const neighbor of getNeighborCoordinates(point)) border.add(key(neighbor));
-      }
-    } else if (exits.has(anchor.key) || !anchor.key.startsWith("resource.")) {
-      for (const point of postCells(anchor)) reserve(point);
-    }
-  }
-  for (const building of map.buildings ?? []) reserve(building);
-  const shade = new Set<string>();
-  const rock = new Set<string>();
-  const water = new Set<string>();
-  for (const object of map.objects) {
-    if (object.type === "anchor") continue;
-    if (object.type !== "decoration") {
-      reserve(object);
-      continue;
-    }
-    if (object.assetKey?.startsWith("grass.")) continue;
-    excluded.add(key(object));
-    if (object.assetKey?.startsWith("tree.")) shade.add(key(object));
-    if (object.assetKey?.startsWith("rock.")) rock.add(key(object));
-  }
-  for (const tile of map.tiles) {
-    if (
-      tile.zone === "water" ||
-      tile.terrain === "ocean" ||
-      tile.battleBiome === "ocean"
-    )
-      water.add(key(tile));
-  }
-  return map.tiles
-    .flatMap((tile) => {
-      const id = key(tile);
-      if (
-        excluded.has(id) ||
-        water.has(id) ||
-        tile.blocked ||
-        (tile.zone !== "wilderness" && tile.zone !== "village") ||
-        tile.x === 0 ||
-        tile.y === 0 ||
-        tile.x >= map.width - 1 ||
-        tile.y >= map.height - 1 ||
-        !reachable.has(id)
-      )
-        return [];
-      const neighbors = getNeighborCoordinates(tile).map(key);
-      const trees = neighbors.filter((n) => shade.has(n)).length;
-      const stones = neighbors.filter((n) => rock.has(n)).length;
-      const shore = neighbors.some((n) => water.has(n));
-      const dry = tile.terrain !== "ice";
-      return [
-        {
-          id,
-          clearance: residents.has(id) ? 2 : approaches.has(id) ? 1 : 0,
-          x: tile.x,
-          y: tile.y,
-          score: {
-            rock: Number(stones > 0) * 3 + Number(trees === 0) + Number(dry),
-            shade: Number(trees > 0 && trees < 4) * 3 + Number(shore) + 2 * Number(dry),
-            shore: Number(shore) * 4 + Number(dry),
-            sun: Number(trees === 0) * 2 + Number(dry) * 2 + Number(!stones),
-          },
-        },
-      ];
-    })
-    .sort((a, b) => a.clearance - b.clearance || a.y - b.y || a.x - b.x);
-};
-
-/** Select the next free rotation only when a pin could be used by the published map. */
-export const resourcePin = (
-  map: NormalizedSectorMap,
-  cell: SectorCoordinate,
-  questId: string,
-) => {
-  if (
-    map.anchors.some((anchor) => key(anchor) === key(cell)) ||
-    !resourceGround(map).some((tile) => tile.id === key(cell))
-  )
-    return {
-      error: "Select open, reachable ground away from buildings, exits and other pins.",
-    };
-  const id = Array.from({ length: 4 }, (_, i) => `resource.${questId}.${i}`).find(
-    (id) => !map.anchors.some((anchor) => anchor.key === id),
-  );
-  return id
-    ? { anchor: { key: id, x: cell.x, y: cell.y } }
-    : { error: "All four sites are pinned." };
-};
-
 /**
  * Reserve a small rotation of distinct pockets per species. A completion moves only that
  * species, so another harvest or a rank change cannot move a site under a player's feet.
@@ -314,7 +215,7 @@ export const resourcePockets = (
           return profile ? [[quest.id, profile] as const] : [];
         })
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    : Object.entries(profiles);
+    : Object.entries(standardProfiles);
   const candidates = resourceGround(map);
   const pockets = new Map<string, SectorCoordinate[]>();
   const used = new Set<string>();

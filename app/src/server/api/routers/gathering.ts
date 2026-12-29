@@ -46,6 +46,7 @@ import {
   canPinResourceInSector,
   nextFieldAttempt,
   resourceSectors,
+  visibleResourceDefinitions,
 } from "@/server/utils/fieldResources";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
@@ -79,7 +80,7 @@ export const gatheringRouter = createTRPCRouter({
   sources: protectedProcedure
     .input(z.object({ sector: sectorIdSchema }))
     .query(async ({ ctx, input }) => {
-      const [user, quests, world] = await Promise.all([
+      const [user, catalog, world] = await Promise.all([
         findResourceViewer(ctx.drizzle, ctx.userId),
         fetchQuestDiscoveryCandidates(ctx.drizzle, ctx.userId, {
           questTypes: ["gathering"],
@@ -88,6 +89,7 @@ export const gatheringRouter = createTRPCRouter({
       ]);
       if (!world || user?.occupation !== "GATHERING" || user.sector !== input.sector)
         return [];
+      const quests = visibleResourceDefinitions(catalog, user);
       const pockets = resourcePockets(world.map, quests);
       return quests.flatMap((quest) => {
         const current = user.questData?.find((t) => t.id === quest.id);
@@ -142,7 +144,7 @@ export const gatheringRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { userId, drizzle: client } = ctx;
-      const [snapshot, quests, history, world, candidates] = await Promise.all([
+      const [snapshot, catalog, history, world, candidates] = await Promise.all([
         fetchUpdatedUser({
           client,
           userId,
@@ -155,7 +157,6 @@ export const gatheringRouter = createTRPCRouter({
         input.action === "finish" ? selectItemForUpdateRewards2(client) : [],
       ]);
       const { user } = snapshot;
-      const quest = quests.find((q) => q.id === input.questId);
       if (
         !user ||
         snapshot.isPyramidIsolated ||
@@ -165,6 +166,8 @@ export const gatheringRouter = createTRPCRouter({
         user.battleId
       )
         return errorResponse("Wake up and finish combat before gathering.");
+      const quests = visibleResourceDefinitions(catalog, user);
+      const quest = quests.find((q) => q.id === input.questId);
       if (
         !quest ||
         !world ||

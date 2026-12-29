@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test";
-import { resourcePin, resourcePockets } from "@/libs/fieldResources";
+import { resourcePockets } from "@/libs/fieldResources";
+import { resourcePin } from "@/libs/sector-map/resources";
 import { postCells } from "@/libs/sector-map/validation";
 import { sectorMap } from "../setup/sectorMap";
 

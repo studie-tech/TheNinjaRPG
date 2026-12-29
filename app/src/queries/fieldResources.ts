@@ -25,6 +25,8 @@ export const fieldWorkConditions = (user: UserData, site: ResourceSite) => [
   eq(userData.occupation, "GATHERING"),
   eq(userData.gatheringExperience, user.gatheringExperience),
   eq(userData.rank, user.rank),
+  eq(userData.role, user.role),
+  eq(userData.playsAsPlayer, user.playsAsPlayer),
   sql`${userData.villageId} <=> ${user.villageId}`,
   sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${site.questId}`,
   sql`EXISTS (SELECT 1 FROM ${sectorMap} WHERE ${sectorMap.id} = ${site.mapId} AND ${sectorMap.sector} = ${site.sector} AND ${sectorMap.status} = 'PUBLISHED')`,
