@@ -2,10 +2,10 @@ import { nanoid } from "nanoid";
 import {
   MAX_IMAGE_DECODED_PIXELS,
   MAX_IMAGE_SOURCE_BYTES,
-  readBoundedResponseBody,
   renderThumbnailBuffer,
 } from "@/libs/replicate";
 import { extensionCustomId, servedUfsUrl, UPLOADTHING_HOST } from "@/libs/uploadthing";
+import { readBoundedBody } from "@/server/utils/readBoundedBody";
 
 const FORMAT_META = {
   png: { extension: "png", type: "image/png" },
@@ -161,7 +161,7 @@ export const optimizeAvatarImage = async (file: {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok || !response.body) return original;
-    const bytes = await readBoundedResponseBody(response, MAX_IMAGE_SOURCE_BYTES);
+    const bytes = await readBoundedBody(response, MAX_IMAGE_SOURCE_BYTES);
     if (!bytes.length) return original;
     const { optimized } = await tryOptimizeAvatarBuffer(bytes);
     if (!optimized) return original;

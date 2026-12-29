@@ -5,6 +5,7 @@ import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
 import { SITE_URL } from "@/drizzle/constants";
 import { metaDeletion, sanctionTombstone } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import * as clerk from "@/server/utils/metaDeletion/clerk";
 import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
 import { afterTasks } from "../../../setup/after";
@@ -78,6 +79,23 @@ describe("Meta callback authentication", () => {
     );
     expect(insert).not.toHaveBeenCalled();
   });
+  it("cancels a chunked form that exceeds 16 KiB even without a length header", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16384));
+        controller.enqueue(new Uint8Array(1));
+      },
+      cancel,
+    });
+    const form = new Request(url, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    expect((await POST(form)).status).toBe(413);
+    expect(cancel).toHaveBeenCalled();
+  });
   it("does not acknowledge or schedule an unsaved request", async () => {
     stubDatabase({
       insert: () => {
@@ -98,9 +116,9 @@ describeWithDatabase("durable Meta requests", () => {
     await resetTables(metaDeletion, sanctionTombstone);
     vi.spyOn(sentry, "captureException").mockReturnValue("test");
   });
-  const accept = async () => {
+  const accept = async (value = sign()) => {
     const tasks: Array<() => unknown> = [];
-    const response = await afterTasks.run(tasks, () => POST(request()));
+    const response = await afterTasks.run(tasks, () => POST(request(value)));
     expect(response.status).toBe(200);
     const data = (await response.json()) as { url: string; confirmation_code: string };
     expect(data.confirmation_code).toMatch(/^[a-f0-9]{64}$/);
@@ -147,6 +165,34 @@ describeWithDatabase("durable Meta requests", () => {
     await db.update(metaDeletion).set({ completedAt: new Date(0) });
     await processMetaDeletions();
     expect((await GET(a.link)).status).toBe(404);
+  });
+  it("finishes a slow receipt and leaves the next one unclaimed", async () => {
+    const db = await getTestDatabase();
+    await accept();
+    await accept(sign({ user_id: "54321" }));
+    vi.spyOn(clerk, "removeFacebookLogin").mockImplementation(async () => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    });
+    await processMetaDeletions();
+    const rows = await db.select().from(metaDeletion);
+    expect(rows.map((r) => r.attempts).sort()).toEqual([0, 1]);
+    expect(rows.filter((r) => r.completedAt)).toHaveLength(1);
+  });
+  it("defers manual review for a day and alerts staff on each review", async () => {
+    const db = await getTestDatabase();
+    const remove = vi.spyOn(clerk, "removeFacebookLogin").mockResolvedValue("review");
+    const a = await accept();
+    await a.run();
+    const [row] = await db.select().from(metaDeletion);
+    expect(row?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 86_390_000);
+    expect(row?.leaseId).toBeNull();
+    expect(row?.encryptedId).toBeTruthy();
+    await processMetaDeletions();
+    expect(remove).toHaveBeenCalledTimes(1);
+    await db.update(metaDeletion).set({ nextAttemptAt: new Date(0) });
+    await processMetaDeletions();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(sentry.captureException).toHaveBeenCalledTimes(2);
   });
   it("retries a failed lookup through the cleaner without claiming success", async () => {
     const db = await getTestDatabase();

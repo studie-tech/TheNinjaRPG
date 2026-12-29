@@ -5,8 +5,8 @@ import { removeFacebookLogin } from "@/server/utils/metaDeletion/clerk";
 const id = "12345678901234567";
 const issued = new Date();
 const account = {
-  id: "idn_fb",
-  external_account_id: "eac_fb",
+  id: "eac_fb",
+  identification_id: "idn_fb",
   provider: "oauth_facebook",
   provider_user_id: id,
   first_name: "First",
@@ -23,7 +23,12 @@ const user = {
   created_at: 1000,
   updated_at: 2000,
   external_accounts: [account],
-  email_addresses: [{ linked_to: [], verification: { strategy: "email_code" } }],
+  email_addresses: [
+    {
+      linked_to: [{ id: account.identification_id, type: account.provider }],
+      verification: { strategy: "email_code", status: "verified" },
+    },
+  ],
 };
 const original = env.CLERK_SECRET_KEY;
 beforeEach(() => {
@@ -94,22 +99,31 @@ describe("Facebook login removal", () => {
     await removeFacebookLogin(id, issued);
     expect(calls).toHaveBeenCalledTimes(1);
   });
-  it("flags an address that depends on Facebook without deleting the account", async () => {
-    const calls = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      Response.json([
-        {
-          ...user,
-          email_addresses: [
-            {
-              linked_to: [{ id: account.id }],
-              verification: { strategy: "from_oauth_facebook" },
-            },
-          ],
-        },
-      ]),
+  it("requires independent verification before unlinking a Facebook email", async () => {
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk mutation"));
+    for (const [link, strategy, status] of [
+      [account.identification_id, "email_code", "failed"],
+      [account.identification_id, "email_link", "expired"],
+      [account.id, "email_code", "unverified"],
+      [account.id, "email_link", undefined],
+      [undefined, "from_oauth_facebook", "verified"],
+    ]) {
+      const linked_to = link ? [{ id: link, type: account.provider }] : [];
+      calls.mockResolvedValueOnce(
+        Response.json([
+          {
+            ...user,
+            email_addresses: [{ linked_to, verification: { strategy, status } }],
+          },
+        ]),
+      );
+      expect(await removeFacebookLogin(id, issued)).toBe("review");
+    }
+    expect(calls.mock.calls.every(([, options]) => options?.method === "GET")).toBe(
+      true,
     );
-    expect(await removeFacebookLogin(id, issued)).toBe("review");
-    expect(calls).toHaveBeenCalledTimes(1);
   });
   it("stops on ambiguous results or a mismatched identity", async () => {
     const calls = vi.spyOn(globalThis, "fetch");

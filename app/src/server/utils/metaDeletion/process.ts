@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
 import {
   claimMetaDeletion,
-  completeMetaDeletion,
+  finishMetaDeletionAttempt,
   listDueMetaDeletions,
   pruneMetaReceipts,
   removeMetaSanctionHash,
@@ -24,7 +24,11 @@ export const processMetaDeletions = async (code?: string) => {
       listDueMetaDeletions(drizzleDB, now, code),
       code ? undefined : pruneMetaReceipts(drizzleDB),
     ]);
+    // Leave room for the remaining hourly tasks. A started receipt can still
+    // need five ten-second Clerk calls, so stop claiming after ten seconds.
+    const claimDeadline = now.getTime() + 10_000;
     for (const job of jobs) {
+      if (!code && Date.now() >= claimDeadline) break;
       const leaseId = nanoid();
       const claim = await claimMetaDeletion(drizzleDB, job.code, leaseId, now);
       if (claim.rowsAffected !== 1) continue;
@@ -34,18 +38,20 @@ export const processMetaDeletions = async (code?: string) => {
         const outcome = await removeFacebookLogin(id, job.issuedAt);
         const hash = hashSanctionIdentifier("oauth", `facebook:${id}`);
         await retryOnDeadlock(() => removeMetaSanctionHash(drizzleDB, hash));
+        const result = await finishMetaDeletionAttempt(
+          drizzleDB,
+          job.code,
+          leaseId,
+          outcome ?? "complete",
+        );
+        if (result.rowsAffected !== 1) throw new Error("Lost lease");
         if (outcome === "review") {
           // A receipt prefix lets staff locate the job without disclosing the status URL.
-          if (job.attempts === 0 || job.attempts % 24 === 0) {
-            Sentry.captureException(new Error("Facebook-linked email needs review"), {
-              tags: { task: "meta-deletion" },
-              extra: { receiptPrefix: job.code.slice(0, 12) },
-            });
-          }
-          continue;
+          Sentry.captureException(new Error("Facebook-linked email needs review"), {
+            tags: { task: "meta-deletion" },
+            extra: { receiptPrefix: job.code.slice(0, 12) },
+          });
         }
-        const result = await completeMetaDeletion(drizzleDB, job.code, leaseId);
-        if (result.rowsAffected !== 1) throw new Error("Lost lease");
       } catch {
         Sentry.captureException(new Error("Facebook data deletion needs a retry"), {
           tags: { task: "meta-deletion" },

@@ -15,6 +15,7 @@ export const enqueueMetaDeletion = (
       set: { code: request.code },
     });
 
+/** Expose only progress information to the public receipt handler. */
 export const lookupMetaReceipt = (db: DrizzleClient, code: string) =>
   db.query.metaDeletion.findFirst({
     columns: { completedAt: true, attempts: true },
@@ -28,6 +29,7 @@ const due = (now: Date, code?: string) =>
     lte(metaDeletion.nextAttemptAt, now),
   );
 
+/** Fetch one requested receipt or the oldest due batch for the hourly cleaner. */
 export const listDueMetaDeletions = (db: DrizzleClient, now: Date, code?: string) =>
   db.query.metaDeletion.findMany({
     where: due(now, code),
@@ -51,16 +53,23 @@ export const claimMetaDeletion = (
     })
     .where(due(now, code));
 
-export const completeMetaDeletion = (
+/** Release the owned lease, retaining the encrypted ID only for a daily review retry. */
+export const finishMetaDeletionAttempt = (
   db: DrizzleClient,
   code: string,
   leaseId: string,
+  outcome: "review" | "complete",
 ) =>
   db
     .update(metaDeletion)
-    .set({ encryptedId: null, leaseId: null, completedAt: new Date() })
+    .set(
+      outcome === "review"
+        ? { leaseId: null, nextAttemptAt: secondsFromNow(86400) }
+        : { encryptedId: null, leaseId: null, completedAt: new Date() },
+    )
     .where(and(eq(metaDeletion.code, code), eq(metaDeletion.leaseId, leaseId)));
 
+/** Expire only completed receipts after the status retention period. */
 export const pruneMetaReceipts = (db: DrizzleClient) =>
   db
     .delete(metaDeletion)

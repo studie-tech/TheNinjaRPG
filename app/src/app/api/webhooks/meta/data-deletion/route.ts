@@ -8,6 +8,7 @@ import {
   prepareMetaDeletion,
   verifyMetaDeletion,
 } from "@/server/utils/metaDeletion/request";
+import { readBoundedBody } from "@/server/utils/readBoundedBody";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -28,11 +29,19 @@ export async function POST(request: Request) {
   const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded" && type !== "multipart/form-data")
     return message("Expected form data.", 415);
-  if (Number(request.headers.get("content-length")) > 16384)
-    return message("Request too large.", 413);
-  const form = await request.formData().catch(() => null);
-  const entries = form?.getAll("signed_request");
-  const signed = entries?.length === 1 ? entries[0] : null;
+  let form: FormData;
+  try {
+    const bytes = await readBoundedBody(request, 16 * 1024);
+    form = await new Response(new Uint8Array(bytes), {
+      headers: request.headers,
+    }).formData();
+  } catch (error) {
+    return error instanceof RangeError
+      ? message("Request too large.", 413)
+      : message("Invalid form.", 400);
+  }
+  const entries = form.getAll("signed_request");
+  const signed = entries.length === 1 ? entries[0] : null;
   if (typeof signed !== "string" || signed.length > 8192)
     return message("Invalid form.", 400);
   const data = verifyMetaDeletion(signed, secret);

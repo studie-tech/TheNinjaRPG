@@ -7,6 +7,7 @@ import { env } from "@/env/server.mjs";
 import { isGameMediaUrl, servedUfsUrl } from "@/libs/uploadthing";
 import { fetchAttributes } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
+import { readBoundedBody } from "@/server/utils/readBoundedBody";
 import type { GenerateAudioInput } from "@/validators/audio";
 
 export const MAX_IMAGE_SOURCE_BYTES = 8 * 1024 * 1024;
@@ -27,52 +28,6 @@ const getReplicateInstance = async () => {
   return replicateInstance;
 };
 
-/**
- * Read a fetch response body into a Buffer up to `maxBytes`, cancelling the stream
- * immediately if `Content-Length` or streamed chunks exceed the cap.
- */
-export const readBoundedResponseBody = async (
-  response: Response,
-  maxBytes: number,
-): Promise<Buffer> => {
-  const contentLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new Error(`Response body exceeds ${maxBytes} bytes`);
-  }
-  if (!response.body) {
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > maxBytes) {
-      throw new Error(`Response body exceeds ${maxBytes} bytes`);
-    }
-    return bytes;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  let finished = false;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        finished = true;
-        break;
-      }
-      length += value.length;
-      if (length > maxBytes) {
-        throw new Error(`Response body exceeds ${maxBytes} bytes`);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    if (!finished) {
-      await reader.cancel().catch(() => undefined);
-    }
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks, length);
-};
-
 /** A single file produced by a Replicate model, whatever shape the SDK returned it in. */
 export type ReplicateFile = {
   /** The file's URL on Replicate's delivery host (or a data: URI). */
@@ -89,7 +44,7 @@ const fetchBlob = async (url: string, signal?: AbortSignal, maxBytes?: number) =
     throw new Error(`Failed to download Replicate output (${response.status})`);
   }
   if (maxBytes !== undefined) {
-    const bytes = await readBoundedResponseBody(response, maxBytes);
+    const bytes = await readBoundedBody(response, maxBytes);
     const type = response.headers.get("content-type") ?? undefined;
     return new Blob([new Uint8Array(bytes)], type ? { type } : undefined);
   }

@@ -14,7 +14,9 @@ const userSchema = z.object({
   image_url: z.string(),
   email_addresses: z.array(
     z.object({
-      verification: z.object({ strategy: z.string().nullish() }).nullish(),
+      verification: z
+        .object({ strategy: z.string().nullish(), status: z.string().nullish() })
+        .nullish(),
       linked_to: z.array(z.object({ id: z.string() })),
     }),
   ),
@@ -22,6 +24,7 @@ const userSchema = z.object({
     z.object({
       id: z.string(),
       external_account_id: z.string().nullish(),
+      identification_id: z.string().nullish(),
       provider: z.string(),
       provider_user_id: z.string(),
       created_at: z.number().int().positive(),
@@ -90,14 +93,20 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
   // A Facebook-verified address can be the required primary login. It needs
   // separate ownership verification before removal, never whole-account deletion.
   if (
-    user.email_addresses.some(
-      (e) =>
-        e.verification?.strategy === "oauth_facebook" ||
-        e.verification?.strategy === "from_oauth_facebook" ||
-        (e.verification?.strategy !== "email_code" &&
-          e.verification?.strategy !== "email_link" &&
-          e.linked_to.some((l) => l.id === account.id || l.id === externalId)),
-    )
+    user.email_addresses.some(({ verification, linked_to }) => {
+      const strategy = verification?.strategy;
+      if (strategy === "oauth_facebook" || strategy === "from_oauth_facebook")
+        return true;
+      if (
+        verification?.status === "verified" &&
+        (strategy === "email_code" || strategy === "email_link")
+      )
+        return false;
+      return linked_to.some(
+        ({ id }) =>
+          id === account.identification_id || id === account.id || id === externalId,
+      );
+    })
   ) {
     return "review" as const;
   }
