@@ -191,6 +191,51 @@ it("keeps the war summary live but silences field notices while spectating", asy
   expect(notices).toHaveBeenCalledWith("war.getWarCypherNotices");
 });
 
+const dashboard = () => (
+  <AppRouterContext.Provider value={testRouter("dashboard")}>
+    <WarDashboardNotices />
+  </AppRouterContext.Provider>
+);
+
+it("keeps cancelled offers hidden in excluded villages and resumes discovery after a World War", async () => {
+  const { user } = fieldProfile();
+  user.village.pvpDisabled = true;
+  const invitation = {
+    id: "contract",
+    tokens: 1,
+    acceptedAt: null,
+    village: { name: "Ally" },
+    war: { attackerVillage: { name: "Ally" }, defenderVillage: { name: "Enemy" } },
+  };
+  const offers = vi.fn(() => [invitation]);
+  const tab = warClient([], (path) =>
+    path === "war.getMercenaryOffers" ? offers() : [],
+  );
+  const view = render(dashboard(), { wrapper: tab.wrapper });
+  await settle();
+  expect(view.getByText("Accept contract")).toBeDefined();
+  view.unmount();
+
+  offers.mockClear().mockReturnValue([]);
+  user.activeWorldWarId = "world";
+  const reopened = render(dashboard(), { wrapper: tab.wrapper });
+  expect(reopened.queryByText("Accept contract")).toBeNull();
+  await advance(60_000);
+  expect(offers).not.toHaveBeenCalled();
+
+  user.activeWorldWarId = undefined;
+  reopened.rerender(dashboard());
+  expect(reopened.queryByText("Accept contract")).toBeNull();
+  await settle();
+  expect(offers).toHaveBeenCalledTimes(1);
+  expect(reopened.queryByText("Accept contract")).toBeNull();
+
+  offers.mockReturnValue([{ ...invitation, id: "new" }]);
+  await advance(60_000);
+  expect(offers).toHaveBeenCalledTimes(2);
+  expect(reopened.getByText("Accept contract")).toBeDefined();
+});
+
 it("pauses dashboard notices during elimination and resumes discovery when the World War ends", async () => {
   const { user, refreshUser } = fieldProfile("war");
   const endsAt = new Date(now + 5000);
@@ -201,15 +246,10 @@ it("pauses dashboard notices during elimination and resumes discovery when the W
     return [{ id: "notice", sector: 20, warType: "WORLD_WAR", endsAt }];
   });
   const tab = warClient([], read);
-  const router = testRouter("dashboard");
-  const dashboard = () => (
-    <AppRouterContext.Provider value={router}>
-      <WarDashboardNotices />
-    </AppRouterContext.Provider>
-  );
   const view = render(dashboard(), { wrapper: tab.wrapper });
   await settle();
   expect(view.getAllByRole("link")).toHaveLength(2);
+  expect(read).not.toHaveBeenCalledWith("war.getMercenaryOffers");
 
   read.mockClear();
   user.activeWars = [];
@@ -223,6 +263,7 @@ it("pauses dashboard notices during elimination and resumes discovery when the W
   await advance(60_000);
   expect(read).not.toHaveBeenCalledWith("war.getWarCampNotices");
   expect(read).not.toHaveBeenCalledWith("war.getWarCypherNotices");
+  expect(read).not.toHaveBeenCalledWith("war.getMercenaryOffers");
   expect(refreshUser).not.toHaveBeenCalled();
 
   user.activeWorldWarId = undefined;

@@ -20,11 +20,13 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 export const WarDashboardNotices = () => {
   const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
   // Outside World War, mercenaries can receive notices with no village war in their profile.
-  const { data: noticesEnabled = false, timeDiff } = useRequiredUserDataSelector(
-    (user) =>
+  const { data: access, timeDiff } = useRequiredUserDataSelector((user) => ({
+    canReceiveOffers: !user.activeWorldWarId,
+    noticesEnabled:
       !user.activeWorldWarId ||
       !!user.activeWars?.some((war) => war.id === user.activeWorldWarId),
-  );
+  }));
+  const noticesEnabled = access?.noticesEnabled ?? false;
   const utils = api.useUtils();
   const claims = api.war.getWarPointClaims.useQuery(undefined, {
     refetchInterval: 60000,
@@ -78,7 +80,7 @@ export const WarDashboardNotices = () => {
     hasError;
   return (
     <>
-      <MercenaryOffers />
+      {access?.canReceiveOffers && <MercenaryOffers />}
       {hasUpdates && (
         <div className="mb-4">
           <ContentBox title="War updates" alreadyHasH1>
