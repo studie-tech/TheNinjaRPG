@@ -56,9 +56,16 @@ describe("Facebook login removal", () => {
     stubDatabase({ execute });
   });
   it("matches the exact provider ID, clears only imported fields and unlinks by external account ID last", async () => {
+    const facebook = {
+      ...account,
+      id: account.identification_id,
+      external_account_id: "eac_external",
+    };
     const calls = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(
+        Response.json([{ ...user, external_accounts: [facebook] }]),
+      )
       .mockResolvedValueOnce(Response.json({}))
       .mockResolvedValueOnce(Response.json({}))
       .mockResolvedValueOnce(Response.json({}))
@@ -75,7 +82,7 @@ describe("Facebook login removal", () => {
       ],
       [`${base}/user_test/profile_image`, "DELETE", undefined],
       [`${base}/user_test`, "PATCH", JSON.stringify({ first_name: null })],
-      [`${base}/user_test/external_accounts/eac_fb`, "DELETE", undefined],
+      [`${base}/user_test/external_accounts/eac_external`, "DELETE", undefined],
       [
         `${base}?provider=oauth_facebook&provider_user_id=${id}&limit=2`,
         "GET",

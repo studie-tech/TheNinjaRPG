@@ -65,7 +65,8 @@ const clerkRequest = async (
   return response;
 };
 
-const lookup = async (id: string) => {
+/** Only match the Facebook authorization covered by this deletion request. */
+const lookup = async (id: string, issuedAt: Date) => {
   const query = new URLSearchParams({
     provider: "oauth_facebook",
     provider_user_id: id,
@@ -83,6 +84,8 @@ const lookup = async (id: string) => {
   );
   const account = matches[0];
   if (!account || matches.length !== 1) throw new Error("Unexpected Clerk match");
+  // Meta timestamps have second precision, Clerk timestamps have milliseconds.
+  if (Math.floor(account.created_at / 1000) > issuedAt.getTime() / 1000) return null;
   return { user, account };
 };
 
@@ -90,11 +93,9 @@ const lookup = async (id: string) => {
  * The game character, independently verified addresses and other providers stay intact.
  */
 export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
-  const match = await lookup(id);
+  const match = await lookup(id, issuedAt);
   if (!match) return;
   const { user, account } = match;
-  // Meta timestamps have second precision, Clerk timestamps have milliseconds.
-  if (Math.floor(account.created_at / 1000) > issuedAt.getTime() / 1000) return;
   const externalId = account.external_account_id ?? account.id;
   if (!/^eac_[A-Za-z0-9]+$/.test(externalId))
     throw new Error("Missing external account ID");
@@ -162,11 +163,7 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
   }
 
   await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
-  const remaining = await lookup(id);
-  if (
-    remaining &&
-    Math.floor(remaining.account.created_at / 1000) <= issuedAt.getTime() / 1000
-  ) {
+  if (await lookup(id, issuedAt)) {
     throw new Error("Facebook connection still present");
   }
 };
