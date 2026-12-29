@@ -58,8 +58,6 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
-import { getActiveDutyMedicalChoice } from "@/libs/quest/activeDuty";
-import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -68,6 +66,7 @@ import {
 } from "@/libs/quest/missionHall";
 import { hasFieldNotes, residentHome, residentStory } from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
   hasQuestContentChanged,
@@ -710,11 +709,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const focusesTutorialClaim =
     userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
-  const canGoSolo = !!getColdTrailSoloChoice(userQuest, tracker);
-  const canChangeRoute =
-    canGoSolo || !!getActiveDutyMedicalChoice(userQuest, tracker, userData);
+  const routeChange = getQuestRouteChange(userQuest, tracker, userData);
   const awaitsPlayerAction =
-    canChangeRoute ||
+    routeChange ||
     (activeObjective?.task === "dialog" && !activeObjective.overworldPlacementId) ||
     (allDone && !userQuest.completed && quest.questType !== "achievement");
   const progressBlockedMessage =
@@ -1245,7 +1242,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           )}
 
         {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
-        {canProgress && canChangeRoute && (
+        {canProgress && routeChange && (
           <div className={cn("text-center", showScene && "px-3 pb-3")}>
             <Button
               type="button"
@@ -1254,13 +1251,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               disabled={isCheckingRewards}
               onClick={() => checkRewards({ questId: quest.id, changeRoute: true })}
             >
-              {canGoSolo ? "Go solo" : "Switch to medical duty"}
+              {routeChange.label}
             </Button>
-            <p className="text-sm">
-              {canGoSolo
-                ? "Same rewards. Any pending request stays open."
-                : "You keep your mission record. Only new medical XP counts."}
-            </p>
+            <p className="text-sm">{routeChange.description}</p>
           </div>
         )}
         {props.compact || focusesTutorialClaim ? questSummary : null}

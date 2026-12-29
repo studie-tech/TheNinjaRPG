@@ -28,6 +28,7 @@ import {
   activeDutyUser,
   coldTrailUser,
   letterQuest,
+  sparringClearanceUser,
   trackerQuest,
   trackerUser,
 } from "../setup/quest";
@@ -235,6 +236,34 @@ describe("logbook dialog steps", () => {
         </LayoutContextProvider>,
       );
       fireEvent.click(screen.getByRole("button", { name: "Switch to medical duty" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
+    },
+  );
+
+  it.each(["default", "sector"] as const)(
+    "explains the one-way switch to fresh Arena wins in %s",
+    (layout) => {
+      const user = sparringClearanceUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      expect(screen.getByText(/8 new Arena wins/).textContent).toContain(
+        "Spar wins don’t carry over. Pending invitations stay open. You can’t switch back.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Switch to solo Arena" }));
       expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
     },
   );

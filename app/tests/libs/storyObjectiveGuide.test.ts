@@ -249,6 +249,18 @@ describe("getStoryObjectiveFocus", () => {
     });
   });
 
+  it("keeps normal spars and solo Arena wins on their own tabs", () => {
+    const spar = getStoryObjectiveGuide("spars_won");
+    expect(spar?.action).toContain("Ranked rules off");
+    expect(spar?.how).toContain("Normal rules");
+    expect(getObjectiveActionGuide({ task: "spars_won" })?.href).toBe(
+      "/battlearena#Sparring",
+    );
+    expect(getObjectiveActionGuide({ task: "arena_kills" })?.href).toBe(
+      "/battlearena#Arena",
+    );
+  });
+
   it("directs arena wins to the correct Battle Arena mode", () => {
     const guide = getStoryObjectiveGuide("arena_kills");
     expect(guide?.page).toBe("/battlearena");

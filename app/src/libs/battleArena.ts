@@ -1,7 +1,7 @@
 import { RANKED_DIVISIONS } from "@/drizzle/constants";
 import type { UserData, UserQuest } from "@/drizzle/schema";
+import { getActiveObjective } from "@/libs/objectives";
 import { getRankedRank } from "@/libs/ranked_pvp";
-import type { ObjectiveTrackerType } from "@/validators/objectives";
 
 /** Arena modes, named as their URL hashes (`/battlearena#PVP%20Rank`). */
 export const ARENA_MODES = [
@@ -36,16 +36,21 @@ export const arenaModeFromHash = (hash: string): ArenaMode | null => {
 
 /** Progress on the first active quest objective that asks for spar wins. */
 export const sparExamProgress = (user: {
-  userQuests: Pick<UserQuest, "endAt" | "quest">[];
-  questData?:
-    | { id: string; goals: Pick<ObjectiveTrackerType, "id" | "value" | "done">[] }[]
-    | null;
+  userQuests: Pick<UserQuest, "endAt" | "completed" | "quest">[];
+  questData?: UserData["questData"];
 }): { questName: string; done: number; target: number } | null => {
   for (const userQuest of user.userQuests) {
-    if (!userQuest.quest || userQuest.endAt) continue;
+    if (!userQuest.quest || userQuest.endAt || userQuest.completed) continue;
     const tracker = user.questData?.find((entry) => entry.id === userQuest.quest.id);
+    if (tracker?.failed) continue;
     for (const objective of userQuest.quest.content.objectives) {
       if (objective.task !== "spars_won") continue;
+      // An unchosen spar test stays unfinished even after the player clears the other route.
+      if (
+        userQuest.quest.consecutiveObjectives &&
+        (!tracker || getActiveObjective(userQuest.quest, tracker)?.id !== objective.id)
+      )
+        continue;
       const goal = tracker?.goals.find((entry) => entry.id === objective.id);
       if (goal?.done) continue;
       const target = "value" in objective ? Number(objective.value) : 1;

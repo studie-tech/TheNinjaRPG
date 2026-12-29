@@ -357,3 +357,57 @@ export const activeDutyUser = () => {
     },
   );
 };
+
+/** A saved Sparring Clearance attempt with the player route selected. */
+export const sparringClearanceUser = (wins = 2) => {
+  const id = BLACKSTEEL_CHAPTERS.find((chapter) => chapter.chapter === 15)!.questId;
+  const quest = trackerQuest(
+    id,
+    [
+      {
+        id: "d1",
+        task: "dialog",
+        description: "Which test?",
+        nextObjectiveId: [
+          { text: "Sparring", nextObjectiveId: "c1" },
+          { text: "Arena", nextObjectiveId: "c1b" },
+        ],
+      },
+      { id: "c1", task: "spars_won", value: 3, nextObjectiveId: "d2" },
+      { id: "c1b", task: "arena_kills", value: 8, nextObjectiveId: "d2" },
+      {
+        id: "d2",
+        task: "dialog",
+        description: "Say their name.",
+        nextObjectiveId: [{ text: "Kuroganekai", nextObjectiveId: "w1" }],
+      },
+      { id: "w1", task: "win_quest" },
+    ],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      successDescription: "Cleared.",
+      content: { reward: { reward_exp: 5750, reward_money: 15000 } },
+    },
+  );
+  const goals = [
+    { id: "d1", done: true, collected: true, selectedNextObjectiveId: "c1" },
+    { id: "c1", value: wins, selectedNextObjectiveId: "d2" },
+    { id: "c1b" },
+    { id: "d2" },
+    { id: "w1" },
+  ];
+  return trackerUser(
+    [
+      { quest, endAt: null, userId: "u1", startedAt: new Date() },
+      { quest: trackerQuest("tier", [], "tier"), endAt: null },
+    ],
+    [QuestTracker.parse({ id, goals })],
+    {
+      status: "AWAKE",
+      updatedAt: new Date(),
+      earnedExperience: 0,
+      ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
+    },
+  );
+};

@@ -118,6 +118,16 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     label: "Find medical missions",
     hint: "Finish your current job first. Medical has its own daily limit. Cases count even at the medical XP cap.",
   },
+  spars_won: {
+    href: "/battlearena#Sparring",
+    label: "Find sparring partners",
+    hint: "At home, search by name or turn off Near my level to find more opponents. Only wins under Normal rules count.",
+  },
+  arena_kills: {
+    href: "/battlearena#Arena",
+    label: "Choose an Arena opponent",
+    hint: "At home, choose Arena and tap Fight. You can pick a lower level or face the same opponent again.",
+  },
   bank_deposit: {
     href: "/bank",
     label: "Go to the bank",

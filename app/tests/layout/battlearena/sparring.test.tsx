@@ -26,6 +26,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { trackerQuest, trackerUser } from "../../setup/quest";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let finderInputs: Record<string, unknown>[];
@@ -186,6 +187,15 @@ afterEach(() => {
 
 const lastInput = () => finderInputs.at(-1) ?? {};
 const finder = () => screen.getByRole("list", { name: "Opponents" });
+
+it("explains which rules count beside a spar goal", () => {
+  const quest = trackerQuest("spar", [{ id: "wins", task: "spars_won", value: 3 }]);
+  mockUserContextValue({ data: trackerUser([quest], []) } as never);
+  render(<SparringMode />);
+  expect(screen.getByLabelText("Exam progress").textContent).toContain(
+    "Only wins under Normal rules count.",
+  );
+});
 
 it("searches near my level and online by default", () => {
   render(<SparringMode />);

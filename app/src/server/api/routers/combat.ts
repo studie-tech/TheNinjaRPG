@@ -242,11 +242,8 @@ import {
   controlShownQuestLocationInformation,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
-import {
-  getIsolatedPyramid,
-  getQuestEntryRequirements,
-  isBetweenPyramidBattles,
-} from "@/libs/questRun";
+import { hasPendingRouteChoice } from "@/libs/quest/routeChoice";
+import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import { getSectorTile } from "@/libs/sector-map/validation";
@@ -3212,13 +3209,14 @@ export const initiateBattle = async (
       }))
     : [];
 
-  // Personal team receipts and solo detachment must survive until the battle claim.
+  // Team receipts, solo detachment and route choices must survive until the battle claim.
   // Capture before projection/training mutates the preloaded trackers in memory.
-  const partyQuestSnapshots = fetchedUsers
+  const questSnapshots = fetchedUsers
     .filter(
       (user) =>
         !user.isAi &&
         (user.questPartyId ||
+          hasPendingRouteChoice(user) ||
           user.questData?.some((tracker) =>
             tracker.goals.some((goal) => goal.partyEffectsApplied !== undefined),
           )),
@@ -4391,7 +4389,7 @@ export const initiateBattle = async (
           fetchedUsers,
           sector,
           huntingEquipment,
-          partyQuestSnapshots,
+          questSnapshots,
           users,
           queuedParticipants,
           questEncounter,

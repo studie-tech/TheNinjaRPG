@@ -354,8 +354,9 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   spars_won: {
     page: "/battlearena",
-    how: "Spars are fights against other players; only wins count.",
-    action: "Win spars in the Battle Arena.",
+    how: "Only wins under Normal rules count. You can challenge the same partner again.",
+    action:
+      "In Battle Arena, open Sparring. Leave Ranked rules off and tap Challenge, or accept a Normal rules invitation.",
     targets: [],
   },
   equip_item: {

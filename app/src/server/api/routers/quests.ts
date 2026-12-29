@@ -62,9 +62,7 @@ import {
   getUserQuests,
   isLocationObjective,
 } from "@/libs/quest";
-import { getActiveDutyMedicalChoice } from "@/libs/quest/activeDuty";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
-import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import {
   atHandIn,
   canFinishInteraction,
@@ -95,6 +93,7 @@ import {
   getReward,
   postProcessRewards,
 } from "@/libs/quest/rewards";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -1759,8 +1758,7 @@ export const questsRouter = createTRPCRouter({
       if (villageBlock) return errorResponse(villageBlock);
 
       if (input.changeRoute) {
-        const medical = getActiveDutyMedicalChoice(current, tracker, user);
-        const choice = medical ?? getColdTrailSoloChoice(current, tracker);
+        const choice = getQuestRouteChange(current, tracker, user);
         if (
           !current ||
           !choice ||
@@ -1783,8 +1781,8 @@ export const questsRouter = createTRPCRouter({
               getContentRole(user),
             ),
             // Rejoining a village need not advance the profile revision.
-            medical ? eq(userData.isOutlaw, true) : undefined,
-            medical ? eq(userData.missionsC, user.missionsC) : undefined,
+            choice.medical ? eq(userData.isOutlaw, true) : undefined,
+            choice.medical ? eq(userData.missionsC, user.missionsC) : undefined,
           ],
           set: {
             questData: filterQuestTrackersForDbPersist(user.questData ?? [], user),
