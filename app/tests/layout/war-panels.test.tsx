@@ -994,6 +994,8 @@ describe("war field objectives", () => {
         message: "Cypher decrypted! Travel to Sector 20 to challenge the boss.",
       }),
     );
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateCyphers).toHaveBeenCalledTimes(1);
 
     // Once decrypted, participants see boss HP bar and group lobby controls
     const hunt = info!.cypherHunts[0]!;
