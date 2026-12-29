@@ -1005,7 +1005,12 @@ export const createWorldTravelActors = (options: {
             y = from.y + (to.y - from.y) * progress;
             z = from.z + dz * stride;
             walking = pose.isMoving && !reducedMotion;
-            if (huntTarget && pose.isMoving && script.startAt !== lastQuarryCue) {
+            if (
+              huntTarget &&
+              snapshot.viewer &&
+              pose.isMoving &&
+              script.startAt !== lastQuarryCue
+            ) {
               lastQuarryCue = script.startAt;
               const col = viewer?.col ?? snapshot.viewer.longitude;
               const row = viewer?.row ?? snapshot.viewer.latitude;
