@@ -240,13 +240,22 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   if (!userData) return <Loader explanation="Loading your logbook..." />;
 
   // The chapter card only offers a chapter the Academy can hand out.
-  const storyItem = getStoryDockItem(userData, academyQuestIds);
+  const storyItem = isTutorialActive(userData)
+    ? null
+    : getStoryDockItem(userData, academyQuestIds);
   const storyContinuation =
-    !isTutorialActive(userData) &&
     storyItem?.kind === "chapterReady" &&
     (storyItem.navigation === "G2" || storyItem.navigation === "G3")
       ? storyItem
       : null;
+  // A chapter can leave the logbook empty between quests. Wait for the
+  // Academy listing before replacing the usual activity recommendation.
+  const followUpTitle =
+    userData.guidanceLevel !== "OFF" &&
+    academyQuestIds &&
+    storyItem?.kind === "chapterReady"
+      ? storyItem.followUpTitle
+      : undefined;
 
   const hasActiveQuests = userData.userQuests.some(
     (entry) => !["tier", "achievement"].includes(entry.quest.questType),
@@ -923,6 +932,19 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
             ) : storyContinuation ? (
               <div className="text-muted-foreground p-4 text-sm">
                 Your logbook is clear. Continue the story at the Academy.
+              </div>
+            ) : followUpTitle ? (
+              <div className="px-4">
+                <StatusRow
+                  label="Story"
+                  title={followUpTitle}
+                  detail="Finish this chapter at the Academy."
+                  action={
+                    <RowAction href="/academy" icon={BookOpen}>
+                      Open Academy
+                    </RowAction>
+                  }
+                />
               </div>
             ) : recommended ? (
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">

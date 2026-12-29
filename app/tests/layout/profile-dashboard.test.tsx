@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import * as client from "@/app/_trpc/client";
-import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
+import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
+  TUTORIAL_STEPS_COUNT,
+} from "@/drizzle/constants";
 import * as activityStreaks from "@/hooks/useActivityStreaks";
 import * as bankInterest from "@/hooks/useBankInterest";
 import * as claimStreakDay from "@/hooks/useClaimStreakDay";
@@ -10,6 +15,7 @@ import * as LevelUpBtn from "@/layout/LevelUpBtn";
 import * as Logbook from "@/layout/Logbook";
 import ProfileDashboard from "@/layout/ProfileDashboard";
 import * as RewardChoice from "@/layout/RewardChoice";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import * as userContext from "@/utils/UserContext";
 
 const now = Date.now();
@@ -88,6 +94,45 @@ it("links an in-progress imbuement to the occupation page where imbuing runs", (
   const link = within(row.parentElement!).getByRole("link", { name: /View/ });
   expect(link.getAttribute("href")).toBe("/occupation");
 });
+
+it.each(["FULL", "HINTS", "OFF"])(
+  "checks Academy availability for the Debrief handoff with %s guidance",
+  (guidanceLevel) => {
+    const store = createStore();
+    vi.spyOn(userContext, "useRequiredUserData").mockReturnValue({
+      data: {
+        ...user,
+        level: 24,
+        tutorialStep: TUTORIAL_STEPS_COUNT,
+        guidanceLevel,
+        completedQuests: BLACKSTEEL_CHAPTERS.filter((c) => c.chapter <= 16).map(
+          ({ questId }) => ({ questId, completed: 1 }),
+        ),
+      },
+      timeDiff: 0,
+    } as never);
+    render(
+      <Provider store={store}>
+        <ProfileDashboard />
+      </Provider>,
+    );
+    const logbook = within(screen.getByRole("region", { name: "Active quests" }));
+    const link = () => logbook.queryByRole("link", { name: "Open Academy" });
+    expect(link()).toBeNull();
+    act(() => store.set(academyQuestIdsAtom, [BLACKSTEEL_DEBRIEF_QUEST_ID]));
+    expect(screen.queryByText("Continue the story")).toBeNull();
+    if (guidanceLevel === "OFF") {
+      expect(link()).toBeNull();
+      return;
+    }
+    expect(link()?.getAttribute("href")).toBe("/academy");
+    expect(logbook.getByText("Debrief")).toBeTruthy();
+    act(() => store.set(academyQuestIdsAtom, null));
+    expect(link()).toBeNull();
+    act(() => store.set(academyQuestIdsAtom, []));
+    expect(link()).toBeNull();
+  },
+);
 
 for (const guidanceLevel of ["HINTS", "FULL"] as const) {
   it(`respects ${guidanceLevel} guidance for the ready chapter handoff`, () => {
