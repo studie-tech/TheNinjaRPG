@@ -3,8 +3,11 @@ import {
   Box3,
   BufferGeometry,
   Color,
+  Frustum,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
+  Sphere,
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
@@ -64,14 +67,33 @@ export const createWorldSectorPreview = async (options: {
   data: SectorPreviewData;
   onMissingAssets: (count: number) => void;
   editing?: SectorEditing;
+  initialFocus?: PostFocus;
 }) => {
   const { signal } = options;
   let editing = options.editing;
+  let focusedPost = options.initialFocus;
+  const frustum = new Frustum(),
+    viewProjection = new Matrix4(),
+    sphere = new Sphere();
   let cast: ReturnType<typeof createWorldTravelActors> | undefined;
   const game = createWorldScene({
     ...options,
     surface: "sector-preview",
-    prepareFrame: () => cast?.update(performance.now(), 0, true),
+    prepareFrame: () => {
+      if (!cast) return;
+      // A rehearsal only needs the cast in shot. Use the same preload margins
+      // as travel, including when staff pan away from the original speaker.
+      if (focusedPost) {
+        camera.updateMatrixWorld(true);
+        frustum.setFromProjectionMatrix(
+          viewProjection.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          ),
+        );
+      }
+      cast.update(performance.now(), 0, true);
+    },
     height: editing ? () => options.mount.clientHeight : undefined,
   });
   const { camera, controls, canvas } = game;
@@ -90,7 +112,6 @@ export const createWorldSectorPreview = async (options: {
         }
       : null;
   };
-  let focusedPost: PostFocus | undefined;
   const syncCast = () => {
     if (!sector) return;
     const hall = data.structures?.find((s) => s.route === "/missionhall");
@@ -110,7 +131,12 @@ export const createWorldSectorPreview = async (options: {
         point,
         surface: (x, z, y) => Math.max(y, sector?.roads.heightAt(x, z) ?? y),
         map: () => data.map,
-        near: () => true,
+        near: (point, radius) => {
+          if (!focusedPost) return true;
+          sphere.center.set(point.x, point.y, point.z);
+          sphere.radius = radius;
+          return frustum.intersectsSphere(sphere);
+        },
         invalidate: game.invalidate,
         pixelsPerMetre: () =>
           Math.abs(camera.projectionMatrix.elements[5]) * canvas.height * 0.5,
@@ -481,6 +507,7 @@ export const createWorldSectorPreview = async (options: {
       home,
       zoom,
       focusPost(post: PostFocus) {
+        if (focusedPost === post) return;
         focusedPost = post;
         if (pending) return;
         syncCast();

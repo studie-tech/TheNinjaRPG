@@ -69,6 +69,7 @@ const SectorPreview = (
         mount: element,
         sources,
         onMissingAssets: setMissing,
+        initialFocus: props.focusPost,
         signal,
         onError,
         data,

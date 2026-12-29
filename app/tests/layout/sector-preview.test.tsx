@@ -43,6 +43,7 @@ it("retries a failed 3D terrain preview", async () => {
   const map = sectorMap(3, 3);
   const props = {
     map,
+    focusPost: { anchor: "desk" },
     sector: map.sector,
     decorationAssets: new Map(),
     terrainRegistry: new Map(),
@@ -53,6 +54,7 @@ it("retries a failed 3D terrain preview", async () => {
 
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(view.queryByRole("status")).toBeNull());
+  expect(create.mock.calls[1]?.[0].initialFocus).toEqual({ anchor: "desk" });
   view.rerender(<SectorPreview {...props} focusPost={{ anchor: "gate" }} />);
   await waitFor(() => expect(focusPost).toHaveBeenCalledWith({ anchor: "gate" }));
   const lamp = { anchor: "gate", visit: true, pendingProp: "coldLamp" as const };
