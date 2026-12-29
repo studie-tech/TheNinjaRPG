@@ -1013,6 +1013,22 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     ]);
   });
 
+  it("requires a registered character for World War administration", async () => {
+    const caller = callerForDatabase(warRouter, "missing", await getTestDatabase());
+    const missing = {
+      code: "NOT_FOUND",
+      message: sentry.missingUserMessage("missing"),
+    };
+    await expect(caller.setWorldWarRules(defaultWorldWarRules)).rejects.toMatchObject(
+      missing,
+    );
+    await expect(caller.getWorldWarPreview()).rejects.toMatchObject(missing);
+    await expect(caller.triggerWorldWar()).rejects.toMatchObject(missing);
+    await expect(caller.adminEndWar({ warId: "absent" })).rejects.toMatchObject(
+      missing,
+    );
+  });
+
   it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, spawns 10 temporary shrines per side, and blocks alliances/surrender", async () => {
     const db = await seedWorld();
     const ownerCaller = callerForDatabase(warRouter, "owner-1", db);

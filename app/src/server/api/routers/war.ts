@@ -77,7 +77,12 @@ import {
 import { deleteBattleQueueMemberById } from "@/queries/clan";
 import { fetchElderVote } from "@/queries/elder";
 import { incrementNotificationCounters } from "@/queries/misc";
-import { fetchAllGameSettings, fetchUser, wakeQueuedUser } from "@/queries/profile";
+import {
+  fetchAllGameSettings,
+  fetchUser,
+  findUserRoleById,
+  wakeQueuedUser,
+} from "@/queries/profile";
 import { fetchQuest, listVisibleRaidQuests } from "@/queries/quests";
 import { findQueuedBattleSeat } from "@/queries/queuedActivity";
 import {
@@ -438,9 +443,10 @@ export const warRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const [user, current] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserRoleById(ctx.drizzle, ctx.userId),
         fetchWorldWarRules(ctx.drizzle),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!canModifyCombatSettings(user.role)) return errorResponse("Not allowed");
       await insertGameSettingForSetWorldWarRules(ctx.drizzle, input, current);
       return {
@@ -452,12 +458,13 @@ export const warRouter = createTRPCRouter({
   /** Preview active war cancellations, eligible settlements, and temporary shrine counts before triggering. */
   getWorldWarPreview: protectedProcedure.query(async ({ ctx }) => {
     const [user, villages, activeWars, allSectors, rules] = await Promise.all([
-      fetchUser(ctx.drizzle, ctx.userId),
+      findUserRoleById(ctx.drizzle, ctx.userId),
       listVillagesForWorldWar(ctx.drizzle),
       listActiveWarsForWorldWarCancellation(ctx.drizzle),
       listAllSectorsForWorldWar(ctx.drizzle),
       fetchWorldWarRules(ctx.drizzle),
     ]);
+    if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
     if (!canTriggerWorldWar(user.role)) return null;
     const eligibleVillages = villages
       .filter(isWorldWarEligibleVillage)
@@ -486,7 +493,8 @@ export const warRouter = createTRPCRouter({
   triggerWorldWar: protectedProcedure
     .output(baseServerResponse.extend({ warId: z.string().optional() }))
     .mutation(async ({ ctx }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      const user = await findUserRoleById(ctx.drizzle, ctx.userId);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!canTriggerWorldWar(user.role)) {
         return errorResponse("Only admins and the owner can trigger a World War");
       }
@@ -1504,10 +1512,11 @@ export const warRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Fetch
       const [user, activeWar] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserRoleById(ctx.drizzle, ctx.userId),
         fetchActiveWar(ctx.drizzle, input.warId),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!activeWar) return errorResponse("War not found");
       if (activeWar.type === "WORLD_WAR") {
         if (!canTriggerWorldWar(user.role)) {
