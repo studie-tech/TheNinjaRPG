@@ -129,7 +129,7 @@ describeWithDatabase("personal gathering", () => {
     const start = await caller.gathering.work({ ...site, action: "start" });
     if (!start.success || !start.timer) throw new Error(start.message);
     const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
-    return { db, caller, site, timer: start.timer, finish };
+    return { db, caller, site, timer: start.timer, finish, start };
   };
   it("gives eligible collectors published directions and keeps hidden pin options with staff", async () => {
     const db = await getTestDatabase();
@@ -157,6 +157,44 @@ describeWithDatabase("personal gathering", () => {
     expect(await editor.gathering.pinOptions({ sector })).toEqual([
       { id: questId, name: "Copper" },
     ]);
+  });
+  it("projects confirmed work and cancellations with the same receipt and prior job count", async () => {
+    const { db, caller, start, timer, finish } = await setup();
+    const [active] = await db.query.questHistory.findMany();
+    if (!active) throw new Error("Missing receipt");
+    expect(
+      start.userPatch?.userQuests?.find((row) => row.id === active.id)?.startedAt,
+    ).toEqual(active.startedAt);
+    expect(
+      start.userPatch?.questData?.find((row) => row.id === questId)?.fieldWork?.timer,
+    ).toEqual(timer);
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(true);
+    const [site] = await caller.gathering.sources({ sector });
+    if (!site) throw new Error("Missing next pocket");
+    await db
+      .update(userData)
+      .set({ longitude: site.x, latitude: site.y })
+      .where(eq(userData.userId, userId));
+    const retry = await caller.gathering.work({ ...site, action: "start" });
+    if (!retry.success || !retry.timer) throw new Error(retry.message);
+    const stopped = await caller.gathering.work({
+      ...site,
+      action: "cancel",
+      timerId: retry.timer.id,
+    });
+    if (!stopped.success) throw new Error(stopped.message);
+    const character = await db.query.userData.findFirst();
+    expect(stopped.userPatch?.updatedAt).toEqual(character?.updatedAt);
+    expect(
+      stopped.userPatch?.completedQuests?.find((row) => row.id === active.id),
+    ).toMatchObject({ previousCompletes: 1, completed: 0 });
+    expect(
+      stopped.userPatch?.userQuests?.find((row) => row.id === active.id),
+    ).toMatchObject({ previousAttempts: 2, previousCompletes: 1, completed: 0 });
+    expect(
+      stopped.userPatch?.questData?.find((row) => row.id === questId)?.fieldWork?.timer,
+    ).toBeUndefined();
   });
   it("holds work across refreshes and pays both parts of the collection once across tabs", async () => {
     const { db, caller, site, timer, finish } = await setup();

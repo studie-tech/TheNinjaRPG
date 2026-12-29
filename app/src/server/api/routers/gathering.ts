@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { getFieldAttemptUpdate } from "@/deltas/gathering";
 import { type Quest, questHistory, userData } from "@/drizzle/schema";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import {
@@ -40,7 +41,11 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
-import { canPinResourceInSector, resourceSectors } from "@/server/utils/fieldResources";
+import {
+  canPinResourceInSector,
+  nextFieldAttempt,
+  resourceSectors,
+} from "@/server/utils/fieldResources";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
 import { fetchPublishedMapRevision } from "@/server/utils/sectorMap";
@@ -233,7 +238,19 @@ export const gatheringRouter = createTRPCRouter({
         sql`JSON_CONTAINS(${userData.questData},CAST(${JSON.stringify({ id: quest.id, fieldWork: field })} AS JSON))`;
       const hold = async (tracker: NonNullable<typeof current>) => {
         const historyId = tracker.fieldWork?.historyId;
-        if (!historyId) return false;
+        if (!historyId) return;
+        const attempt =
+          active ?? nextFieldAttempt(userId, site, historyId, now, history);
+        const confirm = (updatedAt: Date) =>
+          snapshot.requiresProgressionRefresh === false
+            ? getFieldAttemptUpdate(
+                user,
+                snapshot.publishedAchievementIds,
+                { ...attempt, quest },
+                tracker,
+                updatedAt,
+              )
+            : {};
         const trackers = filterQuestTrackersForDbPersist(
           [...(user.questData ?? []).filter((t) => t.id !== quest.id), tracker],
           user,
@@ -250,17 +267,17 @@ export const gatheringRouter = createTRPCRouter({
             ],
             set: { questData: trackers },
           });
-          return claim.success;
+          return claim.success ? confirm(claim.claimedAt) : undefined;
         }
         if (history) {
           const result = await retryOnDeadlock(() =>
             reopenFieldAttempt(client, user, site, history, trackers, now),
           );
-          return result.rowsAffected > 0;
+          return result.rowsAffected ? confirm(now) : undefined;
         }
         // A first collection needs an INSERT alongside the guarded account update.
         // Publishing either alone would leave an unmarked passive quest or an unusable timer.
-        return retryOnDeadlock(() =>
+        const claimedAt = await retryOnDeadlock(() =>
           client.transaction(async (tx) => {
             const claim = await claimUserSnapshot({
               client: tx,
@@ -269,14 +286,15 @@ export const gatheringRouter = createTRPCRouter({
               where: guards,
               set: { questData: trackers },
             });
-            if (!claim.success) return false;
-            await insertFieldAttempt(tx, userId, site, historyId, now);
-            return true;
+            if (!claim.success) return;
+            await insertFieldAttempt(tx, attempt);
+            return claim.claimedAt;
           }),
         ).catch((error: unknown) => {
-          if (isMysqlDuplicateKeyError(error)) return false;
+          if (isMysqlDuplicateKeyError(error)) return;
           throw error;
         });
+        return claimedAt ? confirm(claimedAt) : undefined;
       };
       if (input.action === "start") {
         if (!active) {
@@ -321,8 +339,14 @@ export const gatheringRouter = createTRPCRouter({
             },
           ],
         });
-        if (!(await hold(tracker))) return errorResponse(changed);
-        return { success: true as const, message: "Work started", timer };
+        const projection = await hold(tracker);
+        if (!projection) return errorResponse(changed);
+        return {
+          success: true as const,
+          message: "Work started",
+          timer,
+          ...projection,
+        };
       }
       const timer = field?.timer;
       if (
@@ -337,8 +361,9 @@ export const gatheringRouter = createTRPCRouter({
         return errorResponse(changed);
       if (input.action === "cancel") {
         const stopped = { ...current, fieldWork: { ...field, timer: undefined } };
-        if (!(await hold(stopped))) return errorResponse(changed);
-        return { success: true as const, message: "Work stopped" };
+        const projection = await hold(stopped);
+        if (!projection) return errorResponse(changed);
+        return { success: true as const, message: "Work stopped", ...projection };
       }
       if (Date.now() < timer.deadline)
         return errorResponse("Keep working a little longer.");

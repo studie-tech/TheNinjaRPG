@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
+  type QuestHistory,
   quest,
   questHistory,
   sectorMap,
@@ -33,20 +34,8 @@ export const fieldWorkConditions = (user: UserData, site: ResourceSite) => [
 /** First work on a source creates its normal personal quest receipt. */
 export const insertFieldAttempt = (
   client: Pick<DrizzleClient, "insert">,
-  userId: string,
-  site: ResourceSite,
-  historyId: string,
-  startedAt: Date,
-) =>
-  client.insert(questHistory).values({
-    id: historyId,
-    userId,
-    questId: site.questId,
-    questType: "gathering",
-    startedAt,
-    questVersion: new Date(site.revision),
-    previousAttempts: 1,
-  });
+  attempt: QuestHistory,
+) => client.insert(questHistory).values(attempt);
 
 /** Reopening a closed receipt and publishing the work timer must be one atomic transition. */
 export const reopenFieldAttempt = (
@@ -64,7 +53,7 @@ export const reopenFieldAttempt = (
         ${userData.questData} = CAST(${JSON.stringify(trackers)} AS JSON),
         ${questHistory.startedAt} = ${now}, ${questHistory.endAt} = NULL,
         ${questHistory.questVersion} = ${new Date(site.revision)},
-        ${questHistory.completed} = 0, ${questHistory.entryPaid} = FALSE,
+        ${questHistory.completed} = 0, ${questHistory.entryPaid} = FALSE, ${questHistory.isolated} = FALSE,
         ${questHistory.previousAttempts} = ${questHistory.previousAttempts} + 1
     WHERE ${userData.userId} = ${user.userId} AND ${userData.updatedAt} = ${user.updatedAt}
       AND ${questHistory.id} = ${history.id} AND ${questHistory.questId} = ${site.questId}

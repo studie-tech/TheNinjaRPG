@@ -20,7 +20,8 @@ export const useGathering = (sector: number, sites: Sites) => {
   const {
     data: near,
     timeDiff,
-    refreshUser,
+    prepareUserUpdate,
+    updateUser,
   } = useUserDataSelector((u) => {
     if (u.sector !== sector || u.status !== "AWAKE") return;
     const site =
@@ -40,7 +41,7 @@ export const useGathering = (sector: number, sites: Sites) => {
     if (departed) void utils.gathering.sources.invalidate({ sector });
   }, [departed, sector, utils]);
   const work = api.gathering.work.useMutation({
-    onMutate: () => source.prepareUpdate(),
+    onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
       if (result?.success && paid)
@@ -49,8 +50,9 @@ export const useGathering = (sector: number, sites: Sites) => {
           title: result.message,
           message: `+${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`,
         });
-      if (snapshot)
-        await source.updateCache(
+      const reconcileSite =
+        snapshot &&
+        source.updateCache(
           result?.success && !paid
             ? (sites) =>
                 getFieldTimerUpdate(
@@ -59,14 +61,15 @@ export const useGathering = (sector: number, sites: Sites) => {
                   result.timer,
                 )
             : undefined,
-          snapshot,
+          snapshot.site,
         );
       if (result?.success || error) {
         // A completed harvest changes ranks, related balances and achievement progress.
         // Lost responses can have committed those grants as well.
         await Promise.all([
-          refreshUser(),
-          utils.quests.specificQuests.invalidate(),
+          reconcileSite,
+          updateUser(result, { revision: snapshot?.user }),
+          input.action !== "cancel" && utils.quests.specificQuests.invalidate(),
           ...(paid
             ? [
                 invalidateInventory(),
@@ -75,7 +78,7 @@ export const useGathering = (sector: number, sites: Sites) => {
               ]
             : []),
         ]);
-      }
+      } else await reconcileSite;
     },
   });
   const interact = (site: FieldSite, action: "start" | "finish" | "cancel") => {

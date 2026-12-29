@@ -1,7 +1,11 @@
 import alea from "alea";
 import { MAP_WORLD_COLUMNS, OverworldHabitats } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
-import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
+import type { Quest, QuestHistory } from "@/drizzle/schema";
+import {
+  fieldObjective,
+  type ResourceSite,
+  resourceProfile,
+} from "@/libs/fieldResources";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { sectorGridPosition } from "@/libs/sector-map/world-grid";
 import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
@@ -108,3 +112,28 @@ export const canPinResourceInSector = (
   }
   return resourceSectors(quest, { userId: "", sector }, 0).includes(sector);
 };
+
+/** Build the same receipt for the first insert and for the confirmed profile projection. */
+export const nextFieldAttempt = (
+  userId: string,
+  site: ResourceSite,
+  id: string,
+  startedAt: Date,
+  previous?: QuestHistory,
+): QuestHistory => ({
+  id,
+  userId,
+  questId: site.questId,
+  questType: "gathering",
+  startedAt,
+  questVersion: new Date(site.revision),
+  endAt: null,
+  completed: 0,
+  entryPaid: false,
+  pendingRewardChoice: null,
+  isolated: false,
+  previousCompletes: site.generation,
+  previousAttempts: (previous?.previousAttempts ?? 0) + 1,
+  periodCompletes: previous?.periodCompletes ?? 0,
+  periodStartAt: previous?.periodStartAt ?? null,
+});
