@@ -43,7 +43,7 @@ import {
   MAX_EXTRA_JUTSU_SLOTS,
   RESKIN_LIMIT,
 } from "@/drizzle/constants";
-import type { UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
+import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
@@ -79,12 +79,12 @@ import {
   getFreeTransfers,
 } from "@/libs/jutsu";
 import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
-import { calcJutsuEquipLimit, jutsuRequirementWarning } from "@/libs/jutsuRequirements";
-import type { MasterySources } from "@/libs/mastery";
+import { calcJutsuEquipLimit, getJutsuLocks } from "@/libs/jutsuRequirements";
+import { categorizeJutsus } from "@/libs/jutsuSections";
+import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import { isJutsuInTraining, remainingXpToLevel } from "@/libs/train";
-import type { UserWithRelations } from "@/routers/profile";
 import { fedJutsuLoadouts } from "@/utils/paypal";
 import { canReskinFreely, canTransferJutsu } from "@/utils/permissions";
 import { DAY_S, secondsFromDate } from "@/utils/time";
@@ -221,14 +221,10 @@ export function MyJutsuScreen() {
     enabled: !!userData,
   });
 
-  const userJutsuCounts = userJutsus?.map((userJutsu) => {
-    return {
-      id: userJutsu.id,
-      quantity: isJutsuInTraining(userJutsu, serverNow)
-        ? userJutsu.level - 1
-        : userJutsu.level,
-    };
-  });
+  const userJutsuCounts = userJutsus?.map((userJutsu) => ({
+    id: userJutsu.id,
+    quantity: getTrainedJutsuLevel(userJutsu, serverNow),
+  }));
 
   // Jutsu that can receive levels from the open jutsu. Ones in training stay listed but
   // greyed out: the server refuses the transfer until the training ends.
@@ -515,30 +511,38 @@ export function MyJutsuScreen() {
   // Use the profile snapshot so hidden activated skills still satisfy use gates.
   const activeSkills = userData?.userSkills;
 
+  // What cannot be used now, for the warning on a tile and its section alike
+  const jutsuLocks = useMemo(
+    () =>
+      userData &&
+      getJutsuLocks(
+        (userJutsus ?? []).map((uj) => uj.jutsu),
+        userData,
+        userItems,
+        activeSkills,
+      ),
+    [userJutsus, userData, userItems, activeSkills],
+  );
+
   // Categorize jutsu for organized display
-  const categorizedJutsus = useMemo(() => {
-    if (!userData) return null;
-    return categorizeJutsus(userJutsus, userData, userItems, activeSkills);
-  }, [userJutsus, userData, userItems, activeSkills]);
+  const categorizedJutsus = useMemo(
+    () => (jutsuLocks ? categorizeJutsus(userJutsus ?? [], jutsuLocks) : null),
+    [userJutsus, jutsuLocks],
+  );
 
   // Transform jutsu to action items with warnings
   const transformToActionItems = useCallback(
     (jutsus: UserJutsuWithRelations[]) => {
-      return jutsus.map((uj) => {
-        const warning = userData
-          ? jutsuRequirementWarning(uj.jutsu, userData, userItems, activeSkills)
-          : "";
-        return {
-          ...uj.jutsu,
-          ...uj,
-          type: "jutsu" as const,
-          highlight: !!uj.equipped,
-          warning,
-          isReskinned: !!uj.activeReskin,
-        };
-      });
+      return jutsus.map((uj) => ({
+        ...uj.jutsu,
+        ...uj,
+        type: "jutsu" as const,
+        highlight: !!uj.equipped,
+        warning: jutsuLocks?.get(uj.jutsuId)?.warning ?? "",
+        isReskinned: !!uj.activeReskin,
+      }));
     },
-    [userData, userItems, activeSkills],
+    [jutsuLocks],
   );
 
   // Battle keys belong to the jutsu id; equipped tiles are keyed by the learned jutsu id.
@@ -1553,61 +1557,3 @@ const JUTSU_SECTIONS = [
   ["general", "General Jutsu"],
   ["unavailable", "Unavailable Jutsu"],
 ] as const;
-
-// Categorization types for organizing jutsu by usage type
-interface CategorizedJutsus {
-  equipped: UserJutsuWithRelations[];
-  bloodline: UserJutsuWithRelations[];
-  pvpOnly: UserJutsuWithRelations[];
-  pveOnly: UserJutsuWithRelations[];
-  general: UserJutsuWithRelations[];
-  unavailable: UserJutsuWithRelations[];
-}
-
-// Categorizes user jutsu into sections based on equipped status, bloodline, and battle usage type
-const categorizeJutsus = (
-  userJutsus: UserJutsuWithRelations[] | undefined,
-  userData: NonNullable<UserWithRelations>,
-  userItems: UserItemWithItem[] | undefined,
-  userSkills: MasterySources["userSkills"],
-): CategorizedJutsus => {
-  const result: CategorizedJutsus = {
-    equipped: [],
-    bloodline: [],
-    pvpOnly: [],
-    pveOnly: [],
-    general: [],
-    unavailable: [],
-  };
-
-  if (!userJutsus) return result;
-
-  for (const uj of userJutsus) {
-    // Equipped jutsu go to their own section
-    if (uj.equipped) {
-      result.equipped.push(uj);
-      continue;
-    }
-
-    // Same predicate as the per-jutsu warning label. Stricter than toggleEquip, which
-    // does not require the jutsu's weapon to be equipped.
-    if (jutsuRequirementWarning(uj.jutsu, userData, userItems, userSkills)) {
-      result.unavailable.push(uj);
-      continue;
-    }
-
-    // Bloodline jutsu have priority category
-    if (uj.jutsu.jutsuType === "BLOODLINE") {
-      result.bloodline.push(uj);
-    } else if (uj.jutsu.battleUsageType === "PVP") {
-      result.pvpOnly.push(uj);
-    } else if (uj.jutsu.battleUsageType === "PVE") {
-      result.pveOnly.push(uj);
-    } else {
-      // battleUsageType === "BOTH" or default
-      result.general.push(uj);
-    }
-  }
-
-  return result;
-};

@@ -95,6 +95,7 @@ import {
   checkJutsuBloodlineItem,
   isJutsuTrainToLearnRestricted,
 } from "@/libs/jutsuRequirements";
+import { planJutsuLevels } from "@/libs/jutsuTraining";
 import {
   buildMissingLoadouts,
   decideRename,
@@ -272,7 +273,6 @@ import {
   hasDueTimedJob,
   hasQueueRoom,
   MAX_JUTSU_LEVELS_PER_REQUEST,
-  planJutsuLevels,
   settleJutsuTrainingQueue,
 } from "@/server/utils/userQueue";
 import { calculateContentDiff } from "@/utils/diff";
