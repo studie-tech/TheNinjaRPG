@@ -1053,6 +1053,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         !routing && !driving && !snapshot.travelling && !snapshot.speaker
           ? snapshot.pickup
           : undefined;
+      const viewer = actors.records.get(`user:${viewerId}`);
+      // Start along the camera axis before movement or an encounter sets the pose.
+      if (switchedView && chase && viewer) viewer.yaw = chase.yaw() + Math.PI;
       const activeActors = actors.update(
         now,
         delta,
@@ -1063,7 +1066,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       );
       // Impulses and landings can occur without any horizontal movement.
       if (leap.pending()) walker.shareFooting(snapshot, now);
-      const viewer = actors.records.get(`user:${viewerId}`);
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
       // Hold small, hands-on details in view until the player advances the dialogue.
@@ -1139,7 +1141,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             ) || switchedView;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();
-        if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
         const target = focus
           ? new Vector3(

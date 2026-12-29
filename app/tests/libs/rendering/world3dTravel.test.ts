@@ -302,6 +302,29 @@ it("chooses tracks at the sole and keeps ripples off ice, bridges and raised ban
   }
 });
 
+it("keeps the hunter facing the quarry when entering third person at its approach", async () => {
+  const f = stillMap();
+  const create = vi.spyOn(actors, "createWorldTravelActors");
+  f.state.thirdPerson = true;
+  f.state.users = [
+    { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  f.state.quarry = {
+    track: { x: 6, y: 4 },
+    approach: { x: 4, y: 4 },
+    target: { x: 2, y: 4 },
+  };
+  const scene = await createWorldTravelScene(f.options);
+  const created = create.mock.results[0]!;
+  if (created.type !== "return") throw new Error("Missing travel actors");
+  f.advance(1000);
+  const hunter = created.value.records.get("user:self")!;
+  expect(hunter.yaw).toBeCloseTo(-Math.PI / 2);
+  f.advance(1100);
+  expect(hunter.yaw).toBeCloseTo(-Math.PI / 2);
+  scene.dispose();
+});
+
 it("keeps north on the stick aligned with steering at street and overhead zoom", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
