@@ -1081,14 +1081,23 @@ export const clanRouter = createTRPCRouter({
       if (isMemberColeader && !isLeader && !canEdit && !isYourself) {
         return errorResponse(`Only ${groupLabel} leader can demote`);
       }
-      const assasinField = CLAN_ASSASSIN_SLOTS.find(
+      const assassinField = CLAN_ASSASSIN_SLOTS.find(
         (k) => clanData[k] === member.userId,
       );
+      if (!isMemberColeader && !assassinField)
+        return errorResponse("Member has no position to demote");
+      const clearMember = (slot: string | null) =>
+        slot === member.userId ? null : slot;
+      // Assassin-only changes can run during a World War, so leave frozen seats untouched.
       const updateData = {
-        coLeader1: clanData.coLeader1 === member.userId ? null : clanData.coLeader1,
-        coLeader2: clanData.coLeader2 === member.userId ? null : clanData.coLeader2,
-        coLeader3: clanData.coLeader3 === member.userId ? null : clanData.coLeader3,
-        ...(assasinField ? { [assasinField]: null } : {}),
+        ...(isMemberColeader
+          ? {
+              coLeader1: clearMember(clanData.coLeader1),
+              coLeader2: clearMember(clanData.coLeader2),
+              coLeader3: clearMember(clanData.coLeader3),
+            }
+          : {}),
+        ...(assassinField ? { [assassinField]: null } : {}),
       };
       // Mutate
       const changed = await updateClanLeadership(

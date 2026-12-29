@@ -452,6 +452,75 @@ describeWithDatabase("clan village membership progression", () => {
     },
   );
 
+  it.each(["promotion", "staff takeover"] as const)(
+    "keeps frozen co-leader seats intact when an assassin demotion races a %s",
+    async (operation) => {
+      const db = await getTestDatabase();
+      const takeover = operation === "staff takeover";
+      const memberId = "demoted-assassin";
+      await insertUsers([
+        {
+          userId: memberId,
+          username: "DemotedAssassin",
+          rank: "JONIN",
+          villageId: strongholdId,
+          clanId,
+          isOutlaw: true,
+        },
+      ]);
+      await db
+        .update(clan)
+        .set({
+          coLeader1: takeover ? userId : null,
+          assassin1: userId,
+          assassin2: memberId,
+        })
+        .where(eq(clan.id, clanId));
+      const startWar = () =>
+        db.insert(war).values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+      if (takeover) await startWar();
+      const raced = beforeStatements(withoutTransactions(db), clan, [
+        async () => {
+          const change = takeover
+            ? await callerForDatabase(clanRouter, userId, db).instantJoinAndLead({
+                clanId,
+              })
+            : await callerForDatabase(clanRouter, "leader", db).promoteMember({
+                clanId,
+                memberId: userId,
+              });
+          expect(change.success, change.message).toBe(true);
+          if (!takeover) await startWar();
+        },
+      ]);
+      const result = await callerForDatabase(clanRouter, "leader", raced).demoteMember({
+        clanId,
+        memberId,
+      });
+      expect(result.success, result.message).toBe(true);
+      expect(
+        await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
+      ).toMatchObject({
+        leaderId: takeover ? userId : "leader",
+        coLeader1: takeover ? null : userId,
+        assassin1: userId,
+        assassin2: null,
+      });
+      expect(result.userPatch).toEqual({ clan: { id: clanId, assassin2: null } });
+    },
+  );
+
+  it("rejects demoting a member without a seat before writing", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(clanRouter, "leader", withoutTransactions(db));
+    const { result, statements } = await recordQueries(() =>
+      caller.demoteMember({ clanId, memberId: userId }),
+    );
+    expect(result.success).toBe(false);
+    expect(result.userPatch).toBeUndefined();
+    expect(statements.filter(isWrite)).toHaveLength(0);
+  });
+
   it.each([false, true])(
     "returns saved leadership fields when demoting a member (self=%s)",
     async (isSelf) => {

@@ -1,6 +1,7 @@
 import type { UserQueueState } from "@/deltas/profile";
 import { getMembershipUserPatch } from "@/deltas/social";
 import {
+  type CLAN_ASSASSIN_SLOT,
   CLAN_BOOST_PERCENT_PER_LEVEL,
   CLAN_COLOR_CHANGE_REP_COST,
   type ClanBoostType,
@@ -119,7 +120,7 @@ export const getPromoteMemberUserUpdate = ({
   },
 });
 
-/** Project the saved co-leader slots only when the caller belongs to the affected clan. */
+/** Project only the slots written by a demotion in the caller's clan. */
 export const getDemoteMemberUserUpdate = ({
   userClanId,
   clanDataId,
@@ -127,11 +128,9 @@ export const getDemoteMemberUserUpdate = ({
 }: {
   userClanId: string | null;
   clanDataId: string;
-  updateData: {
-    coLeader1: string | null;
-    coLeader2: string | null;
-    coLeader3: string | null;
-  };
+  updateData: Partial<
+    Pick<Clan, "coLeader1" | "coLeader2" | "coLeader3" | CLAN_ASSASSIN_SLOT>
+  >;
 }) => ({
   userPatch:
     userClanId === clanDataId
