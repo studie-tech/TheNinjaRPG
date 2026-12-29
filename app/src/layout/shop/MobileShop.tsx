@@ -3,9 +3,17 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
-import type { Item, ItemType } from "@/drizzle/schema";
+import type { Item } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
 import ContentBox from "@/layout/ContentBox";
@@ -21,7 +29,6 @@ import type { ShopProps } from "@/layout/Shop";
 import { ShopInspector } from "@/layout/shop/ShopInspector";
 import { ShopItemCard } from "@/layout/shop/ShopItemCard";
 import { itemTypeChips } from "@/libs/itemsPage";
-import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
   getShopDiscounts,
@@ -35,10 +42,10 @@ import { SHOP_SORTS, SILVER_COPY, sortShopItems } from "@/libs/shopCatalog";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 
-/** Catalog rows per request; the whole catalog loads so the type chips can count it. */
+/** Catalog rows per request; category counts include every page. */
 const SHOP_CATALOG_PAGE_SIZE = 100;
 
-/** Mobile shop catalog with local search, type counts and a purchase sheet. */
+/** Mobile shop catalog with local search, category counts and a purchase sheet. */
 export const MobileShop: React.FC<ShopProps> = (props) => {
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
@@ -46,7 +53,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const [chip, setChip] = useState<ItemType | "ALL" | "AFFORDABLE">(defaultType);
+  const categoryId = `${catalog?.searchId ?? "shop-catalog-search"}-category`;
+  const [category, setCategory] = useState<string>(defaultType);
   const [sort, setSort] = useLocalStorage<ShopSort>(
     `shop:sort:${userData.userId}`,
     "rarity",
@@ -99,7 +107,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     },
   );
 
-  // Load the rest of the catalog so chips, counts and sorting cover every item. A failed
+  // Load the rest of the catalog so category counts and sorting cover every item. A failed
   // page stops here; the player retries from the message under the toolbar.
   useEffect(() => {
     if (hasNextPage && !isFetching && !isError) void fetchNextPage();
@@ -136,24 +144,26 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     };
   };
   const rows = loaded.map(rowFor);
-  const chips = [
-    { value: "ALL" as const, label: "All", count: rows.length },
+  const categories = [
+    { value: "ALL", label: "All", count: rows.length },
     ...itemTypeChips(rows),
     {
-      value: "AFFORDABLE" as const,
+      value: "AFFORDABLE",
       label: "Affordable",
       count: rows.filter((row) => row.missing.length === 0).length,
     },
   ];
-  const activeChip = chips.some((entry) => entry.value === chip) ? chip : "ALL";
+  const activeCategory = categories.some((entry) => entry.value === category)
+    ? category
+    : "ALL";
   const search = filteringState.name.trim().toLowerCase();
   const shown = sortShopItems(
     rows
       .filter((row) => row.item.name.toLowerCase().includes(search))
       .filter((row) =>
-        activeChip === "AFFORDABLE"
+        activeCategory === "AFFORDABLE"
           ? row.missing.length === 0
-          : activeChip === "ALL" || row.item.itemType === activeChip,
+          : activeCategory === "ALL" || row.item.itemType === activeCategory,
       ),
     SHOP_SORTS.some((option) => option.value === sort) ? sort : "rarity",
   );
@@ -218,6 +228,24 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       )}
       <div>
         <div className="flex flex-col gap-2 border-b p-2">
+          <div className="flex items-center gap-3">
+            <Label htmlFor={categoryId}>Category</Label>
+            <Select value={activeCategory} onValueChange={setCategory}>
+              <SelectTrigger
+                id={categoryId}
+                className="min-w-0 flex-1 pointer-coarse:h-[44px]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map(({ value, label, count }) => (
+                  <SelectItem key={value} value={value}>
+                    {label} ({count})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex gap-2">
             <label className="bg-background text-muted-foreground focus-within:ring-ring flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 focus-within:ring-2 pointer-coarse:h-[44px]">
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -250,30 +278,6 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
               filterTriggerId={catalog?.filterTriggerId}
               iconOnly
             />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {chips.map(({ value, label, count }) => {
-              const isActive = value === activeChip;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => setChip(value)}
-                  className={cn(
-                    "h-8 rounded-full border px-2.5 text-xs pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]",
-                    isActive
-                      ? "border-primary bg-primary text-primary-foreground font-semibold"
-                      : "bg-background hover:bg-muted",
-                    value === "AFFORDABLE" &&
-                      !isActive &&
-                      "border-amber-400 text-amber-900 dark:text-amber-200",
-                  )}
-                >
-                  {label} <span className="opacity-70">{count}</span>
-                </button>
-              );
-            })}
           </div>
         </div>
         <p role="status" className="sr-only">
@@ -333,7 +337,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
                 ) : loaded.length === 0 ? (
                   "Nothing for sale here right now."
                 ) : (
-                  "No items match. Try another chip or clear the search."
+                  "No items match. Try another category or clear the search."
                 )}
               </li>
             )}

@@ -134,8 +134,12 @@ const names = (view: ReturnType<typeof render>) =>
   within(view.getByRole("list", { name: "Shop items" }))
     .queryAllByRole("button")
     .map((button) => button.getAttribute("data-item-name"));
-const chip = (view: ReturnType<typeof render>, name: RegExp) =>
-  view.getByRole("button", { name });
+const category = (view: ReturnType<typeof render>) =>
+  view.getByRole("combobox", { name: "Category" });
+const chooseCategory = (view: ReturnType<typeof render>, name: string) => {
+  fireEvent.keyDown(category(view), { key: "Enter" });
+  fireEvent.keyDown(view.getByRole("option", { name }), { key: "Enter" });
+};
 
 /** Hold the original mutation callbacks while the catalog or layout changes. */
 const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
@@ -158,7 +162,7 @@ const startBowPurchase = (view: ReturnType<typeof render>, mobile = true) => {
 };
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.clearAllMocks();
   purchaseResult = { success: true, message: "Purchased" };
   remaining = null;
@@ -254,7 +258,7 @@ afterEach(async () => {
 });
 
 describe("shop catalog", () => {
-  it("filters names locally without changing the catalog query", () => {
+  it("filters names and categories locally without changing the catalog query", () => {
     // Include the typed name in the filter without waiting for the debounce.
     vi.spyOn(ItemShopFiltering, "getShopFilter").mockImplementation(
       ({ name, itemType }) => ({ name, itemType }),
@@ -265,13 +269,16 @@ describe("shop catalog", () => {
     fireEvent.change(view.getByRole("searchbox"), { target: { value: "bow" } });
     expect(names(view)).toEqual(["Bow"]);
     expect(status.textContent).toBe("1 item shown");
+    chooseCategory(view, "Armor (1)");
+    expect(names(view)).toEqual([]);
+    chooseCategory(view, "All (4)");
+    expect(names(view)).toEqual(["Bow"]);
     expect(
       catalogQuery.mock.calls.every(
         ([input]) =>
           !("name" in (input as object)) && !("itemType" in (input as object)),
       ),
     ).toBe(true);
-    expect(chip(view, /^All 4$/)).toBeTruthy();
   });
 
   it("distinguishes an empty shop from a filter that matched nothing", () => {
@@ -435,13 +442,12 @@ describe("shop catalog", () => {
     expect(filter.className).toContain("pointer-coarse:w-[44px]");
     for (const control of [
       view.getByRole("searchbox").closest("label"),
-      view.getByRole("combobox"),
-      chip(view, /^All 4$/),
-      chip(view, /^Affordable/),
+      view.getByRole("combobox", { name: "Sort" }),
+      category(view),
     ])
       expect(control?.className).toContain("pointer-coarse:h-[44px]");
 
-    fireEvent.click(chip(view, /^All 4$/));
+    chooseCategory(view, "All (4)");
     fireEvent.click(view.getByRole("button", { name: /Pill/ }));
     const inspector = within(view.getByRole("region", { name: "Pill" }));
     for (const control of [
@@ -482,22 +488,23 @@ describe("shop catalog", () => {
 
   it("counts every item and each type in stock, and opens on the shop's own type", () => {
     const view = renderShop();
-    expect(chip(view, /^All 4$/)).toBeTruthy();
-    expect(chip(view, /^Weapons 2$/).getAttribute("aria-pressed")).toBe("true");
-    expect(chip(view, /^Consumables 1$/)).toBeTruthy();
-    expect(chip(view, /^Armor 1$/)).toBeTruthy();
+    expect(category(view).textContent).toBe("Weapons (2)");
     expect(names(view)).toEqual(["Axe", "Bow"]);
-    fireEvent.click(chip(view, /^All 4$/));
+    chooseCategory(view, "Consumables (1)");
+    expect(names(view)).toEqual(["Pill"]);
+    chooseCategory(view, "All (4)");
     expect(names(view)).toEqual(["Axe", "Coat", "Bow", "Pill"]);
   });
 
   it("sorts by price, name or type, and remembers the choice", () => {
     const view = renderShop({ defaultType: "OTHER" });
-    fireEvent.change(view.getByRole("combobox"), { target: { value: "price" } });
+    expect(category(view).textContent).toBe("All (4)");
+    const sort = view.getByRole("combobox", { name: "Sort" });
+    fireEvent.change(sort, { target: { value: "price" } });
     expect(names(view)).toEqual(["Pill", "Coat", "Bow", "Axe"]);
-    fireEvent.change(view.getByRole("combobox"), { target: { value: "type" } });
+    fireEvent.change(sort, { target: { value: "type" } });
     expect(names(view)).toEqual(["Axe", "Bow", "Pill", "Coat"]);
-    fireEvent.change(view.getByRole("combobox"), { target: { value: "name" } });
+    fireEvent.change(sort, { target: { value: "name" } });
     expect(names(view)).toEqual(["Axe", "Bow", "Coat", "Pill"]);
     cleanup();
     expect(names(renderShop({ defaultType: "OTHER" }))).toEqual([
@@ -510,7 +517,7 @@ describe("shop catalog", () => {
 
   it("shows only what the player can pay for under Affordable", () => {
     const view = renderShop();
-    fireEvent.click(chip(view, /^Affordable 3$/));
+    chooseCategory(view, "Affordable (3)");
     expect(names(view)).toEqual(["Coat", "Bow", "Pill"]);
   });
 
@@ -529,7 +536,9 @@ describe("shop catalog", () => {
       userData: { ...user, money: -50, reputationPoints: 5 },
       minRepsCost: 1,
     });
-    expect(chip(view, /^Affordable 0$/)).toBeTruthy();
+    chooseCategory(view, "Affordable (0)");
+    expect(names(view)).toEqual([]);
+    chooseCategory(view, "All (1)");
     const card = view.getByRole("button", { name: /Bow/ });
     expect(card.textContent).toContain("Need 50 ryo more");
     fireEvent.click(card);
@@ -775,7 +784,7 @@ describe("shop catalog", () => {
     expect(purchase).toHaveBeenCalledTimes(1);
   });
 
-  it("loads the rest of the catalog so the chips cover every item", () => {
+  it("loads the rest of the catalog so category counts cover every item", () => {
     hasNextPage = true;
     renderShop();
     expect(fetchNextPage).toHaveBeenCalled();
@@ -834,7 +843,7 @@ describe("shop catalog", () => {
 
   it("returns focus to the catalog when a purchase removes the card from Affordable", async () => {
     const view = renderShop({ userData: { ...user, money: 300 } });
-    fireEvent.click(chip(view, /^Affordable/));
+    chooseCategory(view, "Affordable (3)");
     const finish = startBowPurchase(view);
     view.rerender(<MobileShop userData={{ ...user, money: 0 }} defaultType="WEAPON" />);
     finish(purchaseResult);
@@ -964,7 +973,9 @@ describe("shop catalog", () => {
       item({ id: "c", name: "C", cost: 50, repsCost: 10 }),
     ];
     const view = renderShop({ minRepsCost: 1 });
-    fireEvent.change(view.getByRole("combobox"), { target: { value: "price" } });
+    fireEvent.change(view.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "price" },
+    });
     expect(names(view)).toEqual(["C", "A", "B"]);
   });
 
