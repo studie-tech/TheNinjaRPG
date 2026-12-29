@@ -384,9 +384,10 @@ describe("the loadout", () => {
     expect(within(dialog).getByText(/^Remove all 2 equipped jutsu/)).toBeTruthy();
     server.jutsuIds = [];
     server.rows = server.rows.map((row) => ({ ...row, equipped: false }));
-    press("Unequip all", dialog);
+    pressTwice("Unequip all", dialog);
     await waitFor(() => expect(slots()).toHaveLength(0));
     expect(within(bar()).getByText("0 of 8 equipped")).toBeTruthy();
+    expect(callsOf("jutsu.unequipAll")).toHaveLength(1);
     expect(callsOf("jutsu.getUserJutsus")).toHaveLength(1);
   });
 });
@@ -441,7 +442,7 @@ describe("the actions", () => {
     press("Forget Gale", await openTile("Gale"));
     const dialog = await screen.findByRole("dialog", { name: "Forget Jutsu" });
     expect(within(dialog).getByText(/lose its 5 levels of training/)).toBeTruthy();
-    press("Forget jutsu", dialog);
+    pressTwice("Forget jutsu", dialog);
     await waitFor(() => expect(details("Gale")).toBeNull());
     expect(listed()[0]).toEqual(["General", "mend"]);
     expect(callsOf("jutsu.forget")).toEqual([{ id: "row-gale" }]);
@@ -476,7 +477,7 @@ describe("the actions", () => {
     ).toBeNull();
     fireEvent.click(within(dialog).getByAltText("Mend"));
     expect(within(dialog).getByText(/new level: 11/)).toBeTruthy();
-    press("Confirm Transfer", dialog);
+    pressTwice("Confirm Transfer", dialog);
     await waitFor(() => screen.getByText("Levels moved"));
     expect(callsOf("jutsu.transferLevel")).toEqual([
       { fromJutsuId: "gale", toJutsuId: "mend", transferLevels: 1 },
@@ -522,7 +523,7 @@ describe("the actions", () => {
     );
     press("Evolve to Typhoon", panel);
     const dialog = await screen.findByRole("dialog", { name: "Evolve to Typhoon" });
-    press("Proceed", dialog);
+    pressTwice("Proceed", dialog);
     await waitFor(() => expect(details("Gale")).toBeNull());
     await waitFor(() => screen.getByText("Evolved into Typhoon!"));
     await waitFor(() => tile("Typhoon"));
@@ -550,10 +551,19 @@ describe("the actions", () => {
       name: "Confirm Jutsu Reskin",
     });
     waitOutSecondPress();
-    press("Confirm", question);
+    pressTwice("Confirm", question);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(callsOf("jutsu.createReskin")).toMatchObject([
       { jutsuId: "gale", name: "Blazing Verdict" },
     ]);
   });
 });
+
+/** A double click, whose second half comes before the first one has changed anything. */
+const pressTwice = (name: string, within_: HTMLElement) => {
+  const button = within(within_).getByRole("button", { name });
+  act(() => {
+    button.click();
+    button.click();
+  });
+};
