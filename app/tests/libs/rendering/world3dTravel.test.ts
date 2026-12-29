@@ -1986,6 +1986,7 @@ it("checks physical scenery in front of a standing character rather than an aggr
   blocker.position.copy(target).addScaledVector(direction, -5);
   entry.model.scenery.container.add(blocker);
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 }, "footing")).toBe(false);
   blocker.position.addScaledVector(direction, 10);
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
   blocker.geometry.dispose();
@@ -2025,6 +2026,7 @@ it("keeps a visible tile centre clear of foundations and trunks when staging fig
     7,
   );
   expect(scene.isTileCovered(724, at)).toBe(true);
+  expect(scene.isTileCovered(724, at, "footing")).toBe(true);
   scene.dispose();
 });
 

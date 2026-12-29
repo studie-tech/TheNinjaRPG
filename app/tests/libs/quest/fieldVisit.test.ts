@@ -90,6 +90,15 @@ describe("private field readers", () => {
       npcInteractionType: "FRIENDLY",
     });
   });
+  it("keeps a reader on clear ground even if trees block the travelling camera", () => {
+    const visit = stageFieldVisit(
+      map,
+      attempt,
+      progress(),
+      (tile, check) => check !== "footing" || tile.x !== 2 || tile.y !== 1,
+    );
+    expect(visit?.map.anchors.at(-1)?.post?.side).toBe(1);
+  });
   it("does not place the reader before arrival, across sectors, inside scenery or beyond the next stop", () => {
     const before = progress();
     before[0]!.goals[1]!.done = false;

@@ -3459,8 +3459,8 @@ const Sector = (props: SectorProps) => {
   const missionHall = villageStructures?.find((s) => s.route === "/missionhall");
   const actionActorKey = characterSelection.key;
   const isMissionTileCovered = useMemo(
-    () => (point: SectorPoint) =>
-      travel.scene.current?.isTileCovered(sector, point) ?? false,
+    () => (point: SectorPoint, check?: "footing") =>
+      travel.scene.current?.isTileCovered(sector, point, check) ?? false,
     [travel.scene, sector],
   );
   const field = useMemo(

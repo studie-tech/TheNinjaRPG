@@ -2085,13 +2085,18 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     /** The current sector is installed only after its scenery owners have settled. */
     sceneryReady: () => currentSceneryReady,
     /** Test actual scene triangles along the camera ray, including instanced scenery. */
-    isTileCovered: (sector: number, at: { x: number; y: number }) => {
+    isTileCovered: (
+      sector: number,
+      at: { x: number; y: number },
+      check: "footing" | "sightline" = "sightline",
+    ) => {
       const foot = point(sector, at.x, at.y);
       if (!foot) return false;
       // Story figures and their markers stand at the centre, even where a walker
       // would step aside to clear the edge of a building or a trunk.
       const offset = standingOffset({ sector, col: at.x, row: at.y });
       if (offset?.x || offset?.z) return true;
+      if (check === "footing") return false;
       game.scene.updateMatrixWorld(true);
       game.camera.updateMatrixWorld(true);
       const obstacles = [...sectors.values()].flatMap((entry) => [

@@ -16,7 +16,7 @@ export function stageFieldVisit(
   map: NormalizedSectorMap,
   attempts: readonly UserQuest[],
   trackers: readonly QuestTrackerType[],
-  covered: (tile: SectorCoordinate) => boolean,
+  covered: (tile: SectorCoordinate, check: "footing") => boolean,
 ) {
   for (const history of attempts) {
     const { quest } = history;
@@ -77,7 +77,9 @@ export function stageFieldVisit(
           !tile.blocked &&
           tile.zone !== "structure" &&
           tile.zone !== "shrine" &&
-          !covered(tile) &&
+          // The conversation frames the reader itself. Trees in front of the
+          // travelling camera must not hide a speaker with clear footing.
+          !covered(tile, "footing") &&
           !occupied.some((a) => a.x === tile.x && a.y === tile.y),
       );
     // Open-water arrivals may have no neighboring shore.
