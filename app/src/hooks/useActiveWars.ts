@@ -199,28 +199,45 @@ export const useWarField = (isOpen: boolean) => {
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   // Track identical reads for retries only while the profile disagrees with the field.
   const mismatchUpdatedAt =
-    confirmed && (warChanged || staleParticipation) ? query.dataUpdatedAt : undefined;
+    villageId && isFetchedAfterMount && (warChanged || staleParticipation)
+      ? query.dataUpdatedAt
+      : undefined;
+  const reading =
+    !isFetchedAfterMount ||
+    (mismatchUpdatedAt !== undefined && query.fetchStatus !== "idle");
+  const profile = useRef<{ activeWorldWarId?: string; waitAfter?: number }>({
+    activeWorldWarId,
+  });
   const observed = useRef<{
     villageId: string;
     warId?: string;
     eliminated: boolean;
+    refresh: ReturnType<typeof createWarProfileRefresh>;
   } | null>(null);
   useEffect(() => {
-    if (!villageId || !confirmed) return;
+    if (reading) return;
+    // A war can start and end between polls. A changed profile needs a newer
+    // summary even when the previous and next field reads are both empty.
+    if (profile.current.activeWorldWarId !== activeWorldWarId) {
+      profile.current = { activeWorldWarId, waitAfter: mismatchUpdatedAt };
+      observed.current = null;
+    }
+    if (!villageId || !confirmed || mismatchUpdatedAt === undefined) return;
+    if (profile.current.waitAfter === mismatchUpdatedAt) return;
     // Let the open panel reconcile elimination. Check again on close if it missed it.
     if (isOpen && !warChanged && staleParticipation) return;
+    const previous = observed.current;
     if (
-      observed.current?.villageId === villageId &&
-      observed.current.warId === listedWarId &&
-      observed.current.eliminated === eliminated
-    )
+      previous?.villageId === villageId &&
+      previous.warId === listedWarId &&
+      previous.eliminated === eliminated
+    ) {
+      void previous.refresh(mismatchUpdatedAt, refreshUser);
       return;
-    const attempt = { villageId, warId: listedWarId, eliminated };
-    observed.current = attempt;
-    if (!warChanged && !staleParticipation) return;
-    void refreshUser().then((success) => {
-      if (!success && observed.current === attempt) observed.current = null;
-    });
+    }
+    const refresh = createWarProfileRefresh();
+    observed.current = { villageId, warId: listedWarId, eliminated, refresh };
+    void refresh(mismatchUpdatedAt, refreshUser);
     // Defeat and settlement can change the Town Hall discount on village upgrades.
     if (eliminated || activeWorldWarId)
       void utils.village.get.invalidate({ id: villageId });
@@ -234,6 +251,7 @@ export const useWarField = (isOpen: boolean) => {
     });
   }, [
     villageId,
+    reading,
     confirmed,
     mismatchUpdatedAt,
     isOpen,
@@ -246,4 +264,17 @@ export const useWarField = (isOpen: boolean) => {
     utils,
   ]);
   return { user, timeDiff, wars, eliminated };
+};
+
+/** Retry a failed profile refresh only on a later read of the same war change. */
+export const createWarProfileRefresh = () => {
+  let lastRead: number | undefined;
+  let needsRefresh = true;
+  return async (updatedAt: number, refreshUser: () => Promise<boolean>) => {
+    if (lastRead === updatedAt) return;
+    lastRead = updatedAt;
+    if (!needsRefresh) return;
+    needsRefresh = false;
+    needsRefresh = !(await refreshUser());
+  };
 };

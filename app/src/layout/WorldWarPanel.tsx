@@ -52,10 +52,11 @@ export const WorldWarPanel = ({
   const [showContributions, setShowContributions] = useState(false);
   const {
     data,
+    dataUpdatedAt,
     full,
     selected: { error, isPending, refetch },
   } = useWorldWarInfo(warId, showContributions ? "contributions" : "overview");
-  const actions = useWarPanelActions(warId, data, !showContributions);
+  const actions = useWarPanelActions(warId, data, !showContributions, dataUpdatedAt);
   const {
     user,
     timeDiff,

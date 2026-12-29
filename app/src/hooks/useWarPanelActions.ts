@@ -5,6 +5,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getWarMissionPanelUpdate } from "@/deltas/war";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { createWarProfileRefresh } from "@/hooks/useActiveWars";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
@@ -46,8 +47,8 @@ export const useWorldWarInfo = (
   const overview = useWarPanelInfo(warId, true, view === "overview", 0);
   const selected = view === "contributions" ? full : overview;
   // Switching keys must not restore stale actions or hide a settlement or cancellation.
-  const data = full.dataUpdatedAt > overview.dataUpdatedAt ? full.data : overview.data;
-  return { data, full, selected };
+  const latest = full.dataUpdatedAt > overview.dataUpdatedAt ? full : overview;
+  return { data: latest.data, dataUpdatedAt: latest.dataUpdatedAt, full, selected };
 };
 
 /** Bind objective and World War actions to the war and profile revision that started them. */
@@ -55,6 +56,7 @@ export const useWarPanelActions = (
   warId: string,
   data: WarPanel | undefined,
   isFieldView: boolean,
+  dataUpdatedAt?: number,
 ) => {
   const client = useQueryClient();
   const panel = useQueryCacheUpdate<WarPanel>(panelKey(warId, isFieldView));
@@ -104,15 +106,22 @@ export const useWarPanelActions = (
     data.viewerParticipant?.eliminatedAt
       ? data.viewerParticipant.villageId
       : null;
-  const refreshedWarId = useRef<string | null>(null);
+  const userId = user?.userId;
+  const elimination = useRef<{
+    warId: string;
+    userId: string;
+    refresh: ReturnType<typeof createWarProfileRefresh>;
+  } | null>(null);
   useEffect(() => {
-    if (!eliminatedVillageId || refreshedWarId.current === warId) return;
-    refreshedWarId.current = warId;
-    void refreshUser();
-    void utils.village.get.invalidate({ id: eliminatedVillageId });
-    void utils.war.getWarCampNotices.invalidate();
-    void utils.war.getWarCypherNotices.invalidate();
-  }, [eliminatedVillageId, warId, refreshUser, utils]);
+    if (!eliminatedVillageId || !userId || dataUpdatedAt === undefined) return;
+    if (elimination.current?.warId !== warId || elimination.current.userId !== userId) {
+      elimination.current = { warId, userId, refresh: createWarProfileRefresh() };
+      void utils.village.get.invalidate({ id: eliminatedVillageId });
+      void utils.war.getWarCampNotices.invalidate();
+      void utils.war.getWarCypherNotices.invalidate();
+    }
+    void elimination.current.refresh(dataUpdatedAt, refreshUser);
+  }, [eliminatedVillageId, warId, userId, dataUpdatedAt, refreshUser, utils]);
 
   const onError = (error: { message: string }) =>
     setFeedback({ success: false, message: error.message });

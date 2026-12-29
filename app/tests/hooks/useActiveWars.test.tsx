@@ -394,6 +394,28 @@ it("waits for a successful field read even when the empty cache and result match
   expect(refreshUser).toHaveBeenCalledTimes(1);
 });
 
+it("confirms a short-lived World War ended with a read begun after the profile changed", async () => {
+  const { user, refreshUser } = fieldProfile();
+  const tab = warClient();
+  const view = renderHook(() => useWarField(false), { wrapper: tab.wrapper });
+  await settle();
+  const pending = deferred<Wars>();
+  tab.read.mockReturnValueOnce(pending.promise);
+  await advance(60_000);
+  user.activeWorldWarId = "short-lived";
+  view.rerender();
+  pending.resolve([]);
+  await settle();
+  tab.fail(true);
+  await advance(60_000);
+  expect(refreshUser).not.toHaveBeenCalled();
+  tab.fail(false);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  await advance(60_000);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
+
 it("keeps a current profile and detects a replacement World War between field reads", async () => {
   const { refreshUser } = fieldProfile("war");
   const tab = warClient([{ ...war(), type: "WORLD_WAR" }]);

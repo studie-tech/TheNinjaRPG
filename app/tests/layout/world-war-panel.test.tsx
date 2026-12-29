@@ -31,6 +31,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import * as userContext from "@/utils/UserContext";
 import { defaultWorldWarRules } from "@/validators/war";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 
 const NOW = Date.parse("2026-06-01T12:00:00Z");
 
@@ -229,7 +230,7 @@ const invalidateCyphers = vi.fn();
 const invalidateVillage = vi.fn();
 const setCyphers = vi.fn();
 const objectiveRefetch = vi.fn();
-const refreshUser = vi.fn();
+const refreshUser = vi.fn(async () => true);
 let profileWarId: string;
 let viewerVillageId: string;
 let viewerSector: number;
@@ -297,6 +298,7 @@ beforeEach(() => {
         _def: () => ({ path: ["war", "getObjectiveWarInfo"] }),
         useQuery: vi.fn(() => ({
           data: isRemoved ? null : info,
+          dataUpdatedAt: Date.now(),
           error: null,
           isPending: false,
           refetch: objectiveRefetch,
@@ -986,6 +988,31 @@ describe("WorldWarPanel", () => {
       button: 0,
     });
     expect(view.getByText("Combat Record")).toBeDefined();
+  });
+
+  it("retries a cancelled elimination refresh only on a fresh panel read", async () => {
+    viewerVillageId = VILLAGE_SYNDICATE_ID;
+    info = makeWorldWarInfo({ viewerParticipant: info.war.participants[2] });
+    const pending = deferred<boolean>();
+    refreshUser.mockReturnValueOnce(pending.promise);
+    const view = render(<WorldWarPanel warId="ww-1" isFieldView />);
+    setSystemTime(NOW + 10_000);
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    pending.resolve(false);
+    await pending.promise;
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+
+    setSystemTime(NOW + 20_000);
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(refreshUser).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    setSystemTime(NOW + 30_000);
+    view.rerender(<WorldWarPanel warId="ww-1" isFieldView />);
+    expect(refreshUser).toHaveBeenCalledTimes(2);
+    expect(invalidateVillage).toHaveBeenCalledTimes(1);
+    expect(invalidateCamps).toHaveBeenCalledTimes(1);
+    expect(invalidateCyphers).toHaveBeenCalledTimes(1);
   });
 
   it("shows read-only elimination banner when viewer's settlement has been eliminated", () => {
