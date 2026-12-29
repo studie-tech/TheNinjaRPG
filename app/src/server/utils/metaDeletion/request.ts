@@ -31,13 +31,13 @@ export const verifyMetaDeletion = (signed: string, secret: string) => {
   }
 };
 
-// Separate the queue key from the Facebook app secret so rotating that secret
-// cannot strand accepted work. Bind each encrypted ID to its receipt.
+/** Bind each encrypted ID to its receipt independently of Facebook app secret rotation. */
 export const metaQueueKey = (code: string) =>
   createHmac("sha256", getIpHashSecret())
     .update(`meta-deletion:queue:${code}`)
     .digest();
 
+/** Derive a stable receipt for duplicate deliveries and encrypt the pending provider ID. */
 export const prepareMetaDeletion = (data: z.infer<typeof payloadSchema>) => {
   const code = createHmac("sha256", getIpHashSecret())
     .update(`meta-deletion:receipt:${data.issued_at}:${data.user_id}`)

@@ -12,7 +12,6 @@ import { readBoundedBody } from "@/server/utils/readBoundedBody";
 
 const headers = {
   "Cache-Control": "private, no-store",
-  "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
 };
 
@@ -107,7 +106,7 @@ function receiptPage(state: keyof typeof receiptMessages, code?: string) {
     h1 { margin: .25rem 0 0; font-size: 1.5rem; line-height: 1.2; }
     p { margin: .875rem 0 0; }
     code { display: block; font-size: .9375rem; user-select: text; }
-    a { color: #9a3412; font-weight: 600; text-underline-offset: .15em; }
+    a { display: inline-block; color: #9a3412; font-weight: 600; text-underline-offset: .15em; }
   </style>
 </head>
 <body>

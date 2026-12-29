@@ -122,7 +122,6 @@ describe("public Meta receipts", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("x-robots-tag")).toContain("noindex");
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     expect(
