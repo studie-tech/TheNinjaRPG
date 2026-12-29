@@ -116,6 +116,7 @@ export const createWorldStructures = async (
   const foundations: {
     instance: Group;
     bounds: Box3;
+    sectorBounds: Box3;
     visibleBounds: Box3;
     cameraBounds: Box3;
     door: Vector3;
@@ -302,6 +303,7 @@ export const createWorldStructures = async (
           const foundation = {
             instance,
             bounds,
+            sectorBounds: bounds.clone().applyMatrix4(instance.matrix),
             visibleBounds,
             door,
             cameraBounds,
@@ -484,6 +486,17 @@ export const createWorldStructures = async (
     roofRay.layers.enableAll();
     roofRay.ray.direction.set(0, -1, 0);
     const start = new Vector3();
+    // The district can be re-anchored. Transform the stride once into sector
+    // space before testing the few overlapping buildings in their rotated axes.
+    const sweep = new Box3();
+    const footprint = (from: Footing, to?: Footing) => {
+      sweep
+        .makeEmpty()
+        .expandByPoint(container.worldToLocal(start.set(from.x, 0, from.z)));
+      if (to) sweep.expandByPoint(container.worldToLocal(start.set(to.x, 0, to.z)));
+      sweep.min.y = -Infinity;
+      sweep.max.y = Infinity;
+    };
     // Only sample triangles above an occupied footprint. Detail swaps and
     // shadow batching must not change the surface under a standing player.
     const contactHeight = (site: (typeof foundations)[number], local: Vector3) => {
@@ -508,7 +521,10 @@ export const createWorldStructures = async (
     const roofHeight = (point: Footing, ceiling = Infinity) => {
       const platform = islands?.heightAt(point, ceiling);
       let roof = platform !== undefined && platform <= ceiling ? platform : undefined;
+      if (!foundations.length) return roof;
+      footprint(point);
       for (const site of foundations) {
+        if (!sweep.intersectsBox(site.sectorBounds)) continue;
         site.instance.worldToLocal(local.set(point.x, 0, point.z));
         if (!insideFootprint(site.bounds, local)) continue;
         const y = contactHeight(site, local);
@@ -517,7 +533,10 @@ export const createWorldStructures = async (
       return roof;
     };
     const clearance = (point: Footing) => {
-      for (const { instance, bounds } of foundations) {
+      if (!foundations.length) return;
+      footprint(point);
+      for (const { instance, bounds, sectorBounds } of foundations) {
+        if (!sweep.intersectsBox(sectorBounds)) continue;
         instance.worldToLocal(local.set(point.x, 0, point.z));
         const { x, z } = local;
         if (
@@ -652,7 +671,10 @@ export const createWorldStructures = async (
               return true;
           }
         }
+        if (!foundations.length) return false;
+        footprint(from, to);
         for (const site of foundations) {
+          if (!sweep.intersectsBox(site.sectorBounds)) continue;
           const { instance, bounds, visibleBounds } = site;
           instance.worldToLocal(start.set(from.x, 0, from.z));
           instance.worldToLocal(local.set(to.x, 0, to.z));

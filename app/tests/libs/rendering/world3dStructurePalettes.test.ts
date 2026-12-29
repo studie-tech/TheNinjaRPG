@@ -148,6 +148,40 @@ it("keeps leased source pixels while owning the building's lighting materials", 
   result.dispose();
 });
 
+it("tests a swept stride against nearby foundations after a sector moves", async () => {
+  const source = model();
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: fakeModel(source.scene),
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [
+      { ...site(false), yaw: Math.PI / 2 },
+      { ...site(false), point: { x: 28, y: 3, z: 24 }, structureIds: ["market"] },
+    ],
+    new AbortController().signal,
+  );
+  const market = result.container.children.find(
+    (o) => o.userData.structureId === "market",
+  )!;
+  const probe = vi.spyOn(market, "worldToLocal");
+  const sector = new Group();
+  sector.add(result.container);
+  const a = { x: 11, z: 4 };
+  const b = { x: 15, z: 4 };
+  expect(result.blocksStep(a, b)).toBeFalse();
+  sector.position.x = 12;
+  // Neither endpoint is in the rotated building, but the edge crosses both walls.
+  expect(result.blocksStep(a, b)).toBeTrue();
+  expect(result.standingOffset({ x: 13.4, z: 4 }).x).toBeCloseTo(0.45);
+  expect(result.roofHeight({ x: 13, z: 4 })).toBeGreaterThan(3);
+  expect(probe).not.toHaveBeenCalled();
+  sector.position.x = 30;
+  expect(result.blocksStep(a, b)).toBeFalse();
+  expect(result.roofHeight({ x: 13, z: 4 })).toBeUndefined();
+  result.dispose();
+});
+
 it("projects the recessed panel and enters only from the rotated front step", async () => {
   const source = model();
   source.geometry.scale(4, 4, 1);
