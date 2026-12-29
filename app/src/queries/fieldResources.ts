@@ -129,3 +129,18 @@ export const findResourceViewer = (
       },
     },
   });
+
+/** The editor can pin future collections before making a definition visible to players. */
+export const listResourceDefinitions = (client: Pick<DrizzleClient, "query">) =>
+  client.query.quest.findMany({
+    columns: {
+      id: true,
+      name: true,
+      questType: true,
+      retryDelay: true,
+      teamEnabled: true,
+      content: true,
+    },
+    where: eq(quest.questType, "gathering"),
+    orderBy: (table, { asc }) => [asc(table.name)],
+  });

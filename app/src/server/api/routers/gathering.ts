@@ -22,8 +22,10 @@ import {
   fieldWorkConditions,
   findResourceViewer,
   insertFieldAttempt,
+  listResourceDefinitions,
   reopenFieldAttempt,
 } from "@/queries/fieldResources";
+import { fetchUser } from "@/queries/profile";
 import {
   executeResultForCommitQuestObjectiveRewards,
   fetchQuestDiscoveryCandidates,
@@ -31,12 +33,18 @@ import {
   selectItemForUpdateRewards2,
 } from "@/queries/quests";
 import { fetchUpdatedUser } from "@/routers/profile";
-import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
+import {
+  createTRPCRouter,
+  errorResponse,
+  protectedProcedure,
+  serverError,
+} from "@/server/api/trpc";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
-import { resourceSectors } from "@/server/utils/fieldResources";
+import { canPinResourceInSector, resourceSectors } from "@/server/utils/fieldResources";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
 import { fetchPublishedMapRevision } from "@/server/utils/sectorMap";
+import { canChangeContent } from "@/utils/permissions";
 import { getNextUserSnapshotAt, reduceActivitySeconds } from "@/utils/time";
 import { QuestTracker, type QuestTrackerType } from "@/validators/objectives";
 import {
@@ -48,6 +56,17 @@ import {
 const changed = "This resource has changed. Check the map and try again.";
 
 export const gatheringRouter = createTRPCRouter({
+  pinOptions: protectedProcedure
+    .input(z.object({ sector: sectorIdSchema }))
+    .query(async ({ ctx, input }) => {
+      const editor = await fetchUser(ctx.drizzle, ctx.userId);
+      if (editor.isBanned || !canChangeContent(editor.role))
+        throw serverError("FORBIDDEN", "Not allowed");
+      const quests = await listResourceDefinitions(ctx.drizzle);
+      return quests
+        .filter((quest) => canPinResourceInSector(quest, input.sector))
+        .map(({ id, name }) => ({ id, name }));
+    }),
   sources: protectedProcedure
     .input(z.object({ sector: sectorIdSchema }))
     .query(async ({ ctx, input }) => {
@@ -58,7 +77,8 @@ export const gatheringRouter = createTRPCRouter({
         }),
         fetchPublishedMapRevision(ctx.drizzle, input.sector),
       ]);
-      if (!world || user?.occupation !== "GATHERING") return [];
+      if (!world || user?.occupation !== "GATHERING" || user.sector !== input.sector)
+        return [];
       const pockets = resourcePockets(world.map, quests);
       return quests.flatMap((quest) => {
         const current = user.questData?.find((t) => t.id === quest.id);

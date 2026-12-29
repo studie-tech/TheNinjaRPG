@@ -3212,7 +3212,11 @@ const Sector = (props: SectorProps) => {
       actorRevisionRef.current++;
     },
   );
-  const gathers = props.isActive && thirdPerson && profile?.occupation === "GATHERING";
+  const gathers =
+    props.isActive &&
+    thirdPerson &&
+    profile?.sector === sector &&
+    profile.occupation === "GATHERING";
   const { data: resources } = api.gathering.sources.useQuery(
     { sector },
     { enabled: gathers },

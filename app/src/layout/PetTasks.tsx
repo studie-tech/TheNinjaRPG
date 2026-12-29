@@ -33,6 +33,7 @@ import type { UserDeltaResponse } from "@/validators/userCache";
 export const PetTasks = ({ petId }: { petId: string }) => {
   const { data: user, timeDiff } = useRequiredUserDataSelector((u) => ({
     occupation: u.occupation,
+    fieldAttempts: u.questData?.filter((q) => q.fieldWork).map((q) => q.id),
     level: u.level,
     rank: u.rank,
   }));
@@ -54,7 +55,10 @@ export const PetTasks = ({ petId }: { petId: string }) => {
   const collect = api.quests.collectPetTask.useMutation(feedback.handlers);
   const cancel = api.quests.cancelPetTask.useMutation(feedback.handlers);
   const pending = start.isPending || collect.isPending || cancel.isPending;
-  const available = contracts.data?.filter(isPetTaskContract) ?? [];
+  const available =
+    contracts.data
+      ?.filter(isPetTaskContract)
+      .filter((entry) => !user?.fieldAttempts?.includes(entry.id)) ?? [];
   const selected = available.find((entry) => entry.id === questId) ?? available[0];
   const current = task.data?.task;
   const professionLabel = occupation === "GATHERING" ? "gathering" : "hunting";

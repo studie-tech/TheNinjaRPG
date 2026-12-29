@@ -47,6 +47,7 @@ import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
+import { resourcePin } from "@/libs/fieldResources";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import type { SectorTool } from "@/libs/rendering/world3d/sectorPreview";
 import {
@@ -1344,6 +1345,7 @@ function AnchorEditor({
           <Check />
         </button>
       </form>
+      <ResourceAnchorEditor map={map} cell={{ x, y }} commit={commit} />
       {anchors.map(({ key, post }) => {
         const links = map.exits.filter((exit) => exit.fromAnchor === key);
         return (
@@ -1786,5 +1788,76 @@ function ResidentOutfit({ portrait }: { portrait?: string }) {
         </>
       )}
     </>
+  );
+}
+
+/** Resource pins share the map's normal anchor publishing, selection, movement and undo. */
+function ResourceAnchorEditor({
+  map,
+  cell,
+  commit,
+}: {
+  map: NormalizedSectorMap;
+  cell: SectorCoordinate;
+  commit: (map: NormalizedSectorMap) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [questId, setQuestId] = useState("");
+  const names = api.gathering.pinOptions.useQuery(
+    { sector: map.sector },
+    { enabled: open },
+  );
+  const selected = names.data?.find((option) => option.id === questId);
+  const pin = open && selected ? resourcePin(map, cell, selected.id) : undefined;
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">Gathering site</summary>
+      <p className="py-2 text-xs text-slate-300">
+        Pin a timed collection to dry ground away from buildings and exits. Up to four
+        pins rotate after each harvest. Sector and character requirements still apply.
+        Leave unpinned for natural placement.
+      </p>
+      {names.isError ? (
+        <Button size="sm" onClick={() => void names.refetch()}>
+          Retry loading contracts
+        </Button>
+      ) : (
+        <div className="flex items-center gap-1">
+          <select
+            className={field}
+            aria-label="Gathering contract"
+            value={questId}
+            onChange={(event) => setQuestId(event.target.value)}
+          >
+            <option value="">
+              {names.isLoading ? "Loading contracts…" : "Choose a contract"}
+            </option>
+            {names.data?.map((quest) => (
+              <option key={quest.id} value={quest.id}>
+                {quest.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={control}
+            disabled={!pin?.anchor}
+            title={pin?.error ?? "Pin gathering site"}
+            aria-label="Pin gathering site"
+            onClick={() => {
+              if (pin?.anchor)
+                commit({ ...map, anchors: [...map.anchors, pin.anchor] });
+            }}
+          >
+            <MapPin />
+          </button>
+        </div>
+      )}
+      {pin?.error && (
+        <p className="text-xs text-amber-300" role="status">
+          {pin.error}
+        </p>
+      )}
+    </details>
   );
 }

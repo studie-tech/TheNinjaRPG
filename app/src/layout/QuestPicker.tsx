@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, X } from "lucide-react";
+import { CircleAlert, MapPin, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,6 +31,7 @@ import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
 import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 
 interface QuestPickerProps {
   questType: QuestType;
@@ -353,7 +354,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                         showScene
                         onMeet={openMeeting}
                       />
-                      {isPetTaskContract(quest) && (
+                      {!currentTracker.fieldWork && isPetTaskContract(quest) && (
                         <PetTaskDispatch
                           questId={quest.id}
                           questName={quest.name}
@@ -377,6 +378,24 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                             </p>
                           )}
                           <div className="flex flex-wrap items-center gap-2">
+                            {quest.fieldDestination !== undefined && (
+                              <Button asChild size="sm">
+                                <Link
+                                  href={
+                                    quest.fieldDestination === userData.sector
+                                      ? "/travel"
+                                      : getTravelHref({
+                                          sector: quest.fieldDestination,
+                                        })
+                                  }
+                                >
+                                  <MapPin className="size-4" aria-hidden />
+                                  {quest.fieldDestination === userData.sector
+                                    ? "Find on this map"
+                                    : `Find in sector ${quest.fieldDestination}`}
+                                </Link>
+                              </Button>
+                            )}
                             <TakeQuestButton
                               quest={quest}
                               replayLesson={replayLesson}

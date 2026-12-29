@@ -191,34 +191,30 @@ export type ResourceSite = SectorCoordinate & {
 
 const key = (point: SectorCoordinate) => getSectorTileKey(point.x, point.y);
 
-/**
- * Reserve a small rotation of distinct pockets per species. A completion moves only that
- * species, so another harvest or a rank change cannot move a site under a player's feet.
- * Map authors can pin a rotation with resource.<questId>.<index> anchors.
- */
-export const resourcePockets = (
-  map: NormalizedSectorMap,
-  quests?: readonly FieldQuest[],
-) => {
-  const catalog = quests
-    ? quests
-        .flatMap((quest) => {
-          const profile = resourceProfile(quest);
-          return profile ? [[quest.id, profile] as const] : [];
-        })
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    : Object.entries(profiles);
+const resourceGround = (map: NormalizedSectorMap) => {
   const spawn = resolveSectorAnchor(map, "spawn.default");
-  const reachable = spawn && getConnectedWalkableKeys(map, spawn);
+  if (!spawn) return [];
+  const reachable = getConnectedWalkableKeys(map, spawn);
   const excluded = new Set<string>();
   const reserve = (point: SectorCoordinate) => {
     excluded.add(key(point));
     for (const neighbor of getNeighborCoordinates(point)) excluded.add(key(neighbor));
   };
+  const approaches = new Set<string>();
+  const residents = new Set<string>();
   const exits = new Set(map.exits.map((exit) => exit.fromAnchor));
   for (const anchor of map.anchors) {
-    if (anchor.post || exits.has(anchor.key) || !anchor.key.startsWith("resource."))
+    if (anchor.post && !exits.has(anchor.key) && !anchor.key.startsWith("spawn.")) {
+      // A post occupies the speaker's tile and the player's approach. The open ground
+      // next to them is a last resort on islands with little room between residents.
+      for (const point of postCells(anchor)) {
+        excluded.add(key(point));
+        const border = point === anchor ? approaches : residents;
+        for (const neighbor of getNeighborCoordinates(point)) border.add(key(neighbor));
+      }
+    } else if (exits.has(anchor.key) || !anchor.key.startsWith("resource.")) {
       for (const point of postCells(anchor)) reserve(point);
+    }
   }
   for (const building of map.buildings ?? []) reserve(building);
   const shade = new Set<string>();
@@ -243,7 +239,7 @@ export const resourcePockets = (
     )
       water.add(key(tile));
   }
-  const candidates = map.tiles
+  return map.tiles
     .flatMap((tile) => {
       const id = key(tile);
       if (
@@ -255,7 +251,7 @@ export const resourcePockets = (
         tile.y === 0 ||
         tile.x >= map.width - 1 ||
         tile.y >= map.height - 1 ||
-        (reachable && !reachable.has(id))
+        !reachable.has(id)
       )
         return [];
       const neighbors = getNeighborCoordinates(tile).map(key);
@@ -266,6 +262,7 @@ export const resourcePockets = (
       return [
         {
           id,
+          clearance: residents.has(id) ? 2 : approaches.has(id) ? 1 : 0,
           x: tile.x,
           y: tile.y,
           score: {
@@ -277,7 +274,48 @@ export const resourcePockets = (
         },
       ];
     })
-    .sort((a, b) => a.y - b.y || a.x - b.x);
+    .sort((a, b) => a.clearance - b.clearance || a.y - b.y || a.x - b.x);
+};
+
+/** Select the next free rotation only when a pin could be used by the published map. */
+export const resourcePin = (
+  map: NormalizedSectorMap,
+  cell: SectorCoordinate,
+  questId: string,
+) => {
+  if (
+    map.anchors.some((anchor) => key(anchor) === key(cell)) ||
+    !resourceGround(map).some((tile) => tile.id === key(cell))
+  )
+    return {
+      error: "Select open, reachable ground away from buildings, exits and other pins.",
+    };
+  const id = Array.from({ length: 4 }, (_, i) => `resource.${questId}.${i}`).find(
+    (id) => !map.anchors.some((anchor) => anchor.key === id),
+  );
+  return id
+    ? { anchor: { key: id, x: cell.x, y: cell.y } }
+    : { error: "All four sites are pinned." };
+};
+
+/**
+ * Reserve a small rotation of distinct pockets per species. A completion moves only that
+ * species, so another harvest or a rank change cannot move a site under a player's feet.
+ * Map authors can pin a rotation with resource.<questId>.<index> anchors.
+ */
+export const resourcePockets = (
+  map: NormalizedSectorMap,
+  quests?: readonly FieldQuest[],
+) => {
+  const catalog = quests
+    ? quests
+        .flatMap((quest) => {
+          const profile = resourceProfile(quest);
+          return profile ? [[quest.id, profile] as const] : [];
+        })
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    : Object.entries(profiles);
+  const candidates = resourceGround(map);
   const pockets = new Map<string, SectorCoordinate[]>();
   const used = new Set<string>();
   for (const [questId] of catalog) {
@@ -304,7 +342,7 @@ export const resourcePockets = (
     const random = alea(`${map.sector}:${habitat}`);
     const ranked = candidates
       .map((tile) => ({ tile, score: tile.score[habitat] + random() * 2 }))
-      .sort((a, b) => a.score - b.score)
+      .sort((a, b) => b.tile.clearance - a.tile.clearance || a.score - b.score)
       .map(({ tile }) => tile);
     rankings.set(habitat, ranked);
   }

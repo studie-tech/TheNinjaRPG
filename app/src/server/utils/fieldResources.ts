@@ -1,8 +1,11 @@
 import alea from "alea";
-import { OverworldHabitats } from "@/drizzle/constants";
+import { MAP_WORLD_COLUMNS, OverworldHabitats } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { sectorGridPosition } from "@/libs/sector-map/world-grid";
+import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
+import type { DrizzleClient } from "@/server/db";
 import { habitatSectorPool } from "@/server/utils/sectorMap";
 
 /**
@@ -10,7 +13,7 @@ import { habitatSectorPool } from "@/server/utils/sectorMap";
  * advances the entire seam. Travel, abandoning work and reopening the map never reroll it.
  */
 export const resourceSectors = (
-  quest: Quest,
+  quest: Parameters<typeof fieldObjective>[0],
   user: { userId: string; sector: number; village?: { sector: number } | null },
   generation: number,
 ): number[] => {
@@ -46,4 +49,62 @@ export const resourceSectors = (
     default:
       return [];
   }
+};
+
+/** Give Jobs a nearest published sector per material. Only read publication metadata
+ * here. The arrival map resolves the exact personal pocket on its current terrain. */
+export const findResourceDestinations = async (
+  client: DrizzleClient,
+  user: Parameters<typeof resourceSectors>[1],
+  quests: readonly (Quest & { previousCompletes?: number | null })[],
+) => {
+  const choices = new Map<string, number[]>();
+  const targets = new Set<number>();
+  for (const q of quests) {
+    const sectors = resourceSectors(q, user, q.previousCompletes ?? 0);
+    if (!sectors.length) continue;
+    choices.set(q.id, sectors);
+    for (const sector of sectors) targets.add(sector);
+  }
+  const destinations = new Map<string, number>();
+  const origin = sectorGridPosition(user.sector);
+  if (!origin || !targets.size) return destinations;
+  const published = await listSectorMapForFetchPublishedSectorMaps(client, [
+    ...targets,
+  ]);
+  const distances = new Map<number, number>();
+  for (const { sector } of published) {
+    const target = sectorGridPosition(sector);
+    if (!target) continue;
+    const dx = Math.abs(target.column - origin.column);
+    distances.set(
+      sector,
+      Math.min(dx, MAP_WORLD_COLUMNS - dx) + Math.abs(target.row - origin.row),
+    );
+  }
+  for (const [id, sectors] of choices) {
+    let best = Infinity;
+    for (const sector of sectors) {
+      const distance = distances.get(sector);
+      if (distance !== undefined && distance < best) {
+        best = distance;
+        destinations.set(id, sector);
+      }
+    }
+  }
+  return destinations;
+};
+
+/** A pin sets a pocket within the quest's existing region without relaxing sector gates. */
+export const canPinResourceInSector = (
+  quest: Parameters<typeof fieldObjective>[0],
+  sector: number,
+) => {
+  const objective = fieldObjective(quest);
+  if (!objective) return false;
+  if (objective.sectorType === "random") {
+    const biome = resourceProfile(quest)?.biome;
+    return habitatSectorPool(biome ? [biome] : OverworldHabitats).includes(sector);
+  }
+  return resourceSectors(quest, { userId: "", sector }, 0).includes(sector);
 };

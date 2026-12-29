@@ -214,6 +214,7 @@ import { invalidateAchievementCatalogue } from "@/server/utils/caches/achievemen
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
+import { findResourceDestinations } from "@/server/utils/fieldResources";
 import {
   fetchPublicQuestLocations,
   notifyMapLocationsChanged,
@@ -494,12 +495,22 @@ export const questsRouter = createTRPCRouter({
           true,
         ).check;
       });
-      const named = await listUncarriedQuestEntryItemNames(
-        ctx.drizzle,
-        available,
-        inventory,
-      );
+      const [named, destinations] = await Promise.all([
+        listUncarriedQuestEntryItemNames(ctx.drizzle, available, inventory),
+        input.questType === "gathering" &&
+        user.occupation === "GATHERING" &&
+        !isTutorialActive(user)
+          ? findResourceDestinations(
+              ctx.drizzle,
+              user,
+              available.filter((entry) => isQuestRankAllowed(entry, user)),
+            )
+          : undefined,
+      ]);
       return available.map((entry) => ({
+        ...(destinations?.has(entry.id)
+          ? { fieldDestination: destinations.get(entry.id) }
+          : {}),
         ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),
       }));

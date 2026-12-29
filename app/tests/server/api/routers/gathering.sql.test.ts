@@ -131,6 +131,33 @@ describeWithDatabase("personal gathering", () => {
     const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
     return { db, caller, site, timer: start.timer, finish };
   };
+  it("gives eligible collectors published directions and keeps hidden pin options with staff", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    const jobs = () =>
+      caller.quests.specificQuests({ questType: "gathering", level: 35 });
+    await db
+      .update(userData)
+      .set({ tutorialOn: false })
+      .where(eq(userData.userId, userId));
+    expect((await jobs()).find((q) => q.id === questId)?.fieldDestination).toBe(sector);
+    await db
+      .update(sectorMap)
+      .set({ status: "DRAFT" })
+      .where(eq(sectorMap.id, "map-a"));
+    expect(
+      (await jobs()).find((q) => q.id === questId)?.fieldDestination,
+    ).toBeUndefined();
+    await db.update(quest).set({ hidden: true }).where(eq(quest.id, questId));
+    await expect(caller.gathering.pinOptions({ sector })).rejects.toThrow(
+      "Not allowed",
+    );
+    await insertUsers([{ userId: "editor", role: "CONTENT" }]);
+    const editor = callerForDatabase(appRouter, "editor", db);
+    expect(await editor.gathering.pinOptions({ sector })).toEqual([
+      { id: questId, name: "Copper" },
+    ]);
+  });
   it("holds work across refreshes and pays both parts of the collection once across tabs", async () => {
     const { db, caller, site, timer, finish } = await setup();
     expect(timer.deadline - timer.start).toBe(12000);
