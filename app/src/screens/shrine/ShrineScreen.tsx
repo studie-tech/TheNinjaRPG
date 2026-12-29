@@ -900,16 +900,15 @@ const isWarInSector = (war: SectorShrineWar, sector: number) => {
   return false;
 };
 
-/** Whether an open war concerns this sector's shrine or the village that owns it. */
+/** World Wars concern only local objectives. Two-sided wars also affect owned shrines. */
 const hasSectorWar = (data: SectorShrine | undefined, sector: number | undefined) => {
   const ownerId = data?.sectorData?.villageId;
   return !!data?.warData?.some(
     (war) =>
       (sector !== undefined && isWarInSector(war, sector)) ||
-      (!!ownerId &&
-        (war.attackerVillageId === ownerId ||
-          war.defenderVillageId === ownerId ||
-          (war.type === "WORLD_WAR" && !!getWarSide(war, ownerId)))),
+      (war.type !== "WORLD_WAR" &&
+        !!ownerId &&
+        (war.attackerVillageId === ownerId || war.defenderVillageId === ownerId)),
   );
 };
 

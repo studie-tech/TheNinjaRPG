@@ -691,20 +691,27 @@ export const advanceWorldWarCypherProgress = (
   cypherTarget: number,
 ) => {
   const autoDecrypt = villageId === VILLAGE_SYNDICATE_ID;
+  const { progress, decryptedAt } = warCypherHuntParticipant;
+  // Keep this a single-table UPDATE so MySQL evaluates decryption after the
+  // progress increment. Hold the hunt open with a shared lock until commit.
   return client.execute(sql`
     UPDATE ${warCypherHuntParticipant}
-    INNER JOIN ${warCypherHunt} ON ${warCypherHunt.id} = ${warCypherHuntParticipant.huntId}
-    SET ${warCypherHuntParticipant.progress} = LEAST(${cypherTarget}, ${warCypherHuntParticipant.progress} + ${points})
+    SET ${progress} = LEAST(${cypherTarget}, ${progress} + ${points})
         ${
           autoDecrypt
-            ? sql`, ${warCypherHuntParticipant.decryptedAt} = CASE WHEN ${warCypherHuntParticipant.progress} >= ${cypherTarget} THEN COALESCE(${warCypherHuntParticipant.decryptedAt}, SYSDATE(3)) ELSE ${warCypherHuntParticipant.decryptedAt} END`
+            ? sql`, ${decryptedAt} = CASE WHEN ${progress} >= ${cypherTarget} THEN SYSDATE(3) END`
             : sql``
         }
     WHERE ${warCypherHuntParticipant.huntId} = ${huntId}
       AND ${warCypherHuntParticipant.villageId} = ${villageId}
-      AND ${warCypherHunt.warId} = ${warId}
-      AND ${activeCypherHuntSql()}
-      AND ${warCypherHuntParticipant.decryptedAt} IS NULL
+      AND ${decryptedAt} IS NULL
+      AND EXISTS (
+        SELECT 1 FROM ${warCypherHunt}
+        WHERE ${warCypherHunt.id} = ${warCypherHuntParticipant.huntId}
+          AND ${warCypherHunt.warId} = ${warId}
+          AND ${activeCypherHuntSql()}
+        FOR SHARE
+      )
   `);
 };
 

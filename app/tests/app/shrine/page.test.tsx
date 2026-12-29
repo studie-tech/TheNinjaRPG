@@ -28,6 +28,7 @@ let villageId: string | null;
 let sideVillageId: string | null;
 let sectorNumber: number;
 let sectorData: SectorData;
+let pollInterval: (query: { state: { data: SectorData } }) => number;
 let battles: ShrineBattle[];
 
 beforeEach(() => {
@@ -85,7 +86,15 @@ beforeEach(() => {
     combat: { startShrineBattle: { useMutation: () => ({ mutate: attack }) } },
     raids: { getAvailableRaids: { useQuery: () => ({ data: { raids: [] } }) } },
     shrine: {
-      getSectorShrine: { useQuery: () => ({ data: sectorData }) },
+      getSectorShrine: {
+        useQuery: (
+          _input: unknown,
+          options: { refetchInterval: typeof pollInterval },
+        ) => {
+          pollInterval = options.refetchInterval;
+          return { data: sectorData };
+        },
+      },
       getUserQueuedShrineBattle: {
         useQuery: () => ({
           data: battles.some((b) => b.queue.some((q) => q.userId === "viewer"))
@@ -184,6 +193,19 @@ describe("shrine page war affiliation", () => {
     });
   };
 
+  it("polls quickly for a village at war but only at local objectives in a World War", () => {
+    const ownedSector = sectorData.sectorData;
+    mount();
+    const interval = () => pollInterval({ state: { data: sectorData } });
+    expect(interval()).toBe(10_000);
+
+    worldWarShrine("attacker", WAR_ESPIONAGE_TARGET);
+    expect(interval()).toBe(10_000);
+    sectorData.warData![0]!.warObjectives = [];
+    sectorData.sectorData = ownedSector;
+    expect(interval()).toBe(30_000);
+  });
+
   it.each(["attacker", "defender"])("checks World War espionage for the %s", (side) => {
     worldWarShrine(side, 0);
     queuedBattle(side === "attacker" ? "ATTACKER" : "DEFENDER");
@@ -244,7 +266,7 @@ describe("shrine page war affiliation", () => {
     },
   );
 
-  it("lets ordinary defenders join attacks on a masked temporary World War shrine", () => {
+  it("lets ordinary members defend a masked temporary World War shrine", () => {
     villageId = "defender";
     sideVillageId = null;
     sectorData.sectorData = undefined;

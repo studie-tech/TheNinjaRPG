@@ -2787,22 +2787,34 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     }))!;
     expect(hunt.participants).toHaveLength(4);
 
-    // Syndicate reaches 100% encryption via PvP action -> auto-decrypted!
-    await applyWorldWarAction(db, ww, {
-      id: "syn-cypher-enc",
-      userId: "outlaw-1",
-      sideVillageId: VILLAGE_SYNDICATE_ID,
-      targetVillageId: "v-konoki",
-      cypherHuntId: hunt.id,
-      cypherProgress: defaultWorldWarRules.cypherHuntTarget,
+    // The Syndicate boss unlocks on the kill that reaches the target.
+    const target = defaultWorldWarRules.cypherHuntTarget;
+    const advance = (id: string, cypherProgress: number) =>
+      applyWorldWarAction(db, ww, {
+        id,
+        userId: "outlaw-1",
+        sideVillageId: VILLAGE_SYNDICATE_ID,
+        targetVillageId: "v-konoki",
+        cypherHuntId: hunt.id,
+        cypherProgress,
+      });
+    const readProgress = () =>
+      db.query.warCypherHuntParticipant.findFirst({
+        where: and(
+          eq(warCypherHuntParticipant.huntId, hunt.id),
+          eq(warCypherHuntParticipant.villageId, VILLAGE_SYNDICATE_ID),
+        ),
+      });
+    expect(await advance("syn-cypher-1", target - 1)).toBe(true);
+    expect(await readProgress()).toMatchObject({
+      progress: target - 1,
+      decryptedAt: null,
     });
-    const synHuntPart = await db.query.warCypherHuntParticipant.findFirst({
-      where: and(
-        eq(warCypherHuntParticipant.huntId, hunt.id),
-        eq(warCypherHuntParticipant.villageId, VILLAGE_SYNDICATE_ID),
-      ),
+    expect(await advance("syn-cypher-2", 1)).toBe(true);
+    expect(await readProgress()).toMatchObject({
+      progress: target,
+      decryptedAt: expect.any(Date),
     });
-    expect(synHuntPart?.decryptedAt).not.toBeNull();
     expect(
       await db.query.warContribution.findFirst({
         where: eq(warContribution.userId, "outlaw-1"),
