@@ -110,7 +110,7 @@ export function HuntAction({
       </div>
       <div
         id={allowanceId}
-        className="px-1 pb-2 text-sm wrap-anywhere text-amber-100 any-pointer-coarse:text-base"
+        className="px-1 pb-2 text-sm wrap-anywhere text-amber-100 any-pointer-coarse:text-base max-sm:any-pointer-coarse:-mx-2 max-sm:any-pointer-coarse:tracking-tight"
       >
         {session?.readyAt && !onSite ? (
           <Countdown
