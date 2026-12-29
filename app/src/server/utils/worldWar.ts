@@ -35,6 +35,7 @@ import {
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
   deleteWarQueuesAndSeats,
+  fetchActiveWar,
   fetchSettlementWar,
   incrementUnreadNotificationsForVillages,
   insertGameSettingForFinishWarSettlement,
@@ -1104,8 +1105,8 @@ export const processWorldWarEliminationsAndCheckEnd = async (
   candidateVillageIds: string[],
   at: Date,
 ) => {
-  const saved = await fetchSettlementWar(client, warId);
-  if (saved?.type !== "WORLD_WAR" || saved.status !== "ACTIVE") return;
+  const saved = await fetchActiveWar(client, warId);
+  if (saved?.type !== "WORLD_WAR") return;
   await handleWorldWarEnd(saved, client, { endedAt: at, candidateVillageIds });
 };
 

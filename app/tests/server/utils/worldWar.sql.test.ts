@@ -59,6 +59,7 @@ import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
 import {
   executeCreateCypherQueue,
+  fetchActiveWar,
   fetchSettlementWar,
   findWarForCompleteWarMission,
   findWarForStartWarMission,
@@ -1391,8 +1392,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     // A concurrent hit has committed its damage but hasn't delivered its penalty.
     const pending = eq(warParticipant.villageId, "f-hideout");
     await db.update(warParticipant).set({ warHealth: 0 }).where(pending);
-    expect(await defeat("v-shroud")).toBe(true);
-    const ongoing = (await fetchSettlementWar(db, active.id))!;
+    const elimination = await recordQueries(() => defeat("v-shroud"));
+    expect(elimination.result).toBe(true);
+    expect(elimination.statements.join("\n")).not.toContain("`WarObjective`");
+    const ongoing = (await fetchActiveWar(db, active.id))!;
+    expect(ongoing.participants[0]?.village).not.toHaveProperty("shrineSettings");
+    expect(ongoing).not.toHaveProperty("warMercenaries");
     expect(ongoing.status).toBe("ACTIVE");
     expect(ongoing.participants.find((p) => p.villageId === "v-shroud")).toMatchObject({
       placement: 3,

@@ -1694,7 +1694,7 @@ export const listWarForFetchWarCampEntry = (
   });
 
 /**
- * Fetch an active war
+ * Fetch an active war's standings for administration and settlement.
  * @param client - The database client
  * @param warId - The ID of the war
  * @returns The war
@@ -1702,7 +1702,7 @@ export const listWarForFetchWarCampEntry = (
 export const fetchActiveWar = async (client: DrizzleClient, warId: string) => {
   return await client.query.war.findFirst({
     where: and(eq(war.id, warId), eq(war.status, "ACTIVE")),
-    with: activeWarRelations(),
+    with: warSummaryRelations(),
   });
 };
 
