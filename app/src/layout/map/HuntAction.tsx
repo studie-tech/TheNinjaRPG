@@ -67,7 +67,7 @@ export function HuntAction({
         ? "It guards its ground"
         : "Follow the tracks";
   return (
-    <div className="world-glass pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg">
+    <div className="world-glass bg-background pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg">
       <div className="flex items-center gap-1 px-1 pb-1 font-semibold">
         <PawPrint aria-hidden className="size-5 shrink-0 text-amber-300" />
         <span className="grow">{name}</span>
