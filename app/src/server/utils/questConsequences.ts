@@ -101,7 +101,12 @@ import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { recordVillageMissionProgress } from "@/server/utils/villageMission";
 import { groupBy } from "@/utils/grouping";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
-import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
+import {
+  getNextUserSnapshotAt,
+  getUtcDayKey,
+  hasEndDatePassed,
+  periodStart,
+} from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
 import type { UserRecoveryActivity } from "@/validators/base";
 import { isFarmLesson } from "@/validators/encounter";
@@ -1122,6 +1127,7 @@ const executeClaimedQuestConsequences = async ({
     startedQuestIds.length > 0
       ? (async () => {
           const quests = await listQuestsByIds(client, startedQuestIds);
+          const now = new Date();
           // Runs after the user snapshot is already committed, so a throw here would burn the
           // objective without starting the quest. Content edits or migrations can strand
           // edges to quests that cannot be personally assigned; skip those destinations.
@@ -1135,6 +1141,10 @@ const executeClaimedQuestConsequences = async ({
                     !entry.endAt &&
                     !isQuestPartyHelperAttempt(entry, user.questPartyId),
                 )) &&
+              // Stories may invite players to a hidden event, but only within its dates.
+              (q.questType !== "event" ||
+                ((!q.startsAt || q.startsAt <= getUtcDayKey(now)) &&
+                  !hasEndDatePassed(q.endsAt, now))) &&
               q.questType !== "hunting" &&
               !isRestrictedQuestType(q.questType) &&
               q.questType !== "village_mission" &&
