@@ -717,7 +717,7 @@ describe("Village encounters", () => {
   it("packs companion assignments only with permanent residents", () => {
     const companion = {
       questId: "cargo",
-      questType: "hunting",
+      questType: "hunting" as const,
       prompt: "Read the seal",
       assignment: "Bring back the names.",
       searching: "No tracks yet.",

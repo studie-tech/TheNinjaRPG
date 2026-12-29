@@ -154,7 +154,7 @@ describe("event conversations at a friendly placement", () => {
       longitude: 3,
       latitude: 2,
       label: "Ask about the wreck",
-      prop: "campfire",
+      prop: "campfire" as const,
     },
   };
   const intro = trackerQuest(
