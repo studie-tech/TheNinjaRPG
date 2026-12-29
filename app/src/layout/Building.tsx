@@ -37,7 +37,7 @@ import {
 
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
-  const { structure, village, showBar, showUpgrade } = props;
+  const { structure, village, showBar, showUpgrade, now } = props;
 
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
@@ -48,7 +48,7 @@ const Building: React.FC<BuildingProps> = (props) => {
   }));
 
   // Calculate effective level (includes war victory bonus)
-  const effectiveLevel = getEffectiveStructureLevel(structure);
+  const effectiveLevel = getEffectiveStructureLevel(structure, now);
   const delta = effectiveLevel - structure.level;
 
   // Blocks
@@ -80,7 +80,7 @@ const Building: React.FC<BuildingProps> = (props) => {
           </PopoverTrigger>
           <PopoverContent className="w-auto max-w-72 p-3 text-left text-sm">
             <p className="mb-1 font-semibold">{structure.name}</p>
-            {structureRewardEntries(structure)}
+            {structureRewardEntries(structure, now)}
           </PopoverContent>
         </Popover>
         {userData && userData.kageId === userData.userId && showUpgrade && (
@@ -88,6 +88,7 @@ const Building: React.FC<BuildingProps> = (props) => {
             structure={structure}
             village={village}
             clanId={userData.clanId}
+            now={now}
           />
         )}
         {userData && canAdministrateWars(userData.role) && (
@@ -193,10 +194,12 @@ const UpgradeButton = ({
   structure,
   village,
   clanId,
+  now,
 }: {
   structure: VillageStructure;
   village: Village;
   clanId: string | null;
+  now?: Date;
 }) => {
   const utils = api.useUtils();
   const { data: clanPoints } = useRequiredUserDataSelector((u) => ({
@@ -209,14 +212,14 @@ const UpgradeButton = ({
 
   const { mutate: purchase, isPending: isPurchasing } =
     api.kage.upgradeStructure.useMutation({
-      onSuccess: async (data) => {
+      onSuccess: async (data, input) => {
         showMutationToast(data, { hideSuccess: true });
-        if (data.success) {
-          await Promise.all([
-            utils.village.get.invalidate(),
-            ...(usesClanPoints ? [utils.profile.getUser.invalidate()] : []),
-          ]);
-        }
+        await Promise.all([
+          utils.village.get.invalidate({ id: input.villageId }),
+          ...(data.success && usesClanPoints
+            ? [utils.profile.getUser.invalidate()]
+            : []),
+        ]);
       },
     });
 
@@ -224,10 +227,14 @@ const UpgradeButton = ({
   const currentFunds = usesClanPoints
     ? (clanPoints?.points ?? 0)
     : (data?.villageData.tokens ?? 0);
-  const { cost, tax, discount, total } = calcStructureUpgrade(structure, {
-    ...village,
-    structures: data?.villageData.structures || [],
-  });
+  const { cost, tax, discount, total } = calcStructureUpgrade(
+    structure,
+    {
+      ...village,
+      structures: data?.villageData.structures || [],
+    },
+    now,
+  );
   const canAfford =
     total <= currentFunds && (data?.villageData.structureMaintenanceDue ?? 0) === 0;
   const canLevel = structure.level < structure.maxLevel && structure.level !== 0;
@@ -254,6 +261,7 @@ const UpgradeButton = ({
       )}
       {!isStale && canAfford && canLevel && (
         <Confirm
+          key={total}
           title="Upgrade Structure"
           proceed_label="Upgrade"
           disabled={isPurchasing}
@@ -262,6 +270,7 @@ const UpgradeButton = ({
               structureId: structure.id,
               villageId: structure.villageId,
               clanId: clanId,
+              expectedTotal: total,
             })
           }
           button={
@@ -295,7 +304,7 @@ const UpgradeButton = ({
             const nextLevel = structure.level + 1;
             const cappedUntil =
               structure.temporaryLevelCap != null &&
-              getEffectiveStructureLevel({ ...structure, level: nextLevel }) <
+              getEffectiveStructureLevel({ ...structure, level: nextLevel }, now) <
                 nextLevel &&
               structure.temporaryLevelBonusExpiresAt;
             return (
@@ -333,9 +342,9 @@ const UpgradeButton = ({
  * @param structure - The village structure object.
  * @returns An array of reward messages.
  */
-export const structureRewardEntries = (structure: VillageStructure) => {
+export const structureRewardEntries = (structure: VillageStructure, now?: Date) => {
   const baseLevel = structure.level;
-  const effectiveLevel = getEffectiveStructureLevel(structure);
+  const effectiveLevel = getEffectiveStructureLevel(structure, now);
 
   const msgs: string[] = [];
   if (effectiveLevel > 0) {
@@ -346,7 +355,7 @@ export const structureRewardEntries = (structure: VillageStructure) => {
       const bonusLevel = getStructureBonusLevel(bonus.key, structure, effectiveLevel);
       const boostedValue =
         bonus.key === "anbuSquadsPerLvl"
-          ? getAnbuSquadLimit(structure)
+          ? getAnbuSquadLimit(structure, now)
           : computeBonusValue(bonus, perLvl, bonusLevel) *
             getRaidStructureMultiplier(structure);
       const effectiveValue =
@@ -411,6 +420,7 @@ const computeBonusValue = (bonus: StructureBonus, perLvl: number, level: number)
 interface BuildingProps {
   structure: VillageStructure;
   village: Village;
+  now?: Date;
   showBar?: boolean;
   showUpgrade?: boolean;
   /** Load the first visible row immediately; other tiles load as they approach the viewport. */

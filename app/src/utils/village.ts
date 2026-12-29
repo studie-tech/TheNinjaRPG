@@ -201,7 +201,8 @@ type StructureLevel = Pick<
 /** War penalties can restrict new squads, but temporary boosts cannot grant permanent squad slots. */
 export const getAnbuSquadLimit = (
   hall: StructureLevel & Pick<VillageStructure, "maxLevel">,
-) => Math.min(hall.level, hall.maxLevel, getEffectiveStructureLevel(hall));
+  now?: Date,
+) => Math.min(hall.level, hall.maxLevel, getEffectiveStructureLevel(hall, now));
 
 /**
  * Calculates the effective level of a structure, including temporary bonuses/caps from war outcomes.
@@ -310,6 +311,7 @@ export const calcBankInterest = (
 export const calcStructureUpgrade = (
   structure: VillageStructure,
   village: Village & { structures: VillageStructure[] },
+  now?: Date,
 ) => {
   // The Warehouse has fixed construction and upgrade prices, untaxed and undiscounted.
   if (structure.route === "/warehouse") {
@@ -333,7 +335,8 @@ export const calcStructureUpgrade = (
   // Discount (uses effective level for benefits)
   const townHall = village?.structures.find((s) => s.name === "Town Hall");
   const discountLevel = townHall
-    ? getEffectiveStructureLevel(townHall) * (townHall.structureDiscountPerLvl ?? 0)
+    ? getEffectiveStructureLevel(townHall, now) *
+      (townHall.structureDiscountPerLvl ?? 0)
     : 0;
   const discount = Math.floor(subTotal * (discountLevel / 100));
   // Return result & infor on calculation

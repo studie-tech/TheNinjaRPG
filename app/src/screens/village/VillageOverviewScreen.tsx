@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   WAR_FACTION_MAX_SECTORS,
   WAR_VILLAGE_MAX_SECTORS,
 } from "@/drizzle/constants";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useNewSystemBadges, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import Building, { structureRewardEntries } from "@/layout/Building";
 import Confirm from "@/layout/Confirm";
@@ -48,9 +50,19 @@ export function VillageOverviewScreen() {
 
   // Queries
   // Background refetches keep showing the loaded village; only the first load shows a loader.
-  const { data } = api.village.get.useQuery(
+  const { data, dataUpdatedAt } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
     { enabled: access && !!sectorVillage },
+  );
+  // One clock keeps every tile and its Town Hall discount current without polling.
+  const [now, setNow] = useState(Date.now);
+  const structureTime = new Date(Math.max(now, dataUpdatedAt) - timeDiff);
+  useRefreshAt(
+    data?.villageData.structures.map((s) => s.temporaryLevelBonusExpiresAt) ?? [],
+    () => setNow(Date.now()),
+    timeDiff,
+    access,
+    structureTime,
   );
 
   // tRPC utility
@@ -139,7 +151,9 @@ export function VillageOverviewScreen() {
                 label="Walls"
                 value={`lvl. ${walls?.level ?? "?"}`}
               >
-                {walls ? structureRewardEntries(walls) : "No walls built"}
+                {walls
+                  ? structureRewardEntries(walls, structureTime)
+                  : "No walls built"}
               </VillageStat>
               <VillageStat
                 icon={Bot}
@@ -147,7 +161,7 @@ export function VillageOverviewScreen() {
                 value={`lvl. ${protectors?.level ?? "?"}`}
               >
                 {protectors
-                  ? structureRewardEntries(protectors)
+                  ? structureRewardEntries(protectors, structureTime)
                   : "No protectors built"}
               </VillageStat>
               <Link
@@ -248,6 +262,7 @@ export function VillageOverviewScreen() {
               <Building
                 structure={structure}
                 village={villageData}
+                now={structureTime}
                 eager={index < 3}
                 showBar
                 showUpgrade

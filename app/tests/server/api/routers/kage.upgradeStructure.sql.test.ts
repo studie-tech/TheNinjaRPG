@@ -16,11 +16,12 @@ import {
 
 const COST = BUILDING_UPGRADE_BASE_COST + BUILDING_UPGRADE_PER_LEVEL_COST;
 const LONG_AGO = new Date("2020-01-01");
-const upgrade = async (clanId?: string) =>
+const upgrade = async (clanId?: string, expectedTotal = COST) =>
   (await callerFor(kageRouter, "leader")).upgradeStructure({
     structureId: "bank",
     villageId: "v1",
     clanId,
+    expectedTotal,
   });
 
 const seedVillage = async (
@@ -62,14 +63,56 @@ describeWithDatabase("structure upgrades by village type", () => {
     ]);
   });
 
-  it("pays from village tokens in a village", async () => {
+  it("requires a quoted total before paying from village tokens", async () => {
     await seedVillage("VILLAGE");
+    const caller = await callerFor(kageRouter, "leader");
+    expect(
+      await caller.upgradeStructure({ structureId: "bank", villageId: "v1" }),
+    ).toMatchObject({ success: false, message: expect.stringContaining("Reload") });
     expect(await upgrade()).toEqual({ success: true, message: "Structure upgraded" });
     const db = await getTestDatabase();
     expect(
       (await db.query.village.findFirst({ where: eq(village.id, "v1") }))?.tokens,
     ).toBe(0);
   });
+
+  it.each([
+    { effect: "boost", bonus: 6, cap: null, quotedLevel: 11 },
+    { effect: "cap", bonus: 0, cap: 1, quotedLevel: 1 },
+  ])(
+    "requires a fresh quote after a Town Hall $effect expires",
+    async ({ bonus, cap, quotedLevel }) => {
+      await seedVillage("VILLAGE");
+      const db = await getTestDatabase();
+      await db.insert(villageStructure).values({
+        id: "hall",
+        name: "Town Hall",
+        image: "",
+        villageId: "v1",
+        level: 5,
+        structureDiscountPerLvl: 2,
+        temporaryLevelBonus: bonus,
+        temporaryLevelCap: cap,
+        temporaryLevelBonusExpiresAt: LONG_AGO,
+      });
+      const quote = (level: number) => COST - Math.floor(COST * ((level * 2) / 100));
+      const stale = await upgrade(undefined, quote(quotedLevel));
+      expect(stale.success).toBe(false);
+      expect(stale.message).toContain("upgrade cost changed");
+      const funds = async () =>
+        (await db.query.village.findFirst({ where: eq(village.id, "v1") }))?.tokens;
+      expect(await funds()).toBe(COST);
+      expect(
+        (
+          await db.query.villageStructure.findFirst({
+            where: eq(villageStructure.id, "bank"),
+          })
+        )?.level,
+      ).toBe(1);
+      expect((await upgrade(undefined, quote(5))).success).toBe(true);
+      expect(await funds()).toBe(COST - quote(5));
+    },
+  );
 
   it("keeps a clan out of a village's funding", async () => {
     await seedVillage("VILLAGE", { tokens: 0 });

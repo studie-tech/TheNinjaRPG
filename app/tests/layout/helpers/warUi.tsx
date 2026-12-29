@@ -37,7 +37,7 @@ export const controllableMutation = <Result,>() => {
       };
     },
     respond: async (result: Result) => {
-      await callbacks.onSuccess?.(result, undefined, revision);
+      await callbacks.onSuccess?.(result, mutate.mock.lastCall?.[0], revision);
       setPending(false);
     },
     fail: (message = "") => {

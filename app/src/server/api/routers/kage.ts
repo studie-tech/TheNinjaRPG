@@ -81,6 +81,7 @@ const structureUpgradeSchema = z.object({
   structureId: z.string().min(1),
   villageId: z.string().min(1),
   clanId: z.string().nullish(),
+  expectedTotal: z.number().int().nonnegative().optional(),
 });
 
 const kageRemovalSchema = kageVillageSchema.extend({
@@ -303,6 +304,13 @@ export const kageRouter = createTRPCRouter({
       }
       // Guard on cost & mutate
       const { total } = calcStructureUpgrade(structure, userVillage);
+      // Only the Warehouse has fixed prices independent of Town Hall bonuses and caps.
+      if (input.expectedTotal === undefined && !isWarehouse)
+        return errorResponse("Reload the page before upgrading this structure.");
+      if (input.expectedTotal !== undefined && input.expectedTotal !== total)
+        return errorResponse(
+          "The upgrade cost changed. Review the new price and try again.",
+        );
       if (
         isFaction && clanData ? clanData.points < total : userVillage.tokens < total
       ) {

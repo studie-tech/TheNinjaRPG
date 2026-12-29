@@ -27,6 +27,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/routers/war";
 import { VillageOverviewScreen } from "@/screens/village/VillageOverviewScreen";
 import * as UserContext from "@/utils/UserContext";
+import { calcStructureUpgrade } from "@/utils/village";
 import { defaultWarRules } from "@/validators/war";
 import {
   flushRadixFocus,
@@ -448,6 +449,87 @@ describe("World War village restrictions", () => {
     expect(dialog.textContent).toContain("+2% Structure Discount");
     view.rerender(tile({ ...hall, temporaryLevelBonusExpiresAt: new Date(0) }));
     expect(dialog.textContent).toContain("Next level provides");
+  });
+
+  it("retires an open quote when the Town Hall boost expires and reconciles a rejected price", async () => {
+    vi.useFakeTimers();
+    try {
+      const timeDiff = -120_000;
+      const now = new Date(Date.now() - timeDiff);
+      const hall = {
+        ...structures[2]!,
+        villageId: own.id,
+        level: 5,
+        maxLevel: 10,
+        structureDiscountPerLvl: 2,
+        temporaryLevelBonus: 6,
+        temporaryLevelBonusExpiresAt: new Date(now.getTime() + 60_000),
+      };
+      const target = {
+        ...structures[1]!,
+        villageId: own.id,
+        level: 3,
+        maxLevel: 10,
+        showInVillagePage: true,
+      };
+      const villageData = {
+        ...own,
+        kageId: user.userId,
+        tokens: 1_000_000,
+        populationCount: 0,
+        structures: [hall, target],
+      };
+      user = { ...user, village: villageData };
+      vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
+        (select) => ({ data: select(user) }) as never,
+      );
+      vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+        () => ({ userData: user, sectorVillage: own, access: true, timeDiff }) as never,
+      );
+      vi.spyOn(UserContext, "useRequiredUserInfo").mockReturnValue({} as never);
+      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
+      vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
+      const upgrade = mutation();
+      const invalidate = vi.fn(async () => {});
+      Object.assign(client.api, {
+        kage: { upgradeStructure: upgrade, upsertNotice: mutation() },
+        useUtils: () => ({ village: { get: { invalidate } } }),
+      });
+      const query = { data: { villageData }, dataUpdatedAt: Date.now() };
+      Object.assign(client.api.village, {
+        get: { useQuery: () => query },
+        leaveVillage: mutation(),
+      });
+      const view = render(<VillageOverviewScreen />);
+      const open = () => {
+        fireEvent.click(view.getByRole("button", { name: "Upgrade Training Grounds" }));
+        return view.getByRole("dialog");
+      };
+      const quoted = calcStructureUpgrade(target, villageData, now).total;
+      expect(open().textContent).toContain(`total of ${quoted}`);
+      act(() => vi.advanceTimersByTime(61_000));
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(upgrade.mutate).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+      const fresh = calcStructureUpgrade(
+        target,
+        villageData,
+        hall.temporaryLevelBonusExpiresAt,
+      ).total;
+      const dialog = open();
+      expect(dialog.textContent).toContain(`total of ${fresh}`);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Upgrade" }));
+      expect(upgrade.mutate.mock.lastCall?.[0]).toMatchObject({ expectedTotal: fresh });
+      const rejection = { success: false, message: "The upgrade cost changed." };
+      await act(() => upgrade.respond(rejection));
+      expect(toast.showMutationToast).toHaveBeenCalledWith(rejection, {
+        hideSuccess: true,
+      });
+      expect(invalidate).toHaveBeenCalledWith({ id: own.id });
+      expect(upgrade.mutate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
