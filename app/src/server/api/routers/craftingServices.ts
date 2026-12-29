@@ -44,6 +44,7 @@ import {
   claimServiceUser,
   consumeServiceMaterial,
   escrowServiceEquipment,
+  findActivePersonalWork,
   findOpenServiceRequests,
   findServiceEquipment,
   findServiceHistory,
@@ -530,10 +531,10 @@ export const craftingServiceProcedures = {
             user.queue.some((row) => row.kind === "CRAFT")
       )
         return errorResponse(occupiedMessage);
-      // Inventory must follow the account snapshot: an intervening personal job either
-      // appears in inventory or changes updatedAt and loses the slot CAS.
-      const [inventory, recipe, equipment, learned] = await Promise.all([
-        fetchUserItems(ctx.drizzle, ctx.userId),
+      // Check the slot after the account snapshot so a concurrent personal job
+      // either appears here or changes updatedAt and prevents acceptance.
+      const [personalWork, recipe, equipment, learned] = await Promise.all([
+        findActivePersonalWork(ctx.drizzle, ctx.userId, request.service),
         fetchItemWithCraftingRequirements(
           ctx.drizzle,
           isImbuing ? (request.crystalItemId ?? "") : request.itemId,
@@ -545,14 +546,7 @@ export const craftingServiceProcedures = {
           ? learnedRecipes(ctx.drizzle, ctx.userId, [request.itemId])
           : [],
       ]);
-      if (
-        inventory.some((row) =>
-          isImbuing
-            ? row.imbuements.some((imb) => imb.craftingFinishedAt > new Date())
-            : row.craftingFinishedAt && row.craftingFinishedAt > new Date(),
-        )
-      )
-        return errorResponse(occupiedMessage);
+      if (personalWork.length) return errorResponse(occupiedMessage);
       if (recipe && request.service === "CRAFT" && !canUseRecipe(recipe, learned))
         return errorResponse("Learn this recipe or decline to refund the request");
       if (!recipe)

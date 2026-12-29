@@ -56,6 +56,7 @@ import {
   insertUserVotes,
 } from "../../../../setup/factories";
 import {
+  aroundStatements,
   barrier,
   beforeStatements,
   beforeTransaction,
@@ -1462,6 +1463,19 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         expect(await acceptPending()).toMatchObject({ success: true });
       },
     );
+    it("ignores hidden, missing, empty and other players' items when checking the crafting slot", async () => {
+      await insertItems([{ id: "hidden", hidden: true }]);
+      await insertUserItems(
+        [
+          { id: "hidden-item", userId: "crafter", itemId: "hidden" },
+          { id: "missing-item", userId: "crafter", itemId: "deleted" },
+          { id: "empty", userId: "crafter", itemId: "recipe", quantity: 0 },
+          { id: "other", userId: "requester", itemId: "recipe" },
+        ].map((row) => ({ ...row, craftingFinishedAt: future() })),
+      );
+      expect(await submit("CRAFT")).toMatchObject({ success: true });
+      expect(await acceptPending()).toMatchObject({ success: true });
+    });
     it.each(Object.entries(craftingWork).map(([name, start]) => ({ name, start })))(
       "rejects CRAFT work behind a running $name",
       async ({ start }) => {
@@ -1703,14 +1717,16 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     const db = await getTestDatabase(),
       request = await receipt(),
       before = await requireUser("crafter");
-    let inventoryStarted = false;
+    let slotCheckStarted = false;
     let injected = false;
     const committed = deferred<void>();
     const observed = overrideQuery(
-      overrideQuery(db, "userItem", {
-        findMany: async (read, ...args) => {
-          inventoryStarted = true;
-          const rows = await read(...args);
+      aroundStatements(
+        db,
+        userItem,
+        async (read) => {
+          slotCheckStarted = true;
+          const rows = await read();
           if (!injected) {
             injected = true;
             await db.transaction(async (tx) => {
@@ -1729,13 +1745,14 @@ describeWithDatabase("crafting services escrow and delivery", () => {
           }
           return rows;
         },
-      }),
+        { operations: ["select"] },
+      ),
       "userData",
       {
         findFirst: async (read, ...args) => {
           if (args[0]?.with?.queue) {
             await Promise.resolve();
-            if (inventoryStarted) await committed.promise;
+            if (slotCheckStarted) await committed.promise;
           }
           return read(...args);
         },

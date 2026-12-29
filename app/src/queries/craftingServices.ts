@@ -21,6 +21,7 @@ import {
   conversationComment,
   craftingServicePrice,
   craftingServiceRequest,
+  item,
   storeUserIdAlias,
   user2conversation,
   userData,
@@ -222,6 +223,28 @@ export const findServiceEquipment = (
     ),
     with: { item: true, imbuements: { with: { item: true } } },
   });
+/** Check the requested slot on visible inventory. Active crafts and imbued items cannot be merged. */
+export const findActivePersonalWork = (
+  db: DrizzleClient,
+  userId: string,
+  service: CraftingServiceRequest["service"],
+) => {
+  const owned = db
+    .select({ id: userItem.id })
+    .from(userItem)
+    .innerJoin(item, eq(userItem.itemId, item.id));
+  const visible = and(
+    eq(userItem.userId, userId),
+    gt(userItem.quantity, 0),
+    eq(item.hidden, false),
+  );
+  return isImbuingService(service)
+    ? owned
+        .innerJoin(userItemImbuement, eq(userItemImbuement.userItemId, userItem.id))
+        .where(and(visible, gt(userItemImbuement.craftingFinishedAt, new Date())))
+        .limit(1)
+    : owned.where(and(visible, gt(userItem.craftingFinishedAt, new Date()))).limit(1);
+};
 /** Attach a completed crystal to equipment that is still held in escrow. */
 export const insertServiceImbuement = (
   db: DrizzleClient,

@@ -539,7 +539,7 @@ export const profileRouter = createTRPCRouter({
       };
     }),
   getSidebarTimers: protectedProcedure.query(async ({ ctx }) => {
-    const now = sql`NOW()`;
+    const now = sql`NOW(3)`;
 
     // The running training and the levels waiting behind it, each in one query.
     const fetchJutsuTimers = () =>
