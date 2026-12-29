@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
+import * as notices from "@/components/ui/use-toast";
 import * as combat from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
@@ -19,6 +20,7 @@ import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
+import { applyQuestResets } from "@/libs/quest";
 import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
 import { getReward } from "@/libs/quest/rewards";
@@ -1150,6 +1152,29 @@ it.each(["default", "sector"] as const)(
     const { checkRewards } = mockEncounter();
     const quest = letterQuest();
     const reader = { ...dutyOfficer, name: "Masked proctor" };
+    const openQuest = vi.fn();
+    const shown = vi.spyOn(notices, "toast").mockReturnValue("field");
+    Object.assign(shown, { dismiss: vi.fn() });
+    const reset = layout === "default";
+    const nextObjectiveId = reset ? "retry" : "work";
+    Object.assign(quest.content.objectives[1]!, {
+      nextObjectiveId: [{ text: "Take the case", nextObjectiveId }],
+    });
+    quest.content.objectives.push({
+      id: "retry",
+      task: "reset_quest",
+      resetObjectiveId: "open",
+      description: "Try the paper again.",
+    });
+    Object.assign(quest.content.objectives[2]!, {
+      task: "move_to_location",
+      locationType: "specific",
+      sectorType: "specific",
+      sector: 5,
+      longitude: 2,
+      latitude: 2,
+      description: "Travel to the marked spot.",
+    });
     const move = { id: "arrival", task: "move_to_location", nextObjectiveId: "read" };
     Object.assign(quest.content.objectives[0]!, {
       nextObjectiveId: [{ text: "Travel", nextObjectiveId: move.id }],
@@ -1196,20 +1221,22 @@ it.each(["default", "sector"] as const)(
     const map = sectorMap(6, 6),
       frame: MissionFrame = {};
     const field = stageFieldVisit(map, user.userQuests, user.questData!, () => false)!;
-    const view = render(
+    const scene = (arrived: boolean) => (
       <LayoutContextProvider value={layout} isPixelLanding={false}>
         <MissionEncounter
           active
           sector={1}
-          map={field.map}
-          field={field.story}
+          map={arrived ? field.map : map}
+          field={arrived ? field.story : undefined}
+          openQuest={openQuest}
           covered={() => false}
           moving={() => false}
           updateFrame={(changes) => Object.assign(frame, changes)}
           walk={vi.fn()}
         />
-      </LayoutContextProvider>,
+      </LayoutContextProvider>
     );
+    const view = render(scene(true));
     act(() => {
       frame.greet?.(storyPlacementId(`post:${field.story.post}`));
     });
@@ -1221,7 +1248,30 @@ it.each(["default", "sector"] as const)(
     expect(checkRewards).toHaveBeenCalledTimes(1);
     expect(checkRewards.mock.calls[0]?.[0]).toEqual({
       questId: quest.id,
-      nextObjectiveId: "work",
+      nextObjectiveId,
     });
+    expect(shown).not.toHaveBeenCalled();
+    const result = getReward(user, quest.id, nextObjectiveId);
+    user.questData = applyQuestResets(
+      result.trackers,
+      result.consequences.filter((c) => c.type === "reset_quest"),
+    );
+    view.rerender(scene(false));
+    expect(shown).toHaveBeenCalledTimes(1);
+    const notice = shown.mock.calls[0]![0];
+    const action = render(
+      <>
+        {notice.description}
+        {notice.action}
+      </>,
+    );
+    expect(
+      action.getByText(reset ? "Try the paper again." : "Travel to the marked spot."),
+    ).toBeTruthy();
+    fireEvent.click(
+      action.getByRole("button", { name: reset ? "Read letter" : "Show route" }),
+    );
+    expect(openQuest).toHaveBeenCalledWith(quest.id);
+    expect(checkRewards).toHaveBeenCalledTimes(1);
   },
 );

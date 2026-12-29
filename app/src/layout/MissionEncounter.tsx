@@ -4,6 +4,8 @@ import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { ToastAction } from "@/components/ui/toast";
+import { toast } from "@/components/ui/use-toast";
 import type { Quest } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
@@ -141,11 +143,30 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
   );
   // The next page stays at this post only while the same attempt has an answer here.
   const finished = visit.selection?.letter && !greeting.story?.letter;
+  const { openQuest } = props;
+  const { update } = greeting;
   useEffect(() => {
     if (!finished) return;
     setStage((current) => (current === visit ? null : current));
     pulseDock((count) => count + 1);
-  }, [finished, visit, setStage, pulseDock]);
+    if (!update || !openQuest) return;
+    const id = `field-update:${update.questId}`;
+    toast({
+      id,
+      title: update.title,
+      description: parseHtml(update.message),
+      duration: 15000,
+      action: (
+        <ToastAction
+          altText={update.label}
+          onClick={() => {
+            toast.dismiss(id);
+            openQuest(update.questId);
+          }}
+        />
+      ),
+    });
+  }, [finished, visit, setStage, pulseDock, update, openQuest]);
   if (finished) return null;
   return <MissionDialogue {...props} greeting={greeting} />;
 }
@@ -930,6 +951,7 @@ type Props = {
   active: boolean;
   quest?: Quest;
   field?: NonNullable<ReturnType<typeof stageFieldVisit>>["story"];
+  openQuest?: (questId: string) => void;
   visitResident?: (key: string) => boolean;
   progress?: QuestTrackerType;
   sector: number;

@@ -1,6 +1,7 @@
 import type { UserQuest } from "@/drizzle/schema";
 import { getActiveObjective, hasUnclaimedPredecessorReward } from "@/libs/objectives";
 import { isWanderTile } from "@/libs/overworldWander";
+import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { hasFieldNotes } from "@/libs/quest/residentStory";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import {
@@ -102,4 +103,45 @@ export function stageFieldVisit(
       },
     };
   }
+}
+
+/** A confirmed answer can return the paper to its opening or unlock the next leg of travel. */
+export function fieldVisitUpdate(
+  visit: ResidentVisit,
+  attempts: readonly UserQuest[],
+  trackers?: readonly QuestTrackerType[] | null,
+) {
+  const selected = visit.selection;
+  if (!selected?.letter || visit.post !== `field:${selected.questId}`) return;
+  const entry = attempts.find(
+    (q) => q.questId === selected.questId && !q.completed && !q.endAt,
+  );
+  const tracker = trackers?.find((t) => t.id === selected.questId);
+  if (
+    !entry ||
+    !tracker ||
+    tracker.failed ||
+    selected.attempt !== `${entry.id}:${entry.startedAt?.getTime()}`
+  )
+    return;
+  const { quest } = entry;
+  const field = quest.content.postDialogue?.field;
+  if (!field) return;
+  const step = getActiveObjective(quest, tracker);
+  if (!step || (step.task !== "dialog" && step.task !== "move_to_location")) return;
+  const reset =
+    step.task === "dialog"
+      ? quest.content.objectives.find(
+          (o) => o.task === "reset_quest" && o.resetObjectiveId === step.id,
+        )
+      : undefined;
+  if (!reset && step.task === "dialog") return;
+  const message = reset?.description || step.description;
+  if (message)
+    return {
+      questId: quest.id,
+      title: quest.name,
+      message,
+      label: reset ? "Read letter" : "Show route",
+    };
 }

@@ -3537,6 +3537,7 @@ const Sector = (props: SectorProps) => {
             <MissionEncounter
               sector={sector}
               field={field?.story}
+              openQuest={setLogbookModalQuestId}
               map={field?.map ?? sectorMap}
               hall={ownSector ? missionHall : undefined}
               active={!!encounter || !!liveQuestId}

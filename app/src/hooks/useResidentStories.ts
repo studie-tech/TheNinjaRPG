@@ -1,4 +1,5 @@
 import { api } from "@/app/_trpc/client";
+import { fieldVisitUpdate } from "@/libs/quest/fieldVisit";
 import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { residentHome, residentStory } from "@/libs/quest/residentStory";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -100,6 +101,10 @@ export function useResidentStories(
   );
   return {
     visit,
+    update:
+      !story && canReadAccount && user?.sector === sector
+        ? fieldVisitUpdate(visit, user.active, user.trackers)
+        : undefined,
     stories,
     story,
     topic: story?.topics.find((t) => t.objectiveId === visit.topic),
