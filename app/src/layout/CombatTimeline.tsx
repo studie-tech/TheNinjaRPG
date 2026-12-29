@@ -37,8 +37,14 @@ import ItemWithEffects, { type GenericObject } from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import { availableUserActions } from "@/libs/combat/actions";
 import { EFFECT_TEXT_COLORS } from "@/libs/combat/constants";
+import { borrowedLessonAction } from "@/libs/combat/lessonActions";
 import type { ActionEffect, ReturnedBattle } from "@/libs/combat/types";
-import { getItem, getJutsu, isInstantJutsuEffect } from "@/libs/combat/util";
+import {
+  appliesOnCast,
+  getItem,
+  getJutsu,
+  remainingEffectRounds,
+} from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
 import {
   type CombatPendingAction,
@@ -208,7 +214,11 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
         const actions = entry.userId
           ? availableUserActions(battle, entry.userId, true, false)
           : [];
-        const action = actions.find((a) => a.id === entry.actionId);
+        const action =
+          actions.find((a) => a.id === entry.actionId) ??
+          (battle.extraState.combatLesson && user && !user.isAi && entry.actionId
+            ? borrowedLessonAction(entry.actionId, user)
+            : undefined);
 
         // Catalogs contain the viewer's actions and publicly used actions; resolving
         // logs by action ID does not require exposing anyone else's loadout.
@@ -234,7 +244,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                   ...placeholderObj,
                   id: action.id,
                   name: action.name,
-                  description: action.battleDescription ?? "",
+                  description: action.description ?? action.battleDescription ?? "",
                   image: action.image,
                   effects: action.effects,
                 }
@@ -254,10 +264,12 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
               e.actionId === entry.actionId && e.rounds !== undefined && e.rounds > 0,
           );
           if (actionEffects.length > 0) {
-            remainingRounds = Math.max(...actionEffects.map((e) => e.rounds ?? 0));
-            // Check if any effect was cast this round (not active yet)
-            isNewEffect = actionEffects.some(
-              (e) => e.castThisRound && !isInstantJutsuEffect(e),
+            remainingRounds = Math.max(
+              ...actionEffects.map((e) => remainingEffectRounds(e) ?? 0),
+            );
+            // The entire action is pending only if none of its effects have started.
+            isNewEffect = actionEffects.every(
+              (e) => e.castThisRound && !appliesOnCast(e),
             );
           }
         }

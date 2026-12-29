@@ -615,10 +615,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "wait",
         "End your turn. I can still hit at full strength before your Guard takes effect. Check my protection when you get the turn back.",
       ],
-      [
-        "bind",
-        "My protection is gone. Bind can now take my next turn away. Target me while the opening lasts.",
-      ],
+      ["bind", "My protection is gone. Once Bind is ready, use it to stop my reply."],
       [
         "basicAttack",
         "You’ve earned time to attack. Land your strike before I can act again.",
@@ -630,7 +627,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "A Narrow Window",
     "Remove your weakness before the second volley. Restore health and counter.",
     "Cleanse yourself first. A tonic is fast enough to fit alongside it.",
-    "Your damage is reduced and your health is low. Remove the penalty, recover and hit me at range. Consider how much AP each heal leaves.",
+    "You started hurt and weakened. Shake off the damage penalty, recover and hit me at range. How much AP does each heal leave?",
     [
       [
         "cleanse",

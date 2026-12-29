@@ -289,7 +289,7 @@ describe("Academy practice", () => {
       "Attack boost next round",
     ]);
     expect(playerEffects(play(practice("Instant"), "flash", 2))).toEqual([
-      "Attack boost · 1 round",
+      "Attack boost · 2 rounds",
     ]);
   });
 
@@ -539,6 +539,26 @@ describe("Academy practice", () => {
       feedback: expect.stringContaining("Cleanse"),
     });
     expect(calcBattleResult(wrong, "player")).toBeNull();
+  });
+  it("explains an early tonic when the remaining sequence requires it", () => {
+    const start = practice("Purify");
+    expect(
+      availableUserActions(start, "player").find((a) => a.id === "tonic"),
+    ).toMatchObject({
+      cooldown: 0,
+      quantity: 1,
+      description: expect.stringContaining("One dose"),
+    });
+    const early = play(start, "tonic", 2);
+    expect(
+      lessonRetryReason(
+        "Purify",
+        0,
+        early.round,
+        availableUserActions(early, "player"),
+        80,
+      ),
+    ).toContain("only tonic");
   });
   it("spends a borrowed tonic once and restores the practice loadout on retry", () => {
     const start = practice("Supplies");

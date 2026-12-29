@@ -2,7 +2,7 @@ import { ID_ACADEMY_CINDER_FIELD } from "@/drizzle/constants";
 import { getRemainingCooldown } from "./actions";
 import { type CombatLesson, curriculum } from "./curriculum";
 import type { CombatAction, ReturnedBattle, UserEffect } from "./types";
-import { hasEffectActivated, isEffectActive } from "./util";
+import { hasEffectActivated, isEffectActive, remainingEffectRounds } from "./util";
 
 const effectNames: Partial<Record<UserEffect["type"], string>> = {
   decreasedamagetaken: "Guard",
@@ -77,7 +77,9 @@ export function lessonRetryReason(
     const action = actions.find((a) => a.id === move);
     // A one-use item spent out of sequence disappears from the loadout.
     if (!action)
-      return "A required move is unavailable. Choose Leave lesson to try again.";
+      return move === "tonic"
+        ? "You used your only tonic too soon. Choose Leave lesson to restore it and try again."
+        : "A required move is unavailable. Choose Leave lesson to try again.";
     const cooldown = getRemainingCooldown(action, round);
     if (lesson === "Patience" && move === "basicAttack" && cooldown)
       return "Reflect hurt you. Lemu can knock you out before your next strike. Choose Leave lesson and try Clear first.";
@@ -116,7 +118,7 @@ export function lessonConditions(
         return [];
       return [
         hasEffectActivated(effect)
-          ? duration(name, effect.rounds)
+          ? duration(name, remainingEffectRounds(effect))
           : `${name} next round`,
       ];
     });

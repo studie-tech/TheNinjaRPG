@@ -25,6 +25,7 @@ import {
   getPreventTypeName,
   getStatTypeLabels,
   isEffectActive,
+  remainingEffectRounds,
   sealCheck,
 } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
@@ -209,6 +210,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     .filter((e) => e.targetId === userId)
     .filter((e) => e.rounds === undefined || e.rounds > 0)
     .reduce((acc, val) => {
+      const rounds = remainingEffectRounds(val);
       const isPoolCost =
         val.type === "increasepoolcost" || val.type === "decreasepoolcost";
       const absorb =
@@ -304,9 +306,9 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           // For strongest-only effects the selected magnitude owns the timer.
           const usesStrongest = val.type === "diffuse" || val.type === "recoil";
           if (usesStrongest && value > found.value) {
-            found.rounds = [val.rounds];
+            found.rounds = [rounds];
           } else if (!usesStrongest || value === found.value) {
-            found.rounds.push(val.rounds);
+            found.rounds.push(rounds);
           }
           found.value = usesStrongest
             ? Math.max(found.value, value)
@@ -322,7 +324,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             calculation: val.calculation,
             upDownEffect: dual,
             direction: sign,
-            rounds: [val.rounds],
+            rounds: [rounds],
             sealed: isSealed,
             blocks: valBlocks,
             detail,
@@ -786,8 +788,9 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         <div key={`stored-${effect.id}`}>
           <div className="mb-1 font-semibold">Curse Healing</div>
           <div>
-            {effect.curseState?.storedHealing.toFixed(2)} HP stored · {effect.rounds}{" "}
-            {effect.rounds === 1 ? "round" : "rounds"} remaining
+            {effect.curseState?.storedHealing.toFixed(2)} HP stored ·{" "}
+            {remainingEffectRounds(effect)}{" "}
+            {remainingEffectRounds(effect) === 1 ? "round" : "rounds"} remaining
           </div>
           {effect.type === "curse" && (
             <div className="text-xs">

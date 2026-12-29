@@ -56,7 +56,16 @@ beforeEach(() => {
       getBattleEntries: {
         useQuery: (input: unknown, options: unknown) => {
           query(input, options);
-          return { data: entries, isFetching: false };
+          return {
+            data: [
+              entry(3, [
+                { txt: "Rival burns", color: "orange" },
+                { txt: "Rival slows", color: "gray" },
+              ]),
+              { ...entry(2, []), actionId: "tonic" },
+            ],
+            isFetching: false,
+          };
         },
       },
     },
@@ -86,6 +95,15 @@ const battle = () =>
       "player",
     ),
   }) as ReturnedBattle;
+
+it("keeps a spent practice tonic in the timeline after it leaves the action bar", () => {
+  const shown = battle();
+  shown.extraState.combatLesson = "Purify";
+  shown.usersState[0]!.basicActions = [{ id: "tonic", lastUsedRound: 2 }];
+  const view = render(<CombatTimeline battle={shown} />);
+  fireEvent.click(view.getAllByRole("button", { name: "View action details" })[0]!);
+  expect(view.getByRole("dialog").textContent).toContain("Item Last Tonic");
+});
 
 it("lists the battle's actions oldest first and opens their applied effects", () => {
   const view = render(<CombatTimeline battle={battle()} showBasicActions={false} />);

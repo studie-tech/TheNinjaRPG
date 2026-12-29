@@ -26,7 +26,7 @@ import type {
   ReturnedUserState,
   UserEffect,
 } from "@/libs/combat/types";
-import { isEffectEnabled } from "@/libs/combat/util";
+import { isEffectEnabled, remainingEffectRounds } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
 
 /** The same presented snapshot supplies the modifier totals, effect rows and breakdown. */
@@ -205,6 +205,7 @@ export const FighterEffectRow = ({
 }) => {
   const power =
     effect.type === "puppet" ? getPuppetApBudget(effect) : getEffectMagnitude(effect);
+  const rounds = remainingEffectRounds(effect);
   const scope = fighterEffectScope(effect);
   const enabled = isEffectEnabled(effect, battle.usersEffects);
   return (
@@ -245,9 +246,9 @@ export const FighterEffectRow = ({
             </span>
           )}
         <p className="text-xs opacity-75">
-          {effect.rounds === undefined
+          {rounds === undefined
             ? "Persistent"
-            : `${effect.rounds} ${effect.rounds === 1 ? "round" : "rounds"}`}
+            : `${rounds} ${rounds === 1 ? "round" : "rounds"}`}
         </p>
       </div>
     </div>

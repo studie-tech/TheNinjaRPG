@@ -35,7 +35,7 @@ import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
 import { randomInt, secureRandomInt } from "@/utils/math";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
-import { getPotencyTagSelection } from "@/validators/combat";
+import { getPotencyTagSelection, PreventTagTypes } from "@/validators/combat";
 import type { GenName } from "./constants";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
@@ -686,6 +686,24 @@ export const isInstantJutsuEffect = (effect: UserEffect | GroundEffect) =>
   effect.fromType === "jutsu" &&
   "targetId" in effect &&
   !effect.fromGround;
+
+// Resistance checks exclude protections applied this round. Restrictions on the
+// action list can already prevent using an item, moving or summoning.
+const delayedPreventions = new Set<string>(
+  PreventTagTypes.filter(
+    (type) => type !== "disarm" && type !== "moveprevent" && type !== "summonprevent",
+  ),
+);
+
+/** Whether a status can affect a later action this round, for the HUD and timeline. */
+export const appliesOnCast = (effect: UserEffect | GroundEffect) =>
+  isInstantJutsuEffect(effect) && !delayedPreventions.has(effect.type);
+
+/** Turn settlement preserves the configured rounds when an instant effect is cast. */
+export const remainingEffectRounds = (effect: UserEffect | GroundEffect) =>
+  effect.rounds && effect.castThisRound && appliesOnCast(effect)
+    ? effect.rounds + 1
+    : effect.rounds;
 
 /** Activation is separate from newness, which owns resistance rolls and presentation. */
 export const hasEffectActivated = (effect: UserEffect | GroundEffect) =>

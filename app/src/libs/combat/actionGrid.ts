@@ -5,9 +5,11 @@
 export const battleActionGrid = ({
   focus,
   small,
+  lessonActions = 0,
 }: {
   focus: boolean;
   small: boolean;
+  lessonActions?: number;
 }) => {
   if (focus) {
     return {
@@ -20,13 +22,19 @@ export const battleActionGrid = ({
   }
   return small
     ? {
-        grid: "grid grid-cols-7 md:grid-cols-9 gap-1",
+        grid:
+          lessonActions > 9
+            ? "grid grid-cols-7 md:grid-cols-10 gap-1"
+            : "grid grid-cols-7 md:grid-cols-9 gap-1",
         aspect: "aspect-square",
         labels: false,
       }
     : {
-        // Eight labeled actions plus gaps fit the classic center column at default scale.
-        grid: "grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]",
+        // A long lesson bar needs room for up to ten moves above the timeline.
+        grid:
+          lessonActions >= 8
+            ? "grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))]"
+            : "grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]",
         aspect: undefined,
         labels: true,
       };

@@ -150,41 +150,50 @@ export function lessonActions(
       effects: [FleeTag.parse({ power: 100, rounds: 0 })],
     });
   for (const id of moves) {
-    if (!(id in borrowed)) continue;
-    const key = id as keyof typeof borrowed;
-    const entry = borrowed[key];
-    const lastUsedRound =
-      user.basicActions?.find((a) => a.id === id)?.lastUsedRound ?? -10;
-    const item = id === "tonic";
-    if (item && lastUsedRound > 0) continue;
-    const [name, target, effects] = entry;
-    result.push({
-      id,
-      name,
-      image: ACADEMY_ACTION_IMAGES[key],
-      target,
-      effects: effects(),
-      // Only a move against another fighter needs a name alongside the tile.
-      battleDescription:
-        target === "OTHER_USER"
-          ? `%user uses ${name} on %target`
-          : `%user uses ${name}`,
-      type: item ? "item" : "jutsu",
-      quantity: item ? 1 : undefined,
-      method: "SINGLE",
-      range: target === "SELF" ? 0 : 4,
-      healthCost: 0,
-      chakraCost: item ? 0 : LESSON_CHAKRA_COST,
-      staminaCost: 0,
-      actionCostPerc: 20,
-      updatedAt: 0,
-      cooldown: 2,
-      originalCooldown: 2,
-      lastUsedRound,
-      level: user.level,
-    });
+    const action = borrowedLessonAction(id, user);
+    if (action && (action.type !== "item" || (action.lastUsedRound ?? 0) <= 0))
+      result.push(action);
   }
   return result;
+}
+
+/** Practice supplies still have a history entry after they leave the action bar. */
+export function borrowedLessonAction(
+  id: string,
+  user: ReturnedUserState,
+): CombatAction | undefined {
+  if (!Object.hasOwn(borrowed, id)) return;
+  const key = id as keyof typeof borrowed;
+  const lastUsedRound =
+    user.basicActions?.find((a) => a.id === id)?.lastUsedRound ?? -10;
+  const item = id === "tonic";
+  const [name, target, effects] = borrowed[key];
+  return {
+    id,
+    name,
+    image: ACADEMY_ACTION_IMAGES[key],
+    target,
+    effects: effects(),
+    // Only a move against another fighter needs a name alongside the tile.
+    battleDescription:
+      target === "OTHER_USER" ? `%user uses ${name} on %target` : `%user uses ${name}`,
+    type: item ? "item" : "jutsu",
+    quantity: item ? 1 : undefined,
+    description: item
+      ? "One dose per attempt. Using it consumes your only supply."
+      : undefined,
+    method: "SINGLE",
+    range: target === "SELF" ? 0 : 4,
+    healthCost: 0,
+    chakraCost: item ? 0 : LESSON_CHAKRA_COST,
+    staminaCost: 0,
+    actionCostPerc: 20,
+    updatedAt: 0,
+    cooldown: item ? 0 : 2,
+    originalCooldown: item ? 0 : 2,
+    lastUsedRound,
+    level: user.level,
+  };
 }
 
 /** The crossing drill leaves space for a final step before striking. */
@@ -298,8 +307,6 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
     case "wait":
       // Lemu has already replied by the time the player sees the next hint.
       return undefined;
-    case "tonic":
-      return "Your only tonic is spent. Leave the lesson and retry to restore your supply.";
     default:
       return plan.practiceTip ?? plan.tip;
   }

@@ -782,6 +782,8 @@ export type CombatResult = {
 
 export type CombatAction = {
   id: string;
+  /** Tooltip for a borrowed move without a catalog entry. */
+  description?: string;
   /** Owned copy selected for item effects, consumption and durability. */
   userItemId?: string;
   name: string;

@@ -850,7 +850,11 @@ export function CombatScreen() {
   const renderActions = useCallback(
     (focus = false) => {
       if (!isInBattle || !battle || isAutoCombatActive) return null;
-      const layout = battleActionGrid({ focus, small: config.useSmallActions });
+      const layout = battleActionGrid({
+        focus,
+        small: config.useSmallActions,
+        lessonActions: battle.extraState.combatLesson ? actions.length : 0,
+      });
       return (
         <div
           className={cn("flex flex-col gap-1", resultShown && "opacity-50")}
