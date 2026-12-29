@@ -38,6 +38,7 @@ export const cargoHalfWidth = {
   fieldComputer: 0.32,
   inkCase: 0.3,
   ledgerPacket: 0.35,
+  auditDesk: 0.55,
   archiveFiles: 0.55,
   coalChute: 0.57,
   sealedCargo: 0.3,
@@ -118,8 +119,8 @@ export const createStreetCargo = (
       depth = 0.48;
       height = kind === "archiveFiles" ? 1.22 : 0.94;
       centre.y = y + height / 2;
-    } else if (cherry) {
-      height = 1.36;
+    } else if (cherry || kind === "auditDesk") {
+      height = cherry ? 1.36 : 1.08;
       centre.y = y + height / 2;
     } else if (station || kind === "lantern") {
       depth = station ? 0.475 : w;
@@ -179,6 +180,7 @@ export const createStreetCargo = (
       else if (kind === "fieldComputer") fieldComputer(face);
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
+      else if (kind === "auditDesk") auditDesk(face);
       else if (kind === "archiveFiles") archiveFiles(face);
       else if (kind === "coalChute") coalChute(face);
       else if (kind === "sealedCargo") sealedCargo(face);
@@ -1780,17 +1782,46 @@ const passWindow = (face: Face, open: boolean) => {
   );
 };
 
+/** A sloping writing board keeps the clerk’s open ledger facing the road. */
+const auditDesk = (face: Face) => {
+  const walnut: RGB = [29, 8, 4],
+    mahogany: RGB = [68, 17, 7];
+  for (const s of [-1, 1]) {
+    const x = s * 0.404;
+    plank(face, walnut, x, 0, 0, 0.113, 0.05, 0.58);
+    plank(face, mahogany, x, 0.05, 0.18, 0.078, 0.545, 0.082);
+    plank(face, mahogany, x, 0.05, -0.18, 0.078, 0.815, 0.082);
+    plank(face, brass, s * 0.071, 0.473, 0.254, 0.03, 0.04, 0.049);
+  }
+  plank(face, walnut, 0, 0.18, -0.18, 0.933, 0.068, 0.056);
+  plank(face, walnut, 0, 0.416, 0.053, 0.752, 0.142, 0.34);
+  plank(face, mahogany, 0, 0.436, 0.23, 0.672, 0.103, 0.028);
+  plank(face, brass, 0, 0.48, 0.28, 0.172, 0.024, 0.024);
+  const p = ([x, y, z]: Point): Point => [
+    x,
+    0.78 + 0.8 * (y - 0.065) - 0.6 * z,
+    0.6 * (y - 0.065) + 0.8 * z,
+  ];
+  const desk: Face = (colour, a, b, c, d) => face(colour, p(a), p(b), p(c), d && p(d));
+  plank(desk, walnut, 0, 0.001, 0, 1.08, 0.064, 0.712);
+  plank(desk, mahogany, 0, 0.065, 0.334, 1.08, 0.05, 0.045);
+  openRegister(desk, 0, 0.065, 0.29, 2, "audit");
+};
+
 const openRegister = (
   face: Face,
   x: number,
   y: number,
   z: number,
   scale: number,
-  autumn = false,
+  style: "plain" | "autumn" | "audit" = "plain",
 ) => {
+  const paper: RGB = [255, 237, 177],
+    audit = style === "audit",
+    slope = audit ? 0 : style === "autumn" ? 0.56 : 0.23;
   plank(
     face,
-    lacquer,
+    audit ? [6, 12, 24] : lacquer,
     x,
     y,
     z - 0.144 * scale,
@@ -1806,15 +1837,15 @@ const openRegister = (
     ];
     const page = (u: number, v: number, lift = 0): Point => [
       x + s * u * scale,
-      y + scale * (0.035 + 0.12 * u + (autumn ? 0.56 : 0.23) * v + lift),
+      y + scale * (0.035 + 0.12 * u + slope * v + lift),
       z - v * scale,
     ];
-    face([255, 237, 177], page(0, 0), page(0.21, 0), page(0.21, 0.286), page(0, 0.286));
+    face(paper, page(0, 0), page(0.21, 0), page(0.21, 0.286), page(0, 0.286));
     face(straw, page(0, 0), page(0.21, 0), base(0.21, 0), base(0, 0));
     face(cut, page(0.21, 0), page(0.21, 0.286), base(0.21, 0.286), base(0.21, 0));
-    if (autumn)
+    if (style !== "plain")
       face(straw, base(0, 0.286), base(0.21, 0.286), page(0.21, 0.286), page(0, 0.286));
-    if (autumn && s > 0) {
+    if (style === "autumn" && s > 0) {
       // The lobes of the maple stamp meet at the base of its stem.
       const centre = page(0.105, 0.111, 0.003);
       for (const side of [-1, 1]) {
@@ -1845,16 +1876,48 @@ const openRegister = (
       );
       continue;
     }
-    for (let i = 0; i < 5; i++) {
-      const v = 0.055 + 0.042 * i,
-        end = i % 2 ? 0.13 : 0.173;
+    const seals = audit && s > 0,
+      margin = seals ? 0.059 : 0.034;
+    if (audit)
       face(
         iron,
-        page(0.034, v, 0.002),
-        page(end, v, 0.002),
-        page(end, v + 0.009, 0.002),
-        page(0.034, v + 0.009, 0.002),
+        page(0, 0, 0.001),
+        page(0.003, 0, 0.001),
+        page(0.003, 0.286, 0.001),
+        page(0, 0.286, 0.001),
       );
+    for (let i = 0; i < 5; i++) {
+      const v = 0.055 + 0.042 * i;
+      const stroke = (start: number, end: number) =>
+        face(
+          iron,
+          page(start, v, 0.002),
+          page(end, v, 0.002),
+          page(end, v + 0.009, 0.002),
+          page(start, v + 0.009, 0.002),
+        );
+      if (audit) {
+        stroke(margin, 0.102 + ((i + s + 3) % 3) * 0.016);
+        stroke(0.151, i % 2 ? 0.17 : 0.183);
+      } else stroke(margin, i % 2 ? 0.13 : 0.173);
+      if (seals) {
+        const stamp = (u: number, dv: number, lift = 0.002) =>
+          page(0.031 + u, v + 0.004 + dv, lift);
+        face(
+          [228, 6, 1],
+          stamp(-0.016, -0.016),
+          stamp(0.016, -0.016),
+          stamp(0.016, 0.016),
+          stamp(-0.016, 0.016),
+        );
+        face(
+          paper,
+          stamp(-0.008, 0, 0.003),
+          stamp(0, 0.008, 0.003),
+          stamp(0.008, 0, 0.003),
+          stamp(0, -0.008, 0.003),
+        );
+      }
     }
   }
 };
@@ -1919,7 +1982,7 @@ const archiveFiles = (face: Face) => {
   }
   plank(face, walnut, 0, 0.724, -0.09, 1.08, 0.059, 0.548);
   plank(face, bronze, 0, 0.742, -0.09, 1.084, 0.012, 0.552);
-  openRegister(face, -0.143, 0.783, 0.152, 1.44, true);
+  openRegister(face, -0.143, 0.783, 0.152, 1.44, "autumn");
   const p = ([x, y, z]: Point): Point => [
     0.353 + 0.62 * x,
     0.783 + 0.62 * y,

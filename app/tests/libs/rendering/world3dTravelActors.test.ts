@@ -275,6 +275,7 @@ it.each([
   ["iceCarving", 0, 2, true],
   ["inkCase", 1, 0, true],
   ["ledgerPacket", 1, 0, true],
+  ["auditDesk", 1, 0, true],
   ["archiveFiles", 1, 0, true],
   ["coalChute", 0, 2, true],
   ["sealedCargo", 1, 0, true],
@@ -640,6 +641,53 @@ it("replaces the red rope with a cloth sling and bamboo stake under the same blo
     expect(rope.y).toBeLessThan(0.1);
     const cloth = front(saved, x, 0.68).colour;
     expect(Math.min(cloth.x, cloth.y, cloth.z)).toBeGreaterThan(0.8);
+  }
+});
+
+it("keeps five vermilion seals visible beside the ledger fold at a staffed post", () => {
+  const { actors, snapshot } = fixture();
+  const desk = {
+    key: "desk",
+    kind: "auditDesk",
+    x: 2,
+    y: 3,
+    facing: 2,
+    besideResident: true,
+  } as const;
+  actors.sync({ ...snapshot, landmarks: [desk] });
+  const site = actors.landmark(desk.key)!;
+  const mesh = site.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing audit desk");
+  expect(mesh.geometry.index?.count).toBeLessThan(3 * 400);
+  mesh.updateWorldMatrix(true, false);
+  const clerk = new Vector3(6, 0, -9);
+  expect(new Box3().setFromObject(mesh).min.x - clerk.x).toBeGreaterThan(0.4);
+  const chase = narrowCamera();
+  chase.follow(
+    clerk.add(new Vector3(0, 0, 3.46)),
+    100,
+    undefined,
+    true,
+    0,
+    0,
+    undefined,
+    site,
+  );
+  const model = new Mesh(mesh.geometry, mesh.material);
+  let last = 0;
+  for (let i = 0; i < 5; i++) {
+    const y = 0.742 + 0.05 * i;
+    const seal = front(model, 0.042, y);
+    expect(seal.colour.x).toBeGreaterThan(0.8);
+    expect(seal.colour.y).toBeLessThan(0.05);
+    expect(front(model, 0.16, y + 0.01).colour.x).toBeLessThan(0.1);
+    const at = new Vector3(0.042, y, seal.z)
+      .applyMatrix4(mesh.matrixWorld)
+      .project(chase.camera);
+    expect(Math.abs(at.x)).toBeLessThan(0.3);
+    expect(at.y).toBeLessThan(0.95);
+    expect(at.y - last).toBeGreaterThan(0.03);
+    last = at.y;
   }
 });
 
