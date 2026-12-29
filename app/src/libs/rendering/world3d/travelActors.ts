@@ -182,6 +182,9 @@ const landmarkPlacement: Partial<
   overturnedCart: { scale: 1.38, yaw: -0.03, x: 0.06, z: 1.11 },
 };
 
+/** Keep the collection visible beside the player while they stand on the target. */
+const COLLECTION_OFFSET = 1.3;
+
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
@@ -335,9 +338,8 @@ export const createWorldTravelActors = (options: {
       if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
       // Large props share space with a resident only at staffed posts. Keep
       // unattended wells on their own tile, clear of lamps on adjacent roads.
-      // Leave the 1.8 m objective marker and the player's standing spot clear.
       const offset = site.besideMarker
-        ? 1.3
+        ? COLLECTION_OFFSET
         : site.besideResident && site.facing !== undefined
           ? (prop?.beside ?? 0.9)
           : 0;
@@ -530,7 +532,7 @@ export const createWorldTravelActors = (options: {
           // A profile and its presence packet can supply different portrait URLs
           // for the same rig. Only a billboard uses the portrait as its visual.
           !appearance && placement.user ? travelAvatar(placement.user) : undefined,
-          placement.objective?.image,
+          placement.objective?.hasProp ? null : placement.objective?.image,
           placement.battleId,
         ]);
         let record = records.get(placement.key);
@@ -567,6 +569,11 @@ export const createWorldTravelActors = (options: {
         if (placement.battleId) {
           const { height, width } = markerProxyGeometry.parameters;
           proxy.scale.set(height / width, 1, height / width);
+        }
+        // The prop replaces the billboard. Tapping the prop or the tile still opens the quest.
+        if (placement.objective?.hasProp) {
+          proxy.position.x = COLLECTION_OFFSET / 2;
+          proxy.scale.x = 1 + COLLECTION_OFFSET / markerProxyGeometry.parameters.width;
         }
         proxy.userData.actorKey = placement.key;
         root.add(proxy);
@@ -1077,6 +1084,7 @@ export const createWorldTravelActors = (options: {
         const stale = record.pending?.detail && record.pending.detail !== record.detail;
         if (own || near) {
           const missing =
+            !placement.objective?.hasProp &&
             !record.pending &&
             record.modelSignature !== record.signature &&
             (!record.fallback || record.retry) &&
@@ -1296,13 +1304,13 @@ export const createWorldTravelActors = (options: {
     proxies: () =>
       [...records.values()]
         .filter(
-          ({ root, placement: { user }, model, fallback, marker }) =>
+          ({ root, placement: { user, objective }, model, fallback, marker }) =>
             root.visible &&
             // Story figures handle their own taps even when their interaction defaults to AMBIENT.
             (user?.npcInteractionType !== "AMBIENT" || user.isStoryActor) &&
             !(user?.isVillageDuty && user.isMasked) &&
             (!snapshot?.viewer || user?.userId !== snapshot.viewer.userId) &&
-            (model || fallback || marker),
+            (model || fallback || marker || objective?.hasProp),
         )
         .map((record) => record.proxy),
     hit: (object: Object3D): TravelActorHit | null => {

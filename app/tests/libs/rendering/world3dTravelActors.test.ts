@@ -67,6 +67,7 @@ import type { CharacterModelDetail } from "@/validators/characterModel";
 import { type VillagePost, villagePost } from "@/validators/encounter";
 import { CollectItem, QuestTracker } from "@/validators/objectives";
 import { deferred } from "../../setup/deferred";
+import { letterQuest } from "../../setup/quest";
 import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 import { compile } from "../../setup/standardShader";
 
@@ -498,6 +499,14 @@ it.each([false, true])(
     await settle();
     const player = actors.records.get("user:viewer")!;
     expect(player.placement.offset).toEqual({ x: 0, y: 0 });
+    expect(billboards.loadWorldBillboard).not.toHaveBeenCalled();
+    const marker = actors.records.get(key)!;
+    marker.proxy.updateWorldMatrix(true, false);
+    expect(
+      new Box3()
+        .setFromObject(marker.proxy)
+        .containsPoint(bounds.getCenter(new Vector3())),
+    ).toBe(true);
     expect(pickAt(player.proxy)).toMatchObject({
       type: "questMarker",
       questId: quest.id,
@@ -532,6 +541,33 @@ it.each([false, true])(
     expect(actors.records.has(key)).toBe(false);
   },
 );
+
+it("leaves a field letter in the logbook when it inherits the previous tile", () => {
+  const { actors, snapshot } = fixture(true);
+  const quest = letterQuest();
+  const letter = quest.content.objectives[1]!;
+  Object.assign(letter, { image: "https://uploadthing.b-cdn.net/f/reply.webp" });
+  const tracker = QuestTracker.parse({
+    id: quest.id,
+    goals: [
+      { id: "open", done: true, selectedNextObjectiveId: "read" },
+      { id: "read", done: false, sector: snapshot.sector, longitude: 2, latitude: 2 },
+    ],
+  });
+  const viewer = {
+    ...snapshot.viewer,
+    sector: snapshot.sector,
+    userQuests: [{ questId: quest.id, quest }],
+    questData: [tracker],
+  } as unknown as NonNullable<TravelActorsSnapshot["viewer"]>;
+  const key = "quest:letter:read";
+  actors.sync({ ...snapshot, viewer });
+  expect(actors.records.has(key)).toBe(false);
+  // A location-bound dialogue keeps its ordinary map marker.
+  Object.assign(letter, { overworldPlacementId: "merchant" });
+  actors.sync({ ...snapshot, viewer });
+  expect(actors.records.has(key)).toBe(true);
+});
 
 it("leaves the red cord and brass bell in place when the unlit shard comes free", () => {
   const { actors, snapshot } = fixture();

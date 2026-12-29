@@ -10,6 +10,7 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { questLocationId } from "@/libs/mapLocations";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
+import { hasFieldNotes } from "@/libs/quest/residentStory";
 import { hasRequiredRank } from "@/libs/rank";
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -131,37 +132,44 @@ export const travelActorPlacements = (
         continue;
       const key = questLocationId(objective.questId, objective.id);
       if (snapshot.unmarkedObjectiveIds.has(key)) continue;
+      // Logbook letters inherit the previous tile, but have no speaker on it.
+      if (objective.task === "dialog" && !objective.overworldPlacementId) {
+        const owner = snapshot.viewer.userQuests.find(
+          (q) => q.questId === objective.questId,
+        );
+        if (owner && hasFieldNotes(owner.quest)) continue;
+      }
       const tile = snapshot.grid.getHex({
         col: Number(objective.longitude),
         row: Number(objective.latitude),
       });
       if (!tile) continue;
-      if (objective.task === "collect_item" && objective.collectProp) {
+      const prop = objective.task === "collect_item" && objective.collectProp;
+      if (prop) {
         // A random objective starts with authored placeholders until its tracker rolls a tile.
         const goal = snapshot.viewer.questData
           ?.find((q) => q.id === objective.questId)
           ?.goals.find((g) => g.id === objective.id);
         if (
-          (objective.sectorType === "specific" || goal?.sector !== undefined) &&
-          (objective.locationType === "specific" ||
-            (goal?.longitude !== undefined && goal.latitude !== undefined))
-        ) {
-          landmarks.push({
-            key,
-            kind: objective.collectProp,
-            x: tile.col,
-            y: tile.row,
-            besideMarker: true,
-          });
-        }
+          (objective.sectorType !== "specific" && goal?.sector === undefined) ||
+          (objective.locationType !== "specific" &&
+            (goal?.longitude === undefined || goal.latitude === undefined))
+        )
+          continue;
+        landmarks.push({
+          key,
+          kind: prop,
+          x: tile.col,
+          y: tile.row,
+          besideMarker: true,
+        });
       }
-      if (!objective.image) continue;
       recipes.push({
         key,
         tile,
         questId: objective.questId,
         offset: { x: 0, y: 0 },
-        objective: { image: objective.image, task: objective.task },
+        objective: { image: objective.image, task: objective.task, hasProp: !!prop },
       });
     }
   return { actors: recipes, landmarks };
@@ -313,7 +321,7 @@ export type TravelActorPlacement = {
   user?: SectorUser;
   battleId?: string;
   questId?: string;
-  objective?: { image: string; task: string };
+  objective?: { image: string; task: string; hasProp: boolean };
 };
 
 export type TravelMotionStep = {
