@@ -340,6 +340,85 @@ describeWithDatabase(
       ).not.toContainEqual(notice);
     });
 
+    it.each([
+      ["a previous day", false],
+      ["today", true],
+    ] as const)(
+      "pays a daily team quest cleared %s only while its period cap still holds",
+      async (_label, clearedToday) => {
+        const client = await getTestDatabase();
+        await insertQuests([
+          {
+            id: "daily-team-quest",
+            questType: "event",
+            teamEnabled: true,
+            hidden: false,
+            maxAttempts: 4,
+            maxCompletes: 1,
+            retryDelay: "daily",
+            content: {
+              objectives: [
+                AllObjectives.parse({ id: "goal", task: "stats_trained", value: 10 }),
+              ],
+              reward: ObjectiveReward.parse({ reward_money: 50 }),
+              sceneBackground: "",
+              sceneCharacters: [],
+            },
+          },
+        ]);
+        const now = Date.now();
+        const clearedAt = new Date(clearedToday ? now : now - 2 * 24 * 3600 * 1000);
+        const periodStartAt = new Date(clearedAt);
+        periodStartAt.setUTCHours(0, 0, 0, 0);
+        await insertQuestHistory([
+          {
+            id: "helper-receipt",
+            userId: "helper",
+            questId: "daily-team-quest",
+            questType: "event",
+            completed: 1,
+            previousCompletes: 2,
+            previousAttempts: 2,
+            periodCompletes: 1,
+            periodStartAt,
+            startedAt: clearedAt,
+            endAt: clearedAt,
+          },
+        ]);
+        const leader = await callerFor(questPartyRouter, "leader");
+        expect(
+          (await leader.create({ questId: "daily-team-quest", isPublic: true }))
+            .success,
+        ).toBe(true);
+        const party = (await client.query.questParty.findFirst())!;
+        const joined = await (await callerFor(questPartyRouter, "helper")).join({
+          partyId: party.id,
+        });
+        expect(joined.success).toBe(true);
+        const history = await client.query.questHistory.findFirst({
+          where: eq(questHistory.id, "helper-receipt"),
+        });
+        // Yesterday's clear must not turn today's run into an unpaid helper run.
+        expect(history?.completed).toBe(clearedToday ? 1 : 0);
+        expect(history?.endAt === null).toBe(!clearedToday);
+        const tracker = structuredClone(party.tracker);
+        tracker.goals[0]!.done = true;
+        tracker.goals[0]!.value = 10;
+        await client
+          .update(questParty)
+          .set({ tracker, version: party.version + 2 })
+          .where(eq(questParty.id, party.id));
+        const notice = expect.objectContaining({
+          name: "Quest rewards waiting: open your Logbook",
+        });
+        const notifications = (
+          await (await callerFor(profileRouter, "helper")).getUser()
+        ).notifications;
+        if (clearedToday) expect(notifications).not.toContainEqual(notice);
+        else expect(notifications).toContainEqual(notice);
+      },
+    );
+
     it("keeps unclaimed reward choices available after the team disbands", async () => {
       const client = await getTestDatabase();
       await insertQuests([
