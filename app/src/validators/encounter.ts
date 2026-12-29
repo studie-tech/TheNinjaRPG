@@ -78,6 +78,7 @@ export const villageScenery = {
   watchLamp: { label: "Lit watch lamp", closeUp: true },
   roadBell: { label: "Roadside bell", closeUp: true },
   boundBell: { label: "Bound roadside bell", closeUp: true },
+  moonSignal: { label: "Patrol signal rack", closeUp: true },
   well: { label: "Well", closeUp: false },
 };
 

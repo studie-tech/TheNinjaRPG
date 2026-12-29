@@ -27,6 +27,7 @@ export const cargoHalfWidth = {
   coldLamp: 0.4,
   roadBell: 0.34,
   boundBell: 0.34,
+  moonSignal: 0.62,
   oilFlask: 0.34,
   cat: 0.32,
   gingerCat: 0.32,
@@ -152,6 +153,7 @@ export const createStreetCargo = (
         lantern(face, kind);
       else if (kind === "roadBell" || kind === "boundBell")
         roadBell(face, kind === "boundBell");
+      else if (kind === "moonSignal") moonSignal(face);
       else if (kind === "oilFlask") {
         oilFlask(face, 0.03, 0, 1);
         spareWicks(face);
@@ -1782,11 +1784,13 @@ const openRegister = (
   }
 };
 
-const frontRing = (y: number, sides: number) => (r: number, z: number) =>
-  Array.from({ length: sides }, (_, i): Point => {
-    const angle = (2 * i * Math.PI) / sides;
-    return [r * Math.cos(angle), y + r * Math.sin(angle), z];
-  });
+const frontRing =
+  (y: number, sides: number, x = 0) =>
+  (r: number, z: number) =>
+    Array.from({ length: sides }, (_, i): Point => {
+      const angle = (2 * i * Math.PI) / sides;
+      return [x + r * Math.cos(angle), y + r * Math.sin(angle), z];
+    });
 
 /** A lit index rests above a half-open drawer of tied rolls. */
 const archiveFiles = (face: Face) => {
@@ -2206,6 +2210,115 @@ const raidStone = (face: Face, safe: boolean) => {
   if (safe) strip(0.265, 0.153);
 };
 
+/** The weight of the alarm bell pulls both spans down to the knot at its crown. */
+const alarmBell = (
+  face: Face,
+  z: number,
+  [left, knot, right]: [left: number, knot: number, right: number],
+  sides: number,
+) => {
+  const red: RGB = [230, 6, 3],
+    gold: RGB = [255, 202, 68];
+  const cord = (x: number, y: number): Point[] => [
+    [x, y - 0.013, z],
+    [x, y, z - 0.013],
+    [x, y + 0.013, z],
+    [x, y, z + 0.013],
+  ];
+  for (const x of [left, right]) {
+    joinRings(face, red, cord(x, 0.297), cord(knot, 0.249), false);
+  }
+  turn(face, knot, z, sides, [
+    [0.052, 0.005, iron],
+    [0.068, 0.023, brass],
+    [0.085, 0.008, gold],
+    [0.16, 0.009, iron],
+    [0.128, 0.038, bark],
+    [0.122, 0.073, bark],
+    [0.129, 0.076, gold],
+    [0.138, 0.071, brass],
+    [0.144, 0.058, gold],
+    [0.153, 0.056, bark],
+    [0.189, 0.048, brass],
+    [0.211, 0.03, gold],
+    [0.216, 0.013, brass],
+    [0.235, 0.012, lacquer],
+    [0.245, 0.029, red],
+    [0.26, 0.021, lacquer],
+    [0.271, 0, red],
+  ]);
+};
+
+/** The two crescents face the full moon above the trip cord. */
+const moonSignal = (face: Face) => {
+  const ebony: RGB = [12, 6, 8],
+    ivory: RGB = [255, 242, 188],
+    leg = 0.537;
+  plank(face, bark, 0, 0.732, 0, 1.24, 0.079, 0.102);
+  plank(face, cut, 0, 0.811, 0, 1.24, 0.014, 0.104);
+  for (const x of [-leg, leg]) {
+    plank(face, bark, x, 0, 0, 0.096, 0.061, 0.47);
+    for (const side of [-1, 1]) {
+      const splay = ([u, y, z]: Point): Point => [u, y, z + side * (0.78 - y) * 0.22];
+      plank(
+        (colour, a, b, c, d) =>
+          face(colour, splay(a), splay(b), splay(c), d && splay(d)),
+        timber,
+        x,
+        0.061,
+        0,
+        0.073,
+        0.68,
+        0.071,
+      );
+    }
+    plank(face, iron, x, 0.716, 0, 0.089, 0.12, 0.119);
+    face(
+      brass,
+      [x, 0.74, 0.061],
+      [x - 0.028, 0.775, 0.061],
+      [x, 0.81, 0.061],
+      [x + 0.028, 0.775, 0.061],
+    );
+    plank(face, lacquer, x, 0.271, 0.111, 0.092, 0.052, 0.102);
+  }
+  alarmBell(face, 0.143, [-leg, 0, leg], 8);
+
+  const y = 0.501;
+  for (const side of [-1, 0, 1]) {
+    const x = side * 0.331;
+    plank(face, straw, x, 0.735, 0, 0.038, 0.099, 0.121);
+    plank(face, straw, x, 0.626, 0.054, 0.035, 0.121, 0.015);
+    const ring = frontRing(y, 18, x);
+    const back = ring(0.152, -0.003),
+      rim = ring(0.152, 0.047),
+      board = ring(0.142, 0.057);
+    capRing(face, bark, back, [x, y, -0.003]);
+    joinRings(face, bark, back, rim, false);
+    joinRings(face, cut, rim, board, false);
+    capRing(face, ebony, board, [x, y, 0.057]);
+    if (!side) {
+      capRing(face, ivory, ring(0.108, 0.059), [x, y, 0.059]);
+      continue;
+    }
+    // Both arcs meet at the tips. Only the intervening sections need four vertices.
+    const extent = 1.99;
+    const arc = (i: number, inner = false): Point => {
+      const angle = (i / 7 - 1) * (inner ? Math.PI - extent : extent);
+      const offset = inner ? 2 * Math.cos(extent) : 0;
+      return [
+        x + side * (0.112 * (Math.cos(angle) + offset) - 0.012),
+        y + 0.112 * Math.sin(angle),
+        0.059,
+      ];
+    };
+    face(ivory, arc(0), arc(1), arc(1, true));
+    for (let i = 1; i < 13; i++)
+      face(ivory, arc(i), arc(i + 1), arc(i + 1, true), arc(i, true));
+    face(ivory, arc(13), arc(14), arc(13, true));
+  }
+};
+
 /** The cord and bell hang from the stone and stay in place as the cleft is emptied. */
 const shardCut = (
   face: Face,
@@ -2213,7 +2326,6 @@ const shardCut = (
 ) => {
   const slate: RGB = [52, 50, 54],
     granite: RGB = [114, 110, 102],
-    red: RGB = [230, 6, 3],
     gold: RGB = [255, 202, 68];
   const profile: Point[] = [
     [0.009, 0, 0.167],
@@ -2242,39 +2354,12 @@ const shardCut = (
   }
   stoneChips(face, slate, granite, 0.09, 0.7);
 
-  // The weight of the bell pulls both spans down to the knot at its crown.
-  const knot = 0.122;
-  const cord = (x: number, y: number): Point[] => [
-    [x, y - 0.013, 0.246],
-    [x, y, 0.233],
-    [x, y + 0.013, 0.246],
-    [x, y, 0.259],
-  ];
   for (const x of [-0.185, 0.2]) {
     plank(face, iron, x, 0.285, 0.162, 0.027, 0.03, 0.2);
     plank(face, lacquer, x, 0.27, 0.24, 0.049, 0.054, 0.03);
     plank(face, iron, x, 0.278, 0.26, 0.04, 0.044, 0.015);
-    joinRings(face, red, cord(x, 0.297), cord(knot, 0.249), false);
   }
-  turn(face, knot, 0.246, 10, [
-    [0.052, 0.005, iron],
-    [0.068, 0.023, brass],
-    [0.085, 0.008, gold],
-    [0.16, 0.009, iron],
-    [0.128, 0.038, bark],
-    [0.122, 0.073, bark],
-    [0.129, 0.076, gold],
-    [0.138, 0.071, brass],
-    [0.144, 0.058, gold],
-    [0.153, 0.056, bark],
-    [0.189, 0.048, brass],
-    [0.211, 0.03, gold],
-    [0.216, 0.013, brass],
-    [0.235, 0.012, lacquer],
-    [0.245, 0.029, red],
-    [0.26, 0.021, lacquer],
-    [0.271, 0, red],
-  ]);
+  alarmBell(face, 0.246, [-0.185, 0.122, 0.2], 10);
   if (kind === "shardCut") return;
   if (kind === "resonantFork") {
     // Three gold windings sit above the cord, just below the bend.

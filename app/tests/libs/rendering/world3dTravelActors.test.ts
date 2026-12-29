@@ -265,6 +265,7 @@ it.each([
   ["coldLamp", 0, 2, true],
   ["roadBell", 0, 2, undefined],
   ["boundBell", 1, 0, undefined],
+  ["moonSignal", 0, 2, true],
   ["oilFlask", 1, 0, true],
   ["gingerCat", 1, 0, true],
   ["chewedRail", 1, 0, true],
@@ -365,15 +366,21 @@ it.each([
   },
 );
 
-it("adds a separate white strip beside the first in the narrow recovery close-up", () => {
-  const { actors, snapshot } = fixture();
+const narrowWidth = 350;
+const narrowCamera = () => {
   const canvas = document.createElement("canvas");
   Object.defineProperties(canvas, {
-    clientWidth: { value: 350 },
+    clientWidth: { value: narrowWidth },
     clientHeight: { value: 840 },
   });
   const chase = createChaseCamera(canvas, 0, vi.fn());
   cleanups.push(chase.dispose);
+  return chase;
+};
+
+it("adds a separate white strip beside the first in the narrow recovery close-up", () => {
+  const { actors, snapshot } = fixture();
+  const chase = narrowCamera();
   const signal = (kind: "raidStone" | "recoveryStone") => {
     const stone = { key: "site", kind, x: 2, y: 3, facing: 2 } as const;
     actors.sync({ ...snapshot, landmarks: [stone] });
@@ -491,6 +498,43 @@ const front = (mesh: Mesh, x: number, y: number) => {
     uv: hit.uv!,
   };
 };
+
+it("frames two inward crescents, a full moon and the trip bell at 350px", () => {
+  const { actors, snapshot } = fixture();
+  const chase = narrowCamera();
+  const rack = { key: "rack", kind: "moonSignal", x: 2, y: 3, facing: 2 } as const;
+  actors.sync({ ...snapshot, landmarks: [rack] });
+  const site = actors.landmark(rack.key)!;
+  const player = site.root.position.clone().add(new Vector3(0, 0, 3.46));
+  chase.follow(player, 100, undefined, true, 0, 0, undefined, site);
+  const mesh = site.root.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing patrol signal rack");
+  expect(mesh.geometry.index?.count).toBeLessThan(3 * 1000);
+  mesh.updateWorldMatrix(true, false);
+  const model = new Mesh(mesh.geometry, mesh.material);
+  const ivoryX = (x: number, y: number) => {
+    const { colour, z } = front(model, x, y);
+    expect(Math.min(colour.x, colour.y, colour.z)).toBeGreaterThan(0.7);
+    const point = new Vector3(x, y, z)
+      .applyMatrix4(mesh.matrixWorld)
+      .project(chase.camera);
+    return ((point.x + 1) * narrowWidth) / 2;
+  };
+  ivoryX(0, 0.5);
+  expect(ivoryX(0.094, 0.5) - ivoryX(-0.094, 0.5)).toBeGreaterThan(40);
+  for (const s of [-1, 1]) {
+    const outer = ivoryX(s * 0.41, 0.5);
+    for (const y of [0.4, 0.6])
+      expect(Math.abs(outer - ivoryX(s * 0.304, y))).toBeGreaterThan(20);
+    expect(front(model, s * 0.304, 0.5).colour.x).toBeLessThan(0.1);
+    const cord = front(model, s * 0.23, 0.269).colour;
+    expect(cord.x).toBeGreaterThan(0.8);
+    expect(cord.y).toBeLessThan(0.05);
+  }
+  const bell = front(model, 0, 0.174).colour;
+  expect(bell.x).toBeGreaterThan(0.9);
+  expect(bell.y).toBeGreaterThan(0.5);
+});
 
 it("clears the payment box and paper, leaving the ledge and loose stone between the sacks", () => {
   const { pending, empty } = removePendingProp("grainDrop", "grainWall");

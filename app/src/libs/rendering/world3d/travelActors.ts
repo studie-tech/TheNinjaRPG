@@ -146,6 +146,7 @@ const landmarkPlacement: Partial<
   savedCherry: cherryStump,
   archiveFiles: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.39 },
   coalChute: { scale: 1, beside: 1.15, detailScale: 1.8, detailFocus: 0.32 },
+  moonSignal: { scale: 1, beside: 1.15, detailScale: 1.7, detailFocus: 0.28 },
   cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
   passShutter: waystation,
   passWindow: waystation,
