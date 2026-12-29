@@ -187,10 +187,26 @@ describeWithDatabase("Personal hunting trails", () => {
     expect(await db.query.battle.findMany()).toHaveLength(1);
   });
 
+  it("directs a hunter outside the habitat to the assigned sector", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ sector: sector + 1 })
+      .where(eq(userData.userId, "hunter"));
+    const hunter = await callerFor(huntingRouter, "hunter");
+    expect(await hunter.accept(accept)).toMatchObject({
+      success: true,
+      message: `Contract accepted. Travel to sector ${sector}.`,
+    });
+  });
+
   it("keeps a board selection on the same trail and binds preparation to the sign at commit", async () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");
-    expect((await hunter.accept(accept)).success).toBe(true);
+    expect(await hunter.accept(accept)).toMatchObject({
+      success: true,
+      message: `Contract accepted. Find the tracks in sector ${sector}.`,
+    });
     const [site] = (await hunter.getTrails({ sector })).trails;
     const session = site!.session!;
     const input = {

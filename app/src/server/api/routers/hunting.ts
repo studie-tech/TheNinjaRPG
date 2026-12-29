@@ -546,7 +546,9 @@ export const huntingRouter = createTRPCRouter({
           ...getUnchangedHuntingUserUpdate(),
           message: input.trail
             ? `Tracking ${contract.name}.`
-            : `Contract accepted. Travel to sector ${sector}.`,
+            : trail && user.sector === sector
+              ? `Contract accepted. Find the tracks in sector ${sector}.`
+              : `Contract accepted. Travel to sector ${sector}.`,
         },
         readiness,
         ctx.drizzle,
