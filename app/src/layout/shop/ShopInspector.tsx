@@ -18,7 +18,7 @@ import Loader from "@/layout/Loader";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { BloodlineOdds } from "@/layout/shop/BloodlineOdds";
 import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
-import { slotName } from "@/libs/itemsPage";
+import { itemPlaceName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
@@ -108,6 +108,7 @@ export function ShopInspector({
     quantity <= maxQuantity;
 
   const ryoFactor = shopItemDiscountFactor(discounts);
+  const itemPlace = itemPlaceName(item);
   const prices = isQuantityEntered ? shopItemPrices(item, ryoFactor, quantity) : [];
   const { ryoCost: unitRyoPrice } = getShopStackPrice(item, 1, ryoFactor);
   const missing = missingForPrices(prices, wallet);
@@ -186,7 +187,10 @@ export function ShopInspector({
           <SheetTitle className="font-bold">{item.name}</SheetTitle>
           <p className={cn("text-sm font-medium", rarityTextClass[item.rarity])}>
             {rarityLabel[item.rarity]} {item.itemType.toLowerCase()}
-            {item.slot !== "NONE" && ` · fits ${slotName(item.slot)}`}
+            {/* The kind of an accessory or keystone already says where it goes. */}
+            {item.slot !== "NONE" &&
+              itemPlace.toUpperCase() !== item.itemType &&
+              ` · fits ${itemPlace}`}
           </p>
         </div>
         <Button

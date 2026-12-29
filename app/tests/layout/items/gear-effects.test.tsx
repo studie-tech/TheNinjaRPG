@@ -2,6 +2,12 @@ import { afterEach, expect, it } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { GearEffectsList, gearEffectRows } from "@/layout/items/GearEffects";
+import { itemSlotLayout } from "@/libs/itemsPage";
+
+const rowsOf = (
+  userItems: Parameters<typeof gearEffectRows>[0],
+  owner: Parameters<typeof gearEffectRows>[1],
+) => gearEffectRows(userItems, owner, itemSlotLayout(userItems));
 
 afterEach(cleanup);
 
@@ -48,7 +54,7 @@ const wearer = {
 } as never as Parameters<typeof gearEffectRows>[1];
 
 it("words the effects as the item's card does, harmful ones apart", () => {
-  render(<GearEffectsList rows={gearEffectRows([worn()], wearer)} />);
+  render(<GearEffectsList rows={rowsOf([worn()], wearer)} />);
   const [gain, drawback] = screen.getAllByRole("listitem");
   expect(gain?.textContent).toContain("Damage taken−5%, 9 rounds");
   expect(gain?.querySelector(".text-success")).not.toBeNull();
@@ -62,9 +68,7 @@ it.each([
   ["PVP", "PvP only"],
   ["BOTH", null],
 ])("says which battles gear for %s counts in", (battleUsageType, note) => {
-  render(
-    <GearEffectsList rows={gearEffectRows([worn({}, { battleUsageType })], wearer)} />,
-  );
+  render(<GearEffectsList rows={rowsOf([worn({}, { battleUsageType })], wearer)} />);
   const [row] = screen.getAllByRole("listitem");
   if (note) expect(row?.textContent).toContain(note);
   else expect(row?.textContent).not.toContain("only");
@@ -97,7 +101,7 @@ it.each([
     const vest = worn({}, { battleUsageType, requiredNinjutsuMastery: 500 });
     const items = [helmet, vest];
     const ninjutsuMastery = type === "increasemastery" ? 400 : 500;
-    const rows = gearEffectRows(items, { ...wearer, items, ninjutsuMastery });
+    const rows = rowsOf(items, { ...wearer, items, ninjutsuMastery });
     render(<GearEffectsList rows={rows.filter((row) => row.slot === "Chest")} />);
     const effects = screen.getAllByRole("listitem");
     expect(effects).toHaveLength(2);
@@ -113,7 +117,7 @@ it("leaves out effects without any power, but not those that never have one", ()
     { type: "increasedamagegiven", power: 0, calculation: "percentage", rounds: 9 },
     { type: "immunity", power: 0, calculation: "percentage", rounds: 9 },
   ];
-  const rows = gearEffectRows([worn({}, { effects })], wearer);
+  const rows = rowsOf([worn({}, { effects })], wearer);
   expect(rows.map(({ type }) => type)).toEqual(["immunity"]);
 });
 
@@ -123,5 +127,5 @@ it.each([
   ["without its skill", worn({}, { requiredSkillId: "skill" })],
   ["without its bloodline", worn({}, { bloodlineId: "lava" })],
 ])("leaves out gear that battles switch off: %s", (_reason, gear) => {
-  expect(gearEffectRows([gear], wearer)).toEqual([]);
+  expect(rowsOf([gear], wearer)).toEqual([]);
 });

@@ -75,6 +75,7 @@ for (const procedure of [
       isKessenPackId,
       reconcileCardMoves: vi.fn(async () => undefined),
       useritem: undefined,
+      prepareGearChange: undefined,
       prepareJutsuUpdate: vi.fn(),
       prepareUserUpdate: vi.fn(),
       prepareLoadoutUpdate: vi.fn(),

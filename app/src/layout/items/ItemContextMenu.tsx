@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/context-menu";
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import Link from "@/layout/Link";
 import { hasFinePointer } from "@/libs/combat/hotkeys";
 import {
@@ -20,7 +21,7 @@ import {
   isUnsellableCard,
   nonCombatConsume,
 } from "@/libs/item";
-import { canSetItemHotkey, fittingSlots, slotName } from "@/libs/itemsPage";
+import { canSetItemHotkey, offeredSlots, slotName } from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -117,6 +118,7 @@ function ItemMenuEntries({
   onFavorite,
 }: Omit<ItemContextMenuProps, "children"> & { later: Later }) {
   const { item } = userItem;
+  const itemSlots = useItemSlots();
   const look = applyActiveVariant(userItem);
   const inspect = later((trigger) => onInspect(userItem.id, trigger));
   const open = (action: CardAction) =>
@@ -157,7 +159,7 @@ function ItemMenuEntries({
     );
   }
 
-  const slots = fittingSlots(item);
+  const slots = offeredSlots(item, itemSlots);
   const isMeal = item.itemType === "MEAL";
   const canConsume = !isMeal && nonCombatConsume(item, userData);
   const hasVariants =
@@ -249,7 +251,11 @@ function ItemMenuEntries({
       {slots.length > 0 && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuLabel>Equip in</ContextMenuLabel>
+          <ContextMenuLabel>
+            {item.itemType === "ACCESSORY" && slots[0] === itemSlots.accessorySlot
+              ? "Equip as"
+              : "Equip in"}
+          </ContextMenuLabel>
           {slots.map((slot) => {
             const reason = getBlockedReason(userItem, slot);
             const occupied = allUserItems.some((ui) => ui.equipped === slot);
@@ -260,10 +266,17 @@ function ItemMenuEntries({
                 title={reason ?? undefined}
                 onSelect={() => onEquip(userItem.id, slot)}
               >
-                {slotName(slot)}{" "}
-                <span className="text-muted-foreground ml-auto pl-3 text-xs">
-                  {occupied ? "Replaces" : "Empty"}
-                </span>
+                {/* A full pouch's item can still take the place kept for an accessory. */}
+                {slot === itemSlots.accessorySlot && item.itemType !== "ACCESSORY" ? (
+                  "Empty accessory slot"
+                ) : (
+                  <>
+                    {slotName(slot, itemSlots)}{" "}
+                    <span className="text-muted-foreground ml-auto pl-3 text-xs">
+                      {!occupied ? "Empty" : reason ? "In use" : "Replaces"}
+                    </span>
+                  </>
+                )}
               </ContextMenuItem>
             );
           })}

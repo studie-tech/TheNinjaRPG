@@ -20,9 +20,15 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ContextMenuItem, ContextMenuLabel } from "@/components/ui/context-menu";
 import { Switch } from "@/components/ui/switch";
-import { ItemRarities, type ItemRarity, type ItemSlot } from "@/drizzle/constants";
+import {
+  ItemRarities,
+  type ItemRarity,
+  type ItemSlot,
+  type ItemType,
+} from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useCosmetics } from "@/hooks/useCosmetics";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import { useSpriteWardrobe } from "@/hooks/useSpriteWardrobe";
 import ContentImage from "@/layout/ContentImage";
 import {
@@ -33,7 +39,7 @@ import {
 } from "@/layout/items/BackpackList";
 import { BagHeader, FilterChips } from "@/layout/items/BagHeader";
 import { MAIN_ACTION, SHEET_HEAD, THIN_SCROLL } from "@/layout/items/controls";
-import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
+import { CHARACTER_SLOTS, equipmentLayout } from "@/layout/items/EquipmentFigure";
 import { FilterWindow } from "@/layout/items/FilterWindow";
 import {
   ItemArt,
@@ -54,7 +60,14 @@ import { ScrollStrip } from "@/layout/items/ScrollStrip";
 import { SidebarButton } from "@/layout/items/SidebarButton";
 import Loader from "@/layout/Loader";
 import { applyActiveVariant, cosmeticSlotsForItem } from "@/libs/item";
-import { hasRarity, isPouchOnly, rarityCounts, slotName } from "@/libs/itemsPage";
+import {
+  hasRarity,
+  type ItemSlotLayout,
+  isPouchOnly,
+  itemSlotsName,
+  rarityCounts,
+  slotName,
+} from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 
@@ -92,7 +105,8 @@ export function CosmeticSlotPicker({
   onClose: () => void;
 }) {
   const { wardrobe, select, error } = useCosmetics();
-  const title = `Look: ${slotName(slot)}`;
+  const itemSlots = useItemSlots();
+  const title = `Look: ${slotName(slot, itemSlots)}`;
   const worn = wornIn(user, slot);
   const shown = wardrobe.data?.slots.find((entry) => entry.slot === slot);
   const choices = wardrobe.data ? cosmeticChoices(wardrobe.data, slot) : [];
@@ -101,7 +115,11 @@ export function CosmeticSlotPicker({
   const show = (name: string, itemId: string | null, variantId: string | null = null) =>
     save(async () => {
       const next = { slot: slot as LookSelection["slot"], itemId, variantId };
-      offer(changeMessage(name, next, !!worn), [next], wardrobe.data?.slots ?? []);
+      offer(
+        changeMessage(name, next, !!worn, itemSlots),
+        [next],
+        wardrobe.data?.slots ?? [],
+      );
       await select
         .mutateAsync({ slot: next.slot, itemId, ...(itemId ? { variantId } : {}) })
         .catch(() => undefined);
@@ -218,6 +236,7 @@ export function CosmeticCollection({
   ) => void;
 }) {
   const { wardrobe, select, error } = useCosmetics();
+  const itemSlots = useItemSlots();
   const { offer, isBusy, save } = useOfferLookUndo();
   useClearLookUndo();
   const [filter, setFilter] = useState<CosmeticKind>("ALL");
@@ -247,7 +266,7 @@ export function CosmeticCollection({
     setPending({ key, slot, isShown: !!itemId });
     const next = { slot: slot as LookSelection["slot"], itemId, variantId };
     offer(
-      changeMessage(name, next, !!wornIn(user, slot)),
+      changeMessage(name, next, !!wornIn(user, slot), itemSlots),
       [next],
       wardrobe.data?.slots ?? [],
     );
@@ -280,8 +299,11 @@ export function CosmeticCollection({
       </>
     );
   const data = wardrobe.data;
+  const row = equipmentLayout(itemSlots).map((entry) => entry.slot);
   const tiles = cosmeticChoices(data).map((tile) => {
-    const { slots } = tile;
+    // In the order of the figure, the accessory place before the pouch.
+    const slots = row.filter((entry) => tile.slots.includes(entry));
+    const defaults = defaultSlots(slots, tile.item.itemType, itemSlots);
     // A specific slot filter targets that slot even when the same look is on another.
     const target =
       filter !== "ALL" && filter !== "OFF_DOLL" && slots.includes(filter)
@@ -297,10 +319,10 @@ export function CosmeticCollection({
     const slot =
       target ??
       shownOn ??
-      slots.find((entry) => wornIn(user, entry)) ??
-      slots[0] ??
+      defaults.find((entry) => wornIn(user, entry)) ??
+      defaults[0] ??
       "NONE";
-    return { ...tile, shownOn, slot };
+    return { ...tile, slots, shownOn, slot };
   });
   const slotKinds: {
     value: CosmeticKind;
@@ -335,7 +357,7 @@ export function CosmeticCollection({
       (tile.variant?.name ?? tile.item.name).toLowerCase().includes(search),
   );
   const counts = rarityCounts(matching);
-  const shown = sortCosmetics(matching.filter(hasRarity(rarities)), sort);
+  const shown = sortCosmetics(matching.filter(hasRarity(rarities)), sort, itemSlots);
   const { chips, clearFilters, onRarity } = activeFilters(
     kind,
     counts,
@@ -421,7 +443,7 @@ export function CosmeticCollection({
                     ? pending.isShown
                     : !!shownOn;
                 const name = variant?.name ?? item.name;
-                const label = slotName(slot);
+                const label = slotName(slot, itemSlots);
                 const isSavedOnly = isShown && !wornIn(user, slot);
                 return (
                   <li key={key}>
@@ -450,7 +472,7 @@ export function CosmeticCollection({
                                 }
                               >
                                 {isShownHere ? "Stop showing on" : "Show on"}{" "}
-                                {slotName(target)}
+                                {slotName(target, itemSlots)}
                               </ContextMenuItem>
                             );
                           })}
@@ -584,6 +606,7 @@ export function CosmeticCard({
   onClose: () => void;
 }) {
   const { wardrobe } = useCosmetics();
+  const itemSlots = useItemSlots();
   const owned = wardrobe.data?.owned.find((entry) => entry.item.id === itemId);
   if (!owned) return null;
   const { item } = owned;
@@ -596,7 +619,7 @@ export function CosmeticCard({
   const namesOf = (isWorn: boolean) =>
     shownIn
       .filter((entry) => !!wornIn(user, entry.slot) === isWorn)
-      .map((entry) => slotName(entry.slot))
+      .map((entry) => slotName(entry.slot, itemSlots))
       .join(", ");
   const shownOn = namesOf(true);
   const savedFor = namesOf(false);
@@ -623,16 +646,17 @@ export function CosmeticCard({
             <span className="leading-scaled-20 rounded-full bg-violet-500/15 px-[8px] font-semibold text-violet-700 dark:text-violet-300">
               Cosmetic
             </span>
-            {(isPouchOnly(slots) ? ["Battle pouch"] : slots.map(slotName)).map(
-              (name) => (
-                <span
-                  key={name}
-                  className="bg-muted leading-scaled-20 rounded-full px-[8px]"
-                >
-                  {name}
-                </span>
-              ),
-            )}
+            {(isPouchOnly(slots)
+              ? [itemSlotsName(item)]
+              : slots.map((slot) => slotName(slot, itemSlots))
+            ).map((name) => (
+              <span
+                key={name}
+                className="bg-muted leading-scaled-20 rounded-full px-[8px]"
+              >
+                {name}
+              </span>
+            ))}
           </span>
         </span>
         <Button
@@ -744,6 +768,7 @@ export function LookExtras() {
  */
 export function LookActions({ user }: { user: Wearer }) {
   const { wardrobe, select, refreshWardrobe, error } = useCosmetics();
+  const itemSlots = useItemSlots();
   const { offer, withdraw, isBusy, save } = useOfferLookUndo();
   const { fills, shown, autoReason, removeReason } = planLookActions(
     wardrobe.data,
@@ -791,7 +816,7 @@ export function LookActions({ user }: { user: Wearer }) {
         hoverText={autoReason ?? "Show a cosmetic in every slot that shows your gear"}
         onClick={() => {
           if (autoReason) return;
-          void save(() => run(fills, (slots) => filledMessage(slots, user)));
+          void save(() => run(fills, (slots) => filledMessage(slots, user, itemSlots)));
         }}
       >
         <WandSparkles className="size-[16px]" aria-hidden />
@@ -814,7 +839,7 @@ export function LookActions({ user }: { user: Wearer }) {
           void save(() =>
             run(
               shown.map((entry) => ({ slot: entry.slot, itemId: null })),
-              (slots) => `Cosmetics removed from ${slotNames(slots)}`,
+              (slots) => `Cosmetics removed from ${slotNames(slots, itemSlots)}`,
             ),
           );
         }}
@@ -910,10 +935,11 @@ const sortCosmetics = <
 >(
   tiles: T[],
   sort: CosmeticSort,
+  itemSlots: ItemSlotLayout,
 ) => {
   const nameOf = (tile: T) => tile.variant?.name ?? tile.item.name;
-  const slotIndex = (tile: T) =>
-    EQUIPMENT_LAYOUT.findIndex((entry) => entry.slot === tile.slot);
+  const layout = equipmentLayout(itemSlots);
+  const slotIndex = (tile: T) => layout.findIndex((entry) => entry.slot === tile.slot);
   return [...tiles].sort(
     (a, b) =>
       (sort === "rarity"
@@ -924,20 +950,33 @@ const sortCosmetics = <
   );
 };
 
+/** Where a cosmetic goes by itself: an accessory's in the accessory place, others beside it. */
+const defaultSlots = (
+  slots: ItemSlot[],
+  itemType: ItemType,
+  { accessorySlot }: ItemSlotLayout,
+) => {
+  if (!accessorySlot || !slots.includes(accessorySlot)) return slots;
+  return itemType === "ACCESSORY"
+    ? [accessorySlot]
+    : slots.filter((slot) => slot !== accessorySlot);
+};
+
 /** The gear worn in a slot, without which its cosmetic is saved but not in view. */
 const wornIn = (user: Wearer, slot: ItemSlot) =>
   user.items.find((ui) => ui.equipped === slot && ui.quantity > 0);
 
-const slotNames = (slots: ItemSlot[]) => slots.map(slotName).join(", ");
+const slotNames = (slots: ItemSlot[], itemSlots: ItemSlotLayout) =>
+  slots.map((slot) => slotName(slot, itemSlots)).join(", ");
 
 /** What filling these slots did: those that show it, then those waiting for gear. */
-const filledMessage = (slots: ItemSlot[], user: Wearer) => {
+const filledMessage = (slots: ItemSlot[], user: Wearer, itemSlots: ItemSlotLayout) => {
   const shown = slots.filter((slot) => wornIn(user, slot));
   const saved = slots.filter((slot) => !wornIn(user, slot));
   return [
-    shown.length > 0 && `Cosmetics shown on ${slotNames(shown)}`,
+    shown.length > 0 && `Cosmetics shown on ${slotNames(shown, itemSlots)}`,
     saved.length > 0 &&
-      `${shown.length > 0 ? "Saved" : "Cosmetics saved"} for ${slotNames(saved)}: equip gear there to show them`,
+      `${shown.length > 0 ? "Saved" : "Cosmetics saved"} for ${slotNames(saved, itemSlots)}: equip gear there to show them`,
   ]
     .filter(Boolean)
     .join(". ");
@@ -958,10 +997,11 @@ const changeMessage = (
   name: string,
   { slot, itemId }: LookSelection,
   isWorn: boolean,
+  itemSlots: ItemSlotLayout,
 ) => {
   if (itemId && !isWorn)
-    return `${name} saved. Equip gear in the ${slotName(slot)} slot to show it.`;
-  return `${name} ${itemId ? "shown on" : "removed from"} ${slotName(slot)}`;
+    return `${name} saved. Equip gear in the ${slotName(slot, itemSlots)} slot to show it.`;
+  return `${name} ${itemId ? "shown on" : "removed from"} ${slotName(slot, itemSlots)}`;
 };
 
 /** The button of a slot's look choice, a full touch target on phones. */
@@ -1071,8 +1111,8 @@ const SLOT_ICONS: Partial<Record<ItemSlot, LucideIcon>> = {
 };
 
 /** The slots the doll shows a cosmetic in, with their labels. */
-export const COSMETIC_SLOTS = EQUIPMENT_LAYOUT.filter(
-  (entry) => !entry.slot.startsWith("ITEM_") && entry.slot !== "KEYSTONE",
+export const COSMETIC_SLOTS = CHARACTER_SLOTS.filter(
+  (entry) => entry.slot !== "KEYSTONE",
 );
 
 /** The player with their carried items, shown under each cosmetic. */
@@ -1092,12 +1132,13 @@ export function LookSlotMenu({
   children: React.ReactNode;
 }) {
   const { wardrobe, select } = useCosmetics();
+  const itemSlots = useItemSlots();
   const { offer, isBusy, save } = useOfferLookUndo();
   const slots = wardrobe.data?.slots ?? [];
   const shown = slots.find((entry) => entry.slot === slot && entry.itemId);
   const showGear = async () => {
     const next = { slot: slot as LookSelection["slot"], itemId: null, variantId: null };
-    offer(changeMessage(shownName(shown), next, true), [next], slots);
+    offer(changeMessage(shownName(shown), next, true, itemSlots), [next], slots);
     await select
       .mutateAsync({ slot: next.slot, itemId: null })
       .then((result) => {
@@ -1109,7 +1150,7 @@ export function LookSlotMenu({
     <TileMenu
       entries={(later) => (
         <>
-          <ContextMenuLabel>Look: {slotName(slot)}</ContextMenuLabel>
+          <ContextMenuLabel>Look: {slotName(slot, itemSlots)}</ContextMenuLabel>
           <ContextMenuItem onSelect={later((trigger) => onChoose(slot, trigger))}>
             Choose cosmetic…
           </ContextMenuItem>

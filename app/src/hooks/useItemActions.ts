@@ -28,13 +28,16 @@ import type { CardPackReveal } from "@/validators/weightedCache";
  * confirmed success, while actions with settlement handlers also dismiss after rejection.
  * Inventory reconciliation after confirmed writes runs in the background, so the pressed
  * control is released as soon as the server answers. `onPackReveal` receives the reveal
- * of an opened Kessen card pack in place of the reward toast.
+ * of an opened Kessen card pack in place of the reward toast. `prepareGearChange` is called
+ * as an equip, a sale or the use of a stack's last item is sent; what it returns runs once
+ * the server has accepted, before the inventory changes.
  */
 export const useItemActions = ({
   useritem,
   onDone,
   onPackReveal,
   onEvolutionResult,
+  prepareGearChange,
 }: {
   useritem: UserItemWithRelations | undefined;
   onDone: () => void;
@@ -42,6 +45,7 @@ export const useItemActions = ({
     result: MutationFeedback & { actionNotice?: string; announcements?: string[] },
   ) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
+  prepareGearChange?: (input: { userItemId: string }) => () => void;
 }) => {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
@@ -97,17 +101,23 @@ export const useItemActions = ({
     inventoryQuery: "getUserItemsWithVariants",
     onSettled,
     onPackReveal,
+    prepareGearChange: () =>
+      useritem?.quantity === 1
+        ? prepareGearChange?.({ userItemId: useritem.id })
+        : undefined,
   });
 
   const { mutate: sell, isPending: isSelling } = api.item.sellUserItem.useMutation({
-    onMutate: () => ({
+    onMutate: (input) => ({
       inventory: prepareInventoryUpdate(),
       user: prepareUserUpdate(),
       itemType: useritem?.item.itemType,
+      onAccepted: prepareGearChange?.(input),
     }),
     onSuccess: async (data, input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        context.onAccepted?.();
         await Promise.all([
           updateInventory(
             (rows) => getSoldInventory(rows, input.userItemId),
@@ -136,13 +146,17 @@ export const useItemActions = ({
   });
 
   const { mutate: equip, isPending: isEquipping } = api.item.toggleEquip.useMutation({
-    onMutate: prepareInventoryUpdate,
+    onMutate: (input) => ({
+      inventory: prepareInventoryUpdate(),
+      onAccepted: prepareGearChange?.(input),
+    }),
     onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        context.onAccepted?.();
         await updateInventory(
           (rows) => getEquippedInventory(rows, data.equipmentChanges),
-          context,
+          context.inventory,
         );
       } else if (data.isInventoryStale) {
         await invalidateInventory();
@@ -304,12 +318,15 @@ export const useConsumeItem = ({
   onSettled,
   onHealingProfile,
   onPackReveal,
+  prepareGearChange,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
   onHealingProfile?: (isCurrent: boolean) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
+  /** As for `useItemActions`, for a stack's last item. */
+  prepareGearChange?: () => (() => void) | undefined;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
   const {
@@ -326,9 +343,11 @@ export const useConsumeItem = ({
     onMutate: (variables) => ({
       userRevision: prepareUserUpdate(),
       consumption: prepareConsumptionUpdate(variables.userItemId),
+      onAccepted: prepareGearChange?.(),
     }),
     onSuccess: async (data, variables, context) => {
       finishItemConsumeRequest(userId ?? "", variables.userItemId);
+      if (data.success) context.onAccepted?.();
       const packReveal = data.success ? data.kessenReveal : undefined;
       if (packReveal && onPackReveal) {
         onPackReveal(packReveal);

@@ -16,7 +16,7 @@ import * as splitBeforeSale from "@/hooks/useSplitBeforeSale";
 import * as contentImage from "@/layout/ContentImage";
 import { KessenPackRules } from "@/layout/ItemWithEffects";
 import * as itemFortify from "@/layout/items/ItemFortify";
-import { ItemInspector } from "@/layout/items/ItemInspector";
+import { ItemInspector as ItemInspectorPart } from "@/layout/items/ItemInspector";
 import * as itemLib from "@/libs/item";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { cardTextPlain } from "@/libs/kessen/text";
@@ -26,7 +26,13 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { mockCosmetics } from "../../setup/cosmetics";
+import { withItemSlots } from "../../setup/itemSlots";
 import { stopClocks, waitOutSecondPress } from "../../setup/secondPress";
+
+const ItemInspector = withItemSlots(
+  ItemInspectorPart,
+  (props) => props.allUserItems ?? [],
+);
 
 let equip: ReturnType<typeof vi.fn>;
 
@@ -1133,7 +1139,7 @@ it("uses one potion or adds it to the pouch, naming what a full pouch gives up",
   );
   expect(screen.getByText("8 in your backpack")).toBeDefined();
   expect(screen.getByRole("button", { name: /^Use one/ })).toBeDefined();
-  expect(mainEquip()?.textContent).toContain("Goes in Pouch 6");
+  expect(mainEquip()?.textContent).toContain("Goes in Pouch 5");
   view.unmount();
 
   // A taken place picked beside free ones is replaced, but the pouch is not full.
@@ -1160,6 +1166,75 @@ it("uses one potion or adds it to the pouch, naming what a full pouch gives up",
     { userItemId: "ui-1", slot: "ITEM_2" },
     expect.any(Function),
   );
+});
+
+const ring = withStats({
+  id: "ring",
+  name: "Moon Ring",
+  itemType: "ACCESSORY",
+  slot: "ITEM",
+  canStack: false,
+});
+const bombs = (places: readonly ItemSlot[]) =>
+  places.map((equipped, index) =>
+    withStats({
+      id: `bomb-${index + 1}`,
+      name: `Bomb ${index + 1}`,
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      equipped,
+    }),
+  );
+
+it("equips an accessory in the free slot shown as its place", () => {
+  renderInspector({ userItem: ring, allUserItems: [ring, ...bombs(["ITEM_1"])] });
+  expect(mainEquip()?.textContent).toMatch(/^Equip as accessory.*Empty now/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ring", slot: "ITEM_6" });
+});
+
+it("says what to take off before a second accessory, and where the worn one is", () => {
+  const worn = { ...ring, id: "worn", equipped: "ITEM_4" } as UserItemWithRelations;
+  const allUserItems = [ring, worn, ...bombs(["ITEM_1", "ITEM_2", "ITEM_3"])];
+  const reason = "Unequip Moon Ring first";
+  renderInspector({ userItem: ring, allUserItems, getBlockedReason: () => reason });
+  expect(mainEquip()?.textContent).toContain("Wearing Moon Ring");
+  expect(mainEquip()?.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText(reason)).toBeDefined();
+  expect(screen.queryByText(/battle pouch/)).toBeNull();
+  cleanup();
+  renderInspector({ userItem: worn, allUserItems });
+  expect(screen.getByText("Equipped as accessory")).toBeDefined();
+});
+
+it("lets an accessory replace one of six other items, as none is free", () => {
+  renderInspector({
+    userItem: ring,
+    allUserItems: [ring, ...bombs(pouchSlots)],
+    equipSlot: "ITEM_2",
+    onPickSlot: vi.fn(),
+  });
+  expect(screen.getByText(/no free slot for an accessory/).textContent).toContain(
+    "Pick the slot this should replace.",
+  );
+  expect(mainEquip()?.textContent).toMatch(/^Equip as accessory.*Replaces Bomb 2/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ring", slot: "ITEM_2" });
+});
+
+it("says when a sixth pouch item takes the empty accessory slot", () => {
+  const [potion, ...worn] = bombs([
+    "NONE",
+    "ITEM_1",
+    "ITEM_2",
+    "ITEM_4",
+    "ITEM_5",
+    "ITEM_6",
+  ]);
+  renderInspector({ userItem: potion, allUserItems: [potion!, ...worn] });
+  expect(mainEquip()?.textContent).toMatch(/^Add to pouch.*empty accessory slot/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "bomb-1", slot: "ITEM_3" });
 });
 
 const cardAction = (name: string) =>

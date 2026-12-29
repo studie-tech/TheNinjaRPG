@@ -35,6 +35,7 @@ import { useFavoriteItem } from "@/hooks/useFavoriteItem";
 import { holdsSticky, useGearStrip } from "@/hooks/useGearStrip";
 import { useHomeStorageMove } from "@/hooks/useHomeStorageMove";
 import { useItemActions } from "@/hooks/useItemActions";
+import { ItemSlotsContext, useItemSlots } from "@/hooks/useItemSlots";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
@@ -56,8 +57,8 @@ import {
 } from "@/layout/items/CosmeticWorkspace";
 import { CHAT_ROOM, isNarrowPage, THIN_SCROLL } from "@/layout/items/controls";
 import {
-  EQUIPMENT_LAYOUT,
   EquipmentFigure,
+  equipmentLayout,
   type FigureLayout,
 } from "@/layout/items/EquipmentFigure";
 import type { GearActionsPlace } from "@/layout/items/GearActions";
@@ -102,6 +103,10 @@ import {
   fittingSlots,
   isNewItem,
   isPouchOnly,
+  itemSlotLayout,
+  needsPouchPick,
+  offeredSlots,
+  secondAccessoryReason,
   slotName,
   sortBackpack,
 } from "@/libs/itemsPage";
@@ -167,6 +172,55 @@ export function ItemsWorkspace({
     bag,
     view: { kind: "backpack" },
   });
+  // The accessory place shown when the player last emptied a slot here, null for none, so
+  // that what else is worn keeps its place. It holds for one loadout, and "none" only while
+  // one of the six slots is still worn.
+  const [keptPlace, setKeptPlace] = useState<{
+    slot: ItemSlot | null;
+    loadoutId: string | null;
+  } | null>(null);
+  const loadoutId = userData.itemLoadout;
+  const isPlaceOver =
+    !!keptPlace &&
+    (keptPlace.loadoutId !== loadoutId ||
+      (keptPlace.slot === null && !userItems.some(isWornInItemSlot)));
+  if (isPlaceOver) setKeptPlace(null);
+  const itemSlots = itemSlotLayout(
+    userItems,
+    isPlaceOver ? undefined : keptPlace?.slot,
+  );
+  // What the list of an ITEM slot was opened as; null closes it, leaving a card beside it
+  // and the focus alone. It closes with a loadout switch and before it would turn into the
+  // other kind of list, unless by an accessory equipped from it.
+  const [listedAs, setListedAs] = useState<{
+    isAccessory: boolean;
+    loadoutId: string | null;
+    /** The item last changed on this page: an accessory now in the slot came from here. */
+    changedId?: string;
+  } | null>(null);
+  const itemList = itemSlotListed(opened.view);
+  if (itemList && listedAs) {
+    const wornId = userItems.find((ui) => ui.equipped === itemList)?.id;
+    const isAccessoryNow = itemList === itemSlots.accessorySlot;
+    const isOwnAccessory = !!wornId && wornId === listedAs.changedId;
+    if (listedAs.loadoutId !== loadoutId) setListedAs(null);
+    else if (isAccessoryNow !== listedAs.isAccessory)
+      setListedAs(
+        isAccessoryNow && isOwnAccessory ? { isAccessory: true, loadoutId } : null,
+      );
+  }
+  /**
+   * Notes the places shown as a change of worn gear is sent. What it returns runs once the
+   * server has accepted, ahead of the new gear, whose first render then has both.
+   */
+  const prepareGearChange = ({ userItemId }: { userItemId: string }) => {
+    const item = userItems.find((ui) => ui.id === userItemId);
+    const place = { slot: itemSlots.accessorySlot ?? null, loadoutId };
+    return () => {
+      if (item && isWornInItemSlot(item)) setKeptPlace(place);
+      setListedAs((old) => old && { ...old, changedId: userItemId });
+    };
+  };
   const { wardrobe } = useCosmetics();
   // Hiding the character panel leaves a rail of its slots and widens the backpack.
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -233,6 +287,7 @@ export function ItemsWorkspace({
   const { equip, merge, isEquipping } = useItemActions({
     useritem: undefined,
     onDone: () => {},
+    prepareGearChange,
   });
   const equipOnce = (
     input: { userItemId: string; slot?: ItemSlot },
@@ -485,7 +540,7 @@ export function ItemsWorkspace({
   // Equipment can be inspected from either list. Keep the opened storage side so a moved
   // stack closes its panel even when it appears in the other inventory immediately.
   const inspectable = [...userItems, ...(home?.items ?? [])];
-  const openedView = opened.view;
+  const openedView = itemList && !listedAs ? withoutList(opened.view) : opened.view;
   const inspected =
     opened.bag === bag && openedView.kind === "item"
       ? inspectable.find(
@@ -531,16 +586,14 @@ export function ItemsWorkspace({
       : !inspected
         ? []
         : inspected.equipped === "NONE"
-          ? fittingSlots(inspected.item)
+          ? offeredSlots(inspected.item, itemSlots)
           : [inspected.equipped];
   const isPouchOpen = isPouchOnly(openedSlots);
   // A slot's list is about the slots, and with the pouch full the card's item replaces one
   // of its places, which is picked there.
   const isUsingSlots =
     view.kind === "slot" ||
-    (isPouchOpen &&
-      inspected?.equipped === "NONE" &&
-      !findFreeEquipSlot(inspected.item.slot, userItems));
+    (inspected?.equipped === "NONE" && needsPouchPick(openedSlots, itemSlots));
   const isGearFolded = keepsGearFolded && !isUsingSlots;
   const sheetFrame = usePortalContainer();
   // A sheet opened without the block takes its room, unless it needs the slots.
@@ -600,7 +653,7 @@ export function ItemsWorkspace({
   // Battles unequip worn gear and hide weapons whose mastery gate is unmet; activated
   // skills count toward masteries as they do there.
   const wearer = { ...userData, items: userItems };
-  const effectRows = gearEffectRows(userItems, wearer);
+  const effectRows = gearEffectRows(userItems, wearer, itemSlots);
   // The character as the sprite renderer sees it, wearing the current inventory.
   const wearerLook = {
     ...userData,
@@ -637,6 +690,10 @@ export function ItemsWorkspace({
     opener: Element | null = document.activeElement,
   ) => {
     if (opener instanceof HTMLElement) returnFocusRef.current = opener;
+    const list = itemSlotListed(next);
+    setListedAs(
+      list ? { isAccessory: list === itemSlots.accessorySlot, loadoutId } : null,
+    );
     setOpened({
       bag,
       view: next,
@@ -718,7 +775,12 @@ export function ItemsWorkspace({
    */
   const pickSlot = (userItemId: string, slot: ItemSlot) => {
     keepsFocus.current = true;
-    openView({ kind: "item", userItemId, slot, list: listedSlot && slot }, null);
+    // A full pouch's item can take the empty accessory place, whose list is not about it.
+    const isOtherList =
+      slot === itemSlots.accessorySlot &&
+      userItems.find((ui) => ui.id === userItemId)?.item.itemType !== "ACCESSORY";
+    const list = listedSlot && (isOtherList ? listedSlot : slot);
+    openView({ kind: "item", userItemId, slot, list }, null);
   };
 
   // However a panel closed; a sheet keeps the focus until it has slid away.
@@ -759,7 +821,8 @@ export function ItemsWorkspace({
   }, [listedSlot]);
 
   // Unfolding the rail narrows the list beside it, so what was opened there is brought back
-  // into view. The backpack under a slot's list stays where it was.
+  // into view. The backpack under a slot's list stays where it was, also once that list
+  // closes by itself.
   const isListOpen = !!listedSlot;
   useEffect(() => {
     if (!isFolded || !isCollapsed) return;
@@ -767,7 +830,7 @@ export function ItemsWorkspace({
       ? slotListRef.current?.querySelector('[data-picker-item][aria-current="true"]')
       : backpackRef.current?.querySelector('[data-user-item-id][aria-pressed="true"]');
     opener?.scrollIntoView?.({ block: "nearest" });
-  }, [isFolded, isCollapsed, isListOpen]);
+  }, [isFolded, isCollapsed]);
 
   // Beside the lists; a sheet closes itself. With nothing open, an open search closes first
   // and then selecting ends.
@@ -850,11 +913,13 @@ export function ItemsWorkspace({
           ) {
             return false;
           }
-          // Without a free place the key replaces what the card's button would.
+          // Pouch and accessory go where they are shown to, and without a free place the
+          // key replaces what the card's button would.
           equipOnce({
             userItemId: ui.id,
-            ...(!findFreeEquipSlot(ui.item.slot, userItems) && {
-              slot: cardTargetSlot(ui.item, userItems),
+            ...((isPouchOnly(fittingSlots(ui.item)) ||
+              !findFreeEquipSlot(ui.item.slot, userItems)) && {
+              slot: cardTargetSlot(ui.item, itemSlots),
             }),
           });
           return true;
@@ -911,7 +976,7 @@ export function ItemsWorkspace({
   // character lacks, a second item of a kind worn only once, and gear whose mastery is unmet
   // once the slot's current item is removed.
   const getBlockedReason = (userItem: UserItemWithRelations, slot: ItemSlot) => {
-    const limit = equipLimitReason(userItem, userItems);
+    const limit = equipLimitReason(userItem, userItems, itemSlots);
     if (limit) return limit;
     if (!hasRequiredSkill(userItem.item, wearer))
       return "Needs a skill you have not activated";
@@ -919,7 +984,9 @@ export function ItemsWorkspace({
       return `Needs level ${userItem.item.requiredLevel}`;
     if (userItem.item.bloodlineId && userItem.item.bloodlineId !== userData.bloodlineId)
       return "Needs a bloodline you do not have";
-    const category = equipCategoryReason(userItem, userItems);
+    const category =
+      secondAccessoryReason(userItem, userItems) ??
+      equipCategoryReason(userItem, userItems);
     if (category) return category;
     const missing = gearMissingMastery(userItem, {
       ...wearer,
@@ -976,9 +1043,9 @@ export function ItemsWorkspace({
 
   const panelTitle =
     view.kind === "slot"
-      ? `Change ${slotName(view.slot)}`
+      ? `Change ${slotName(view.slot, itemSlots)}`
       : view.kind === "look"
-        ? `Look: ${slotName(view.slot)}`
+        ? `Look: ${slotName(view.slot, itemSlots)}`
         : view.kind === "cosmetic"
           ? "Cosmetic"
           : inspected
@@ -1038,6 +1105,7 @@ export function ItemsWorkspace({
           equipSlot={view.kind === "item" ? view.slot : undefined}
           getBlockedReason={(slot) => slotBlockedReason(inspected, slot)}
           onPickSlot={(slot) => pickSlot(inspected.id, slot)}
+          prepareGearChange={prepareGearChange}
           isEquipping={isEquipping}
           onSetHotkey={setHotkey}
           masteryWarning={masteryWarning(inspected)}
@@ -1197,7 +1265,7 @@ export function ItemsWorkspace({
   // A worn item in the player's hand: the backpack takes it off.
   const wornDrag = dragging && dragging.equipped !== "NONE" ? dragging : null;
   const dropTargets = dragging
-    ? dropTargetsFor(dragging, slotBlockedReason)
+    ? dropTargetsFor(dragging, slotBlockedReason, itemSlots)
     : undefined;
   const startPicking = (place: ItemsPlace) => {
     closeView();
@@ -1340,12 +1408,12 @@ export function ItemsWorkspace({
       dropTargets={dropTargets}
       fitSlots={
         fitItem && fitItem.equipped === "NONE" && !fitItem.storedAtHome
-          ? dropTargetsFor(fitItem, slotBlockedReason)
+          ? dropTargetsFor(fitItem, slotBlockedReason, itemSlots)
           : undefined
       }
       targetSlot={
         !dragging && view.kind === "item" && inspected?.equipped === "NONE"
-          ? cardTargetSlot(inspected.item, userItems, view.slot)
+          ? cardTargetSlot(inspected.item, itemSlots, view.slot)
           : undefined
       }
       masteryWarning={masteryWarning}
@@ -1358,7 +1426,7 @@ export function ItemsWorkspace({
         if (
           inspected?.equipped === "NONE" &&
           !inspected.storedAtHome &&
-          dropTargetsFor(inspected, slotBlockedReason).includes(slot)
+          dropTargetsFor(inspected, slotBlockedReason, itemSlots).includes(slot)
         )
           return pickSlot(inspected.id, slot);
         openView({ kind: "slot", slot });
@@ -1586,7 +1654,7 @@ export function ItemsWorkspace({
     </section>
   );
 
-  return (
+  const page = (
     <div
       ref={attachRoot}
       data-items-page
@@ -1859,6 +1927,9 @@ export function ItemsWorkspace({
       )}
     </div>
   );
+  return (
+    <ItemSlotsContext.Provider value={itemSlots}>{page}</ItemSlotsContext.Provider>
+  );
 }
 
 /**
@@ -1872,6 +1943,19 @@ const packFocusTarget = (root: HTMLElement | null, packItemId: string) =>
   root?.querySelector<HTMLElement>(
     '[aria-label="Backpack items"] button:not([disabled])',
   );
+
+/** The ITEM slot a view lists, alone or beside a card. */
+const itemSlotListed = (view: ItemsView) => {
+  const slot =
+    view.kind === "slot" ? view.slot : view.kind === "item" ? view.list : undefined;
+  return slot && isPouchOnly([slot]) ? slot : undefined;
+};
+
+const withoutList = (view: ItemsView): ItemsView =>
+  view.kind === "item" ? { ...view, list: undefined } : { kind: "backpack" };
+
+const isWornInItemSlot = ({ equipped }: UserItemWithRelations) =>
+  isPouchOnly([equipped]);
 
 /** What closing an item's card leaves open: the slot's list it came from, if any. */
 const cardClosed = (card: Extract<ItemsView, { kind: "item" }>): ItemsView =>
@@ -1919,11 +2003,15 @@ function ItemHotkeysRow({
   hasLoadout: boolean;
   onAssign: (userItem: UserItemWithRelations) => void;
 }) {
-  const worn = EQUIPMENT_LAYOUT.flatMap(({ slot }) =>
-    userItems.filter((ui) => ui.equipped === slot && canSetItemHotkey(ui)),
-  ).filter(
-    (ui, index, all) => all.findIndex((other) => other.itemId === ui.itemId) === index,
-  );
+  const itemSlots = useItemSlots();
+  const worn = equipmentLayout(itemSlots)
+    .flatMap(({ slot }) =>
+      userItems.filter((ui) => ui.equipped === slot && canSetItemHotkey(ui)),
+    )
+    .filter(
+      (ui, index, all) =>
+        all.findIndex((other) => other.itemId === ui.itemId) === index,
+    );
   return (
     <section
       aria-label="Battle hotkeys"

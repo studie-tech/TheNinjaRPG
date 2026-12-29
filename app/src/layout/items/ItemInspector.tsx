@@ -36,6 +36,7 @@ import type { ItemSlot } from "@/drizzle/constants";
 import { ITEM_LEVEL_CAP } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import { useItemActions } from "@/hooks/useItemActions";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
@@ -83,7 +84,6 @@ import {
   applyActiveVariant,
   calcItemSellingPrice,
   cosmeticSlotsForItem,
-  findFreeEquipSlot,
   finishedImbuementItems,
   isHandSwap,
   isUnsellableCard,
@@ -107,8 +107,14 @@ import {
 import {
   canSetItemHotkey,
   cardTargetSlot,
+  characterSlotName,
   fittingSlots,
+  inSlot,
   isPouchOnly,
+  itemPlaceName,
+  itemSlotsName,
+  needsPouchPick,
+  offeredSlots,
   slotName,
 } from "@/libs/itemsPage";
 import {
@@ -155,6 +161,7 @@ export function ItemInspector({
   equipSlot,
   getBlockedReason,
   onPickSlot,
+  prepareGearChange,
   isEquipping,
   onSetHotkey,
   masteryWarning,
@@ -200,6 +207,7 @@ export function ItemInspector({
   } = useItemActions({
     onEvolutionResult,
     useritem,
+    prepareGearChange,
     onPackReveal,
     onDone: () => {
       setIsSplitDialogOpen(false);
@@ -319,13 +327,19 @@ export function ItemInspector({
   // With home storage open the card is about storing: the character is out of view, so
   // equipping, comparisons and changes to the gear other than fortifying wait for Gear mode.
   const isGearView = !isStorageView;
-  const fits = isGearView ? fittingSlots(useritem.item, useritem.equipped) : [];
+  const itemSlots = useItemSlots();
+  const fits = isGearView
+    ? offeredSlots(useritem.item, itemSlots, useritem.equipped)
+    : [];
+  // The server picks a slot by itself; where there are several it is told the shown one.
+  const hasSeveralSlots = fittingSlots(useritem.item, useritem.equipped).length > 1;
   const hands = fits.filter((slot) => slot === "HAND_1" || slot === "HAND_2");
   const isPouchItem = isPouchOnly(fits);
+  const isAccessory = isPouchItem && useritem.item.itemType === "ACCESSORY";
   // The slot the main button fills.
   const pickedSlot = onPickSlot ? equipSlot : (pickedHand ?? equipSlot);
   const targetSlot = isGearView
-    ? cardTargetSlot(useritem.item, allUserItems ?? [], pickedSlot)
+    ? cardTargetSlot(useritem.item, itemSlots, pickedSlot)
     : undefined;
   const equipSlots =
     // A worn item moves only to the slot its card was opened from.
@@ -363,6 +377,13 @@ export function ItemInspector({
   const equipReasons = [
     ...new Set(equipSlots.map(blockedIn).filter((reason) => !!reason)),
   ];
+  const replacing = (slot: ItemSlot) =>
+    isHandSwap(useritem.equipped, slot)
+      ? "Swaps with"
+      : // The server takes no accessory in trade for another.
+        slot === itemSlots.accessorySlot
+        ? "Wearing"
+        : "Replaces";
   // Like a meal, a stored item is taken out before it is used.
   const canConsume = !isStored && !isMeal && nonCombatConsume(useritem.item, userData);
   const hasVariants =
@@ -427,15 +448,12 @@ export function ItemInspector({
       hasHealEffect(useritem.item.effects) &&
       !useritem.item.preventBattleUsage
     );
-  const isPouchFull =
-    isPouchItem &&
-    !equippedIn &&
-    !findFreeEquipSlot(useritem.item.slot, allUserItems ?? []);
+  const isPouchFull = !equippedIn && needsPouchPick(fits, itemSlots);
   // The equip buttons name the slots; without them a chip does.
   const isEquipShown = !isStored && equipSlots.length > 0;
   const place = isStored
     ? "home storage"
-    : equippedIn?.startsWith("ITEM_")
+    : equippedIn && itemSlots.pouchSlots.includes(equippedIn)
       ? "battle pouch"
       : equippedIn
         ? undefined
@@ -446,7 +464,7 @@ export function ItemInspector({
       : place === "your backpack"
         ? undefined
         : `In ${place}`
-    : `${useritem.quantity > 1 ? `${useritem.quantity} equipped` : "Equipped"} in ${slotName(useritem.equipped)}`;
+    : `${useritem.quantity > 1 ? `${useritem.quantity} equipped` : "Equipped"} ${inSlot(useritem.equipped, itemSlots)}`;
   const busyText = isMerging
     ? "Merging"
     : isConsuming
@@ -998,13 +1016,21 @@ export function ItemInspector({
             return (
               <MainButton
                 key={slot}
-                label={isPouchItem ? "Add to pouch" : `Equip in ${slotName(slot)}`}
+                label={
+                  isAccessory
+                    ? "Equip as accessory"
+                    : isPouchItem
+                      ? "Add to pouch"
+                      : `Equip ${inSlot(slot, itemSlots)}`
+                }
                 note={
                   replaced
-                    ? `${isHandSwap(useritem.equipped, slot) ? "Swaps with" : "Replaces"} ${applyActiveVariant(replaced).name}`
-                    : isPouchItem
-                      ? `Goes in ${slotName(slot)}`
-                      : "Empty now"
+                    ? `${replacing(slot)} ${applyActiveVariant(replaced).name}`
+                    : !isPouchItem || isAccessory
+                      ? "Empty now"
+                      : slot === itemSlots.accessorySlot
+                        ? "Uses the empty accessory slot"
+                        : `Goes in ${slotName(slot, itemSlots)}`
                 }
                 keyHint={isTarget ? "E" : undefined}
                 isFilled={isTarget && !isUseMain}
@@ -1012,7 +1038,7 @@ export function ItemInspector({
                 disabled={isLoading || !!blockedIn(slot)}
                 onClick={() =>
                   onEquip(
-                    { userItemId: useritem.id, ...(fits.length > 1 && { slot }) },
+                    { userItemId: useritem.id, ...(hasSeveralSlots && { slot }) },
                     onClose,
                   )
                 }
@@ -1064,7 +1090,9 @@ export function ItemInspector({
           ))}
           {isPouchFull && (
             <p className="text-muted-foreground text-scaled-13/18">
-              Your battle pouch is full.
+              {isAccessory
+                ? "Your battle pouch is full, so there is no free slot for an accessory."
+                : "Your battle pouch is full."}
               {onPickSlot &&
                 equipReasons.length === 0 &&
                 " Pick the slot this should replace."}
@@ -1363,7 +1391,7 @@ function Comparison({
 }) {
   return (
     <section
-      aria-label={`Compared with ${wornName ?? `an empty ${slotName(slot)}`}`}
+      aria-label={`Compared with ${wornName ?? `an empty ${characterSlotName(slot)}`}`}
       className="flex flex-col gap-[8px]"
     >
       {slots.length > 1 && (
@@ -1388,7 +1416,7 @@ function Comparison({
                     : "text-muted-foreground hover:text-foreground font-medium",
                 )}
               >
-                {slotName(entry)}
+                {characterSlotName(entry)}
               </button>
             ))}
           </span>
@@ -1659,14 +1687,14 @@ const SHORT_SCREEN_FACE =
 const hasHealEffect = (effects: { type: string }[]) =>
   effects.some(({ type }) => type === "heal");
 
-/** "Hand 1 or 2", "Battle pouch", "Head": where an item can go. */
+/** "Hand 1 or 2", "Accessory", "Battle pouch", "Head": where an item can go. */
 const fitsText = (item: UserItemWithRelations["item"]) => {
   const slots =
     item.itemType === "COSMETIC" ? cosmeticSlotsForItem(item) : fittingSlots(item);
-  if (isPouchOnly(slots)) return "Battle pouch";
+  if (isPouchOnly(slots)) return itemSlotsName(item);
   if (slots.length === 2 && slots.every((slot) => slot.startsWith("HAND_")))
     return "Hand 1 or 2";
-  return slots.map(slotName).join(" or ");
+  return slots.length > 0 ? itemPlaceName(item) : "";
 };
 
 /** One of the card's further actions, drawn as a tile or as a row under More. */
@@ -1710,6 +1738,8 @@ interface ItemInspectorProps {
    * too; without it the card remembers the chosen hand itself.
    */
   onPickSlot?: (slot: ItemSlot) => void;
+  /** See `useItemActions`. */
+  prepareGearChange?: Parameters<typeof useItemActions>[0]["prepareGearChange"];
   isEquipping: boolean;
   /** Opens battle-key assignment; offered on devices with a keyboard. */
   onSetHotkey?: (userItem: UserItemWithRelations) => void;

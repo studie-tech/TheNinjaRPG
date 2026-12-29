@@ -11,6 +11,7 @@ import ContentImage from "@/layout/ContentImage";
 import DurabilityBar from "@/layout/DurabilityBar";
 import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
 import { itemKindWord } from "@/libs/itemStats";
+import { itemPlaceName } from "@/libs/itemsPage";
 import { isKessenGood, shortBlockReason } from "@/libs/kessen/cardSale";
 import { isKessenPackId } from "@/libs/kessen/packs";
 import { cn } from "@/libs/shadui";
@@ -548,7 +549,9 @@ const tilePlace = (userItem: UserItemWithRelations) => {
   if (item.itemType === "CARD") return cardKindLabel(userItem);
   if (isKessenPackId(item.id)) return "Card pack";
   if (item.slot !== "ITEM") return slotLabel(userItem);
-  return showsItemLevelBadge(item) ? "Pouch" : capitalizeFirstLetter(item.itemType);
+  return showsItemLevelBadge(item)
+    ? itemPlaceName(item)
+    : capitalizeFirstLetter(item.itemType);
 };
 
 interface ItemCardProps {

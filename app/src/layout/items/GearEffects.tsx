@@ -5,10 +5,11 @@ import { useId, useState } from "react";
 import type { BattleType } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import ContentImage from "@/layout/ContentImage";
-import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
+import { equipmentLayout } from "@/layout/items/EquipmentFigure";
 import { fitsBattleUsage } from "@/libs/combat/participants";
 import { applyActiveVariant } from "@/libs/item";
 import { passiveGearEffects } from "@/libs/itemStats";
+import type { ItemSlotLayout } from "@/libs/itemsPage";
 import {
   gearMissingMastery,
   isActiveWornGear,
@@ -152,6 +153,7 @@ function EffectCount({ count, isSmall = false }: { count: number; isSmall?: bool
 export const gearEffectRows = (
   userItems: UserItemWithRelations[],
   wearer: MasteryBuffUser,
+  itemSlots: ItemSlotLayout,
 ) => {
   const worn = userItems.filter(
     (ui) =>
@@ -176,16 +178,18 @@ export const gearEffectRows = (
   const pvp = activeGear("COMBAT");
   const mixed = activeGear("ARENA");
   const enabled = worn.filter((ui) => pve.has(ui) || pvp.has(ui) || mixed.has(ui));
-  return passiveGearEffects(enabled, EQUIPMENT_LAYOUT, wearer.bloodlineId).map(
-    (row) => ({
-      ...row,
-      usageNote: usageNote(
-        pve.has(row.userItem),
-        pvp.has(row.userItem),
-        mixed.has(row.userItem),
-      ),
-    }),
-  );
+  return passiveGearEffects(
+    enabled,
+    equipmentLayout(itemSlots),
+    wearer.bloodlineId,
+  ).map((row) => ({
+    ...row,
+    usageNote: usageNote(
+      pve.has(row.userItem),
+      pvp.has(row.userItem),
+      mixed.has(row.userItem),
+    ),
+  }));
 };
 
 const usageNote = (pve: boolean, pvp: boolean, mixed: boolean) => {

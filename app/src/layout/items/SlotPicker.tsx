@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import DurabilityBar from "@/layout/DurabilityBar";
 import { CHOSEN, SHEET_HEAD } from "@/layout/items/controls";
 import { ART_LABEL, FavoriteMark, ItemArt, NEW_TAG } from "@/layout/items/ItemCard";
@@ -23,7 +24,7 @@ import {
   shortDifferences,
   shownEffectRows,
 } from "@/libs/itemStats";
-import { rankSlotCandidates, slotName } from "@/libs/itemsPage";
+import { inSlot, rankSlotCandidates, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -45,9 +46,10 @@ export function SlotPicker({
   onClose,
   isPending = false,
 }: SlotPickerProps) {
-  const label = slotName(slot);
+  const itemSlots = useItemSlots();
+  const label = slotName(slot, itemSlots);
   const current = userItems.find((ui) => ui.equipped === slot);
-  const candidates = rankSlotCandidates(userItems, slot, getBlockedReason);
+  const candidates = rankSlotCandidates(userItems, slot, getBlockedReason, itemSlots);
 
   return (
     <section
@@ -137,7 +139,7 @@ export function SlotPicker({
                 >
                   {equippedIn && (
                     <span className="text-muted-foreground">
-                      Worn in {slotName(equippedIn)}
+                      Worn {inSlot(equippedIn, itemSlots)}
                     </span>
                   )}
                   {isSwap ? (

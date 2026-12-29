@@ -510,10 +510,17 @@ it("keeps a Forbidden card's marker and its Leader kind on the tile", () => {
   expect(within(tile).getByText("Leader").className).toContain("font-bold");
 });
 
-it("names the battle pouch for pouch gear and the type for pouch consumables", () => {
+it("names where pouch gear and accessories go, and the type of consumables", () => {
   const blade = userItem({ id: "Pouch Blade", slot: "ITEM" });
   const potion = userItem({ id: "Potion", itemType: "CONSUMABLE", slot: "ITEM" });
-  renderList({ items: [blade, potion] });
+  const ring = userItem({ id: "Moon Ring", itemType: "ACCESSORY", slot: "ITEM" });
+  const crest = userItem({ id: "Storm Crest", itemType: "ARMOR", slot: "ITEM" });
+  renderList({ items: [blade, potion, ring, crest] });
+  for (const [name, place] of [
+    [/Moon Ring/, "Accessory"],
+    [/Storm Crest/, "Pouch"],
+  ] as const)
+    expect(within(screen.getByRole("button", { name })).getByText(place)).toBeDefined();
   expect(
     within(screen.getByRole("button", { name: /Pouch Blade/ })).getByText("Pouch"),
   ).toBeDefined();

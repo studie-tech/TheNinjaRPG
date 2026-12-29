@@ -6,15 +6,22 @@ import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as contentImage from "@/layout/ContentImage";
 import * as image from "@/layout/Image";
-import { EquipmentFigure } from "@/layout/items/EquipmentFigure";
+import { EquipmentFigure as EquipmentFigurePart } from "@/layout/items/EquipmentFigure";
 import { ItemCard } from "@/layout/items/ItemCard";
-import { ItemDragFollower } from "@/layout/items/ItemDragFollower";
+import { ItemDragFollower as ItemDragFollowerPart } from "@/layout/items/ItemDragFollower";
 import { UnequipDrop } from "@/layout/items/UnequipDrop";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
   swapProperty,
 } from "../../setup/browserGlobals";
+import { withItemSlots } from "../../setup/itemSlots";
+
+const EquipmentFigure = withItemSlots(EquipmentFigurePart, (props) => props.userItems);
+const ItemDragFollower = withItemSlots(
+  ItemDragFollowerPart,
+  (props) => props.userItems,
+);
 
 let restoreImage: () => void;
 
@@ -65,10 +72,10 @@ const HANDS: ItemSlot[] = ["HAND_1", "HAND_2"];
 const onSelect = vi.fn();
 
 /** One worn and one carried weapon, wired as the workspace wires them. */
-function Page({ hasTanto = true, worn = [katana] }) {
+function Page({ hasTanto = true, worn = [katana], targets = HANDS, bagItem = tanto }) {
   const [dragging, setDragging] = useState<UserItemWithRelations | null>(null);
   const dropTargets = dragging
-    ? HANDS.filter((slot) => slot !== dragging.equipped)
+    ? targets.filter((slot) => slot !== dragging.equipped)
     : undefined;
   return (
     <TooltipProvider>
@@ -83,7 +90,7 @@ function Page({ hasTanto = true, worn = [katana] }) {
       />
       {hasTanto && (
         <ItemCard
-          userItem={tanto}
+          userItem={bagItem}
           isSelected={false}
           onSelect={onSelect}
           onDragStart={setDragging}
@@ -280,4 +287,28 @@ it("still opens an item on a click", () => {
   });
   expect(onSelect).toHaveBeenCalledWith(tanto.id);
   expect(follower()).toBeNull();
+});
+
+it("says accessory and pouch for a free ITEM slot, whatever its number", () => {
+  const itemGear = (id: string, itemType: string, equipped: ItemSlot = "NONE") => {
+    const base = gear(id, "ITEM", equipped);
+    return { ...base, item: { ...base.item, itemType } } as UserItemWithRelations;
+  };
+  const pills = ([1, 2, 3, 4, 5] as const).map((place) =>
+    itemGear(`Pill ${place}`, "CONSUMABLE", `ITEM_${place}`),
+  );
+  const labelOf = (bagItem: UserItemWithRelations, worn = pills, slot: ItemSlot) => {
+    render(<Page worn={worn} targets={[slot]} bagItem={bagItem} />);
+    startDrag(document.querySelector<HTMLElement>(`[data-item-name="${bagItem.id}"]`)!);
+    dragTo(slotOf(slot));
+    const [, effect] = label();
+    cleanup();
+    return effect;
+  };
+  const ring = itemGear("Ring", "ACCESSORY");
+  const bomb = itemGear("Bomb", "CONSUMABLE");
+  expect(labelOf(ring, pills, "ITEM_6")).toBe("Equip as accessory");
+  // The pouch is full, so the bomb takes the empty accessory place.
+  expect(labelOf(bomb, pills, "ITEM_6")).toBe("Add to pouch");
+  expect(labelOf(bomb, pills.slice(0, 2), "ITEM_3")).toBe("Equip in Pouch 3");
 });

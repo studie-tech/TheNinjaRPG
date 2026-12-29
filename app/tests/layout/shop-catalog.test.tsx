@@ -875,6 +875,23 @@ describe("shop catalog", () => {
     expect(itemDetails.mock.calls.at(-1)?.[0]?.item).toMatchObject({ description: "" });
   });
 
+  it.each([
+    ["ACCESSORY", "ITEM", "Common accessory"],
+    ["KEYSTONE", "KEYSTONE", "Common keystone"],
+    ["ACCESSORY", "HAND", "Common accessory · fits Hand"],
+    ["ARMOR", "ITEM", "Common armor · fits Pouch"],
+    ["WEAPON", "HAND", "Common weapon · fits Hand"],
+  ] as const)(
+    "names the place of an item its kind does not: %s for %s",
+    (itemType, slot, line) => {
+      pageItems = [item({ id: "find", name: "Find", itemType, slot })];
+      const view = renderShop({ defaultType: itemType });
+      fireEvent.click(view.getByRole("button", { name: /Find/ }));
+      const inspector = within(view.getByRole("region", { name: "Find" }));
+      expect(inspector.getByText(/^Common/).textContent).toBe(line);
+    },
+  );
+
   it("keeps every paragraph of a long description readable in the inspector", () => {
     pageItems = [
       item({

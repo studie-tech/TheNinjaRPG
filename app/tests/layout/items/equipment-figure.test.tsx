@@ -4,8 +4,11 @@ import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as contentImage from "@/layout/ContentImage";
 import * as image from "@/layout/Image";
-import { EquipmentFigure } from "@/layout/items/EquipmentFigure";
+import { EquipmentFigure as EquipmentFigurePart } from "@/layout/items/EquipmentFigure";
 import { USER_ITEM_DRAG_TYPE } from "@/layout/items/ItemCard";
+import { withItemSlots } from "../../setup/itemSlots";
+
+const EquipmentFigure = withItemSlots(EquipmentFigurePart, (props) => props.userItems);
 
 beforeEach(() => {
   vi.spyOn(contentImage, "default").mockImplementation(({ alt }) => (
@@ -76,12 +79,12 @@ it("renders 15 labelled slots in reading order", () => {
     "HAND_2",
     "THROWN",
     "KEYSTONE",
+    "ITEM_6",
     "ITEM_1",
     "ITEM_2",
     "ITEM_3",
     "ITEM_4",
     "ITEM_5",
-    "ITEM_6",
   ]);
 
   expect(
@@ -104,7 +107,15 @@ it.each(["doll", "board"] as const)(
       expect(outline?.childElementCount).toBeGreaterThan(0);
     }
     // Names in view: the nine beside the character, the pouch's inside its slots.
-    for (const name of ["Head", "Waist", "Hand 2", "Keystone", "Pouch 1", "Pouch 6"])
+    for (const name of [
+      "Head",
+      "Waist",
+      "Hand 2",
+      "Keystone",
+      "Accessory",
+      "Pouch 1",
+      "Pouch 5",
+    ])
       expect(screen.getByText(name)).toBeDefined();
   },
 );
@@ -271,6 +282,77 @@ it("shows the pouch alone in the strip's place and can leave it off the board", 
   view.unmount();
   renderFigure({ layout: "board", hasPouch: false });
   expect(slots()).toHaveLength(9);
+});
+
+const potion = (equipped: ItemSlot) => {
+  const base = worn(`Potion ${equipped}`, equipped);
+  return { ...base, item: { ...base.item, itemType: "CONSUMABLE", slot: "ITEM" } };
+};
+const ringIn = (equipped: ItemSlot, extra: Record<string, unknown> = {}) => {
+  const base = worn("Moon Ring", equipped, extra);
+  return {
+    ...base,
+    item: { ...base.item, itemType: "ACCESSORY", slot: "ITEM" },
+  } as UserItemWithRelations;
+};
+const pouchTiles = () =>
+  [
+    ...screen
+      .getByRole("region", { name: "Battle pouch" })
+      .querySelectorAll<HTMLElement>("[data-slot]"),
+  ].map((slot) => slot.dataset.slot);
+const marked = () =>
+  [...document.querySelectorAll("[data-accessory-mark]")].map(
+    (mark) => mark.closest<HTMLElement>("[data-slot]")?.dataset.slot,
+  );
+
+it.each(["doll", "board", "pouch"] as const)(
+  "puts the worn accessory first in the %s's pouch and marks it, wherever it lies",
+  (layout) => {
+    const userItems = [potion("ITEM_1"), ringIn("ITEM_4"), potion("ITEM_5")];
+    renderFigure({ layout, userItems: userItems as UserItemWithRelations[] });
+    expect(pouchTiles()).toEqual([
+      "ITEM_4",
+      "ITEM_1",
+      "ITEM_2",
+      "ITEM_3",
+      "ITEM_5",
+      "ITEM_6",
+    ]);
+    expect(marked()).toEqual(["ITEM_4"]);
+    expect(slotOf("ITEM_4").getAttribute("aria-label")).toBe("Accessory: Moon Ring");
+    expect(slotOf("ITEM_5").getAttribute("aria-label")).toStartWith("Pouch 4: Potion");
+  },
+);
+
+it("shows six other items as six pouch places, and keeps every slot in the rail", () => {
+  const six = ([1, 2, 3, 4, 5, 6] as const).map((place) => potion(`ITEM_${place}`));
+  const view = renderFigure({ userItems: six as UserItemWithRelations[] });
+  expect(pouchTiles()).toHaveLength(6);
+  expect(marked()).toEqual([]);
+  expect(slotOf("ITEM_1").getAttribute("aria-label")).toStartWith("Pouch 1: Potion");
+  expect(slotOf("ITEM_6").getAttribute("aria-label")).toStartWith("Pouch 6: Potion");
+  view.unmount();
+  for (const userItems of [[], six, [ringIn("ITEM_4")]]) {
+    const rail = renderFigure({
+      layout: "rail",
+      userItems: userItems as UserItemWithRelations[],
+    });
+    expect(document.querySelectorAll("[data-slot]")).toHaveLength(15);
+    rail.unmount();
+  }
+});
+
+it("leaves the accessory's mark out where a stack size needs the rail's room", () => {
+  for (const [layout, quantity, marks] of [
+    ["rail", 1, ["ITEM_4"]],
+    ["rail", 12, []],
+    ["pouch", 12, ["ITEM_4"]],
+  ] as const) {
+    const view = renderFigure({ layout, userItems: [ringIn("ITEM_4", { quantity })] });
+    expect(marked()).toEqual([...marks]);
+    view.unmount();
+  }
 });
 
 it("marks the slot the open card fills among those that fit", () => {

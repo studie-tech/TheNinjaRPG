@@ -4,13 +4,17 @@ import { cn } from "@/libs/shadui";
 
 /**
  * A faint outline of the item an empty slot takes, in the theme's text colour, so the slot
- * reads as that piece of gear missing. Decorative: the slot's button carries its name.
+ * reads as that piece of gear missing. The accessory's is also the small mark on a worn
+ * one. Decorative: the slot's button carries its name.
  */
 export function SlotOutline({
   slot,
+  isAccessory = false,
   className,
 }: {
   slot: ItemSlot;
+  /** The ITEM slot that is shown as the accessory's. */
+  isAccessory?: boolean;
   className?: string;
 }) {
   return (
@@ -20,7 +24,7 @@ export function SlotOutline({
       data-slot-outline={slot}
       className={cn("fill-foreground/30 h-[72%] w-[72%]", className)}
     >
-      {slot.startsWith("ITEM_") ? POUCH_ITEM : OUTLINES[slot]}
+      {isAccessory ? ACCESSORY : slot.startsWith("ITEM_") ? POUCH_ITEM : OUTLINES[slot]}
     </svg>
   );
 }
@@ -33,6 +37,17 @@ const POUCH_ITEM = (
   <>
     <path d="M18 6h12v4h-2v9l10 17c2 3.5 0 6-3.5 6h-21C10 42 8 39.5 10 36l10-17v-9h-2z" />
     <path d="M17.5 29h13l3.5 6.5H14z" className={CUT} />
+  </>
+);
+
+/** A ring with a stone, for the accessory. */
+const ACCESSORY = (
+  <>
+    <path d="M17 3h14l5 6-7.5 8.74a14 14 0 0 0-9 0L12 9z" />
+    <path
+      fillRule="evenodd"
+      d="M24 17a14 14 0 1 0 0 28 14 14 0 0 0 0-28zm0 5.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z"
+    />
   </>
 );
 
