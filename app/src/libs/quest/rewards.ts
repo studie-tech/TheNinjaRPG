@@ -173,23 +173,25 @@ export const getReward = (
           !isQuestObjectiveAvailable(userQuest.quest, tracker, index)
         )
           return;
+        const tookFailurePath =
+          (objective.task === "start_battle" ||
+            objective.task === "defeat_opponents") &&
+          objective.failObjectiveId &&
+          status.selectedNextObjectiveId === objective.failObjectiveId;
         // A failed fight is marked done to reach the reset node. Keep its
         // reward available for the first successful attempt.
-        if (
-          encounter &&
-          objective.task === "defeat_opponents" &&
-          objective.failObjectiveId &&
-          status.selectedNextObjectiveId === objective.failObjectiveId
-        )
+        if (encounter && objective.task === "defeat_opponents" && tookFailurePath)
           return;
         status.collected = true;
-        // A required victory already gave its notice on the battle result screen.
-        // Replaying it here puts the story in editor order instead of route order.
-        const victoryReported =
-          finishedBriefing &&
-          objective.task === "defeat_opponents" &&
-          objective.completionOutcome === "Win";
-        if (objective.successDescription && !isLiveHandIn && !victoryReported) {
+        // Combat reports the actual outcome. A loss can complete a goal
+        // without earning its victory line, even when it pays a reward.
+        const battleResultReported =
+          tookFailurePath ||
+          (objective.task === "start_battle" && status.recentlyDied) ||
+          (finishedBriefing &&
+            objective.task === "defeat_opponents" &&
+            objective.completionOutcome === "Win");
+        if (objective.successDescription && !isLiveHandIn && !battleResultReported) {
           notifications.push(objective.successDescription);
         }
         // Compose packages with their objective's direct rewards before merging the payout.

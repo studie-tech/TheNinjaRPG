@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { canRetryQuestBattle } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
+import { getReward } from "@/libs/quest/rewards";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
 // ---------------------------------------------------------------------------
@@ -13,17 +14,16 @@ import { trackerQuest, trackerUser } from "../../setup/quest";
 const AI_ID = "ai-1";
 
 /** A start_battle objective against one AI, optionally routing losses to `failId`. */
-const battleObjective = (failId?: string) =>
-  ({
-    id: "battle",
-    task: "start_battle" as const,
-    description: "",
-    successDescription: "",
-    completionOutcome: "Win",
-    opponentAIs: [{ ids: [AI_ID], number: 1, quantity: 1 }],
-    nextObjectiveId: "won",
-    ...(failId ? { failObjectiveId: failId } : {}),
-  }) as unknown;
+const battleObjective = (failId?: string) => ({
+  id: "battle",
+  task: "start_battle" as const,
+  description: "",
+  successDescription: "",
+  completionOutcome: "Win",
+  opponentAIs: [{ ids: [AI_ID], number: 1, quantity: 1 }],
+  nextObjectiveId: "won",
+  ...(failId ? { failObjectiveId: failId } : {}),
+});
 
 /** A terminal objective of the given task. */
 const terminalObjective = (id: string, task: "win_quest" | "fail_quest") =>
@@ -51,6 +51,69 @@ const goalAfterLoss = (quest: ReturnType<typeof makeQuest>) =>
   ])
     .trackers.find((t) => t.id === quest.id)
     ?.goals.find((g) => g.id === "battle");
+
+describe("battle descriptions during reward collection", () => {
+  it.each([
+    ["Lost", "Win"],
+    ["Draw", "Win"],
+    ["Fled", "Win"],
+    ["Lost", "Any"],
+  ])(
+    "keeps the %s result when collecting a %s objective",
+    (text, completionOutcome) => {
+      const battle = {
+        ...battleObjective("lost"),
+        completionOutcome,
+        successDescription: "You won.",
+        failDescription: "Lost",
+        drawDescription: "Draw",
+        fleeDescription: "Fled",
+        reward_exp: 25,
+      };
+      const quest = makeQuest([
+        battle,
+        {
+          id: "won",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Done", nextObjectiveId: "finish" }],
+        },
+        {
+          id: "lost",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Retry", nextObjectiveId: "finish" }],
+        },
+        terminalObjective("finish", "win_quest"),
+      ]);
+      const user = makeUser(quest);
+      const result = getNewTrackers(user, [
+        { task: "start_battle", text, contentId: AI_ID },
+      ]);
+      expect(result.notifications).toEqual([text]);
+      user.questData = structuredClone(result.trackers);
+      const claim = getReward(user, quest.id);
+      expect(claim.notifications).not.toContain("You won.");
+      expect(claim.rewards.reward_exp).toBe(25);
+      user.questData = claim.trackers;
+      expect(getReward(user, quest.id).rewards.reward_exp).toBe(0);
+    },
+  );
+
+  it("retains a saved victory and the next objective’s own message", () => {
+    const quest = makeQuest([
+      { ...battleObjective("lost"), successDescription: "You won." },
+      { id: "won", task: "win_quest", successDescription: "Take your prize." },
+      terminalObjective("lost", "fail_quest"),
+    ]);
+    const user = makeUser(quest);
+    user.questData = getNewTrackers(user, [
+      { task: "start_battle", text: "Won", contentId: AI_ID },
+    ]).trackers;
+    expect(getReward(user, quest.id).notifications).toEqual([
+      "You won.",
+      "Take your prize.",
+    ]);
+  });
+});
 
 describe("canRetryQuestBattle", () => {
   it("allows a retry only for a lost objective that is still open", () => {
