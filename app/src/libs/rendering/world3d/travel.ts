@@ -1083,8 +1083,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       framedActor = actor;
       // Turn once on arrival. Manual orbit remains free while the hunter inspects the scene.
       const quarry = snapshot.quarry;
-      if (!quarry) framedSign = undefined;
-      else if (
+      if (!quarry) {
+        if (framedSign) chase?.releaseQuarry();
+        framedSign = undefined;
+      } else if (
         chase &&
         own &&
         !snapshot.cameraFocus &&

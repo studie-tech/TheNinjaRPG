@@ -564,10 +564,15 @@ export const createChaseCamera = (
   // OrbitControls swaps rotate and pan on Shift. Sprinting must keep the
   // same left drag, even though panning is disabled on the follow camera.
   let turnToQuarry = 0;
-  const prepareDrag = (event: PointerEvent) => {
+  let quarryAim = 0;
+  const releaseQuarry = () => {
     turnToQuarry = 0;
+    quarryAim = 0;
+  };
+  const prepareDrag = (event: PointerEvent) => {
     orbit.mouseButtons.LEFT = event.shiftKey ? MOUSE.PAN : MOUSE.ROTATE;
   };
+  orbit.addEventListener("start", releaseQuarry);
   if (joystick) {
     // Single-pointer drags steer on a minigame field.
     orbit.mouseButtons.LEFT = null;
@@ -654,9 +659,10 @@ export const createChaseCamera = (
       return height / (streetHeight * (requested + offset));
     },
     rotate: (direction: number, seconds: number) => {
-      turnToQuarry = 0;
+      releaseQuarry();
       orbit.rotateLeft(direction * seconds * 2.2);
     },
+    releaseQuarry,
     /** Leave room beside the hunter's shoulder, including for a small animal one tile away. */
     faceQuarry: (
       hunter: { x: number; y: number; z: number },
@@ -672,6 +678,7 @@ export const createChaseCamera = (
       const shoulderAngle = (width: number) =>
         Math.sign(shortest || 1) * Math.atan2(width, range);
       let offset = shoulderAngle(1.05);
+      quarryAim = 0;
       // Choose a clear shoulder once. Nearby players keep their actual footing.
       if (actors || cameraLimit) {
         const pivot = new Vector3(hunter.x, hunter.y + 1.25 * scale, hunter.z);
@@ -750,6 +757,16 @@ export const createChaseCamera = (
             return candidate.visible > best.visible ? candidate : best;
           return candidate.clearance > best.clearance ? candidate : best;
         }).turn;
+        // A wide shoulder can put a tall creature outside a portrait frame.
+        // Aim between the two figures without moving the eye back into foliage.
+        if (narrow && Math.abs(offset) > Math.abs(shoulderAngle(1.05))) {
+          const angle = Math.atan2(
+            range * Math.sin(offset),
+            orbit.getDistance() * scale + range * Math.cos(offset),
+          );
+          const edge = Math.atan(0.3 * aspect * streetHeight);
+          quarryAim = MathUtils.clamp(angle, -edge, edge) - angle;
+        }
       }
       const turn = shortest - offset;
       turnToQuarry = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -771,9 +788,9 @@ export const createChaseCamera = (
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
-      if (turnToQuarry) {
-        if (speaker || site || speed > 0) turnToQuarry = 0;
-        else {
+      if (turnToQuarry || quarryAim) {
+        if (speaker || site || speed > 0) releaseQuarry();
+        else if (turnToQuarry) {
           const step =
             reducedMotion || Math.abs(turnToQuarry) < 0.003
               ? turnToQuarry
@@ -1073,6 +1090,7 @@ export const createChaseCamera = (
       // Tilt in camera space so even the overhead view clears the portrait dialogue
       // without flipping the horizon or moving the eye through an obstacle.
       if (framingSpeaker && propTilt) camera.rotateX(-framingSpeaker * propTilt);
+      if (quarryAim) camera.rotateY(quarryAim);
       camera.updateMatrixWorld(true);
       return (
         framingSpeaker !== goal ||
@@ -1087,6 +1105,7 @@ export const createChaseCamera = (
     },
     dispose: () => {
       canvas.removeEventListener("pointerdown", prepareDrag, true);
+      orbit.removeEventListener("start", releaseQuarry);
       orbit.removeEventListener("change", changed);
       orbit.dispose();
     },

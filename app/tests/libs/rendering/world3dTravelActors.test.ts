@@ -3975,7 +3975,23 @@ it("looks past the hunter's pine when both close angles hide the quarry", () => 
   chase.follow(hunter, 200, undefined, true);
   const chest = quarry.clone().setY(0.9);
   expect(forest.cameraLimit(chest, chase.camera.position, true)).toBe(1);
-  expect(Math.abs(chest.project(chase.camera).x)).toBeLessThan(0.9);
+  expect(Math.abs(chest.project(chase.camera).x)).toBeLessThan(0.67);
+  const mask = quarry.clone().setY(2.2);
+  expect(Math.abs(mask.project(chase.camera).x)).toBeLessThan(0.7);
+  const focus = () => hunter.clone().setY(1.25).project(chase.camera).x;
+  expect(Math.abs(focus())).toBeLessThan(0.35);
+  chase.rotate(1, 0.1);
+  chase.follow(hunter, 300, undefined, true);
+  expect(focus()).toBeCloseTo(0);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 400, undefined, true);
+  chase.follow(hunter, 500, undefined, true, 1);
+  expect(focus()).toBeCloseTo(0);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 600, undefined, true);
+  chase.orbit.dispatchEvent({ type: "start" });
+  chase.follow(hunter, 700, undefined, true);
+  expect(focus()).toBeCloseTo(0);
 });
 
 it("keeps a nearby guard inside the phone when only a few branches graze the shot", () => {
