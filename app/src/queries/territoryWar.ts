@@ -144,7 +144,7 @@ export const executeRowsForResolveTerritoryWar = (
   id: string,
 ) =>
   client.execute(
-    sql`INSERT INTO ${notification} (userId, content) SELECT guardianId, ${`Territory War victory! Winners receive ${TERRITORY_WAR_TOKEN_REWARD.toLocaleString()} tokens (or clan points) and a ${TERRITORY_WAR_BOOST_HOURS}-hour Territory War boost. See [the standings](/territory-war).`} FROM ${territoryWar} WHERE ${territoryWar.id} = ${id}`,
+    sql`INSERT INTO ${notification} (userId, content) SELECT guardianId, 'Territory War over! <a href="/territory-war" class="link-inline whitespace-nowrap">See the results</a>' FROM ${territoryWar} WHERE ${territoryWar.id} = ${id}`,
   );
 
 /** Build the `sector` listing for `syncTerritoryWars`, selecting only `sector`. */
@@ -230,7 +230,7 @@ export const insertNotificationForSyncTerritoryWars = (
     userId: guardianId,
     territoryWarId,
     expiresAt,
-    content: `Territory War! A guardian has appeared in sector ${sectorNumber} for ${TERRITORY_WAR_DURATION_MINUTES} minutes. First to ${TERRITORY_WAR_TARGET_POINTS} wins early; otherwise the highest positive score wins at the deadline. [Join the battle](/territory-war).`,
+    content: `Territory War in sector ${sectorNumber} for ${TERRITORY_WAR_DURATION_MINUTES} minutes! <a href="/territory-war" class="link-inline whitespace-nowrap">Join the battle</a>`,
   });
 
 /**
