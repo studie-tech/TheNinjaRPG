@@ -347,6 +347,34 @@ afterEach(() => {
 
 describe("WorldWarCard", () => {
   const user = { role: "OWNER" } as NonNullable<UserWithRelations>;
+
+  it("closes the participant's World War cancellation in player view", () => {
+    const card = (playsAsPlayer: boolean) => (
+      <WorldWarCard
+        war={info.war}
+        user={{ ...user, role: "MODERATOR-ADMIN", playsAsPlayer }}
+      />
+    );
+    const view = render(card(false));
+    const name = "End World War";
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(view.getByRole("dialog")).toBeTruthy();
+    view.rerender(card(true));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(view.getByRole("tab", { name: /Standings/ })).toBeDefined();
+    view.rerender(card(false));
+    expect(view.getByRole("button", { name })).toBeTruthy();
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps World War cancellation unavailable to ordinary war managers", () => {
+    const view = render(
+      <WorldWarCard war={info.war} user={{ ...user, role: "CONTENT" }} />,
+    );
+    expect(view.queryByRole("button", { name: "End World War" })).toBeNull();
+  });
+
   it.each(["settlement", "cancellation"])(
     "refreshes the war room once on remote %s",
     (end) => {

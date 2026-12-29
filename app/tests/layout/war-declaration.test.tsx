@@ -249,6 +249,45 @@ describe("war room participation", () => {
   });
 
   it.each([
+    ["Trigger World War", undefined],
+    ["End World War", "world"],
+  ] as const)(
+    "closes %s in player view without a participant card",
+    (name, activeWorldWarId) => {
+      user = {
+        ...user,
+        role: "OWNER",
+        playsAsPlayer: false,
+        activeWorldWarId,
+        village: null,
+        villageId: null,
+      };
+      const { room } = setupRoom();
+      Object.assign(client.api.war, {
+        triggerWorldWar: mutation(),
+        getWorldWarPreview: {
+          useQuery: () => ({
+            data: { activeWorldWarId, eligibleVillages: [own, target] },
+            fetchStatus: "fetching",
+            refetch: vi.fn(),
+          }),
+        },
+      });
+      const view = render(room());
+      fireEvent.click(view.getByRole("button", { name }));
+      expect(view.getByRole("dialog")).toBeTruthy();
+      user = { ...user, playsAsPlayer: true };
+      view.rerender(room());
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(view.queryByRole("button", { name })).toBeNull();
+      user = { ...user, playsAsPlayer: false };
+      view.rerender(room());
+      expect(view.getByRole("button", { name })).toBeTruthy();
+      expect(view.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it.each([
     ["missing", null],
     ["expired", new Date(0)],
   ] as const)(

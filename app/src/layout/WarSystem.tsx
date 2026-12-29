@@ -18,7 +18,7 @@ import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
 import { isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import { isKage } from "@/utils/kage";
-import { canTriggerWorldWar } from "@/utils/permissions";
+import { canTriggerWorldWar, getContentRole } from "@/utils/permissions";
 import { useUserInfo } from "@/utils/UserContext";
 
 /**
@@ -106,7 +106,7 @@ export const WarRoom: React.FC<{
       >
         <div className="space-y-4">
           {/* The active participant card carries its own cancellation control. */}
-          {canTriggerWorldWar(user.role) &&
+          {canTriggerWorldWar(getContentRole(user)) &&
             (warType !== "Active" || !hasWorldWarCard) && <WorldWarAdminControls />}
           <WarMap
             user={user}

@@ -227,6 +227,16 @@ describe("WorldWarRulesForm", () => {
 });
 
 describe("WorldWarAdminControls", () => {
+  it("keeps Battle Config available to the account role in player view", () => {
+    mockUserContextValue({ data: { role: "OWNER", playsAsPlayer: true } });
+    const view = render(<WorldWarAdminControls />);
+    expect(view.getByRole("button", { name: "Trigger World War" })).toBeDefined();
+    previewData = { ...previewData!, activeWorldWarId: "ww-1" };
+    view.rerender(<WorldWarAdminControls />);
+    fireEvent.click(view.getByRole("button", { name: "End World War" }));
+    expect(view.getByRole("dialog")).toBeTruthy();
+  });
+
   it.each([
     ["v-1", true],
     ["horizon", true],

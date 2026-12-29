@@ -1,14 +1,14 @@
 "use client";
 import { ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { useAdminEndWar } from "@/hooks/useWarActions";
+import type { useWarEndDialog } from "@/hooks/useWarActions";
 import Modal from "@/layout/Modal";
 
 /** Confirm an administrative cancellation from Battle Config or the War Room. */
 export const WorldWarEndButton = ({
   adminEnd,
 }: {
-  adminEnd: ReturnType<typeof useAdminEndWar>;
+  adminEnd: ReturnType<typeof useWarEndDialog>;
 }) => (
   <>
     <Button

@@ -3,13 +3,13 @@ import { Globe } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { useAdminEndWar } from "@/hooks/useWarActions";
+import { useWarEndDialog } from "@/hooks/useWarActions";
 import { useWorldWarInfo } from "@/hooks/useWarPanelActions";
 import Accordion from "@/layout/Accordion";
 import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
 import { WorldWarPanel } from "@/layout/WorldWarPanel";
 import type { UserWithRelations } from "@/routers/profile";
-import { canTriggerWorldWar } from "@/utils/permissions";
+import { canTriggerWorldWar, getContentRole } from "@/utils/permissions";
 import { resolveWorldWarRules, type WarRules } from "@/validators/war";
 
 type WorldWarCardWar = {
@@ -26,21 +26,24 @@ export const WorldWarCard: React.FC<{
   war: WorldWarCardWar;
   user: NonNullable<UserWithRelations>;
 }> = ({ war: listedWar, user }) => {
-  const adminEnd = useAdminEndWar(listedWar.id);
   const [historyPanel, setHistoryPanel] = useState("");
   const { data } = useWorldWarInfo(listedWar.id, "observe");
   const isStale =
     listedWar.status === "ACTIVE" &&
     data !== undefined &&
     (data?.war.status !== "ACTIVE" || !!data.war.endedAt);
+  const war = isStale ? data?.war : listedWar;
+  const adminEnd = useWarEndDialog(
+    listedWar.id,
+    war?.status === "ACTIVE" &&
+      !war.endedAt &&
+      canTriggerWorldWar(getContentRole(user)),
+  );
   useEffect(() => {
     if (isStale) void adminEnd.onWarEnded();
   }, [isStale, adminEnd.onWarEnded]);
-  const war = isStale ? data?.war : listedWar;
   if (!war) return <p>This World War is no longer active.</p>;
 
-  const canEnd =
-    canTriggerWorldWar(user.role) && war.status === "ACTIVE" && !war.endedAt;
   const rules = resolveWorldWarRules(war.rules);
 
   return (
@@ -64,7 +67,7 @@ export const WorldWarCard: React.FC<{
           </p>
         </div>
 
-        {canEnd && <WorldWarEndButton adminEnd={adminEnd} />}
+        {adminEnd.canAdminEnd && <WorldWarEndButton adminEnd={adminEnd} />}
       </div>
 
       {listedWar.status === "ACTIVE" ? (

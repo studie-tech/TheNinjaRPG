@@ -17,7 +17,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { NumberInput } from "@/components/ui/number-input";
-import { useAdminEndWar, useTriggerWorldWar } from "@/hooks/useWarActions";
+import { useTriggerWorldWar, useWarEndDialog } from "@/hooks/useWarActions";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { WorldWarEndButton } from "@/layout/WorldWarEndButton";
@@ -126,7 +126,7 @@ export const WorldWarRulesForm = () => {
   );
 };
 
-/** Admins and the owner can manage a World War from any settlement. */
+/** Battle Config uses the account role. The War Room also checks Player View before mounting. */
 export const WorldWarAdminControls = () => {
   const { data: user } = useUserDataSelector((u) => ({
     role: u.role,
@@ -293,8 +293,9 @@ export const WorldWarAdminControls = () => {
   );
 };
 
+/** Only mounted for an authorized viewer when the preview identifies an active war. */
 const ActiveWorldWarControls = ({ warId }: { warId: string }) => {
-  const adminEnd = useAdminEndWar(warId);
+  const adminEnd = useWarEndDialog(warId, true);
   return <WorldWarEndButton adminEnd={adminEnd} />;
 };
 
