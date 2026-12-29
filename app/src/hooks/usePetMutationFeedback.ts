@@ -51,10 +51,13 @@ export const usePetMutationFeedback = ({
       updateUser(result, { revision }),
     ]);
   };
-  const failMutation = async (cause: { message: string }) => {
-    setMessage(cause.message);
-    // A failed response can follow a committed write; reload before offering it again.
+  // A failed response can follow a committed write. Reload before offering it again.
+  const recoverMutation = async () => {
     await Promise.all([invalidatePetData(), utils.profile.getUser.invalidate()]);
+  };
+  const failMutation = (cause: { message: string }) => {
+    setMessage(cause.message);
+    return recoverMutation();
   };
   const finishMutation = (
     result: UserDeltaResponse,
@@ -71,6 +74,7 @@ export const usePetMutationFeedback = ({
     finishMutation,
     finishQuietMutation,
     finishPetAction,
+    recoverMutation,
     failMutation,
   };
 };

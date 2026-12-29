@@ -1,19 +1,37 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { AI_PROFILE_MAX_RULES, NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
-import { aiProfile, jutsuLoadout, userData } from "@/drizzle/schema";
+import {
+  aiProfile,
+  item,
+  jutsu,
+  jutsuLoadout,
+  userData,
+  userItem,
+  userJutsu,
+} from "@/drizzle/schema";
 import { aiRouter } from "@/server/api/routers/ai";
 import {
   ActionEndTurn,
+  ActionUseSpecificItem,
+  ActionUseSpecificJutsu,
   AiRule,
   type AiRuleType,
   getBackupRules,
 } from "@/validators/ai";
-import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
+import { makeTag } from "../../../setup/combat";
+import {
+  insertDefaultAiProfile,
+  insertItems,
+  insertJutsus,
+  insertUserItems,
+  insertUsers,
+} from "../../../setup/factories";
 import {
   callerFor,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -52,6 +70,133 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
       { id: "l2", userId: "player", jutsuIds: [] },
       { id: "o1", userId: "other", jutsuIds: [] },
     ]);
+  });
+
+  it("reads just the player's action choices in one query, skipping missing definitions", async () => {
+    await resetTables(jutsu, item, userJutsu, userItem);
+    await insertJutsus([{ id: "fire", name: "Fireball", range: 3, method: "SINGLE" }]);
+    await insertItems([{ id: "scroll", name: "Scroll", range: 2, method: "SINGLE" }]);
+    await (await getTestDatabase()).insert(userJutsu).values([
+      { id: "owned", userId: "player", jutsuId: "fire" },
+      { id: "gone", userId: "player", jutsuId: "removed" },
+    ]);
+    await insertUserItems([
+      { userId: "player", itemId: "scroll", quantity: 2 },
+      { userId: "other", itemId: "scroll" },
+      { userId: "player", itemId: "missing" },
+    ]);
+    const api = await callerFor(aiRouter, "player");
+    const { statements, result } = await recordQueries(() => api.getRuleChoices());
+    expect(statements).toHaveLength(1);
+    expect(result).toEqual({
+      userId: "player",
+      jutsus: [
+        {
+          jutsuId: "fire",
+          jutsu: { name: "Fireball", target: "SELF", range: 3, method: "SINGLE" },
+        },
+      ],
+      items: [
+        {
+          itemId: "scroll",
+          equipped: "NONE",
+          quantity: 2,
+          item: { name: "Scroll", target: "CHARACTER", range: 2, method: "SINGLE" },
+        },
+      ],
+    });
+  });
+
+  it("shows owned hidden actions only to editors outside player mode", async () => {
+    await resetTables(jutsu, item, userJutsu, userItem);
+    await insertJutsus([{ id: "secret", hidden: true }]);
+    await insertItems([{ id: "sealed", hidden: true }]);
+    const db = await getTestDatabase();
+    await db.insert(userJutsu).values([
+      { id: "mine", userId: "player", jutsuId: "secret" },
+      { id: "theirs", userId: "staff", jutsuId: "secret" },
+    ]);
+    await insertUserItems([
+      { userId: "player", itemId: "sealed" },
+      { userId: "staff", itemId: "sealed" },
+    ]);
+    const api = await callerFor(aiRouter, "player");
+    const staff = await callerFor(aiRouter, "staff");
+    expect(await api.getRuleChoices()).toEqual({
+      userId: "player",
+      jutsus: [],
+      items: [],
+    });
+    expect(await staff.getRuleChoices()).toMatchObject({
+      jutsus: [{ jutsuId: "secret" }],
+      items: [{ itemId: "sealed" }],
+    });
+    await db
+      .update(userData)
+      .set({ playsAsPlayer: true })
+      .where(eq(userData.userId, "staff"));
+    expect(await staff.getRuleChoices()).toEqual({
+      userId: "staff",
+      jutsus: [],
+      items: [],
+    });
+  });
+
+  it("names only visible jutsu and items a player's rules may not use", async () => {
+    await resetTables(jutsu, item, userJutsu, userItem);
+    await insertJutsus([
+      { id: "jump", name: "Flash Step", effects: [makeTag("move")] },
+      { id: "secret", name: "Secret Step", hidden: true, effects: [makeTag("move")] },
+      { id: "fire", name: "Fireball", effects: [makeTag("damage")] },
+    ]);
+    await insertItems([
+      {
+        id: "scroll",
+        name: "Toad Scroll",
+        effects: [makeTag("summon", { aiId: "bot" })],
+      },
+      {
+        id: "sealed",
+        name: "Sealed Scroll",
+        hidden: true,
+        effects: [makeTag("summon", { aiId: "bot" })],
+      },
+    ]);
+    const api = await callerFor(aiRouter, "player");
+    await api.toggleAiProfile({ aiId: "player", custom: true });
+    const id = (await player())?.aiProfileId as string;
+    const saveRules = (...actions: AiRuleType["action"][]) =>
+      api.updateAiProfile({
+        id,
+        rules: actions.map((action) => AiRule.parse({ conditions: [], action })),
+        includeDefaultRules: true,
+      });
+    const fire = ActionUseSpecificJutsu.parse({ jutsuId: "fire" });
+    const secret = ActionUseSpecificJutsu.parse({ jutsuId: "secret" });
+    const sealed = ActionUseSpecificItem.parse({ itemId: "sealed" });
+    expect(await saveRules(secret, sealed)).toEqual({
+      success: false,
+      message: "AI rules cannot use jutsu or items that move or summon",
+    });
+    expect(
+      await saveRules(
+        ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
+        secret,
+        fire,
+        sealed,
+        ActionUseSpecificItem.parse({ itemId: "scroll" }),
+      ),
+    ).toEqual({
+      success: false,
+      message:
+        "AI rules cannot use jutsu or items that move or summon: Flash Step, Toad Scroll",
+    });
+    const saved = await recordQueries(() => saveRules(fire));
+    expect(saved.result).toEqual({ success: true, message: "AI rules saved" });
+    expect(saved.statements.join(" ")).not.toContain("from `Item`");
+    const empty = await recordQueries(() => saveRules(ActionEndTurn.parse({})));
+    expect(empty.result.success).toBe(true);
+    expect(empty.statements.join(" ")).not.toMatch(/from `(?:Jutsu|Item)`/i);
   });
 
   it("gives the active jutsu loadout its own rules, and keeps them while it uses Default", async () => {

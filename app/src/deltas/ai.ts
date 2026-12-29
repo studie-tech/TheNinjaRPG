@@ -1,3 +1,11 @@
+import type { AiProfile } from "@/drizzle/schema";
+
+/** Replace the confirmed rules on their owning profile, preserving its loadout and owner. */
+export const getSavedAiProfile = (
+  current: AiProfile,
+  saved: Pick<AiProfile, "id" | "rules" | "includeDefaultRules">,
+) => (current.id === saved.id ? { ...current, ...saved } : undefined);
+
 /** Point the player's profile at the AI rules their active jutsu loadout now fights with. */
 export const getToggleAiProfileUserUpdate = (
   jutsuLoadout: string,

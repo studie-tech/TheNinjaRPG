@@ -34,6 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getInventoryQuantities } from "@/deltas/item";
 import { getPetOwnerProgress } from "@/deltas/pets";
 import {
+  AI_PROFILE_MAX_RULES,
   CombatStatNames,
   MAP_WAKE_ISLAND_SECTOR,
   PET_BATTLE_CONFIG,
@@ -59,7 +60,11 @@ import AiProfileEdit from "@/layout/AiProfileEdit";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
-import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
+import {
+  FeedbackAlert,
+  type MutationFeedback,
+  saveErrorMessage,
+} from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
@@ -126,9 +131,12 @@ export function PetProfile() {
   } | null>(null);
   const [savedAi, setSavedAi] = useState<{
     petId?: string;
-    profile: NonNullable<typeof aiProfile>;
     feedback: MutationFeedback;
   } | null>(null);
+  // A confirmed save can outlive a failed refresh or a later rejected edit.
+  const [confirmedRules, setConfirmedRules] = useState<
+    Record<string, { revision: number; profile: NonNullable<typeof aiProfile> }>
+  >({});
   const nameForm = useForm({ defaultValues: { name: "" } });
   const petName = useWatch({ control: nameForm.control, name: "name" });
   const [genderDraft, setGenderDraft] = useState<PetGender | null>(null);
@@ -151,11 +159,14 @@ export function PetProfile() {
     queryClient.getQueryState(getQueryKey(api.pets.getPet, petInput, "query"))
       ?.fetchStatus === "fetching",
   );
-  const { data, isPending, error, refetch } = api.pets.getPet.useQuery(petInput, {
-    enabled: !!userData,
-    staleTime: 0,
-    refetchOnMount: "always",
-  });
+  const { data, isPending, isFetching, error, refetch } = api.pets.getPet.useQuery(
+    petInput,
+    {
+      enabled: !!userData,
+      staleTime: 0,
+      refetchOnMount: "always",
+    },
+  );
   usePetGenerationPoll(
     generatingPetIds.length > 0 ||
       isEvolving ||
@@ -202,6 +213,7 @@ export function PetProfile() {
   useEffect(() => {
     setSelectedPetId(requestedPetId);
     setMessage(null);
+    setSavedAi(null);
   }, [requestedPetId]);
   useEffect(() => {
     if (selectedPetId && data && !data.pets.some((entry) => entry.id === selectedPetId))
@@ -238,25 +250,31 @@ export function PetProfile() {
     setGenderDraft(pet?.gender ?? null);
   }, [pet?.id, pet?.gender]);
 
-  const { invalidatePetData, finishQuietMutation, finishPetAction, failMutation } =
-    usePetMutationFeedback({
-      setMessage,
-      updateUser,
-      onOwnerUpdate: acknowledgeOwnerUpdate,
-    });
+  const {
+    invalidatePetData,
+    finishQuietMutation,
+    finishPetAction,
+    failMutation,
+    recoverMutation,
+  } = usePetMutationFeedback({
+    setMessage,
+    updateUser,
+    onOwnerUpdate: acknowledgeOwnerUpdate,
+  });
   const finishSettings = async (
     result: RouterOutputs["pets"]["updatePet"],
-    _variables: unknown,
     context: ReturnType<typeof prepareSettingsUpdate>,
   ) => {
-    setMessage(result.success ? null : result.message);
     showMutationToast(result, { hideSuccess: true, hideError: true });
     if (result.success && result.petSettingsUpdate) acknowledgeOwnerUpdate(result);
     await updateSettings(result, context);
   };
   const update = api.pets.updatePet.useMutation({
     onMutate: prepareSettingsUpdate,
-    onSuccess: finishSettings,
+    onSuccess: (result, _variables, context) => {
+      setMessage(result.success ? null : result.message);
+      return finishSettings(result, context);
+    },
     onError: failMutation,
   });
   const generate = api.pets.generateAppearance.useMutation({
@@ -343,18 +361,30 @@ export function PetProfile() {
   const updateAi = api.pets.updateAiConfig.useMutation({
     onMutate: prepareSettingsUpdate,
     onSuccess: async (result, variables, context) => {
-      setSavedAi(
-        result.success
-          ? {
-              petId: variables.petId,
-              profile: petAiProfileSchema.parse(variables),
-              feedback: { success: true, message: "Saved" },
-            }
-          : null,
-      );
-      await finishSettings(result, variables, context);
+      const { petId } = variables;
+      const revision =
+        result.petSettingsUpdate?.revision ?? result.recoveredPetRevision;
+      if (result.success && petId && revision !== undefined) {
+        const profile = petAiProfileSchema.parse(variables);
+        setConfirmedRules((previous) => ({
+          ...previous,
+          [petId]: { revision, profile },
+        }));
+      }
+      setSavedAi({
+        petId,
+        feedback: {
+          success: result.success,
+          message: result.success ? "Saved" : result.message,
+        },
+      });
+      await finishSettings(result, context);
     },
-    onError: failMutation,
+    onError: async (error, { petId }) => {
+      const feedback = { success: false, message: saveErrorMessage(error) };
+      setSavedAi({ petId, feedback });
+      await recoverMutation();
+    },
   });
   const release = api.pets.releasePet.useMutation({
     onMutate: preparePetAction,
@@ -477,7 +507,8 @@ export function PetProfile() {
   };
 
   if (!userData || isPending) return <Loader explanation="Loading your companion..." />;
-  if (error || !data)
+  // A failed reload keeps the page, with any unsaved edits on it.
+  if (!data)
     return (
       <ContentBox title="Pet" subtitle="Your companion">
         <QueryError
@@ -537,18 +568,30 @@ export function PetProfile() {
     reputation: data.slotCost,
     silver: data.slotSilverCost,
   });
-  const slotBlockMessage = notAwakeOrInBattle
-    ? "You must be awake and out of combat to unlock a slot."
-    : slotBalance < slotCost
-      ? `You need ${(slotCost - slotBalance).toLocaleString()} more ${slotCurrencyLabel} to unlock this slot.`
-      : null;
+  const slotBlockMessage = error
+    ? "Your companions could not be refreshed. Close this and press 'Try again' before you pay."
+    : notAwakeOrInBattle
+      ? "You must be awake and out of combat to unlock a slot."
+      : slotBalance < slotCost
+        ? `You need ${(slotCost - slotBalance).toLocaleString()} more ${slotCurrencyLabel} to unlock this slot.`
+        : null;
   const canUnlockSlot = !isBusy && !slotBlockMessage && data.slots < data.maxSlots;
+  const refreshNotice = error && (
+    <QueryError
+      layout="panel"
+      className="mb-3"
+      message="Your companions could not be refreshed, so what you see may be out of date."
+      isRetrying={isFetching}
+      onRetry={() => void refetch()}
+    />
+  );
   const collection = (
     <>
       <ContentBox
         title="Your companions"
         subtitle={`${data.pets.length} / ${data.slots} collection slots`}
       >
+        {refreshNotice}
         {!pet && message && (
           <p role="alert" className="mb-3 text-red-600">
             {message}
@@ -564,6 +607,7 @@ export function PetProfile() {
                 onValueChange={(petId) => {
                   setSelectedPetId(petId);
                   setMessage(null);
+                  setSavedAi(null);
                 }}
               >
                 <SelectTrigger
@@ -722,6 +766,7 @@ export function PetProfile() {
           }
           initialBreak={hasPets || !!userData.petTask}
         >
+          {!hasPets && refreshNotice}
           {!hasPets && message && (
             <p role="alert" className="mb-3 text-red-600">
               {message}
@@ -753,7 +798,10 @@ export function PetProfile() {
   const appearanceReady = isPetAppearanceReady(pet);
   const rankAllowed = pet.rank <= data.maxRank;
   const isAway = userData.petTask?.petId === pet.id;
-  const settingsDisabled = isBusy || isAway || !canAttemptAwakeAction(userData);
+  const rulesDisabled = isBusy || isAway || !canAttemptAwakeAction(userData);
+  // After a failed reload only unsaved rules can still be saved; paying or training on
+  // old numbers could happen twice.
+  const settingsDisabled = rulesDisabled || !!error;
   const nextRank = data.nextRank;
   const canEvolve = data.canRankUp && !settingsDisabled && !isGenerating;
   const retryAt = data.generationRetryAt;
@@ -852,6 +900,7 @@ export function PetProfile() {
     PET_CHARACTERISTICS[pet.characteristicIndex],
     PET_AURAS[pet.auraIndex],
   ];
+  const confirmed = confirmedRules[pet.id];
   // Drafts belong to a pet ID so switching companions cannot apply another's edits.
   // Saved selections missing from current eligible content are omitted from the draft.
   const abilities =
@@ -1231,6 +1280,7 @@ export function PetProfile() {
                 <Confirm
                   title={`Feed ${selectedMeal?.name ?? "a meal"} to ${pet.name}?`}
                   disabled={feedDisabled}
+                  confirmDisabled={feedDisabled}
                   button={
                     <Button disabled={feedDisabled}>
                       {feed.isPending ? "Feeding..." : "Feed one meal"}
@@ -1313,6 +1363,7 @@ export function PetProfile() {
                   title={`Evolve ${pet.name} to ${nextRank.name}?`}
                   className="break-words [&>div]:min-w-0"
                   disabled={!canEvolve}
+                  confirmDisabled={!canEvolve}
                   button={
                     <Button disabled={!canEvolve}>
                       <Sparkles className="mr-2 h-4 w-4" />
@@ -1587,12 +1638,15 @@ export function PetProfile() {
               userData={{ aiProfileId: null, userId: pet.id, jutsus: [], items: [] }}
               availableActionTypes={PET_AI_ACTION_TYPES}
               availableActionEffects={PET_AI_EFFECT_TYPES}
+              maxTotalRules={AI_PROFILE_MAX_RULES}
               configuration={{
-                profile: aiProfile,
+                profile:
+                  confirmed && pet.revision < confirmed.revision
+                    ? confirmed.profile
+                    : aiProfile,
                 isSaving: updateAi.isPending,
                 feedback: savedAi?.petId === pet.id ? savedAi.feedback : undefined,
-                savedProfile: savedAi?.petId === pet.id ? savedAi.profile : undefined,
-                disabled: settingsDisabled || !rankAllowed,
+                disabled: rulesDisabled || !rankAllowed,
                 onSave: (profile) => updateAi.mutate({ ...profile, petId: pet.id }),
               }}
             />
@@ -1749,6 +1803,7 @@ export function PetProfile() {
               title={`Release ${pet.name}?`}
               className="break-words [&>div]:min-w-0"
               disabled={releaseDisabled}
+              confirmDisabled={releaseDisabled}
               button={
                 <Button variant="destructive" disabled={releaseDisabled}>
                   {release.isPending ? "Releasing..." : "Release companion"}

@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { z } from "zod";
 import type { Jutsu } from "@/drizzle/schema";
 import { isPetJutsuAllowedForSpecies } from "@/libs/pets/abilities";
 import { callDiscordContent } from "@/libs/socials";
@@ -79,7 +80,7 @@ export const petSpeciesRouter = createTRPCRouter({
   /** Retirement removes future offerings; existing pets, portraits and progression stay intact. */
   update: protectedProcedure
     .input(updatePetSpeciesSchema)
-    .output(baseServerResponse)
+    .output(baseServerResponse.extend({ updatedAt: z.date().optional() }))
     .mutation(async ({ ctx, input }) => {
       const [user, species, existing, defaults] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
@@ -100,9 +101,14 @@ export const petSpeciesRouter = createTRPCRouter({
         return errorResponse(INVALID_DEFAULT_LOADOUT);
       const changes = calculateContentDiff(species, { ...species, ...input.data });
       if (changes.length === 0)
-        return { success: true, message: "Companion species is already up to date." };
+        return {
+          success: true,
+          message: "Companion species is already up to date.",
+          updatedAt: species.updatedAt,
+        };
+      const updatedAt = new Date();
       try {
-        const updated = await updatePetSpeciesForUpdate(ctx.drizzle, input, species);
+        const updated = await updatePetSpeciesForUpdate(ctx.drizzle, input, updatedAt);
         if (updated.rowsAffected !== 1)
           return errorResponse("Companion species not found");
       } catch (error) {
@@ -112,7 +118,7 @@ export const petSpeciesRouter = createTRPCRouter({
       }
       await insertActionLogForUpdate(ctx.drizzle, ctx, changes, species);
       await callDiscordContent(user.username, input.data.name, changes);
-      return { success: true, message: "Companion species updated." };
+      return { success: true, message: "Companion species updated.", updatedAt };
     }),
 });
 

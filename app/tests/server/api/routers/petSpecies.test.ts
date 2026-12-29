@@ -50,7 +50,8 @@ describeWithDatabase("Manual companion species", () => {
       description: ` ${species.description} `,
     });
     expect(result.success).toBe(true);
-    expect(await caller.get({ id: result.message })).toMatchObject({
+    const stored = await caller.get({ id: result.message });
+    expect(stored).toMatchObject({
       id: result.message,
       ...species,
     });
@@ -61,9 +62,10 @@ describeWithDatabase("Manual companion species", () => {
         relatedMsg: "Create: Cloud fox",
       },
     ]);
-    expect((await caller.update({ id: result.message, data: species })).success).toBe(
-      true,
-    );
+    expect(await caller.update({ id: result.message, data: species })).toMatchObject({
+      success: true,
+      updatedAt: stored.updatedAt,
+    });
     expect(await database.query.actionLog.findMany()).toHaveLength(1);
   });
 
@@ -115,8 +117,13 @@ describeWithDatabase("Manual companion species", () => {
       rarity: "EPIC" as const,
       isActive: false,
     };
-    expect((await caller.update({ id: "owned-species", data })).success).toBe(true);
-    expect(await caller.get({ id: "owned-species" })).toMatchObject(data);
+    const result = await caller.update({ id: "owned-species", data });
+    expect(result.success).toBe(true);
+    expect(result.updatedAt).toBeInstanceOf(Date);
+    expect(await caller.get({ id: "owned-species" })).toMatchObject({
+      ...data,
+      updatedAt: result.updatedAt,
+    });
     expect(await database.query.userPet.findFirst()).toEqual(before);
     expect(
       await database.query.userPet.findFirst({ with: { species: true } }),

@@ -1,9 +1,17 @@
 /**
  * Database access for ai; authorization and transaction scopes stay in callers.
  */
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { aiProfile, aiTransformation, jutsuLoadout } from "@/drizzle/schema";
+import {
+  aiProfile,
+  aiTransformation,
+  item,
+  jutsu,
+  jutsuLoadout,
+  quest,
+  userData,
+} from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { AiTransformationInput, updateAiProfileSchema } from "@/validators/ai";
 
@@ -60,10 +68,38 @@ export const fetchAiProfileById = async (client: DrizzleClient, id: string) => {
   return profile;
 };
 
-/** Load the saved owner classification alongside rules for enforcing profile limits. */
+/** Owned action names, targeting across jutsu loadouts and current item tags. */
+export const fetchAiRuleChoices = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { userId: true, role: true, playsAsPlayer: true },
+    with: {
+      jutsus: {
+        columns: { jutsuId: true },
+        with: {
+          jutsu: { columns: ruleChoiceColumns },
+        },
+      },
+      items: {
+        columns: { itemId: true, equipped: true, quantity: true },
+        with: { item: { columns: ruleChoiceColumns } },
+      },
+    },
+  });
+
+const ruleChoiceColumns = {
+  hidden: true,
+  name: true,
+  target: true,
+  range: true,
+  method: true,
+} as const;
+
+/** Load the profile identity and owner classification for enforcing rule limits. */
 export const fetchAiProfileForUpdate = (client: DrizzleClient, id: string) =>
   client.query.aiProfile.findFirst({
     where: eq(aiProfile.id, id),
+    columns: { id: true, userId: true, jutsuLoadoutId: true },
     with: { user: { columns: { isAi: true } } },
   });
 
@@ -131,35 +167,24 @@ export const executeRowsForToggleAiProfile = (
   `,
   );
 
-import { inArray, sql } from "drizzle-orm";
-import { item, jutsu, quest, userData } from "@/drizzle/schema";
-
-/** Build the `jutsu` listing for `updateAiProfile`, using predicates on `id`. */
+/** Check the effects of jutsu named by a player's rules. */
 export const listJutsuForUpdateAiProfile = (
   client: Pick<DrizzleClient, "query">,
-  input: { rules: import("@/validators/ai").AiRuleType[] },
+  ids: string[],
 ) =>
   client.query.jutsu.findMany({
-    where: inArray(
-      jutsu.id,
-      input.rules
-        .filter((r) => "jutsuId" in r.action)
-        .map((r) => (r.action as { jutsuId: string }).jutsuId),
-    ),
+    columns: { name: true, hidden: true, effects: true },
+    where: inArray(jutsu.id, ids),
   });
 
-/** Build the `item` listing for `updateAiProfile`, using predicates on `id`. */
+/** Check the effects of items named by a player's rules. */
 export const listItemForUpdateAiProfile = (
   client: Pick<DrizzleClient, "query">,
-  input: { rules: import("@/validators/ai").AiRuleType[] },
+  ids: string[],
 ) =>
   client.query.item.findMany({
-    where: inArray(
-      item.id,
-      input.rules
-        .filter((r) => "itemId" in r.action)
-        .map((r) => (r.action as { itemId: string }).itemId),
-    ),
+    columns: { name: true, hidden: true, effects: true },
+    where: inArray(item.id, ids),
   });
 
 /**

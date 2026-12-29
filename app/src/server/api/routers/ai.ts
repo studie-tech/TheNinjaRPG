@@ -15,6 +15,7 @@ import {
   fetchAiLoadoutStateForToggleAiProfile,
   fetchAiProfileById,
   fetchAiProfileForUpdate,
+  fetchAiRuleChoices,
   fetchUnlinkedAiProfileByUserId,
   insertAiProfileForToggleAiProfile,
   listAiForBossFight,
@@ -47,6 +48,7 @@ import {
   canChangeContent,
   canChangeDefaultAiProfile,
   canViewContentDefinition,
+  getContentRole,
 } from "@/utils/permissions";
 import {
   countCustomRules,
@@ -57,6 +59,26 @@ import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 export const aiRouter = createTRPCRouter({
+  /** Load targeting details for the signed-in player when they open the rule editor. */
+  getRuleChoices: protectedProcedure.query(async ({ ctx }) => {
+    const choices = await fetchAiRuleChoices(ctx.drizzle, ctx.userId);
+    if (!choices) return null;
+    const role = getContentRole(choices);
+    // An owned copy may outlive its definition.
+    return {
+      userId: choices.userId,
+      jutsus: choices.jutsus.flatMap(({ jutsu, ...entry }) => {
+        if (!jutsu || !canViewContentDefinition(jutsu, role)) return [];
+        const { hidden, ...choice } = jutsu;
+        return [{ ...entry, jutsu: choice }];
+      }),
+      items: choices.items.flatMap(({ item, ...entry }) => {
+        if (!item || !canViewContentDefinition(item, role)) return [];
+        const { hidden, ...choice } = item;
+        return [{ ...entry, item: choice }];
+      }),
+    };
+  }),
   getAiProfile: protectedProcedure
     .meta({ mcp: { description: "Get AI profile by ID" } })
     .input(idSchema)
@@ -115,23 +137,32 @@ export const aiRouter = createTRPCRouter({
         }
       }
       if (profile.userId === user.userId) {
+        const jutsuIds = input.rules.flatMap(({ action }) =>
+          "jutsuId" in action ? [action.jutsuId] : [],
+        );
+        const itemIds = input.rules.flatMap(({ action }) =>
+          "itemId" in action ? [action.itemId] : [],
+        );
         const [jutsus, items] = await Promise.all([
-          listJutsuForUpdateAiProfile(ctx.drizzle, input),
-          listItemForUpdateAiProfile(ctx.drizzle, input),
+          jutsuIds.length ? listJutsuForUpdateAiProfile(ctx.drizzle, jutsuIds) : [],
+          itemIds.length ? listItemForUpdateAiProfile(ctx.drizzle, itemIds) : [],
         ]);
-        const effects = [...jutsus, ...items].flatMap((e) => e.effects);
-        const hasMove = effects.some((e) => "type" in e && e.type === "move");
-        const hasSummon = effects.some((e) => "type" in e && e.type === "summon");
-        if (hasMove) {
-          return errorResponse("Items/jutsu with move effects are not allowed");
-        }
-        if (hasSummon) {
-          return errorResponse("Items/jutsu with summon effects are not allowed");
+        const blocked = [...jutsus, ...items].filter((entry) =>
+          entry.effects.some((e) => e.type === "move" || e.type === "summon"),
+        );
+        if (blocked.length > 0) {
+          const role = getContentRole(user);
+          const names = blocked
+            .filter((entry) => canViewContentDefinition(entry, role))
+            .map((entry) => entry.name)
+            .join(", ");
+          const message = "AI rules cannot use jutsu or items that move or summon";
+          return errorResponse(names ? `${message}: ${names}` : message);
         }
       }
       // Update
       await updateAiProfileForUpdateAiProfile(ctx.drizzle, input);
-      return { success: true, message: "AiProfile updated" };
+      return { success: true, message: "AI rules saved" };
     }),
   /**
    * Switch between custom and Default AI rules. A player's rules belong to their active jutsu

@@ -10,6 +10,7 @@ import { getPetTransferStats } from "@/libs/pets/potential";
 import { isPetAppearanceReady, petRankUpBlockMessage } from "@/libs/pets/progression";
 import { getNextUserSnapshotAt, getPetFeedAvailableAt } from "@/utils/time";
 import type { InventoryQuantityChange } from "@/validators/inventory";
+import type { ZodPetSpeciesType } from "@/validators/petSpecies";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /**
@@ -286,6 +287,8 @@ export const getSavedPetSettingsUpdate = (
   recovered: boolean,
 ) => ({
   userPatch: recovered ? {} : { updatedAt: getNextUserSnapshotAt(user.updatedAt, now) },
+  // The guarded write advances the pet even when recovery withholds the settings.
+  recoveredPetRevision: recovered ? pet.revision + 1 : undefined,
   petSettingsUpdate: recovered
     ? undefined
     : {
@@ -370,6 +373,14 @@ export const getSavedPetSettingsCollection = (
     pets: current.pets.map((pet) => (pet.id === id ? { ...pet, ...patch } : pet)),
   };
 };
+
+/** Keep the edited species and its confirmed database timestamp together. */
+export const getSavedPetSpecies = (
+  current: NonNullable<RouterOutputs["petSpecies"]["get"]>,
+  id: string,
+  saved: ZodPetSpeciesType,
+  updatedAt: Date | undefined,
+) => (current.id === id && updatedAt ? { ...current, ...saved, updatedAt } : undefined);
 
 /** Advance the owner cache to the timestamp claimed when revealing a companion's saved potential. */
 export const getRevealedPetPotentialUserUpdate = (

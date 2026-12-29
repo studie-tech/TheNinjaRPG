@@ -1,7 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMemo, useState } from "react";
+import { getQueryKey } from "@trpc/react-query";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
+import { getSavedPetSpecies } from "@/deltas/pets";
 import {
   BasicElementName,
   PET_POTENTIAL_TIERS,
@@ -10,7 +12,9 @@ import {
   PetRoles,
 } from "@/drizzle/constants";
 import type { PetSpecies } from "@/drizzle/schema";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { FormEntry } from "@/layout/EditContent";
+import { type MutationFeedback, saveErrorMessage } from "@/layout/FeedbackAlert";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { isPetJutsuAllowedForSpecies } from "@/libs/pets/abilities";
 import { showMutationToast } from "@/libs/toast";
@@ -53,7 +57,8 @@ export const usePetSpeciesEditForm = (
   onSaved: () => void | Promise<void>,
 ) => {
   const utils = api.useUtils();
-  const [message, setMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<MutationFeedback | null>(null);
+  const [hasRuleEdits, setHasRuleEdits] = useState(false);
   const form = useForm<ZodPetSpeciesInput, unknown, ZodPetSpeciesType>({
     mode: "all",
     criteriaMode: "all",
@@ -62,34 +67,19 @@ export const usePetSpeciesEditForm = (
     resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(PetSpeciesValidator),
   });
-  const [
-    isActive,
-    effects,
-    aiRules,
-    includeDefaultRules,
-    defaultJutsuIds,
-    rarity,
-    potentialMode,
-  ] = useWatch({
+  const [isActive, effects, defaultJutsuIds, rarity, potentialMode] = useWatch({
     control: form.control,
-    name: [
-      "isActive",
-      "effects",
-      "aiRules",
-      "includeDefaultRules",
-      "defaultJutsuIds",
-      "rarity",
-      "potentialMode",
-    ],
+    name: ["isActive", "effects", "defaultJutsuIds", "rarity", "potentialMode"],
   });
-  const aiProfile = useMemo(
-    // Database rows and the controlled AI editor supply normalized rules, including defaults.
-    () => ({
-      rules: (aiRules ?? []) as AiRuleType[],
-      includeDefaultRules: includeDefaultRules ?? true,
+  // The editor owns the draft. The form holds the confirmed rules even if a refresh fails.
+  const aiProfile = useWatch({
+    control: form.control,
+    name: ["aiRules", "includeDefaultRules"],
+    compute: ([rules = [], includeDefaultRules = true]) => ({
+      rules: rules as AiRuleType[],
+      includeDefaultRules,
     }),
-    [aiRules, includeDefaultRules],
-  );
+  });
   const catalogue = api.jutsu.getAll.useInfiniteQuery(
     { jutsuType: ["PETS"], hidden: false, limit: 1000 },
     { getNextPageParam: (page) => page.nextCursor },
@@ -99,36 +89,71 @@ export const usePetSpeciesEditForm = (
     catalogue.data?.pages
       .flatMap((page) => page.data)
       .filter((entry) => isPetJutsuAllowedForSpecies(entry, species?.id)) ?? [];
-  const mutationOptions = {
-    onSuccess: async (result: { success: boolean; message: string }) => {
-      showMutationToast(
-        {
-          ...result,
-          message:
-            result.success && !species ? "Companion species created." : result.message,
-        },
-        { hideSuccess: true },
-      );
-      if (!result.success) {
-        setMessage(result.message);
-        return;
-      }
+  const cache = useQueryCacheUpdate<PetSpecies>(
+    getQueryKey(api.petSpecies.get, { id: species?.id }, "query"),
+  );
+  const report = (saved: MutationFeedback) => {
+    showMutationToast(saved, { hideSuccess: true });
+    setResult(saved);
+  };
+  const onError = (error: Parameters<typeof saveErrorMessage>[0]) =>
+    setResult({ success: false, message: saveErrorMessage(error) });
+  const create = api.petSpecies.create.useMutation({
+    onError,
+    onSuccess: async ({ success, message }) => {
+      report({ success, message: success ? "Companion species created." : message });
+      if (!success) return;
       form.reset(form.getValues());
-      await Promise.all([
-        utils.petSpecies.getAll.invalidate(),
-        ...(species ? [utils.petSpecies.get.invalidate({ id: species.id })] : []),
-      ]);
+      await utils.petSpecies.getAll.invalidate();
       await onSaved();
     },
-    onError: (error: { message: string }) => setMessage(error.message),
-  };
-  const create = api.petSpecies.create.useMutation(mutationOptions);
-  const update = api.petSpecies.update.useMutation(mutationOptions);
-  const handleSubmit = form.handleSubmit((data) => {
-    setMessage(null);
-    if (species) update.mutate({ id: species.id, data });
-    else create.mutate(data);
   });
+  const update = api.petSpecies.update.useMutation({
+    onMutate: cache.prepareUpdate,
+    onError,
+    onSuccess: async (result, input, snapshot) => {
+      const isCurrent = species?.id === input.id;
+      if (isCurrent) report(result);
+      if (!result.success) return;
+      const saved = PetSpeciesValidator.parse(input.data);
+      if (isCurrent) form.reset(saved);
+      await Promise.all([
+        cache.updateCache(
+          (current) => getSavedPetSpecies(current, input.id, saved, result.updatedAt),
+          snapshot,
+        ),
+        // The catalogue includes full definitions in database name order.
+        utils.petSpecies.getAll.invalidate(),
+      ]);
+      if (isCurrent) await onSaved();
+    },
+  });
+  const save = async (
+    rules?: Pick<ZodPetSpeciesType, "aiRules" | "includeDefaultRules">,
+  ) => {
+    // Creating closes the form, which would drop rules that are not part of the save.
+    if (!species && !rules && hasRuleEdits) {
+      setResult({ success: false, message: UNSAVED_RULES });
+      return;
+    }
+    // Checked with the new rules, so they can replace stored ones that are no longer allowed.
+    const parsed = PetSpeciesValidator.safeParse({ ...form.getValues(), ...rules });
+    if (!parsed.success) {
+      // Lists the fields to correct.
+      await form.handleSubmit(() => {})();
+      setResult({ success: false, message: INVALID_FIELDS });
+      return;
+    }
+    setResult(null);
+    if (species) update.mutate({ id: species.id, data: parsed.data });
+    else create.mutate(parsed.data);
+  };
+  // Problems go once they are put right, and a receipt once the form changes again.
+  const isSettled =
+    (result?.success && form.formState.isDirty) ||
+    (result?.message === INVALID_FIELDS &&
+      Object.keys(form.formState.errors).length === 0) ||
+    (result?.message === UNSAVED_RULES && !hasRuleEdits);
   const formData: FormEntry<keyof ZodPetSpeciesType>[] = [
     { id: "name", label: "Species name", type: "text" },
     {
@@ -216,11 +241,16 @@ export const usePetSpeciesEditForm = (
     loadoutFormData,
     catalogue,
     aiProfile,
+    onRulesDirtyChange: setHasRuleEdits,
     effects: effects ?? [],
     rarity,
-    handleSubmit,
+    save,
     isActive,
     isSaving: create.isPending || update.isPending,
-    message,
+    feedback: isSettled ? undefined : (result ?? undefined),
   };
 };
+
+const INVALID_FIELDS = "Not saved. Correct the fields listed at the top.";
+const UNSAVED_RULES =
+  "The AI tab has unsaved rules. Create the species there, or discard them first.";
