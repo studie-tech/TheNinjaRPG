@@ -16,4 +16,6 @@ The callback checks Meta's signature and accepts requests issued within seven da
 
 The worker matches the exact Facebook provider ID in Clerk, clears matching names and Facebook profile images, unlinks the connection and removes its keyed hash from sanction records. It preserves independent email verification, unrelated providers and newer authorizations. An absent match can complete without revealing whether the person has an account.
 
+Before unlinking, the worker clears matching Facebook names copied into email reminders. If the reminder uses the Facebook address and Clerk no longer lists it for the user, the worker clears that address and stops delivery. It preserves opt-outs and signup bonus eligibility.
+
 Monitor Sentry events tagged `task=meta-deletion`. Use the receipt prefix to locate a pending row in `MetaDeletion`. If an address depends on Facebook verification, arrange independent verification or replacement of that address before unlinking. Only a verified email code or link counts as independent verification for a linked address. The worker rechecks pending reviews after 24 hours and alerts staff each time review is still needed. Other failures remain eligible for the next hourly run. Do not remove the game account or mark the request complete to clear a pending job.

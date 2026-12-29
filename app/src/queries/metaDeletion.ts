@@ -1,5 +1,5 @@
-import { and, asc, eq, isNull, lt, lte, sql } from "drizzle-orm";
-import { metaDeletion, sanctionTombstone } from "@/drizzle/schema";
+import { and, asc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { emailReminder, metaDeletion, sanctionTombstone } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
@@ -83,4 +83,25 @@ export const removeMetaSanctionHash = (db: DrizzleClient, hash: string) => {
     .update(sanctionTombstone)
     .set({ accountHashes: sql`JSON_REMOVE(${hashes}, JSON_UNQUOTE(${path}))` })
     .where(sql`${path} IS NOT NULL`);
+};
+
+/** Scrub only matching signup copies, retaining the reminder row, opt-out and bonus eligibility. */
+export const clearMetaReminderData = (
+  db: DrizzleClient,
+  userId: string,
+  callNames: string[],
+  obsoleteEmail: string | null,
+) => {
+  const copiedName = inArray(sql`BINARY ${emailReminder.callName}`, callNames);
+  const staleAddress = sql`BINARY LOWER(${emailReminder.email}) = ${obsoleteEmail}`;
+  // MySQL evaluates assignments left to right. Drizzle orders them by schema,
+  // but validated must check the old address before email is blanked.
+  return db.execute(sql`
+    UPDATE ${emailReminder}
+    SET validated = IF(${staleAddress}, FALSE, validated),
+        email = IF(${staleAddress}, '', email),
+        callName = IF(${copiedName}, NULL, callName)
+    WHERE userId = ${userId} AND BINARY userId = ${userId}
+      AND (${copiedName} OR ${staleAddress})
+  `);
 };

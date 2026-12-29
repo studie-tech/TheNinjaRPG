@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { emailReminder } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
 import { removeFacebookLogin } from "@/server/utils/metaDeletion/clerk";
+import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
+import {
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../../setup/testDatabase";
 
 const id = "12345678901234567";
 const issued = new Date();
@@ -9,6 +16,7 @@ const account = {
   identification_id: "idn_fb",
   provider: "oauth_facebook",
   provider_user_id: id,
+  email_address: "fb@example.com",
   first_name: "First",
   last_name: "Last",
   image_url: "https://example.com/fb",
@@ -25,6 +33,7 @@ const user = {
   external_accounts: [account],
   email_addresses: [
     {
+      email_address: account.email_address,
       linked_to: [{ id: account.identification_id, type: account.provider }],
       verification: { strategy: "email_code", status: "verified" },
     },
@@ -36,10 +45,16 @@ beforeEach(() => {
 });
 afterEach(() => {
   env.CLERK_SECRET_KEY = original;
+  resetServerModuleStubs();
   vi.restoreAllMocks();
 });
 
 describe("Facebook login removal", () => {
+  const execute = vi.fn();
+  beforeEach(() => {
+    execute.mockReset();
+    stubDatabase({ execute });
+  });
   it("matches the exact provider ID, clears only imported fields and unlinks by external account ID last", async () => {
     const calls = vi
       .spyOn(globalThis, "fetch")
@@ -98,6 +113,7 @@ describe("Facebook login removal", () => {
     );
     await removeFacebookLogin(id, issued);
     expect(calls).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
   });
   it("requires independent verification before unlinking a Facebook email", async () => {
     const calls = vi
@@ -115,7 +131,13 @@ describe("Facebook login removal", () => {
         Response.json([
           {
             ...user,
-            email_addresses: [{ linked_to, verification: { strategy, status } }],
+            email_addresses: [
+              {
+                email_address: account.email_address,
+                linked_to,
+                verification: { strategy, status },
+              },
+            ],
           },
         ]),
       );
@@ -139,6 +161,16 @@ describe("Facebook login removal", () => {
       true,
     );
   });
+  it("keeps the Facebook link available if reminder cleanup fails", async () => {
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json([user]));
+    execute.mockRejectedValueOnce(new Error("Reminder write failed"));
+    await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
+      "Reminder write failed",
+    );
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
   it("keeps the identity available for retry when profile cleanup fails", async () => {
     const calls = vi
       .spyOn(globalThis, "fetch")
@@ -146,5 +178,74 @@ describe("Facebook login removal", () => {
       .mockResolvedValueOnce(new Response("", { status: 429 }));
     await expect(removeFacebookLogin(id, issued)).rejects.toThrow();
     expect(calls).toHaveBeenCalledTimes(2);
+  });
+});
+
+describeWithDatabase("Facebook reminder cleanup", () => {
+  const reminder = {
+    userId: user.id,
+    callName: "First Last",
+    email: account.email_address,
+    secret: "settings",
+  };
+  beforeEach(async () => {
+    await resetTables(emailReminder);
+  });
+
+  it("scrubs the signup copy before unlinking, retaining opt-outs and unrelated data across retries", async () => {
+    const db = await getTestDatabase();
+    const other = { ...reminder, userId: "user_Test" };
+    const custom = { ...reminder, callName: "Ninja", email: "other@example.com" };
+    await db
+      .insert(emailReminder)
+      .values([{ ...reminder, disabled: true }, custom, other]);
+    const edited = {
+      ...user,
+      first_name: "Edited",
+      has_image: false,
+      email_addresses: [{ email_address: "new@example.com", linked_to: [] }],
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json([edited]))
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(Response.json([edited]))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json([]));
+    await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
+      "Clerk request failed",
+    );
+    const rows = () => db.select().from(emailReminder).orderBy(emailReminder.id);
+    const beforeRetry = await rows();
+    expect(beforeRetry).toHaveLength(3);
+    expect(beforeRetry[0]).toMatchObject({
+      userId: user.id,
+      callName: null,
+      email: "",
+      validated: false,
+      disabled: true,
+    });
+    expect(beforeRetry[1]).toMatchObject({ ...custom, validated: true });
+    expect(beforeRetry[2]).toMatchObject({ ...other, validated: true });
+    await removeFacebookLogin(id, issued);
+    expect(await rows()).toEqual(beforeRetry);
+  });
+
+  it("clears a matching partial profile copy and keeps an independently verified address", async () => {
+    const db = await getTestDatabase();
+    await db.insert(emailReminder).values({ ...reminder, callName: "First Updated" });
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json([]));
+    await removeFacebookLogin(id, issued);
+    const [row] = await db.select().from(emailReminder);
+    expect(row).toMatchObject({
+      ...reminder,
+      callName: null,
+      validated: true,
+      disabled: false,
+    });
   });
 });

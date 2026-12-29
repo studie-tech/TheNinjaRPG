@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { env } from "@/env/server.mjs";
+import { clearMetaReminderData } from "@/queries/metaDeletion";
+import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
 
 // The SDK's user list lacks provider_user_id filtering. The raw account also
@@ -8,12 +10,14 @@ const userSchema = z.object({
   id: z.string().regex(/^user_[A-Za-z0-9]+$/),
   created_at: z.number(),
   updated_at: z.number(),
+  username: z.string().nullish(),
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
   has_image: z.boolean(),
   image_url: z.string(),
   email_addresses: z.array(
     z.object({
+      email_address: z.string().min(1),
       verification: z
         .object({ strategy: z.string().nullish(), status: z.string().nullish() })
         .nullish(),
@@ -28,6 +32,7 @@ const userSchema = z.object({
       provider: z.string(),
       provider_user_id: z.string(),
       created_at: z.number().int().positive(),
+      email_address: z.string().nullish(),
       first_name: z.string().nullish(),
       last_name: z.string().nullish(),
       image_url: z.string().nullish(),
@@ -111,6 +116,32 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
     return "review" as const;
   }
 
+  const names: Record<string, null> = {};
+  if (user.first_name && user.first_name === account.first_name)
+    names.first_name = null;
+  if (user.last_name && user.last_name === account.last_name) names.last_name = null;
+
+  // Daily sync stores the signup name once. It may predate edits to either
+  // Clerk name, so match the provider's original pair as well as today's copy.
+  const callNames: string[] = [];
+  if (account.first_name || account.last_name)
+    callNames.push(`${account.first_name ?? null} ${account.last_name ?? null}`);
+  if (Object.keys(names).length) callNames.push(`${user.first_name} ${user.last_name}`);
+  const email = account.email_address?.toLowerCase();
+  const obsoleteEmail =
+    email &&
+    !user.email_addresses.some(
+      (address) => address.email_address.toLowerCase() === email,
+    )
+      ? email
+      : null;
+  await clearMetaReminderData(
+    drizzleDB,
+    user.id,
+    callNames.filter((name) => name !== user.username),
+    obsoleteEmail,
+  );
+
   const path = `users/${user.id}`;
   // Clerk can rehost a social signup photo under a different URL. Only infer
   // that origin on an untouched, single-provider signup.
@@ -122,10 +153,6 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
   if (user.has_image && (user.image_url === account.image_url || signupPhoto)) {
     await clerkRequest(`${path}/profile_image`, "DELETE");
   }
-  const names: Record<string, null> = {};
-  if (user.first_name && user.first_name === account.first_name)
-    names.first_name = null;
-  if (user.last_name && user.last_name === account.last_name) names.last_name = null;
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
   await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
   const remaining = await lookup(id);
