@@ -111,13 +111,14 @@ export const prepareCombatScenery = (
     ReturnType<typeof prepareWorldCombatTerrain>,
     "grid" | "scenery" | "surface"
   >,
-  eye: { x: number; z: number },
+  eye: { x: number; y: number; z: number },
 ) => {
   const layout = worldSceneryLayout(data.scenery, data.surface, published);
-  const obstacles = [];
+  const obstacles: CombatObstacle[] = [];
   const length = Math.hypot(eye.x, eye.z);
-  const forwardX = eye.x / length,
-    forwardZ = eye.z / length;
+  const forwardX = length ? eye.x / length : 0,
+    forwardZ = length ? eye.z / length : 0,
+    reachPerMetre = length / eye.y;
   const maxOffset = WORLD_HEX_RADIUS * 0.55;
   for (const [id, { definition, matrices }] of layout.groups) {
     const tree = isWorldTree(id);
@@ -126,30 +127,31 @@ export const prepareCombatScenery = (
       const height = definition.displayHeight * Math.hypot(m[0], m[2]);
       // Leave space for a wide fighting stance and the root flare or stone cluster.
       const radius = tree ? 0.95 + height * 0.12 : 0.8 + Math.min(1, height * 0.6);
-      obstacles.push({ x: m[12], z: m[14], radius, tree });
+      const top = tree ? m[13] + definition.displayHeight * m[5] : undefined;
+      obstacles.push({ x: m[12], z: m[14], radius, top });
     }
   }
   const positions = new Map<TerrainHex, { x: number; z: number }>();
   if (obstacles.length)
     for (const tile of data.grid) {
       const centre = worldGroundPoint(tile, tile.width);
-      const nearby = obstacles.filter(
-        (o) => Math.hypot(o.x - centre.x, o.z - centre.z) < o.radius + maxOffset,
-      );
+      const ground = worldGroundHeight(tile);
+      // Project each tree onto this terrace along the opening sightline. A crown
+      // can reach across hexes, but a steep view clears it sooner. Rocks and
+      // cacti need only their base clearance.
+      const gapTo = (o: CombatObstacle, x: number, z: number) => {
+        const dx = o.x - x,
+          dz = o.z - z;
+        const reach =
+          o.top === undefined ? 0 : Math.max(0, o.top - ground) * reachPerMetre;
+        const along = Math.min(reach, Math.max(0, dx * forwardX + dz * forwardZ));
+        return Math.hypot(dx - along * forwardX, dz - along * forwardZ) - o.radius;
+      };
+      const nearby = obstacles.filter((o) => gapTo(o, centre.x, centre.z) < maxOffset);
       if (!nearby.length) continue;
       const clearance = (x: number, z: number) => {
         let gap = Infinity;
-        for (const o of nearby) {
-          const dx = o.x - x,
-            dz = o.z - z;
-          // A foreground tree can cover the head even when the feet clear its
-          // roots. Measure to the sight line for trees and to the base for rocks.
-          const along = o.tree ? Math.max(0, dx * forwardX + dz * forwardZ) : 0;
-          gap = Math.min(
-            gap,
-            Math.hypot(dx - along * forwardX, dz - along * forwardZ) - o.radius,
-          );
-        }
+        for (const o of nearby) gap = Math.min(gap, gapTo(o, x, z));
         return gap;
       };
       let best = clearance(centre.x, centre.z);
@@ -330,3 +332,5 @@ const highlightGeometry = (
     .setAttribute("position", new BufferAttribute(new Float32Array(positions), 3))
     .setAttribute("color", new BufferAttribute(new Float32Array(colours), 4));
 };
+
+type CombatObstacle = { x: number; z: number; radius: number; top?: number };

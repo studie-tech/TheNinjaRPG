@@ -89,7 +89,7 @@ describe("physical combat terrain", () => {
 
   it("places fighters in front of trees on their own hex and leaves clear hexes alone", () => {
     const data = prepareWorldCombatTerrain(battle(), alea("arena"), false);
-    const eye = { x: -23, z: 39 };
+    const eye = { x: -23, y: 38, z: 39 };
     const { layout, positions } = prepareCombatScenery(data, eye);
     const tree = [...layout.groups].find(([id]) => id.startsWith("woodland.oak-"))![1]
       .matrices[0]!.elements;
@@ -106,6 +106,25 @@ describe("physical combat terrain", () => {
       ).toBe(hex);
     expect(positions.size).toBeLessThan(data.grid.size);
     expect(prepareCombatScenery({ ...data, scenery: [] }, eye).positions.size).toBe(0);
+  });
+
+  it("moves a fighter only when a distant tree crosses the opening sightline", () => {
+    const data = prepareWorldCombatTerrain(battle(), alea("arena"), false);
+    // The oak is five metres towards the camera from this hex, beyond root clearance.
+    const tile = data.grid.getHex({ col: 2, row: 6 })!;
+    const centre = worldGroundPoint(tile, tile.width);
+    const eye = { x: -23, y: 38, z: 39 };
+    const foot = prepareCombatScenery(data, eye).positions.get(tile) ?? centre;
+    const across =
+      ((foot.x - centre.x) * eye.z - (foot.z - centre.z) * eye.x) /
+      Math.hypot(eye.x, eye.z);
+    expect(across).toBeGreaterThan(1);
+    expect(prepareCombatScenery(data, { ...eye, y: 160 }).positions.has(tile)).toBe(
+      false,
+    );
+    expect(
+      prepareCombatScenery(data, { x: 23, y: 38, z: -39 }).positions.has(tile),
+    ).toBe(false);
   });
 
   it("keeps navigation and relief when the light layout omits scenery", () => {
