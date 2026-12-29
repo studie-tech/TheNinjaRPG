@@ -8,7 +8,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { WAR_POINT_CONVERSION_DAYS } from "@/drizzle/constants";
 import { useActiveWars, useWarField, useWarRoomWars } from "@/hooks/useActiveWars";
-import { useWarEndDialog } from "@/hooks/useWarActions";
+import { useAdminEndWar, useWarEndDialog } from "@/hooks/useWarActions";
 import { WarDashboardNotices } from "@/layout/WarDashboardNotices";
 import { WarFieldActions } from "@/layout/WarFieldActions";
 import { defaultWarRules } from "@/validators/war";
@@ -547,6 +547,65 @@ it.each(["Active", "Ended"])(
     expect(tab.read).toHaveBeenCalledTimes(2);
   },
 );
+
+it("shares the objective cancellation refresh when a World War replaces it", async () => {
+  const { user, refreshUser } = fieldProfile();
+  const tab = warClient([war()]);
+  const view = renderHook(
+    () => {
+      const room = useWarRoomWars("own", user.activeWorldWarId, true, 0);
+      const dialog = useAdminEndWar(
+        war(),
+        { role: "USER", playsAsPlayer: false },
+        room.refreshWarProfile,
+      );
+      return { room, dialog };
+    },
+    { wrapper: tab.wrapper },
+  );
+  await settle();
+  tab.set([{ ...war(), type: "WORLD_WAR", id: "next" }]);
+  const pending = deferred<boolean>();
+  refreshUser.mockReturnValueOnce(pending.promise);
+  let closed: Promise<void> | undefined;
+  await act(async () => {
+    closed = view.result.current.dialog.onWarEnded({ refreshProfile: true });
+  });
+  await settle();
+  expect(view.result.current.room.hasWorldWarCard).toBe(true);
+  expect(tab.read).toHaveBeenCalledTimes(2);
+  pending.resolve(true);
+  await closed;
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
+
+it("allows later cancellations and World War starts while a pre-war profile refresh is pending", async () => {
+  const { user, refreshUser } = fieldProfile();
+  const second = { ...war(), id: "second" };
+  const tab = warClient([war(), second]);
+  const view = renderHook(() => useWarRoomWars("own", user.activeWorldWarId, true, 0), {
+    wrapper: tab.wrapper,
+  });
+  await settle();
+  const pending = deferred<boolean>();
+  refreshUser.mockReturnValueOnce(pending.promise);
+  const first = view.result.current.refreshWarProfile();
+  tab.set([second]);
+  await tab.invalidate();
+  await settle();
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  await view.result.current.refreshWarProfile();
+  tab.set([]);
+  await tab.invalidate();
+  await settle();
+  expect(refreshUser).toHaveBeenCalledTimes(2);
+  tab.set([{ ...war(), type: "WORLD_WAR", id: "world" }]);
+  await tab.invalidate();
+  await settle();
+  pending.resolve(true);
+  await first;
+  expect(refreshUser).toHaveBeenCalledTimes(3);
+});
 
 it("keeps the War Room lock until a successful read confirms a cached empty list", async () => {
   const { refreshUser } = fieldProfile("world");

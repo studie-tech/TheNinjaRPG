@@ -72,7 +72,16 @@ export const VillageWar: React.FC<{
   relationships?: VillageAlliance[];
   userVillage?: Village;
   isKage: boolean;
-}> = ({ war: initialWar, user, villages, relationships, userVillage, isKage }) => {
+  refreshWarProfile?: () => Promise<void>;
+}> = ({
+  war: initialWar,
+  user,
+  villages,
+  relationships,
+  userVillage,
+  isKage,
+  refreshWarProfile,
+}) => {
   // Dialog state
   const [showKills, setShowKills] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -232,7 +241,7 @@ export const VillageWar: React.FC<{
 
   // Mutations
   const allyOffers = useAllyOfferActions();
-  const adminEnd = useAdminEndWar(war, user);
+  const adminEnd = useAdminEndWar(war, user, refreshWarProfile);
   // Cancellation closes ally and mercenary contracts, so their poll can lose access.
   const isRemoved =
     initialWar.status === "ACTIVE" &&

@@ -91,7 +91,6 @@ export const useWarRoomWars = (
     isSuccess,
     isStale,
   } = useActiveWars(villageId, { timeDiff });
-  const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
   // The card may already be refreshing the profile when its invalidation removes it.
   // An undefined ID identifies a pre-war profile. Null means no refresh yet.
@@ -111,7 +110,14 @@ export const useWarRoomWars = (
     // to settle so the follow-up cannot join the request it needs to replace.
     if (previous && fetchStatus !== "idle") return;
     observed.current = { villageId, activeWorldWarId };
-    if (refreshedWarId.current !== activeWorldWarId) refreshedWarId.current = null;
+    const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
+    // An ordinary cancellation can leave both IDs undefined. Once the list
+    // confirms that, the next cancellation or World War needs its own refresh.
+    if (
+      refreshedWarId.current !== activeWorldWarId ||
+      (confirmed && listedWorldWarId === activeWorldWarId)
+    )
+      refreshedWarId.current = null;
     if (returning && isStale) {
       void refetch({ cancelRefetch: false });
       return;
@@ -131,7 +137,9 @@ export const useWarRoomWars = (
     activeWorldWarId,
     listedWorldWarId,
     isEligible,
-    confirmed,
+    isFetchedAfterMount,
+    isSuccess,
+    wars,
     fetchStatus,
     refetch,
     refreshWarProfile,

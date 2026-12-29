@@ -41,10 +41,12 @@ export const useAllyOfferActions = () => {
 export const useAdminEndWar = (
   war: Pick<War, "id" | "status">,
   user: Pick<UserData, "role" | "playsAsPlayer">,
+  refreshWarProfile?: () => Promise<void>,
 ) => {
   return useWarEndDialog(
     war.id,
     war.status === "ACTIVE" && canAdministrateWars(getContentRole(user)),
+    refreshWarProfile,
   );
 };
 

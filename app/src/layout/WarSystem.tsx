@@ -172,6 +172,7 @@ export const WarRoom: React.FC<{
                 relationships={relationships}
                 userVillage={userVillage}
                 isKage={isLeader}
+                refreshWarProfile={refreshWarProfile}
               />
             ),
           )}
