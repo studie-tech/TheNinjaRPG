@@ -27,6 +27,7 @@ export const findUserDataForGetContentChanges = (
   input: { username: string },
 ) =>
   client.query.userData.findFirst({
+    columns: { userId: true },
     where: like(userData.username, `%${input.username}%`),
   });
 
@@ -45,7 +46,7 @@ export const listActionLogForGetContentChanges = (
     username?: undefined | string;
     limit: number;
   },
-  target: undefined | null | UserData,
+  target: undefined | null | Pick<UserData, "userId">,
   skip: number,
   includeUnreleasedContent: boolean,
   canSeeAuthors: boolean,
