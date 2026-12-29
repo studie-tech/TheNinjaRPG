@@ -31,6 +31,8 @@ export type WarSettlement = {
   structuresDelivered: boolean;
   /** False until a won raid on a Warehouse destroys its share of the stock; absent on older receipts. */
   warehouseDelivered?: boolean;
+  /** Last primary key delivered by a pending World War announcement. */
+  notificationCursor?: string;
   notified: boolean;
 };
 

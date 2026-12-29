@@ -92,7 +92,11 @@ import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { insertValuesWhere, staleBattleClaim } from "@/queries/concurrency";
-import { announcementDeliverySet } from "@/queries/notifications";
+import {
+  ANNOUNCEMENT_SELECT_BATCH_SIZE,
+  announcementDeliverySet,
+  listAnnouncementRecipientBatch,
+} from "@/queries/notifications";
 import {
   activeCypherHuntSql,
   activeWorldWarWhere,
@@ -1056,20 +1060,55 @@ export const deleteUnfinishedWarQuests = (
   `);
 };
 
-/** Increment unread counts for the selected villages and mark the settlement notified atomically. */
+/** Read only the boundary key. Ranges cover all rows so even nonmembers scanned by a write stay bounded. */
+export const findWarAnnouncementRangeEnd = (
+  client: Pick<DrizzleClient, "select">,
+  afterUserId?: string,
+) =>
+  listAnnouncementRecipientBatch(client, afterUserId ?? "", false, 1).offset(
+    ANNOUNCEMENT_SELECT_BATCH_SIZE - 1,
+  );
+
+type WarAnnouncementRange = {
+  afterUserId?: string;
+  throughUserId?: string;
+};
+
+const warAnnouncementRecipients = (
+  villageIds: string[],
+  range?: WarAnnouncementRange,
+) =>
+  and(
+    inArray(userData.villageId, villageIds),
+    range?.afterUserId !== undefined
+      ? gt(userData.userId, range.afterUserId)
+      : undefined,
+    range?.throughUserId !== undefined
+      ? lte(userData.userId, range.throughUserId)
+      : undefined,
+  );
+
+/** Advance the settlement receipt with each delivery, including a final range with no recipients. */
 export const markWarSettlementNotified = (
   client: Pick<DrizzleClient, "execute">,
   warId: string,
   villageIds: string[],
-) =>
-  client.execute(sql`
+  range?: WarAnnouncementRange,
+) => {
+  const receipt =
+    range?.throughUserId !== undefined
+      ? sql`JSON_SET(${war.settlement}, '$.notificationCursor', ${range.throughUserId})`
+      : sql`JSON_REMOVE(${stepReceipt("notified")}, '$.notificationCursor')`;
+  return client.execute(sql`
       UPDATE ${war} INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
-      LEFT JOIN ${userData} ON ${inArray(userData.villageId, villageIds)}
+      LEFT JOIN ${userData} ON ${warAnnouncementRecipients(villageIds, range)}
       SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
           ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
-          ${war.settlement} = ${stepReceipt("notified")}
+          ${war.settlement} = ${receipt}
       WHERE ${pendingWarStep(warId, "notified")}
+        AND CAST(JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, '$.notificationCursor')) AS BINARY) <=> ${range?.afterUserId ?? null}
     `);
+};
 
 /** Expire active participation only when the village has no other ongoing war. */
 export const updateUserDataForFinishWarSettlement2 = (
@@ -1698,6 +1737,16 @@ export type WarParticipantSummary = Pick<
   keyof typeof warParticipantColumns
 >;
 
+/** A pending delivery's last scanned user ID is private to the settlement worker. */
+const publicWarReceipt = {
+  columns: { settlement: false },
+  extras: {
+    settlement: sql<
+      War["settlement"]
+    >`JSON_REMOVE(${war.settlement}, '$.notificationCursor')`.as("settlement"),
+  },
+} as const;
+
 /**
  * Fetch ended wars for a village
  * @param client - The database client
@@ -1706,6 +1755,7 @@ export type WarParticipantSummary = Pick<
  */
 export const fetchEndedWars = async (client: DrizzleClient, villageId?: string) => {
   const endedWars = await client.query.war.findMany({
+    ...publicWarReceipt,
     where: and(ne(war.status, "ACTIVE"), ne(war.status, "CANCELLED")),
     with: warSummaryRelations(),
     orderBy: [desc(war.endedAt)],
@@ -1857,6 +1907,7 @@ export const findWarForGetObjectiveWarInfo = (
   day: string,
 ) =>
   client.query.war.findFirst({
+    ...publicWarReceipt,
     where: eq(war.id, input.warId),
     with: {
       warAllies: warSideRelations().warAllies,
@@ -2645,11 +2696,12 @@ export const incrementUnreadNotificationsForVillages = (
   client: Pick<DrizzleClient, "update">,
   notificationId: number,
   villageIds: string[],
+  range?: WarAnnouncementRange,
 ) =>
   client
     .update(userData)
     .set(announcementDeliverySet(notificationId))
-    .where(inArray(userData.villageId, villageIds.filter(Boolean)));
+    .where(warAnnouncementRecipients(villageIds.filter(Boolean), range));
 
 /**
  * Build the `villageElderVote` lookup for `declareVillageWarOrRaid`, selecting only

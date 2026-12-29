@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, spyOn } from "bun:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import {
   ELDER_MIN_VOTING_COUNT,
   TERR_BOT_ID,
@@ -56,6 +56,7 @@ import { isObjectiveWarActive } from "@/libs/objectiveWar";
 import { Pusher } from "@/libs/pusher";
 import { deleteWarKillForRemoveFromClan2 } from "@/queries/clan";
 import { fetchBattleEssentials } from "@/queries/combat";
+import { ANNOUNCEMENT_SELECT_BATCH_SIZE } from "@/queries/notifications";
 import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
 import {
@@ -92,6 +93,7 @@ import {
   applyWorldWarAction,
   applyWorldWarDailyReset,
   fetchWorldWarRules,
+  finishWorldWarSettlement,
   handleWorldWarEnd,
   resolveWorldWarCamp,
   settleWorldWarSchedule,
@@ -116,7 +118,9 @@ import {
   beforeStatements,
   failStatements,
   inTransactions,
+  interceptExecute,
   pollUntil,
+  sqlText,
 } from "../../setup/statements";
 import {
   callerForDatabase,
@@ -784,6 +788,102 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await kage.getWarCampNotices()).toEqual([]);
     expect(await enter("v-horizon", 109)).toBe(true);
   });
+
+  it("resumes World War broadcasts once across competing workers and an empty final range", async () => {
+    const db = await seedWorld();
+    await insertUsers(
+      Array.from({ length: ANNOUNCEMENT_SELECT_BATCH_SIZE }, (_, index) => ({
+        userId: `zz-${String(index).padStart(5, "0")}`,
+        isAi: index === 0,
+        villageId: index === 1 ? "v-horizon" : "v-konoki",
+      })),
+    );
+    const { result: started, statements } = await recordQueries(() =>
+      startWorldWar(db, "owner-1"),
+    );
+    if (!started.success) throw new Error(started.message);
+    expect(
+      statements.filter((s) => /^update .*unreadNotificationIds/i.test(s)),
+    ).toHaveLength(2);
+    const { warId } = started;
+    await db.update(war).set({
+      status: "DRAW",
+      endedAt: new Date(),
+      settlementPending: true,
+      settlement: {
+        villageIds: ["v-konoki", "v-shroud"],
+        winningVillageIds: [],
+        warIds: [warId],
+        notificationContent: "Draw",
+        boostsDelivered: true,
+        structuresDelivered: true,
+        notified: false,
+      },
+    });
+    const snapshot = async () => (await fetchSettlementWar(db, warId))!;
+    const initial = await snapshot();
+    const interrupted = interceptExecute(db, async (query, run) => {
+      const result = await run();
+      if (sqlText(query).includes("unreadNotificationIds"))
+        throw new Error("Lost response");
+      return result;
+    });
+    const report = spyOn(sentry, "logError").mockImplementation(() => {});
+    try {
+      await finishWorldWarSettlement(interrupted, initial);
+      expect(report).toHaveBeenCalledTimes(1);
+    } finally {
+      report.mockRestore();
+    }
+
+    await finishWorldWarSettlement(db, initial);
+    const pending = await snapshot();
+    expect(pending.settlementPending).toBe(true);
+    const cursor = pending.settlement!.notificationCursor!;
+    expect(cursor).toStartWith("zz-");
+    const viewer = callerForDatabase(warRouter, "kage-konoki", db);
+    const [ended] = await viewer.getEndedWars({ villageId: "v-konoki" });
+    const panel = await viewer.getObjectiveWarInfo({ warId });
+    for (const receipt of [ended?.settlement, panel?.war.settlement]) {
+      expect(receipt).toMatchObject({ notified: false });
+      expect(receipt).not.toHaveProperty("notificationCursor");
+    }
+
+    // The final keys still received the start, but no longer belong to a participating village.
+    await db
+      .update(userData)
+      .set({ villageId: "v-horizon" })
+      .where(gt(userData.userId, cursor));
+    await Promise.all([
+      finishWorldWarSettlement(db, pending),
+      finishWorldWarSettlement(db, structuredClone(pending)),
+    ]);
+    const finished = await snapshot();
+    expect(finished).toMatchObject({
+      settlementPending: false,
+      settlement: { notified: true },
+    });
+    expect(finished.settlement).not.toHaveProperty("notificationCursor");
+    const announcements = await db.select().from(notification).orderBy(notification.id);
+    expect(announcements).toHaveLength(2);
+    const lastId = `zz-${String(ANNOUNCEMENT_SELECT_BATCH_SIZE - 1).padStart(5, "0")}`;
+    const recipients = await db
+      .select({
+        userId: userData.userId,
+        unread: userData.unreadNotifications,
+        ids: userData.unreadNotificationIds,
+      })
+      .from(userData)
+      .where(inArray(userData.userId, ["zz-00000", "zz-00001", cursor, lastId]))
+      .orderBy(userData.userId);
+    const ids = announcements.map((n) => n.id);
+    expect(recipients).toEqual([
+      { userId: "zz-00000", unread: 2, ids },
+      { userId: "zz-00001", unread: 0, ids: [] },
+      { userId: cursor, unread: 2, ids },
+      { userId: lastId, unread: 1, ids: [ids[0]] },
+    ]);
+  }, 30_000);
 
   it("announces both World War start and elimination if their queue cleanups fail", async () => {
     const db = await seedWorld();

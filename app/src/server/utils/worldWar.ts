@@ -36,6 +36,7 @@ import {
   deleteWarQueuesAndSeats,
   fetchActiveWar,
   fetchSettlementWar,
+  findWarAnnouncementRangeEnd,
   incrementUnreadNotificationsForVillages,
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
@@ -176,6 +177,42 @@ const teardownQueuesInTransaction = async (
   await deleteWarQueuesAndSeats(tx, match);
 };
 
+/**
+ * World-wide announcements use consecutive primary-key ranges so each autocommit
+ * releases its locks without sending large IN lists. Eliminations target one indexed village.
+ */
+const deliverWorldWarAnnouncement = async (
+  client: DrizzleClient,
+  villageIds: string[],
+  announcement:
+    | { notificationId: number }
+    | { warId: string; notificationCursor?: string },
+) => {
+  let afterUserId =
+    "warId" in announcement ? announcement.notificationCursor : undefined;
+  for (;;) {
+    const [end] =
+      villageIds.length > 1
+        ? await findWarAnnouncementRangeEnd(client, afterUserId)
+        : [];
+    const range = { afterUserId, throughUserId: end?.userId };
+    const result = await retryOnDeadlock(() =>
+      "warId" in announcement
+        ? markWarSettlementNotified(client, announcement.warId, villageIds, range)
+        : incrementUnreadNotificationsForVillages(
+            client,
+            announcement.notificationId,
+            villageIds,
+            range,
+          ),
+    );
+    // Another worker advanced the receipt. Only the worker delivering the final range may finish cleanup.
+    if ("warId" in announcement && !result.rowsAffected) return false;
+    if (!end) return true;
+    afterUserId = end.userId;
+  }
+};
+
 const announceWorldWar = async (
   client: DrizzleClient,
   villageIds: string[],
@@ -186,13 +223,9 @@ const announceWorldWar = async (
     { userId: TERR_BOT_ID },
     { content },
   );
-  await retryOnDeadlock(() =>
-    incrementUnreadNotificationsForVillages(
-      client,
-      Number(announcement.insertId),
-      villageIds,
-    ),
-  );
+  await deliverWorldWarAnnouncement(client, villageIds, {
+    notificationId: Number(announcement.insertId),
+  });
 };
 
 // Each follow-up must run even when another fails after the war change commits.
@@ -1320,10 +1353,12 @@ export const finishWorldWarSettlement = async (
     const failed = writes.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;
 
-    if (!receipt.notified && receipt.villageIds.length > 0) {
-      await retryOnDeadlock(() =>
-        markWarSettlementNotified(client, endedWar.id, receipt.villageIds),
-      );
+    if (!receipt.notified) {
+      const delivered = await deliverWorldWarAnnouncement(client, receipt.villageIds, {
+        warId: endedWar.id,
+        notificationCursor: receipt.notificationCursor,
+      });
+      if (!delivered) return;
     }
 
     const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
