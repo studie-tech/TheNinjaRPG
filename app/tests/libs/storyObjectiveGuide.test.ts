@@ -263,6 +263,7 @@ describe("getStoryObjectiveFocus", () => {
     expect(work?.how).toContain("when it starts");
     expect(work?.action).toContain("final hunt");
     expect(work?.action).toContain("Gathering quest");
+    expect(work?.action).toContain("field site");
   });
 
   it("distinguishes a new application from going solo with a pending request", () => {

@@ -369,7 +369,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
     page: "/occupation",
     how: "Earlier work counts, even in another trade. Hunting quests count too. For crafters, a recipe showing EXP counts when it starts, even from the queue.",
     action:
-      "Claim a Gathering quest, win the final hunt of a contract or earn crafting experience.",
+      "Finish gathering at a field site, claim a Gathering quest, win a contract’s final hunt or earn crafting experience.",
     targets: [],
   },
   join_clan: {
