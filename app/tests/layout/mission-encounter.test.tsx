@@ -19,7 +19,7 @@ import * as Logbook from "@/layout/Logbook";
 import {
   MissionEncounter,
   type MissionFrame,
-  NearbyCompanionPost,
+  NearbyMissionPost,
 } from "@/layout/MissionEncounter";
 import * as companions from "@/layout/PetTasks";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
@@ -437,7 +437,7 @@ it.each(["default", "sector"] as const)(
     });
     const setup = () => (
       <LayoutContextProvider value={layout} isPixelLanding={false}>
-        <NearbyCompanionPost
+        <NearbyMissionPost
           greet={(id) => frame.greet?.(id)}
           posts={map.anchors}
           walk={walk}

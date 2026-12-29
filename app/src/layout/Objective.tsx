@@ -44,7 +44,7 @@ import {
 import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
-import { formatRewardChoicePreview } from "@/libs/rewardChoice";
+import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
@@ -611,6 +611,14 @@ export const Reward: React.FC<RewardProps> = (props) => {
       }
     : props.info;
   let rewards = `${info?.reward_money ? `${info.reward_money} Ryo` : ""}`;
+  if (pickCount && props.info?.reward_items?.length) {
+    // Use the choice builder's distinct item cards. Bundled items stay in their package.
+    const options = buildRewardChoiceCards(props.info).filter(
+      (c) => c.field === "reward_items",
+    ).length;
+    if (options)
+      rewards += `${rewards ? ", " : ""}${options} item option${options === 1 ? "" : "s"}`;
+  }
   if (info?.reward_tokens) {
     rewards += `${rewards ? ", " : ""} ${info.reward_tokens} Tokens`;
   }

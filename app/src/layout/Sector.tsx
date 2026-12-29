@@ -70,7 +70,7 @@ import {
 import {
   MissionEncounter,
   type MissionFrame,
-  NearbyCompanionPost,
+  NearbyMissionPost,
 } from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
@@ -3500,6 +3500,7 @@ const Sector = (props: SectorProps) => {
       data?.overworldAis,
     ],
   );
+  const reader = field?.story.reader;
   const eventStory =
     arrivalNpc?.npcPlacementId &&
     field?.story.meeting?.npc.npcPlacementId === arrivalNpc.npcPlacementId &&
@@ -3514,6 +3515,7 @@ const Sector = (props: SectorProps) => {
     !encounter &&
     logbookModalQuestId &&
     !field?.story.meeting &&
+    !reader &&
     logbookModalQuestId === field?.story.selection.questId
       ? field.story
       : undefined;
@@ -3766,7 +3768,7 @@ const Sector = (props: SectorProps) => {
             <Countdown timeDiff={timeDiff} targetDate={new Date(pickup.deadline)} />
           </div>
         )}
-        {companionPosts?.length &&
+        {(reader || companionPosts?.length) &&
         props.isActive &&
         travel.isReady &&
         thirdPerson &&
@@ -3778,10 +3780,11 @@ const Sector = (props: SectorProps) => {
         !encounter &&
         !arrivedLocations.length &&
         !hunts.trails?.some((h) => h.session) ? (
-          <NearbyCompanionPost
+          <NearbyMissionPost
             greet={(id) => missionFrame.current.greet?.(id)}
             sector={sector}
-            posts={companionPosts}
+            reader={reader}
+            posts={companionPosts ?? []}
             walk={setTarget}
             moving={() => movePendingRef.current || walkAnimatingRef.current}
           />

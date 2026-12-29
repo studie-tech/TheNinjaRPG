@@ -142,14 +142,16 @@ export function MissionEncounter(props: Props) {
   return <MissionDialogue key={quest?.id} {...props} />;
 }
 
-/** Only nearby contracts for this profession or its returning companion offer a shortcut. */
-export function NearbyCompanionPost({
+/** Only a nearby reader or a companion contract for this player offers a shortcut. */
+export function NearbyMissionPost({
+  reader,
   posts,
   greet,
   sector,
   walk,
   moving,
 }: Pick<Props, "sector" | "walk" | "moving"> & {
+  reader?: NormalizedSectorMap["anchors"][number];
   posts: NormalizedSectorMap["anchors"];
   greet: (placement: string) => void;
 }) {
@@ -163,15 +165,18 @@ export function NearbyCompanionPost({
   if (!user || user.sector !== sector) return null;
   const distance = (point: { x: number; y: number }) =>
     oddQHexDistance(user.x, user.y, point.x, point.y);
-  const nearest = posts
-    .filter(({ post }) => {
-      const task = post?.companion;
-      if (!task || !post.resident) return false;
-      return user.away
-        ? user.away === task.questId
-        : user.occupation === (task.questType === "hunting" ? "HUNTER" : "GATHERING");
-    })
-    .sort((a, b) => distance(a) - distance(b))[0];
+  const nearbyReader = reader && distance(reader) <= 3 ? reader : undefined;
+  const nearest =
+    nearbyReader ??
+    posts
+      .filter(({ post }) => {
+        const task = post?.companion;
+        if (!task || !post.resident) return false;
+        return user.away
+          ? user.away === task.questId
+          : user.occupation === (task.questType === "hunting" ? "HUNTER" : "GATHERING");
+      })
+      .sort((a, b) => distance(a) - distance(b))[0];
   if (!nearest || distance(nearest) > 3) return null;
   const here = distance(nearest) === 0;
   return (
@@ -184,7 +189,11 @@ export function NearbyCompanionPost({
         else walk({ x: nearest.x, y: nearest.y });
       }}
     >
-      <PawPrint className="size-4 shrink-0" aria-hidden />
+      {nearbyReader ? (
+        <MapPin className="size-4 shrink-0" aria-hidden />
+      ) : (
+        <PawPrint className="size-4 shrink-0" aria-hidden />
+      )}
       <span className="truncate">
         {here ? "Talk to" : "Find"} {nearest.post?.resident?.name}
       </span>
@@ -510,8 +519,10 @@ function MissionDialogue({
   const resident =
     postResident(anchor?.post, map?.anchors ?? []) ??
     (officer ? dutyOfficer : undefined);
-  const npc =
-    linkedField?.post === greeting?.visit.post ? linkedField?.meeting?.npc : undefined;
+  const linked =
+    greeting && linkedField?.post === greeting.visit.post ? linkedField : undefined;
+  const npc = linked?.meeting?.npc;
+  const spoken = !!npc || !!linked?.reader;
   const role =
     anchor?.post && (resident || anchor.post.prop)
       ? `post:${anchor.key}`
@@ -905,13 +916,13 @@ function MissionDialogue({
               (stage === "followUp" ? previous?.label : step?.label)}
           </h2>
           <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
-            {npc && letter?.description
+            {spoken && letter?.description
               ? parseHtml(letter.description)
               : timer
                 ? `${step?.action}…`
                 : line}
           </p>
-          {!npc && letter?.description && (
+          {!spoken && letter?.description && (
             <div
               data-reading-text
               className="mt-3 border-l-2 border-amber-300/70 bg-slate-950/85 p-3 font-serif text-[16px] leading-relaxed text-amber-50"

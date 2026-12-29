@@ -48,6 +48,41 @@ export function stageFieldVisit(
     };
     const key = `field:${quest.id}`;
     if (meeting) {
+      const story = {
+        post: key,
+        selection,
+        name: quest.name,
+        label: meeting.label,
+        dialogue: { line: "", questions: [] },
+        topics: [],
+        letter,
+      };
+      if (meeting.reader) {
+        const at = { x: meeting.longitude, y: meeting.latitude };
+        const position = getNeighborCoordinates(at)[meeting.reader.side];
+        if (!position || map.anchors.some((a) => a.key === key)) continue;
+        const cells = map.anchors.flatMap(postCells);
+        if (
+          [at, position].some((point) => {
+            const tile = getSectorTile(map, point);
+            return (
+              !tile ||
+              tile.blocked ||
+              tile.zone === "structure" ||
+              tile.zone === "shrine" ||
+              cells.some((c) => c.x === point.x && c.y === point.y) ||
+              npcs.some((u) => u.longitude === point.x && u.latitude === point.y)
+            );
+          }) ||
+          covered(position, "footing")
+        )
+          continue;
+        const reader = { key, ...at, post: meeting.reader };
+        return {
+          map: { ...map, anchors: [...map.anchors, reader] },
+          story: { ...story, reader, meeting: undefined },
+        };
+      }
       // Only a live, stationary speaker can offer this visit. A moved or retired
       // placement leaves all conversation choices in the Logbook.
       const npc = npcs.find(
@@ -66,13 +101,8 @@ export function stageFieldVisit(
       return {
         map,
         story: {
-          post: key,
-          selection,
-          name: quest.name,
-          label: meeting.label,
-          dialogue: { line: "", questions: [] },
-          topics: [],
-          letter,
+          ...story,
+          reader: undefined,
           meeting: { npc, prop: meeting.prop },
         },
       };
@@ -133,6 +163,7 @@ export function stageFieldVisit(
         name: quest.name,
         label: "Read the letter",
         meeting: undefined,
+        reader: undefined,
         dialogue: { line: field.resident.greeting, questions: [] },
         topics: [],
         letter,

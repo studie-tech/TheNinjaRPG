@@ -238,3 +238,76 @@ describe("event conversations at a friendly placement", () => {
     ).toBe(false);
   });
 });
+
+describe("private readers for item-started quests", () => {
+  const visit = {
+    topics: [],
+    meeting: {
+      label: "Visit the watch",
+      sector: 1,
+      longitude: 2,
+      latitude: 2,
+      reader: { side: 1, resident, prop: "ledgerPacket" as const },
+    },
+  };
+  const intro = trackerQuest(
+    "chart",
+    [
+      question("terms", "sail"),
+      question("sail", "claim"),
+      { id: "claim", task: "win_quest" },
+    ],
+    "special",
+    { consecutiveObjectives: true, content: { postDialogue: visit } },
+  );
+  const attempts = trackerUser([intro]).userQuests;
+  const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
+  const shore = sectorMap(5, 5);
+  it("keeps a reader at the same post between choices without changing the saved map", () => {
+    expect(postDialogue.parse(visit)).toEqual(visit);
+    expect(encounterProblem(attempts[0]!.quest)).toBeUndefined();
+    const first = stageFieldVisit(shore, attempts, trackers, clear);
+    expect(first?.story.reader?.key).toBe("field:chart");
+    expect(first?.story.letter.id).toBe("terms");
+    const saved = QuestTracker.parse({
+      id: "chart",
+      goals: [{ id: "terms", done: true, selectedNextObjectiveId: "sail" }],
+    });
+    const second = stageFieldVisit(shore, attempts, [saved], clear);
+    expect(second?.story.reader).toEqual(first?.story.reader);
+    expect(second?.story.letter.id).toBe("sail");
+    expect(shore.anchors).toHaveLength(1);
+    expect(villageCast(second!.map).actors).toMatchObject([
+      { username: resident.name, longitude: 2, latitude: 1 },
+    ]);
+  });
+  it("leaves a blocked, occupied or absent route to the Logbook", () => {
+    expect(stageFieldVisit(shore, [], trackers, clear)).toBeUndefined();
+    expect(
+      stageFieldVisit({ ...shore, sector: 2 }, attempts, trackers, clear),
+    ).toBeUndefined();
+    expect(stageFieldVisit(shore, attempts, trackers, () => true)).toBeUndefined();
+    expect(
+      stageFieldVisit(shore, attempts, trackers, clear, [
+        { longitude: 2, latitude: 1 } as ReturnType<typeof placementToSectorUser>,
+      ]),
+    ).toBeUndefined();
+    expect(
+      stageFieldVisit(
+        { ...shore, anchors: [{ key: "other", x: 2, y: 1 }] },
+        attempts,
+        trackers,
+        clear,
+      ),
+    ).toBeUndefined();
+    expect(
+      postDialogue.safeParse({
+        ...visit,
+        meeting: { ...visit.meeting, placementId: "duplicate" },
+      }).success,
+    ).toBe(false);
+    expect(encounterProblem({ ...attempts[0]!.quest, questType: "event" })).toContain(
+      "Special",
+    );
+  });
+});

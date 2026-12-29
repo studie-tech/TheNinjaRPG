@@ -903,6 +903,8 @@ export function PostDialogueEditor({
     enabled: !!scene && !scene.meeting,
     refetchOnWindowFocus: "always",
   });
+  if (quest.questType === "special" || scene?.meeting?.reader)
+    return <SpecialReader scene={scene} disabled={disabled} change={change} />;
   if (quest.questType === "event" || scene?.meeting)
     return <EventMeeting scene={scene} disabled={disabled} change={change} />;
   const starter = quest.questType === "starter";
@@ -1263,40 +1265,7 @@ function FieldReaderEditor({
             On arrival this reader presents consecutive letters beside the player’s
             saved tile. Home greetings stay with their residents.
           </p>
-          <div className="grid gap-2 @2xl:grid-cols-2">
-            <label>
-              Reader name
-              <input
-                className={field}
-                maxLength={100}
-                value={value.resident.name}
-                onChange={(e) => edit({ name: e.target.value })}
-              />
-            </label>
-            <label>
-              Reader role
-              <input
-                className={field}
-                maxLength={100}
-                value={value.resident.role}
-                onChange={(e) => edit({ role: e.target.value })}
-              />
-            </label>
-          </div>
-          <label>
-            Reader greeting
-            <textarea
-              className={field}
-              maxLength={1200}
-              value={value.resident.greeting}
-              onChange={(e) => edit({ greeting: e.target.value })}
-            />
-          </label>
-          <ResidentOutfit
-            field={field}
-            portrait={value.resident.npcPortrait}
-            onChange={(npcPortrait) => edit({ npcPortrait })}
-          />
+          <ReaderDetails resident={value.resident} edit={edit} />
         </>
       )}
     </div>
@@ -1384,6 +1353,173 @@ function EventMeeting({
           </>
         )}
       </div>
+    </ContentBox>
+  );
+}
+
+type Reader = NonNullable<VillagePost["resident"]>;
+
+function ReaderDetails({
+  resident,
+  edit,
+}: {
+  resident: Reader;
+  edit: (patch: Partial<Reader>) => void;
+}) {
+  return (
+    <>
+      <div className="grid gap-2 @2xl:grid-cols-2">
+        <label>
+          Reader name
+          <input
+            className={field}
+            maxLength={100}
+            value={resident.name}
+            onChange={(e) => edit({ name: e.target.value })}
+          />
+        </label>
+        <label>
+          Reader role
+          <input
+            className={field}
+            maxLength={100}
+            value={resident.role}
+            onChange={(e) => edit({ role: e.target.value })}
+          />
+        </label>
+      </div>
+      <label>
+        Reader greeting
+        <textarea
+          className={field}
+          maxLength={1200}
+          value={resident.greeting}
+          onChange={(e) => edit({ greeting: e.target.value })}
+        />
+      </label>
+      <ResidentOutfit
+        field={field}
+        portrait={resident.npcPortrait}
+        onChange={(npcPortrait) => edit({ npcPortrait })}
+      />
+    </>
+  );
+}
+
+/** A private reader belongs to the current attempt, at the same post between encounters. */
+function SpecialReader({
+  scene,
+  disabled,
+  change,
+}: {
+  scene?: PostDialogue;
+  disabled: boolean;
+  change: (scene?: PostDialogue) => void;
+}) {
+  const meeting = scene?.meeting;
+  const reader = meeting?.reader;
+  const update = (patch: Partial<NonNullable<PostDialogue["meeting"]>>) => {
+    if (meeting) change({ topics: [], meeting: { ...meeting, ...patch } });
+  };
+  return (
+    <ContentBox title="Map conversation" initialBreak>
+      <fieldset disabled={disabled} className="p-3">
+        <p>
+          Let players answer in the Logbook or visit a private speaker between fights.
+        </p>
+        {!meeting || !reader ? (
+          <Button
+            onClick={() =>
+              change({
+                topics: [],
+                meeting: {
+                  label: "Visit the speaker",
+                  sector: 1,
+                  longitude: 10,
+                  latitude: 10,
+                  reader: {
+                    side: 0,
+                    resident: {
+                      ...dutyOfficer,
+                      name: "Guide",
+                      role: "Guide",
+                      greeting: "What have you learned?",
+                    },
+                  },
+                },
+              })
+            }
+          >
+            Add speaker
+          </Button>
+        ) : (
+          <>
+            <label className="block">
+              Visit button
+              <input
+                className={field}
+                maxLength={100}
+                value={meeting.label}
+                onChange={(e) => update({ label: e.target.value })}
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
+              {(["sector", "longitude", "latitude", "side"] as const).map((key) => (
+                <label key={key} className="capitalize">
+                  {key}
+                  <input
+                    type="number"
+                    step={1}
+                    min={0}
+                    className={field}
+                    value={key === "side" ? reader.side : meeting[key]}
+                    onChange={(e) =>
+                      update(
+                        key === "side"
+                          ? { reader: { ...reader, side: Number(e.target.value) } }
+                          : { [key]: Number(e.target.value) },
+                      )
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <label className="block">
+              At the speaker’s side
+              <select
+                className={field}
+                value={reader.prop ?? ""}
+                onChange={(e) =>
+                  update({
+                    reader: {
+                      ...reader,
+                      prop: (e.target.value || undefined) as VillagePost["prop"],
+                    },
+                  })
+                }
+              >
+                <option value="">No prop</option>
+                {Object.entries(villageScenery).map(([id, p]) => (
+                  <option key={id} value={id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ReaderDetails
+              resident={reader.resident}
+              edit={(patch) =>
+                update({
+                  reader: { ...reader, resident: { ...reader.resident, ...patch } },
+                })
+              }
+            />
+            <Button variant="outline" onClick={() => change()}>
+              Remove speaker
+            </Button>
+          </>
+        )}
+      </fieldset>
     </ContentBox>
   );
 }

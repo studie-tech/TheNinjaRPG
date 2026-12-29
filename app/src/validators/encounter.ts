@@ -189,16 +189,33 @@ const greetingTopic = z.strictObject({
 });
 export const postDialogue = z
   .strictObject({
-    // An event may offer its existing dialogue at a fixed, friendly map character.
+    // The Logbook can also be answered at a public character or a private reader.
     meeting: z
       .strictObject({
-        placementId: anchor,
+        placementId: anchor.optional(),
+        reader: z
+          .strictObject({
+            side: villagePost.shape.side,
+            resident: villagePost.shape.resident.unwrap(),
+            prop: scenery.optional(),
+          })
+          .optional(),
         sector: z.int().refine(isValidSectorId),
         longitude: sectorLongitudeSchema,
         latitude: sectorLatitudeSchema,
         label,
         prop: z.literal("campfire").optional(),
       })
+      .refine(
+        (m) =>
+          m.reader
+            ? !m.placementId &&
+              !m.prop &&
+              !m.reader.resident.isDutyOfficer &&
+              !m.reader.resident.onVisit
+            : !!m.placementId,
+        "Choose one permanent character or private reader.",
+      )
       .optional(),
     // One private reader stays beside the saved arrival tile through consecutive letters.
     field: z
@@ -360,7 +377,7 @@ export function encounterProblem(quest: {
       visit.briefing ||
       visit.ending ||
       visit.topics.length ||
-      quest.questType !== "event" ||
+      quest.questType !== (visit.meeting.reader ? "special" : "event") ||
       quest.teamEnabled ||
       !quest.consecutiveObjectives ||
       !objectives.some(
@@ -371,7 +388,7 @@ export function encounterProblem(quest: {
           o.nextObjectiveId.length,
       )
     )
-      return "A map conversation needs a solo, consecutive event with a choice in the Logbook.";
+      return "A map conversation needs a solo, consecutive event or Special quest with a choice in the Logbook.";
     return;
   }
   if (visit) {
