@@ -67,9 +67,11 @@ export const createWorldSectorPreview = async (options: {
 }) => {
   const { signal } = options;
   let editing = options.editing;
+  let cast: ReturnType<typeof createWorldTravelActors> | undefined;
   const game = createWorldScene({
     ...options,
     surface: "sector-preview",
+    prepareFrame: () => cast?.update(performance.now(), 0, true),
     height: editing ? () => options.mount.clientHeight : undefined,
   });
   const { camera, controls, canvas } = game;
@@ -78,7 +80,6 @@ export const createWorldSectorPreview = async (options: {
   let data = options.data;
   let sector: Awaited<ReturnType<typeof createWorldSector>> | undefined;
   let pending: AbortController | undefined;
-  let cast: ReturnType<typeof createWorldTravelActors> | undefined;
   const point = (_sector: number, x: number, y: number) => {
     const tile = sector?.grid.getHex({ col: x, row: y });
     return tile
@@ -342,7 +343,6 @@ export const createWorldSectorPreview = async (options: {
   const updateLight = () => lightOutdoorScene(game, controls.target, noon);
   game.setOnChange(updateLight);
   game.setBeforeRender((view, shadow) => {
-    cast?.update(performance.now(), 0, true);
     const detail = game.detail.scenery;
     const density = Math.abs(view.projectionMatrix.elements[5]) * canvas.height * 0.5;
     sector?.structures.updateDetail(

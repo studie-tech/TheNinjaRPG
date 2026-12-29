@@ -58,6 +58,8 @@ export const createWorldScene = (options: {
   /** Enable a stencil attachment only for scenes that mask occluded player geometry. */
   stencil?: boolean;
   surface?: RendererSurface;
+  /** Pose on-demand scenes once, before world matrices, shadows and reflection passes. */
+  prepareFrame?: () => void;
   /** Logical output width for an offscreen/editor capture; displayed canvases remain responsive. */
   width?: number;
   height?: (width: number) => number;
@@ -233,6 +235,7 @@ export const createWorldScene = (options: {
       // Reflected sky follows the same daylight/weather irradiance as the diffuse light.
       if (scene.environment)
         scene.environmentIntensity = Math.max(0, ambient.intensity) * 0.25;
+      options.prepareFrame?.();
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
       // Posed bounds also drive colour culling and picking when shadows are off.

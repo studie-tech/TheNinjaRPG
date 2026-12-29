@@ -124,7 +124,9 @@ const fixture = (
   Object.defineProperty(mount, "clientWidth", { get: () => measuredWidth });
   document.body.appendChild(mount);
   const onError = vi.fn();
+  const prepareFrame = vi.fn();
   const game = createWorldScene({
+    prepareFrame,
     mount,
     signal: owner.signal,
     height: () => 100,
@@ -138,6 +140,7 @@ const fixture = (
   });
   return {
     game,
+    prepareFrame,
     renderer,
     signal: owner.signal,
     owner,
@@ -639,4 +642,19 @@ it("restores temporary sector visibility even if drawing a frame fails", () => {
   expect(f.onError).toHaveBeenCalledWith(failure);
   expect(f.game.scene.matrixWorldAutoUpdate).toBeTrue();
   expect(restore).toHaveBeenCalledTimes(1);
+});
+
+it("draws a newly posed resident facing the approach on the first preview frame", () => {
+  const { game, gpu, prepareFrame } = fixture(undefined, "sector-preview");
+  const actor = new three.Group();
+  game.scene.add(actor);
+  prepareFrame.mockImplementation(() => {
+    actor.rotation.y = Math.PI / 2;
+  });
+  const forward = new three.Vector3(0, 0, 1);
+  gpu.render.mockImplementation(() => {
+    forward.transformDirection(actor.matrixWorld);
+  });
+  game.renderNow();
+  expect(forward.x).toBeCloseTo(1);
 });
