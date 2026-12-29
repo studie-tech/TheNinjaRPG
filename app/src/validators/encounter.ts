@@ -50,6 +50,7 @@ export const villageScenery = {
   chewedRail: { label: "Chewed fence rail", closeUp: true },
   packGoat: { label: "Pack goat", closeUp: true },
   crestedPenguin: { label: "Crested penguin", closeUp: true },
+  royalPenguin: { label: "Royal penguin", closeUp: true },
   penguin: { label: "Penguin", closeUp: true },
   crates: { label: "Supply crates", closeUp: false },
   sealedCargo: { label: "Sealed transit crate", closeUp: true },

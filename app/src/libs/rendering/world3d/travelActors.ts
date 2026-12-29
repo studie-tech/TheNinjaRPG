@@ -169,6 +169,7 @@ const landmarkPlacement: Partial<
   gingerCat: { scale: 1.08 },
   chewedRail: { scale: 0.91 },
   packGoat: { scale: 0.8 },
+  royalPenguin: { scale: 0.91, detailFocus: 0.22 },
   iceCarving: { scale: 0.88 },
   cornerChair: { scale: 0.78 },
   firewood: { scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },

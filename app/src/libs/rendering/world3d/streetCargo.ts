@@ -67,6 +67,7 @@ export const cargoHalfWidth = {
   guardBoard: 0.34,
   penguin: 0.36,
   crestedPenguin: 0.36,
+  royalPenguin: 0.36,
   iceCarving: 0.36,
   koiPond: 0.35,
   shrineFalls: 0.36,
@@ -169,8 +170,12 @@ export const createStreetCargo = (
         sittingCat(face, kind === "gingerCat");
       else if (kind === "chewedRail") chewedRail(face);
       else if (kind === "packGoat") packGoat(face);
-      else if (kind === "penguin" || kind === "crestedPenguin")
-        penguin(face, kind === "crestedPenguin");
+      else if (
+        kind === "penguin" ||
+        kind === "crestedPenguin" ||
+        kind === "royalPenguin"
+      )
+        penguin(face, kind);
       else if (kind === "fieldComputer") fieldComputer(face);
       else if (kind === "inkCase") inkCase(face);
       else if (kind === "ledgerPacket") ledgerPacket(face);
@@ -785,8 +790,10 @@ const packGoat = (face: Face) => {
   }
 };
 
-/** Both penguins share the same body and snow. The crest identifies a second bird at a distance. */
-const penguin = (face: Face, crested: boolean) => {
+/** Share the plumage and vary the silhouette so the birds read from across the snow. */
+const penguin = (face: Face, kind: "penguin" | "crestedPenguin" | "royalPenguin") => {
+  const crested = kind === "crestedPenguin",
+    royal = kind === "royalPenguin";
   const navy: RGB = [3, 6, 15],
     slate: RGB = [8, 15, 32],
     ivory: RGB = [255, 244, 215],
@@ -829,7 +836,7 @@ const penguin = (face: Face, crested: boolean) => {
   ]);
   // Tip the face up to meet the approaching player.
   const tilt = new Matrix4()
-    .makeRotationZ(crested ? 0.14 : -0.09)
+    .makeRotationZ(royal ? 0 : crested ? 0.14 : -0.09)
     .multiply(new Matrix4().makeRotationX(-0.26))
     .setPosition(0, 0.495, 0.037);
   const point = new Vector3();
@@ -881,14 +888,14 @@ const penguin = (face: Face, crested: boolean) => {
     head(gold, corner, [0, 0.002, 0.157], tip);
     head(orange, corner, tip, [0, -0.077, 0.125]);
 
-    // Swept flippers, with one held a little higher for balance.
+    // The king stands squarely with both flippers spread.
     let last: Point[] = [];
     for (const [x, y, z, w, d] of [
       [0.13, 0.37, 0.009, 0.012, 0.023],
       [0.177, 0.33, 0.012, 0.042, 0.075],
-      [0.227, 0.265, 0.026, 0.041, 0.068],
-      [0.27, 0.18 - s * 0.021, 0.058, 0.026, 0.044],
-      [0.29, 0.123 - s * 0.036, 0.103, 0, 0],
+      [0.227, royal ? 0.29 : 0.265, 0.026, 0.041, 0.068],
+      [royal ? 0.293 : 0.27, royal ? 0.238 : 0.18 - s * 0.021, 0.058, 0.026, 0.044],
+      [royal ? 0.341 : 0.29, royal ? 0.21 : 0.123 - s * 0.036, 0.103, 0, 0],
     ] as const) {
       const next = Array.from({ length: 8 }, (_, i): Point => {
         const a = (i * Math.PI) / 4;
@@ -916,6 +923,7 @@ const penguin = (face: Face, crested: boolean) => {
     }
     face(orange, heel(-3), heel(3), ground(heel(3)), ground(heel(-3)));
   }
+  if (royal) return royalFinery(head, face);
   // Broken crust around the feet, low and open in front of the toes.
   for (const [x, z, w, d, h] of [
     [0, -0.02, 0.215, 0.181, 0.092],
@@ -937,6 +945,65 @@ const penguin = (face: Face, crested: boolean) => {
       face(frost, rim(i), rim(i + 1), [x, h, z]);
     }
   }
+};
+
+/** Split each ice point along its ridge to catch light without a transparent pass. */
+const royalFinery = (head: Face, face: Face) => {
+  const blue: RGB = [5, 65, 185],
+    sky: RGB = [23, 164, 255],
+    ice: RGB = [120, 232, 255],
+    glint: RGB = [244, 255, 255];
+  turn(head, 0, 0, 10, [
+    [0.105, 0.091, blue],
+    [0.124, 0.11, blue],
+    [0.141, 0.113, sky],
+    [0.15, 0.11, glint],
+  ]);
+  for (let i = 0; i < 10; i += 2) {
+    const p = (step: number, y: number, r: number): Point => {
+      const a = ((i + step) * Math.PI) / 5;
+      return [r * Math.sin(a), y, r * Math.cos(a)];
+    };
+    const tip = p(0, i === 0 ? 0.274 : 0.239, 0.136),
+      foot = p(0, 0.15, 0.11),
+      ridge = p(0, 0.185, 0.127);
+    for (const s of [-1, 1]) {
+      const corner = p(s, 0.15, 0.11);
+      head(s > 0 ? sky : blue, foot, corner, ridge);
+      head(s > 0 ? glint : ice, ridge, corner, tip);
+    }
+  }
+  const scarlet: RGB = [223, 6, 3],
+    fold: RGB = [112, 2, 4],
+    gilt: RGB = [255, 200, 30];
+  turn(face, 0, 0, 12, [
+    [0.317, 0.125, fold],
+    [0.34, 0.17, fold],
+    [0.385, 0.173, scarlet],
+    [0.403, 0.147, [255, 24, 6]],
+  ]);
+  // Two scarf tails fan out under the stamped gold seal.
+  face(
+    fold,
+    [0, 0.344, 0.181],
+    [0.043, 0.32, 0.184],
+    [0.049, 0.162, 0.18],
+    [-0.022, 0.188, 0.19],
+  );
+  face(
+    scarlet,
+    [-0.04, 0.345, 0.184],
+    [0.02, 0.306, 0.199],
+    [-0.083, 0.17, 0.176],
+    [-0.138, 0.218, 0.137],
+  );
+  const seal = frontRing(0.319, 10),
+    rim = seal(0.047, 0.204),
+    stamp = seal(0.036, 0.212);
+  joinRings(face, brass, seal(0.047, 0.155), rim, false);
+  joinRings(face, gilt, rim, stamp, false);
+  capRing(face, [181, 65, 2], stamp, [0, 0.319, 0.212]);
+  capRing(face, gilt, frontRing(0.319, 4)(0.026, 0.213), [0, 0.319, 0.221]);
 };
 
 const brass: RGB = [246, 139, 23],

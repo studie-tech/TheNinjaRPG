@@ -309,6 +309,7 @@ it.each([
   ["savedCherry", 1, 0, undefined],
   ["cornerChair", 1, 0, true],
   ["crestedPenguin", 0, 2, true],
+  ["royalPenguin", 1, 0, undefined],
   ["penguin", 0, 2, true],
 ] as const)(
   "frames the full %s above the dialogue choices",
