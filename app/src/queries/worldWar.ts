@@ -154,9 +154,23 @@ export const lockVillageForWorldWarFreeze = (
     .where(eq(village.id, villageId))
     .for("update");
 
+/** Preview and trigger use the same eligibility fields and reserve every home sector. */
+export const listVillagesForWorldWar = (client: Pick<DrizzleClient, "select">) =>
+  client
+    .select({
+      id: village.id,
+      name: village.name,
+      type: village.type,
+      sector: village.sector,
+      allianceSystem: village.allianceSystem,
+      pvpDisabled: village.pvpDisabled,
+    })
+    .from(village)
+    .orderBy(asc(village.id));
+
 /** Lock all villages in sorted ID order inside a World War trigger transaction. */
 export const selectAllVillagesForUpdate = (client: Pick<DrizzleClient, "select">) =>
-  client.select().from(village).orderBy(asc(village.id)).for("update");
+  listVillagesForWorldWar(client).for("update");
 
 /** List all claimed sectors so temporary World War shrines avoid normal owned sectors. */
 export const listAllSectorsForWorldWar = (client: Pick<DrizzleClient, "query">) =>
@@ -1098,7 +1112,7 @@ export const pendingWarStep = (warId: string, key: WarSettlementStep) => sql`
 export const stepReceipt = (key: WarSettlementStep) =>
   sql`JSON_SET(${war.settlement}, ${`$.${key}`}, CAST('true' AS JSON))`;
 
-/** Deliver scaled (2x) regen & training boosts for a World War winner, overriding weaker boosts. */
+/** Apply the World War victory multiplier to the winner's regeneration and training boosts. */
 export const deliverWorldWarVictoryBoosts = (
   client: Pick<DrizzleClient, "execute">,
   warId: string,
@@ -1123,7 +1137,7 @@ export const deliverWorldWarVictoryBoosts = (
   `);
 };
 
-/** Deliver scaled (2x) temporary structure level boost (+6 levels) to all structures of a World War winner. */
+/** Scale the winner's temporary structure levels by the World War victory multiplier. */
 export const deliverWorldWarVictoryStructures = (
   client: Pick<DrizzleClient, "execute">,
   warId: string,

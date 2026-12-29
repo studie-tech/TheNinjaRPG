@@ -2157,14 +2157,15 @@ export const cypherHuntQueueMatch = (huntIds: string[], queueIds: string[]) =>
     isNull(mpvpBattleQueue.battleId),
   );
 
-/** List active open Cypher Hunts for the user's participating objective wars (for notices). */
+/** Active memberships and hunt participants are unique per viewer, yielding one notice per hunt. */
 export const listWarCypherHuntForNotices = (
   client: Pick<DrizzleClient, "select">,
   ctx: { userId: string },
 ) =>
   client
     .select({
-      hunt: warCypherHunt,
+      id: warCypherHunt.id,
+      endsAt: warCypherHunt.endsAt,
       warType: war.type,
       attackerVillageId: war.attackerVillageId,
       defenderVillageId: war.defenderVillageId,
@@ -2172,8 +2173,21 @@ export const listWarCypherHuntForNotices = (
       userVillageId: userData.villageId,
       mercenarySideVillageId: warMercenary.sideVillageId,
       allySupportVillageId: warAlly.supportVillageId,
-      worldWarParticipantVillageId: warParticipant.villageId,
-      worldWarCypherParticipant: warCypherHuntParticipant,
+      attacker: {
+        progress: warCypherHunt.attackerProgress,
+        sector: warCypherHunt.attackerSector,
+        decryptedAt: warCypherHunt.attackerDecryptedAt,
+      },
+      defender: {
+        progress: warCypherHunt.defenderProgress,
+        sector: warCypherHunt.defenderSector,
+        decryptedAt: warCypherHunt.defenderDecryptedAt,
+      },
+      participant: {
+        progress: warCypherHuntParticipant.progress,
+        sector: warCypherHuntParticipant.sector,
+        decryptedAt: warCypherHuntParticipant.decryptedAt,
+      },
     })
     .from(warCypherHunt)
     .innerJoin(war, eq(war.id, warCypherHunt.warId))
@@ -2206,7 +2220,7 @@ export const listWarCypherHuntForNotices = (
       warCypherHuntParticipant,
       and(
         eq(warCypherHuntParticipant.huntId, warCypherHunt.id),
-        eq(warCypherHuntParticipant.villageId, userData.villageId),
+        eq(warCypherHuntParticipant.villageId, warParticipant.villageId),
       ),
     )
     .where(

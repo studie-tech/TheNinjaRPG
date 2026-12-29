@@ -1109,7 +1109,7 @@ export const processWorldWarEliminationsAndCheckEnd = async (
   await handleWorldWarEnd(saved, client, { endedAt: at, candidateVillageIds });
 };
 
-/** Close a World War when <= 1 survivor remains and deliver 2x victory rewards via durable receipts. */
+/** Close a World War with at most one survivor and record the configured rewards for delivery. */
 export const handleWorldWarEnd = async (
   activeWar: FetchActiveWarsReturnType,
   client: DrizzleClient,
@@ -1248,7 +1248,7 @@ export const handleWorldWarEnd = async (
   return current;
 };
 
-/** Idempotently deliver 2x World War victory boosts, 2x structure boosts, cleanup and notifications. */
+/** Resume pending victory boosts, cleanup and notifications from the World War settlement receipt. */
 export const finishWorldWarSettlement = async (
   client: DrizzleClient,
   endedWar: War,

@@ -21,7 +21,6 @@ import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
 import type { UserWithRelations } from "@/routers/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
-import { SimpleObjective } from "@/validators/objectives";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import { defaultWarRules } from "@/validators/war";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -132,12 +131,12 @@ const makeInfo = (): ObjectiveInfo => ({
     {
       questId: "quest-1",
       name: "Weaken the shrine",
-      objective: SimpleObjective.parse({
+      objective: {
         id: "objective-1",
         task: "sabotage",
         durationSeconds: 30,
         value: 100,
-      }),
+      },
     },
   ],
   camps: [20, 30].map((sector) => ({
@@ -1030,7 +1029,6 @@ describe("war dashboard updates", () => {
       {
         ...makeCypherHunt(),
         warType: "VILLAGE_WAR",
-        decryptedAt: new Date(NOW - 7000),
         sector: 20,
         endsAt: new Date(NOW - 3000),
       },

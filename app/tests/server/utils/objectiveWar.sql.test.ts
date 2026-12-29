@@ -62,6 +62,20 @@ import {
   runRawSql,
 } from "../../setup/testDatabase";
 
+const campGuardian = {
+  userId: "camp-ai",
+  username: "camp-guardian",
+  isAi: true,
+  isWarCamp: true,
+};
+const cypherBoss = {
+  userId: "cypher-ai",
+  username: "cypher-boss",
+  isAi: true,
+  isCypherBoss: true,
+  maxHealth: 1000,
+};
+
 const seed = async () => {
   const db = await getTestDatabase();
   await db.insert(village).values([
@@ -753,9 +767,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       endsAt: new Date(start.getTime() + hour * 3600000),
       attackerScore: 10,
     });
-    await insertUsers([
-      { userId: "camp-ai", username: "camp-guardian", isAi: true, isWarCamp: true },
-    ]);
+    await insertUsers([campGuardian]);
     await syncWarCamps(db, [await readWar()]);
     expect(await db.query.warCamp.findMany()).toHaveLength(1);
     const after = await readWar();
@@ -779,12 +791,109 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(after.attackerWarHealth).toBe(0);
     expect(after.defenderWarHealth).toBe(100);
   });
+  it("keeps both events out of village home sectors", async () => {
+    const db = await getTestDatabase();
+    await db.delete(sector);
+    await db.insert(sector).values([
+      { sector: 100, villageId: "a" },
+      { sector: 200, villageId: "b" },
+    ]);
+    await insertUsers([campGuardian, cypherBoss]);
+    const w = await readWar();
+    await syncWarCamps(db, [w], w.combatStartedAt!);
+    expect(await db.query.warCamp.findMany()).toHaveLength(0);
+    expect(await db.query.warCypherHunt.findMany()).toHaveLength(0);
+  });
+  it("opens another camp when the next hunt has no eligible boss", async () => {
+    const db = await getTestDatabase();
+    await db.insert(sector).values({ sector: 203, villageId: "b" });
+    await insertUsers([campGuardian]);
+    const w = await readWar();
+    const start = w.combatStartedAt!;
+    await syncWarCamps(db, [w], start);
+    const dueAt = new Date(start.getTime() + 5 * 3600000);
+    await syncWarCamps(db, [w], dueAt);
+    expect(await db.query.warCamp.findMany()).toHaveLength(2);
+    expect(
+      await db.query.warCamp.findFirst({ where: eq(warCamp.startsAt, dueAt) }),
+    ).toMatchObject({
+      guardianId: campGuardian.userId,
+      endsAt: new Date(start.getTime() + 6 * 3600000),
+    });
+    expect(await db.query.warCypherHunt.findMany()).toHaveLength(0);
+  });
+  it("uses the frozen camp interval and event durations even when ticks arrive late", async () => {
+    const db = await getTestDatabase();
+    await db.insert(sector).values({ sector: 203, villageId: "b" });
+    await insertUsers([campGuardian, cypherBoss]);
+    await db
+      .update(war)
+      .set({
+        rules: {
+          ...defaultWarRules,
+          enabled: true,
+          campIntervalHours: 6,
+          campDurationHours: 2,
+          cypherHuntDurationHours: 3,
+        },
+      })
+      .where(eq(war.id, "w"));
+    const w = await readWar();
+    const atHour = (hours: number) =>
+      new Date(w.combatStartedAt!.getTime() + hours * 3600000);
+    await syncWarCamps(db, [w], atHour(1.5));
+    expect(await db.query.warCamp.findMany()).toMatchObject([
+      { startsAt: atHour(0), endsAt: atHour(2), guardianId: campGuardian.userId },
+    ]);
+    await syncWarCamps(db, [w], atHour(7.5));
+    expect(await db.query.warCypherHunt.findMany()).toHaveLength(0);
+    await syncWarCamps(db, [w], atHour(8.5));
+    expect(await db.query.warCypherHunt.findMany()).toMatchObject([
+      {
+        startsAt: atHour(8),
+        endsAt: atHour(11),
+        attackerBossId: cypherBoss.userId,
+        defenderBossId: cypherBoss.userId,
+        attackerBossMaxHealth: cypherBoss.maxHealth,
+        defenderBossMaxHealth: cypherBoss.maxHealth,
+        attackerBossCurrentHealth: cypherBoss.maxHealth,
+        defenderBossCurrentHealth: cypherBoss.maxHealth,
+      },
+    ]);
+  });
+  it.each(["camp", "hunt"])(
+    "skips a %s if another war claims its sector with the opposite event during scheduling",
+    async (event) => {
+      const db = await getTestDatabase();
+      const wars = await seedUnrelatedWar();
+      const startsAt = wars[0]!.combatStartedAt!;
+      const window = {
+        id: "race",
+        warId: "other",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3600000),
+      };
+      // Only sectors 202 and 203 are eligible, so a hunt always overlaps the camp.
+      await db.insert(sector).values({ sector: 203, villageId: "b" });
+      const isCamp = event === "camp";
+      await insertUsers([isCamp ? campGuardian : cypherBoss]);
+      const racing = beforeStatements(db, isCamp ? warCamp : warCypherHunt, [
+        () =>
+          isCamp
+            ? db
+                .insert(warCypherHunt)
+                .values({ ...window, attackerSector: 202, defenderSector: 203 })
+            : db.insert(warCamp).values({ ...window, sector: 202, guardianId: "ai" }),
+      ]);
+      await syncWarCamps(racing, [wars[0]!], startsAt);
+      expect(await db.query.warCamp.findMany()).toHaveLength(isCamp ? 0 : 1);
+      expect(await db.query.warCypherHunt.findMany()).toHaveLength(isCamp ? 1 : 0);
+    },
+  );
   it("keeps a fallback camp out of another war's sector across scheduler ticks", async () => {
     const db = await getTestDatabase();
     const wars = await seedUnrelatedWar();
-    await insertUsers([
-      { userId: "camp-ai", username: "camp-ai", isAi: true, isWarCamp: true },
-    ]);
+    await insertUsers([campGuardian]);
 
     // Only 202 is eligible. A second camp here would deny entry to both wars.
     await syncWarCamps(db, wars);
@@ -804,9 +913,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     const db = await getTestDatabase();
     const wars = await seedUnrelatedWar();
     await db.insert(sector).values({ sector: 203, villageId: "b" });
-    await insertUsers([
-      { userId: "boss", username: "boss", isAi: true, isCypherBoss: true },
-    ]);
+    await insertUsers([cypherBoss]);
 
     // A concurrent scheduler assigns these same two sectors to the other war first.
     const racing = beforeStatements(db, warCypherHunt, [
@@ -816,9 +923,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect((await db.query.warCypherHunt.findMany()).map((hunt) => hunt.warId)).toEqual(
       ["other"],
     );
-    await insertUsers([
-      { userId: "camp-ai", username: "camp-ai", isAi: true, isWarCamp: true },
-    ]);
+    await insertUsers([campGuardian]);
     await syncWarCamps(db, wars);
     expect(await db.query.warCamp.findMany()).toHaveLength(0);
 
@@ -837,16 +942,7 @@ describeWithDatabase("objective war atomic strategic actions", () => {
       { sector: 211, villageId: "a" },
       { sector: 212, villageId: "b" },
     ]);
-    await insertUsers([
-      { userId: "camp-ai", username: "camp-guardian", isAi: true, isWarCamp: true },
-      {
-        userId: "cypher-ai",
-        username: "cypher-boss",
-        isAi: true,
-        isCypherBoss: true,
-        maxHealth: 1000,
-      },
-    ]);
+    await insertUsers([campGuardian, cypherBoss]);
     await db.insert(warCamp).values([
       {
         id: "w:0",

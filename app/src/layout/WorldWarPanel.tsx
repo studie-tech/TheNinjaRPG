@@ -703,12 +703,10 @@ export const WorldWarPanel = ({
                         <p className="font-semibold">{name}</p>
                         <p className="text-muted-foreground text-xs">
                           {objective.task === "espionage"
-                            ? `+${"value" in objective ? objective.value : 0} espionage`
-                            : `${"value" in objective ? objective.value : 0} shrine sabotage damage`}
+                            ? `+${objective.value} espionage`
+                            : `${objective.value} shrine sabotage damage`}
                           {" · "}
-                          {"durationSeconds" in objective
-                            ? formatSecondsToTimeDisplay(objective.durationSeconds)
-                            : ""}
+                          {formatSecondsToTimeDisplay(objective.durationSeconds)}
                         </p>
                       </div>
                       <Button

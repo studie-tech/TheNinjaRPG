@@ -47,6 +47,7 @@ import {
 import { castElderVoteEntry, fetchElderVotes } from "@/libs/elder";
 import {
   areWarObjectivesRevealed,
+  getCypherHuntNotice,
   getLivingWorldWarParticipants,
   getWarObjectives,
   getWarSide,
@@ -174,6 +175,7 @@ import {
   insertGameSettingForSetWorldWarRules,
   listActiveWarsForWorldWarCancellation,
   listAllSectorsForWorldWar,
+  listVillagesForWorldWar,
 } from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -448,14 +450,14 @@ export const warRouter = createTRPCRouter({
   getWorldWarPreview: protectedProcedure.query(async ({ ctx }) => {
     const [user, villages, activeWars, allSectors, rules] = await Promise.all([
       fetchUser(ctx.drizzle, ctx.userId),
-      fetchVillages(ctx.drizzle),
+      listVillagesForWorldWar(ctx.drizzle),
       listActiveWarsForWorldWarCancellation(ctx.drizzle),
       listAllSectorsForWorldWar(ctx.drizzle),
       fetchWorldWarRules(ctx.drizzle),
     ]);
     if (!canTriggerWorldWar(user.role)) return null;
     const eligibleVillages = villages
-      .filter((v) => isWorldWarEligibleVillage(v))
+      .filter(isWorldWarEligibleVillage)
       .map((v) => ({
         id: v.id,
         name: v.name,
@@ -591,13 +593,18 @@ export const warRouter = createTRPCRouter({
         worldWar && activeWar.combatStartedAt
           ? activeWar.combatStartedAt.getTime() > dayStart.getTime()
           : false;
+      const missionTask =
+        side && isObjectiveWarActive(activeWar, now)
+          ? areWarObjectivesRevealed(activeWar, side)
+            ? "sabotage"
+            : "espionage"
+          : null;
       return {
         war: maskWarObjectives(activeWar, user.villageId, isLeader, ctx.userId),
-        missions: side
+        missions: missionTask
           ? missions
               .filter(
                 ({ mission, prerequisite }) =>
-                  isObjectiveWarActive(activeWar) &&
                   isAvailableUserQuests(
                     mission,
                     { ...user, completedQuests: prerequisite ? [prerequisite] : [] },
@@ -605,16 +612,22 @@ export const warRouter = createTRPCRouter({
                     true,
                   ).check,
               )
-              .flatMap(({ mission: q }) =>
-                q.content.objectives
-                  .filter(
-                    (o) =>
-                      (o.task === "espionage" &&
-                        !areWarObjectivesRevealed(activeWar, side)) ||
-                      (o.task === "sabotage" &&
-                        areWarObjectivesRevealed(activeWar, side)),
+              .flatMap(({ mission: { id: questId, name, content } }) =>
+                content.objectives.flatMap((objective) => {
+                  if (
+                    objective.task !== missionTask ||
+                    !("durationSeconds" in objective)
                   )
-                  .map((o) => ({ questId: q.id, name: q.name, objective: o })),
+                    return [];
+                  const { id, value, durationSeconds } = objective;
+                  return [
+                    {
+                      questId,
+                      name,
+                      objective: { id, task: missionTask, value, durationSeconds },
+                    },
+                  ];
+                }),
               )
           : [],
         camps,
@@ -947,41 +960,25 @@ export const warRouter = createTRPCRouter({
    */
   getWarCypherNotices: protectedProcedure.query(async ({ ctx }) => {
     const rows = await listWarCypherHuntForNotices(ctx.drizzle, ctx);
-    const seen = new Set<string>();
-    const notices = [];
-    for (const row of rows) {
-      if (seen.has(row.hunt.id)) continue;
-      seen.add(row.hunt.id);
-      if (row.warType === "WORLD_WAR") {
-        const participant = row.worldWarCypherParticipant;
-        if (!row.worldWarParticipantVillageId || !participant) continue;
-        notices.push({
-          ...maskWorldWarCypherHuntForViewer(
-            { ...row.hunt, participants: [participant] },
-            row.worldWarParticipantVillageId,
-            row.rules,
-            new Map(),
-          ),
-          warType: row.warType,
-        });
-        continue;
-      }
+    return rows.flatMap((row) => {
       const side =
         row.mercenarySideVillageId ??
         (row.userVillageId === row.attackerVillageId ||
         row.userVillageId === row.defenderVillageId
           ? row.userVillageId
           : row.allySupportVillageId);
-      if (!side) continue;
-      notices.push({
-        ...maskCypherHuntForViewer(row.hunt, side, {
-          attackerVillageId: row.attackerVillageId,
-          rules: row.rules,
-        }),
-        warType: row.warType,
-      });
-    }
-    return notices;
+      const own =
+        row.warType === "WORLD_WAR"
+          ? row.participant
+          : side === row.attackerVillageId
+            ? row.attacker
+            : side === row.defenderVillageId
+              ? row.defender
+              : null;
+      return own
+        ? [{ ...getCypherHuntNotice(row, own, row.rules), warType: row.warType }]
+        : [];
+    });
   }),
   /** Let a side's Kage/Elder (or faction Leader/Co-Leader) unveil its Cypher Boss sector once encryption hits 100%. */
   decryptCypherHunt: protectedProcedure

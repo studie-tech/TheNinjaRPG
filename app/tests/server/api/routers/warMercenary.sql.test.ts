@@ -334,10 +334,14 @@ describeWithDatabase("war mercenary contracts", () => {
       .where(eq(questHistory.id, "history"));
     await db.update(clan).set({ coLeader3: null }).where(eq(clan.id, "f"));
     const measured = await recordQueries(panel);
-    expect(measured.result).toMatchObject({
-      canDecrypt: false,
-      missions: [{ questId: "espionage" }],
-    });
+    expect(measured.result?.canDecrypt).toBe(false);
+    expect(measured.result?.missions).toEqual([
+      {
+        questId: "espionage",
+        name: "Spy",
+        objective: { id: "spy", task: "espionage", durationSeconds: 1, value: 10 },
+      },
+    ]);
     expect(measured.roundTrips).toBe(1);
     expect(
       measured.statements.filter((query) =>
@@ -374,6 +378,11 @@ describeWithDatabase("war mercenary contracts", () => {
       { user: { username: "PrivateNinja" } },
     ]);
     expect(self?.userCypherTeamId).toBe(teamId);
+    const notices = (userId: string) =>
+      callerForDatabase(warRouter, userId, db).getWarCypherNotices();
+    expect(await notices("merc")).toMatchObject([{ id: "hunt", sector: 101 }]);
+    expect(await notices("enemy")).toMatchObject([{ id: "hunt", sector: null }]);
+    expect(await notices("merc2")).toEqual([]);
   });
 
   it("counts claimed and fighting groups per side and hunt without exposing their seats", async () => {

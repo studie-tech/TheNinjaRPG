@@ -784,6 +784,21 @@ export type MaskedWarCypherHunt = {
   rivals?: MaskedCypherHuntRival[];
 };
 
+/** Only the viewer's own decryption unlocks a boss sector in notices and war panels. */
+export const getCypherHuntNotice = (
+  hunt: Pick<WarCypherHunt, "id" | "endsAt">,
+  own:
+    | Pick<WarCypherHuntParticipant, "progress" | "sector" | "decryptedAt">
+    | undefined,
+  rules: Partial<WarRules> | null | undefined,
+) => ({
+  id: hunt.id,
+  endsAt: hunt.endsAt,
+  target: resolveWarRules(rules).cypherHuntTarget,
+  ownProgress: own?.progress ?? 0,
+  sector: own?.decryptedAt ? own.sector : null,
+});
+
 /** Mask hidden sectors and project a viewer-safe Cypher Hunt view for a World War participant. */
 export const maskWorldWarCypherHuntForViewer = (
   hunt: WarCypherHunt & { participants: WarCypherHuntParticipant[] },
@@ -791,7 +806,6 @@ export const maskWorldWarCypherHuntForViewer = (
   rules: Partial<WarRules> | null | undefined,
   villageNames: ReadonlyMap<string, string>,
 ): MaskedWarCypherHunt => {
-  const target = resolveWarRules(rules).cypherHuntTarget;
   const own = hunt.participants.find((p) => p.villageId === sideVillageId);
   const rivals: MaskedCypherHuntRival[] = hunt.participants
     .filter((p) => p.villageId !== sideVillageId)
@@ -814,16 +828,12 @@ export const maskWorldWarCypherHuntForViewer = (
     );
   const topRival = rivals[0];
   return {
-    id: hunt.id,
+    ...getCypherHuntNotice(hunt, own, rules),
     warId: hunt.warId,
     startsAt: hunt.startsAt,
-    endsAt: hunt.endsAt,
-    target,
-    ownProgress: own?.progress ?? 0,
     enemyProgress: topRival?.progress ?? 0,
     decryptedAt: own?.decryptedAt ?? null,
     enemyDecrypted: Boolean(topRival?.decrypted),
-    sector: own?.decryptedAt ? own.sector : null,
     ownBossMaxHealth: own?.bossMaxHealth ?? 0,
     ownBossCurrentHealth: own?.bossCurrentHealth ?? 0,
     enemyBossMaxHealth: 100,
@@ -845,21 +855,18 @@ export const maskCypherHuntForViewer = (
   const enemyDecryptedAt = isAttacker
     ? hunt.defenderDecryptedAt
     : hunt.attackerDecryptedAt;
+  const own = {
+    progress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
+    sector: isAttacker ? hunt.attackerSector : hunt.defenderSector,
+    decryptedAt,
+  };
   return {
-    id: hunt.id,
+    ...getCypherHuntNotice(hunt, own, activeWar.rules),
     warId: hunt.warId,
     startsAt: hunt.startsAt,
-    endsAt: hunt.endsAt,
-    target: resolveWarRules(activeWar.rules).cypherHuntTarget,
-    ownProgress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
     enemyProgress: isAttacker ? hunt.defenderProgress : hunt.attackerProgress,
     decryptedAt,
     enemyDecrypted: !!enemyDecryptedAt,
-    sector: decryptedAt
-      ? isAttacker
-        ? hunt.attackerSector
-        : hunt.defenderSector
-      : null,
     ownBossMaxHealth: isAttacker
       ? hunt.attackerBossMaxHealth
       : hunt.defenderBossMaxHealth,

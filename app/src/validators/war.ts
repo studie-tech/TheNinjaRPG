@@ -23,7 +23,7 @@ export type WarSettlement = {
   notificationContent: string;
   /** Winner settlement ID for N-sided World Wars; absent on 2-sided wars. */
   winnerVillageId?: string | null;
-  /** Multiplier applied to victory rewards (2 for World War, 1 for standard wars). */
+  /** Victory reward multiplier frozen in the World War settlement. */
   rewardMultiplier?: number;
   /** Epoch milliseconds captured by the terminal write; absent on older receipts. */
   cleanupCutoff?: number;

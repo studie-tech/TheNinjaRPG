@@ -352,7 +352,10 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     expect(attack.statements).toHaveLength(1);
     expect(attack.result[0]?.warObjectives).toEqual([local]);
-    expect(attack.result[0]?.participants).toEqual(saved.participants);
+    expect(attack.result[0]?.participants).toHaveLength(saved.participants.length);
+    expect(attack.result[0]?.participants).toEqual(
+      expect.arrayContaining(saved.participants),
+    );
     await db.update(userData).set({ status: "AWAKE", sector: local.sector });
     const [mapWar] = await listWarForGetSectorData(db);
     expect(mapWar).not.toHaveProperty("warObjectives");
@@ -514,10 +517,24 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       );
     expect(await enter("v-horizon", 110)).toBe(true);
     const kage = callerForDatabase(warRouter, "kage-konoki", db);
+    expect(await kage.getWarCypherNotices()).toEqual([
+      {
+        id: "hunt",
+        warType: "WORLD_WAR",
+        endsAt: window.endsAt,
+        target: defaultWorldWarRules.cypherHuntTarget,
+        ownProgress: defaultWorldWarRules.cypherHuntTarget,
+        sector: null,
+      },
+    ]);
     expect(await kage.decryptCypherHunt({ huntId: "hunt" })).toMatchObject({
       success: true,
       sector: 110,
     });
+    expect(await kage.getWarCypherNotices()).toMatchObject([{ sector: 110 }]);
+    expect(
+      await callerForDatabase(warRouter, "outlaw-1", db).getWarCypherNotices(),
+    ).toEqual([]);
     expect((await kage.decryptCypherHunt({ huntId: "hunt" })).success).toBe(false);
     await db
       .update(warParticipant)
@@ -529,6 +546,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       expect(await enter("v-konoki", destination)).toBe(true);
     }
     await db.update(warCypherHunt).set({ resolvedAt: new Date() });
+    expect(await kage.getWarCypherNotices()).toEqual([]);
     expect(await enter("v-horizon", 110)).toBe(true);
   });
 
@@ -989,6 +1007,9 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       shrinesPerSide: WORLD_WAR_SHRINES_PER_SIDE,
       temporaryShrineCount: objectives.length,
     });
+    expect(preview?.eligibleVillages.map((v) => v.id).sort()).toEqual(
+      participants.map((p) => p.villageId).sort(),
+    );
     expect(objectives.every((o) => o.isTemporary)).toBe(true);
     expect(
       objectives.filter((o) => o.villageId === "v-konoki" && o.isTemporary),

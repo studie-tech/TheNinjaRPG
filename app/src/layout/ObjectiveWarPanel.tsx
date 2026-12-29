@@ -393,15 +393,8 @@ export const ObjectiveWarPanel = ({
               <div>
                 <h3 className="font-semibold">{mission.name}</h3>
                 <p className="text-muted-foreground text-sm">
-                  {formatSecondsToTimeDisplay(
-                    "durationSeconds" in mission.objective
-                      ? mission.objective.durationSeconds
-                      : 0,
-                  )}{" "}
-                  ·{" "}
-                  {"value" in mission.objective
-                    ? mission.objective.value.toLocaleString()
-                    : 0}{" "}
+                  {formatSecondsToTimeDisplay(mission.objective.durationSeconds)} ·{" "}
+                  {mission.objective.value.toLocaleString()}{" "}
                   {mission.objective.task === "espionage"
                     ? "espionage points"
                     : "shrine damage"}
