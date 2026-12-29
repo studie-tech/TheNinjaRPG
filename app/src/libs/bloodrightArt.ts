@@ -46,7 +46,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#64b2e6",
   },
   // Bakuhatsu
-  "RNUcHSH2c00IhOLc2C9aJ": {
+  RNUcHSH2c00IhOLc2C9aJ: {
     crest: `${CDN}OVOtHC0SUTHD69iUDkwno.webp`,
     star: `${CDN}Hzww9EQvYURJXEUDZLqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv`,
     color: "#ff5a36",
@@ -58,7 +58,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#f03a45",
   },
   // Blue Blade Eyes
-  "clh4d6qo4000itb0hrx8t06wq": {
+  clh4d6qo4000itb0hrx8t06wq: {
     crest: `${CDN}Hzww9EQvYURJzWquh9emvaQu94EYJs8HpxVzofny6iPtbgCZ`,
     star: `${CDN}1F4relOQmN2t9KFipN4jM.webp`,
     color: "#41b4f0",
@@ -70,37 +70,37 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#a67be6",
   },
   // Crystal Essence
-  "ssevlOGQ4JjPn2sHZtq0c": {
+  ssevlOGQ4JjPn2sHZtq0c: {
     crest: `${CDN}Hzww9EQvYURJwnkmN9T2j854CWbaITZyegfXimvd7s16cO0h`,
     star: `${CDN}Hzww9EQvYURJI1cM0ZxfOewksxBoS1HQCihpL7c42Ky9uUFv`,
     color: "#4be6da",
   },
   // Ethereal Monarch
-  "IxhIoLEmznqdcnc_6MCN9": {
+  IxhIoLEmznqdcnc_6MCN9: {
     crest: `${CDN}5XVFkadNRf6DLws8Z3qw7.webp`,
     star: `${CDN}3aRelSy8-DiG20kNZyqil.webp`,
     color: "#45e6cf",
   },
   // Eyes of the Forsaken King
-  "r3nBY_Th4_ZAIUfhx1jdy": {
+  r3nBY_Th4_ZAIUfhx1jdy: {
     crest: `${CDN}m_F8IznBaVsxbbG7fQceS.webp`,
     star: `${CDN}5bMyJfpkLydzSvEo0x0Qk.webp`,
     color: "#e6be7c",
   },
   // Heavenly Sonata
-  "clh4d6q6s000atb0h0qdqdh1z": {
+  clh4d6q6s000atb0h0qdqdh1z: {
     crest: `${CDN}PO2aebLSRmASKihRfMzh0.webp`,
     star: `${CDN}Hzww9EQvYURJ2qyZMKnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8`,
     color: "#7a80f0",
   },
   // Houkyuken
-  "ALoGrHuBY5Ml9bJG_DILe": {
+  ALoGrHuBY5Ml9bJG_DILe: {
     crest: `${CDN}Hzww9EQvYURJTXYqaGO5IU29dZYJPoOKSh5vmlqatMub3Eig`,
     star: `${CDN}Hzww9EQvYURJuf18haCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b`,
     color: "#f0483f",
   },
   // Hyouga Yui
-  "lPcN4q0dtX2muWT2KlXGg": {
+  lPcN4q0dtX2muWT2KlXGg: {
     crest: `${CDN}Hzww9EQvYURJS015Tk3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH`,
     star: `${CDN}QpBYO6IOFGWw71fFCqaFL.webp`,
     color: "#3f86f0",
@@ -112,49 +112,49 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#c9d4e2",
   },
   // Kyuko-sei
-  "Y10fxyLR39IBJ3ICkAdEp": {
+  Y10fxyLR39IBJ3ICkAdEp: {
     crest: `${CDN}Hzww9EQvYURJQpykI3jhzBPya1rwfCIqOTU0cV5xgsMeo3u2`,
     star: `${CDN}Hzww9EQvYURJCzsEL26OYrIJuNP1pvSyz29edFtKbngjRcAm`,
     color: "#f0a446",
   },
   // Oblivion Seal
-  "wasIGmDuczwD9PB89gML6": {
+  wasIGmDuczwD9PB89gML6: {
     crest: `${CDN}mMfscqUKfNcpOqRJhoPET.webp`,
     star: `${CDN}9SUEY8pnEt_x-Fh18NDn0.webp`,
     color: "#8d45f5",
   },
   // Shadow Weaver
-  "d0WYPbbsVx7Y_i0fddwxc": {
+  d0WYPbbsVx7Y_i0fddwxc: {
     crest: `${CDN}Hzww9EQvYURJP6W8HWpKeUGyX2kj6u45AOQiSa1zYH0mqZoc`,
     star: `${CDN}Hzww9EQvYURJ2HrqG4onMXlcRpYmJ5do0zKw4Qx6PVEtBa9b`,
     color: "#a9a4e0",
   },
   // Shakunetsu Sakura
-  "aa1lZukkHpz6ihmcxLaei": {
+  aa1lZukkHpz6ihmcxLaei: {
     crest: `${CDN}OZH45hSaaNyUeNdjJ7sIl.webp`,
     star: `${CDN}ykTDuk9lqqNDuelGaXzTt.webp`,
     color: "#f04aae",
   },
   // Shinrai Ou
-  "xO4Dycx7FFEqxwvAEXBxY": {
+  xO4Dycx7FFEqxwvAEXBxY: {
     crest: `${CDN}Hzww9EQvYURJHu76pMQvYURJhgs76VZtf9wxpMa13Cq0iOnr`,
     star: `${CDN}Hzww9EQvYURJmiihKlHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap`,
     color: "#8592f0",
   },
   // Shinseina Ki
-  "vA8I_7iBNgvkuKOpnG1yD": {
+  vA8I_7iBNgvkuKOpnG1yD: {
     crest: `${CDN}oQIb_bcCRE5OpYBzq2pXe.webp`,
     star: `${CDN}GpPvWTwL-siLpo1ceAF5A.webp`,
     color: "#f0a63c",
   },
   // Shiroi Youso
-  "vv45N2En3p8VrNcU2acd8": {
+  vv45N2En3p8VrNcU2acd8: {
     crest: `${CDN}3ka0rnMESWGtFURYCW3iT.webp`,
     star: `${CDN}taY4nUmEWIHiRPL0gi0Gy.webp`,
     color: "#eab35e",
   },
   // Suragu
-  "Ksb6ogNqc5mp4l_hRgPuW": {
+  Ksb6ogNqc5mp4l_hRgPuW: {
     crest: `${CDN}GUz33gszh1xPI_XDChY8-.webp`,
     star: `${CDN}8kzhPHMTxp75lbwufh2yD.webp`,
     color: "#f0803a",
@@ -166,7 +166,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#ff6834",
   },
   // Teno Yuki
-  "clh4d6qjs000gtb0hr357gjvv": {
+  clh4d6qjs000gtb0hr357gjvv: {
     crest: `${CDN}afW3NcvNFmbr8crEEVtnR.webp`,
     star: `${CDN}flgnucaSx1iW3TKZlM09K.webp`,
     color: "#bcd3ea",
@@ -178,7 +178,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     color: "#3f86f0",
   },
   // Vaporia
-  "f7IgtcsLqomqmmBgAYS1O": {
+  f7IgtcsLqomqmmBgAYS1O: {
     crest: `${CDN}MGda7zjdmEMBFHl6PzNq8.webp`,
     star: `${CDN}LTgq-Pqc7Y9ZaQCuVV4um.webp`,
     color: "#3a8cf0",
@@ -196,13 +196,13 @@ const BLOODRIGHT_ACCENTS: Record<string, string> = {
   // Godstorm Eclipse
   "szai-IgtB7PLubojIIlh-": "#9a55f0",
   // Night Parade of A Thousand Demons
-  "r_99Xg8SIOYw2awCMSR7e": "#ff4b3e",
+  r_99Xg8SIOYw2awCMSR7e: "#ff4b3e",
   // Sands of Time
   "yzbSbZ5rqRVIjiwN-farx": "#e8b670",
   // Tetsugan
   "T-MyR4yQ1_aVbaJDLoI07": "#7fa6d8",
   // Sea-King's Blessing
-  "juZy8qwituqM2Km6cOiL4": "#2f8cff",
+  juZy8qwituqM2Km6cOiL4: "#2f8cff",
 };
 
 /** Accents by the first element among a bloodline's jutsu effects. */

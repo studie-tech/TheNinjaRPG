@@ -1,3 +1,4 @@
+import alea from "alea";
 import {
   BufferImageSource,
   Container,
@@ -52,7 +53,7 @@ export const createBloodrightScene = async (options: {
   const isLight = options.theme === "light";
   const hue = colorChannels(art.color);
   const ground = hue.map((value, index) =>
-    isLight ? LIGHT_GROUND[index]! * 0.92 + value * 0.08 : 0.03 + value * 0.055,
+    isLight ? (LIGHT_GROUND[index] ?? 1) * 0.92 + value * 0.08 : 0.03 + value * 0.055,
   );
   const game = await createGameRenderer({
     surface: "bloodright",
@@ -149,32 +150,19 @@ export const createBloodrightScene = async (options: {
       emblemMesh.dispose();
     });
 
-    const branches = new Map(
-      layout.branches.map((branch) => {
-        const node = layout.nodes.find((entry) => entry.optionId === branch.optionId);
-        return [
-          branch.optionId,
-          {
-            branch,
-            node,
-            line: createLevel(),
-            beam: createLevel(),
-            uniforms: new UniformGroup({
-              uHue: vec3(hue),
-              uTime: float(0),
-              uIsLight: float(isLight ? 1 : 0),
-              uLevel: float(0),
-              uPulse: float(-1),
-            }),
-            /** Where the pulse meets the emblem, how far that is and the way it was heading. */
-            arrival: { x: 0, y: 0, distance: 0, angle: 0 },
-            boxAngle: 0,
-            pulseFrom: null as number | null,
-            mesh: null as ReturnType<typeof createRibbon> | null,
-          },
-        ] as const;
-      }),
-    );
+    const branches = new Map<string, BranchState>();
+    for (const branch of layout.branches)
+      branches.set(branch.optionId, {
+        branch,
+        node: layout.nodes.find((entry) => entry.optionId === branch.optionId),
+        line: createLevel(),
+        beam: createLevel(),
+        uniforms: createBranchUniforms(hue, isLight),
+        arrival: { x: 0, y: 0, distance: 0, angle: 0 },
+        boxAngle: 0,
+        pulseFrom: null,
+        ribbon: null,
+      });
     const stages = Array.from({ length: BLOODRIGHT_STAGES }, createLevel);
     const full = createLevel();
     const warmth = createLevel();
@@ -189,7 +177,7 @@ export const createBloodrightScene = async (options: {
     let width = game.renderer.width;
 
     game.own(() => {
-      for (const { mesh } of branches.values()) mesh?.dispose();
+      for (const { ribbon } of branches.values()) ribbon?.dispose();
     });
     game.setResize((nextWidth) => {
       width = nextWidth;
@@ -201,9 +189,9 @@ export const createBloodrightScene = async (options: {
         sprite.position.set(width / 2, layout.centerY);
       for (const entry of branches.values()) {
         const points = branchPoints(entry.branch, width);
-        entry.mesh?.dispose();
-        entry.mesh = createRibbon(points, entry.uniforms);
-        branchLayer.addChild(entry.mesh.mesh);
+        entry.ribbon?.dispose();
+        entry.ribbon = createRibbon(points, entry.uniforms);
+        branchLayer.addChild(entry.ribbon.mesh);
         entry.arrival = arrivalOf(points, width / 2, layout.centerY);
         if (entry.node)
           entry.boxAngle = Math.atan2(
@@ -293,7 +281,7 @@ export const createBloodrightScene = async (options: {
             ? entry.arrival.distance * progress * progress * (1.6 - 0.6 * progress)
             : -1;
         entry.uniforms.update();
-        if (entry.mesh) entry.mesh.mesh.visible = line > 0.01;
+        if (entry.ribbon) entry.ribbon.mesh.visible = line > 0.01;
         if (entry.pulseFrom !== null && progress >= 1) {
           entry.pulseFrom = null;
           const { x, y, angle } = entry.arrival;
@@ -408,6 +396,15 @@ const createQuad = (
   };
 };
 
+const createBranchUniforms = (hue: Channels, isLight: boolean) =>
+  new UniformGroup({
+    uHue: vec3(hue),
+    uTime: float(0),
+    uIsLight: float(isLight ? 1 : 0),
+    uLevel: float(0),
+    uPulse: float(-1),
+  });
+
 /** A strip of constant width along a branch, measured from its option's box. */
 const createRibbon = (
   points: readonly (readonly [number, number])[],
@@ -470,7 +467,8 @@ const arrivalOf = (
   let distance = 0;
   let previous = points[0];
   for (const point of points) {
-    if (previous) distance += Math.hypot(point[0] - previous[0], point[1] - previous[1]);
+    if (previous)
+      distance += Math.hypot(point[0] - previous[0], point[1] - previous[1]);
     previous = point;
     if (Math.hypot(point[0] - centerX, point[1] - centerY) < EMBLEM_EDGE) break;
   }
@@ -553,7 +551,8 @@ const createSparks = (texture: Texture, hue: Channels, isLight: boolean) => {
         sprite.width = spark.size + speed * (spark.isEmber ? 0.02 : 0.07);
         sprite.height = spark.size;
         sprite.alpha =
-          Math.min(1, remaining * 1.6) * (spark.isEmber ? Math.min(1, spark.age * 3) : 1);
+          Math.min(1, remaining * 1.6) *
+          (spark.isEmber ? Math.min(1, spark.age * 3) : 1);
       }
     },
   };
@@ -565,8 +564,7 @@ const createSparks = (texture: Texture, hue: Channels, isLight: boolean) => {
  */
 const createNoiseTexture = () => {
   const values = new Float32Array(NOISE_SIZE * NOISE_SIZE);
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const random = alea("bloodright-light");
   const smooth = (value: number) => value * value * (3 - 2 * value);
   let amplitude = 1;
   for (let cells = 5; cells <= 80; cells *= 2) {
@@ -615,7 +613,13 @@ const createNoiseTexture = () => {
 };
 
 /** A value easing between states, with heat that cools after it arrives. */
-type Level = { from: number; to: number; start: number; duration: number; heat: number };
+type Level = {
+  from: number;
+  to: number;
+  start: number;
+  duration: number;
+  heat: number;
+};
 const createLevel = (): Level => ({ from: 0, to: 0, start: 0, duration: 0, heat: 0 });
 const levelAt = ({ from, to, start, duration }: Level, time: number) => {
   if (time < start) return from;
@@ -665,6 +669,19 @@ const vec4Array = (size: number) => ({
 });
 
 type Channels = [number, number, number];
+type BranchState = {
+  branch: BloodrightLayout["branches"][number];
+  node: BloodrightLayout["nodes"][number] | undefined;
+  /** How far the branch itself and the light aimed at its box have lit up. */
+  line: Level;
+  beam: Level;
+  uniforms: ReturnType<typeof createBranchUniforms>;
+  /** Where a pulse meets the emblem, how far it travels there and its outward heading. */
+  arrival: { x: number; y: number; distance: number; angle: number };
+  boxAngle: number;
+  pulseFrom: number | null;
+  ribbon: ReturnType<typeof createRibbon> | null;
+};
 type SparkState = {
   sprite: Sprite;
   x: number;

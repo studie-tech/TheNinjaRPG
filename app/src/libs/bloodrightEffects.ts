@@ -133,7 +133,8 @@ const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
     tag.calculation === "percentage";
   const amount = `+${value.toLocaleString("en-US")}`;
   // A percentage of a percentage would read as added points without saying so.
-  if (mode === "PERCENT") return isPercentage ? `+${value}% of its value` : `+${value}%`;
+  if (mode === "PERCENT")
+    return isPercentage ? `+${value}% of its value` : `+${value}%`;
   const unit = field === "health" ? " HP" : isPercentage ? "%" : "";
   return `${amount}${unit}${field === "powerPerLevel" ? " per level" : ""}`;
 };

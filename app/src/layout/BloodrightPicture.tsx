@@ -103,7 +103,8 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
   useEffect(() => {
     const ids = activeKey ? activeKey.split(",") : [];
     if (isReady) scene.current?.setActive(ids);
-    const added = shownActive.current && ids.find((id) => !shownActive.current?.includes(id));
+    const added =
+      shownActive.current && ids.find((id) => !shownActive.current?.includes(id));
     shownActive.current = ids;
     const node = layout.nodes.find(({ optionId }) => optionId === added);
     // Follow the light into the emblem when that keeps the chosen box in view too.
@@ -120,7 +121,9 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
   return (
     <div
       className="relative isolate mx-auto w-full max-w-[560px] overflow-hidden rounded-lg border bg-[color-mix(in_oklab,var(--bloodright)_9%,#fffaf0)] dark:bg-[color-mix(in_oklab,var(--bloodright)_9%,#08060a)]"
-      style={{ height: layout.height, "--bloodright": art.color } as React.CSSProperties}
+      style={
+        { height: layout.height, "--bloodright": art.color } as React.CSSProperties
+      }
     >
       <div ref={mount} className="pointer-events-none absolute inset-0" aria-hidden />
       <svg
@@ -205,7 +208,7 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
                 />
                 <h4
                   className={cn(
-                    "bg-card z-10 -mt-[6px] max-w-full text-balance rounded-full border px-[8px] py-[3px] text-center font-bold text-[13px] leading-tight",
+                    "bg-card z-10 -mt-[6px] max-w-full rounded-full border px-[8px] py-[3px] text-center text-[13px] leading-tight font-bold text-balance",
                     isLit && "border-[var(--bloodright)]",
                   )}
                 >
@@ -234,29 +237,30 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
             data-bloodright-option={optionId}
             className={cn(
               "absolute flex w-[45%] -translate-x-1/2 scroll-mt-4 scroll-mb-[230px] flex-col items-center justify-center gap-px rounded-[10px] border-[1.5px] px-[4px] text-center transition duration-300",
-              "focus-visible:outline-3 focus-visible:outline-foreground focus-visible:outline-offset-2",
+              "focus-visible:outline-foreground focus-visible:outline-3 focus-visible:outline-offset-2",
               isActive
                 ? "border-[var(--bloodright)] bg-[color-mix(in_oklab,var(--bloodright)_24%,var(--color-card))] shadow-[0_0_16px_-2px_var(--bloodright)]"
                 : "bg-card border-[color-mix(in_oklab,var(--bloodright)_45%,var(--color-card))]",
               isFull && !isActive && "text-muted-foreground",
-              selectedId === optionId && "outline-3 outline-foreground outline-offset-1",
+              selectedId === optionId &&
+                "outline-foreground outline-3 outline-offset-1",
             )}
             style={{ left: `${x}%`, top: y, height: BLOODRIGHT_NODE_HEIGHT }}
           >
             <b className="line-clamp-2 text-[13.5px] leading-tight">{option.name}</b>
             {first && (
               <>
-                <span className="line-clamp-1 text-[12px] text-muted-foreground leading-tight">
+                <span className="text-muted-foreground line-clamp-1 text-[12px] leading-tight">
                   {first.label}
                 </span>
-                <span className="font-bold text-[14px] text-teal-700 leading-tight dark:text-teal-300">
+                <span className="text-[14px] leading-tight font-bold text-teal-700 dark:text-teal-300">
                   {first.amount}
                   {gains.length > 1 && ` and ${gains.length - 1} more`}
                 </span>
               </>
             )}
             {isActive && (
-              <span className="absolute -top-[10px] -right-[4px] grid h-[22px] w-[22px] place-items-center rounded-full border-2 border-card bg-[var(--bloodright)] text-black">
+              <span className="border-card absolute -top-[10px] -right-[4px] grid h-[22px] w-[22px] place-items-center rounded-full border-2 bg-[var(--bloodright)] text-black">
                 <Check className="h-[13px] w-[13px]" strokeWidth={4} aria-hidden />
                 <span className="sr-only">Active</span>
               </span>

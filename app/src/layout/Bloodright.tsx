@@ -11,7 +11,10 @@ import {
   SKILL_TREE_RESET_FREE,
 } from "@/drizzle/constants";
 import { useBloodrightMutations } from "@/hooks/bloodright";
-import { BloodrightPicture, type BloodrightPlayerOption } from "@/layout/BloodrightPicture";
+import {
+  BloodrightPicture,
+  type BloodrightPlayerOption,
+} from "@/layout/BloodrightPicture";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -80,7 +83,7 @@ export const Bloodright = () => {
       {user.bloodline && (
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <div>
-            <h3 className="font-bold text-lg leading-tight">{user.bloodline.name}</h3>
+            <h3 className="text-lg leading-tight font-bold">{user.bloodline.name}</h3>
             <p className="text-muted-foreground text-sm">Rank {user.bloodline.rank}</p>
           </div>
           {!!options.length && (
@@ -149,7 +152,9 @@ export const Bloodright = () => {
                       )}
                     </div>
                     <Gains option={option} />
-                    <p className="text-muted-foreground text-sm">{option.description}</p>
+                    <p className="text-muted-foreground text-sm">
+                      {option.description}
+                    </p>
                     <p className="text-muted-foreground text-sm">
                       {option.seichiSilverCost.toLocaleString()} Seichi Silver
                     </p>
@@ -243,16 +248,19 @@ const OptionPanel: React.FC<{
   return (
     <section
       aria-label={option.name}
-      className="bg-popover sticky bottom-[min(var(--game-bottom-nav-h,0px),calc(4.75rem+env(safe-area-inset-bottom)))] z-20 space-y-1 rounded-lg border-t-4 border-primary p-4 shadow-2xl"
+      className="bg-popover border-primary sticky bottom-[min(var(--game-bottom-nav-h,0px),calc(4.75rem+env(safe-area-inset-bottom)))] z-20 space-y-1 rounded-lg border-t-4 p-4 shadow-2xl"
       onKeyDown={(event) => {
         // Escape inside the refund confirmation closes that dialog alone.
-        if (event.key === "Escape" && event.currentTarget.contains(event.target as Node))
+        if (
+          event.key === "Escape" &&
+          event.currentTarget.contains(event.target as Node)
+        )
           props.onClose();
       }}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h4 ref={heading} tabIndex={-1} className="font-bold text-lg outline-hidden">
+          <h4 ref={heading} tabIndex={-1} className="text-lg font-bold outline-hidden">
             {option.name}
           </h4>
           <p className="text-sm">{option.jutsu?.name}</p>
