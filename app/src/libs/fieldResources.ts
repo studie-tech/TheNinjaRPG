@@ -9,6 +9,7 @@ import {
   postCells,
   resolveSectorAnchor,
 } from "@/libs/sector-map/validation";
+import { rewardPayloads } from "@/validators/rewardPackages";
 
 export type ResourceKind = "ore" | "flower" | "moss" | "grass" | "crystal";
 export type ResourceAppearance = {
@@ -133,7 +134,15 @@ export const fieldObjective = (quest: FieldQuest) => {
     !objective.collect_time_minutes ||
     objective.locationType !== "random" ||
     objective.overworldPlacementId ||
-    objective.attackers?.length
+    objective.attackers?.length ||
+    [...rewardPayloads(objective), ...rewardPayloads(quest.content.reward)].some(
+      (reward) =>
+        reward.reward_hunter_items ||
+        (reward.reward_rank && reward.reward_rank !== "NONE") ||
+        (reward.reward_village_membership &&
+          reward.reward_village_membership !== "NONE") ||
+        ("reward_level" in reward && !!reward.reward_level),
+    )
   )
     return;
   return objective;
@@ -206,8 +215,9 @@ export const resourcePockets = (
     excluded.add(key(point));
     for (const neighbor of getNeighborCoordinates(point)) excluded.add(key(neighbor));
   };
+  const exits = new Set(map.exits.map((exit) => exit.fromAnchor));
   for (const anchor of map.anchors) {
-    if (!anchor.key.startsWith("resource."))
+    if (anchor.post || exits.has(anchor.key) || !anchor.key.startsWith("resource."))
       for (const point of postCells(anchor)) reserve(point);
   }
   for (const building of map.buildings ?? []) reserve(building);

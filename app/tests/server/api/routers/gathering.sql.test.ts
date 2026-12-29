@@ -307,6 +307,41 @@ describeWithDatabase("personal gathering", () => {
       true,
     );
   });
+  it("never moves a running timer when repopulating a site on unchanged terrain", async () => {
+    const { db, caller, timer, finish } = await setup();
+    const saved = await db.query.userData.findFirst();
+    const trackers = saved?.questData;
+    const goal = trackers?.[0]?.goals[0];
+    if (!trackers || !goal) throw new Error("Missing field receipt");
+    // Its last accepted position belongs to a different placement of this species.
+    goal.longitude = 9;
+    await db
+      .update(userData)
+      .set({ questData: trackers })
+      .where(eq(userData.userId, userId));
+    setSystemTime(new Date(timer.deadline));
+    const [site] = await caller.gathering.sources({ sector });
+    if (!site) throw new Error("Missing redistributed source");
+    expect(site.timer).toBeUndefined();
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    const started = await caller.gathering.work({ ...site, action: "start" });
+    if (!started.success || !started.timer) throw new Error(started.message);
+    expect(started.timer.id).not.toBe(timer.id);
+    expect(started.timer.deadline).toBeGreaterThan(timer.deadline);
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
+  });
+  it("keeps rank grants and non-gathering drop tables off physical sources", async () => {
+    const db = await getTestDatabase();
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing collection");
+    definition.content.reward.reward_rank = "JONIN";
+    expect(fieldObjective(definition)).toBeUndefined();
+    definition.content.reward.reward_rank = "NONE";
+    const objective = fieldObjective(definition);
+    if (!objective) throw new Error("Missing collection");
+    objective.reward_hunter_items = true;
+    expect(fieldObjective(definition)).toBeUndefined();
+  });
   it("fails closed after a map publication or an inventory failure", async () => {
     const { db, caller, timer, finish } = await setup();
     setSystemTime(new Date(timer.deadline));

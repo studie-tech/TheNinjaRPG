@@ -52,7 +52,12 @@ export const useGathering = (sector: number, sites: Sites) => {
       if (snapshot)
         await source.updateCache(
           result?.success && !paid
-            ? (sites) => getFieldTimerUpdate(sites, input, result.timer)
+            ? (sites) =>
+                getFieldTimerUpdate(
+                  sites,
+                  { ...input, sector: Number(input.sector) },
+                  result.timer,
+                )
             : undefined,
           snapshot,
         );

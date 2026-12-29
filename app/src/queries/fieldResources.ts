@@ -120,7 +120,7 @@ export const findResourceViewer = (
       village: { columns: { sector: true } },
       completedQuests: completedQuestHistoryRelation,
       userQuests: {
-        columns: { questId: true },
+        columns: { id: true, questId: true, startedAt: true },
         where: and(
           eq(questHistory.questType, "gathering"),
           eq(questHistory.completed, 0),

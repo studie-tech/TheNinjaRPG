@@ -38,7 +38,7 @@ import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlE
 import { updateRewards } from "@/server/utils/questRewards";
 import { fetchPublishedMapRevision } from "@/server/utils/sectorMap";
 import { getNextUserSnapshotAt, reduceActivitySeconds } from "@/utils/time";
-import { QuestTracker } from "@/validators/objectives";
+import { QuestTracker, type QuestTrackerType } from "@/validators/objectives";
 import {
   sectorIdSchema,
   sectorLatitudeSchema,
@@ -61,10 +61,15 @@ export const gatheringRouter = createTRPCRouter({
       if (!world || user?.occupation !== "GATHERING") return [];
       const pockets = resourcePockets(world.map, quests);
       return quests.flatMap((quest) => {
-        const work = user.questData?.find((t) => t.id === quest.id)?.fieldWork;
+        const current = user.questData?.find((t) => t.id === quest.id);
+        const work = current?.fieldWork;
+        const active = user.userQuests.find((row) => row.questId === quest.id);
         if (
           user.petTask?.questId === quest.id ||
-          (!work && user.userQuests.some((row) => row.questId === quest.id)) ||
+          (active &&
+            (!work ||
+              work.historyId !== active.id ||
+              work.startedAt !== active.startedAt.getTime())) ||
           !isQuestRankAllowed(quest, user) ||
           !isAvailableUserQuests(quest, user).check
         )
@@ -81,8 +86,10 @@ export const gatheringRouter = createTRPCRouter({
           {
             ...site,
             timer:
-              work?.mapId === world.id && work.revision === site.revision
-                ? work.timer
+              active &&
+              current &&
+              matchesFieldSite(current, quest.content.objectives[0]?.id, site)
+                ? work?.timer
                 : undefined,
           },
         ];
@@ -185,13 +192,7 @@ export const gatheringRouter = createTRPCRouter({
       )
         return errorResponse("Finish your existing contract in the Logbook.");
       const sameSite =
-        field &&
-        field.mapId === site.mapId &&
-        field.revision === site.revision &&
-        goal?.id === objective.id &&
-        goal.sector === site.sector &&
-        goal.longitude === site.x &&
-        goal.latitude === site.y;
+        active && current && matchesFieldSite(current, objective.id, site);
       const now = getNextUserSnapshotAt(user.updatedAt);
       const guards = fieldWorkConditions(user, site);
       const receipt =
@@ -432,4 +433,22 @@ const resolveSite = (
     seconds: objective.collect_time_minutes * 60,
     appearance,
   };
+};
+
+/** A different species can take a tile when staff repopulate a sector without changing this quest. */
+const matchesFieldSite = (
+  tracker: QuestTrackerType,
+  objectiveId: string | undefined,
+  site: ResourceSite,
+) => {
+  const goal = tracker.goals[0];
+  return (
+    tracker.fieldWork?.mapId === site.mapId &&
+    tracker.fieldWork.revision === site.revision &&
+    !!goal &&
+    goal.id === objectiveId &&
+    goal.sector === site.sector &&
+    goal.longitude === site.x &&
+    goal.latitude === site.y
+  );
 };
