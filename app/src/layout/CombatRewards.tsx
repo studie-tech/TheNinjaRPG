@@ -157,9 +157,11 @@ export function CombatRewards({
  * shrines changing hands), read on the result screen once the fight has played out.
  */
 export function CombatNotices({ notices }: { notices: string[] }) {
+  // Multiple opponents can report the same objective outcome in one battle.
+  const messages = [...new Set(notices)];
   const groups = NOTICE_GROUPS.map((group) => ({
     ...group,
-    notices: notices.filter((notice) => getNoticeKind(notice) === group.kind),
+    notices: messages.filter((notice) => getNoticeKind(notice) === group.kind),
   })).filter((group) => group.notices.length > 0);
   return groups.map((group) => (
     <section

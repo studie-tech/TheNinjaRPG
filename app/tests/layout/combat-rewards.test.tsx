@@ -38,6 +38,17 @@ it("reads battle notices in sections: quest progress, war, then equipment", () =
   expect(view.getByText("staggers").tagName).toBe("B");
 });
 
+it("shows one copy of a shared outcome when several opponents report it", () => {
+  const view = render(
+    <CombatNotices notices={["Hold the line.", "Fall back.", "Fall back."]} />,
+  );
+  const quest = view.getByRole("region", { name: "Quest update" });
+  expect([...quest.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+    "Hold the line.",
+    "Fall back.",
+  ]);
+});
+
 it("shows no notice sections for a battle without notices", () => {
   const view = render(<CombatNotices notices={[]} />);
   expect(view.queryAllByRole("region")).toEqual([]);
