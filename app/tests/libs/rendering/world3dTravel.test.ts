@@ -22,7 +22,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import { createHexGrid, PathCalculator } from "@/libs/hexgrid";
+import { createHexGrid, PathCalculator, type TerrainHex } from "@/libs/hexgrid";
 import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
@@ -47,6 +47,7 @@ import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { storyActorUser } from "@/libs/storyActors";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
 import { installMatchMedia } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
@@ -355,6 +356,43 @@ it("walks around a visible post but still reaches the post and a narrow lane beh
   scene.recenter();
   f.advance(1400);
   expect(route.geometry.getAttribute("position").count).toBe(4);
+  // Guests may occupy the only walkable detour around a prop.
+  const guest = ({ col, row }: TerrainHex) => {
+    const at = { x: col, y: row };
+    return storyActorUser({
+      id: `guest-${col}-${row}`,
+      name: "Porter",
+      at,
+      sector: 724,
+      walk: { tiles: [at], startAt: 0, stepMs: 1 },
+    });
+  };
+  f.state.landmarks = [];
+  f.state.residents = [guest(post)];
+  expect(walk()).toEqual(around);
+  expect(scene.walkPath(local, start, post)).toEqual([start, post]);
+  scene.recenter();
+  f.advance(1450);
+  expect(route.geometry.getAttribute("position").count).toBe(4);
+  f.state.residents = [];
+  scene.recenter();
+  f.advance(1500);
+  expect(route.geometry.getAttribute("position").count).toBe(3);
+  // Crossing the row costs three extra steps. Blocking its shoulders would cost four.
+  const row = grid
+    .toArray()
+    .filter((tile) => tile.row === 5 && Math.abs(tile.col - 4) <= 1);
+  f.state.residents = row.map(guest);
+  expect(walk()).toHaveLength(6);
+  f.state.residents = [
+    ...f.state.residents,
+    guest(grid.getHex({ col: 3, row: 4 })!),
+    guest(grid.getHex({ col: 5, row: 4 })!),
+  ];
+  expect(walk()).toEqual([start, post, end]);
+  f.state.landmarks = [{ key: "pile", kind: "firewood", x: 4, y: 5 }];
+  expect(walk()).toEqual(around);
+  f.state.residents = [];
   // A new map can put expensive ground on the same detour under a stationary cursor.
   for (const tile of grid) if (tile.col !== 4) tile.cost = 30;
   f.state.localPathFinder = new PathCalculator(grid);

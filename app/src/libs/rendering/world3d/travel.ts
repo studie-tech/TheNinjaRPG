@@ -192,6 +192,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
   let routeLandmarks: TravelSnapshot["landmarks"];
+  let routeResidents: TravelSnapshot["residents"];
   let routeFinder: TravelSnapshot["localPathFinder"];
   let routeKey = "",
     pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
@@ -404,8 +405,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       );
     };
   };
-  /** Keep visible village props out of a walk when a short, dry detour exists.
-   * Endpoints stay selectable and a prop can never cut off a narrow passage. */
+  /** Prefer a short, dry detour around people and props. When a lane is too
+   * crowded, pass a resident before resorting to walking through a solid prop. */
   const walkPath = (
     finder: PathCalculator,
     start: TerrainHex,
@@ -414,24 +415,44 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   ) => {
     const canWalk = routeFilter(snapshot.sector, true, snapshot);
     const path = finder.getShortestPath(start, end, canWalk);
-    if (!canWalk || !path || path.length < 3 || !snapshot.landmarks?.length)
+    if (
+      !canWalk ||
+      !path ||
+      path.length < 3 ||
+      (!snapshot.landmarks?.length && !snapshot.residents?.length)
+    )
       return path;
     const occupied = new Set<TerrainHex>();
-    for (const { x, y } of snapshot.landmarks) {
-      const tile = finder.grid.getHex({ col: x, row: y });
+    const reserve = (col: number, row: number) => {
+      const tile = finder.grid.getHex({ col, row });
       if (tile && tile !== start && tile !== end) occupied.add(tile);
+    };
+    for (const { x, y } of snapshot.landmarks ?? []) reserve(x, y);
+    const crossesPost = path.some((tile) => occupied.has(tile));
+    const props = crossesPost ? new Set(occupied) : undefined;
+    for (const person of snapshot.residents ?? []) {
+      if (person.sector === snapshot.sector) reserve(person.longitude, person.latitude);
     }
-    if (!path.some((tile) => occupied.has(tile))) return path;
-    const clear = finder.getShortestPath(
-      start,
-      end,
-      (a, b) => !occupied.has(b) && canWalk(a, b, true),
-    );
-    if (!clear || clear.length > path.length + 2) return path;
-    // The endpoints cancel. A* counts interior tiles twice, so two extra cheap tiles add minStepCost to the tile sum.
+    if (!crossesPost && !path.some((tile) => occupied.has(tile))) return path;
+    // A* counts interior tiles twice. Allow three extra steps at the cheapest rate.
     const cost = (tiles: TerrainHex[]) =>
       tiles.reduce((sum, tile) => sum + tile.cost, 0);
-    return cost(clear) <= cost(path) + finder.minStepCost ? clear : path;
+    const budget = cost(path) + (3 * finder.minStepCost) / 2;
+    const detour = (avoid: Set<TerrainHex>) => {
+      const clear = finder.getShortestPath(
+        start,
+        end,
+        (a, b) => !avoid.has(b) && canWalk(a, b, true),
+      );
+      return clear && clear.length <= path.length + 3 && cost(clear) <= budget
+        ? clear
+        : undefined;
+    };
+    return (
+      detour(occupied) ??
+      (props && props.size < occupied.size ? detour(props) : undefined) ??
+      path
+    );
   };
   const vault = (
     from: TravelMotionStep["from"],
@@ -781,10 +802,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         : null;
     if (
       key === routeKey &&
-      (!key || (routeLandmarks === snapshot.landmarks && routeFinder === finder))
+      (!key ||
+        (routeLandmarks === snapshot.landmarks &&
+          routeResidents === snapshot.residents &&
+          routeFinder === finder))
     )
       return false;
     routeLandmarks = snapshot.landmarks;
+    routeResidents = snapshot.residents;
     routeFinder = finder;
     routeKey = key;
     const points: Vector3[] = [];

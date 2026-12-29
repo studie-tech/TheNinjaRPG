@@ -84,6 +84,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   nav: WindowNav | null;
   /** Local previews use the very same terrain costs and obstacles as the selected walk. */
   localPathFinder?: PathCalculator | null;
+  /** Stationary village cast, including guests present during this visit. */
+  residents?: TravelActorsSnapshot["users"];
   col: number;
   row: number;
   enabled: boolean;

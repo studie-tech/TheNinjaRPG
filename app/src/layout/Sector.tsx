@@ -2988,6 +2988,11 @@ const Sector = (props: SectorProps) => {
             lightingPreviewRef.current ??
             new Date(Date.now() - timeDiffRef.current - (skyRef.current?.shiftMs ?? 0));
           const users = storyScene.withCast(usersRef.current);
+          const cast = missionFrame.current.cast?.withCast(
+            users,
+            actorRevisionRef.current,
+            missionFrame.current.dialogue?.stops,
+          );
           return {
             ...travelSnapshot.current,
             travelling: movePendingRef.current || walkAnimatingRef.current,
@@ -2996,12 +3001,8 @@ const Sector = (props: SectorProps) => {
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
             sector: sectorRef.current,
             viewer: userRef.current,
-            users:
-              missionFrame.current.cast?.withCast(
-                users,
-                actorRevisionRef.current,
-                missionFrame.current.dialogue?.stops,
-              ) ?? users,
+            users: cast?.users ?? users,
+            residents: cast?.residents,
             speaker: missionFrame.current.dialogue?.speaker,
             landmarks: missionFrame.current.cast?.landmarksFor(
               missionFrame.current.dialogue?.visit,

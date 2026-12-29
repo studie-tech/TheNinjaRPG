@@ -117,7 +117,7 @@ it.each(["mission", "errand"] as const)(
     const visibleProps = () =>
       frame.cast?.landmarksFor(frame.dialogue?.visit).map((l) => l.kind);
     const present = () =>
-      frame.cast?.withCast([], 1, frame.dialogue?.stops).map((u) => u.username);
+      frame.cast?.withCast([], 1, frame.dialogue?.stops).users.map((u) => u.username);
     const map = sectorMap(6, 6);
     map.anchors.push({
       key: "watch",
@@ -576,7 +576,12 @@ it("keeps a visiting merchant and cart together from briefing through unloading"
     />
   );
   const expectMerchant = (anchor: string, unloaded = false) => {
-    const people = frame.cast?.withCast([], 1, frame.dialogue?.stops);
+    const cast = frame.cast?.withCast([], 1, frame.dialogue?.stops);
+    const people = cast?.users;
+    expect(cast?.residents).toEqual(people);
+    expect(frame.cast?.withCast([], 2, frame.dialogue?.stops).residents).toBe(
+      cast?.residents,
+    );
     expect(people?.map((p) => p.npcPlacementId)).toEqual([
       storyPlacementId(`post:${anchor}`),
     ]);

@@ -63,21 +63,23 @@ export function MissionEncounter(props: Props) {
     let lastRevision = -1;
     let last: SectorUser[] | undefined;
     let lastStops: string[] | undefined;
-    let merged: SectorUser[] = [];
+    let merged = { users: [] as SectorUser[], residents: actors };
     return {
       landmarksFor: (visit?: string) => (visit && visits.get(visit)) || permanent,
       withCast: (users: SectorUser[], revision: number, stops?: string[]) => {
         if (last !== users || lastRevision !== revision || lastStops !== stops) {
+          // Presence updates must not invalidate a walking route around stationary residents.
+          let residents = merged.residents;
+          if (lastStops !== stops) {
+            residents =
+              stops?.length && visitors.size
+                ? [...actors, ...stops.flatMap((key) => visitors.get(key) ?? [])]
+                : actors;
+          }
           lastStops = stops;
           lastRevision = revision;
           last = users;
-          merged = [...users, ...actors];
-          if (stops && visitors.size) {
-            for (const key of stops) {
-              const guest = visitors.get(key);
-              if (guest) merged.push(guest);
-            }
-          }
+          merged = { users: [...users, ...residents], residents };
         }
         return merged;
       },
@@ -630,7 +632,11 @@ export type MissionFrame = {
   greet?: (id: string) => boolean;
   cast?: {
     landmarksFor: (visit?: string) => StoryLandmark[];
-    withCast: (users: SectorUser[], revision: number, stops?: string[]) => SectorUser[];
+    withCast: (
+      users: SectorUser[],
+      revision: number,
+      stops?: string[],
+    ) => { users: SectorUser[]; residents: SectorUser[] };
   };
   dialogue?: {
     visit?: string;
