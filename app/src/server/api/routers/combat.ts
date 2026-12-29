@@ -248,6 +248,7 @@ import {
   isBetweenPyramidBattles,
 } from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
+import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
@@ -3476,8 +3477,8 @@ export const initiateBattle = async (
     fetchedUsers.some((u) => u.userId === id),
   ).length;
 
-  // Only rename the opening form of the cloned defender. The shared AI and its ID still own the
-  // loadout and quest credit, while combat and replay use the same local name.
+  // Dress only the cloned defender’s opening form. Keep the AI identity for loadout and
+  // quest credit. The encounter snapshot also gives replay the same look without a map read.
   const source = info.questBattleSource;
   if (
     source &&
@@ -3488,10 +3489,20 @@ export const initiateBattle = async (
     const opponent = users[leftSideUserCount];
     const encounter = users[0]?.userQuests.find((q) => q.questId === source.questId)
       ?.quest?.content.encounter;
-    const name = encounter?.steps.find(
-      (s) => s.objectiveId === source.objectiveId,
-    )?.opponentName;
-    if (opponent?.isAi && name) opponent.username = name;
+    const step = encounter?.steps.find((s) => s.objectiveId === source.objectiveId);
+    if (opponent?.isAi && step?.opponentName) {
+      opponent.username = step.opponentName;
+      const avatar = step.opponentPortrait;
+      const outfit = avatar && resolveNpcOutfit({ avatar });
+      // Template cosmetics could cover the resident’s clothes. Snapshot the map outfit
+      // itself, falling back to the template if the portrait is no longer registered.
+      if (outfit) {
+        Object.assign(opponent, {
+          avatar,
+          spriteAppearance: { ...outfit.appearance, npcOutfit: true },
+        } satisfies Pick<BattleUserState, "avatar" | "spriteAppearance">);
+      }
+    }
   }
 
   // Check if the villageData is in a pvp enabled zone

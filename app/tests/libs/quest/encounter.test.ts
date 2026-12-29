@@ -330,7 +330,11 @@ describe("Village encounters", () => {
       ...scene,
       steps: [
         scene.steps[0]!,
-        { ...scene.steps[1]!, opponentName: "Gate guard" },
+        {
+          ...scene.steps[1]!,
+          opponentName: "Gate guard",
+          opponentPortrait: "https://example.test/guard.webp",
+        },
         { ...scene.steps[0]!, objectiveId: "return" },
       ],
       handIn: { ...scene.handIn, objectiveId: "return" },
@@ -354,6 +358,18 @@ describe("Village encounters", () => {
           ],
         },
       });
+    expect(
+      encounterProblem({
+        ...definition,
+        content: {
+          objectives,
+          encounter: {
+            ...encounter,
+            steps: encounter.steps.map((s) => ({ ...s, opponentName: undefined })),
+          },
+        },
+      }),
+    ).toContain("Name the opponent");
     expect(problem({ opponentAIs: [] })).toContain("opponents");
     expect(problem({ opponentAIs: [{ ids: ["escort"], number: 2 }] })).toContain(
       "exactly one opponent",

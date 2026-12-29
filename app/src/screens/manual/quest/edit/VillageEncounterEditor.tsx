@@ -366,6 +366,28 @@ export function VillageEncounterEditor({
                     />
                   </label>
                 )}
+                {((battle && resident?.npcPortrait) || step.opponentPortrait) && (
+                  <label className="mb-2 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!step.opponentPortrait}
+                      onChange={(e) =>
+                        update({
+                          opponentPortrait: e.target.checked
+                            ? resident?.npcPortrait
+                            : undefined,
+                          opponentName: e.target.checked
+                            ? resident?.name
+                            : step.opponentName,
+                        })
+                      }
+                    />
+                    {step.opponentPortrait &&
+                    step.opponentPortrait !== resident?.npcPortrait
+                      ? "Saved battle outfit differs from this post. Clear to replace it."
+                      : `Copy ${resident?.name}’s name and outfit into this battle`}
+                  </label>
+                )}
                 <label>
                   Map and travel prompt
                   <input

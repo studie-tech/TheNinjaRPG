@@ -25,6 +25,8 @@ const conversation = z.object({
 export const villageScenery = {
   blossomBasket: { label: "Blossom basket", closeUp: true },
   taggedBasket: { label: "Tagged flower basket", closeUp: true },
+  cutCherry: { label: "Cherry stump with rope-bound shoot", closeUp: true },
+  savedCherry: { label: "Cherry stump with staked shoot", closeUp: true },
   cart: { label: "Loaded handcart", closeUp: true },
   cat: { label: "Cat", closeUp: true },
   cornerChair: { label: "Corner chair", closeUp: true },
@@ -78,6 +80,7 @@ export const villageScenery = {
 };
 
 const scenery = z.enum(objectKeys(villageScenery));
+const npcPortrait = z.url({ protocol: /^https$/ }).max(191);
 
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z
@@ -93,10 +96,7 @@ export const villagePost = z
         isDutyOfficer: z.literal(true).optional(),
         onVisit: z.literal(true).optional(),
         // Local outfit lookup only. The resident keeps a complete custom fallback.
-        npcPortrait: z
-          .url({ protocol: /^https$/ })
-          .max(191)
-          .optional(),
+        npcPortrait: npcPortrait.optional(),
         gender: z.enum(["Male", "Female"]),
         attributes: z.array(z.string().trim().min(1).max(60)).max(15),
         clothing: starterClothingValidator,
@@ -136,6 +136,7 @@ export const villageEncounter = z.object({
         objectiveId: z.string().min(1).max(191),
         pendingProp: scenery.optional(),
         opponentName: label.optional(),
+        opponentPortrait: npcPortrait.optional(),
         anchor,
         label,
         action: label,
@@ -266,6 +267,8 @@ export function encounterProblem(quest: {
     return "Use visible travel, pickup or battle objectives with the same sector type and specific tiles, without ambushes or NPC bindings.";
   for (const o of stops) {
     const step = encounter.steps.find((s) => s.objectiveId === o.id);
+    if (step?.opponentPortrait && !step.opponentName)
+      return "Name the opponent whose outfit you copied.";
     if (step?.opponentName && o.task !== "defeat_opponents")
       return "Only a battle can name an opponent.";
     if (o.task === "defeat_opponents") {

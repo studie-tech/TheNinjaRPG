@@ -300,6 +300,8 @@ it.each([
   ["satchelFalls", 0, 2, undefined],
   ["blossomBasket", 0, 2, true],
   ["taggedBasket", 0, 2, true],
+  ["cutCherry", 0, 2, undefined],
+  ["savedCherry", 1, 0, undefined],
   ["cornerChair", 1, 0, true],
   ["crestedPenguin", 0, 2, true],
   ["penguin", 0, 2, true],
@@ -442,7 +444,7 @@ it("leaves the red cord and brass bell in place when the unlit shard comes free"
   expect(extracted.bell).toEqual(embedded.bell);
 });
 
-const removePendingProp = (
+const replacePendingProp = (
   pendingProp: NonNullable<VillagePost["prop"]>,
   prop: NonNullable<VillagePost["prop"]>,
 ) => {
@@ -458,8 +460,16 @@ const removePendingProp = (
     return mesh;
   };
   const pending = mount(stagePendingProps(map, [{ anchor: "cut", pendingProp }]));
-  const empty = mount(map);
+  const permanent = mount(map);
   expect(pending.parent).toBeNull();
+  return { pending, permanent };
+};
+
+const removePendingProp = (
+  pendingProp: NonNullable<VillagePost["prop"]>,
+  prop: NonNullable<VillagePost["prop"]>,
+) => {
+  const { pending, permanent: empty } = replacePendingProp(pendingProp, prop);
   for (const name of ["position", "color"]) {
     const original = pending.geometry.getAttribute(name).array;
     const remaining = empty.geometry.getAttribute(name).array;
@@ -494,6 +504,44 @@ it("clears the payment box and paper, leaving the ledge and loose stone between 
   expect(paper.colour.z).toBeGreaterThan(0.8);
   expect(paper.z).toBeLessThan(strap.z);
   expect(paper.z).toBeGreaterThan(stone.z);
+});
+
+it("replaces the red rope with a cloth sling and bamboo stake under the same blossoms", () => {
+  const { pending, permanent } = replacePendingProp("cutCherry", "savedCherry");
+  const flowers = (mesh: Mesh) => {
+    expect(mesh.geometry.index?.count).toBeLessThan(900 * 3);
+    const colour = mesh.geometry.getAttribute("color");
+    const positions = mesh.geometry.getAttribute("position");
+    const petals = [];
+    for (let i = 0; i < positions.count; i++) {
+      if (positions.getY(i) > 0.85 && colour.getX(i) > 0.95 && colour.getZ(i) > 0.3)
+        petals.push(new Vector3().fromBufferAttribute(positions, i));
+    }
+    return petals;
+  };
+  const canopy = flowers(pending);
+  expect(new Box3().setFromPoints(canopy).getSize(new Vector3()).x).toBeGreaterThan(1);
+  expect(flowers(permanent)).toEqual(canopy);
+
+  const bound = new Mesh(pending.geometry, pending.material);
+  const saved = new Mesh(permanent.geometry, permanent.material);
+  for (const height of [0.1, 0.8]) {
+    const bamboo = front(saved, 0.34, height).colour;
+    expect(bamboo.y).toBeGreaterThan(bamboo.x);
+  }
+  // Sample the front and both sides of the binding, including the outer edge of the stake.
+  for (const s of [0, -1, 1]) {
+    for (const model of [bound, saved]) {
+      model.rotation.y = (s * Math.PI) / 2;
+      model.updateMatrixWorld();
+    }
+    const x = s ? s * 0.075 : 0.19;
+    const rope = front(bound, x, 0.68).colour;
+    expect(rope.x).toBeGreaterThan(0.35);
+    expect(rope.y).toBeLessThan(0.1);
+    const cloth = front(saved, x, 0.68).colour;
+    expect(Math.min(cloth.x, cloth.y, cloth.z)).toBeGreaterThan(0.8);
+  }
 });
 
 it("opens the barred pass window beside its resident, lighting the lantern and exposing the register", () => {

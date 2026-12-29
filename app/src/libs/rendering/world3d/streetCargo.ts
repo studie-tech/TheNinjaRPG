@@ -68,6 +68,8 @@ export const cargoHalfWidth = {
   satchelFalls: 0.36,
   blossomBasket: 0.43,
   taggedBasket: 0.43,
+  cutCherry: 0.6,
+  savedCherry: 0.6,
   cornerChair: 0.35,
 };
 export const cargoHalfDepth = 0.38;
@@ -93,11 +95,15 @@ export const createStreetCargo = (
   for (const { x, y, z, yaw, kind, cloth } of items) {
     const transform = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     const station = kind === "passShutter" || kind === "passWindow";
+    const cherry = kind === "cutCherry" || kind === "savedCherry";
     const w = cargoHalfWidth[kind];
     let depth = kind === "overturnedCart" ? 0.53 : cargoHalfDepth;
     let height = kind === "signalBeacon" ? 1.15 : 0.9;
     const centre = new Vector3(x, y + 0.4, z);
-    if (station || kind === "lantern") {
+    if (cherry) {
+      height = 1.36;
+      centre.y = y + height / 2;
+    } else if (station || kind === "lantern") {
       depth = station ? 0.475 : w;
       height = station ? 2.08 : 0.58;
       centre.y = y + height / 2;
@@ -187,6 +193,7 @@ export const createStreetCargo = (
         shrineFalls(face, kind === "satchelFalls");
       else if (kind === "blossomBasket" || kind === "taggedBasket")
         blossomBasket(face, kind === "taggedBasket");
+      else if (cherry) cherryStump(face, kind === "savedCherry");
       else if (kind === "cornerChair") cornerChair(face);
       else if (kind === "firewood") woodpile(face);
       else if (kind === "cart" || kind === "overturnedCart")
@@ -2921,6 +2928,12 @@ const noticeBoard = (face: Face, guard: boolean) => {
   }
 };
 
+const pink: RGB = [255, 34, 96],
+  blush: RGB = [255, 103, 158],
+  pearl: RGB = [255, 202, 217],
+  rose: RGB = [189, 5, 37],
+  green: RGB = [27, 85, 24];
+
 const blossomBasket = (face: Face, tagged: boolean) => {
   // Torn corner caught under the sprigs on the right of the ribbon.
   if (tagged) {
@@ -2947,9 +2960,7 @@ const blossomBasket = (face: Face, tagged: boolean) => {
   const reed: RGB = [176, 79, 19],
     honey: RGB = [246, 147, 42],
     indigo: RGB = [12, 14, 73],
-    green: RGB = [27, 85, 24],
-    leaf: RGB = [88, 156, 35],
-    gold: RGB = [255, 166, 6];
+    leaf: RGB = [88, 156, 35];
   // Alternate which upright passes over each course of willow.
   const rim = (i: number, y: number, r: number): Point => [
     r * Math.sin((i * Math.PI) / 8),
@@ -3028,12 +3039,6 @@ const blossomBasket = (face: Face, tagged: boolean) => {
     }
   }
 
-  // Cup the five split-tipped petals around a raised golden centre.
-  const pink: RGB = [255, 34, 96],
-    blush: RGB = [255, 103, 158],
-    pearl: RGB = [255, 202, 217],
-    rose: RGB = [189, 5, 37];
-  const point = new Vector3();
   for (const [x, y, z, radius, yaw, tilt, turn, colour] of [
     [-0.148, 0.421, -0.034, 0.115, -0.27, 0.56, 0.31, blush],
     [0.026, 0.455, -0.03, 0.112, 0.21, 0.64, -0.23, pink],
@@ -3045,39 +3050,275 @@ const blossomBasket = (face: Face, tagged: boolean) => {
     [0.008, 0.287, 0.282, 0.095, 0.29, 0.18, 0.48, pink],
     [-0.36, 0.006, 0.125, 0.07, 0, Math.PI / 2, 0.28, blush],
   ] as const) {
-    const bloom = new Matrix4()
-      .makeRotationY(yaw)
-      .multiply(new Matrix4().makeRotationX(-tilt))
-      .setPosition(x, y, z);
-    for (let i = 0; i < 5; i++) {
-      const angle = turn + (i * Math.PI * 2) / 5,
-        dx = Math.sin(angle),
-        dy = Math.cos(angle);
-      const p = (r: number, w: number, h: number): Point => {
-        point
-          .set(dx * r + dy * w, dy * r - dx * w, h)
-          .multiplyScalar(radius)
-          .applyMatrix4(bloom);
-        return [point.x, point.y, point.z];
-      };
-      for (const s of [-1, 1]) {
-        const fold = p(0.38, 0, 0.02),
-          edge = p(0.55, s * 0.34, 0.12);
-        face(colour === pearl ? blush : rose, [x, y, z], fold, edge);
-        face(
-          s > 0 ? colour : colour === pink ? blush : pearl,
-          fold,
-          edge,
-          p(0.93, s * 0.21, 0.19),
-          p(0.81, 0, 0.13),
-        );
-      }
-      const a = p(0.178, -0.129, 0.051),
-        b = p(0.178, 0.129, 0.051);
-      face(gold, a, b, p(0, 0, 0.29));
-      // Only flowers in the basket have a stalk.
-      if (y > radius) face(green, a, b, [x * 0.6, 0.318, z * 0.56]);
+    const stem: Point | undefined = y > radius ? [x * 0.6, 0.318, z * 0.56] : undefined;
+    blossom(face, [x, y, z], radius, yaw, tilt, turn, colour, stem);
+  }
+};
+
+/** Cup the five split-tipped petals around a raised golden centre. */
+const blossom = (
+  face: Face,
+  centre: Point,
+  radius: number,
+  yaw: number,
+  tilt: number,
+  turn: number,
+  colour: RGB,
+  stem?: Point,
+) => {
+  const [x, y, z] = centre;
+  const gold: RGB = [255, 166, 6];
+  const point = new Vector3();
+  const bloom = new Matrix4()
+    .makeRotationY(yaw)
+    .multiply(new Matrix4().makeRotationX(-tilt))
+    .setPosition(x, y, z);
+  for (let i = 0; i < 5; i++) {
+    const angle = turn + (i * Math.PI * 2) / 5,
+      dx = Math.sin(angle),
+      dy = Math.cos(angle);
+    const p = (r: number, w: number, h: number): Point => {
+      point
+        .set(dx * r + dy * w, dy * r - dx * w, h)
+        .multiplyScalar(radius)
+        .applyMatrix4(bloom);
+      return [point.x, point.y, point.z];
+    };
+    for (const s of [-1, 1]) {
+      const fold = p(0.38, 0, 0.02),
+        edge = p(0.55, s * 0.34, 0.12);
+      face(colour === pearl ? blush : rose, [x, y, z], fold, edge);
+      face(
+        s > 0 ? colour : colour === pink ? blush : pearl,
+        fold,
+        edge,
+        p(0.93, s * 0.21, 0.19),
+        p(0.81, 0, 0.13),
+      );
     }
+    const a = p(0.178, -0.129, 0.051),
+      b = p(0.178, 0.129, 0.051);
+    face(gold, a, b, p(0, 0, 0.29));
+    if (stem) face(green, a, b, stem);
+  }
+};
+
+/** A single live shoot forks over the cut face. Only its binding changes. */
+const cherryStump = (face: Face, saved: boolean) => {
+  const wood: RGB = [228, 149, 73],
+    rind: RGB = [48, 18, 19],
+    barkLight: RGB = [89, 39, 28],
+    sap: RGB = [81, 72, 17];
+  // Fluted roots taper to the bark rim. Tip the saw cut towards the approach.
+  const point = (i: number, radius: number, y: number, flare = 0): Point => {
+    const a = (i * Math.PI) / 7,
+      r = radius * (1 + 0.044 * Math.sin(3 * a)) + (i % 2 ? 0 : flare),
+      z = r * Math.cos(a);
+    return [-0.102 + r * Math.sin(a), y * (1 - 0.24 * z), z];
+  };
+  const ring = (radius: number) =>
+    Array.from({ length: 14 }, (_, i) => point(i, radius, 0.546));
+  let rim = ring(0.229);
+  for (const [i, edge] of rim.entries()) {
+    const j = (i + 1) % rim.length;
+    const a = point(i, 0.225, 0.196, 0.038),
+      b = point(j, 0.225, 0.196, 0.038),
+      c = point(j, 0.229, 0.546);
+    const colour = i % 3 === 0 ? barkLight : i % 2 ? bark : rind;
+    face(
+      i % 2 ? rind : bark,
+      point(i, 0.264, 0, 0.105),
+      point(j, 0.264, 0, 0.105),
+      b,
+      a,
+    );
+    face(colour, a, b, c, edge);
+    // Narrow horizontal lenticels on the upper bark.
+    const angle = (i * Math.PI) / 7;
+    const mark = (u: number, v: number): Point => {
+      const axis = (k: 0 | 1 | 2) => a[k] * (1 - v) + c[k] * u + edge[k] * (v - u);
+      return [
+        axis(0) + 0.002 * Math.sin(angle),
+        axis(1),
+        axis(2) + 0.002 * Math.cos(angle),
+      ];
+    };
+    const h = 0.63 + (i % 3) * 0.112;
+    face(
+      cut,
+      mark(0.08, h),
+      mark(0.4, h - 0.018),
+      mark(h - 0.03, h),
+      mark(0.3, h + 0.016),
+    );
+    if (i % 2) face(barkLight, mark(0.04, 0.39), mark(0.2, 0.352), mark(0.37, 0.37));
+  }
+  for (const [radius, colour] of [
+    [0.202, barkLight],
+    [0.157, wood],
+    [0.143, cut],
+    [0.093, wood],
+    [0.081, cut],
+  ] as const) {
+    const next = ring(radius);
+    joinRings(face, colour, rim, next, false);
+    rim = next;
+  }
+  capRing(face, wood, rim, [-0.102, 0.546, 0]);
+
+  const shoot = 0.19,
+    z = 0.075;
+  turn(face, shoot, z, 8, [
+    [0.341, 0.079, rind, 0.048],
+    [0.548, 0.067, barkLight],
+    [0.79, 0.049, sap],
+    [0.916, 0.038, sap, 0.085],
+    [1.052, 0.028, sap, 0.14],
+    [1.214, 0.012, green, 0.058],
+  ]);
+  turn(face, 0.095, z, 6, [
+    [0.902, 0.041, sap],
+    [1.028, 0.04, sap, -0.18],
+    [1.063, 0.022, green, -0.394],
+  ]);
+  turn(face, 0.138, z, 6, [
+    [1.041, 0.037, sap],
+    [1.111, 0.024, sap, 0.311],
+    [1.207, 0.011, green, 0.454],
+  ]);
+  // Fold each pair of leaves along its midrib and spread the flowers in depth.
+  for (const [x, y] of [
+    [-0.318, 1.05],
+    [-0.09, 0.989],
+    [0.1, 1.128],
+    [0.349, 1.138],
+  ] as const) {
+    for (const s of [-1, 1]) {
+      const start: Point = [x, y, z],
+        ridge: Point = [x + 0.075 * s, y + 0.044, z - s * 0.07],
+        tip: Point = [x + 0.163 * s, y + 0.058, z - s * 0.132];
+      face(green, ridge, start, [ridge[0], y - 0.022, ridge[2]], tip);
+      face([92, 161, 29], ridge, start, [ridge[0], y + 0.084, ridge[2] - 0.025], tip);
+    }
+  }
+  blossom(face, [-0.394, 1.067, 0.15], 0.14, -0.32, 0.37, 0.2, pink, [
+    -0.394,
+    1.063,
+    z,
+  ]);
+  blossom(face, [-0.226, 1.12, -0.008], 0.122, 0.47, 0.7, 0.4, blush, [
+    -0.18,
+    1.028,
+    z,
+  ]);
+  blossom(face, [-0.09, 0.988, 0.203], 0.119, 0.4, 0.28, 0.1, pink, [-0.09, 0.988, z]);
+  blossom(face, [0.059, 1.214, 0.141], 0.129, -0.2, 0.28, 0.61, blush, [
+    0.058,
+    1.214,
+    z,
+  ]);
+  blossom(face, [0.302, 1.094, 0.194], 0.139, 0.33, 0.39, 0.4, pink, [0.311, 1.111, z]);
+  blossom(face, [0.47, 1.21, 0.008], 0.117, 0.84, 0.54, 0, blush, [0.454, 1.207, z]);
+  blossom(face, [0.068, 1.117, -0.112], 0.122, -1.42, 0.48, 0.2, pink, [
+    0.095,
+    1.14,
+    z,
+  ]);
+
+  if (!saved) {
+    // Three continuous turns with a dark groove between the strands.
+    const red: RGB = [246, 4, 3],
+      shadow: RGB = [107, 1, 3];
+    const coil = (i: number, r: number, dy: number): Point => {
+      const angle = (i * Math.PI) / 4;
+      return [
+        shoot + r * Math.sin(angle),
+        0.599 + i * 0.0065 + dy,
+        z + r * Math.cos(angle),
+      ];
+    };
+    for (let i = 0; i < 24; i++) {
+      const j = i + 1;
+      face(
+        shadow,
+        coil(i, 0.05, -0.026),
+        coil(j, 0.05, -0.026),
+        coil(j, 0.09, -0.014),
+        coil(i, 0.09, -0.014),
+      );
+      face(
+        red,
+        coil(i, 0.09, -0.014),
+        coil(j, 0.09, -0.014),
+        coil(j, 0.09, 0.014),
+        coil(i, 0.09, 0.014),
+      );
+      face(
+        red,
+        coil(i, 0.09, 0.014),
+        coil(j, 0.09, 0.014),
+        coil(j, 0.05, 0.026),
+        coil(i, 0.05, 0.026),
+      );
+    }
+    turn(face, shoot, 0.174, 6, [
+      [0.467, 0.019, red, 0.304],
+      [0.568, 0.022, red, 0.284],
+      [0.659, 0.02, red],
+      [0.688, 0.044, shadow],
+      [0.718, 0.042, red],
+      [0.771, 0.017, red],
+    ]);
+    return;
+  }
+
+  const bamboo: RGB = [135, 161, 28],
+    linen: RGB = [255, 247, 215],
+    fold: RGB = [199, 157, 107],
+    stake = 0.34;
+  turn(face, stake, z, 8, [
+    [0, 0.04, bamboo],
+    [0.959, 0.04, bamboo],
+    [0.959, 0.029, wood],
+    [0.946, 0.028, sap],
+    [0.946, 0, rind],
+  ]);
+  for (const y of [0.157, 0.45, 0.873])
+    turn(face, stake, z, 8, [
+      [y, 0.04, sap],
+      [y + 0.012, 0.049, sap],
+      [y + 0.03, 0.041, straw],
+    ]);
+  // The broad sling holds both stems and falls in two loose ends below the knot.
+  const sling = (h: number): Point[] => [
+    [shoot - 0.074, h, z],
+    [shoot - 0.05, h, z + 0.054],
+    [shoot, h, z + 0.07],
+    [stake, h + 0.024, z + 0.052],
+    [stake + 0.043, h + 0.024, z + 0.031],
+    [stake + 0.043, h + 0.024, z - 0.031],
+    [stake, h + 0.024, z - 0.052],
+    [shoot, h, z - 0.07],
+    [shoot - 0.05, h, z - 0.054],
+  ];
+  joinRings(face, fold, sling(0.6), sling(0.62), false);
+  joinRings(face, linen, sling(0.62), sling(0.746), false);
+  const knot: Point = [0.265, 0.683, 0.18];
+  for (const s of [-1, 1]) {
+    face(
+      linen,
+      knot,
+      [0.265, 0.638, 0.132],
+      [0.265 + 0.05 * s, 0.69, 0.124],
+      [0.265, 0.73, 0.132],
+    );
+    face(
+      linen,
+      knot,
+      [0.265 + 0.081 * s, 0.63, 0.171],
+      [0.265 + 0.128 * s, 0.502, 0.208],
+      [0.265 + 0.053 * s, 0.532, 0.202],
+    );
   }
 };
 

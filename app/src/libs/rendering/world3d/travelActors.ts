@@ -122,6 +122,7 @@ const usesLandmarkModel = (
 // Hand-built props face their approach at life size unless they need extra
 // room in a close-up or share the tile with a resident.
 const waystation = { scale: 1, beside: 1.28, detailScale: 2.8, detailFocus: 0.7 };
+const cherryStump = { scale: 1, beside: 1.15, detailScale: 1.75, detailFocus: 0.43 };
 const landmarkPlacement: Partial<
   Record<
     StoryLandmark["kind"],
@@ -141,6 +142,8 @@ const landmarkPlacement: Partial<
   crates: { scale: 0.9, yaw: 0.25, x: -0.35, z: -0.45 },
   blossomBasket: { scale: 0.84 },
   taggedBasket: { scale: 0.84 },
+  cutCherry: cherryStump,
+  savedCherry: cherryStump,
   cart: { scale: 0.9, beside: 1.15, detailScale: 2.5 },
   passShutter: waystation,
   passWindow: waystation,

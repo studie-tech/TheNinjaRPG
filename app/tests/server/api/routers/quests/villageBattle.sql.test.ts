@@ -13,6 +13,10 @@ import {
 } from "@/drizzle/schema";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
+import {
+  resolveNpcOutfit,
+  resolveWorldActorAppearance,
+} from "@/libs/rendering/world3d/actorAppearance";
 import { questsRouter } from "@/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { DefeatOpponents } from "@/validators/objectives";
@@ -32,6 +36,8 @@ import {
 } from "../../../../setup/testDatabase";
 
 const userId = "post-player";
+const portrait =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 const source = { questId: "post-contract", objectiveId: "fight" };
 const challenge = { ...source, action: "finish" } as const;
 const tile = { sector: 1062, longitude: 8, latitude: 6 };
@@ -98,6 +104,7 @@ describeWithDatabase("village battle admission", () => {
                 seconds: 0,
                 action: "Fight",
                 opponentName: "Gate guard",
+                opponentPortrait: portrait,
                 followUp: "",
               },
             ],
@@ -130,10 +137,19 @@ describeWithDatabase("village battle admission", () => {
     expect(results.filter((result) => result.success)).toHaveLength(1);
     const saved = await storedBattle(db);
     expect(saved?.extraState.questBattleSource).toEqual(source);
-    const guard = { username: "Gate guard", controllerId: "escort" };
-    expect(saved?.usersState.find((u) => u.isAi)).toMatchObject(guard);
+    const guard = { username: "Gate guard", controllerId: "escort", avatar: portrait };
+
     const replay = rebuildBattleReplay(await db.query.battleAction.findMany());
-    expect(replay?.[0]?.usersState.find((u) => u.isAi)).toMatchObject(guard);
+    const outfit = resolveNpcOutfit(guard);
+    if (!outfit) throw new Error("Missing registered guard outfit");
+    for (const frame of [saved, replay?.[0]]) {
+      const defender = frame?.usersState.find((u) => u.isAi);
+      expect(defender).toMatchObject(guard);
+      expect(resolveWorldActorAppearance(defender ?? {})).toEqual({
+        ...outfit.appearance,
+        npcOutfit: true,
+      });
+    }
     expect(results).toContainEqual(
       expect.objectContaining({ success: true, battleId: saved?.id }),
     );
