@@ -57,6 +57,10 @@ import { fetchActiveWars } from "@/routers/war";
 import { errorResponse, serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadiness } from "@/server/utils/actionReadiness";
+import {
+  areChakraStormClaimsEnabled,
+  CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE,
+} from "@/server/utils/chakraStormClaims";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { hydrateQuestCollections } from "@/server/utils/questCollections";
@@ -255,6 +259,15 @@ export const assignQuestToUser = async (args: {
   // Per-type concurrent-limit guard (pure, no DB)
   const block = questTypeConcurrentBlockMessage(questData, user);
   if (block) return errorResponse(block);
+
+  // A daily report advances only on payout. Keep the attempt and slot free during a pause.
+  if (
+    (questData.questType === "starter" || questData.questType === "story") &&
+    questData.content.objectives.some(({ task }) => task === "chakra_storm_scout") &&
+    !areChakraStormClaimsEnabled()
+  ) {
+    return errorResponse(CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE);
+  }
 
   const quota = questDailyQuota(questData.questType, user);
   const dailyLimitMessage = quota
