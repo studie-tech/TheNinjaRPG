@@ -2,6 +2,7 @@ import {
   ERRANDS_PER_DAY,
   MISSION_HALL_SOLO_QUEST_TYPES,
   type StoryNavigationLevel,
+  TD_DAILY_WAVES,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import {
@@ -317,8 +318,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   minutes_training: {
     page: "/traininggrounds",
-    how: "Training keeps counting while you're away, so start it before you log off.",
-    action: "Train at the Training Grounds.",
+    how: "Timed training continues offline. Minutes count when you collect gains. Masteries and Elements can run together.",
+    action: "Choose an interval and tap a skill at the Training Grounds.",
     targets: [],
   },
   jutsus_mastered: {
@@ -329,8 +330,8 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   tower_defense_duty: {
     page: "/towerDefense",
-    how: "Your first defense each day is your duty, and it pays a reward of its own.",
-    action: "Do your duty at the Guard Hall.",
+    how: `Clear ${TD_DAILY_WAVES} waves in one regular run. From wave 1, reach wave ${TD_DAILY_WAVES + 1}. Short runs can earn scrolls without paying duty.`,
+    action: "Earn the next duty reward at the Guard Hall.",
     targets: [],
   },
   roll_element: {

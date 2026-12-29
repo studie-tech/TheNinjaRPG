@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   SENSEI_GENIN_TRAIN_EXP_BOOST_PERC,
   SENSEI_JUTSU_TRAINING_BOOST_PERC,
+  TD_DAILY_WAVES,
 } from "@/drizzle/constants";
 import { useMarkIntroSeen, useSystemIntro } from "@/hooks/useStoryGuidance";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
@@ -72,7 +73,7 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   towerDefense: {
     title: "Guard Hall duty",
-    body: "Defend the village walls in Shuriken Siege. Once a day your first defense pays a duty reward, and every wave you hold earns Guard Hall points.",
+    body: `Clear ${TD_DAILY_WAVES} waves in one regular Shuriken Siege run to earn your daily duty reward. Short runs can earn scrolls without paying duty.`,
   },
   sensei: {
     title: "Find a sensei",

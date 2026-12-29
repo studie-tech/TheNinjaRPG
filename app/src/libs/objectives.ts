@@ -1,6 +1,7 @@
 import type { ElementDefinition } from "cytoscape";
 import {
   isSharedRunQuestType,
+  TD_DAILY_WAVES,
   TERMINAL_DIALOG_PREFIX,
   VILLAGE_MISSION_ONLY_TASKS,
   VILLAGE_MISSION_TASKS,
@@ -123,7 +124,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   tower_defense_duty: {
     href: "/towerDefense",
     label: "Go to the Guard Hall",
-    hint: "Defend the village once in Shuriken Siege at the Guard Hall. The daily duty pays out once per day.",
+    hint: `Clear ${TD_DAILY_WAVES} waves in one regular Tower Defense run. From wave 1, reach wave ${TD_DAILY_WAVES + 1}. Duty pays once per UTC day.`,
   },
   chakra_storm_scout: {
     href: "/chakraStorm",

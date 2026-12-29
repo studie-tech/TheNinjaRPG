@@ -329,7 +329,7 @@ export const getExamChecklist = (user: StoryUser & { jutsuLoadoutSize?: number }
 /** Summary line per finished chapter for the Academy's "Story so far" log. */
 export const STORY_SO_FAR: Record<number, string> = {
   8: "The shard was paid for. Ledgers across three districts hide the same missing entries.",
-  9: "A supply transport vanished between two watchtowers; its guards weren't ready.",
+  9: "The wagon carrying Sora’s ledgers vanished between two watchtowers. Something sliced clean through the escort’s plating.",
   10: "The stolen crates held conductors. Someone is building something that eats power.",
   11: "Violet residue scorched a raid site. The Sanctuary's pup howls at violet light.",
   12: "The pup tracked the debris: blacksteel, the same metal as the courier's shard.",
