@@ -31,7 +31,7 @@ export function FieldAction({
   const Icon = mine ? Pickaxe : Leaf;
   const action = (verb: "start" | "finish" | "cancel") => {
     if (moving()) {
-      toast({ title: "Wait until you finish walking.", duration: 2000 });
+      toast({ description: "Wait until you finish walking.", duration: 2000 });
       return;
     }
     interact(site, verb);

@@ -47,8 +47,9 @@ export const useGathering = (sector: number, sites: Sites) => {
       if (result?.success && paid)
         showMutationToast({
           success: true,
-          title: result.message,
-          message: `+${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`,
+          // On phones only the description is visible.
+          title: "Collected",
+          message: `${result.message} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`,
         });
       const reconcileSite =
         snapshot &&
