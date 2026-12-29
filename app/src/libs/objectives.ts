@@ -133,6 +133,11 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     label: "Go to the bank",
     hint: "Deposit ryo at your village bank. Banked ryo is safe from robbers and earns interest every day.",
   },
+  minutes_training: {
+    href: "/traininggrounds",
+    label: "Open the training grounds",
+    hint: "Train under Masteries or Elements. Minutes count when you earn gains. Both can run together.",
+  },
   queue_energy: {
     href: "/traininggrounds",
     label: "Open the training grounds",

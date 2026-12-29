@@ -433,7 +433,8 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
-  questType: "starter" | "tier" = "starter",
+  questType: "starter" | "tier" | "daily" = "starter",
+  maxLevel = 100,
 ) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
@@ -443,6 +444,7 @@ const renderCompactEntry = (
   const quest = {
     id: "road",
     name: "Road",
+    maxLevel,
     questType,
     description: "",
     consecutiveObjectives: true,
@@ -467,6 +469,15 @@ const renderCompactEntry = (
 };
 
 describe("claims in the dock", () => {
+  it("shows a daily claim deadline and only calls out restrictive level caps", () => {
+    const tasks = [{ id: "tr", task: "minutes_training", value: 30 }];
+    renderCompactEntry(tasks, [], {}, "daily", 6);
+    expect(screen.getByText("Claim before 00:00 UTC · through level 6")).toBeTruthy();
+    cleanup();
+    renderCompactEntry(tasks, [], {}, "daily");
+    expect(screen.getByText("Claim before 00:00 UTC")).toBeTruthy();
+  });
+
   it("leads with an older unclaimed reward, ahead of the next answer", () => {
     renderCompactEntry(
       [

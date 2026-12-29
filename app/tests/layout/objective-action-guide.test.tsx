@@ -65,6 +65,14 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("points timed training to the queues that award minutes", () => {
+    const v = renderObjective("minutes_training", 0, false, "daily");
+    expect(
+      v.getByRole("link", { name: "Open the training grounds" }).getAttribute("href"),
+    ).toBe("/traininggrounds");
+    expect(v.getByText(/Masteries or Elements/)).toBeTruthy();
+  });
+
   it("keeps the defense conditions with one result above the reward", () => {
     const objective = AllObjectives.parse({
       id: "protect",

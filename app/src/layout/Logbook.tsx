@@ -10,6 +10,7 @@ import {
   IMG_SCENE_BACKGROUND,
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
+  MAX_PLAYER_LEVEL,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
@@ -58,6 +59,7 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
+import { getQuestMaxLevel } from "@/libs/quest/availability";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -495,7 +497,9 @@ function ResidentVisitButton({
         }
       >
         <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
-        {story.label}
+        {userQuest.quest.questType === "daily" && story.topics.length > 1
+          ? "Ask about these tasks"
+          : story.label}
       </Button>
       {viewport}
     </>
@@ -602,6 +606,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const { userQuest, tracker, hideTitle } = props;
   const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
+  const dailyCap = quest.questType === "daily" ? getQuestMaxLevel(quest) : undefined;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
   // Lemu teaches the Academy Trials, so each of their scenes opens with her.
@@ -1146,6 +1151,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         )}
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
         {focusesTutorialClaim ? objectiveCards(isWaitingClaim) : null}
+        {dailyCap !== undefined && (
+          <div className="text-muted-foreground text-xs">
+            Claim before 00:00 UTC
+            {dailyCap > 0 && dailyCap < MAX_PLAYER_LEVEL
+              ? ` · through level ${dailyCap}`
+              : ""}
+          </div>
+        )}
         {props.compact ? questAction : !focusesTutorialClaim && questSummary}
         {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
           <ResidentVisitButton userQuest={userQuest} tracker={tracker} />
