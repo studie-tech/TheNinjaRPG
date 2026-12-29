@@ -381,20 +381,20 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   cook_meal: {
     page: "/home",
-    how: "Meals need crops: grow them on your Farm or buy them at the Auction House. No seeds yet? The Introduction to Farming lesson at the Academy gives you free starter seeds. Your companion eats the meals you cook here.",
-    action: "Cook a meal at home.",
+    how: "Grow crops on your Farm or buy them at the Auction House. A queued meal counts when cooking starts. Keep a finished meal for your companion.",
+    action: "In Home → Kitchen, choose a recipe and tap Start cooking or Queue meal.",
     targets: [],
   },
   feed_pet: {
     page: "/profile?tab=pet",
-    how: "Your companion eats the meals you cook at home.",
-    action: "Feed your companion.",
+    how: "Pick a companion with a finished appearance for its current rank and a finished meal. Check its timer or collect its return in Tasks. First adoption is free on Wake Island.",
+    action: "Open Profile → Pet → Care. Choose a meal and confirm Feed one meal.",
     targets: [],
   },
   chakra_storm_scout: {
     page: "/chakraStorm",
-    how: "Scouting reports pay once a day.",
-    action: "Scout at the Scout Post.",
+    how: "Only the daily payout counts. Reach the target in one regular run. Pause → Give up works after that. Already paid? Reload your logbook first. An earlier report resets at midnight UTC.",
+    action: "At the Scout Post, tap Begin scouting in any unlocked region.",
     targets: [],
   },
   medical_experience_gained: {

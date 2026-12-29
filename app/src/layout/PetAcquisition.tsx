@@ -487,6 +487,12 @@ export function PetAcquisition() {
           <FirstCompanionChoice
             name={name}
             onNameChange={setName}
+            hasRescuedPup={
+              starterProgress?.finished === false &&
+              starterProgress.goals.some(
+                (goal) => goal.id === STARTER_QUEST_OBJECTIVES.pup && goal.done,
+              )
+            }
             isGuided={!isDesigning}
             isBusy={isBusy}
             onAdopt={() => void adoptPup()}
@@ -1158,6 +1164,8 @@ const PetPaintingProgress: React.FC<{ petName: string; startedAt: number | null 
 const FirstCompanionChoice: React.FC<{
   name: string;
   onNameChange: (name: string) => void;
+  /** Express graduates can adopt without a rescue on their record. */
+  hasRescuedPup: boolean;
   /** The tutorial points at the choice. */
   isGuided: boolean;
   isBusy: boolean;
@@ -1165,7 +1173,16 @@ const FirstCompanionChoice: React.FC<{
   onDesign: () => void;
   /** Where focus lands when the player picks the designer from the pup's confirmation. */
   designFocusRef: React.RefObject<HTMLElement | null>;
-}> = ({ name, onNameChange, isGuided, isBusy, onAdopt, onDesign, designFocusRef }) => {
+}> = ({
+  name,
+  onNameChange,
+  hasRescuedPup,
+  isGuided,
+  isBusy,
+  onAdopt,
+  onDesign,
+  designFocusRef,
+}) => {
   // Choosing the designer from the dialog hands focus to its first step, not the trigger.
   const [isLeavingForDesign, setIsLeavingForDesign] = useState(false);
   const pupName = name.trim() || SANCTUARY_PUP.name;
@@ -1191,9 +1208,11 @@ const FirstCompanionChoice: React.FC<{
               Adopt the Sanctuary pup
             </p>
             <p className="text-sm">
-              The pup you rescued won&apos;t leave your side. Its collar still carries a
-              faint violet scorch. Keep the name the Bondkeepers chose, or give it your
-              own.
+              {hasRescuedPup
+                ? "The pup you rescued won't leave your side."
+                : "The Sanctuary pup noses your hand."}{" "}
+              Its collar still carries a faint violet scorch. Keep the name the
+              Bondkeepers chose, or give it your own.
             </p>
           </div>
           <div className="space-y-1">

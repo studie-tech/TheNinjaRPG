@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { getObjectiveActionGuide } from "@/libs/objectives";
 import {
   getStoryGuideDepth,
@@ -216,6 +217,45 @@ describe("getStoryObjectiveFocus", () => {
     expect(card?.hint).toContain("either Hand");
     expect(card?.hint).toContain("already wear");
     expect(guide?.action).toContain("Items");
+  });
+
+  it("distinguishes cooking credit from a meal ready to feed", () => {
+    const cook = getStoryObjectiveGuide("cook_meal");
+    const card = getObjectiveActionGuide({ task: "cook_meal" });
+    expect(cook?.page).toBe("/home");
+    expect(card?.href).toBe(cook?.page);
+    expect(cook?.action).toContain("Kitchen");
+    expect(cook?.how).toContain("when cooking starts");
+    expect(card?.hint).toContain("Introduction to Farming");
+    expect(card?.hint).toContain("when cooking starts");
+  });
+
+  it("guides feeding from the Pet tab and names the first adoption route", () => {
+    const feed = getStoryObjectiveGuide("feed_pet");
+    const card = getObjectiveActionGuide({ task: "feed_pet" });
+    expect(feed?.page).toBe("/profile?tab=pet");
+    expect(card?.href).toBe(feed?.page);
+    expect(feed?.action).toContain("Pet → Care");
+    expect(feed?.how).toContain("finished meal");
+    expect(feed?.how).toContain("Tasks");
+    expect(feed?.how).toContain("current rank");
+    expect(card?.hint).toContain("Feed one meal");
+    expect(card?.hint).toContain("Wake Island");
+    expect(card?.hint).toContain("Only your first adoption is free");
+  });
+
+  it("requires the daily report payout from one regular scouting run", () => {
+    const scout = getStoryObjectiveGuide("chakra_storm_scout");
+    const card = getObjectiveActionGuide({ task: "chakra_storm_scout" });
+    expect(scout?.page).toBe("/chakraStorm");
+    expect(card?.href).toBe(scout?.page);
+    expect(scout?.action).toContain("Begin scouting");
+    expect(scout?.how).toContain("daily payout");
+    expect(scout?.action).toContain("unlocked region");
+    expect(card?.hint).toContain("Reload and check your logbook");
+    expect(card?.hint).toContain(`${CS_DAILY_SECONDS / 60} minutes`);
+    expect(card?.hint).toContain("Pause → Give up");
+    expect(card?.hint).toContain("midnight UTC");
   });
 
   it("teaches the chapter's current objective with its count", () => {

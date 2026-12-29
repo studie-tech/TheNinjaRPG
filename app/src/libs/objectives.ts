@@ -7,6 +7,7 @@ import {
   VILLAGE_MISSION_TASKS,
 } from "@/drizzle/constants";
 import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
+import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -130,7 +131,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   chakra_storm_scout: {
     href: "/chakraStorm",
     label: "Go to the Scout Post",
-    hint: "Survive a Chakra Storm scouting run long enough to file today's report.",
+    hint: `Choose Begin scouting in any unlocked region. Reach ${CS_DAILY_SECONDS / 60} minutes in one regular Chakra Storm run, then finish it. Pause → Give up works after the target. Wait for verification. Only the daily payout counts. Already paid? Reload and check your logbook. If paid before this step, wait until midnight UTC.`,
   },
   send_message: {
     href: "/tavern",
@@ -140,12 +141,12 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   cook_meal: {
     href: "/home",
     label: "Go to your kitchen",
-    hint: `Cook any meal in your home kitchen. Meals need crops: go to Home and press Farm to plant, water and harvest them (seeds are in the farm Market), or buy crops at the Auction House. No seeds yet? The Introduction to Farming lesson at the Academy gives you free starter seeds. ${FARM_HINT}`,
+    hint: `In Home → Kitchen, start one batch. A queued meal counts when cooking starts. Meals need crops. Go to Home and press Farm to plant, water and harvest. Try the farm Market for seeds, the Academy’s Introduction to Farming for starter seeds or the Auction House for crops. ${FARM_HINT}`,
   },
   feed_pet: {
     href: "/profile?tab=pet",
     label: "Open your companion",
-    hint: "Feed your companion a meal from its profile tab.",
+    hint: "In Profile → Pet, check that your companion’s appearance is ready for its current rank. In Care, pick a finished meal and confirm Feed one meal. Wait for the timer if needed. Visit the Bondkeeper Sanctuary on Wake Island to adopt. Only your first adoption is free.",
   },
   roll_element: {
     href: "/profile?tab=character",

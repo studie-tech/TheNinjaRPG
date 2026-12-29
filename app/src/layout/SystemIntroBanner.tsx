@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  PET_FEED_COOLDOWN_HOURS,
   SENSEI_GENIN_TRAIN_EXP_BOOST_PERC,
   SENSEI_JUTSU_TRAINING_BOOST_PERC,
   TD_DAILY_WAVES,
@@ -97,15 +98,15 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   chakraStorm: {
     title: "The Scout Post",
-    body: `Scout the wilds in Chakra Storm and survive the storm as long as you can. Your first scout of ${CS_DAILY_SECONDS / 60} minutes or more each day pays the daily scouting report.`,
+    body: `Choose Begin scouting in any unlocked region. Each UTC day, your first verified regular run of at least ${CS_DAILY_SECONDS / 60} minutes earns the daily report when it ends. Quest challenges don’t count.`,
   },
   kitchen: {
     title: "Your kitchen",
-    body: "Cook meals at home from ingredients you gather or buy. Meals restore you and feed your companion, which helps it grow.",
+    body: "Open Kitchen to cook with crops you grow or buy. A meal shares the queue with crafting. When it finishes you can eat it or feed it to a companion.",
   },
   pets: {
     title: "Caring for your companion",
-    body: "Feed your companion a meal to keep it happy and growing. A fed companion fights better at your side.",
+    body: `In Profile → Pet → Care, each companion can eat one finished meal every ${PET_FEED_COOLDOWN_HOURS} hours. Spend the experience in Training.`,
   },
   battlepyramid: {
     title: "Battle Pyramids",

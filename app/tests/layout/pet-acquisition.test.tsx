@@ -1448,6 +1448,21 @@ it.each(["already bonded", "adopting before handover", "adopting after handover"
   },
 );
 
+it("offers the Sanctuary pup without assuming an Express graduate rescued it", async () => {
+  Object.assign(owner, { userQuests: [], questData: [] });
+  const { view, queryClient } = renderAcquisition({});
+  try {
+    const offer = await view.findByRole("region", {
+      name: "Choose your first companion",
+    });
+    expect(offer.textContent).toContain("The Sanctuary pup noses your hand");
+    expect(offer.textContent).not.toContain("you rescued");
+    expect(offer.textContent).toContain("Design your own");
+  } finally {
+    queryClient.clear();
+  }
+});
+
 it("offers the rescued pup only after it has been handed to the Bondkeepers", async () => {
   const starterQuest = (goals: { id: string; done: boolean }[]) => ({
     ...owner,
