@@ -115,7 +115,7 @@ describe("Facebook login removal", () => {
     expect(calls).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
   });
-  it("removes a rehosted signup photo before email review can change the profile timestamp", async () => {
+  it("clears a rehosted signup photo and matching names before email review", async () => {
     const signup = {
       ...user,
       updated_at: user.created_at,
@@ -132,12 +132,18 @@ describe("Facebook login removal", () => {
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Unexpected Clerk mutation"))
       .mockResolvedValueOnce(Response.json([signup]))
+      .mockResolvedValueOnce(Response.json({}))
       .mockResolvedValueOnce(Response.json({}));
     expect(await removeFacebookLogin(id, issued)).toBe("review");
-    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls).toHaveBeenCalledTimes(3);
     expect(calls.mock.calls[1]?.[0]).toEndWith("/user_test/profile_image");
     expect(calls.mock.calls[1]?.[1]?.method).toBe("DELETE");
-    expect(execute).not.toHaveBeenCalled();
+    expect(calls.mock.calls[2]?.[0]).toEndWith("/user_test");
+    expect(calls.mock.calls[2]?.[1]).toMatchObject({
+      method: "PATCH",
+      body: JSON.stringify({ first_name: null }),
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
   });
   it("requires independent verification before unlinking a Facebook email", async () => {
     const calls = vi
@@ -156,6 +162,7 @@ describe("Facebook login removal", () => {
           {
             ...user,
             image_url: "custom",
+            external_accounts: [{ ...account, first_name: null, last_name: null }],
             email_addresses: [
               {
                 email_address: account.email_address,
@@ -171,6 +178,7 @@ describe("Facebook login removal", () => {
     expect(calls.mock.calls.every(([, options]) => options?.method === "GET")).toBe(
       true,
     );
+    expect(execute).not.toHaveBeenCalled();
   });
   it("stops on ambiguous results or a mismatched identity", async () => {
     const calls = vi.spyOn(globalThis, "fetch");
@@ -258,22 +266,31 @@ describeWithDatabase("Facebook reminder cleanup", () => {
     expect(await rows()).toEqual(beforeRetry);
   });
 
-  it("clears a matching partial profile copy and keeps an independently verified address", async () => {
-    const db = await getTestDatabase();
-    await db.insert(emailReminder).values({ ...reminder, callName: "First Updated" });
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json([user]))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json([]));
-    await removeFacebookLogin(id, issued);
-    const [row] = await db.select().from(emailReminder);
-    expect(row).toMatchObject({
-      ...reminder,
-      callName: null,
-      validated: true,
-      disabled: false,
-    });
-  });
+  it.each(["email_code", "from_oauth_facebook"])(
+    "clears a matching partial profile copy and keeps the address verified by %s",
+    async (strategy) => {
+      const db = await getTestDatabase();
+      await db.insert(emailReminder).values({ ...reminder, callName: "First Updated" });
+      const email_addresses = user.email_addresses.map((address) => ({
+        ...address,
+        verification: { strategy, status: "verified" },
+      }));
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json([{ ...user, email_addresses }]))
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json([]));
+      expect(await removeFacebookLogin(id, issued)).toBe(
+        strategy === "email_code" ? undefined : "review",
+      );
+      const [row] = await db.select().from(emailReminder);
+      expect(row).toMatchObject({
+        ...reminder,
+        callName: null,
+        validated: true,
+        disabled: false,
+      });
+    },
+  );
 });

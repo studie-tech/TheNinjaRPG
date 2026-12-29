@@ -108,27 +108,6 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
     await clerkRequest(`${path}/profile_image`, "DELETE");
   }
 
-  // A Facebook-verified address can be the required primary login. It needs
-  // separate ownership verification before removal, never whole-account deletion.
-  if (
-    user.email_addresses.some(({ verification, linked_to }) => {
-      const strategy = verification?.strategy;
-      if (strategy === "oauth_facebook" || strategy === "from_oauth_facebook")
-        return true;
-      if (
-        verification?.status === "verified" &&
-        (strategy === "email_code" || strategy === "email_link")
-      )
-        return false;
-      return linked_to.some(
-        ({ id }) =>
-          id === account.identification_id || id === account.id || id === externalId,
-      );
-    })
-  ) {
-    return "review" as const;
-  }
-
   const names: Record<string, null> = {};
   if (user.first_name && user.first_name === account.first_name)
     names.first_name = null;
@@ -148,14 +127,33 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
     )
       ? email
       : null;
-  await clearMetaReminderData(
-    drizzleDB,
-    user.id,
-    callNames.filter((name) => name !== user.username),
-    obsoleteEmail,
-  );
-
+  const copiedNames = callNames.filter((name) => name !== user.username);
+  if (copiedNames.length || obsoleteEmail) {
+    await clearMetaReminderData(drizzleDB, user.id, copiedNames, obsoleteEmail);
+  }
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
+
+  // Defer only unlinking when the primary login may depend on Facebook.
+  // If the owner disconnects during review, the next lookup loses the match.
+  if (
+    user.email_addresses.some(({ verification, linked_to }) => {
+      const strategy = verification?.strategy;
+      if (strategy === "oauth_facebook" || strategy === "from_oauth_facebook")
+        return true;
+      if (
+        verification?.status === "verified" &&
+        (strategy === "email_code" || strategy === "email_link")
+      )
+        return false;
+      return linked_to.some(
+        ({ id }) =>
+          id === account.identification_id || id === account.id || id === externalId,
+      );
+    })
+  ) {
+    return "review" as const;
+  }
+
   await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
   const remaining = await lookup(id);
   if (
