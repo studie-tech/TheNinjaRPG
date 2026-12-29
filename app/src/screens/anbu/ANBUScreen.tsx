@@ -38,9 +38,17 @@ export function ANBUScreen() {
 
   // Must be in allied village
   const { userData, sectorVillage, access } = useRequireInVillage("/anbu");
-  const structure = sectorVillage?.structures.find((s) => s.name === "ANBU");
+  const homeHall = userData?.village?.structures?.find((s) => s.name === "ANBU");
 
   // Queries
+  const { data: cachedHall } = api.village.get.useQuery(
+    { id: userData?.villageId ?? "" },
+    {
+      enabled: false,
+      select: ({ villageData }) =>
+        villageData.structures.find((s) => s.name === "ANBU"),
+    },
+  );
   const { data } = api.anbu.getAll.useQuery(
     { villageId: userData?.villageId ?? "" },
     { enabled: !!userData?.villageId },
@@ -98,7 +106,7 @@ export function ANBUScreen() {
       </ContentBox>
     );
   if (!sectorVillage) return <Loader explanation="Loading sector village" />;
-  if (!structure)
+  if (!sectorVillage.structures.some((s) => s.name === "ANBU"))
     return (
       <ContentBox title="ANBU" defaultBackHref="/village">
         Can not find the ANBU structure in this village.
@@ -126,9 +134,16 @@ export function ANBUScreen() {
     });
 
   // Derived
-  const isKage = userData.userId === sectorVillage.kageId;
+  const isKage = userData.userId === userData.village?.kageId;
   const isElder = userData.isElder;
-  const canCreateMore = allSquads && allSquads?.length < getAnbuSquadLimit(structure);
+  // Upgrades refresh the village overview first. Once the profile catches up, use
+  // its war penalties even if the overview still shows an earlier victory.
+  const hall =
+    cachedHall?.lastUpgradedAt &&
+    (!homeHall?.lastUpgradedAt || cachedHall.lastUpgradedAt > homeHall.lastUpgradedAt)
+      ? cachedHall
+      : homeHall;
+  const canCreateMore = hall && allSquads && allSquads.length < getAnbuSquadLimit(hall);
 
   return (
     <>

@@ -26,6 +26,7 @@ beforeEach(() => {
   } as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
+    village: { get: { useQuery: () => ({ data: undefined }) } },
     anbu: {
       getAll: { useQuery: () => ({ data: [] }) },
       // The squad of a foreign village never loads for an outlaw.
