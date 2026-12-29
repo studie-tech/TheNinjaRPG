@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 
-/** A run inside a page needs the space normally occupied by the open dock. */
-export const embeddedMinigameAtom = atom(false);
+/** The active playfield needs the space normally occupied by the open dock. */
+export const minigameRunningAtom = atom(false);
 
 /** The mounted dock reports its state so mobile navigation can control the same panel. */
 export const activityDockStateAtom = atom<{

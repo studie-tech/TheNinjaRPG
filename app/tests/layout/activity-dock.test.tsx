@@ -5,12 +5,15 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { useEffect } from "react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
+import * as navigation from "@/hooks/navigation";
 import { ROOMY_FIGHT_QUERY } from "@/hooks/useActivityDock";
 import * as storyGuidanceHook from "@/hooks/useStoryGuidance";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
-import { collapsedLessonWordsAtom, embeddedMinigameAtom } from "@/libs/activityDock";
+import { MinigameRun } from "@/layout/MinigameRun";
+import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { calcLevelRequirements } from "@/libs/profile";
@@ -22,6 +25,7 @@ import * as layout from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as context from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { testRouter } from "../setup/router";
 
 // Another assistant suite replaces the steps with one synthetic step, and Bun keeps
 // module mocks across files. A query-suffixed import loads the real definitions again.
@@ -294,22 +298,30 @@ it("leaves an open quest log behind during an unguided fight and restores it on 
   expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
 });
 
-it("keeps the open story off embedded game controls until the player returns to the lobby", () => {
+it("keeps the open story off game controls until the player returns to the lobby", () => {
   user.tutorialOn = false;
   vi.spyOn(routing, "usePublicPathname").mockReturnValue("/towerDefense");
   localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
   const view = render(<ActivityDock>Log</ActivityDock>);
   const launcher = () => view.queryByRole("button", { name: "Open Activity" });
   expect(launcher()).toBeNull();
-  const store = getDefaultStore();
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+    testRouter("towerDefense") as never,
+  );
+  const run = render(
+    <WorldStageContext value={() => {}}>
+      <MinigameRun title="Tower Defense">
+        <div>Wave 1</div>
+      </MinigameRun>
+    </WorldStageContext>,
+  );
   try {
-    act(() => store.set(embeddedMinigameAtom, true));
     expect(launcher()).toBeTruthy();
     fireEvent.click(launcher()!);
     expect(launcher()).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
   } finally {
-    act(() => store.set(embeddedMinigameAtom, false));
+    run.unmount();
   }
   expect(launcher()).toBeNull();
 });

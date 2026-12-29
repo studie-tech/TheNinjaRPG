@@ -45,7 +45,7 @@ import {
   activityDockRequestAtom,
   activityDockStateAtom,
   collapsedLessonWordsAtom,
-  embeddedMinigameAtom,
+  minigameRunningAtom,
 } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
@@ -152,8 +152,9 @@ export function ActivityDock({
     return () => setEncounter((current) => (current === travelVisit ? null : current));
   }, [travelVisit, setEncounter]);
   // Leave the playfield clear without changing the player's usual dock preference.
-  const embedded = useAtomValue(embeddedMinigameAtom);
-  const playing = (embedded || pathname === "/combat") && !isTutorialRunning && !guided;
+  const inMinigame = useAtomValue(minigameRunningAtom);
+  const playing =
+    (inMinigame || pathname === "/combat") && !isTutorialRunning && !guided;
   const [playOpen, setPlayOpen] = useState(false);
   useEffect(() => {
     if (!playing) setPlayOpen(false);
