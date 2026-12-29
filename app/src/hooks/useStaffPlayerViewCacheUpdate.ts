@@ -145,17 +145,20 @@ const preparePlayerViewRefresh = (
       cache.remove(query);
       continue;
     }
-    // Keep an open editor mounted while its row refreshes if it stays visible.
+    // Keep open editors mounted while their data refreshes if it stays visible.
     const path = trpcPathFromKey(query.queryKey);
-    if (path === "anbu.get") {
+    if (path === "anbu.get" || path === "anbu.getAll") {
+      const villageId =
+        path === "anbu.get"
+          ? (query.state.data as RouterOutputs["anbu"]["get"] | undefined)?.villageId
+          : queryInput<RouterInputs["anbu"]["getAll"]>(query)?.villageId;
       const key = getQueryKey(api.profile.getUser, undefined, "query");
-      const viewer = client.getQueryData<UserCache>(key)?.userData;
-      const squad = query.state.data as RouterOutputs["anbu"]["get"] | undefined;
       if (
-        viewer?.villageId &&
-        viewer.userId === userId &&
-        viewer.villageId === squad?.villageId &&
-        prepareQueryUpdate(client, key) !== undefined
+        villageId &&
+        prepareQueryUpdate<UserCache | null>(client, key, (profile) => {
+          const viewer = profile?.userData;
+          return viewer?.villageId === villageId && viewer.userId === userId;
+        }) !== undefined
       )
         continue;
     }

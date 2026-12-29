@@ -437,6 +437,7 @@ it("clears staff data when a profile read discovers a view switch in another tab
   const auctions = testApi.auction.getAuctionListings;
   const folders = testApi.skillTree.getAllFolders;
   const filteredKeys = [
+    getQueryKey(testApi.anbu.getAll, { villageId: "away" }, "query"),
     getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),
     getQueryKey(auctions, { listingType: "AUCTION" }, "infinite"),
     getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
@@ -505,6 +506,9 @@ it("clears staff data when a profile read discovers a view switch in another tab
     { name: "equipped jutsu" },
   );
   const editors = [
+    observe(getQueryKey(testApi.anbu.getAll, { villageId: "home" }, "query"), {
+      name: "editing",
+    }),
     observe(getQueryKey(testApi.anbu.get, { id: "squad" }, "query"), {
       name: "editing",
       villageId: "home",
