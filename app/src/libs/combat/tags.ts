@@ -2047,10 +2047,14 @@ export const registerShieldConversion = (
       `will siphon ${qualifier} of damage taken into shields`,
     );
   }
-  return undefined;
+  return getInfo(
+    target,
+    effect,
+    `will consume ${qualifier} of direct damage dealt to create shields`,
+  );
 };
 
-/** Drain target's Chakra and Stamina over time */
+/** Drain the selected resource pools over time. */
 export const drain = (
   effect: UserEffect,
   usersEffects: UserEffect[],
@@ -2098,11 +2102,7 @@ export const drain = (
     consequences.set(consequenceKey, consequence);
   }
 
-  return getInfo(
-    target,
-    effect,
-    `will be drained ${qualifier} of ${pools.join(", ")} for ${effect.rounds} rounds`,
-  );
+  return getInfo(target, effect, `will lose ${qualifier} of ${pools.join(", ")}`);
 };
 
 /**

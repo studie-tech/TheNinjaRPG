@@ -11,7 +11,11 @@ import { performAIaction } from "@/libs/combat/ai_v2";
 import { dmgConfig } from "@/libs/combat/constants";
 import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
 import { currentLessonProgress } from "@/libs/combat/lessonActions";
-import { lessonConditions, lessonRetryReason } from "@/libs/combat/lessonGuidance";
+import {
+  feastRecoveryAttack,
+  lessonConditions,
+  lessonRetryReason,
+} from "@/libs/combat/lessonGuidance";
 import { maskBattle } from "@/libs/combat/masking";
 import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -165,6 +169,16 @@ describe("Academy practice", () => {
           me.actionPoints = 100;
         }
         if (key === "Supplies" && id === "basicAttack") foe.longitude = 3;
+        const visible = maskBattle(battle, "player");
+        expect(
+          lessonRetryReason(
+            key,
+            i,
+            battle.round,
+            availableUserActions(visible, "player"),
+            battle.usersState[0]?.actionPoints ?? 0,
+          ),
+        ).toBeUndefined();
         const action = availableUserActions(battle, "player", true, true).find(
           (a) => a.id === id,
         );
@@ -182,6 +196,7 @@ describe("Academy practice", () => {
                 ? me.longitude
                 : foe.longitude;
         battle = play(battle, id, x);
+        if (key === "Counters" && id === "wait") battle = nextRound(battle);
         expect(battle.extraState.lessonProgress?.step).toBe(i + 1);
       }
       expect(calcBattleResult(battle, "player")?.outcome).toBe("Won");
@@ -295,7 +310,9 @@ describe("Academy practice", () => {
   it("offers a retry only if a required cooldown outlasts the drill", () => {
     const early = play(practice("Removal"), "clear", 3);
     const actions = availableUserActions(maskBattle(early, "player"), "player");
-    expect(lessonRetryReason("Removal", 0, early.round, actions)).toContain("Clear");
+    expect(lessonRetryReason("Removal", 0, early.round, actions, 80)).toContain(
+      "Clear",
+    );
     // A correctly used Clear also cools down, but only Basic Attack is left.
     const cleansed = play(practice("Removal"), "cleanse", 2);
     const ready = nextRound(play(cleansed, "wait", 2));
@@ -306,8 +323,123 @@ describe("Academy practice", () => {
         3,
         cleared.round,
         availableUserActions(maskBattle(cleared, "player"), "player"),
+        40,
       ),
     ).toBeUndefined();
+  });
+
+  it("reserves the remaining turns and AP for puzzle steps", () => {
+    const loadout = (key: CombatLesson) =>
+      availableUserActions(maskBattle(practice(key), "player"), "player");
+    const fighter = loadout("Tinman");
+    expect(lessonRetryReason("Tinman", 0, 3, fighter, 80)).toBeUndefined();
+    expect(lessonRetryReason("Tinman", 0, 3, fighter, 40)).toContain("Leave lesson");
+    const medic = loadout("Nanu");
+    expect(lessonRetryReason("Nanu", 0, 2, medic, 100)).toContain("Leave lesson");
+    expect(lessonRetryReason("Nanu", 2, 2, medic, 20)).toBeUndefined();
+    expect(lessonRetryReason("Nanu", 2, 2, medic, 10)).toContain("Leave lesson");
+    expect(lessonRetryReason("Nanu", 3, 3, medic, 100)).toContain("Leave lesson");
+  });
+
+  it("uses Feast to survive both replies after an early Ember Fang", () => {
+    let battle = play(play(practice("Conversion"), "ember", 3), "feast", 2);
+    const recovery = () => {
+      const actions = availableUserActions(maskBattle(battle, "player"), "player");
+      const ember = actions.find((a) => a.id === "ember");
+      if (!ember) throw new Error("Missing Ember Fang");
+      return feastRecoveryAttack(
+        ember,
+        actions,
+        battle.round,
+        battle.usersState[0]?.actionPoints ?? 0,
+        1,
+      );
+    };
+    for (let turn = 1; turn <= 2; turn++) {
+      expect(recovery()?.id).toBe("basicAttack");
+      battle = play(battle, "basicAttack", 3);
+      expect(recovery()).toBeUndefined();
+      battle = nextRound(play(battle, "wait", 2));
+    }
+    expect(recovery()).toBeUndefined();
+    expect(calcBattleResult(play(battle, "ember", 3), "player")?.outcome).toBe("Won");
+  });
+
+  it("leaves a turn for Reckless Strike when suggesting a counter retry", () => {
+    const early = play(practice("Counters"), "mirror", 2);
+    const late = play(nextRound(play(practice("Counters"), "wait", 2)), "mirror", 2);
+    const actions = (battle: CompleteBattle) =>
+      availableUserActions(maskBattle(battle, "player"), "player");
+    expect(lessonRetryReason("Counters", 0, 1, actions(early), 80)).toBeUndefined();
+    expect(lessonRetryReason("Counters", 0, 2, actions(late), 80)).toContain(
+      "Mirror Guard",
+    );
+    expect(lessonRetryReason("Counters", 1, 3, actions(early), 10)).toContain(
+      "Leave lesson",
+    );
+    expect(lessonRetryReason("Counters", 3, 4, actions(early), 10)).toContain(
+      "Leave lesson",
+    );
+    expect(lessonRetryReason("Counters", 3, 4, actions(early), 20)).toBeUndefined();
+  });
+
+  it("gives Pool Drain a single duration in combat history", () => {
+    const battle = play(practice("Attrition"), "field", 3);
+    const action = availableUserActions(battle, "player", true, true).find(
+      (a) => a.id === "drain",
+    );
+    if (!action) throw new Error("Missing Pool Drain");
+    const { actionEffects } = performBattleAction({
+      battle,
+      action,
+      actorId: "player",
+      longitude: 3,
+      latitude: battle.usersState[0]?.latitude ?? 2,
+      grid: getBattleGrid(20, battle),
+    });
+    expect(
+      actionEffects.some((e) =>
+        e.txt.includes("Health this round and for the next 3 rounds"),
+      ),
+    ).toBe(true);
+  });
+
+  it("describes a self buff without an unresolved target in the timeline", () => {
+    const battle = practice("Counters");
+    const action = availableUserActions(battle, "player", true, true).find(
+      (a) => a.id === "siphon",
+    );
+    if (!action) throw new Error("Missing Siphon");
+    performBattleAction({
+      battle,
+      action,
+      actorId: "player",
+      longitude: 2,
+      latitude: battle.usersState[0]?.latitude ?? 2,
+      grid: getBattleGrid(20, battle),
+    });
+    expect(action.battleDescription).toContain("uses Siphon");
+    expect(action.battleDescription).not.toContain("%target");
+  });
+
+  it("waits for a reflected hit even if the student already has a Siphon shield", () => {
+    const first = nextRound(play(play(practice("Counters"), "siphon", 2), "wait", 2));
+    const guarded = play(first, "mirror", 2);
+    const handedOff = play(guarded, "wait", 2);
+    expect(handedOff.extraState.lessonProgress?.step).toBe(2);
+    const ready = nextRound(handedOff);
+    expect(ready.extraState.lessonProgress?.step).toBe(3);
+    expect(calcBattleResult(play(ready, "strike", 3), "player")?.outcome).toBe("Won");
+  });
+
+  it("counts a reflected attack when Mirror Guard spends the last AP", () => {
+    const prepared = play(practice("Counters"), "siphon", 2);
+    const player = prepared.usersState[0];
+    if (!player) throw new Error("Missing student");
+    player.actionPoints = 20;
+    const guarded = play(prepared, "mirror", 2);
+    expect(guarded.extraState.lessonProgress?.step).toBe(2);
+    expect(nextRound(guarded).extraState.lessonProgress?.step).toBe(3);
   });
 
   it("advances to the counter when Heavy Guard spends the last AP", () => {

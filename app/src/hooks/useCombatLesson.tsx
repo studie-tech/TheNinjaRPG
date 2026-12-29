@@ -10,7 +10,11 @@ import {
 import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
 import { currentLessonProgress, lessonJumpDistance } from "@/libs/combat/lessonActions";
-import { lessonConditions, lessonRetryReason } from "@/libs/combat/lessonGuidance";
+import {
+  feastRecoveryAttack,
+  lessonConditions,
+  lessonRetryReason,
+} from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
@@ -42,14 +46,32 @@ export function useCombatLesson(
       foe.latitude,
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
-    const retryReason = lessonRetryReason(lesson, index, battle.round, actions);
+    const retryReason = lessonRetryReason(
+      lesson,
+      index,
+      battle.round,
+      actions,
+      player.actionPoints,
+    );
     const desired = actions.find((a) => a.id === (retryReason ? "flee" : expected));
     const shortJump =
       desired?.id === "replacementTechnique" &&
       distance > desired.range + lessonJumpDistance(lesson);
     const closing =
       shortJump || (desired?.target === "OTHER_USER" && distance > desired.range);
-    const available = closing ? actions.find((a) => a.id === "move") : desired;
+    const recovery =
+      desired?.id === "ember"
+        ? feastRecoveryAttack(
+            desired,
+            actions,
+            battle.round,
+            player.actionPoints,
+            distance,
+          )
+        : undefined;
+    const available = closing
+      ? actions.find((a) => a.id === "move")
+      : (recovery ?? desired);
     const cost = getActionPointCost(userId, battle, available);
     const cooldown = available ? getRemainingCooldown(available, battle.round) : 0;
     const action =
@@ -78,11 +100,17 @@ export function useCombatLesson(
     const describeStep = () => {
       if (observing)
         return "Watch my move. Check your health and the timeline before replying.";
-      if (guided && shortJump)
+      // Only reveal named moves and corrective feedback when the player asks.
+      if (!guided)
+        return retryReason
+          ? "You can’t finish within the remaining turns. Choose Leave lesson to try again."
+          : (plan.challenge ?? plan.goal);
+      if (shortJump)
         return "You’re too far away to land the jump. Move one step toward me and check your range.";
       if (retryReason) return retryReason;
+      if (recovery)
+        return "Ember Fang is cooling down. Use Basic Attack now so Feast gives you health and a shield for my reply.";
       if (progress?.feedback) return progress.feedback;
-      if (!guided) return plan.challenge ?? plan.goal;
       if (closing)
         return "Your attack can’t reach from here. Move next to me first, then use the opening.";
       return explanation;

@@ -30,12 +30,31 @@ const effectNames: Partial<Record<UserEffect["type"], string>> = {
 const duration = (name: string, rounds?: number) =>
   rounds ? `${name} · ${rounds} ${rounds === 1 ? "round" : "rounds"}` : name;
 
+/** Use Feast to survive Lemu's replies while an early Ember Fang cools down. */
+export function feastRecoveryAttack(
+  ember: CombatAction,
+  actions: CombatAction[],
+  round: number,
+  actionPoints: number,
+  distance: number,
+) {
+  if (!getRemainingCooldown(ember, round)) return;
+  return actions.find(
+    (a) =>
+      a.id === "basicAttack" &&
+      a.lastUsedRound !== round &&
+      a.actionCostPerc <= actionPoints &&
+      a.range >= distance,
+  );
+}
+
 /** Only recommend leaving when a required move can no longer land in time. */
 export function lessonRetryReason(
   lesson: CombatLesson,
   step: number,
   round: number,
   actions: CombatAction[],
+  actionPoints: number,
 ) {
   const plan = curriculum[lesson];
   // Lemu clears the stance on her third turn in the overlap drill.
@@ -43,14 +62,26 @@ export function lessonRetryReason(
   if (plan.stanceFinish && round >= lastStrikeRound && step < plan.steps.length - 1)
     return "You’ve missed the chance to land a boosted hit. Leave the lesson and try again.";
 
-  // A move spent out of order can block a later step even before the coach asks for it.
-  const blocked = actions.find(
-    (action) =>
-      round + getRemainingCooldown(action, round) > plan.rounds &&
-      plan.steps.some(([move], index) => index >= step && move === action.id),
-  );
-  if (blocked)
-    return `${blocked.name} won’t be ready again before the lesson ends. Leave the lesson and try again.`;
+  // Work back from the finish. Each handoff reserves a later turn, even if the
+  // player ends this turn by spending the last AP instead of pressing End Turn.
+  let deadline = lastStrikeRound;
+  let cost = 0;
+  for (let i = plan.steps.length - 1; i >= step; i--) {
+    const move = plan.steps[i]?.[0];
+    if (move === "wait") {
+      deadline--;
+      continue;
+    }
+    const action = actions.find((a) => a.id === move);
+    // A one-use item spent out of sequence disappears from the loadout.
+    if (!action)
+      return "A required move is unavailable. Choose Leave lesson to try again.";
+    if (round <= deadline && round + getRemainingCooldown(action, round) > deadline)
+      return `${action.name} won’t be ready in time. Choose Leave lesson to try again.`;
+    if (round === deadline) cost += action.actionCostPerc;
+  }
+  if (round > deadline || cost > actionPoints)
+    return "There’s no time left for the remaining steps. Choose Leave lesson to try again.";
 }
 
 /** Describe visible effects on their actual owner, even after a missed cast or a reload. */

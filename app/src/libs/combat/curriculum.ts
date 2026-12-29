@@ -484,7 +484,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Watch both red bars as you end the turn. If my health falls during my own attack, that’s your Reflect at work.",
+        "Stay beside me and choose End Turn. Watch both red bars. If my health falls during my own attack, that’s your Reflect at work.",
       ],
       [
         "strike",
@@ -518,20 +518,24 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     [
       [
         "clear",
-        "Your health is low. My Reflect can send back more damage than you deal. Take it off me before risking an attack.",
+        "Your health is low. My Reflect sends part of your damage back to you. Take it off me before risking an attack.",
       ],
       [
         "basicAttack",
         "Reflect is gone. Look at your red bar as you hit me. You can deal damage now without paying for it in health.",
       ],
     ],
-    { startingHealthInHits: 1.55 },
+    {
+      startingHealthInHits: 1.55,
+      practiceTip:
+        "Reflect sends part of your own damage back to you. Use Clear on Lemu before attacking.",
+    },
   ),
   Tinman: puzzle(
     "Tinman Defense Drill",
     "Break through Lemu's defense and defeat her.",
     "Clear strips a benefit from Lemu. Cleanse removes a penalty from you.",
-    "I have very little health, but my Guard can stop almost an entire hit. Which fighter carries the effect you need to remove?",
+    "I started with very little health and a Guard that stops almost an entire hit. Check the effects still in play. Can you finish the fight?",
     [
       [
         "clear",
@@ -579,7 +583,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Dauntless Mirror Drill",
     "Remove Reflect and Absorb. Finish with a safe strike, avoiding recoil.",
     "Clear the counter effects first. Reckless Strike carries recoil even after the mirror is gone.",
-    "Read both effects on me before you attack. Can you remove them and land a hit without losing health to my mirror or your own move?",
+    "I started with Reflect and Absorb. Check the effects still on us both. Can you finish with a plain punch that adds no recoil of its own?",
     [
       [
         "clear",
@@ -587,7 +591,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "basicAttack",
-        "My mirror is gone, but Reckless Strike still costs you health. Close the gap if needed and choose a hit without recoil.",
+        "My mirror is gone. Close the gap if needed and use Basic Attack. It adds no recoil, but check for any left over from Reckless Strike.",
       ],
     ],
     ["strike", "pierce", "cleanse"],
@@ -757,14 +761,14 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Counters:
     "The incoming hit triggered Siphon, Absorb and Reflect. Reckless Strike showed the separate cost of recoil on your own attack.",
   Attrition:
-    "The field stayed on the tile. Drain affected your rival’s pools, and the wound carried damage from the hit into later rounds.",
+    "The fire stayed on the tile. Pool Drain affected all three of Lemu’s pools. In a longer fight, the wound would keep hurting her even if she moved.",
   Patience:
     "You removed Reflect before striking. That kept your own attack from costing you health.",
   Tinman:
     "Clear stripped Lemu’s defense and opened the way for your finishing blow. Cleanse would only have helped your own fighter.",
   Nanu: "You gave Heal Prevent time to take effect. Blocking recovery between your two strikes kept Lemu from undoing the first hit.",
   Dauntless:
-    "You stripped Reflect and Absorb, then used a basic strike to avoid paying the recoil cost of Reckless Strike.",
+    "You stripped Reflect and Absorb. Basic Attack adds no recoil of its own, though earlier recoil can still hurt you.",
   Interruption:
     "You waited for Stun Prevent to expire. That let Bind take away your rival’s AP when it mattered.",
   Purify:

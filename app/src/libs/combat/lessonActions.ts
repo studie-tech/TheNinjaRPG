@@ -13,6 +13,7 @@ import {
   type LessonPlan,
 } from "./curriculum";
 import type {
+  ActionEffect,
   CombatAction,
   CompleteBattle,
   ReturnedBattle,
@@ -158,7 +159,11 @@ export function lessonActions(
       image: ACADEMY_ACTION_IMAGES[key],
       target,
       effects: effects(),
-      battleDescription: `%user uses ${name} on %target`,
+      // Only a move against another fighter needs a name alongside the tile.
+      battleDescription:
+        target === "OTHER_USER"
+          ? `%user uses ${name} on %target`
+          : `%user uses ${name}`,
       type: item ? "item" : "jutsu",
       quantity: item ? 1 : undefined,
       method: "SINGLE",
@@ -216,18 +221,37 @@ export function recordLessonMove(
   action: CombatAction,
   x: number,
   y: number,
+  effects: ActionEffect[],
 ) {
   const lesson = battle.extraState.combatLesson;
   const player = battle.usersState.find((u) => u.userId === actorId);
   const foe = battle.usersState.find((u) => u.isAi);
-  if (!lesson || !player || player.isAi || !foe) return;
+  if (!lesson || !player || !foe) return;
+  const plan = curriculum[lesson];
+  const step = currentLessonProgress(battle, actorId)?.step ?? 0;
+  const expected = plan.steps[step]?.[0];
+  // In the counter drill handing over the turn only invites a hit. Lemu can spend
+  // her turn moving, and the student may already have a shield from a prior hit.
+  if (player.isAi) {
+    if (
+      lesson === "Counters" &&
+      expected === "wait" &&
+      action.id === "basicAttack" &&
+      effects.some(({ hp }) => hp?.userId === actorId && hp.amount < 0) &&
+      hasActiveEffectOfType(
+        battle.usersState.find((u) => !u.isAi)?.userId,
+        battle.usersEffects,
+        "siphon",
+      )
+    )
+      battle.extraState.lessonProgress = { step: step + 1 };
+    return;
+  }
   if (action.type !== "basic") {
     player.basicActions = player.basicActions.filter((a) => a.id !== action.id);
     player.basicActions.push({ id: action.id, lastUsedRound: battle.round });
   }
-  const plan = curriculum[lesson];
-  const step = currentLessonProgress(battle, actorId)?.step ?? 0;
-  const expected = plan.steps[step]?.[0];
+  if (lesson === "Counters" && expected === "wait") return;
   const distance = oddQHexDistance(x, y, foe.longitude, foe.latitude);
   const valid =
     action.id === expected &&
@@ -237,6 +261,7 @@ export function recordLessonMove(
   // Spending the last AP hands the turn to Lemu just like pressing End Turn.
   const next = step + Number(valid);
   const autoEnd =
+    lesson !== "Counters" &&
     player.actionPoints === 0 &&
     action.id !== "wait" &&
     action.id !== "flee" &&

@@ -1867,7 +1867,7 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             effect,
             shieldConversionsByUser,
             usersEffects,
-            curTarget,
+            effect.type === "consume" ? curUser : curTarget,
           );
         } else if (effect.type === "shield") {
           info = shield(effect, curTarget);

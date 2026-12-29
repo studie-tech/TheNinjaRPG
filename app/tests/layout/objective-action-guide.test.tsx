@@ -193,7 +193,7 @@ describe("objective action guide", () => {
       );
       expect(!!view.queryByText(/You placed Cinder Field/)).toBe(visible);
       if (lesson === "Tinman") {
-        expect(view.getByText(/Break through Lemu/)).toBeTruthy();
+        expect(view.getByText(/Guard that stops/)).toBeTruthy();
         expect(view.queryByText(/Clear strips|Clear stripped/)).toBeNull();
       }
     },

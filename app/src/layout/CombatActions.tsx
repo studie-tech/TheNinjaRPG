@@ -471,7 +471,11 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
               item.type === "item" ||
               item.type === "bloodline" ||
               item.type === "basic" ? (
-                <ItemWithEffects item={item as Item | Jutsu | Bloodline} hideImage />
+                <ItemWithEffects
+                  item={item as Item | Jutsu | Bloodline}
+                  hideImage
+                  hideDates
+                />
               ) : (
                 <div className="flex flex-col gap-2 text-sm">
                   <span className="font-semibold">{item.name}</span>

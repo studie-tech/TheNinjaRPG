@@ -136,9 +136,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     plan &&
     (done
       ? lessonRecaps[lesson]
-      : plan.choices
-        ? plan.goal
-        : (plan.practiceTip ?? plan.tip));
+      : (plan.challenge ??
+        (plan.choices ? plan.goal : (plan.practiceTip ?? plan.tip))));
 
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.

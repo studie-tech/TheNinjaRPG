@@ -1562,7 +1562,7 @@ export const updateUser = async (
       result.notifications.push(
         missedCombo
           ? "A knockout alone won’t count. Strike while Attack boost is active on you and Exposed is active on Lemu."
-          : (plan.practiceTip ?? plan.tip),
+          : (plan.challenge ?? plan.practiceTip ?? plan.tip),
       );
     }
     const lessonTrackers = curBattle.extraState.combatLesson

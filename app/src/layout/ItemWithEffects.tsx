@@ -1244,8 +1244,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                           </span>
                         )}
                         {"rounds" in parsedEffect &&
-                          parsedEffect.rounds !== undefined &&
-                          !("shieldRounds" in parsedEffect) && (
+                          parsedEffect.rounds !== undefined && (
                             <span>
                               <b>Rounds: </b> {parsedEffect.rounds}
                             </span>
