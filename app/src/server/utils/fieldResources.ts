@@ -1,6 +1,6 @@
 import alea from "alea";
 import { MAP_WORLD_COLUMNS, OverworldHabitats } from "@/drizzle/constants";
-import type { Quest, QuestHistory, UserData } from "@/drizzle/schema";
+import type { Quest, questHistory, UserData } from "@/drizzle/schema";
 import {
   fieldObjective,
   type ResourceSite,
@@ -132,8 +132,8 @@ export const nextFieldAttempt = (
   site: ResourceSite,
   id: string,
   startedAt: Date,
-  previous?: QuestHistory,
-): QuestHistory => ({
+  previous?: typeof questHistory.$inferSelect,
+): typeof questHistory.$inferSelect => ({
   id,
   userId,
   questId: site.questId,

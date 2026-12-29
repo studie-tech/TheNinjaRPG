@@ -60,6 +60,16 @@ import {
   sectorLongitudeSchema,
 } from "@/validators/travel";
 
+type FieldWorkResult =
+  | ReturnType<typeof errorResponse>
+  | (Partial<ReturnType<typeof getFieldAttemptUpdate>> & {
+      success: true;
+      message: string;
+      timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
+      experience?: number;
+      money?: number;
+    });
+
 const changed = "This resource has changed. Check the map and try again.";
 
 export const gatheringRouter = createTRPCRouter({
@@ -142,7 +152,7 @@ export const gatheringRouter = createTRPCRouter({
         timerId: z.string().optional(),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx, input }): Promise<FieldWorkResult> => {
       const { userId, drizzle: client } = ctx;
       const [snapshot, catalog, history, world, candidates] = await Promise.all([
         fetchUpdatedUser({

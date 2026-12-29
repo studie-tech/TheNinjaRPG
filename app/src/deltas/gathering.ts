@@ -1,5 +1,4 @@
 import { getUserProgressionUpdate } from "@/deltas/profile";
-import type { UserQuest } from "@/drizzle/schema";
 import type { ResourceSite } from "@/libs/fieldResources";
 import type { QuestTrackerType } from "@/validators/objectives";
 
@@ -30,7 +29,7 @@ export const getFieldTimerUpdate = <T extends ResourceSite & { timer?: unknown }
 export const getFieldAttemptUpdate = (
   user: Parameters<typeof getUserProgressionUpdate>[0],
   publishedAchievementIds: readonly string[],
-  attempt: UserQuest,
+  attempt: Parameters<typeof getUserProgressionUpdate>[0]["userQuests"][number],
   tracker: QuestTrackerType,
   updatedAt: Date,
 ) =>
