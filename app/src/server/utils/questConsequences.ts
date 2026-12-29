@@ -620,6 +620,7 @@ export const commitQuestObjectiveRewards = async (info: {
     client,
     user: petTask ? { ...user, occupation: rewardOccupation } : user,
     rewards,
+    questId: userQuest?.questId,
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",

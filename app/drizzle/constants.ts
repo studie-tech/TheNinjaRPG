@@ -1903,7 +1903,6 @@ export type BlacksteelChapter = (typeof BLACKSTEEL_CHAPTERS)[number];
 export const CHUNIN_EXAM_QUEST_ID = "iB3mdNvAZfBWVhsMEVBBl";
 export const JONIN_EXAM_QUEST_ID = "IRXyHKwTGihW8fJwnNd-b";
 export const JONIN_EXAM_ARCHIVE_ID = "rDN4CT1NoWswUk1zCb8Gq";
-export const EXAM_REQUIRED_RANK = { CHUNIN: "GENIN", JONIN: "CHUNIN" } as const;
 /** Story side quests from Archivist Sora, offered at the Academy after their chapter. */
 export const BLACKSTEEL_LEAD_QUEST_IDS: readonly string[] = BLACKSTEEL_CHAPTERS.flatMap(
   (chapter) => chapter.leadQuestIds,

@@ -2064,6 +2064,7 @@ export const questsRouter = createTRPCRouter({
         client: ctx.drizzle,
         user,
         rewards,
+        questId: input.questId,
         reason: "QUEST",
       });
       nameGrantedRewards(rewards, granted);

@@ -6,7 +6,7 @@ import {
   JONIN_EXAM_QUEST_ID,
   UserRanks,
 } from "@/drizzle/constants";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { isAvailableUserQuests, promotionExam } from "@/libs/quest/availability";
 import { getReward } from "@/libs/quest/rewards";
 import { userRewardDataUpdate } from "@/queries/quests";
 import { trackerQuest, trackerUser } from "../../setup/quest";
@@ -79,9 +79,16 @@ for (const [id, level, maxLevel, from, to] of [
       }
     });
 
+    it("keeps rank grants from other quests and unrelated reward sources unchanged", () => {
+      const { rewards } = getReward(entrant(from), exam.id);
+      expect(userRewardDataUpdate(rewards)).toMatchObject({ rank: to });
+      expect(userRewardDataUpdate(rewards, promotionExam("mission"))).toMatchObject({
+        rank: to,
+      });
+    });
     it("checks the live rank in the payout if another promotion lands after the claim", () => {
       const { rewards } = getReward(entrant(from), exam.id);
-      const statement = userRewardDataUpdate(rewards);
+      const statement = userRewardDataUpdate(rewards, promotionExam(exam.id));
       if (!("rank" in statement) || typeof statement.rank === "string")
         throw new Error("Missing conditional rank update");
       const expression = new MySqlDialect().sqlToQuery(statement.rank);
@@ -90,7 +97,10 @@ for (const [id, level, maxLevel, from, to] of [
       );
       expect(expression.params).toEqual([from, to]);
       expect(
-        userRewardDataUpdate(getReward(entrant("JONIN"), exam.id).rewards),
+        userRewardDataUpdate(
+          getReward(entrant("JONIN"), exam.id).rewards,
+          promotionExam(exam.id),
+        ),
       ).not.toHaveProperty("rank");
     });
   });

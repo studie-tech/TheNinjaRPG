@@ -9,6 +9,7 @@ import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getWarSide } from "@/libs/objectiveWar";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
 import type { QuestCounterFieldName } from "@/libs/quest";
+import { promotionExam } from "@/libs/quest/availability";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import type { RewardItemRoll } from "@/libs/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
@@ -82,6 +83,7 @@ export const updateRewards = async (info: {
   consumptionHistory?: ItemHistoryEntry[];
   /** Skip for existing treasury transfers or rewards with their boost already applied. */
   pvpBoostApplied?: boolean;
+  questId?: string;
   questCounterField?: QuestCounterFieldName;
   questFinishedAt?: Date;
   /** Units already rolled for the caller's guarded progress claim. An empty roll is final. */
@@ -257,7 +259,7 @@ export const updateRewards = async (info: {
     !user.sageModeId && sageModes.length > 0 ? getRandomElement(sageModes) : undefined;
 
   const updatedUserData: Record<string, unknown> = {
-    ...userRewardDataUpdate(rewards),
+    ...userRewardDataUpdate(rewards, promotionExam(info.questId)),
     // Only write membership grants; echoing a snapshot would undo a concurrent village change.
     ...(getNewVillage && villageData
       ? {

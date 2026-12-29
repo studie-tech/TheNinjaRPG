@@ -1,7 +1,6 @@
 import {
   BLACKSTEEL_CHAPTERS,
   CHUNIN_EXAM_QUEST_ID,
-  EXAM_REQUIRED_RANK,
   type GATHERING_RANK,
   GATHERING_RANKS,
   type HUNTING_RANK,
@@ -87,13 +86,13 @@ export type QuestAvailabilityUser = Pick<
 export const promotionExam = (id: string | undefined) => {
   if (id === CHUNIN_EXAM_QUEST_ID)
     return {
-      from: EXAM_REQUIRED_RANK.CHUNIN,
+      from: "GENIN",
       to: "CHUNIN",
       message: "Only Genin can start the Chunin Exams.",
     } as const;
   if (id === JONIN_EXAM_QUEST_ID || id === JONIN_EXAM_ARCHIVE_ID)
     return {
-      from: EXAM_REQUIRED_RANK.JONIN,
+      from: "CHUNIN",
       to: "JONIN",
       message: "Only Chunin can start the Jonin Exam.",
     } as const;

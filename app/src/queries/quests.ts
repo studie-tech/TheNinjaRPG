@@ -24,7 +24,6 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
-  EXAM_REQUIRED_RANK,
   IMG_AVATAR_DEFAULT,
   type LetterRank,
   MAX_EXPERIENCE_LEVEL,
@@ -76,6 +75,7 @@ import { getFarmingLevel } from "@/libs/farming";
 import { isSupportedOverworldBindingTask } from "@/libs/overworldAi";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { filterQuestTrackersForDbPersist, getUserQuests } from "@/libs/quest";
+import type { promotionExam } from "@/libs/quest/availability";
 import { summarizeAvailabilityObjectives } from "@/libs/quest/availability";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import { getQuestEntryRequirements } from "@/libs/questRun";
@@ -1165,7 +1165,10 @@ export const selectSageModeForUpdateRewards = (
  * Callers compose their receipt/readiness guard and any quest, village or sage-mode changes.
  * Zero gains still normalize the skill-point, medical and sage-mastery balances to their caps.
  */
-export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
+export const userRewardDataUpdate = (
+  rewards: GetRewardResult,
+  exam?: ReturnType<typeof promotionExam>,
+) => ({
   ...masteryGainUpdates(
     Object.fromEntries(
       MasteryNames.map((stat, index) => {
@@ -1200,9 +1203,9 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   gatheringExperience: sql`${userData.gatheringExperience} + ${rewards.reward_gathering_experience ?? 0}`,
   sageMasteryExperience: sql`LEAST(${userData.sageMasteryExperience} + ${rewards.reward_sage_mastery_experience ?? 0}, ${SAGE_MASTERY_EXP_CAP})`,
   // A concurrent promotion can land after the completion claim but before this payout.
-  ...(rewards.reward_rank === "CHUNIN" || rewards.reward_rank === "JONIN"
+  ...(exam && rewards.reward_rank === exam.to
     ? {
-        rank: sql`CASE WHEN ${userData.rank} = ${EXAM_REQUIRED_RANK[rewards.reward_rank]} THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
+        rank: sql`CASE WHEN ${userData.rank} = ${exam.from} THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
       }
     : rewards.reward_rank !== "NONE"
       ? { rank: rewards.reward_rank }
