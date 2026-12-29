@@ -197,7 +197,6 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       isStarterPurchase={isItemBuyStep && selected.id === TUTORIAL_ITEM_ID}
       onClose={() => setSelectedId(undefined)}
       onPurchased={(itemId) => {
-        setSelectedId((current) => (current === itemId ? undefined : current));
         if (isItemBuyStep && itemId === TUTORIAL_ITEM_ID) {
           void completeTutorialAction("buyItem");
         }
@@ -304,6 +303,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
             {shown.map((row) => (
               <li
                 key={row.item.id}
+                ref={focusListOnRemoval}
                 id={
                   row.item.id === TUTORIAL_ITEM_ID && selectedId !== TUTORIAL_ITEM_ID
                     ? "tutorial-itemshop-item"
@@ -375,4 +375,13 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       </Sheet>
     </ContentBox>
   );
+};
+
+/** A delayed balance refresh can remove the focused Affordable card after the sheet closes. */
+const focusListOnRemoval = (row: HTMLLIElement | null) => {
+  if (!row) return;
+  return () => {
+    if (row.contains(document.activeElement))
+      row.parentElement?.focus({ preventScroll: true });
+  };
 };

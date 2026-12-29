@@ -94,7 +94,7 @@ const purchase = vi.fn((input: Purchase) => {
   purchaseOptions.onSuccess(purchaseResult, input, snapshot);
 });
 
-/** The Card Master's hub cache binding needs a query client; other shops ignore it. */
+/** Pending purchases and the Card Master hub use the shop’s query client. */
 const renderShop = (ui: ReactNode) => {
   const client = new QueryClient();
   return render(ui, {
@@ -146,6 +146,7 @@ beforeEach(() => {
       },
       getPurchaseAllowances: { useQuery: () => ({ data: undefined }) },
       buy: {
+        _def: () => ({ path: ["item", "buy"] }),
         useMutation: (options: PurchaseOptions) => {
           purchaseOptions = options;
           return { mutate: purchase, isPending: false };

@@ -147,6 +147,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const {
+    isPurchasing,
     allowance,
     maxQuantity: maxPurchaseQuantity,
     hasBloodlineRoll,
@@ -249,7 +250,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
     placeholderData: (previous) => previous,
   });
 
-  const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
+  const { mutate: purchase } = api.item.buy.useMutation({
     onMutate: (variables) => ({
       purchase: preparePurchaseUpdate(variables),
       hub: hubCache.prepareHubUpdate(),

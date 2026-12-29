@@ -56,6 +56,7 @@ export function ShopInspector({
   const isPurchaseSent = useRef(false);
 
   const {
+    isPurchasing,
     allowance,
     stackCapacity,
     maxQuantity,
@@ -67,13 +68,15 @@ export function ShopInspector({
     item,
     allowance.data?.limit != null ? "item" : "none",
   );
-  const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
+  const { mutate: purchase } = api.item.buy.useMutation({
     onMutate: preparePurchaseUpdate,
     onSuccess: (data, variables, snapshot) => {
       // A catalog refresh or a rotation can unmount the inline error before the reply.
       showMutationToast(data, { hideError: !!inspectorRef.current });
       if (data.success) {
         updatePurchase(data, snapshot);
+        // Only the sheet that submitted the purchase may close itself.
+        if (inspectorRef.current) onClose();
         onPurchased(variables.itemId);
       } else {
         setPurchaseError(data.message);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { getMutationKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import { EXPRESS_TRIALS_SHURIKEN, TUTORIAL_ITEM_ID } from "@/drizzle/constants";
@@ -23,6 +24,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
 import { stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { mockUserContextValue } from "../setup/userContext";
@@ -120,12 +122,13 @@ const user = {
 } as unknown as NonNullable<UserWithRelations>;
 
 const renderShop = (props: Partial<Parameters<typeof Shop>[0]> = {}) =>
-  render(<MobileShop userData={user} defaultType="WEAPON" {...props} />);
-/** The desktop layout's Card Master cache binding needs a query client. */
-const renderResponsiveShop = (props: Partial<Parameters<typeof Shop>[0]> = {}) => {
+  renderCatalog(<MobileShop userData={user} defaultType="WEAPON" {...props} />);
+const renderResponsiveShop = (props: Partial<Parameters<typeof Shop>[0]> = {}) =>
+  renderCatalog(<Shop userData={user} defaultType="WEAPON" {...props} />);
+const renderCatalog = (ui: ReactNode) => {
   const queryClient = new QueryClient();
-  return render(<Shop userData={user} defaultType="WEAPON" {...props} />, {
-    wrapper: ({ children }: { children: ReactNode }) => (
+  return render(ui, {
+    wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   });
@@ -224,6 +227,7 @@ beforeEach(() => {
       },
       getPurchaseAllowances: { useQuery: () => ({ data: undefined }) },
       buy: {
+        _def: () => ({ path: ["item", "buy"] }),
         useMutation: (options: PurchaseOptions) => {
           purchaseOptions = options;
           return { mutate: purchase, isPending: false };
@@ -598,6 +602,39 @@ describe("shop catalog", () => {
     expect(view.getByRole("region", { name: "Axe" })).toBeTruthy();
   });
 
+  it("keeps a reopened item visible and prevents a second purchase until the first settles", async () => {
+    const reply = deferred<PurchaseResult>();
+    Object.assign(client.api.item.buy, {
+      useMutation: (options: PurchaseOptions) =>
+        useMutation({
+          ...options,
+          mutationKey: getMutationKey(client.api.item.buy),
+          mutationFn: () => reply.promise,
+        }),
+    });
+    const view = renderShop();
+    const openBow = () => fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    openBow();
+    const buy = { name: "Buy for 300 ryo" };
+    fireEvent.click(view.getByRole("button", buy));
+    fireEvent.click(
+      within(view.getByRole("dialog", { name: "" })).getByRole("button", buy),
+    );
+
+    pageItems = catalog.filter((row) => row.id !== "bow");
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    await act(flushRadixFocus);
+    pageItems = catalog;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    openBow();
+    const pending = view.getByRole("button", { name: "Buying…" }) as HTMLButtonElement;
+    expect(pending.disabled).toBe(true);
+    reply.resolve(purchaseResult);
+    const ready = (await view.findByRole("button", buy)) as HTMLButtonElement;
+    expect(ready.disabled).toBe(false);
+    expect(invalidateItems).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["mobile", "desktop"])(
     "toasts a refusal after leaving the %s layout",
     (layout) => {
@@ -850,6 +887,26 @@ describe("shop catalog", () => {
     await act(flushRadixFocus);
     expect(document.activeElement).toBe(view.getByRole("list", { name: "Shop items" }));
   });
+
+  it.each(["card", "search"])(
+    "handles delayed removal from Affordable with focus on the %s",
+    async (focus) => {
+      const view = renderShop({ userData: { ...user, money: 300 } });
+      chooseCategory(view, "Affordable (3)");
+      const finish = startBowPurchase(view);
+      finish(purchaseResult);
+      await act(flushRadixFocus);
+      expect(document.activeElement).toBe(view.getByRole("button", { name: /Bow/ }));
+      const search = view.getByRole("searchbox");
+      if (focus === "search") search.focus();
+      view.rerender(
+        <MobileShop userData={{ ...user, money: 0 }} defaultType="WEAPON" />,
+      );
+      expect(document.activeElement).toBe(
+        focus === "search" ? search : view.getByRole("list", { name: "Shop items" }),
+      );
+    },
+  );
 
   it("keeps invalid drafts editable and replaces the total with the allowed range", () => {
     const view = renderShop({ defaultType: "CONSUMABLE" });
