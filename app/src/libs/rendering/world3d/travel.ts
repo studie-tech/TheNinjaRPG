@@ -1984,6 +1984,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     isTileCovered: (sector: number, at: { x: number; y: number }) => {
       const foot = point(sector, at.x, at.y);
       if (!foot) return false;
+      // Story figures and their markers stand at the centre, even where a walker
+      // would step aside to clear the edge of a building or a trunk.
+      const offset = standingOffset({ sector, col: at.x, row: at.y });
+      if (offset?.x || offset?.z) return true;
       game.scene.updateMatrixWorld(true);
       game.camera.updateMatrixWorld(true);
       const obstacles = [...sectors.values()].flatMap((entry) => [
@@ -1993,8 +1997,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         entry.model.walls.container,
       ]);
       const ray = new Raycaster();
-      // A low roof edge can hide the feet while leaving the torso clear, or the reverse.
-      return [0.1, 0.9, 1.7].some((height) => {
+      // A narrow eave can cross the knees while leaving the feet and chest visible.
+      return [0.1, 0.5, 0.9, 1.7].some((height) => {
         const target = new Vector3(foot.x, foot.y + height, foot.z);
         const projected = target.clone().project(screenCamera());
         ray.setFromCamera(new Vector2(projected.x, projected.y), screenCamera());

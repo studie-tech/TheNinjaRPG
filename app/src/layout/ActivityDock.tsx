@@ -135,11 +135,20 @@ export function ActivityDock({
       : storedTab === "tutorial"
         ? "tutorial"
         : "quests";
-  const open =
-    awaitsAnswer ||
-    ((guided ? guided.open : storedOpen === true) && chat.owner === null);
   const tutorialStep = user?.tutorialStep ?? 0;
   const isTutorialRunning = isTutorialActive(user);
+  const pathname = usePublicPathname();
+  // An open quest log would cover the fighters on entry. Let the player reopen
+  // it during combat without changing the state they return to in the world.
+  const isFreeFight = pathname === "/combat" && !isTutorialRunning && !guided;
+  const [fightOpen, setFightOpen] = useState(false);
+  useEffect(() => {
+    if (!isFreeFight) setFightOpen(false);
+  }, [isFreeFight]);
+  const open =
+    awaitsAnswer ||
+    ((guided ? guided.open : isFreeFight ? fightOpen : storedOpen === true) &&
+      chat.owner === null);
   // The player collapsed the dock on a running lesson, rather than chat taking its place.
   const isLessonCollapsed =
     !open &&
@@ -157,6 +166,10 @@ export function ActivityDock({
   const changeOpen = (next: boolean) => {
     if (guided) {
       setGuidedView({ ...guided, open: next });
+      return;
+    }
+    if (isFreeFight) {
+      setFightOpen(next);
       return;
     }
     setOpen(next);
@@ -297,7 +310,6 @@ export function ActivityDock({
   // A lesson sits above the page's dim, the battle focus view and the dialogs it teaches,
   // but below any other modal; the Story tab after the tutorial stays with the page.
   const dockRef = useRef<HTMLElement>(null);
-  const pathname = usePublicPathname();
   const isOpenLessonRaised = lessonShown && (!!guided || isTutorialRunning);
   const isLessonRaised = isOpenLessonRaised || showLessonLauncher;
   // A lesson on the Quests tab leads there from its own page: a fight's close, the

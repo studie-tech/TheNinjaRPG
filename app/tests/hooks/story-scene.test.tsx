@@ -9,11 +9,15 @@ import {
 } from "@/drizzle/constants";
 import * as questFight from "@/hooks/useQuestFight";
 import * as storyOffer from "@/hooks/useStoryOffer";
-import { storyScenePlayingAtom, useStoryScene } from "@/hooks/useStoryScene";
+import {
+  spokenStepAtom,
+  storyScenePlayingAtom,
+  useStoryScene,
+} from "@/hooks/useStoryScene";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { type StoryActorArt, storyPlacementId } from "@/libs/storyActors";
-import { TUTORIAL_AMBUSH_STEP_ID } from "@/libs/tutorial";
+import { TUTORIAL_AMBUSH_STEP_ID, TUTORIAL_CAPTURE_STEP_ID } from "@/libs/tutorial";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { sectorMap } from "../setup/sectorMap";
 
@@ -102,6 +106,9 @@ it("gives the double its attack control the moment it appears, while the hunter 
     key: `npc:${doubleId}:0:0`,
   });
 
+  expect(view.result.current.cameraFocus).toEqual(
+    view.result.current.target ?? undefined,
+  );
   expect(view.result.current.onStoryTap(doubleId)?.attacked?.userId).toBe(doubleId);
   expect(start).toHaveBeenCalledTimes(1);
 });
@@ -136,5 +143,86 @@ it("leaves every figure without a control until the double appears", async () =>
   pass(1000);
   for (const actor of castOf(view)) expect(actor.npcInteractionType).toBe("AMBIENT");
   expect(view.result.current.onStoryTap(storyPlacementId("courier"))).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("keeps the attack but releases the lesson when guidance stops during the chase", async () => {
+  let guided = true;
+  let active = true;
+  const view = renderHook(() =>
+    useStoryScene({
+      step: guided ? ambush : undefined,
+      trials: active ? { key: "attempt", id: TUTORIAL_AMBUSH_STEP_ID } : undefined,
+      sector: 301,
+      map,
+      scenery,
+      getPosition: () => ({ x: 14, y: 14 }),
+      getNow: () => now,
+      onCastChange: () => undefined,
+    }),
+  );
+  await act(async () => undefined);
+  pass(1100);
+  guided = false;
+  view.rerender();
+  pass(6000);
+  expect(start).not.toHaveBeenCalled();
+  expect(view.result.current.target).toBeNull();
+  expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
+  expect(view.result.current.closeUp?.key).toBe("npc:story-lemu:0:0");
+  expect(view.result.current.cameraFocus).toBeUndefined();
+  pass(3600);
+  expect(view.result.current.closeUp).toBeUndefined();
+  expect(view.result.current.lines.length).toBeGreaterThan(0);
+  expect(view.result.current.cameraFocus).toBeUndefined();
+  expect(castOf(view).some((actor) => actor.npcInteractionType === "HOSTILE")).toBe(
+    true,
+  );
+  active = false;
+  view.rerender();
+  expect(view.result.current.onStoryTap(doubleId)).toBeNull();
+  expect(view.result.current.lines).toEqual([]);
+  expect(castOf(view)).toEqual([]);
+  active = true;
+  view.rerender();
+  expect(castOf(view).map((actor) => actor.userId)).toEqual(["story-lemu", doubleId]);
+  expect(view.result.current.onStoryTap(doubleId)?.attacked?.userId).toBe(doubleId);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
+it("marks the live pup and directs both ridge taps to the walk", async () => {
+  const ridge = { x: 9, y: 6 };
+  let x = 14;
+  let guided = true;
+  const view = renderHook(() =>
+    useStoryScene({
+      step: guided
+        ? TUTORIAL_STEPS.find((step) => step.id === TUTORIAL_CAPTURE_STEP_ID)
+        : undefined,
+      trials: { key: "attempt", id: TUTORIAL_CAPTURE_STEP_ID, ridge },
+      sector: 227,
+      map,
+      scenery,
+      getPosition: () => ({ x, y: 6 }),
+      getNow: () => now,
+      onCastChange: () => undefined,
+    }),
+  );
+  await act(async () => undefined);
+  const actors = castOf(view);
+  expect(actors.map((actor) => actor.userId)).toEqual(["story-courier", "story-pup"]);
+  expect(view.result.current.ridge).toEqual({ kind: "tile", sector: 227, ...ridge });
+  expect(actors[1]?.npcWalk?.tiles[0]).toEqual(ridge);
+  expect(actors[0]?.npcWalk?.tiles[0]?.x).not.toBe(ridge.x);
+  for (const actor of actors) {
+    expect(actor.npcInteractionType).toBe("AMBIENT");
+    expect(view.result.current.onStoryTap(actor.userId)).toEqual({ walkTo: ridge });
+  }
+  x = 11;
+  guided = false;
+  view.rerender();
+  expect(castOf(view)).toEqual(actors);
+  expect(view.result.current.closeUp).toBeUndefined();
+  expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
   expect(start).not.toHaveBeenCalled();
 });

@@ -13,7 +13,11 @@ import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
+import {
+  STARTER_QUEST_OBJECTIVES,
+  TUTORIAL_CAPTURE_SECTOR,
+  TUTORIAL_WAKE_SECTOR,
+} from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { testRouter } from "../setup/router";
@@ -86,7 +90,13 @@ const renderDialogStep = (
   trainingCollected?: boolean,
   tutorialOn = false,
   /** The conversation's objective, and the saved lesson the tutorial is on. */
-  lesson: { dialogId?: string; tutorialStep?: number } = {},
+  lesson: {
+    dialogId?: string;
+    tutorialStep?: number;
+    questId?: string;
+    sector?: number;
+    status?: "AWAKE" | "TRAVEL";
+  } = {},
 ) => {
   const dialogId = lesson.dialogId ?? "greet";
   const training = trainingCollected !== undefined;
@@ -94,16 +104,17 @@ const renderDialogStep = (
     data: {
       userId: "viewer",
       role: "USER",
-      status: "AWAKE",
+      status: lesson.status ?? "AWAKE",
       dailyMissions: 0,
       tutorialOn,
       tutorialStep: lesson.tutorialStep ?? 5,
+      sector: lesson.sector,
     },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
   const quest = {
-    id: tutorialOn ? TUTORIAL_STARTER_QUEST_ID : "larry",
+    id: lesson.questId ?? (tutorialOn ? TUTORIAL_STARTER_QUEST_ID : "larry"),
     name: "Overland",
     questType: "event",
     description: "",
@@ -137,7 +148,7 @@ const renderDialogStep = (
       userQuest={
         {
           id: "larry",
-          questId: "larry",
+          questId: quest.id,
           quest,
           startedAt: new Date(0),
           completed: 0,
@@ -145,7 +156,7 @@ const renderDialogStep = (
       }
       tracker={
         {
-          id: "larry",
+          id: quest.id,
           goals: training
             ? [
                 {
@@ -275,6 +286,44 @@ describe("logbook dialog steps", () => {
       ),
     });
     expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
+  });
+
+  it("offers travel for the handover after the claim and answers on Wake", () => {
+    const step = {
+      questId: TUTORIAL_STARTER_QUEST_ID,
+      dialogId: STARTER_QUEST_OBJECTIVES.sanctuary,
+      sector: TUTORIAL_CAPTURE_SECTOR,
+    };
+    const travel = () => screen.queryByRole("link", { name: "Travel to Wake Island" });
+    const answer = () => screen.queryByRole("button", { name: "Tell me more" });
+    renderDialogStep(undefined, false, false, step);
+    expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
+    expect(travel()).toBeNull();
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, true, {
+      ...step,
+      tutorialStep: tutorialSteps.TUTORIAL_STEPS.findIndex(
+        (lesson) => lesson.id === "bond-travel-wake",
+      ),
+    });
+    expect(travel()).toBeNull();
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, false, step);
+    expect(travel()?.getAttribute("href")).toBe(
+      `/travel?sector=${TUTORIAL_WAKE_SECTOR}`,
+    );
+    expect(answer()).toBeNull();
+    cleanup();
+    const wake = { ...step, sector: TUTORIAL_WAKE_SECTOR };
+    renderDialogStep(undefined, true, false, { ...wake, status: "TRAVEL" });
+    expect(screen.getByRole("status").textContent).toContain("travelling");
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, false, wake);
+    expect(travel()).toBeNull();
+    expect(answer()).toBeTruthy();
   });
 
   it("holds the next answer until the finished objective's reward is claimed", () => {

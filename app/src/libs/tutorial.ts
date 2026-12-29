@@ -1,4 +1,5 @@
 import {
+  BLACKSTEEL_COURIER_AI_ID,
   BLACKSTEEL_PROCTOR_AI_ID,
   MAP_WAKE_ISLAND_SECTOR,
   TUTORIAL_ARENA_DUMMY_ID,
@@ -6,8 +7,14 @@ import {
   TUTORIAL_JUTSU_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
-import { getActiveObjective, getQuestClaim } from "@/libs/objectives";
+import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
+import type { ReturnedUserState } from "@/libs/combat/types";
+import {
+  canRetryQuestBattle,
+  getActiveObjective,
+  getQuestClaim,
+  hasUnclaimedPredecessorReward,
+} from "@/libs/objectives";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -142,6 +149,104 @@ export const STARTER_QUEST_OBJECTIVES = {
 export type StarterQuestObjectiveId =
   (typeof STARTER_QUEST_OBJECTIVES)[keyof typeof STARTER_QUEST_OBJECTIVES];
 const STARTER_QUEST_ORDER: readonly string[] = Object.values(STARTER_QUEST_OBJECTIVES);
+
+/** The collar names an island, even when the dialog inherited the ridge's coordinates. */
+export const getPupHandover = (quest: Quest, tracker?: QuestTrackerType) => {
+  const { sanctuary } = STARTER_QUEST_OBJECTIVES;
+  if (
+    quest.id !== TUTORIAL_STARTER_QUEST_ID ||
+    !tracker ||
+    getActiveObjective(quest, tracker)?.id !== sanctuary
+  )
+    return;
+  return {
+    questId: quest.id,
+    objectiveIds: [sanctuary],
+    sector: TUTORIAL_WAKE_SECTOR,
+    awaitingClaim: hasUnclaimedPredecessorReward(quest, tracker, sanctuary),
+  };
+};
+
+/** Only the handover requires Wake. A player already debriefing can answer anywhere. */
+export const pupHandoverBlockMessage = (
+  quest: Quest,
+  tracker: QuestTrackerType | undefined,
+  sector: number,
+) => {
+  const handover = getPupHandover(quest, tracker);
+  if (handover?.awaitingClaim) return "Claim your rescue reward first.";
+  if (handover && sector !== handover.sector)
+    return "Travel to Wake Island to hand over the pup.";
+};
+
+/** Scenes still belonging to a live Trials attempt. The lesson owns timing while
+ * guidance runs. Only the ridge cast also needs the quest's actual destination. */
+export const getTrialsMapScene = (
+  user: Pick<
+    UserData,
+    "userId" | "sector" | "status" | "tutorialOn" | "tutorialStep" | "questData"
+  > & {
+    userQuests: UserQuest[];
+  },
+  sector: number,
+  lessonId?: string,
+): { key: string; id: string; ridge?: { x: number; y: number } } | undefined => {
+  if (
+    user.status !== "AWAKE" ||
+    user.sector !== sector ||
+    (sector !== TUTORIAL_HOME_SECTOR && sector !== TUTORIAL_CAPTURE_SECTOR)
+  )
+    return;
+  const guided = isTutorialActive(user);
+  if (
+    guided &&
+    lessonId !== TUTORIAL_CAPTURE_STEP_ID &&
+    lessonId !== TUTORIAL_AMBUSH_STEP_ID
+  )
+    return;
+  const attempt = user.userQuests.find(
+    (entry) =>
+      entry.questId === TUTORIAL_STARTER_QUEST_ID && !entry.completed && !entry.endAt,
+  );
+  const tracker = user.questData?.find(
+    (entry) => entry.id === TUTORIAL_STARTER_QUEST_ID,
+  );
+  if (!attempt?.quest || !tracker) return;
+  const key = `${user.userId}:${attempt.id}:${tracker.startAt}:${sector}`;
+  if (
+    !guided &&
+    sector === TUTORIAL_CAPTURE_SECTOR &&
+    getQuestClaim(attempt.quest, tracker, STARTER_QUEST_OBJECTIVES.pup)?.isReady
+  )
+    return { key, id: "mission-claim-pup" };
+  const objective = getActiveObjective(attempt.quest, tracker);
+  const goal = tracker.goals.find((entry) => entry.id === objective?.id);
+  if (!objective || !goal || goal.done) return;
+  if (sector === TUTORIAL_HOME_SECTOR) {
+    if (
+      objective.id === STARTER_QUEST_OBJECTIVES.stand &&
+      (!guided || lessonId === TUTORIAL_AMBUSH_STEP_ID)
+    )
+      return { key, id: TUTORIAL_AMBUSH_STEP_ID };
+    if (
+      !guided &&
+      objective.id === STARTER_QUEST_OBJECTIVES.double &&
+      canRetryQuestBattle(goal)
+    )
+      return { key, id: "combat-rematch" };
+  }
+  if (
+    sector === TUTORIAL_CAPTURE_SECTOR &&
+    objective.id === STARTER_QUEST_OBJECTIVES.pup &&
+    (!guided || lessonId === TUTORIAL_CAPTURE_STEP_ID) &&
+    (goal.sector ?? objective.sector) === sector
+  ) {
+    const x = goal.longitude ?? objective.longitude;
+    const y = goal.latitude ?? objective.latitude;
+    if (x !== undefined && y !== undefined)
+      return { key, id: TUTORIAL_CAPTURE_STEP_ID, ridge: { x, y } };
+  }
+};
 
 /**
  * Objectives of the "Road to Genin" quest that the exam chapter walks through.
@@ -292,6 +397,20 @@ export const getTutorialFightClaim = (
     ? { questId: userQuest.questId, label: claim.label }
     : undefined;
 };
+
+/** Only defeating the courier leaves the starter reward with Lemu on the ridge. */
+export const isTrialsRescue = (
+  battle: {
+    battleType: string;
+    usersState: readonly Pick<ReturnedUserState, "isAi" | "controllerId">[];
+  },
+  outcome?: string,
+) =>
+  outcome === "Won" &&
+  battle.battleType === "QUEST" &&
+  battle.usersState.some(
+    (user) => user.isAi && user.controllerId === BLACKSTEEL_COURIER_AI_ID,
+  );
 
 /**
  * Whether a battle is one the tutorial teaches by hand: the arena dummy, the

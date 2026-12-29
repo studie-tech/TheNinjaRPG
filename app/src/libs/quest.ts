@@ -42,6 +42,7 @@ import {
 } from "@/libs/questRun";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
+import { pupHandoverBlockMessage } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement, isInArray, shuffle } from "@/utils/array";
@@ -1021,6 +1022,8 @@ export const getNewTrackers = (
             (!objective.overworldPlacementId ||
               isObjectiveLocationSatisfied(user, objective, atPlacementIds))
           ) {
+            // A reply to another quest can share a branch ID with the Trials.
+            if (pupHandoverBlockMessage(quest, questTracker, user.sector)) return;
             // A terminal branch carries no follow-up objective, so the client sends an
             // objective-scoped sentinel (prefix + this objective's id) instead of a next id.
             // Complete this objective without routing onward — but only if it genuinely owns

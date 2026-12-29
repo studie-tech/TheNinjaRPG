@@ -165,6 +165,22 @@ it("opens full character readings from each meter and returns keyboard focus on 
   }
 });
 
+it("closes character details when the player follows Assign XP", async () => {
+  user = { ...user, rank: "STUDENT", level: 1, offence: 0, earnedExperience: 1500 };
+  const view = render(<SectorPlayerStatus hasLocation />);
+  const meter = view.getByRole("button", { name: /^XP:/ });
+  act(() => meter.focus());
+  fireEvent.click(meter);
+  const details = view.getByRole("dialog", { name: "Character details" });
+  const assign = within(details).getByRole("link", { name: /^Assign XP:/ });
+  expect(assign.getAttribute("href")).toBe("/profile/experience");
+  assign.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(assign);
+  await act(async () => flushRadixFocus());
+  expect(details.isConnected).toBe(false);
+  expect(document.activeElement).not.toBe(meter);
+});
+
 it.each([
   ["HP", "Health"],
   ["CP", "Chakra"],

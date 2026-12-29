@@ -216,6 +216,24 @@ it("sits on the right in a tutorial fight on a small screen, beside the free end
   ).toBeNull();
 });
 
+it("leaves an open quest log behind during an unguided fight and restores it on return", () => {
+  user.tutorialOn = false;
+  const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/combat");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/travel");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/combat");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
 it("keeps the player's own side in a fight outside the tutorial", () => {
   vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
   user.tutorialOn = false;

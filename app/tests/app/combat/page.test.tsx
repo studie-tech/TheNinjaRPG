@@ -661,7 +661,7 @@ it("recovers a settled battle missing behind a cached character ID", async () =>
   );
   expect(refetchProfile).toHaveBeenCalledTimes(1);
   expect(
-    view.getByRole("link", { name: "Return to Profile" }).getAttribute("href"),
+    view.getByRole("link", { name: "Continue to Profile" }).getAttribute("href"),
   ).toBe("/profile");
   expect(push).not.toHaveBeenCalled();
 });
@@ -820,7 +820,7 @@ it("preserves a newer shared battle snapshot when the rendered battle disappears
 it("offers a return path when the character has no battle, without querying", () => {
   const read = vi.fn(async () => empty);
   const { view, refetchProfile } = mount(null, read);
-  expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined();
+  expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined();
   expect(read).not.toHaveBeenCalled();
   expect(refetchProfile).not.toHaveBeenCalled();
 });
@@ -835,11 +835,11 @@ it("waits for a real response before declaring an active battle missing", async 
       }),
   );
   expect(view.getByText("Loading Battle Data")).toBeDefined();
-  expect(view.queryByRole("link", { name: "Return to Profile" })).toBeNull();
+  expect(view.queryByRole("link", { name: "Continue to Profile" })).toBeNull();
   expect(refetchProfile).not.toHaveBeenCalled();
   await act(async () => resolve(empty));
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
 });
 
@@ -858,7 +858,7 @@ it("retries a failed lookup without treating the failure as a settled battle", a
   fails = false;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
   expect(read).toHaveBeenCalledTimes(2);
 });
@@ -896,7 +896,7 @@ it("keeps an already displayed result when a later lookup or profile loses its b
   expect(refetchProfile).not.toHaveBeenCalled();
   changeBattle(null);
   expect(view.getByText("Finished battle result")).toBeDefined();
-  expect(view.queryByRole("link", { name: "Return to Profile" })).toBeNull();
+  expect(view.queryByRole("link", { name: "Continue to Profile" })).toBeNull();
   expect(getDefaultStore().get(userContext.userBattleAtom)?.id).toBe(battle.id);
 });
 
@@ -933,7 +933,7 @@ it("does not route a missing newer battle through a retained dungeon battle", as
   await waitFor(() => expect(view.getByText("Active battle dungeon-a")).toBeDefined());
   changeBattle("ordinary-b");
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
   expect(refetchProfile).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();

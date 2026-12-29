@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  BLACKSTEEL_COURIER_AI_ID,
+  BLACKSTEEL_DOUBLE_AI_ID,
   BLACKSTEEL_PROCTOR_AI_ID,
   TUTORIAL_ARENA_DUMMY_ID,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
@@ -17,6 +19,7 @@ import {
   getHighlightScrollDirection,
   getMapConversationObjectiveIds,
   getStarterQuestProgress,
+  getTrialsMapScene,
   getTutorialBattleReturnPage,
   getTutorialCatchUpStepIndex,
   getTutorialChapterProgress,
@@ -39,6 +42,7 @@ import {
   isDialogAheadOfLesson,
   isJutsuAheadOfLesson,
   isStarterObjectiveSatisfied,
+  isTrialsRescue,
   isTutorialCaptureStep,
   isTutorialGuidedBattle,
   isTutorialItemBuyStep,
@@ -49,6 +53,7 @@ import {
   TUTORIAL_AMBUSH_STEP_ID,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_ARRIVAL_STEP_ID,
+  TUTORIAL_CAPTURE_SECTOR,
   TUTORIAL_CAPTURE_STEP_ID,
   TUTORIAL_CAPTURE_TRAVEL_STEP_ID,
   TUTORIAL_HOME_SECTOR,
@@ -204,6 +209,93 @@ describe("getTutorialBattleReturnPage", () => {
         { ...active, tutorialStep: TUTORIAL_STEPS_COUNT },
         "QUEST",
       ),
+    ).toBeUndefined();
+  });
+});
+
+describe("Trials map scenes", () => {
+  const { stand, double, pup, sanctuary } = STARTER_QUEST_OBJECTIVES;
+  const student = (id: string, goal = {}, sector: number = TUTORIAL_HOME_SECTOR) =>
+    ({
+      userId: "student",
+      tutorialOn: false,
+      status: "AWAKE",
+      sector,
+      userQuests: [
+        {
+          id: "attempt",
+          questId: TUTORIAL_STARTER_QUEST_ID,
+          completed: 0,
+          quest: {
+            consecutiveObjectives: true,
+            content: {
+              objectives: [
+                { id, task: "defeat_opponents", nextObjectiveId: sanctuary },
+              ],
+            },
+          },
+        },
+      ],
+      questData: [
+        { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id, done: false, ...goal }] },
+      ],
+    }) as unknown as Parameters<typeof getTrialsMapScene>[0];
+
+  it("leaves only a won courier quest for Lemu, even if the double fought in the same sector", () => {
+    const courier = { isAi: true, controllerId: BLACKSTEEL_COURIER_AI_ID };
+    const student = { isAi: false, controllerId: "student" };
+    const battle = {
+      battleType: "QUEST",
+      sector: TUTORIAL_CAPTURE_SECTOR,
+      usersState: [student, courier],
+    };
+    expect(isTrialsRescue(battle, "Won")).toBe(true);
+    expect(isTrialsRescue(battle, "Lost")).toBe(false);
+    expect(isTrialsRescue({ ...battle, battleType: "ARENA" }, "Won")).toBe(false);
+    expect(
+      isTrialsRescue(
+        {
+          ...battle,
+          usersState: [student, { ...courier, controllerId: BLACKSTEEL_DOUBLE_AI_ID }],
+        },
+        "Won",
+      ),
+    ).toBe(false);
+    expect(
+      isTrialsRescue({ ...battle, usersState: [{ ...courier, isAi: false }] }, "Won"),
+    ).toBe(false);
+  });
+
+  it("only opens a live challenge or a lost double battle in Horizon", () => {
+    const awake = student(stand);
+    const home = TUTORIAL_HOME_SECTOR;
+    expect(getTrialsMapScene(awake, home)?.id).toBe(TUTORIAL_AMBUSH_STEP_ID);
+    expect(getTrialsMapScene({ ...awake, tutorialOn: true }, home)).toBeUndefined();
+    expect(getTrialsMapScene({ ...awake, status: "BATTLE" }, home)).toBeUndefined();
+    expect(getTrialsMapScene({ ...awake, userQuests: [] }, home)).toBeUndefined();
+    expect(getTrialsMapScene(student(double), home)).toBeUndefined();
+    expect(getTrialsMapScene(student(double, { recentlyDied: true }), home)?.id).toBe(
+      "combat-rematch",
+    );
+  });
+
+  it("uses the saved ridge tile until victory, then keeps only the outstanding claim", () => {
+    const sector = TUTORIAL_CAPTURE_SECTOR;
+    const target = student(pup, { sector, longitude: 7, latitude: 8 }, sector);
+    const guided = { ...target, tutorialOn: true };
+    expect(getTrialsMapScene(target, sector)?.ridge).toEqual({ x: 7, y: 8 });
+    expect(getTrialsMapScene(guided, sector, TUTORIAL_CAPTURE_STEP_ID)?.ridge).toEqual({
+      x: 7,
+      y: 8,
+    });
+    expect(
+      getTrialsMapScene(guided, sector, TUTORIAL_CAPTURE_TRAVEL_STEP_ID),
+    ).toBeUndefined();
+    expect(getTrialsMapScene(student(pup, { done: true }, sector), sector)?.id).toBe(
+      "mission-claim-pup",
+    );
+    expect(
+      getTrialsMapScene(student(pup, { done: true, collected: true }, sector), sector),
     ).toBeUndefined();
   });
 });
@@ -1549,7 +1641,8 @@ describe("lessonReadingSeconds", () => {
     ).toBeCloseTo(5 * 0.3);
     const step = TUTORIAL_STEPS.find((entry) => entry.id === "mission-find-pup")!;
     expect(typeof step.description).not.toBe("string");
-    expect(lessonReadingSeconds(step)).toBeGreaterThan(10);
+    // Count the courier’s name inside the emphasis along with the action.
+    expect(lessonReadingSeconds(step)).toBeCloseTo(18 * 0.3);
   });
 
   it("offers a lesson's own button before the stuck step's skip", () => {

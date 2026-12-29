@@ -143,6 +143,7 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
+  BONDKEEPER_SIGNAL,
   lessonReadingSeconds,
   levelGoalProgress,
   TUTORIAL_CHAPTERS,
@@ -1048,7 +1049,7 @@ const PlayerTutorialAssistant: React.FC<
             title: "A bond is formed",
             description:
               bondStart === "before"
-                ? "You and your companion already share a bond, so there is nothing left to choose here. If its portrait isn't finished, retry it on your companion's page: a failed attempt costs nothing."
+                ? `${BONDKEEPER_SIGNAL.description} You and your companion already share a bond. If the portrait isn't finished, retry it on your companion's page. A failed attempt costs nothing.`
                 : `The bond is sealed; take good care of each other. Your companion's portrait is usually painted in about ${PET_GENERATION_EXPECTED_MS / 1000} seconds. If it doesn't finish, retry it on your companion's page: a failed attempt costs nothing.`,
             action: "Tap Next.",
             showNextButton: true,

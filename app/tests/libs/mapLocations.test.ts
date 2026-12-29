@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import {
   getGlobeQuestGoals,
   getMapContentRefresh,
@@ -19,6 +20,7 @@ import {
   type WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
 import { travelActorPlacements } from "@/libs/rendering/travelPlacements";
+import { STARTER_QUEST_OBJECTIVES, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { updateUserCache } from "@/utils/userCache";
 import {
@@ -290,6 +292,38 @@ describe("globe quest goals", () => {
       ),
     ).toEqual([]);
     expect(getGlobeQuestGoals(undefined)).toEqual([]);
+  });
+  it("marks Wake without a tile only between collecting the rescue and the handover", () => {
+    const { pup, sanctuary } = STARTER_QUEST_OBJECTIVES;
+    const id = TUTORIAL_STARTER_QUEST_ID;
+    const objectives = [
+      { ...move, id: pup, nextObjectiveId: sanctuary },
+      { ...dialog, id: sanctuary },
+    ];
+    const goals = (collected: boolean, done: boolean, tutorialOn = false) =>
+      getGlobeQuestGoals(
+        user([], {
+          tutorialOn,
+          userQuests: [
+            { questId: id, quest: { ...quest, id, content: { objectives } } },
+          ],
+          questData: [
+            {
+              id,
+              goals: [
+                { id: pup, done: true, collected, selectedNextObjectiveId: sanctuary },
+                { id: sanctuary, done, sector: 227, longitude: 9, latitude: 6 },
+              ],
+            },
+          ],
+        }),
+      );
+    expect(goals(false, false)).toEqual([]);
+    expect(goals(true, false)).toMatchObject([
+      { sector: TUTORIAL_WAKE_SECTOR, tile: undefined },
+    ]);
+    expect(goals(true, false, true)).toEqual([]);
+    expect(goals(true, true)).toEqual([]);
   });
   it("marks a dialog objective only at the destination that names it", () => {
     const traveller = user([

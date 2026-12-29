@@ -1902,6 +1902,12 @@ it("checks physical scenery in front of a standing character rather than an aggr
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
   blocker.geometry.dispose();
   blocker.geometry = new BoxGeometry(0.2, 0.2, 0.2);
+  // A projecting eave can hide the knees while leaving the feet and chest visible.
+  blocker.position
+    .set(ground.x, worldGroundHeight(tile) + 0.5, ground.z)
+    .addScaledVector(direction, -5);
+  entry.model.structures.container.add(blocker);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
   blocker.position
     .set(ground.x, worldGroundHeight(tile) + 0.1, ground.z)
     .addScaledVector(direction, -5);
@@ -1910,6 +1916,27 @@ it("checks physical scenery in front of a standing character rather than an aggr
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
   blocker.geometry.dispose();
   blocker.material.dispose();
+  scene.dispose();
+});
+
+it("keeps a visible tile centre clear of foundations and trunks when staging figures", async () => {
+  const f = fixture();
+  const scene = await createWorldTravelScene(f.options);
+  const entry = scene.sectors.get(724)!;
+  const at = { x: 4, y: 4 };
+  const tile = entry.grid.getHex({ col: at.x, row: at.y })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  expect(scene.isTileCovered(724, at)).toBe(false);
+  vi.spyOn(entry.model.structures, "standingOffset").mockReturnValueOnce({
+    x: 0.3,
+    z: 0,
+  });
+  expect(scene.isTileCovered(724, at)).toBe(true);
+  entry.model.scenery.trunks.add(
+    [new Matrix4().makeTranslation(ground.x, 0, ground.z)],
+    7,
+  );
+  expect(scene.isTileCovered(724, at)).toBe(true);
   scene.dispose();
 });
 

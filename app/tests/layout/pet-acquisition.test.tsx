@@ -8,6 +8,7 @@ import { observable } from "@trpc/server/observable";
 import type { RouterInputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
+import * as storyOffer from "@/hooks/useStoryOffer";
 import * as Confirm from "@/layout/Confirm";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Image from "@/layout/Image";
@@ -15,7 +16,7 @@ import * as Link from "@/layout/Link";
 import { PetAcquisition } from "@/layout/PetAcquisition";
 import { getDailyPetOptions } from "@/libs/pets/catalogue";
 import * as toast from "@/libs/toast";
-import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
+import { STARTER_QUEST_OBJECTIVES, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 import * as UserContext from "@/utils/UserContext";
 import { petGenerationStatus } from "../libs/pets/helpers/generation";
 import { initialPetSpecies } from "../libs/pets/helpers/species";
@@ -1362,6 +1363,90 @@ function renderAcquisition(
     },
   };
 }
+
+it.each(["already bonded", "adopting before handover", "adopting after handover"])(
+  "keeps one explanation of the two calls for an unguided owner %s",
+  async (timing) => {
+    const { pup, sanctuary, debrief } = STARTER_QUEST_OBJECTIVES;
+    const returned = { id: sanctuary, done: timing === "already bonded" };
+    const finish = vi.fn();
+    vi.spyOn(storyOffer, "useStoryOffer").mockImplementation((step) => {
+      const id = step?.objectiveId;
+      if (id !== sanctuary && id !== debrief) return;
+      const answer =
+        id === sanctuary
+          ? {
+              text: "Hand over the pup",
+              choose: () => {
+                returned.done = true;
+              },
+            }
+          : { text: "Thank you", choose: finish };
+      return {
+        questId: TUTORIAL_STARTER_QUEST_ID,
+        isPending: false,
+        dialog: { id, description: "", answers: [answer] },
+      };
+    });
+    Object.assign(owner, {
+      tutorialOn: false,
+      sector: TUTORIAL_WAKE_SECTOR,
+      petAcquisitions: returned.done ? 1 : 0,
+      userQuests: [{ questId: TUTORIAL_STARTER_QUEST_ID, completed: 0, endAt: null }],
+      questData: [
+        {
+          id: TUTORIAL_STARTER_QUEST_ID,
+          goals: [{ id: pup, done: true, collected: true }, returned],
+        },
+      ],
+    });
+    const paid = { replacementCost: 10, canAdoptSanctuaryPup: false };
+    const { view, queryClient, updateData } = renderAcquisition(
+      returned.done ? paid : {},
+      (procedure) =>
+        procedure === "pets.acquirePet"
+          ? { success: true, petId: "new" }
+          : { success: true },
+    );
+    try {
+      await view.findByRole("region", { name: "Bondkeeper elder" });
+      if (timing === "adopting before handover") {
+        chooseFirstTraits(view);
+        fireEvent.change(view.getByLabelText("Companion name"), {
+          target: { value: "Miso" },
+        });
+        fireEvent.click(view.getByRole("radio", { name: "Female" }));
+        fireEvent.click(view.getByRole("button", { name: "Meet my first companion" }));
+        await view.findByRole("link", { name: "Open pet profile" });
+        await updateData(paid);
+      }
+      if (!returned.done) {
+        expect(view.queryByText(/hounds yelp twice/)).toBeNull();
+        fireEvent.click(view.getByRole("button", { name: "Hand over the pup" }));
+        await updateData({});
+      }
+      if (timing === "adopting after handover") {
+        await view.findByText(/hounds yelp twice/);
+        expect(view.container.textContent).toContain("first bond is free");
+        fireEvent.click(
+          view.getByRole("button", {
+            name: "Confirm Adopt Kuro as your free companion?",
+          }),
+        );
+        await view.findByRole("link", { name: "Open pet profile" });
+      }
+      const lemu = await view.findByRole("region", { name: "Lemu" });
+      const elder = view.getByRole("region", { name: "Bondkeeper elder" });
+      expect(elder.textContent).toContain("hounds yelp twice");
+      expect(view.container.textContent).not.toContain("first bond is free");
+      expect(view.container.querySelector("#tutorial-sanctuary-pup")).toBeNull();
+      fireEvent.click(within(lemu).getByRole("button", { name: "Thank you" }));
+      expect(finish).toHaveBeenCalledTimes(1);
+    } finally {
+      queryClient.clear();
+    }
+  },
+);
 
 it("offers the rescued pup only after it has been handed to the Bondkeepers", async () => {
   const starterQuest = (goals: { id: string; done: boolean }[]) => ({

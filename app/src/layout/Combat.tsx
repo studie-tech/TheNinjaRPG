@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
-import { AutoBattleTypes } from "@/drizzle/constants";
+import { AutoBattleTypes, TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type CombatPreferences,
@@ -78,7 +78,11 @@ import type {
 } from "@/libs/rendering/scenes/combat";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { showMutationToast } from "@/libs/toast";
-import { announceTutorialLayout, TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
+import {
+  announceTutorialLayout,
+  isTrialsRescue,
+  TUTORIAL_COMBAT_TILE_ID,
+} from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
@@ -577,10 +581,14 @@ const Combat: React.FC<CombatProps> = (props) => {
       // Check for quest updates
       // The tutorial claims its own quest rewards from the assistant panel
       if (data.updatedQuestIds?.length && !isTutorialActive(userData)) {
-        // Village assignments resume at the next post on the map.
+        // Lemu hands out the ridge reward on the map. Opening the next
+        // dialog here would cover the result and skip the rescue scene.
+        const rescuedPup = isTrialsRescue(data.battleUpdate, data.result?.outcome);
         const questId = findConsecutiveQuestId(
           userData?.userQuests.filter(
-            ({ quest }) => !isVillageAssignment(quest, userData),
+            ({ quest }) =>
+              !isVillageAssignment(quest, userData) &&
+              !(rescuedPup && quest.id === TUTORIAL_STARTER_QUEST_ID),
           ),
           data.updatedQuestIds,
         );

@@ -12,10 +12,9 @@ import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import { type StoryActorArt, storyActorKey, storyActorUser } from "@/libs/storyActors";
 
 /**
- * How the map stages a lesson: a moment of the Academy Trials' opening, or a meeting, where
- * figures stand by the player.
+ * The opening, the confrontation on the ridge, and meetings beside the player.
  */
-export type StorySceneKind = "greeting" | "ambush" | "standoff" | "meeting";
+export type StorySceneKind = "greeting" | "ambush" | "standoff" | "meeting" | "ridge";
 
 /** A hex tile of the sector the scene plays in. */
 type Tile = { x: number; y: number };
@@ -84,7 +83,7 @@ const DOUBLE_DELAY_MS = 600;
 const CHASE_TILES = 11;
 
 /**
- * Stages the opening around the player on tiles that are open ground: a greeting with
+ * Stages the ridge at its marker, or the opening around the player on open ground: a greeting with
  * Lemu a short walk away, the chase past the player that leaves the double in their way,
  * or the double waiting for a rematch. Figures stand where no scenery covers them, as far
  * as there are such tiles. Undefined where there is no room for the scene.
@@ -96,31 +95,65 @@ export const planStoryScene = (info: {
   isCovered: (tile: Tile) => boolean;
   startAt: number;
   previousLemu?: Tile;
+  ridge?: Tile;
 }): StoryScene | undefined => {
   const { kind, player, isOpen, isCovered, startAt, previousLemu } = info;
   const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
   const distance = (a: Tile, b: Tile) => oddQHexDistance(a.x, a.y, b.x, b.y);
-  // Reachable open ground by walking distance from the player.
-  const reach = walkFrom(player, isOpen, CHASE_TILES);
-  const tiles = [...reach.values()].map((entry) => entry.tile);
-  const best = (
-    candidates: readonly Tile[],
-    score: (tile: Tile) => number,
-  ): Tile | undefined =>
-    candidates.reduce<Tile | undefined>(
-      (found, tile) => (!found || score(tile) < score(found) ? tile : found),
-      undefined,
-    );
-  /** Extra cost of a standing tile: scenery over it, and rows away from the player's. */
-  const standing = (tile: Tile) =>
-    (isCovered(tile) ? 20 : 0) + Math.abs(tile.y - player.y) * 3;
-  const still = (tile: Tile): NpcWalk => ({ tiles: [tile], startAt, stepMs: 1 });
+  const still = (tile: Tile): NpcWalk => ({
+    tiles: [tile],
+    startAt,
+    stepMs: 1,
+  });
   const always = (role: StoryRole, tile: Tile): CastEntry => ({
     role,
     from: 0,
     until: Number.POSITIVE_INFINITY,
     walk: still(tile),
   });
+  // The live pup occupies the marked hex. Keep the courier to one side so the
+  // guide hand below the hex does not cover him on a narrow screen.
+  if (kind === "ridge") {
+    const marker = info.ridge;
+    if (!marker) return;
+    const [courier] = getNeighborCoordinates(marker)
+      .filter((tile) => key(tile) !== key(player) && isOpen(tile) && !isCovered(tile))
+      .sort(
+        (a, b) =>
+          Number(a.x === marker.x) - Number(b.x === marker.x) ||
+          distance(a, player) - distance(b, player),
+      );
+    if (!courier) return;
+    return {
+      kind,
+      marker,
+      smokeAt: 0,
+      endsAt: 0,
+      lines: [],
+      cast: [always("courier", courier), always("pup", marker)],
+    };
+  }
+  // Reachable open ground by walking distance from the player.
+  const reach = walkFrom(player, isOpen, CHASE_TILES);
+  const tiles = [...reach.values()].map((entry) => entry.tile);
+  const best = (
+    candidates: readonly Tile[],
+    score: (tile: Tile) => number,
+  ): Tile | undefined => {
+    // A score can cast several rays through the scene. Evaluate each tile once.
+    let found: Tile | undefined;
+    let lowest = Number.POSITIVE_INFINITY;
+    for (const tile of candidates) {
+      const cost = score(tile);
+      if (cost >= lowest) continue;
+      lowest = cost;
+      found = tile;
+    }
+    return found;
+  };
+  /** Extra cost of a standing tile: scenery over it, and rows away from the player's. */
+  const standing = (tile: Tile) =>
+    (isCovered(tile) ? 20 : 0) + Math.abs(tile.y - player.y) * 3;
 
   const says = (
     role: StoryRole,
@@ -130,19 +163,26 @@ export const planStoryScene = (info: {
   ): StoryLine => ({ id, role, from, until });
 
   if (kind === "greeting") {
-    const lemu = best(
-      tiles.filter((tile) => distance(tile, player) === 3),
-      standing,
+    // Choose the landing and Lemu together. A clear speaker can have only covered
+    // approaches. Probe each tile just once, even when several pairs share it.
+    const landings = new Map(
+      tiles
+        .filter((tile) => distance(tile, player) === 2)
+        .map((tile) => [key(tile), standing(tile)]),
     );
-    const marker =
-      lemu &&
-      best(
-        getNeighborCoordinates(lemu).filter(
-          (tile) => reach.has(key(tile)) && distance(tile, player) === 2,
-        ),
-        standing,
-      );
-    if (!marker || !lemu) return undefined;
+    let pair: { lemu: Tile; marker: Tile; cost: number } | undefined;
+    for (const lemu of tiles) {
+      if (distance(lemu, player) !== 3) continue;
+      const speaker = standing(lemu);
+      for (const marker of getNeighborCoordinates(lemu)) {
+        const landing = landings.get(key(marker));
+        if (landing === undefined) continue;
+        const cost = speaker + landing;
+        if (!pair || cost < pair.cost) pair = { lemu, marker, cost };
+      }
+    }
+    if (!pair) return;
+    const { lemu, marker } = pair;
     return {
       kind,
       cast: [always("lemu", lemu)],
@@ -381,14 +421,14 @@ export const storySceneActors = (
   });
 
 /** AI whose map artwork each figure wears; Lemu is a layered character. */
-export const CAST_AI_IDS: Record<StoryRole, string | undefined> = {
+export const CAST_AI_IDS = {
   lemu: undefined,
   pup: ARRIVAL_PUP_AI_ID,
   courier: BLACKSTEEL_COURIER_AI_ID,
   double: BLACKSTEEL_DOUBLE_AI_ID,
   proctor: BLACKSTEEL_PROCTOR_AI_ID,
   clone: BLACKSTEEL_PROCTOR_AI_ID,
-};
+} satisfies Record<StoryRole, string | undefined>;
 
 export const CAST_NAMES: Record<StoryRole, string> = {
   lemu: "Lemu",

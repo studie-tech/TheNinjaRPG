@@ -121,6 +121,7 @@ import {
 } from "@/libs/rewardChoice";
 import { collapseRewards, type RewardItemRoll } from "@/libs/rewards";
 import { callDiscordContent } from "@/libs/socials";
+import { pupHandoverBlockMessage } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { listAiUserIds } from "@/queries/ai";
 import {
@@ -1708,16 +1709,13 @@ export const questsRouter = createTRPCRouter({
       const definition = user.userQuests.find(
         (entry) => entry.questId === input.questId,
       )?.quest;
+      const tracker = user.questData?.find((t) => t.id === input.questId);
+      if (definition && input.nextObjectiveId) {
+        const block = pupHandoverBlockMessage(definition, tracker, user.sector);
+        if (block) return errorResponse(block);
+      }
       const encounter = definition && getVillageEncounter(definition, user);
-      if (
-        encounter &&
-        !atHandIn(
-          user,
-          encounter,
-          user.questData?.find((t) => t.id === input.questId),
-          isPostedLesson(definition),
-        )
-      )
+      if (encounter && !atHandIn(user, encounter, tracker, isPostedLesson(definition)))
         return errorResponse(encounter.handIn.label);
       const villageBlock = await getVillageChoiceBlock(
         ctx.drizzle,

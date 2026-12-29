@@ -188,8 +188,10 @@ import type { CompassVillage } from "@/libs/travelCompass";
 import {
   announceTutorialLayout,
   getMapConversationObjectiveIds,
+  getTrialsMapScene,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
+  STARTER_QUEST_OBJECTIVES,
   TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   TUTORIAL_OBJECTIVE_MARKER_ID,
   tutorialTravelDestination,
@@ -265,6 +267,8 @@ const Sector = (props: SectorProps) => {
   const focusId = useAtomValue(missionFocusAtom);
   const missionFrame = useRef<MissionFrame>({});
   const cameraFocusRef = useRef<MapAnchor | null>(null);
+  const storySpeakerRef =
+    useRef<ReturnType<typeof useStoryScene>["closeUp"]>(undefined);
   // Global travel lands a tutorial player within a few tiles of the capture
   // target, so that step opens zoomed right in: the puppy and its marker fill
   // the view rather than being a speck somewhere on a 26x26 map. The opening scene
@@ -823,21 +827,6 @@ const Sector = (props: SectorProps) => {
       sectorDungeons,
       data?.questPlacements,
     ],
-  );
-  // Objectives the map shows without a marker: those a structure stands for, and a
-  // lesson's conversation on the map.
-  // The travel scene reconciles its actors when this set's identity changes.
-  // Joined, so the set below keeps its identity while the ids stay the same.
-  const lessonDialogIds = getMapConversationObjectiveIds(
-    props.isActive ? currentStep : undefined,
-  ).join();
-  const unmarkedObjectiveIds = useMemo(
-    () =>
-      new Set([
-        ...questLocations.filter((l) => l.active).map((l) => l.objectiveId),
-        ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
-      ]),
-    [questLocations, lessonDialogIds],
   );
   const [inspectLocationId, setInspectLocationId] = useState<string | null>(null);
   const inspectTriggerRef = useRef<HTMLButtonElement>(null);
@@ -2874,6 +2863,7 @@ const Sector = (props: SectorProps) => {
         return;
       const tap = onStoryTapRef.current(actor.npcPlacementId);
       if (tap?.attacked) setTargetUser(tap.attacked);
+      if (tap?.walkTo) selectTravelTile(sectorRef.current, tap.walkTo.x, tap.walkTo.y);
       if (tap) return;
     } else if (actor?.type === "questMarker") {
       const { longitude: x, latitude: y, questId } = actor;
@@ -2972,21 +2962,6 @@ const Sector = (props: SectorProps) => {
     },
   };
   const travelWindow = useRef<TravelSnapshot["window"]>([]);
-  const inputs = {
-    thirdPerson,
-    liveQuestId,
-    autoAttackMode,
-    showUsers: showActive,
-    bracketFilter: storedBrackets,
-    unmarkedObjectiveIds,
-    decorations: mergedDecorations,
-    terrains: mergedTerrains,
-    libraryVersion,
-    locations: questLocations,
-    mapAssets: sectorWindow.mapAssets,
-  };
-  const travelSnapshot = useRef(inputs);
-  travelSnapshot.current = inputs;
   const sources = useCharacterModelSources();
   const travel = useGameScene(
     "travel",
@@ -3046,7 +3021,7 @@ const Sector = (props: SectorProps) => {
             viewer: userRef.current,
             users: cast?.users ?? users,
             residents: cast?.residents,
-            speaker: missionFrame.current.dialogue?.speaker,
+            speaker: missionFrame.current.dialogue?.speaker ?? storySpeakerRef.current,
             landmarks: missionFrame.current.cast?.landmarksFor(
               missionFrame.current.dialogue?.visit,
             ),
@@ -3148,6 +3123,10 @@ const Sector = (props: SectorProps) => {
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
     step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
+    trials:
+      props.isActive && profile
+        ? getTrialsMapScene(profile, sector, currentStep?.id)
+        : undefined,
     sector,
     map: sectorMap,
     getPosition: () =>
@@ -3162,17 +3141,50 @@ const Sector = (props: SectorProps) => {
       actorRevisionRef.current++;
     },
   });
+  // Objectives the map shows without a marker: those a structure stands for, and a
+  // conversation or an actor already occupying the objective tile.
+  // The travel scene reconciles its actors when this set's identity changes.
+  // Joined, so the set below keeps its identity while the ids stay the same.
+  const lessonDialogIds = getMapConversationObjectiveIds(
+    props.isActive ? currentStep : undefined,
+  ).join();
+  const ridge = storyScene.ridge;
+  const showsPup = !!ridge;
+  const unmarkedObjectiveIds = useMemo(
+    () =>
+      new Set([
+        ...questLocations.filter((l) => l.active).map((l) => l.objectiveId),
+        ...(showsPup ? [STARTER_QUEST_OBJECTIVES.pup] : []),
+        ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
+      ]),
+    [questLocations, lessonDialogIds, showsPup],
+  );
+  const inputs = {
+    thirdPerson,
+    liveQuestId,
+    autoAttackMode,
+    showUsers: showActive,
+    bracketFilter: storedBrackets,
+    unmarkedObjectiveIds,
+    decorations: mergedDecorations,
+    terrains: mergedTerrains,
+    libraryVersion,
+    locations: questLocations,
+    mapAssets: sectorWindow.mapAssets,
+  };
+  const travelSnapshot = useRef(inputs);
+  travelSnapshot.current = inputs;
   // Keep the next map action in view with the player; a speaker leads the camera
   // while a scene has no action to take. This keeps touch targets clear of narrow edges.
   const cameraFocus =
-    storyScene.target ??
-    storyScene.lines.at(-1)?.anchor ??
+    storyScene.cameraFocus ??
     (marksObjective(props.isActive ? currentStep : undefined)
-      ? OBJECTIVE_ANCHOR
+      ? (ridge ?? OBJECTIVE_ANCHOR)
       : null);
   useLayoutEffect(() => {
     onStoryTapRef.current = storyScene.onStoryTap;
     cameraFocusRef.current = cameraFocus;
+    storySpeakerRef.current = storyScene.closeUp;
   });
   // A tutorial player's first battle downloads while its lesson waits for their tap.
   useFirstBattlePreload(!!storyScene.target);
@@ -3409,10 +3421,10 @@ const Sector = (props: SectorProps) => {
             a story scene points at, so guidance rings the tile to tap. */}
         <MapAnchored
           anchors={mapAnchors}
-          anchor={OBJECTIVE_ANCHOR}
+          anchor={ridge ?? OBJECTIVE_ANCHOR}
           box={TILE_HEX_BOX}
           shape="hex"
-          pin={OBJECTIVE_PIN}
+          pin={ridge ? undefined : OBJECTIVE_PIN}
           id={TUTORIAL_OBJECTIVE_MARKER_ID}
           onPlaced={announceTutorialLayout}
         />

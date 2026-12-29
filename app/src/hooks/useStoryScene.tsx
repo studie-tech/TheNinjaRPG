@@ -12,7 +12,7 @@ import type { MapSpeechLine } from "@/libs/mapSpeech";
 import { isWanderTile } from "@/libs/overworldWander";
 import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { getSectorTile } from "@/libs/sector-map/validation";
+import { getSectorTile, postCells } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { storyPlacementId } from "@/libs/storyActors";
 import {
@@ -30,13 +30,18 @@ import {
   storySceneActors,
 } from "@/libs/storyScene";
 import {
+  type getTrialsMapScene,
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_AMBUSH_STEP_ID,
   TUTORIAL_ARRIVAL_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   toObjectiveIds,
 } from "@/libs/tutorial";
-import type { TutorialMapScene, TutorialStepConfig } from "@/libs/tutorialSteps";
+import {
+  TUTORIAL_STEPS,
+  type TutorialMapScene,
+  type TutorialStepConfig,
+} from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
 
 /** True while the ambush plays on the map, when its lesson has nothing to answer yet. */
@@ -88,6 +93,8 @@ const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
  */
 export const useStoryScene = (info: {
   step: TutorialStepConfig | undefined;
+  /** A Trials scene follows the attempt even when lessons are off. */
+  trials?: ReturnType<typeof getTrialsMapScene>;
   /** The viewer's sector and where they stand in it, once the map shows it. */
   sector: number;
   map: NormalizedSectorMap | undefined;
@@ -99,24 +106,42 @@ export const useStoryScene = (info: {
   /** Has the renderer reconcile its actors. */
   onCastChange: () => void;
 }) => {
-  const stepId = info.step?.id;
-  const mapScene = info.step?.mapScene;
+  // Reuse the dialogue and controls without starting or advancing a lesson.
+  const { trials } = info;
+  const step =
+    info.step ?? (trials && TUTORIAL_STEPS.find((entry) => entry.id === trials.id));
+  const guided = !!info.step;
+  const stepId = step?.id;
+  const mapScene = step?.mapScene;
   const opening = stepId ? OPENING_KINDS[stepId] : undefined;
-  const kind: StorySceneKind | undefined = opening ?? (mapScene && "meeting");
+  const kind: StorySceneKind | undefined = trials?.ridge
+    ? "ridge"
+    : (opening ?? (mapScene && "meeting"));
   // One scene lasts through the lessons that share its figures and place.
-  const sceneKey = mapScene ? mapScene.cast.join() : kind;
+  const sceneKey = trials
+    ? [trials.key, trials.id, trials.ridge?.x, trials.ridge?.y].join(":")
+    : mapScene
+      ? mapScene.cast.join()
+      : kind;
+  const seenAmbush = useRef<string>(undefined);
   const { data: art, isPending } = api.travel.getStoryCast.useQuery(undefined, {
     enabled: !!kind,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const [scene, setScene] = useState<{ plan: StoryScene; startAt: number }>();
+  const [staged, setScene] = useState<{
+    key: string;
+    plan: StoryScene;
+    startAt: number;
+    missedChase: boolean;
+  }>();
+  const scene = staged?.key === sceneKey ? staged : undefined;
   const [flash, setFlash] = useState(0);
   const [smoke, setSmoke] = useState(0);
   const [spoken, setSpoken] = useState<StoryLineId[]>([]);
   const lemuRef = useRef<{ x: number; y: number } | undefined>(undefined);
-  const infoRef = useRef(info);
+  const infoRef = useRef({ ...info, mapScene });
   useLayoutEffect(() => {
-    infoRef.current = info;
+    infoRef.current = { ...info, mapScene };
   });
   const setPlaying = useSetAtom(storyScenePlayingAtom);
 
@@ -140,31 +165,40 @@ export const useStoryScene = (info: {
   const isStageable =
     !!kind && !!scenery && settled === scenery && !!info.map && !isPending;
   useEffect(() => {
-    if (!isStageable || !kind || !scenery) {
+    if (!isStageable || !kind || !scenery || !sceneKey) {
       setScene(undefined);
       return;
     }
     const { map, sector, getPosition, getNow } = infoRef.current;
     const player = getPosition();
-    const { step: lesson } = infoRef.current;
+    const { trials, mapScene } = infoRef.current;
     if (!map || !player) return;
     const isReduced = prefersReducedMotion();
     const now = getNow();
     const startAt = isReduced ? now - REDUCED_HEAD_START_MS : now;
+    const posts = map.anchors.filter((anchor) => anchor.post).flatMap(postCells);
     const ground = {
       player,
       isOpen: (tile: { x: number; y: number }) =>
         isWanderTile(getSectorTile(map, tile), false),
       isCovered: (tile: { x: number; y: number }) =>
+        posts.some((post) => post.x === tile.x && post.y === tile.y) ||
         scenery.isTileCovered(sector, tile),
       startAt,
     };
-    const plan =
-      kind !== "meeting"
-        ? planStoryScene({ ...ground, kind, previousLemu: lemuRef.current })
-        : lesson?.mapScene
-          ? planStoryMeeting({ ...ground, cast: lesson.mapScene.cast })
-          : undefined;
+    const repeat =
+      kind === "ambush" && !infoRef.current.step && seenAmbush.current === sceneKey;
+    let plan =
+      kind === "meeting"
+        ? mapScene && planStoryMeeting({ ...ground, cast: mapScene.cast })
+        : planStoryScene({
+            ...ground,
+            kind: repeat ? "standoff" : kind,
+            previousLemu: lemuRef.current,
+            ridge: trials?.ridge,
+          });
+    if (!plan && kind === "ambush")
+      plan = planStoryScene({ ...ground, kind: "standoff" });
     if (!plan) {
       setScene(undefined);
       return;
@@ -172,9 +206,15 @@ export const useStoryScene = (info: {
     lemuRef.current = plan.cast
       .find((entry) => entry.role === "lemu")
       ?.walk.tiles.at(-1);
-    setScene({ plan, startAt });
+    if (kind === "ambush") seenAmbush.current = sceneKey;
+    setScene({
+      key: sceneKey,
+      plan,
+      startAt,
+      missedChase: kind === "ambush" && (isReduced || plan.kind !== "ambush"),
+    });
     if (plan.kind !== "ambush" || isReduced) return;
-    setPlaying(true);
+    if (infoRef.current.step) setPlaying(true);
     setFlash((count) => count + 1);
     const timers = [
       setTimeout(() => setSmoke((count) => count + 1), plan.smokeAt),
@@ -191,7 +231,7 @@ export const useStoryScene = (info: {
   const says = mapScene?.says;
   const spokenWords = spokenWordsOf(says);
   useEffect(() => {
-    if (!scene || !stepId) return;
+    if (!scene || !stepId || !scene.plan.lines.length) return;
     const { lines } = scene.plan;
     const speak = () => {
       const elapsed = infoRef.current.getNow() - scene.startAt;
@@ -202,7 +242,7 @@ export const useStoryScene = (info: {
       );
     };
     speak();
-    setSpokenStep({ stepId, words: spokenWords });
+    if (guided) setSpokenStep({ stepId, words: spokenWords });
     const elapsed = infoRef.current.getNow() - scene.startAt;
     const timers = lines
       .flatMap((line) => [line.from, line.until])
@@ -212,9 +252,9 @@ export const useStoryScene = (info: {
     return () => {
       timers.forEach(clearTimeout);
       setSpoken([]);
-      setSpokenStep(null);
+      if (guided) setSpokenStep(null);
     };
-  }, [scene, stepId, spokenWords, setSpokenStep]);
+  }, [scene, stepId, spokenWords, setSpokenStep, guided]);
   // A figure takes the map's attack control once its fight is the player's to start.
   const isRematch = mapScene?.offers === "fight";
   const fight = useQuestFight(
@@ -235,7 +275,7 @@ export const useStoryScene = (info: {
   const canAttack =
     !!fight && !!foe && spoken.includes(isRematch ? "meeting" : "challenge");
   // A speaker takes the talk control while they wait for an answer.
-  const offer = useStoryOffer(mapScene && info.step);
+  const offer = useStoryOffer(mapScene && step);
   const speaker = mapScene?.cast[0];
   const isVillageChoice = stepId === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
   const setVillageChoiceHidden = useSetAtom(villageChoiceHiddenAtom);
@@ -244,7 +284,9 @@ export const useStoryScene = (info: {
     !!offer?.dialog && mapScene?.offers === "answer" && spoken.includes("meeting");
   const talk = () =>
     isVillageChoice ? setVillageChoiceHidden(false) : setTalkingId(offer?.dialog?.id);
-  const step = info.step;
+  const missedChase =
+    stepId === TUTORIAL_AMBUSH_STEP_ID &&
+    (scene?.missedChase || !art?.[CAST_AI_IDS.pup] || !art?.[CAST_AI_IDS.courier]);
   const lines: MapSpeechLine[] = (scene?.plan.lines ?? [])
     .filter((line) => spoken.includes(line.id))
     .flatMap((line) => {
@@ -252,7 +294,9 @@ export const useStoryScene = (info: {
         step &&
         (line.id === "meeting"
           ? says && spokenTextOf(says, step, offer)
-          : lineText(line.id, step));
+          : line.id === "challenge" && missedChase
+            ? "First that violet flash, then two little yelps. A masked hunter’s after the pup. Break the smoke double and we can follow."
+            : lineText(line.id, step));
       return text
         ? [
             {
@@ -275,6 +319,30 @@ export const useStoryScene = (info: {
         : [];
     });
 
+  // The third-person camera briefly turns to the speaker, then releases the view.
+  // Never take the camera away from a player walking towards the ridge.
+  const speaking = lines.at(-1)?.anchor;
+  const speakerKey =
+    !guided &&
+    speaking?.kind === "actor" &&
+    (spoken.includes("challenge") || spoken.includes("meeting"))
+      ? speaking.key
+      : undefined;
+  const [closeUp, setCloseUp] = useState<{
+    key: string;
+    since: number;
+    silent: boolean;
+  }>();
+  useEffect(() => {
+    if (!speakerKey) return;
+    setCloseUp({ key: speakerKey, since: performance.now(), silent: false });
+    const timer = setTimeout(() => setCloseUp(undefined), 3500);
+    return () => {
+      clearTimeout(timer);
+      setCloseUp(undefined);
+    };
+  }, [speakerKey]);
+
   // The frame loop asks for the merged list every frame; it is rebuilt only when the
   // players or the figures on the map change.
   const merged = useRef<{
@@ -284,7 +352,13 @@ export const useStoryScene = (info: {
     result: SectorUser[];
   }>(undefined);
   const withCast = (users: SectorUser[]): SectorUser[] => {
-    if (!scene) return users;
+    if (!scene) {
+      if (merged.current) {
+        merged.current = undefined;
+        infoRef.current.onCastChange();
+      }
+      return users;
+    }
     const elapsed = infoRef.current.getNow() - scene.startAt;
     const cast = storySceneActors(
       scene.plan,
@@ -296,7 +370,7 @@ export const useStoryScene = (info: {
         ...(canTalk && speaker ? { [speaker]: "FRIENDLY" as const } : {}),
       },
     );
-    const key = `${scene.startAt}:${cast
+    const key = `${scene.key}:${scene.startAt}:${cast
       .map(
         (actor) =>
           `${actor.userId}@${actor.npcWalk?.startAt}:${actor.npcInteractionType}`,
@@ -319,14 +393,28 @@ export const useStoryScene = (info: {
   const marker: MapAnchor | null = scene
     ? { kind: "tile", ...scene.plan.marker, sector: info.sector }
     : null;
+  const target =
+    guided && canAttack && foe && !fight.isPending
+      ? actorAnchor(foe)
+      : scene?.plan.kind === "greeting"
+        ? marker
+        : null;
   return {
     withCast: (users: SectorUser[]) => withCastRef.current(users),
     lines,
+    closeUp: speakerKey && speakerKey === closeUp?.key ? closeUp : undefined,
     onStoryTap: ((placementId) => {
+      if (!scene) return null;
       const actor = merged.current?.result.find(
         (user) => user.npcPlacementId === placementId,
       );
       if (!actor) return null;
+      if (
+        scene.plan.kind === "ridge" &&
+        (placementId === storyPlacementId("pup") ||
+          placementId === storyPlacementId("courier"))
+      )
+        return { walkTo: scene.plan.marker };
       if (canTalk && speaker && placementId === storyPlacementId(speaker)) {
         // A touch ends with a click where it was, which must not reach the dialog.
         setTimeout(talk, TAP_SETTLE_MS);
@@ -348,15 +436,14 @@ export const useStoryScene = (info: {
           } satisfies ComponentProps<typeof NpcDialogModal>)
         : null,
     isAttacking: !!fight?.isPending,
+    // Keep the illustrated objective as a fallback if the pup could not load.
+    ridge: scene?.plan.kind === "ridge" && art?.[CAST_AI_IDS.pup] ? marker : null,
     marker,
-    target:
-      canAttack && foe && !fight.isPending
-        ? actorAnchor(foe)
-        : scene?.plan.kind === "greeting"
-          ? marker
-          : null,
-    flash,
-    smoke,
+    target,
+    // Holding the camera also disables building doors. Unguided speech gets only the close-up.
+    cameraFocus: guided ? (target ?? speaking) : undefined,
+    flash: scene?.plan.kind === "ambush" && !scene.missedChase ? flash : 0,
+    smoke: scene?.plan.kind === "ambush" && !scene.missedChase ? smoke : 0,
   };
 };
 
@@ -374,9 +461,11 @@ const SCENERY_WAIT_MS = 4000;
 
 /**
  * What a tap on a figure does: nothing here (null, and the ground behind it takes the tap),
- * or it was taken, with the figure now under attack.
+ * or it was taken, possibly by a fight or a walk to an objective.
  */
-export type StorySceneTap = (placementId: string) => { attacked?: SectorUser } | null;
+export type StorySceneTap = (
+  placementId: string,
+) => { attacked?: SectorUser; walkTo?: { x: number; y: number } } | null;
 
 const actorAnchor = (role: StoryRole): MapAnchor => ({
   kind: "actor",

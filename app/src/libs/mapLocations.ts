@@ -11,6 +11,8 @@ import {
   isPostedLesson,
 } from "@/libs/quest/encounter";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { getPupHandover } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { stripHtmlPreview } from "@/utils/string";
@@ -267,8 +269,8 @@ export const getQuestMapLocations = (
  * Sectors the globe marks for the player's active quests: objectives still to do on the
  * path the player chose, at the sector their tracker instantiated. A branching quest
  * marks only the selected branch, never its alternatives. A dialog objective has no
- * place of its own; a `destination` naming an objective marks the sector where it is
- * answered, in place of any sector its tracker holds.
+ * place of its own. A lesson or the rescued pup’s tag can name the island where
+ * the player answers, in place of any sector the tracker holds.
  */
 export const getGlobeQuestGoals = (
   user:
@@ -280,7 +282,7 @@ export const getGlobeQuestGoals = (
         })
     | null
     | undefined,
-  destination?: GlobeQuestDestination | null,
+  lessonDestination?: GlobeQuestDestination | null,
   placements?: readonly MapPlacement[],
 ): GlobeQuestGoal[] =>
   user?.userQuests.flatMap((entry) => {
@@ -311,6 +313,11 @@ export const getGlobeQuestGoals = (
     }
     // A saved Academy tile is not a travel target while the tutor is unavailable.
     if (!scene && isPostedLesson(quest)) return [];
+    const handover = isTutorialActive(user)
+      ? undefined
+      : getPupHandover(quest, tracker);
+    const destination: GlobeQuestDestination | undefined =
+      lessonDestination ?? (handover?.awaitingClaim ? undefined : handover);
     return quest.content.objectives.flatMap((objective, index) => {
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal?.done || (tracker && !isQuestObjectiveAvailable(quest, tracker, index)))

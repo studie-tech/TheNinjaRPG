@@ -40,6 +40,7 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
@@ -77,7 +78,7 @@ import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
-import { isDialogAheadOfLesson } from "@/libs/tutorial";
+import { getPupHandover, isDialogAheadOfLesson } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
@@ -615,8 +616,18 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       objectiveId: activeObjective.id,
       lessonStep: TUTORIAL_STEPS[userData?.tutorialStep ?? -1],
     });
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
+  const handover = getPupHandover(quest, tracker);
+  const travelHref =
+    handover &&
+    !handover.awaitingClaim &&
+    !isAnsweredInLesson &&
+    userData?.sector !== handover.sector
+      ? getTravelHref(handover)
+      : undefined;
   // Only the resident at a live post or a placed NPC can accept those replies.
   const isLogbookDialog =
+    !travelHref &&
     !userData?.encounter &&
     activeObjective?.task === "dialog" &&
     !activeObjective.overworldPlacementId;
@@ -1078,6 +1089,19 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {leadsWithObjectiveClaim && !focusesTutorialClaim
           ? objectiveCards(isWaitingClaim)
           : null}
+        {canProgress && travelHref && (
+          <Button asChild className="w-full">
+            <Link
+              href={travelHref}
+              onNavigate={() => {
+                setConfirmedTravelHref(travelHref);
+                onTravel?.();
+              }}
+            >
+              Travel to Wake Island
+            </Link>
+          </Button>
+        )}
         {/* Dialog options */}
         {canProgress &&
           !holdsDialogForClaim &&

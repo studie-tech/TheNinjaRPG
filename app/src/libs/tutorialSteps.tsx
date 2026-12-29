@@ -252,6 +252,11 @@ const sceneAnswers = {
 };
 // Who speaks for the Bondkeeper Sanctuary, in the box of its lessons.
 const bondkeeperElder = { name: "Bondkeeper elder", image: IMG_BONDKEEPER_ELDER };
+export const BONDKEEPER_SIGNAL = {
+  speaker: bondkeeperElder,
+  description:
+    "Hear those two notes? Our hounds yelp twice to ask someone to follow. You answered him.",
+};
 // The trip's confirmation and arrival timer, ahead of the controls that lead to them.
 const globalTravelElements = [
   "tutorial-auto-travel-proceed",
@@ -358,12 +363,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "arrival",
     title: "A violet flash",
     description:
-      "Someone is hunting that pup, and left a <b>smoke double</b> to hold us back. Breathe. Strike it when you're ready; I'm right beside you.",
+      "Did you hear that pup? The masked one’s after him. That’s a smoke double in our way. Take a breath. I’m right beside you.",
     action: "Tap the smoke double to attack it.",
     // The double on the map is the answer; the dock's own button helps a stuck player.
     teachOnPage: true,
     sceneLead: {
-      description: "That light on the ridge... Someone's coming. Stay close!",
+      description: "That flash on the ridge… Stay close!",
       action: "Get ready! When the smoke double appears, tap it to attack.",
     },
     ...mapSceneTarget,
@@ -826,12 +831,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Find the pup",
     description: (
       <>
-        There! The pup, at the <MapPin className="inline-block h-4 w-4 text-red-500" />{" "}
-        marker, and the masked figure with it: no double this time. Use everything
-        I&apos;ve taught you. The fight starts the moment you reach them.
+        Two yelps! There’s the pup. The <b>masked courier</b> will fight when you reach
+        them.
       </>
     ),
-    action: "Tap the marker to walk to it.",
+    action: "Tap the highlighted hex.",
     elementIds: sectorTargetElements,
     page: "/travel",
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
@@ -849,7 +853,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     teaches: ["missions"],
     title: "Safe and sound",
     description:
-      "A smoke pellet, and they're gone! They dropped a sliver of <b>dark metal</b> with violet veins, and the pup's collar is scorched the same violet. Strange... Let's get it home first.",
+      "Easy, little one. The courier’s gone. See the violet veins in this scrap of metal? There’s a scorch the same colour on his collar. Let’s get him home.",
     action: "Claim your reward.",
     ...sceneAnswers,
     scenePage: "/travel",
@@ -944,7 +948,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Home at last",
     speaker: bondkeeperElder,
     description:
-      "You brought one of ours home! Look at it wriggle; it knows this garden. Thank you, young one. Let us repay the kindness.",
+      "I know that tag. Come here, little one. Let’s see whether you remember my whistle.",
     action: "Hand over the pup.",
     page: "/pets",
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
@@ -957,8 +961,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     teaches: ["companions"],
     title: "Your first companion",
     speaker: bondkeeperElder,
-    description:
-      "Your <b>first bond is free</b>: take the pup home, or design your own.",
+    description: `${BONDKEEPER_SIGNAL.description} Your <b>first bond is free</b>. Take the pup home or design your own.`,
     action: "Adopt the pup, or tap Design my own.",
     // The page gives its ids to the one control the player needs next.
     elementIds: [
@@ -1004,7 +1007,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "genin",
     title: "Graduation",
     description:
-      "Better than most graduates, and on your first day out. That metal... tell no one. I'll take it to the archives myself. You've earned this.",
+      "I asked you to get between them. You stayed until he was home. You’ve passed all three trials. Keep quiet about this sliver. I’ll take it to the archives myself.",
     action: "Answer me to complete the Academy Trials.",
     page: TUTORIAL_ANY_PAGE,
     relatedValue: TUTORIAL_STARTER_QUEST_ID,

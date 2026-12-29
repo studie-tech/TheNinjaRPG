@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   IMG_LOADER,
+  IMG_URL_ASSISTANT,
   PET_GENDER_LABELS,
   PET_GENERATION_EXPECTED_MS,
   PET_NAME_MAX_LENGTH,
@@ -25,6 +26,7 @@ import {
 } from "@/drizzle/constants";
 import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
+import { useStoryOffer } from "@/hooks/useStoryOffer";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
@@ -33,6 +35,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
 import { QueryError } from "@/layout/QueryError";
+import { StoryAnswers } from "@/layout/StoryAnswers";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   type PetAppearanceOption,
@@ -52,8 +55,11 @@ import {
   getStarterQuestProgress,
   isStarterObjectiveSatisfied,
   STARTER_QUEST_OBJECTIVES,
+  TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { BONDKEEPER_SIGNAL, TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { parseHtml } from "@/utils/parse";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { acquirePetSchema } from "@/validators/pets";
 
@@ -375,6 +381,15 @@ export function PetAcquisition() {
   const canOfferPup =
     !isReplacement && data.pets.length === 0 && data.canAdoptSanctuaryPup;
   const isPupOffered = canOfferPup && isPupHandedOver;
+  const inSanctuary =
+    userData.sector === TUTORIAL_WAKE_SECTOR &&
+    !isTutorialActive(userData) &&
+    starterProgress &&
+    !starterProgress.finished;
+  const isReturningPup =
+    inSanctuary &&
+    isCarryingPup &&
+    isStarterObjectiveSatisfied(STARTER_QUEST_OBJECTIVES.pup, starterProgress, true);
   // The one control the tutorial points at: the pup's until the player designs their own.
   const isDesigning =
     !isPupOffered || prefersDesign || stage > 0 || selectedTraits.some(Boolean);
@@ -455,6 +470,17 @@ export function PetAcquisition() {
           )}
         </div>
       )}
+      {inSanctuary && (isReturningPup || isPupHandedOver) && (
+        <SanctuaryConversation
+          id={
+            isReturningPup
+              ? "bond-return-pup"
+              : isPupOffered && !acquiredPetId
+                ? "bond-adopt"
+                : "genin-debrief"
+          }
+        />
+      )}
       {!acquiredPetId &&
         canOfferPup &&
         (isPupHandedOver ? (
@@ -474,7 +500,8 @@ export function PetAcquisition() {
             }}
           />
         ) : (
-          isCarryingPup && (
+          isCarryingPup &&
+          !isReturningPup && (
             <p
               className="mb-4 rounded-lg border-2 border-dashed border-violet-500/50 bg-violet-500/5 p-3 text-sm"
               role="status"
@@ -930,6 +957,39 @@ export function PetAcquisition() {
       )}
     </ContentBox>
   );
+}
+
+/** The same speakers and quest replies as the lesson, in the Sanctuary itself. */
+function SanctuaryConversation({ id }: { id: string }) {
+  const step = TUTORIAL_STEPS.find((entry) => entry.id === id);
+  const offer = useStoryOffer(step);
+  if (!step || (!offer && id !== "bond-adopt")) return null;
+  const speaker = step.speaker ?? { name: "Lemu", image: IMG_URL_ASSISTANT };
+  const lines = [{ speaker, description: step.description, offer }];
+  // Keep the elder's explanation beside Lemu regardless of when the player adopted.
+  if (id === "genin-debrief") {
+    lines.unshift({ ...BONDKEEPER_SIGNAL, offer: undefined });
+  }
+  return lines.map(({ speaker, description, offer }) => (
+    <section
+      key={speaker.name}
+      aria-label={speaker.name}
+      className="mb-4 flex items-start gap-3 rounded-lg border p-3"
+    >
+      <Image
+        src={speaker.image}
+        alt=""
+        width={64}
+        height={64}
+        className="size-16 shrink-0 rounded-full object-cover"
+      />
+      <div className="min-w-0 flex-1 space-y-2">
+        <h3 className="font-bold">{speaker.name}</h3>
+        <p>{typeof description === "string" ? parseHtml(description) : description}</p>
+        {offer && <StoryAnswers offer={offer} />}
+      </div>
+    </section>
+  ));
 }
 
 /** Accessible single-choice controls whose values remain the catalogue's persisted trait IDs. */

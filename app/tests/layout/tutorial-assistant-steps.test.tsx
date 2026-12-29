@@ -684,12 +684,15 @@ describe("step overrides", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.advanceOn === "petAdopt");
     const target = <Target id="tutorial-sanctuary-pup" />;
     const before = show(index, { petAcquisitions: 1 }, "/pets", target);
-    expect(lesson(before, "A bond is formed").textContent).toContain(
-      "You and your companion already share a bond",
-    );
+    const returning = lesson(before, "A bond is formed").textContent;
+    expect(returning).toContain("You and your companion already share a bond");
+    expect(returning).toContain("hounds yelp twice");
+    expect(returning).not.toContain("first bond is free");
     cleanup();
     const view = show(index, { petAcquisitions: 0 }, "/pets", target);
-    lesson(view, TUTORIAL_STEPS[index]!.title);
+    const first = lesson(view, TUTORIAL_STEPS[index]!.title).textContent;
+    expect(first).toContain("hounds yelp twice");
+    expect(first).toContain("first bond is free");
     expect(overlay()).toBeTruthy();
     state.profile = makeProfile(index, { petAcquisitions: 1 });
     view.rerender(

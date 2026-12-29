@@ -210,6 +210,12 @@ export function SectorPlayerStatus({
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent
           className={`md:max-w-md ${modalViewportClassName}`}
+          onClickCapture={(event) => {
+            if (event.target instanceof Element && event.target.closest("a[href]")) {
+              detailsFocus.current = null;
+              setDetailsOpen(false);
+            }
+          }}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             detailsTitle.current?.focus({ preventScroll: true });

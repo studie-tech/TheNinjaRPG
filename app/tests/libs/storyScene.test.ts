@@ -76,6 +76,24 @@ describe("planStoryScene", () => {
     expect(isCovered(standingOf(scene, "lemu"))).toBe(false);
   });
 
+  it("keeps the marked walk clear even when the nearest row beside Lemu is covered", () => {
+    const start = { x: 10, y: 7 };
+    const probes: string[] = [];
+    const scene = staged("greeting", {
+      player: start,
+      isCovered: (tile) => {
+        probes.push(`${tile.x},${tile.y}`);
+        return distance(start, tile) === 2 && tile.y >= start.y;
+      },
+    });
+    const lemu = standingOf(scene, "lemu");
+    expect(scene.marker.y).toBeLessThan(start.y);
+    expect(new Set(probes).size).toBe(probes.length);
+    expect(distance(scene.marker, start)).toBe(2);
+    expect(distance(lemu, start)).toBe(3);
+    expect(distance(lemu, scene.marker)).toBe(1);
+  });
+
   it("leaves the double two tiles away, to the east, with Lemu on the player's other side", () => {
     const scene = staged("ambush");
     const double = standingOf(scene, "double");
@@ -85,6 +103,21 @@ describe("planStoryScene", () => {
     expect(distance(lemu, player)).toBe(1);
     expect(distance(lemu, double)).toBeGreaterThanOrEqual(2);
     expect(scene.marker).toEqual(double);
+  });
+
+  it("moves the double clear of a roof without probing the same tile twice", () => {
+    const start = { x: 12, y: 6 };
+    const probes: string[] = [];
+    const scene = staged("ambush", {
+      player: start,
+      isCovered: (tile) => {
+        probes.push(`${tile.x},${tile.y}`);
+        return tile.x === 14 && tile.y === 6;
+      },
+    });
+    expect(scene.marker).not.toEqual({ x: 14, y: 6 });
+    expect(distance(scene.marker, start)).toBe(2);
+    expect(new Set(probes).size).toBe(probes.length);
   });
 
   it("runs the chase step by step past the player, never through them or Lemu", () => {

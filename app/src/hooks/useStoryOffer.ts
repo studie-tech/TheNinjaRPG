@@ -1,9 +1,11 @@
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { useCheckRewards } from "@/layout/Logbook";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   dialogChoiceContentId,
   getActiveObjective,
   getQuestClaim,
+  hasUnclaimedPredecessorReward,
 } from "@/libs/objectives";
 import { toObjectiveIds } from "@/libs/tutorial";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
@@ -40,7 +42,7 @@ export const useStoryOffer = (
   }));
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const userQuest = user?.userQuests?.find(
-    (entry) => entry.questId === step?.relatedValue && !entry.endAt,
+    (entry) => entry.questId === step?.relatedValue && !entry.endAt && !entry.completed,
   );
   const tracker = user?.questData?.find((entry) => entry.id === userQuest?.questId);
   if (!step?.objectiveId || !userQuest || !tracker || !canAttemptAwakeAction(user))
@@ -62,7 +64,9 @@ export const useStoryOffer = (
     step.advanceOn !== "questDialog" ||
     objective?.task !== "dialog" ||
     objective.overworldPlacementId ||
-    !objectiveIds.includes(objective.id)
+    !objectiveIds.includes(objective.id) ||
+    (questId === TUTORIAL_STARTER_QUEST_ID &&
+      hasUnclaimedPredecessorReward(quest, tracker, objective.id))
   )
     return undefined;
   return {
