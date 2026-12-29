@@ -283,6 +283,7 @@ export default function OccupationFarming({
 function FarmLesson({
   quest,
   tracker,
+  sector,
   blocked,
 }: NonNullable<ReturnType<typeof useFarmController>["lesson"]>) {
   const { checkRewards, isCheckingRewards } = useCheckRewards();
@@ -297,12 +298,14 @@ function FarmLesson({
       trip.step.objectiveId !== quest.content.encounter?.handIn.objectiveId
     )
       return null;
+    // Let the encounter handle the walk and open the lesson if already at the tutor.
+    const local = trip.destination?.sector === sector;
     return (
       <Button asChild size="sm">
         <Link
-          href={getTravelHref(trip.destination ?? {})}
+          href={local ? "/travel" : getTravelHref(trip.destination ?? {})}
           onNavigate={() => {
-            focus(questId);
+            focus(questId, local ? "resume" : null);
             onTravel?.();
           }}
         >

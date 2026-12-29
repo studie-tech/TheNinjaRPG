@@ -55,6 +55,7 @@ export function useFarmController() {
           ? {
               quest,
               tracker,
+              sector: user.sector,
               blocked: canAttemptAwakeAction(user)
                 ? null
                 : questProgressBlockedMessage(user.status),
