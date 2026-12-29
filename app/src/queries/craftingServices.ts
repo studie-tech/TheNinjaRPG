@@ -27,6 +27,7 @@ import {
   userItem,
   userItemImbuement,
 } from "@/drizzle/schema";
+import { isImbuingService } from "@/libs/craftingServices";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
@@ -256,7 +257,10 @@ export const rewardServiceUser = (db: DrizzleClient, userId: string, fee: number
       updatedAt: nextSnapshotSql(userData.updatedAt),
     })
     .where(eq(userData.userId, userId));
-/** Claim the receipt, both live identities and the crafter's exact slot/progression snapshot atomically. */
+/**
+ * Claim the receipt, both live identities and the crafter's exact slot/progression snapshot atomically.
+ * Imbuing work is held by the active receipt itself, so only craft work sets `serviceCraftUntil`.
+ */
 export const acceptServiceRequest = (
   db: DrizzleClient,
   request: CraftingServiceRequest,
@@ -283,7 +287,11 @@ export const acceptServiceRequest = (
       ${craftingServiceRequest.startedAt} = ${sql.param(new Date(), craftingServiceRequest.startedAt)},
       ${craftingServiceRequest.finishesAt} = ${sql.param(finishesAt, craftingServiceRequest.finishesAt)},
       ${userData.craftingExperience} = ${userData.craftingExperience} + ${experience},
-      ${userData.serviceCraftUntil} = ${sql.param(finishesAt, userData.serviceCraftUntil)},
+      ${
+        isImbuingService(request.service)
+          ? sql``
+          : sql`${userData.serviceCraftUntil} = ${sql.param(finishesAt, userData.serviceCraftUntil)},`
+      }
       ${userData.updatedAt} = ${sql.param(questState.claimedAt, userData.updatedAt)},
       ${requester.updatedAt} = ${nextSnapshotSql(requester.updatedAt)}
     WHERE ${and(

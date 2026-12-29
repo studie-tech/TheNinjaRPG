@@ -230,6 +230,7 @@ export function UserContextProvider(props: {
       territoryWarBoostUntil,
       ...(data?.userData?.raidBuffs?.map((buff) => buff.expiresAt) ?? []),
       data?.userData?.serviceCraftUntil,
+      ...(data?.userData?.serviceRequests?.map((request) => request.finishesAt) ?? []),
       ...(data?.userData?.cookingJobs?.map((job) => job.finishesAt) ?? []),
     ],
     () => {
@@ -392,6 +393,7 @@ const selectSessionServices = ({
     raidBuffs: user.raidBuffs,
     cookingJobs: user.cookingJobs,
     serviceCraftUntil: user.serviceCraftUntil,
+    serviceRequests: user.serviceRequests,
   },
 });
 

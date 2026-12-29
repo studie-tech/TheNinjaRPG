@@ -187,7 +187,10 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
       ? [
           {
             kind: "imbuement" as const,
-            label: "Imbuing",
+            label:
+              sidebarTimers.data.imbuement.service === "DISIMBUE"
+                ? "Removing crystal"
+                : "Imbuing",
             title: sidebarTimers.data.imbuement.targetName,
             href: "/occupation",
             startedAt: sidebarTimers.data.imbuement.craftingStartedAt,

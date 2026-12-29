@@ -720,7 +720,7 @@ export const selectUserItemForGetSidebarTimers = (
             eq(craftingServiceRequest.crafterId, ctx.userId),
             eq(craftingServiceRequest.status, "ACTIVE"),
             gt(craftingServiceRequest.finishesAt, now),
-            ne(craftingServiceRequest.service, "REPAIR"),
+            eq(craftingServiceRequest.service, "CRAFT"),
           ),
         ),
     )
@@ -735,6 +735,7 @@ export const selectUserItemImbuementForGetSidebarTimers = (
 ) =>
   client
     .select({
+      service: sql<"IMBUE" | "DISIMBUE">`'IMBUE'`,
       imbuedName: imbuedItem.name,
       targetName: item.name,
       craftingStartedAt: userItemImbuement.createdAt,
@@ -750,7 +751,27 @@ export const selectUserItemImbuementForGetSidebarTimers = (
         gt(userItemImbuement.craftingFinishedAt, now),
       ),
     )
-    .orderBy(asc(userItemImbuement.craftingFinishedAt))
+    .unionAll(
+      client
+        .select({
+          service: sql<"IMBUE" | "DISIMBUE">`${craftingServiceRequest.service}`,
+          imbuedName: imbuedItem.name,
+          targetName: craftingServiceRequest.itemName,
+          craftingStartedAt: sql<Date>`COALESCE(${craftingServiceRequest.startedAt}, ${craftingServiceRequest.createdAt})`,
+          craftingFinishedAt: sql<Date>`${craftingServiceRequest.finishesAt}`,
+        })
+        .from(craftingServiceRequest)
+        .innerJoin(imbuedItem, eq(craftingServiceRequest.crystalItemId, imbuedItem.id))
+        .where(
+          and(
+            eq(craftingServiceRequest.crafterId, ctx.userId),
+            eq(craftingServiceRequest.status, "ACTIVE"),
+            gt(craftingServiceRequest.finishesAt, now),
+            inArray(craftingServiceRequest.service, ["IMBUE", "DISIMBUE"]),
+          ),
+        ),
+    )
+    .orderBy(sql`craftingFinishedAt`)
     .limit(1);
 
 /**

@@ -61,6 +61,7 @@ import {
   type Bloodline,
   type BloodlineReskin,
   type Clan,
+  type CraftingServiceRequest,
   type Item,
   type Jutsu,
   type Quest,
@@ -4393,6 +4394,8 @@ export type UserWithRelations =
       /** Every queue entry of the user, in queue order per kind */
       queue?: UserQueue[];
       cookingJobs?: Omit<typeof userCookingJob.$inferSelect, "userId">[];
+      /** Pending and active crafting services requested from this user. */
+      serviceRequests?: CraftingServiceRequest[];
       bloodline?: Bloodline | null;
       sageMode?: SageMode | null;
       activeReskin?: BloodlineReskin | null;

@@ -42,6 +42,7 @@ import {
   getImbueBlockedMessage,
   getImbuementRankCapMessage,
 } from "@/libs/crafting";
+import { getActiveImbuingService } from "@/libs/craftingServices";
 import {
   calcItemRepairCost,
   finishedImbuementItems,
@@ -79,9 +80,6 @@ export default function OccupationCrafting({
       enabled: userData?.occupation === "CRAFTING",
     });
   const { data: craftingQueue } = api.occupation.getCraftingQueue.useQuery();
-  const { data: serviceWork } = api.occupation.getServiceRequests.useQuery(undefined, {
-    enabled: !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date(),
-  });
   const { mutate: cancelQueuedCraft, isPending: isCancellingQueuedCraft } =
     api.occupation.cancelQueuedCraft.useMutation({
       onMutate: prepareUserUpdate,
@@ -257,12 +255,24 @@ export default function OccupationCrafting({
   });
   const openImbueOptions = imbueOptions.filter((option) => option.canAddMoreCrystals);
   const rankCappedItems = imbueOptions.filter((option) => option.rankCapMessage);
-  const imbueBlockedMessage = getImbueBlockedMessage(
-    userCraftingRank,
-    imbuableItems.length,
-    openImbueOptions.length,
-    crystals.length,
+  const craftService = userData?.serviceRequests?.find(
+    (request) =>
+      request.service === "CRAFT" &&
+      request.status === "ACTIVE" &&
+      request.finishesAt &&
+      request.finishesAt > new Date(),
   );
+  const isCraftSlotServing =
+    !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date();
+  const imbuingService = getActiveImbuingService(userData?.serviceRequests);
+  const imbueBlockedMessage = imbuingService
+    ? "Your imbuing slot is occupied by a service request."
+    : getImbueBlockedMessage(
+        userCraftingRank,
+        imbuableItems.length,
+        openImbueOptions.length,
+        crystals.length,
+      );
 
   const rankCapNotes = rankCappedItems.length > 0 && (
     <div
@@ -435,14 +445,6 @@ export default function OccupationCrafting({
     </Confirm>
   );
 
-  const activeService = serviceWork?.find(
-    (request) =>
-      request.crafterId === userData?.userId &&
-      request.status === "ACTIVE" &&
-      request.finishesAt &&
-      request.finishesAt > new Date(),
-  );
-
   const craftingPanel = (
     <ContentBox title="Crafting" initialBreak>
       <div className="space-y-6">
@@ -511,7 +513,7 @@ export default function OccupationCrafting({
                       !!craftingQueue?.waiting.length
                     }
                     isQueueFull={
-                      !!activeService ||
+                      isCraftSlotServing ||
                       ((!!craftingStatus?.isCurrentlyCrafting ||
                         !!craftingQueue?.waiting.length) &&
                         (craftingStatus?.isCurrentlyCrafting ? 1 : 0) +
@@ -1118,14 +1120,17 @@ export default function OccupationCrafting({
     <>
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {renderHeader(repairAllAction)}
-      {activeService?.finishesAt && (
-        <div className="mb-4 rounded border p-3">
-          <strong>Service work: {activeService.itemName}</strong>
-          <p>
-            Your crafting slot is occupied. Ready in{" "}
-            <Countdown targetDate={activeService.finishesAt} />.
-          </p>
-        </div>
+      {[craftService, imbuingService].map(
+        (service) =>
+          service?.finishesAt && (
+            <div key={service.id} className="mb-4 rounded border p-3">
+              <strong>Service work: {service.itemName}</strong>
+              <p>
+                Your {service === craftService ? "crafting" : "imbuing"} slot is
+                occupied. Ready in <Countdown targetDate={service.finishesAt} />.
+              </p>
+            </div>
+          ),
       )}
       {craftingPanel}
     </>
@@ -1176,6 +1181,9 @@ const CraftingInfoCard = () => (
           <ul className="space-y-1 text-muted-foreground text-sm">
             <li>• Items need crafting requirements set by administrators</li>
             <li>• One item crafts at a time; more can wait in your crafting queue</li>
+            <li>
+              • Crafting and imbuing have separate slots, also for service requests
+            </li>
             <li>• Required materials are consumed when you start or queue a craft</li>
             <li>• Experience is gained when a craft starts, queued ones included</li>
             <li>• Higher ranks unlock new rarities and faster crafting times</li>

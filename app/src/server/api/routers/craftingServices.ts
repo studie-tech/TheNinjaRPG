@@ -21,7 +21,9 @@ import {
   getCraftingSeconds,
 } from "@/libs/crafting";
 import {
+  getActiveImbuingService,
   getServiceRepairDurability,
+  isImbuingService,
   isServiceEquipmentAvailable,
   serviceImbueError,
   serviceRecipeError,
@@ -517,11 +519,15 @@ export const craftingServiceProcedures = {
         return errorResponse("Select the Crafting occupation to accept work");
       const block = craftingStartBlockMessage(user);
       if (block) return errorResponse(block);
-      const occupiedMessage =
-        "Your crafting slot is occupied. Wait for your current work and queue to finish";
+      const isImbuing = isImbuingService(request.service);
+      const occupiedMessage = isImbuing
+        ? "Your imbuing slot is occupied. Wait for your current imbuing work to finish"
+        : "Your crafting slot is occupied. Wait for your current work and queue to finish";
       if (
-        (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
-        user.queue.some((row) => row.kind === "CRAFT")
+        isImbuing
+          ? getActiveImbuingService(user.serviceRequests)
+          : (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
+            user.queue.some((row) => row.kind === "CRAFT")
       )
         return errorResponse(occupiedMessage);
       // Inventory must follow the account snapshot: an intervening personal job either
@@ -530,9 +536,7 @@ export const craftingServiceProcedures = {
         fetchUserItems(ctx.drizzle, ctx.userId),
         fetchItemWithCraftingRequirements(
           ctx.drizzle,
-          request.service === "IMBUE" || request.service === "DISIMBUE"
-            ? (request.crystalItemId ?? "")
-            : request.itemId,
+          isImbuing ? (request.crystalItemId ?? "") : request.itemId,
         ),
         request.targetUserItemId
           ? findServiceEquipment(ctx.drizzle, request)
@@ -542,10 +546,10 @@ export const craftingServiceProcedures = {
           : [],
       ]);
       if (
-        inventory.some(
-          (row) =>
-            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
-            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
+        inventory.some((row) =>
+          isImbuing
+            ? row.imbuements.some((imb) => imb.craftingFinishedAt > new Date())
+            : row.craftingFinishedAt && row.craftingFinishedAt > new Date(),
         )
       )
         return errorResponse(occupiedMessage);
@@ -600,7 +604,7 @@ export const craftingServiceProcedures = {
       const progressedUser = {
         ...user,
         craftingExperience: user.craftingExperience + experience,
-        serviceCraftUntil: finishesAt,
+        ...(isImbuing ? {} : { serviceCraftUntil: finishesAt }),
       };
       const { trackers, consequences, notifications } = getNewTrackers(
         progressedUser,

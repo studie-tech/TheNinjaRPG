@@ -19,6 +19,7 @@ import {
 } from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as CombatActions from "@/layout/CombatActions";
+import * as Catalog from "@/layout/CraftingCatalog";
 import * as serviceLayout from "@/layout/CraftingServices";
 import * as ItemDetails from "@/layout/ItemWithEffects";
 import * as Modal from "@/layout/Modal";
@@ -543,30 +544,57 @@ it("lists each crafting rank's experience range and craftable rarity times", () 
   }
 });
 
-it.each(["viewer", "another-crafter"])(
-  "only displays active service work owned by %s",
-  (crafterId) => {
-    stubApi({}, [], {
-      getServiceRequests: {
-        useQuery: () => ({
-          data: [
-            {
-              id: "service-slot",
-              crafterId,
-              status: "ACTIVE",
-              finishesAt: new Date(Date.now() + 60000),
-              itemName: "Commissioned Blade",
-            },
-          ],
-        }),
-      },
+const activeService = (service: "CRAFT" | "IMBUE" | "DISIMBUE") => ({
+  id: `service-${service}`,
+  service,
+  status: "ACTIVE",
+  finishesAt: new Date(Date.now() + 60_000),
+  itemName: `${service} Blade`,
+});
+
+it.each(["IMBUE", "DISIMBUE"] as const)(
+  "shows %s service work on the imbuing slot beside craft work",
+  (service) => {
+    stubApi({}, []);
+    stubCraftingUser({
+      serviceRequests: [activeService("CRAFT"), activeService(service)],
     });
     renderCrafting();
-    expect(screen.queryByText("Service work: Commissioned Blade") !== null).toBe(
-      crafterId === "viewer",
+    const slotOf = (name: string) =>
+      screen.getByText(`Service work: ${name}`).parentElement?.textContent;
+    expect(slotOf("CRAFT Blade")).toContain("Your crafting slot is occupied");
+    expect(slotOf(`${service} Blade`)).toContain("Your imbuing slot is occupied");
+    expect(screen.getByTestId("imbue-blocked-message").textContent).toBe(
+      "Your imbuing slot is occupied by a service request.",
     );
   },
 );
+
+it.each([
+  [60_000, true],
+  [-60_000, false],
+])("matches the server's crafting slot %i ms from now", (offset, isFull) => {
+  const catalog = vi.spyOn(Catalog, "default").mockReturnValue(null as never);
+  stubApi({}, [], { getCraftableItems: { useQuery: () => ({ data: [] }) } });
+  stubCraftingUser({ serviceCraftUntil: new Date(Date.now() + offset) });
+  renderCrafting();
+  expect(catalog.mock.lastCall?.[0].isQueueFull).toBe(isFull);
+});
+
+it("leaves imbuing open during craft service work", () => {
+  stubApi({}, []);
+  stubCraftingUser({
+    serviceRequests: [
+      activeService("CRAFT"),
+      { ...activeService("IMBUE"), status: "PENDING", finishesAt: null },
+    ],
+  });
+  renderCrafting();
+  expect(screen.queryByText("Service work: IMBUE Blade")).toBeNull();
+  expect(screen.getByTestId("imbue-blocked-message").textContent).not.toContain(
+    "service request",
+  );
+});
 
 it("keeps occupation navigation in the URL while preserving unrelated parameters and fragments", () => {
   stubApi();
