@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
+import { renderToStaticMarkup } from "react-dom/server";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   battle,
@@ -26,6 +27,7 @@ import {
   syncTerritoryWars,
   territoryWarBoostWindowsSql,
 } from "@/server/utils/territoryWar";
+import { parseHtml } from "@/utils/parse";
 import { afterTasks } from "../../setup/after";
 import { insertClans, insertUsers } from "../../setup/factories";
 import {
@@ -608,7 +610,16 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     const announcements = await db.query.notification.findMany({
       orderBy: (row, { asc }) => asc(row.id),
     });
-    expect(announcements).toHaveLength(2);
+    expect(announcements.map((row) => row.content)).toEqual([
+      `Territory War in sector ${event!.sector} for 60 minutes! <a href="/territory-war" class="link-inline whitespace-nowrap">Join the battle</a>`,
+      'Territory War over! <a href="/territory-war" class="link-inline whitespace-nowrap">See the results</a>',
+    ]);
+    // The pop-up renders HTML, so each message needs a real link rather than Markdown.
+    for (const { content } of announcements) {
+      const markup = renderToStaticMarkup(parseHtml(content));
+      expect(markup).toContain('href="/territory-war"');
+      expect(markup).not.toContain("](");
+    }
     const recipients = await db.query.userData.findMany({
       orderBy: (row, { asc }) => asc(row.userId),
     });
