@@ -134,27 +134,40 @@ export function stageFieldVisit(
     const at = { x: arrival.longitude, y: arrival.latitude };
     if (!getSectorTile(map, at) || map.anchors.some((a) => a.key === key)) continue;
     const occupied = map.anchors.flatMap(postCells);
-    const neighbors = getNeighborCoordinates(at);
-    const available = neighbors
-      .map((p, side) => ({ side, tile: getSectorTile(map, p) }))
-      .filter(
-        ({ tile }) =>
-          tile &&
-          !tile.blocked &&
-          tile.zone !== "structure" &&
-          tile.zone !== "shrine" &&
-          // The conversation frames the reader itself. Trees in front of the
-          // travelling camera must not hide a speaker with clear footing.
-          !covered(tile, "footing") &&
-          !occupied.some((a) => a.x === tile.x && a.y === tile.y),
-      );
-    // Open-water arrivals may have no neighboring shore.
-    const spot =
-      available.find(({ tile }) => isWanderTile(tile, false)) ?? available[0];
-    if (!spot) continue;
-    const post = { side: spot.side, resident: field.resident };
+    const place = (origin: SectorCoordinate) => {
+      if (!getSectorTile(map, origin)) return;
+      const available = getNeighborCoordinates(origin)
+        .map((p, side) => ({ side, tile: getSectorTile(map, p) }))
+        .filter(
+          ({ tile }) =>
+            tile &&
+            (tile.x !== at.x || tile.y !== at.y) &&
+            !tile.blocked &&
+            tile.zone !== "structure" &&
+            tile.zone !== "shrine" &&
+            // The camera frames the reader itself. Only their footing must be clear.
+            !covered(tile, "footing") &&
+            !occupied.some((a) => a.x === tile.x && a.y === tile.y) &&
+            !npcs.some((u) => u.longitude === tile.x && u.latitude === tile.y),
+        );
+      // Open-water arrivals may have no neighboring shore.
+      const spot =
+        available.find(({ tile }) => isWanderTile(tile, false)) ?? available[0];
+      if (spot)
+        return { key, ...origin, post: { side: spot.side, resident: field.resident } };
+    };
+    // A village square can have a resident on every adjacent tile. Only move
+    // the reader's framing anchor, never the saved destination or the player.
+    let reader = place(at);
+    if (!reader) {
+      for (const neighbor of getNeighborCoordinates(at)) {
+        reader = place(neighbor);
+        if (reader) break;
+      }
+    }
+    if (!reader) continue;
     return {
-      map: { ...map, anchors: [...map.anchors, { key, ...at, post }] },
+      map: { ...map, anchors: [...map.anchors, reader] },
       story: {
         post: key,
         selection,

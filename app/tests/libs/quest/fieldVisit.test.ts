@@ -3,6 +3,7 @@ import { placementToSectorUser } from "@/libs/overworldAi";
 import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
+import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
 import { encounterProblem, postDialogue } from "@/validators/encounter";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
@@ -142,6 +143,29 @@ describe("private field readers", () => {
     ).toMatchObject({ x: 3, y: 3 });
     local[0]!.failed = true;
     expect(stageFieldVisit(map, attempts, local, clear)).toBeUndefined();
+  });
+
+  it("keeps a crowded arrival beside its speaker when all six neighboring tiles have posts", () => {
+    const at = { x: 2, y: 2 };
+    const anchors = getNeighborCoordinates(at).map((p, i) => ({
+      ...p,
+      key: `stall-${i}`,
+    }));
+    const village = { ...map, anchors };
+    const saved = progress();
+    const before = structuredClone(saved);
+    const visit = stageFieldVisit(village, attempt, saved, clear);
+    const post = visit!.map.anchors.at(-1)!;
+    expect(anchors).toHaveLength(6);
+    expect(anchors.map(({ x, y }) => ({ x, y }))).toContainEqual({
+      x: post.x,
+      y: post.y,
+    });
+    const actor = postCells(post)[1]!;
+    expect(actor).not.toEqual(at);
+    expect(anchors.map(({ x, y }) => ({ x, y }))).not.toContainEqual(actor);
+    expect(saved).toEqual(before);
+    expect(stageFieldVisit(village, attempt, saved, () => true)).toBeUndefined();
   });
 
   it("keeps a reader on clear ground even if trees block the travelling camera", () => {
