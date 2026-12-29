@@ -405,6 +405,50 @@ describe("World War village restrictions", () => {
     view.rerender(<VillageOverviewScreen />);
     expect(view.getByRole("button", { name: "Leave village" })).toBeDefined();
   });
+
+  it("withholds stale upgrade quotes and shows when a capped bonus takes effect", () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const hall = {
+      ...structures[2]!,
+      villageId: own.id,
+      level: 1,
+      maxLevel: 5,
+      structureDiscountPerLvl: 2,
+      temporaryLevelCap: 1,
+      temporaryLevelBonusExpiresAt: expiresAt,
+    };
+    const villageData = {
+      ...own,
+      kageId: user.userId,
+      tokens: 1_000_000,
+      populationCount: 0,
+      structures: [hall],
+    };
+    user = { ...user, village: villageData };
+    vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
+      (select) => ({ data: select(user) }) as never,
+    );
+    let isStale = true;
+    Object.assign(client.api, { kage: { upgradeStructure: mutation() } });
+    Object.assign(client.api.village, {
+      get: { useQuery: () => ({ data: { villageData }, isStale }) },
+    });
+    const Building = building.default;
+    const tile = (structure = hall) => (
+      <Building village={villageData} structure={structure} showUpgrade />
+    );
+    const view = render(tile());
+    const name = "Upgrade Town Hall";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    isStale = false;
+    view.rerender(tile());
+    fireEvent.click(view.getByRole("button", { name }));
+    const dialog = view.getByRole("dialog");
+    expect(dialog.textContent).toContain(expiresAt.toLocaleString());
+    expect(dialog.textContent).toContain("+2% Structure Discount");
+    view.rerender(tile({ ...hall, temporaryLevelBonusExpiresAt: new Date(0) }));
+    expect(dialog.textContent).toContain("Next level provides");
+  });
 });
 
 describe("war declaration targets", () => {

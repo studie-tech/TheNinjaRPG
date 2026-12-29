@@ -205,7 +205,7 @@ const UpgradeButton = ({
   // Faction villages spend their clan's points, like kage.upgradeStructure
   const usesClanPoints = isFactionVillage(village);
 
-  const { data } = api.village.get.useQuery({ id: structure.villageId }, {});
+  const { data, isStale } = api.village.get.useQuery({ id: structure.villageId }, {});
 
   const { mutate: purchase, isPending: isPurchasing } =
     api.kage.upgradeStructure.useMutation({
@@ -252,7 +252,7 @@ const UpgradeButton = ({
           </Tooltip>
         </TooltipProvider>
       )}
-      {canAfford && canLevel && (
+      {!isStale && canAfford && canLevel && (
         <Confirm
           title="Upgrade Structure"
           proceed_label="Upgrade"
@@ -292,14 +292,24 @@ const UpgradeButton = ({
               (b) => ((structure[b.key] as number) ?? 0) > 0,
             );
             if (bonuses.length === 0) return null;
+            const nextLevel = structure.level + 1;
+            const cappedUntil =
+              structure.temporaryLevelCap != null &&
+              getEffectiveStructureLevel({ ...structure, level: nextLevel }) <
+                nextLevel &&
+              structure.temporaryLevelBonusExpiresAt;
             return (
               <div className="mt-2">
-                <p className="font-semibold text-sm">Next level provides:</p>
+                <p className="text-sm font-semibold">
+                  {cappedUntil
+                    ? `Bonuses take effect when the level cap expires on ${new Date(cappedUntil).toLocaleString()}.`
+                    : "Next level provides:"}
+                </p>
                 <ul className="mt-1 list-inside list-disc text-sm">
                   {bonuses.map((b) => {
                     const perLvl = structure[b.key] as number;
                     const delta =
-                      computeBonusValue(b, perLvl, structure.level + 1) -
+                      computeBonusValue(b, perLvl, nextLevel) -
                       computeBonusValue(b, perLvl, structure.level);
                     return (
                       <li key={b.key}>

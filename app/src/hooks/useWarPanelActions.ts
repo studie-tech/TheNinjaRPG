@@ -97,19 +97,22 @@ export const useWarPanelActions = (
   }, [hunts, utils]);
 
   // Elimination clears missions and caps structures while the other settlements keep fighting.
-  const wasEliminated =
+  const eliminatedVillageId =
     user?.isWorldWarParticipant &&
     data?.war.status === "ACTIVE" &&
     !data.war.endedAt &&
-    !!data.viewerParticipant?.eliminatedAt;
+    data.viewerParticipant?.eliminatedAt
+      ? data.viewerParticipant.villageId
+      : null;
   const refreshedWarId = useRef<string | null>(null);
   useEffect(() => {
-    if (!wasEliminated || refreshedWarId.current === warId) return;
+    if (!eliminatedVillageId || refreshedWarId.current === warId) return;
     refreshedWarId.current = warId;
     void refreshUser();
+    void utils.village.get.invalidate({ id: eliminatedVillageId });
     void utils.war.getWarCampNotices.invalidate();
     void utils.war.getWarCypherNotices.invalidate();
-  }, [wasEliminated, warId, refreshUser, utils]);
+  }, [eliminatedVillageId, warId, refreshUser, utils]);
 
   const onError = (error: { message: string }) =>
     setFeedback({ success: false, message: error.message });

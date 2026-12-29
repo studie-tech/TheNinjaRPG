@@ -126,7 +126,8 @@ export const useWarField = (isOpen: boolean) => {
   const villageId = user?.isEligible ? user.villageId : null;
   const listedWar = wars?.find((war) => war.type === "WORLD_WAR");
   const listedWarId = listedWar?.id;
-  const warChanged = user?.activeWorldWarId !== listedWarId;
+  const activeWorldWarId = user?.activeWorldWarId;
+  const warChanged = activeWorldWarId !== listedWarId;
   const eliminated =
     listedWar?.participants?.some(
       (p) => p.villageId === villageId && !isLivingWorldWarParticipant(p),
@@ -151,6 +152,9 @@ export const useWarField = (isOpen: boolean) => {
     observed.current = { villageId, warId: listedWarId, eliminated };
     if (!warChanged && !staleParticipation) return;
     void refreshUser();
+    // Defeat and settlement can change the Town Hall discount on village upgrades.
+    if (eliminated || activeWorldWarId)
+      void utils.village.get.invalidate({ id: villageId });
     // Mark spectator notices stale without refetching before the observers disable.
     const filters = eliminated ? { refetchType: "none" as const } : undefined;
     void utils.war.getWarCampNotices.invalidate(undefined, filters, {
@@ -163,6 +167,7 @@ export const useWarField = (isOpen: boolean) => {
     villageId,
     confirmed,
     isOpen,
+    activeWorldWarId,
     warChanged,
     listedWarId,
     eliminated,

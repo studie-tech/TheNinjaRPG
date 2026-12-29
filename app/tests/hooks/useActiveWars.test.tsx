@@ -278,6 +278,9 @@ it("reconciles own elimination once on the closed field while keeping the global
   const { refreshUser } = fieldProfile("war");
   const world = { ...war(), type: "WORLD_WAR" as const };
   const tab = warClient([{ ...world, participants: [participant("own", 100)] }]);
+  const own = getQueryKey(testApi.village.get, { id: "own" }, "query");
+  const other = getQueryKey(testApi.village.get, { id: "other" }, "query");
+  for (const key of [own, other]) tab.queryClient.setQueryData(key, {});
   const view = renderHook(() => useWarField(false), { wrapper: tab.wrapper });
   await settle();
   tab.set([
@@ -288,14 +291,19 @@ it("reconciles own elimination once on the closed field while keeping the global
   ]);
   await advance(60_000);
   expect(refreshUser).not.toHaveBeenCalled();
+  expect(tab.queryClient.getQueryState(own)?.isInvalidated).toBe(false);
   tab.set([{ ...world, participants: [participant("own", 0)] }]);
   await advance(60_000);
   expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(tab.queryClient.getQueryState(own)?.isInvalidated).toBe(true);
+  expect(tab.queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  tab.queryClient.setQueryData(own, {});
   expect(view.result.current.user?.activeWorldWarId).toBe("war");
   tab.set([{ ...world, participants: [participant("own", 0, new Date(now))] }]);
   await advance(60_000);
   await advance(60_000);
   expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(tab.queryClient.getQueryState(own)?.isInvalidated).toBe(false);
   expect(tab.read).toHaveBeenCalledTimes(5);
 });
 
@@ -327,6 +335,8 @@ it.each([true, false])(
 it("reconciles one profile and both notices per World War change on the field", async () => {
   const { user, refreshUser } = fieldProfile();
   const tab = warClient();
+  const village = getQueryKey(testApi.village.get, { id: "own" }, "query");
+  tab.queryClient.setQueryData(village, {});
   const notices = [
     getQueryKey(testApi.war.getWarCampNotices, undefined, "query"),
     getQueryKey(testApi.war.getWarCypherNotices, undefined, "query"),
@@ -351,10 +361,12 @@ it("reconciles one profile and both notices per World War change on the field", 
   expect(refreshUser).toHaveBeenCalledTimes(1);
   user.activeWorldWarId = "war";
   view.rerender(true);
+  expect(tab.queryClient.getQueryState(village)?.isInvalidated).toBe(false);
   tab.set([]);
   await advance(10_000);
   await advance(10_000);
   expect(refreshUser).toHaveBeenCalledTimes(2);
+  expect(tab.queryClient.getQueryState(village)?.isInvalidated).toBe(true);
   for (const key of notices)
     expect(tab.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });

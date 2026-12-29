@@ -226,6 +226,7 @@ const invalidateEnded = vi.fn();
 const invalidatePreview = vi.fn();
 const invalidateCamps = vi.fn();
 const invalidateCyphers = vi.fn();
+const invalidateVillage = vi.fn();
 const setCyphers = vi.fn();
 const objectiveRefetch = vi.fn();
 const refreshUser = vi.fn();
@@ -275,6 +276,7 @@ beforeEach(() => {
   const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
+      village: { get: { invalidate: invalidateVillage } },
       war: {
         getObjectiveWarInfo: { invalidate: vi.fn() },
         getActiveWars: { invalidate: invalidateActive },
@@ -319,6 +321,7 @@ beforeEach(() => {
       ({
         data: select({
           activeWorldWarId: profileWarId,
+          villageId: viewerVillageId,
         } as NonNullable<UserWithRelations>),
         refreshUser,
       }) as never,
@@ -394,6 +397,7 @@ describe("WorldWarCard", () => {
       const view = render(<WorldWarCard war={activeWar} user={user} />);
       expect(view.getByRole("button", { name: "End World War" })).toBeDefined();
       expect(invalidateActive).not.toHaveBeenCalled();
+      expect(invalidateVillage).not.toHaveBeenCalled();
       expect(refreshUser).not.toHaveBeenCalled();
       if (end === "settlement") settleWorldWar(viewerVillageId);
       else isRemoved = true;
@@ -412,6 +416,8 @@ describe("WorldWarCard", () => {
       expect(invalidatePreview).toHaveBeenCalledTimes(1);
       expect(invalidateCamps).toHaveBeenCalledTimes(1);
       expect(invalidateCyphers).toHaveBeenCalledTimes(1);
+      expect(invalidateVillage).toHaveBeenCalledTimes(1);
+      expect(invalidateVillage).toHaveBeenCalledWith({ id: viewerVillageId });
       expect(refreshUser).toHaveBeenCalledTimes(1);
     },
   );
@@ -422,6 +428,7 @@ describe("WorldWarCard", () => {
     isRemoved = true;
     view.rerender(<WorldWarCard war={info.war} user={user} />);
     expect(invalidateActive).toHaveBeenCalledTimes(1);
+    expect(invalidateVillage).not.toHaveBeenCalled();
     expect(refreshUser).not.toHaveBeenCalled();
   });
 
@@ -967,6 +974,8 @@ describe("WorldWarPanel", () => {
     expect(refreshUser).toHaveBeenCalledTimes(1);
     expect(invalidateCamps).toHaveBeenCalledTimes(1);
     expect(invalidateCyphers).toHaveBeenCalledTimes(1);
+    expect(invalidateVillage).toHaveBeenCalledTimes(1);
+    expect(invalidateVillage).toHaveBeenCalledWith({ id: viewerVillageId });
     expect(view.getByRole("tab", { name: /Standings/, selected: true })).toBeDefined();
     expect(view.queryByRole("tab", { name: /Shrines|Missions/ })).toBeNull();
     expect(view.queryByText(/Start espionage/)).toBeNull();
