@@ -278,8 +278,9 @@ export const createWorldSectorPreview = async (options: {
     const hall =
       key === "officer" && data.structures?.find((s) => s.route === "/missionhall");
     const approach = anchor ?? (hall && { x: hall.longitude, y: hall.latitude });
-    if (!approach) return;
-    const at = point(data.sector, approach.x, approach.y);
+    const at = approach && point(data.sector, approach.x, approach.y);
+    // An unfinished stop may not have a post in the selected village yet.
+    if (!at) return home();
     const cell = anchor && postCells(anchor)[1];
     const landmark = cast?.landmark(storyActorKey(`post:${key}`));
     const site =
@@ -288,7 +289,6 @@ export const createWorldSectorPreview = async (options: {
         ? undefined
         : landmark;
     const subject = site?.root.position ?? (cell && point(data.sector, cell.x, cell.y));
-    if (!at) return;
     const center = subject ?? at;
     const small = site?.closeUp;
     const yaw = Math.atan2(at.x - center.x, at.z - center.z);
