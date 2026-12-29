@@ -59,8 +59,8 @@ export function JutsuActionBar({
       {/* Two lines of text always fit, so a question never moves the slots under it. */}
       <div className="flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]">
         {loadoutSelector && (
-          // The rename button beside the menu stands on the dark frame.
-          <div className="max-w-[260px] min-w-0 flex-1 empty:hidden [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-white/10">
+          // The menu and the rename button beside it stand on the dark frame.
+          <div className="max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-white/15 [&_[role=combobox]]:bg-white/10 [&_[role=combobox]]:text-current [&_[role=combobox]_svg]:text-current [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-white/10">
             {loadoutSelector}
           </div>
         )}
@@ -89,6 +89,8 @@ export function JutsuActionBar({
       <ul
         className={cn(
           "grid grid-cols-[repeat(var(--slots),minmax(0,1fr))] gap-[4px] @min-[600px]:gap-[6px]",
+          // The sector layout's wide window would grow the places at the cost of the list.
+          "@min-[760px]:max-w-[660px]",
           // One row up to twelve places in wide windows, two rows of at most eight in narrow.
           // A window of 360px has 340px for the slots: six are 53px wide, eight 39px, which
           // on touch stay 44px high.
