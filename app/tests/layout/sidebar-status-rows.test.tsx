@@ -56,7 +56,9 @@ const user = {
   reputationPoints: 7,
 };
 
+let imbuingService: "IMBUE" | "DISIMBUE";
 beforeEach(() => {
+  imbuingService = "IMBUE";
   vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
     toggleSleep: vi.fn(),
     isTogglingSleep: false,
@@ -86,6 +88,7 @@ beforeEach(() => {
             jutsuTraining: { name: "Fireball", level: 3, finishTraining: later(30) },
             crafting: { itemName: "Kunai", craftingFinishedAt: later(20) },
             imbuement: {
+              service: imbuingService,
               imbuedName: "Flame",
               targetName: "Sword",
               craftingFinishedAt: later(25),
@@ -230,6 +233,13 @@ describe("sidebar status rows", () => {
         "mr-2 h-6 w-6",
       );
     }
+  });
+
+  it("names a disimbue service as a removal", () => {
+    imbuingService = "DISIMBUE";
+    const view = render(<ProfileTimers compact />);
+    const labels = view.container.querySelectorAll("[data-player-summary-label]");
+    expect(labels[labels.length - 1]?.textContent).toBe("Removing Flame from Sword");
   });
 
   it("provides each compact timer's description beside its countdown", () => {

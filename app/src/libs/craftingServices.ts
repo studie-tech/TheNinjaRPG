@@ -1,10 +1,30 @@
-import type { CRAFTING_RANK } from "@/drizzle/constants";
+import type { CRAFTING_RANK, CRAFTING_SERVICES } from "@/drizzle/constants";
 import { CRAFTING_REPAIR_BONUS, CRAFTING_TIMES_MINS } from "@/drizzle/constants";
-import type { Item, UserItemWithRelations } from "@/drizzle/schema";
+import type {
+  CraftingServiceRequest,
+  Item,
+  UserItemWithRelations,
+} from "@/drizzle/schema";
 import { getEffectiveMaxImbuements, getMissingCraftingRank } from "@/libs/crafting";
 import type { SkillRequirementUser } from "@/libs/skillRequirements";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 
+/** Imbue and disimbue work uses the imbuing slot; craft work uses the crafting slot. */
+export const isImbuingService = (service: (typeof CRAFTING_SERVICES)[number]) =>
+  service === "IMBUE" || service === "DISIMBUE";
+/** Find the unfinished service requested from this crafter for the given slot. */
+export const getActiveServiceForSlot = (
+  incoming: readonly CraftingServiceRequest[] | undefined,
+  slot: "CRAFT" | "IMBUE",
+  now = new Date(),
+) =>
+  incoming?.find(
+    (row) =>
+      row.status === "ACTIVE" &&
+      row.finishesAt !== null &&
+      row.finishesAt > now &&
+      (slot === "CRAFT" ? row.service === "CRAFT" : isImbuingService(row.service)),
+  );
 /** An available, unequipped copy can be escrowed; live imbuements remain unavailable. */
 export const isServiceEquipmentAvailable = (
   row: UserItemWithRelations,

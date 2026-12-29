@@ -37,12 +37,14 @@ import {
   getTotalItemQuantity,
   toCraftingQueueEntry,
 } from "@/libs/crafting";
+import { getActiveServiceForSlot } from "@/libs/craftingServices";
 import {
   countInventoryBucketSlots,
   getEffectiveStackSize,
   getInventoryBucket,
   getInventoryBucketCapacity,
   getInventoryBucketFullMessage,
+  isImbuing,
   splitIntoStacks,
 } from "@/libs/item";
 import { countHeldInventorySlots } from "@/libs/itemsPage";
@@ -731,22 +733,13 @@ export const occupationRouter = createTRPCRouter({
       const crystalUserItem = userItems.find((ui) => ui.id === input.userCrystalItemId);
 
       // Derived
-      if (user.serviceCraftUntil && user.serviceCraftUntil > new Date())
-        return errorResponse("Your crafting slot is occupied by a service request");
+      if (getActiveServiceForSlot(user.serviceRequests, "IMBUE"))
+        return errorResponse("Your imbuing slot is occupied by a service request");
       const userCraftingRank = getCraftingRank(user.craftingExperience);
       const maxImbuedItems = getEffectiveMaxImbuements(
         userCraftingRank,
         targetUserItem?.item.maxImbueNumber || 1,
       );
-      const curImbuingItemsCount = userItems.filter(
-        (ui) =>
-          ui.imbuements.length > 0 &&
-          ui.imbuements.some(
-            (imbuement) =>
-              imbuement.craftingFinishedAt &&
-              new Date(imbuement.craftingFinishedAt) > new Date(),
-          ),
-      ).length;
 
       // Guards
       if (user.occupation !== "CRAFTING") {
@@ -795,7 +788,7 @@ export const occupationRouter = createTRPCRouter({
       if (targetUserItem.equipped !== "NONE") {
         return errorResponse("You cannot imbue an equipped item");
       }
-      if (curImbuingItemsCount > 0) {
+      if (userItems.some((row) => isImbuing(row))) {
         return errorResponse(
           "You are already imbuing an item. Please wait for it to finish.",
         );

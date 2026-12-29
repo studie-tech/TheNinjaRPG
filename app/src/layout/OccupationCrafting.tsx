@@ -42,6 +42,7 @@ import {
   getImbueBlockedMessage,
   getImbuementRankCapMessage,
 } from "@/libs/crafting";
+import { getActiveServiceForSlot } from "@/libs/craftingServices";
 import {
   calcItemRepairCost,
   finishedImbuementItems,
@@ -53,6 +54,7 @@ import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
+import { formatExactLength } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Manages recipes, the crafting queue, item imbuements and repairs. */
@@ -68,7 +70,12 @@ export default function OccupationCrafting({
   const utils = api.useUtils();
 
   // State
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const {
+    data: userData,
+    prepareUserUpdate,
+    updateUser,
+    timeDiff,
+  } = useRequiredUserData();
   const [openCatalog, setOpenCatalog] = useState("Catalog / Queue");
   const [openImbue, setOpenImbue] = useState("Imbue");
   const [openRepair, setOpenRepair] = useState("Repair Items");
@@ -79,9 +86,6 @@ export default function OccupationCrafting({
       enabled: userData?.occupation === "CRAFTING",
     });
   const { data: craftingQueue } = api.occupation.getCraftingQueue.useQuery();
-  const { data: serviceWork } = api.occupation.getServiceRequests.useQuery(undefined, {
-    enabled: !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date(),
-  });
   const { mutate: cancelQueuedCraft, isPending: isCancellingQueuedCraft } =
     api.occupation.cancelQueuedCraft.useMutation({
       onMutate: prepareUserUpdate,
@@ -96,9 +100,10 @@ export default function OccupationCrafting({
     });
 
   // Get currently imbuing items
-  const activeImbuingItem = (userItems || []).find((userItem) => isImbuing(userItem));
+  const now = new Date(Date.now() - timeDiff);
+  const activeImbuingItem = userItems?.find((userItem) => isImbuing(userItem, now));
   const activeImbuement = activeImbuingItem?.imbuements.find(
-    (imbuement) => imbuement.craftingFinishedAt > new Date(),
+    (imbuement) => imbuement.craftingFinishedAt > now,
   );
 
   const imbueItemMutation = api.occupation.imbueItem.useMutation({
@@ -206,7 +211,7 @@ export default function OccupationCrafting({
 
   // Derive crafting status from user data and items
   const craftingStatus = userData
-    ? getCurrentCraftingStatus(userData, userItems || [])
+    ? getCurrentCraftingStatus(userData, userItems || [], now)
     : null;
   const currentCraftingUserItemId = craftingStatus?.currentCraftingUserItemId;
 
@@ -227,7 +232,7 @@ export default function OccupationCrafting({
   >(userItem: {
     imbuements: T[];
   }) =>
-    finishedImbuements(userItem).filter(
+    finishedImbuements(userItem, now).filter(
       (imbuement) => !removedImbuementIds.has(imbuement.id),
     );
 
@@ -242,7 +247,7 @@ export default function OccupationCrafting({
       userCraftingRank,
       itemMaxImbuements,
     );
-    const currentCrystals = finishedImbuements(userItem).length;
+    const currentCrystals = finishedImbuements(userItem, now).length;
     return {
       userItem,
       effectiveMaxImbuements,
@@ -257,12 +262,19 @@ export default function OccupationCrafting({
   });
   const openImbueOptions = imbueOptions.filter((option) => option.canAddMoreCrystals);
   const rankCappedItems = imbueOptions.filter((option) => option.rankCapMessage);
-  const imbueBlockedMessage = getImbueBlockedMessage(
-    userCraftingRank,
-    imbuableItems.length,
-    openImbueOptions.length,
-    crystals.length,
-  );
+  const incoming = userData?.serviceRequests;
+  const craftService = getActiveServiceForSlot(incoming, "CRAFT", now);
+  const imbuingService = getActiveServiceForSlot(incoming, "IMBUE", now);
+  const isCraftSlotServing =
+    !!userData?.serviceCraftUntil && userData.serviceCraftUntil > now;
+  const imbueBlockedMessage = imbuingService
+    ? "You can imbue items when the service request finishes."
+    : getImbueBlockedMessage(
+        userCraftingRank,
+        imbuableItems.length,
+        openImbueOptions.length,
+        crystals.length,
+      );
 
   const rankCapNotes = rankCappedItems.length > 0 && (
     <div
@@ -386,6 +398,8 @@ export default function OccupationCrafting({
     ? craftingStatus.currentCraftingItem?.name
     : undefined;
   const queuedCount = craftingQueue?.waiting.length ?? 0;
+  const usedSlots = queuedCount + (craftingStatus?.isCurrentlyCrafting ? 1 : 0);
+  const queueCapacity = craftingQueue?.capacity ?? 1;
   const craftSummary = [
     currentCraft && `Crafting ${currentCraft}`,
     queuedCount > 0 && `${queuedCount} queued`,
@@ -433,14 +447,6 @@ export default function OccupationCrafting({
         Repair all {itemLabel} for <strong>{totalCost.toLocaleString()} ryo</strong>?
       </p>
     </Confirm>
-  );
-
-  const activeService = serviceWork?.find(
-    (request) =>
-      request.crafterId === userData?.userId &&
-      request.status === "ACTIVE" &&
-      request.finishesAt &&
-      request.finishesAt > new Date(),
   );
 
   const craftingPanel = (
@@ -506,18 +512,9 @@ export default function OccupationCrafting({
                     craftableItems={recipes.data}
                     userItems={userItems}
                     userData={userData}
-                    isBusy={
-                      !!craftingStatus?.isCurrentlyCrafting ||
-                      !!craftingQueue?.waiting.length
-                    }
-                    isQueueFull={
-                      !!activeService ||
-                      ((!!craftingStatus?.isCurrentlyCrafting ||
-                        !!craftingQueue?.waiting.length) &&
-                        (craftingStatus?.isCurrentlyCrafting ? 1 : 0) +
-                          (craftingQueue?.waiting.length ?? 0) >=
-                          (craftingQueue?.capacity ?? 1))
-                    }
+                    isBusy={usedSlots > 0}
+                    isQueueFull={usedSlots >= queueCapacity}
+                    isCraftSlotServing={isCraftSlotServing}
                   />
                 )}
               </CardContent>
@@ -527,7 +524,8 @@ export default function OccupationCrafting({
               title="Crafting queue"
               subtitle="Crafts that start when the current one is ready"
               initialBreak={false}
-              capacity={craftingQueue?.capacity ?? 1}
+              capacity={queueCapacity}
+              timeDiff={timeDiff}
               help="Choose a recipe while crafting to queue it. Its materials are set aside when queued and returned if you cancel before it starts. Crafting experience and quest progress are granted when a queued craft starts, also while you are offline. Waiting times are base durations; Territory War bonuses active when a job starts can shorten them."
               waitingDurationLabel="base time"
               active={
@@ -536,7 +534,7 @@ export default function OccupationCrafting({
                 craftingStatus.currentCraftingItem
                   ? {
                       title: craftingStatus.currentCraftingItem.name,
-                      finishesAt: new Date(craftingStatus.craftingFinishedAt),
+                      finishesAt: craftingStatus.craftingFinishedAt,
                     }
                   : null
               }
@@ -550,7 +548,11 @@ export default function OccupationCrafting({
               cancelLabel="Cancel and return materials"
               onCancel={(queueId) => cancelQueuedCraft({ queueId })}
               isPending={isCancellingQueuedCraft}
-              emptyText="Nothing crafting. Pick a recipe from the catalog to start."
+              emptyText={
+                isCraftSlotServing
+                  ? "You can start or queue crafts when the service request finishes."
+                  : "Nothing crafting. Pick a recipe from the catalog to start."
+              }
               onActiveFinish={() => {
                 // Reading the queue starts the next craft, so the inventory is read after it.
                 void utils.occupation.getCraftingQueue
@@ -571,6 +573,7 @@ export default function OccupationCrafting({
                         (
                         <Countdown
                           targetDate={craftingStatus.craftingFinishedAt}
+                          timeDiff={timeDiff}
                           onEndShow="Ready!"
                           onFinish={() => {
                             void utils.item.getUserItems.invalidate();
@@ -586,12 +589,6 @@ export default function OccupationCrafting({
                     {craftingStatus.currentCraftingItem && (
                       <ItemWithEffects item={craftingStatus.currentCraftingItem} />
                     )}
-                    {craftingStatus.craftingFinishedAt &&
-                      new Date(craftingStatus.craftingFinishedAt) <= new Date() && (
-                        <div className="font-medium text-green-600 text-sm">
-                          Finished!
-                        </div>
-                      )}
                     {currentCraftingUserItemId &&
                       canChangeContent(userData?.role || "USER") && (
                         <Button
@@ -638,7 +635,8 @@ export default function OccupationCrafting({
                       <span className="font-normal text-muted-foreground text-sm">
                         (
                         <Countdown
-                          targetDate={new Date(activeImbuement.craftingFinishedAt)}
+                          targetDate={activeImbuement.craftingFinishedAt}
+                          timeDiff={timeDiff}
                           onEndShow="Ready!"
                           onFinish={() => {
                             void utils.item.getUserItems.invalidate();
@@ -1075,7 +1073,7 @@ export default function OccupationCrafting({
                         <ItemWithEffects
                           item={{
                             ...userItem.item,
-                            imbuements: finishedImbuementItems(userItem),
+                            imbuements: finishedImbuementItems(userItem, now),
                             curDurability: userItem.durability,
                           }}
                         />
@@ -1118,13 +1116,41 @@ export default function OccupationCrafting({
     <>
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {renderHeader(repairAllAction)}
-      {activeService?.finishesAt && (
-        <div className="mb-4 rounded border p-3">
-          <strong>Service work: {activeService.itemName}</strong>
-          <p>
-            Your crafting slot is occupied. Ready in{" "}
-            <Countdown targetDate={activeService.finishesAt} />.
-          </p>
+      {(craftService || imbuingService) && (
+        <div className="space-y-1 rounded border px-3 py-2 text-sm">
+          <strong>Active service requests</strong>
+          {[
+            { service: craftService, slot: "Crafting slot" },
+            {
+              service: imbuingService,
+              // An imbuing receipt can also hold the crafting slot until it expires.
+              slot:
+                isCraftSlotServing && !craftService
+                  ? "Crafting and imbuing slots"
+                  : "Imbuing slot",
+            },
+          ].map(
+            ({ service, slot }) =>
+              service?.finishesAt && (
+                <div
+                  key={service.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span className="min-w-0 break-words">
+                    {slot} · {service.service === "IMBUE" && "Adding crystal to "}
+                    {service.service === "DISIMBUE" && "Removing crystal from "}
+                    {service.itemName}
+                  </span>
+                  <Countdown
+                    className="shrink-0 tabular-nums"
+                    targetDate={service.finishesAt}
+                    timeDiff={timeDiff}
+                    format={(ms) => formatExactLength(Math.ceil(ms / 1000))}
+                    onEndShow="Ready"
+                  />
+                </div>
+              ),
+          )}
         </div>
       )}
       {craftingPanel}
@@ -1176,6 +1202,9 @@ const CraftingInfoCard = () => (
           <ul className="space-y-1 text-muted-foreground text-sm">
             <li>• Items need crafting requirements set by administrators</li>
             <li>• One item crafts at a time; more can wait in your crafting queue</li>
+            <li>
+              • Crafting and imbuing have separate slots, also for service requests
+            </li>
             <li>• Required materials are consumed when you start or queue a craft</li>
             <li>• Experience is gained when a craft starts, queued ones included</li>
             <li>• Higher ranks unlock new rarities and faster crafting times</li>

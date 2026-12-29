@@ -21,12 +21,14 @@ import {
   conversationComment,
   craftingServicePrice,
   craftingServiceRequest,
+  item,
   storeUserIdAlias,
   user2conversation,
   userData,
   userItem,
   userItemImbuement,
 } from "@/drizzle/schema";
+import { isImbuingService } from "@/libs/craftingServices";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
@@ -221,6 +223,28 @@ export const findServiceEquipment = (
     ),
     with: { item: true, imbuements: { with: { item: true } } },
   });
+/** Only visible inventory can occupy a personal slot or contribute its sidebar timer. */
+export const visibleWorkItem = (userId: string) =>
+  and(eq(userItem.userId, userId), gt(userItem.quantity, 0), eq(item.hidden, false));
+
+/** Check the requested slot on visible inventory. Active crafts and imbued items cannot be merged. */
+export const findActivePersonalWork = (
+  db: DrizzleClient,
+  userId: string,
+  service: CraftingServiceRequest["service"],
+) => {
+  const owned = db
+    .select({ id: userItem.id })
+    .from(userItem)
+    .innerJoin(item, eq(userItem.itemId, item.id));
+  const visible = visibleWorkItem(userId);
+  return isImbuingService(service)
+    ? owned
+        .innerJoin(userItemImbuement, eq(userItemImbuement.userItemId, userItem.id))
+        .where(and(visible, gt(userItemImbuement.craftingFinishedAt, new Date())))
+        .limit(1)
+    : owned.where(and(visible, gt(userItem.craftingFinishedAt, new Date()))).limit(1);
+};
 /** Attach a completed crystal to equipment that is still held in escrow. */
 export const insertServiceImbuement = (
   db: DrizzleClient,
@@ -256,7 +280,10 @@ export const rewardServiceUser = (db: DrizzleClient, userId: string, fee: number
       updatedAt: nextSnapshotSql(userData.updatedAt),
     })
     .where(eq(userData.userId, userId));
-/** Claim the receipt, both live identities and the crafter's exact slot/progression snapshot atomically. */
+/**
+ * Claim the receipt, both live identities and the crafter's exact slot/progression snapshot atomically.
+ * Imbuing work is held by the active receipt itself, so only craft work sets `serviceCraftUntil`.
+ */
 export const acceptServiceRequest = (
   db: DrizzleClient,
   request: CraftingServiceRequest,
@@ -283,7 +310,11 @@ export const acceptServiceRequest = (
       ${craftingServiceRequest.startedAt} = ${sql.param(new Date(), craftingServiceRequest.startedAt)},
       ${craftingServiceRequest.finishesAt} = ${sql.param(finishesAt, craftingServiceRequest.finishesAt)},
       ${userData.craftingExperience} = ${userData.craftingExperience} + ${experience},
-      ${userData.serviceCraftUntil} = ${sql.param(finishesAt, userData.serviceCraftUntil)},
+      ${
+        isImbuingService(request.service)
+          ? sql``
+          : sql`${userData.serviceCraftUntil} = ${sql.param(finishesAt, userData.serviceCraftUntil)},`
+      }
       ${userData.updatedAt} = ${sql.param(questState.claimedAt, userData.updatedAt)},
       ${requester.updatedAt} = ${nextSnapshotSql(requester.updatedAt)}
     WHERE ${and(
@@ -391,20 +422,33 @@ export const claimServiceCrafter = (
         liveServiceIdentity(db, user.userId),
       ),
     );
-/** Release a cancelled active slot without clearing a later service's reservation. */
+/** Release a refunded reservation only after its receipt has left ACTIVE. */
 export const releaseServiceSlot = (
   db: DrizzleClient,
-  request: CraftingServiceRequest,
+  crafterId: string,
+  finishesAt: Date,
 ) =>
   db
     .update(userData)
     .set({ serviceCraftUntil: null })
     .where(
       and(
-        eq(userData.userId, request.crafterId),
-        request.finishesAt
-          ? eq(userData.serviceCraftUntil, request.finishesAt)
-          : sql`FALSE`,
+        eq(userData.userId, crafterId),
+        eq(userData.serviceCraftUntil, finishesAt),
+        // An imbue can hold this reservation or just finish alongside its owning craft.
+        notExists(
+          db
+            .select({ id: craftingServiceRequest.id })
+            .from(craftingServiceRequest)
+            .where(
+              and(
+                eq(craftingServiceRequest.crafterId, crafterId),
+                eq(craftingServiceRequest.status, "ACTIVE"),
+                eq(craftingServiceRequest.service, "CRAFT"),
+                eq(craftingServiceRequest.finishesAt, finishesAt),
+              ),
+            ),
+        ),
       ),
     );
 

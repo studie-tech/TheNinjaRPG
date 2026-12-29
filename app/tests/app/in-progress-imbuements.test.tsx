@@ -19,6 +19,7 @@ import {
 } from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as CombatActions from "@/layout/CombatActions";
+import * as Catalog from "@/layout/CraftingCatalog";
 import * as serviceLayout from "@/layout/CraftingServices";
 import * as ItemDetails from "@/layout/ItemWithEffects";
 import * as Modal from "@/layout/Modal";
@@ -91,7 +92,7 @@ const stubApi = (
     useUtils: () => router(),
   });
 
-const stubCraftingUser = (data: object = {}) =>
+const stubCraftingUser = (data: object = {}, timeDiff = 0) =>
   mockUserContextValue({
     data: {
       userId: "viewer",
@@ -105,7 +106,7 @@ const stubCraftingUser = (data: object = {}) =>
     },
     prepareUserUpdate: vi.fn(),
     updateUser: vi.fn(),
-    timeDiff: 0,
+    timeDiff,
   } as never);
 
 beforeEach(() => {
@@ -276,9 +277,26 @@ const settledRow = {
   ],
 };
 
-it("leaves an unfinished imbuement off the manage imbuements card", () => {
-  stubApi();
+it("uses server time for personal work, queue timers and finished imbuements", () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const craftingFinishedAt = new Date(now - 60_000);
+  stubCraftingUser({}, 120_000);
+  stubApi({}, [
+    { ...imbuedRow, id: "crafting-row", craftingFinishedAt, imbuements: [] },
+    {
+      ...imbuedRow,
+      imbuements: [
+        { ...imbuedRow.imbuements[0], craftingFinishedAt: null },
+        { ...imbuedRow.imbuements[1], craftingFinishedAt },
+      ],
+    },
+  ]);
   renderCrafting();
+  for (const label of ["Currently Crafting", "Currently Imbuing", "Ends in"]) {
+    expect(screen.getByText(label).textContent).toContain("1 min, 0 secs");
+  }
+  expect(screen.queryByText("Finished!")).toBeNull();
   expect(cardDetails("Manage Existing Imbuements")[0]?.textContent).toBe(
     "Finished Crystal",
   );
@@ -543,30 +561,103 @@ it("lists each crafting rank's experience range and craftable rarity times", () 
   }
 });
 
-it.each(["viewer", "another-crafter"])(
-  "only displays active service work owned by %s",
-  (crafterId) => {
-    stubApi({}, [], {
-      getServiceRequests: {
-        useQuery: () => ({
-          data: [
-            {
-              id: "service-slot",
-              crafterId,
-              status: "ACTIVE",
-              finishesAt: new Date(Date.now() + 60000),
-              itemName: "Commissioned Blade",
-            },
-          ],
-        }),
+const activeService = (
+  service: "CRAFT" | "IMBUE" | "DISIMBUE",
+  finishesAt = new Date(Date.now() + 60_000),
+) => ({
+  id: `service-${service}`,
+  service,
+  status: "ACTIVE",
+  finishesAt,
+  itemName: `${service} Blade`,
+});
+
+it.each(["IMBUE", "DISIMBUE"] as const)(
+  "shows %s service work on the imbuing slot beside craft work",
+  (service) => {
+    stubApi({}, []);
+    // The client is two minutes ahead, with a minute of server work remaining.
+    const finishesAt = new Date(Date.now() - 60_000);
+    stubCraftingUser(
+      {
+        serviceCraftUntil: finishesAt,
+        serviceRequests: [
+          activeService("CRAFT", finishesAt),
+          activeService(service, finishesAt),
+        ],
       },
-    });
+      120_000,
+    );
     renderCrafting();
-    expect(screen.queryByText("Service work: Commissioned Blade") !== null).toBe(
-      crafterId === "viewer",
+    expect(screen.getByText("Crafting slot · CRAFT Blade")).toBeTruthy();
+    const item =
+      service === "DISIMBUE"
+        ? "Removing crystal from DISIMBUE Blade"
+        : "Adding crystal to IMBUE Blade";
+    const row = screen.getByText(`Imbuing slot · ${item}`).parentElement;
+    expect(row?.textContent).toMatch(/(1m|\d+s)$/);
+    expect(screen.getByTestId("imbue-blocked-message").textContent).toBe(
+      "You can imbue items when the service request finishes.",
     );
   },
 );
+
+it.each(["IMBUE", "DISIMBUE"] as const)(
+  "shows a single notice when a %s service holds both slots",
+  (service) => {
+    stubApi({}, []);
+    const request = activeService(service);
+    stubCraftingUser({
+      serviceCraftUntil: request.finishesAt,
+      serviceRequests: [request],
+    });
+    renderCrafting();
+    expect(screen.getByText(/Blade$/).textContent).toContain(
+      "Crafting and imbuing slots",
+    );
+  },
+);
+
+it.each([
+  [60_000, 0, true],
+  [-60_000, 0, false],
+  [-60_000, 120_000, true],
+  [60_000, -120_000, false],
+])(
+  "matches the crafting slot %i ms away with %i ms clock skew",
+  (offset, timeDiff, isServing) => {
+    const catalog = vi.spyOn(Catalog, "default").mockReturnValue(null as never);
+    stubApi({}, [], { getCraftableItems: { useQuery: () => ({ data: [] }) } });
+    stubCraftingUser({ serviceCraftUntil: new Date(Date.now() + offset) }, timeDiff);
+    renderCrafting();
+    expect(catalog.mock.lastCall?.[0]).toMatchObject({
+      isQueueFull: false,
+      isCraftSlotServing: isServing,
+    });
+    expect(
+      screen.getByText(
+        isServing
+          ? /start or queue crafts when the service request finishes/
+          : /Pick a recipe/,
+      ),
+    ).toBeTruthy();
+  },
+);
+
+it("leaves imbuing open during craft service work", () => {
+  stubApi({}, []);
+  stubCraftingUser({
+    serviceRequests: [
+      activeService("CRAFT"),
+      { ...activeService("IMBUE"), status: "PENDING", finishesAt: null },
+    ],
+  });
+  renderCrafting();
+  expect(screen.queryByText(/IMBUE Blade/)).toBeNull();
+  expect(screen.getByTestId("imbue-blocked-message").textContent).not.toContain(
+    "service request",
+  );
+});
 
 it("keeps occupation navigation in the URL while preserving unrelated parameters and fragments", () => {
   stubApi();

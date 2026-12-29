@@ -92,6 +92,7 @@ interface CraftingCatalogProps {
   /** Something is crafting or queued, so a new craft joins the queue */
   isBusy: boolean;
   isQueueFull: boolean;
+  isCraftSlotServing?: boolean;
 }
 
 export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
@@ -100,6 +101,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   userData,
   isBusy,
   isQueueFull,
+  isCraftSlotServing = false,
 }) => {
   const actionFeedback = useMutationFeedback();
   // Utils
@@ -252,13 +254,18 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
     territoryWarBoost,
   ]);
 
+  const blockedLabel = isCraftSlotServing
+    ? "Service in Progress"
+    : isQueueFull
+      ? "Crafting Queue Full"
+      : requiredRankLabel;
+
   // Check if user can craft the selected item
   const canCraft = useMemo(() => {
     if (
       !selectedItem ||
       !userItems ||
-      isQueueFull ||
-      missingCraftingRank ||
+      blockedLabel ||
       !Number.isFinite(craftQuantityInput)
     ) {
       return false;
@@ -267,14 +274,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
       const totalQuantity = getTotalItemQuantity(userItems, req.requirementItemId);
       return totalQuantity >= req.quantity * craftQuantity;
     });
-  }, [
-    selectedItem,
-    userItems,
-    craftQuantity,
-    craftQuantityInput,
-    isQueueFull,
-    missingCraftingRank,
-  ]);
+  }, [selectedItem, userItems, craftQuantity, craftQuantityInput, blockedLabel]);
 
   // Handle craft
   const handleCraft = () => {
@@ -402,17 +402,14 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
           }
         }}
         proceed_label={
-          isQueueFull
-            ? "Crafting Queue Full"
-            : requiredRankLabel
-              ? requiredRankLabel
-              : !Number.isFinite(craftQuantityInput)
-                ? "Enter a quantity"
-                : !canCraft
-                  ? "Missing Materials"
-                  : isBusy
-                    ? "Add to Queue"
-                    : "Start Crafting"
+          blockedLabel ??
+          (!Number.isFinite(craftQuantityInput)
+            ? "Enter a quantity"
+            : !canCraft
+              ? "Missing Materials"
+              : isBusy
+                ? "Add to Queue"
+                : "Start Crafting")
         }
         proceed_loading_label="Crafting"
         isLoading={isCraftPending}
@@ -542,7 +539,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
             )}
 
             {/* Queue notice */}
-            {isBusy && (
+            {isBusy && !isCraftSlotServing && (
               <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-900/20">
                 <p className="text-sm text-yellow-800 dark:text-yellow-200">
                   {isQueueFull

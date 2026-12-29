@@ -61,6 +61,7 @@ import {
   type Bloodline,
   type BloodlineReskin,
   type Clan,
+  type CraftingServiceRequest,
   type Item,
   type Jutsu,
   type Quest,
@@ -538,7 +539,7 @@ export const profileRouter = createTRPCRouter({
       };
     }),
   getSidebarTimers: protectedProcedure.query(async ({ ctx }) => {
-    const now = sql`NOW()`;
+    const now = sql`NOW(3)`;
 
     // The running training and the levels waiting behind it, each in one query.
     const fetchJutsuTimers = () =>
@@ -4393,6 +4394,8 @@ export type UserWithRelations =
       /** Every queue entry of the user, in queue order per kind */
       queue?: UserQueue[];
       cookingJobs?: Omit<typeof userCookingJob.$inferSelect, "userId">[];
+      /** Pending and active crafting services requested from this user. */
+      serviceRequests?: CraftingServiceRequest[];
       bloodline?: Bloodline | null;
       sageMode?: SageMode | null;
       activeReskin?: BloodlineReskin | null;

@@ -709,7 +709,9 @@ export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false
           href="/occupation"
           tooltip={
             <>
-              Imbuing {activeImbuementTimer.imbuedName} onto{" "}
+              {activeImbuementTimer.service === "DISIMBUE" ? "Removing" : "Imbuing"}{" "}
+              {activeImbuementTimer.imbuedName}{" "}
+              {activeImbuementTimer.service === "DISIMBUE" ? "from" : "onto"}{" "}
               {activeImbuementTimer.targetName}
             </>
           }

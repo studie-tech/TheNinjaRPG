@@ -21,7 +21,9 @@ import {
   getCraftingSeconds,
 } from "@/libs/crafting";
 import {
+  getActiveServiceForSlot,
   getServiceRepairDurability,
+  isImbuingService,
   isServiceEquipmentAvailable,
   serviceImbueError,
   serviceRecipeError,
@@ -42,6 +44,7 @@ import {
   claimServiceUser,
   consumeServiceMaterial,
   escrowServiceEquipment,
+  findActivePersonalWork,
   findOpenServiceRequests,
   findServiceEquipment,
   findServiceHistory,
@@ -53,7 +56,7 @@ import {
   saveServicePrice,
 } from "@/queries/craftingServices";
 import { findFortifyEvolutions, fortifyDefinitionGuard } from "@/queries/fortify";
-import { fetchItemWithCraftingRequirements } from "@/queries/item";
+import { fetchItem, fetchItemWithCraftingRequirements } from "@/queries/item";
 import { learnedRecipes } from "@/queries/occupation";
 import { fetchUser } from "@/queries/profile";
 import { fetchUserItems } from "@/server/api/routers/item";
@@ -517,23 +520,27 @@ export const craftingServiceProcedures = {
         return errorResponse("Select the Crafting occupation to accept work");
       const block = craftingStartBlockMessage(user);
       if (block) return errorResponse(block);
-      const occupiedMessage =
-        "Your crafting slot is occupied. Wait for your current work and queue to finish";
+      const isImbuing = isImbuingService(request.service);
+      const occupiedMessage = isImbuing
+        ? "Your imbuing slot is occupied. Wait for your current imbuing work to finish"
+        : "Your crafting slot is occupied. Wait for your current work and queue to finish";
       if (
-        (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
-        user.queue.some((row) => row.kind === "CRAFT")
+        isImbuing
+          ? getActiveServiceForSlot(user.serviceRequests, "IMBUE")
+          : (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
+            user.queue.some((row) => row.kind === "CRAFT")
       )
         return errorResponse(occupiedMessage);
-      // Inventory must follow the account snapshot: an intervening personal job either
-      // appears in inventory or changes updatedAt and loses the slot CAS.
-      const [inventory, recipe, equipment, learned] = await Promise.all([
-        fetchUserItems(ctx.drizzle, ctx.userId),
-        fetchItemWithCraftingRequirements(
-          ctx.drizzle,
-          request.service === "IMBUE" || request.service === "DISIMBUE"
-            ? (request.crystalItemId ?? "")
-            : request.itemId,
-        ),
+      // Check the slot after the account snapshot so a concurrent personal job
+      // either appears here or changes updatedAt and prevents acceptance.
+      const [personalWork, recipe, crystal, equipment, learned] = await Promise.all([
+        findActivePersonalWork(ctx.drizzle, ctx.userId, request.service),
+        request.service === "CRAFT"
+          ? fetchItemWithCraftingRequirements(ctx.drizzle, request.itemId)
+          : undefined,
+        request.service === "IMBUE" && request.crystalItemId
+          ? fetchItem(ctx.drizzle, request.crystalItemId)
+          : undefined,
         request.targetUserItemId
           ? findServiceEquipment(ctx.drizzle, request)
           : undefined,
@@ -541,37 +548,36 @@ export const craftingServiceProcedures = {
           ? learnedRecipes(ctx.drizzle, ctx.userId, [request.itemId])
           : [],
       ]);
-      if (
-        inventory.some(
-          (row) =>
-            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
-            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
-        )
-      )
-        return errorResponse(occupiedMessage);
-      if (recipe && request.service === "CRAFT" && !canUseRecipe(recipe, learned))
+      if (personalWork.length) return errorResponse(occupiedMessage);
+      if (isImbuing && !equipment) return errorResponse("Equipment is unavailable");
+      if (recipe && !canUseRecipe(recipe, learned))
         return errorResponse("Learn this recipe or decline to refund the request");
-      if (!recipe)
+      const serviceItem =
+        request.service === "DISIMBUE"
+          ? equipment?.imbuements.find(
+              (row) =>
+                row.id === request.imbuementId &&
+                row.imbuementItemId === request.crystalItemId,
+            )?.item
+          : (recipe ?? crystal);
+      if (!serviceItem)
         return errorResponse(
           "This item is no longer available. Decline to refund the request",
         );
       const rank = getCraftingRank(user.craftingExperience);
-      const error =
-        request.service === "CRAFT"
-          ? serviceRecipeError(recipe, rank, user)
-          : request.service === "IMBUE" && equipment
-            ? serviceImbueError(equipment, recipe, rank, user)
-            : !equipment
-              ? "Equipment is unavailable"
-              : null;
+      const error = recipe
+        ? serviceRecipeError(recipe, rank, user)
+        : crystal && equipment
+          ? serviceImbueError(equipment, crystal, rank, user)
+          : null;
       if (error) return errorResponse(error);
-      if (request.service !== "CRAFT" && CRAFTING_TIMES_MINS[rank][recipe.rarity] === 0)
+      if (isImbuing && CRAFTING_TIMES_MINS[rank][serviceItem.rarity] === 0)
         return errorResponse("Your rank cannot service this crystal rarity");
       const territory = getTerritoryWarBoost(user);
       const seconds =
         request.service === "CRAFT"
           ? getCraftingSeconds(
-              recipe,
+              serviceItem,
               rank,
               1,
               getShrineBoost(
@@ -583,12 +589,12 @@ export const craftingServiceProcedures = {
               getActivityBonuses(user).craftingReductionPercent,
               territory,
             )
-          : CRAFTING_TIMES_MINS[rank][recipe.rarity] * 60;
+          : CRAFTING_TIMES_MINS[rank][serviceItem.rarity] * 60;
       const finishesAt = new Date(Date.now() + seconds * 1000);
       const experience = getCraftingExperienceGain(
         request.service === "CRAFT"
-          ? recipe.craftingExperience
-          : Math.floor(recipe.craftingExperience / 2),
+          ? serviceItem.craftingExperience
+          : Math.floor(serviceItem.craftingExperience / 2),
         user,
         territory,
         getPvpBoost(user, updated.settings).totalPercent,
@@ -600,7 +606,7 @@ export const craftingServiceProcedures = {
       const progressedUser = {
         ...user,
         craftingExperience: user.craftingExperience + experience,
-        serviceCraftUntil: finishesAt,
+        ...(isImbuing ? {} : { serviceCraftUntil: finishesAt }),
       };
       const { trackers, consequences, notifications } = getNewTrackers(
         progressedUser,
