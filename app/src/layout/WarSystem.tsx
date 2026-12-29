@@ -36,13 +36,14 @@ export const WarRoom: React.FC<{
 
   // Queries
   const profileVillage = user.village?.id === user.villageId ? user.village : null;
-  const { activeWars, hasActiveWorldWar, hasWorldWarCard } = useWarRoomWars(
-    user.villageId ?? "",
-    user.activeWorldWarId,
-    warType === "Active",
-    timeDiff,
-    !!profileVillage && isWorldWarEligibleVillage(profileVillage),
-  );
+  const { activeWars, hasActiveWorldWar, hasWorldWarCard, refreshWarProfile } =
+    useWarRoomWars(
+      user.villageId ?? "",
+      user.activeWorldWarId,
+      warType === "Active",
+      timeDiff,
+      !!profileVillage && isWorldWarEligibleVillage(profileVillage),
+    );
 
   const { data: endedWars } = api.war.getEndedWars.useQuery(
     { villageId: user.villageId ?? "" },
@@ -152,7 +153,12 @@ export const WarRoom: React.FC<{
         <div className="grid grid-cols-1 gap-4">
           {shownWars?.map((war) =>
             war.type === "WORLD_WAR" ? (
-              <WorldWarCard key={war.id} war={war} user={user} />
+              <WorldWarCard
+                key={war.id}
+                war={war}
+                user={user}
+                refreshWarProfile={refreshWarProfile}
+              />
             ) : war.type === "SECTOR_WAR" ? (
               <SectorWar key={war.id} war={war} user={user} isKage={isLeader} />
             ) : (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import {
@@ -75,20 +75,29 @@ export const useWarRoomWars = (
   } = useActiveWars(villageId, { enabled, timeDiff });
   const confirmed = isFetchedAfterMount && isSuccess && wars !== undefined;
   const listedWorldWarId = wars?.find((war) => war.type === "WORLD_WAR")?.id;
+  // The card may already be refreshing the profile when its invalidation removes it.
+  const refreshedWarId = useRef<string | null>(null);
+  const refreshWarProfile = useCallback(async () => {
+    if (!activeWorldWarId || refreshedWarId.current === activeWorldWarId) return;
+    refreshedWarId.current = activeWorldWarId;
+    await refreshUser();
+  }, [activeWorldWarId, refreshUser]);
   const observed = useRef<{
     villageId: string;
     activeWorldWarId?: string;
-    openingWarId?: string;
+    trackedWarId?: string;
   } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     const previous =
       observed.current?.villageId === villageId ? observed.current : null;
-    const openingWarId = previous ? previous.openingWarId : activeWorldWarId;
+    const trackedWarId = previous ? previous.trackedWarId : activeWorldWarId;
+    const matchingWarId =
+      listedWorldWarId === activeWorldWarId ? listedWorldWarId : undefined;
     observed.current = {
       villageId,
       activeWorldWarId,
-      openingWarId: confirmed ? undefined : openingWarId,
+      trackedWarId: confirmed ? matchingWarId : trackedWarId,
     };
     // Travel can cache the list before the profile changes. Excluded settlements
     // legitimately have the global lock without a participant card.
@@ -97,16 +106,16 @@ export const useWarRoomWars = (
       : isEligible;
     if (shouldCheck && listedWorldWarId !== activeWorldWarId)
       void refetch({ cancelRefetch: false });
-    // A war cancelled while away leaves no card to refresh the profile. Only
-    // reconcile the opening lock, never a newer profile against an older list.
+    // A summary can unmount the card before it sees the end. Reconcile only the
+    // opening lock or a war the profile and a confirmed summary agreed on.
     if (
       confirmed &&
       isEligible &&
-      openingWarId &&
-      openingWarId === activeWorldWarId &&
-      !listedWorldWarId
+      trackedWarId &&
+      trackedWarId === activeWorldWarId &&
+      listedWorldWarId !== trackedWarId
     )
-      void refreshUser();
+      void refreshWarProfile();
   }, [
     enabled,
     villageId,
@@ -115,9 +124,10 @@ export const useWarRoomWars = (
     isEligible,
     confirmed,
     refetch,
-    refreshUser,
+    refreshWarProfile,
   ]);
   return {
+    refreshWarProfile,
     // Hide cancelled actions while the replacement card loads.
     activeWars: activeWorldWarId
       ? wars?.filter((war) => war.type === "WORLD_WAR")

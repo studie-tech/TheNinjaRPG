@@ -8,6 +8,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { WAR_POINT_CONVERSION_DAYS } from "@/drizzle/constants";
 import { useActiveWars, useWarField, useWarRoomWars } from "@/hooks/useActiveWars";
+import { useWarEndDialog } from "@/hooks/useWarActions";
 import { WarDashboardNotices } from "@/layout/WarDashboardNotices";
 import { WarFieldActions } from "@/layout/WarFieldActions";
 import { defaultWarRules } from "@/validators/war";
@@ -444,6 +445,55 @@ it.each(["empty", "SECTOR_WAR"] as const)(
     expect(tab.read).toHaveBeenCalledTimes(2);
   },
 );
+
+it.each(["cancelled", "replaced"])(
+  "refreshes the profile once when focus confirms the displayed World War was %s",
+  async (change) => {
+    const { user, refreshUser } = fieldProfile("world");
+    const world = { ...war(), type: "WORLD_WAR" as const, id: "world" };
+    const tab = warClient([world]);
+    const view = renderHook(
+      () => useWarRoomWars("own", user.activeWorldWarId, true, 0),
+      {
+        wrapper: tab.wrapper,
+      },
+    );
+    await settle();
+    expect(view.result.current.hasWorldWarCard).toBe(true);
+    expect(refreshUser).not.toHaveBeenCalled();
+
+    await act(async () => {
+      focusManager.setFocused(false);
+      tab.set(change === "cancelled" ? [] : [{ ...world, id: "replacement" }]);
+      focusManager.setFocused(true);
+    });
+    await settle();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    await tab.invalidate();
+    await settle();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("shares the profile refresh when the World War card confirms the end first", async () => {
+  const { user, refreshUser } = fieldProfile("war");
+  const tab = warClient([{ ...war(), type: "WORLD_WAR" }]);
+  const view = renderHook(
+    () => {
+      const room = useWarRoomWars("own", user.activeWorldWarId, true, 0);
+      return useWarEndDialog("war", false, room.refreshWarProfile);
+    },
+    { wrapper: tab.wrapper },
+  );
+  await settle();
+  tab.set([]);
+  await act(async () => {
+    await view.result.current.onWarEnded();
+  });
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(2);
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+});
 
 it("keeps the War Room lock until a successful read confirms a cached empty list", async () => {
   const { refreshUser } = fieldProfile("world");

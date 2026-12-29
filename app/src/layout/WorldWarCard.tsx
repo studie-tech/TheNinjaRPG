@@ -25,7 +25,8 @@ type WorldWarCardWar = {
 export const WorldWarCard: React.FC<{
   war: WorldWarCardWar;
   user: NonNullable<UserWithRelations>;
-}> = ({ war: listedWar, user }) => {
+  refreshWarProfile?: () => Promise<void>;
+}> = ({ war: listedWar, user, refreshWarProfile }) => {
   const [historyPanel, setHistoryPanel] = useState("");
   const { data } = useWorldWarInfo(listedWar.id, "observe");
   const isStale =
@@ -38,6 +39,7 @@ export const WorldWarCard: React.FC<{
     war?.status === "ACTIVE" &&
       !war.endedAt &&
       canTriggerWorldWar(getContentRole(user)),
+    refreshWarProfile,
   );
   useEffect(() => {
     if (isStale) void adminEnd.onWarEnded();

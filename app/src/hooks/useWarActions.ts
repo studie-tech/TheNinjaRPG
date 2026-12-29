@@ -49,7 +49,11 @@ export const useAdminEndWar = (
 };
 
 /** The ordinary and World War dialogs share settlement refreshes but have different permissions. */
-export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
+export const useWarEndDialog = (
+  warId: string,
+  canAdminEnd: boolean,
+  refreshWarProfile?: () => Promise<void>,
+) => {
   const utils = api.useUtils();
   const { data: viewer, refreshUser } = useUserDataSelector((user) => ({
     isActiveWorldWar: user.activeWorldWarId === warId,
@@ -66,7 +70,8 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
       setShowDialog(false);
       await Promise.all([
         // The profile owns both the sidebar's wars and the World War membership lock.
-        (viewer?.isActiveWorldWar || refreshProfile) && refreshUser(),
+        (viewer?.isActiveWorldWar || refreshProfile) &&
+          (refreshWarProfile ?? refreshUser)(),
         viewer?.isActiveWorldWar &&
           viewer.villageId &&
           utils.village.get.invalidate({ id: viewer.villageId }),
@@ -79,7 +84,7 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
         utils.war.getWorldWarPreview.invalidate(),
       ]);
     },
-    [utils, warId, viewer, refreshUser],
+    [utils, warId, viewer, refreshWarProfile, refreshUser],
   );
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
