@@ -705,7 +705,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "defensiveStance",
-        "You’re in reach now, and so am I. Use Defensive Stance now. Your Guard starts next round, so expect this hit at full strength. Save Clear for my defense.",
+        "Use Defensive Stance after the leap. It adds Guard for the next round. Save Clear for my defense.",
       ],
       [
         "wait",

@@ -111,6 +111,9 @@ export function useCombatLesson(
       if (retryReason) return retryReason;
       if (recovery)
         return "Ember Fang is cooling down. Use Basic Attack now so Feast gives you health and a shield for my reply.";
+      // The next step can be legal later but unavailable on this turn.
+      if (prompt?.id === "wait" && available && available.id !== "wait")
+        return "Watch my reply. Check your effects before you try the next move.";
       if (progress?.feedback) return progress.feedback;
       if (closing)
         return "Your attack can’t reach from here. Move next to me first, then use the opening.";
