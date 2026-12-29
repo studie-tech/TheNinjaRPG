@@ -906,11 +906,10 @@ it("reconciles an open loyalty card once when the last membership day elapses", 
 });
 
 describe("quest update travel", () => {
-  const letterEntry = (layout: "default" | "sector") => {
+  const letterEntry = (layout: "default" | "sector", quest = letterQuest()) => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
       testRouter("notes") as never,
     );
-    const quest = letterQuest();
     const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
       status: "AWAKE",
       tutorialOn: false,
@@ -928,6 +927,54 @@ describe("quest update travel", () => {
     );
     return { entry, quest, user, store: getDefaultStore() };
   };
+
+  const lead = {
+    ...letterQuest(),
+    id: "blacksteel-lead-arena-whispers",
+    name: "Arena Whispers",
+    questType: "story" as const,
+  };
+
+  it("offers a Lead letter beside the win without replacing an open conversation", () => {
+    const { store } = letterEntry("sector", lead);
+    const onClose = vi.fn();
+    store.set(missionEncounterAtom, "briefing");
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <logbook.QuestUpdateModal questId={lead.id} onClose={onClose} battleWon />
+      </LayoutContextProvider>,
+    );
+    const letter = () => screen.queryByText("Read the letter · Arena Whispers");
+    expect(store.get(missionEncounterAtom)).toBe("briefing");
+    expect(letter()).toBeNull();
+    act(() => store.set(missionEncounterAtom, null));
+    expect(screen.queryByText("Turn it over")).toBeNull();
+    fireEvent.click(letter()!);
+    expect(store.get(missionEncounterAtom)).toMatchObject({
+      post: "academy.tutor",
+      selection: { questId: lead.id, letter: true },
+    });
+    expect(letter()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dock handoff outside combat and for Leads without Field notes", () => {
+    for (const battleWon of [false, true]) {
+      const quest = battleWon ? trackerQuest(lead.id, [], "story") : lead;
+      letterEntry("sector", quest);
+      const onClose = vi.fn();
+      const view = render(
+        <logbook.QuestUpdateModal
+          questId={quest.id}
+          onClose={onClose}
+          battleWon={battleWon}
+        />,
+      );
+      expect(view.container.textContent).toBe("");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
 
   it("releases only the management panel's own letter when leaving the page", () => {
     vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);

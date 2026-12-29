@@ -42,6 +42,7 @@ interface CombatResultScreenProps {
   currentStep: TutorialStepConfig | undefined;
   setBattleState: React.Dispatch<React.SetStateAction<BattleState | undefined>>;
   arenaActions?: React.ReactNode;
+  questUpdate?: React.ReactNode;
 }
 
 /** The outcome of a finished battle, its rewards and the ways to leave it. */
@@ -253,6 +254,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               }
             />
           )}
+          {props.questUpdate}
         </div>
         <div
           className={cn(

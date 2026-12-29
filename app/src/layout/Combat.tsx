@@ -1314,12 +1314,16 @@ const Combat: React.FC<CombatProps> = (props) => {
           currentStep={currentStep}
           setBattleState={setBattleState}
           arenaActions={props.arenaActions}
-        />
-      )}
-      {result && questUpdate && questUpdate.battleId === battleState.battle?.id && (
-        <QuestUpdateModal
-          questId={questUpdate.questId}
-          onClose={() => setQuestUpdate(null)}
+          questUpdate={
+            questUpdate &&
+            questUpdate.battleId === battleId && (
+              <QuestUpdateModal
+                questId={questUpdate.questId}
+                onClose={() => setQuestUpdate(null)}
+                battleWon={result.outcome === "Won"}
+              />
+            )
+          }
         />
       )}
     </>

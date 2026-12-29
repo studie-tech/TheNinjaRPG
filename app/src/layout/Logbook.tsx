@@ -452,9 +452,11 @@ interface LogbookEntryProps {
 function ResidentVisitButton({
   userQuest,
   tracker,
+  withQuestName,
 }: {
   userQuest: UserQuest;
   tracker?: QuestTrackerType;
+  withQuestName?: boolean;
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentHome(u),
@@ -509,7 +511,9 @@ function ResidentVisitButton({
         <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
         {userQuest.quest.questType === "daily" && story.topics.length > 1
           ? "Ask about these tasks"
-          : story.label}
+          : withQuestName
+            ? `${story.label} · ${story.name}`
+            : story.label}
       </Button>
       {viewport}
     </>
@@ -960,7 +964,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   );
   const questSummary = !showScene && (
     <>
-      <div className="pt-2">
+      {/* Without a title the reward line shares the top row with the abandon button. */}
+      <div className={cn("pt-2", hideTitle && showAbandonControl && "pr-10")}>
         {focusesTutorialClaim ? (
           <details>
             <summary className="cursor-pointer font-semibold">
@@ -1453,20 +1458,28 @@ const QuestDialogueText: React.FC<{ entry: QuestDialogueEntry }> = ({ entry }) =
 export const QuestUpdateModal: React.FC<{
   questId: string;
   onClose: () => void;
-}> = ({ questId, onClose }) => {
+  battleWon?: boolean;
+}> = ({ questId, onClose, battleWon }) => {
   const { data: userData } = useRequiredUserDataSelector(selectQuestProgress);
   const pulseDock = useSetAtom(storyDockPulseAtom);
   const userQuest = userData?.userQuests?.find((q) => q.questId === questId);
   const tracker = userData?.questData?.find((q) => q.id === questId);
-  // Story progress pulses the dock, which already shows the objective, instead of
-  // stopping play with a dialog.
-  const isStory = !!getChapterForQuest(questId) || isLeadQuest(questId);
+  // The dock tracks the main chapter. A side case can leave its next letter
+  // beside the battle rewards without covering them or interrupting a rematch.
+  const isLead = isLeadQuest(questId);
+  const inlineLetter =
+    battleWon && isLead && userQuest && hasFieldNotes(userQuest.quest);
+  const pulseOnly = !inlineLetter && (!!getChapterForQuest(questId) || isLead);
   useEffect(() => {
-    if (!isStory) return;
+    if (!pulseOnly) return;
     pulseDock((count) => count + 1);
     onClose();
-  }, [isStory, questId]);
-  if (!userQuest || !tracker || isStory) return null;
+  }, [pulseOnly, questId]);
+  if (!userQuest || !tracker || pulseOnly) return null;
+  if (inlineLetter)
+    return (
+      <ResidentVisitButton userQuest={userQuest} tracker={tracker} withQuestName />
+    );
   return (
     <Modal
       isOpen
