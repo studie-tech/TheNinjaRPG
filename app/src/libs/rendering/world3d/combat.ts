@@ -30,6 +30,10 @@ import type {
   CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
+import {
+  activityDockTop,
+  watchTravelViewport,
+} from "@/libs/rendering/scenes/travelViewport";
 import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
@@ -403,6 +407,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       camera.position.add(pan);
     };
     let viewport = measureViewport();
+    let lessonInset = 0;
+    // Measure the dock only on layout changes. A full-window lesson can cover the near fighter.
+    const fitLesson = () => {
+      const field = game.canvas.getBoundingClientRect();
+      const top = activityDockTop(field, field.top);
+      lessonInset = top === null ? 0 : field.bottom - top + 12;
+      wake();
+    };
     const project = (at: Vector3) => {
       const width = viewport.width || game.canvas.width;
       const height = viewport.height || game.canvas.height;
@@ -479,9 +491,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
             : 0)) /
           viewport.height,
       );
-      const lower = Math.min(
-        0.33,
-        ((snapshot.presentationBottomInset ?? 0) + 2) / viewport.height,
+      const lower = Math.max(
+        // Leave at least a fifth of a short screen available for the formation.
+        Math.min(0.8 - upper, lessonInset / viewport.height),
+        Math.min(0.33, ((snapshot.presentationBottomInset ?? 0) + 2) / viewport.height),
       );
       if (chase) {
         // Put the orbit pivot inside the formation. A screen-space fit alone can
@@ -1363,11 +1376,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     motion.addEventListener("change", wake);
     options.signal.addEventListener("abort", dispose, { once: true });
     cleanup = dispose;
+    let stopLessonFit: (() => void) | undefined;
+    if (chase && initial.userId && initial.battle.extraState.combatLesson) {
+      stopLessonFit = watchTravelViewport(fitLesson);
+      fitLesson();
+    }
     function dispose() {
       if (disposed) return;
       disposed = true;
       unsubscribeFrame?.();
       unsubscribeAnchors?.();
+      stopLessonFit?.();
       clearInterval(timer);
       owner.abort();
       game.dispose();
@@ -1525,11 +1544,15 @@ const formationAngle = (
     const distance = Math.hypot(dx, dz);
     if (distance > 0) {
       const aspect = field.clientWidth / Math.max(1, field.clientHeight);
-      const side = MathUtils.clamp(
-        Math.max(aspect * 0.46, WORLD_HEX_RADIUS / distance),
-        0.32,
-        0.88,
-      );
+      // A guided duel shares the height of a phone with the instructor's panel.
+      const side =
+        snapshot.userId && snapshot.battle.extraState.combatLesson
+          ? 0.88
+          : MathUtils.clamp(
+              Math.max(aspect * 0.46, WORLD_HEX_RADIUS / distance),
+              0.32,
+              0.88,
+            );
       const depth = Math.sqrt(1 - side * side);
       return new Vector3(
         dx * depth + dz * side,

@@ -15,6 +15,7 @@ import { maskBattle } from "@/libs/combat/masking";
 import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { hasNoAvailableActions } from "@/libs/combat/turn";
+import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
 import type { BattleUserState, CompleteBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { type CombatLesson, QuestTracker } from "@/validators/objectives";
@@ -67,7 +68,12 @@ function practice(
   return battle;
 }
 
-function play(battle: CompleteBattle, id: string, longitude: number) {
+function play(
+  battle: CompleteBattle,
+  id: string,
+  longitude: number,
+  latitude?: number,
+) {
   const action = availableUserActions(battle, "player", true, true).find(
     (a) => a.id === id,
   );
@@ -77,7 +83,7 @@ function play(battle: CompleteBattle, id: string, longitude: number) {
     action,
     actorId: "player",
     longitude,
-    latitude: battle.usersState[0]?.latitude ?? 2,
+    latitude: latitude ?? battle.usersState[0]?.latitude ?? 2,
     grid: getBattleGrid(20, battle),
   }).newBattle;
 }
@@ -165,6 +171,24 @@ describe("Academy practice", () => {
       expect(calcBattleResult(battle, "player")?.outcome).toBe("Won");
     });
   }
+  it("marks a jump that still counts after walking before the barrier drill", () => {
+    const battle = play(practice("Crossing"), "move", 3, 1);
+    const view = maskBattle(battle, "player");
+    const actions = availableUserActions(view, "player");
+    const tile = getTutorialCombatTile({
+      battle: view,
+      userId: "player",
+      reason: "move",
+      action: actions.find((a) => a.id === "replacementTechnique"),
+      actions,
+      grid: getBattleGrid(20, view),
+      timeDiff: 0,
+    });
+    if (!tile) throw new Error("Missing landing tile");
+    const next = play(battle, "replacementTechnique", tile.col, tile.row);
+    expect(next.extraState.lessonProgress?.step).toBe(1);
+  });
+
   it.each(["Ground", "Attrition"] as const)(
     "anchors the %s fire to its original tile until expiry",
     (lesson) => {

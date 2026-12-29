@@ -159,7 +159,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "basicAttack",
-        "That last step put me within reach. You spent AP on two moves and still have enough for a strike. Land it to finish this movement drill.",
+        "That last step put me within reach. Check that you have enough AP for a strike. Land it to finish this movement drill.",
       ],
     ],
     { distance: 7 },

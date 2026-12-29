@@ -171,6 +171,10 @@ export function lessonActions(
   return result;
 }
 
+/** The crossing drill leaves space for a final step before striking. */
+export const lessonJumpDistance = (lesson: CombatLesson) =>
+  lesson === "Crossing" ? 2 : 1;
+
 /** Record only resolved actions. Aim and position matter even when the action itself was legal. */
 export function recordLessonMove(
   battle: CompleteBattle,
@@ -195,8 +199,7 @@ export function recordLessonMove(
     action.id === expected &&
     (expected !== "field" || distance === 0) &&
     (expected !== "move" || (lesson === "Recovery" ? distance > 1 : distance === 1)) &&
-    (expected !== "replacementTechnique" ||
-      distance === (lesson === "Crossing" ? 2 : 1));
+    (expected !== "replacementTechnique" || distance === lessonJumpDistance(lesson));
   const feedback =
     valid || !expected ? undefined : lessonFeedback(action.id, plan, expected);
   battle.extraState.lessonProgress = { step: step + Number(valid), feedback };

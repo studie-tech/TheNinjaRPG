@@ -17,34 +17,35 @@ export const travelViewportHeight = (
   const pageTop = rect.top + window.scrollY;
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const isPhone = !window.matchMedia(WIDE_LAYOUT_QUERY).matches;
-  const dock = document
-    .querySelector<HTMLElement>(ACTIVITY_DOCK_SELECTOR)
-    ?.getBoundingClientRect();
-  // A lesson's dock may grow up to the space it reserves, which must not resize the map.
-  const reserved = Number.parseFloat(
-    document.documentElement.style.getPropertyValue(DOCK_SPACE_PROPERTY),
-  );
-  const coveredTop = dock
-    ? dock.bottom - Math.max(dock.height, Number.isFinite(reserved) ? reserved : 0)
-    : 0;
-  const dockTop =
-    dock &&
-    dock.height > 0 &&
-    Math.min(dock.right, rect.right) - Math.max(dock.left, rect.left) >
-      rect.width * DOCK_CORNER_SHARE &&
-    coveredTop > pageTop + minimum
-      ? coveredTop
-      : null;
   return fillHeight({
     pageTop,
     viewportHeight: window.innerHeight,
-    dockTop,
+    dockTop: activityDockTop(rect, pageTop + minimum),
     rem: Number.isFinite(rem) ? rem : 12,
     isPhone,
     minimum,
     wideMaximum,
     hasRowBelow,
   });
+};
+
+/** Top of a lesson covering the play area. Ignore corner controls and panels raised above a target. */
+export const activityDockTop = (rect: DOMRect, minimumTop: number) => {
+  const panel = document.querySelector<HTMLElement>(ACTIVITY_DOCK_SELECTOR);
+  if (!panel || panel.querySelector("[data-dodge-highlight]")) return null;
+  const dock = panel.getBoundingClientRect();
+  // A lesson's dock may grow up to the space it reserves, which must not resize the map.
+  const reserved = Number.parseFloat(
+    document.documentElement.style.getPropertyValue(DOCK_SPACE_PROPERTY),
+  );
+  const coveredTop =
+    dock.bottom - Math.max(dock.height, Number.isFinite(reserved) ? reserved : 0);
+  return dock.height > 0 &&
+    Math.min(dock.right, rect.right) - Math.max(dock.left, rect.left) >
+      rect.width * DOCK_CORNER_SHARE &&
+    coveredTop > minimumTop
+    ? coveredTop
+    : null;
 };
 
 /** The arithmetic of travelViewportHeight, in CSS pixels. */

@@ -9,6 +9,7 @@ import {
 } from "@/layout/tutorial/guidedLesson";
 import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
+import { lessonJumpDistance } from "@/libs/combat/lessonActions";
 import { lessonConditions } from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
@@ -42,7 +43,11 @@ export function useCombatLesson(
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
     const desired = actions.find((a) => a.id === expected);
-    const closing = desired?.target === "OTHER_USER" && distance > desired.range;
+    const shortJump =
+      desired?.id === "replacementTechnique" &&
+      distance > desired.range + lessonJumpDistance(lesson);
+    const closing =
+      shortJump || (desired?.target === "OTHER_USER" && distance > desired.range);
     const available = closing ? actions.find((a) => a.id === "move") : desired;
     const cost = getActionPointCost(userId, battle, available);
     const cooldown = available ? getRemainingCooldown(available, battle.round) : 0;
@@ -72,6 +77,8 @@ export function useCombatLesson(
     const describeStep = () => {
       if (observing)
         return "Watch my move. Check your health and the timeline before replying.";
+      if (guided && shortJump)
+        return "You’re too far away to land the jump. Move one step toward me and check your range.";
       if (progress?.feedback) return progress.feedback;
       if (!guided) return plan.challenge ?? plan.goal;
       if (closing)

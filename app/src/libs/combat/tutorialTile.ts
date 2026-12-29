@@ -1,6 +1,7 @@
 import type { Grid } from "honeycomb-grid";
 import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
+import { lessonJumpDistance } from "@/libs/combat/lessonActions";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { validateActionTarget } from "@/libs/combat/targetValidation";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
@@ -38,11 +39,17 @@ export const getTutorialCombatTile = (info: {
   if (!enemy) return null;
   if (reason === "attack") return enemy;
   const origin = grid.getHex(self);
+  const lesson = battle.extraState.combatLesson;
+  const jumpDistance =
+    lesson && action?.id === "replacementTechnique"
+      ? lessonJumpDistance(lesson)
+      : undefined;
   const reachable = [
     ...(getPossibleActionTiles(action, origin, grid, combatFootprintRadius(user)) ??
       []),
   ].filter(
     (tile) =>
+      (jumpDistance === undefined || distance(tile, enemy) === jumpDistance) &&
       validateActionTarget({
         user,
         battle,
