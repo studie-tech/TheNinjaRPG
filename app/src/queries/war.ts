@@ -2326,21 +2326,15 @@ export const findWarForStartWarMission = (
   client: Pick<DrizzleClient, "query" | "select">,
   input: { warId: string },
   userId: string,
-) => {
-  const relations = warMissionWarRelations(warMissionSector(client, userId));
-  return client.query.war.findFirst({
+) =>
+  client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
-      ...relations,
+      ...warMissionWarRelations(warMissionSector(client, userId)),
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
-      participants: {
-        ...relations.participants,
-        with: { village: { columns: { sector: true } } },
-      },
     },
   });
-};
 
 /** Build the `userData` update for `startWarMission`, including predicates on `userId`, `status`, `warMission`. */
 export const updateUserDataForStartWarMission = (
@@ -2416,11 +2410,17 @@ export const findWarForUserWarMission = (
   });
 
 /** World War settles sabotage by sector. Two-sided wars keep their full objectiveState indices. */
-const warMissionWarRelations = (shrineSector: number | SQLWrapper) =>
-  ({
-    ...warSideRelations(),
+const warMissionWarRelations = (shrineSector: number | SQLWrapper) => {
+  const sides = warSideRelations();
+  return {
+    ...sides,
+    participants: {
+      ...sides.participants,
+      with: { village: { columns: { sector: true } } },
+    },
     warObjectives: { where: eq(warObjective.sector, shrineSector) },
-  }) as const;
+  } as const;
+};
 
 /**
  * Build the `userData` update for `claim`, setting `warMission`, including predicates

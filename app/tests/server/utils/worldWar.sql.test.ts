@@ -378,7 +378,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(hidden.warData?.[0]?.warObjectives).toEqual([]);
   });
 
-  it("shows all shrines but starts sabotage only at a living enemy's local shrine", async () => {
+  it("shows all shrines but allows sabotage only at a living enemy's local shrine", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     if (!started.success) throw new Error(started.message);
@@ -415,22 +415,43 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         objectiveId: "target",
       });
     };
-    await db.delete(village).where(eq(village.id, "f-hideout"));
+    const readyAt = async (sector: number) => {
+      const result = await startAt(sector);
+      expect(result.success, result.message).toBe(true);
+      const warMission = {
+        ...result.userPatch!.warMission!,
+        endsAt: new Date(Date.now() - 1000).toISOString(),
+      };
+      await db.update(userData).set({ warMission }).where(eq(userData.userId, userId));
+      return warMission;
+    };
     const disbanded = objectives.find((o) => o.villageId === "f-hideout")!;
-    await db
-      .update(userData)
-      .set({ sector: disbanded.sector, status: "AWAKE" })
-      .where(eq(userData.userId, userId));
+    const shrineKey = eq(warObjective.sector, disbanded.sector);
+    await db.update(warObjective).set({ hp: 1 }).where(shrineKey);
+    const pending = await readyAt(disbanded.sector);
+    await db.delete(village).where(eq(village.id, "f-hideout"));
+    expect(await viewer.completeWarMission({ attemptId: pending.id })).toMatchObject({
+      success: false,
+      message: "The sabotage target is no longer available",
+    });
+    expect(await db.query.warObjective.findFirst({ where: shrineKey })).toMatchObject({
+      hp: 1,
+      destroyed: false,
+    });
+    expect(await db.query.warActionReceipt.findMany()).toEqual([]);
     const [afterDisband, local] = await Promise.all([
       viewer.getObjectiveWarInfo({ warId: started.warId }),
       callerForDatabase(shrineRouter, userId, db).getSectorShrine({
         sector: disbanded.sector,
       }),
     ]);
+    expect(afterDisband?.attempt).toEqual(pending);
+    expect(afterDisband?.contributions).toEqual([]);
     expect(afterDisband?.war.warObjectives).toEqual(
       objectives.filter((o) => o.villageId !== "f-hideout"),
     );
     expect(local.warData?.[0]?.warObjectives).toEqual([]);
+    await viewer.cancelWarMission({ attemptId: pending.id });
     await db
       .update(warParticipant)
       .set({ eliminatedAt: new Date() })
@@ -443,15 +464,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       });
     }
     const target = objectives.find((o) => o.villageId === "v-shroud")!;
-    const result = await startAt(target.sector);
-    expect(result.success, result.message).toBe(true);
-    const attempt = result.userPatch!.warMission!;
-    await db
-      .update(userData)
-      .set({
-        warMission: { ...attempt, endsAt: new Date(Date.now() - 1000).toISOString() },
-      })
-      .where(eq(userData.userId, userId));
+    const attempt = await readyAt(target.sector);
     const reads = await recordQueries(() =>
       Promise.all([
         findWarForStartWarMission(db, attempt, userId),
@@ -2025,6 +2038,41 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(await db.query.userData.findFirst({ where: actor })).toMatchObject({
       dailyWarMissions: 0,
     });
+  });
+
+  it("preserves PvP damage but skips a shrine whose owner disbanded during combat", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    await db.update(warParticipant).set({ espionage: WAR_ESPIONAGE_TARGET });
+    const snapshot = (await fetchSettlementWar(db, started.warId))!;
+    const shrine = snapshot.warObjectives.find((o) => o.villageId === "f-hideout")!;
+    const hit = {
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      objectiveSector: shrine.sector,
+      shrineDamage: shrine.hp,
+    };
+    await db.delete(village).where(eq(village.id, shrine.villageId));
+    expect(await applyWorldWarAction(db, snapshot, { ...hit, id: "guardian" })).toBe(
+      false,
+    );
+    expect(
+      await applyWorldWarAction(db, snapshot, {
+        ...hit,
+        id: "pvp",
+        targetVillageId: "v-shroud",
+        damage: 5,
+      }),
+    ).toBe(true);
+    expect(await db.query.warActionReceipt.findMany()).toMatchObject([
+      { id: "pvp", damage: 5, shrineDamage: 0, captured: false },
+    ]);
+    expect(
+      await db.query.warObjective.findFirst({
+        where: eq(warObjective.sector, shrine.sector),
+      }),
+    ).toEqual(shrine);
   });
 
   it("clamps combined PvP and shrine damage once per village and credits only lost HP", async () => {

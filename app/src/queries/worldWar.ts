@@ -518,7 +518,7 @@ export const selectWarParticipantsForUpdate = (
     .orderBy(asc(warParticipant.villageId))
     .for("update");
 
-/** Lock a specific World War shrine objective row inside an action transaction. */
+/** A shrine's owner can disband between the battle snapshot and settlement. */
 export const selectWarObjectiveForUpdate = (
   client: Pick<DrizzleClient, "select">,
   warId: string,
@@ -527,7 +527,18 @@ export const selectWarObjectiveForUpdate = (
   client
     .select()
     .from(warObjective)
-    .where(and(eq(warObjective.warId, warId), eq(warObjective.sector, sectorNum)))
+    .where(
+      and(
+        eq(warObjective.warId, warId),
+        eq(warObjective.sector, sectorNum),
+        exists(
+          client
+            .select({ id: village.id })
+            .from(village)
+            .where(eq(village.id, warObjective.villageId)),
+        ),
+      ),
+    )
     .for("update");
 
 /** Hold the active war open while locking the rows affected by a strategic action. */
