@@ -1383,12 +1383,15 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         craftingFinishedAt: future(),
       });
     };
-    const activeService = async (service: "CRAFT" | "IMBUE" | "DISIMBUE") => {
+    const activeService = async (
+      service: "CRAFT" | "IMBUE" | "DISIMBUE",
+      finishesAt = future(),
+      requesterId = "requester",
+    ) => {
       const db = await getTestDatabase();
-      const finishesAt = future();
       await db.insert(craftingServiceRequest).values({
         id: `service:active-${service}`,
-        requesterId: "requester",
+        requesterId,
         crafterId: "crafter",
         service,
         status: "ACTIVE",
@@ -1508,6 +1511,34 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         );
       },
     );
+    it("keeps a simultaneous craft reserved when the imbue requester retires", async () => {
+      const db = await getTestDatabase();
+      const finishesAt = future();
+      await insertUsers([{ userId: "other" }]);
+      await insertUserItems([
+        { id: "own-iron", userId: "crafter", itemId: "material", quantity: 2 },
+      ]);
+      await activeService("CRAFT", finishesAt, "other");
+      await activeService("IMBUE", finishesAt);
+      await retireCraftingServices(db, "requester");
+      expect((await requireUser("crafter")).serviceCraftUntil).toEqual(finishesAt);
+      const caller = await callerFor(occupationRouter, "crafter");
+      expect(await caller.craftItem({ itemId: "recipe", quantity: 1 })).toMatchObject({
+        success: false,
+        message: "Your crafting slot is occupied by a service request",
+      });
+    });
+    it("releases a crafting slot held only by a refunded disimbue", async () => {
+      const db = await getTestDatabase();
+      const finishesAt = future();
+      await activeService("DISIMBUE", finishesAt);
+      await db
+        .update(userData)
+        .set({ serviceCraftUntil: finishesAt })
+        .where(eq(userData.userId, "crafter"));
+      await retireCraftingServices(db, "requester");
+      expect((await requireUser("crafter")).serviceCraftUntil).toBeNull();
+    });
     it("accepts only one of two imbue requests answered at once", async () => {
       await insertUserItems([
         { id: "sword-2", userId: "requester", itemId: "recipe" },

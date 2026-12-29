@@ -92,7 +92,7 @@ const stubApi = (
     useUtils: () => router(),
   });
 
-const stubCraftingUser = (data: object = {}) =>
+const stubCraftingUser = (data: object = {}, timeDiff = 0) =>
   mockUserContextValue({
     data: {
       userId: "viewer",
@@ -106,7 +106,7 @@ const stubCraftingUser = (data: object = {}) =>
     },
     prepareUserUpdate: vi.fn(),
     updateUser: vi.fn(),
-    timeDiff: 0,
+    timeDiff,
   } as never);
 
 beforeEach(() => {
@@ -544,11 +544,14 @@ it("lists each crafting rank's experience range and craftable rarity times", () 
   }
 });
 
-const activeService = (service: "CRAFT" | "IMBUE" | "DISIMBUE") => ({
+const activeService = (
+  service: "CRAFT" | "IMBUE" | "DISIMBUE",
+  finishesAt = new Date(Date.now() + 60_000),
+) => ({
   id: `service-${service}`,
   service,
   status: "ACTIVE",
-  finishesAt: new Date(Date.now() + 60_000),
+  finishesAt,
   itemName: `${service} Blade`,
 });
 
@@ -556,30 +559,61 @@ it.each(["IMBUE", "DISIMBUE"] as const)(
   "shows %s service work on the imbuing slot beside craft work",
   (service) => {
     stubApi({}, []);
-    stubCraftingUser({
-      serviceRequests: [activeService("CRAFT"), activeService(service)],
-    });
+    // The client is two minutes ahead, with a minute of server work remaining.
+    const finishesAt = new Date(Date.now() - 60_000);
+    stubCraftingUser(
+      {
+        serviceCraftUntil: finishesAt,
+        serviceRequests: [
+          activeService("CRAFT", finishesAt),
+          activeService(service, finishesAt),
+        ],
+      },
+      120_000,
+    );
     renderCrafting();
     const slotOf = (name: string) =>
       screen.getByText(`Service work: ${name}`).parentElement?.textContent;
     expect(slotOf("CRAFT Blade")).toContain("Your crafting slot is occupied");
     expect(slotOf(`${service} Blade`)).toContain("Your imbuing slot is occupied");
+    expect(slotOf(`${service} Blade`)).toMatch(/\d+ secs?/);
     expect(screen.getByTestId("imbue-blocked-message").textContent).toBe(
       "Your imbuing slot is occupied by a service request.",
     );
   },
 );
 
+it.each(["IMBUE", "DISIMBUE"] as const)(
+  "shows a single notice when a %s service holds both slots",
+  (service) => {
+    stubApi({}, []);
+    const request = activeService(service);
+    stubCraftingUser({
+      serviceCraftUntil: request.finishesAt,
+      serviceRequests: [request],
+    });
+    renderCrafting();
+    expect(screen.getByText(/^Service work:/).parentElement?.textContent).toContain(
+      "Your crafting and imbuing slots are occupied",
+    );
+  },
+);
+
 it.each([
-  [60_000, true],
-  [-60_000, false],
-])("matches the server's crafting slot %i ms from now", (offset, isFull) => {
-  const catalog = vi.spyOn(Catalog, "default").mockReturnValue(null as never);
-  stubApi({}, [], { getCraftableItems: { useQuery: () => ({ data: [] }) } });
-  stubCraftingUser({ serviceCraftUntil: new Date(Date.now() + offset) });
-  renderCrafting();
-  expect(catalog.mock.lastCall?.[0].isQueueFull).toBe(isFull);
-});
+  [60_000, 0, true],
+  [-60_000, 0, false],
+  [-60_000, 120_000, true],
+  [60_000, -120_000, false],
+])(
+  "matches the crafting slot %i ms away with %i ms clock skew",
+  (offset, timeDiff, isFull) => {
+    const catalog = vi.spyOn(Catalog, "default").mockReturnValue(null as never);
+    stubApi({}, [], { getCraftableItems: { useQuery: () => ({ data: [] }) } });
+    stubCraftingUser({ serviceCraftUntil: new Date(Date.now() + offset) }, timeDiff);
+    renderCrafting();
+    expect(catalog.mock.lastCall?.[0].isQueueFull).toBe(isFull);
+  },
+);
 
 it("leaves imbuing open during craft service work", () => {
   stubApi({}, []);

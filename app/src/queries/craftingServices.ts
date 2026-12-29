@@ -399,20 +399,33 @@ export const claimServiceCrafter = (
         liveServiceIdentity(db, user.userId),
       ),
     );
-/** Release a cancelled active slot without clearing a later service's reservation. */
+/** Release a refunded reservation only after its receipt has left ACTIVE. */
 export const releaseServiceSlot = (
   db: DrizzleClient,
-  request: CraftingServiceRequest,
+  crafterId: string,
+  finishesAt: Date,
 ) =>
   db
     .update(userData)
     .set({ serviceCraftUntil: null })
     .where(
       and(
-        eq(userData.userId, request.crafterId),
-        request.finishesAt
-          ? eq(userData.serviceCraftUntil, request.finishesAt)
-          : sql`FALSE`,
+        eq(userData.userId, crafterId),
+        eq(userData.serviceCraftUntil, finishesAt),
+        // An imbue can hold this reservation or just finish alongside its owning craft.
+        notExists(
+          db
+            .select({ id: craftingServiceRequest.id })
+            .from(craftingServiceRequest)
+            .where(
+              and(
+                eq(craftingServiceRequest.crafterId, crafterId),
+                eq(craftingServiceRequest.status, "ACTIVE"),
+                eq(craftingServiceRequest.service, "CRAFT"),
+                eq(craftingServiceRequest.finishesAt, finishesAt),
+              ),
+            ),
+        ),
       ),
     );
 

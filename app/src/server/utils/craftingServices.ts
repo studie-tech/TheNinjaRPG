@@ -150,7 +150,8 @@ export const refundCraftingService = async (
         request.requesterId,
         request.fee + (request.fortify?.cost ?? 0),
       );
-      await releaseServiceSlot(tx, request);
+      if (request.finishesAt)
+        await releaseServiceSlot(tx, request.crafterId, request.finishesAt);
       return notifyServiceRequest(tx, request, "refunded");
     }),
   );

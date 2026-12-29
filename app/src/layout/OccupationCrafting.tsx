@@ -54,6 +54,7 @@ import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
+import { getTimeLeftStr } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Manages recipes, the crafting queue, item imbuements and repairs. */
@@ -69,7 +70,12 @@ export default function OccupationCrafting({
   const utils = api.useUtils();
 
   // State
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const {
+    data: userData,
+    prepareUserUpdate,
+    updateUser,
+    timeDiff,
+  } = useRequiredUserData();
   const [openCatalog, setOpenCatalog] = useState("Catalog / Queue");
   const [openImbue, setOpenImbue] = useState("Imbue");
   const [openRepair, setOpenRepair] = useState("Repair Items");
@@ -255,16 +261,17 @@ export default function OccupationCrafting({
   });
   const openImbueOptions = imbueOptions.filter((option) => option.canAddMoreCrystals);
   const rankCappedItems = imbueOptions.filter((option) => option.rankCapMessage);
+  const now = new Date(Date.now() - timeDiff);
   const craftService = userData?.serviceRequests?.find(
     (request) =>
       request.service === "CRAFT" &&
       request.status === "ACTIVE" &&
       request.finishesAt &&
-      request.finishesAt > new Date(),
+      request.finishesAt > now,
   );
   const isCraftSlotServing =
-    !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date();
-  const imbuingService = getActiveImbuingService(userData?.serviceRequests);
+    !!userData?.serviceCraftUntil && userData.serviceCraftUntil > now;
+  const imbuingService = getActiveImbuingService(userData?.serviceRequests, now);
   const imbueBlockedMessage = imbuingService
     ? "Your imbuing slot is occupied by a service request."
     : getImbueBlockedMessage(
@@ -1120,14 +1127,28 @@ export default function OccupationCrafting({
     <>
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {renderHeader(repairAllAction)}
-      {[craftService, imbuingService].map(
-        (service) =>
+      {[
+        { service: craftService, message: "Your crafting slot is occupied" },
+        {
+          service: imbuingService,
+          // An imbuing receipt can also hold the crafting slot until it expires.
+          message:
+            isCraftSlotServing && !craftService
+              ? "Your crafting and imbuing slots are occupied"
+              : "Your imbuing slot is occupied",
+        },
+      ].map(
+        ({ service, message }) =>
           service?.finishesAt && (
             <div key={service.id} className="mb-4 rounded border p-3">
               <strong>Service work: {service.itemName}</strong>
               <p>
-                Your {service === craftService ? "crafting" : "imbuing"} slot is
-                occupied. Ready in <Countdown targetDate={service.finishesAt} />.
+                <Countdown
+                  targetDate={service.finishesAt}
+                  timeDiff={timeDiff}
+                  format={(ms) => `${message} for ${getTimeLeftStr(ms)}.`}
+                  onEndShow="Ready"
+                />
               </p>
             </div>
           ),
