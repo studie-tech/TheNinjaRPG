@@ -6,6 +6,7 @@ import {
   formatAttackTarget,
   formatConjunctionList,
   formatEnumLabel,
+  formatQuantity,
   forumTitleText,
   humanizeConstant,
   humanizeIdentifier,
@@ -146,5 +147,15 @@ describe("formatConjunctionList", () => {
     [["a", "b", "c", "d"], "a, b, c, and d"],
   ])("formats %j as %j", (items, expected) => {
     expect(formatConjunctionList(items)).toBe(expected);
+  });
+});
+
+describe("formatQuantity", () => {
+  it.each<[number, string]>([
+    [1, "Potion"],
+    [3, "Potion ×3"],
+    [1200, "Potion ×1,200"],
+  ])("writes %d of an item as %j", (quantity, expected) => {
+    expect(formatQuantity("Potion", quantity)).toBe(expected);
   });
 });

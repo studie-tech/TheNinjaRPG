@@ -117,6 +117,10 @@ export const formatAttackMethod = (method: AttackMethod): string =>
 export const formatAmount = (value: number) =>
   Math.round(value).toLocaleString("en-US");
 
+/** A name with how many there are: "Potion ×3", or the bare name for a single one. */
+export const formatQuantity = (name: string, quantity: number) =>
+  quantity > 1 ? `${name} ×${formatAmount(quantity)}` : name;
+
 /** One-decimal percentage, or a dash when there is no value. */
 export const formatPercent = (value: number | null) =>
   value == null ? "—" : `${value.toFixed(1)}%`;

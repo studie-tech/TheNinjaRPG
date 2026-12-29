@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
+import { api } from "@/app/_trpc/client";
+import { ItemArt } from "@/layout/items/ItemCard";
 import {
   ITEM_BROKEN_NOTICE,
   ITEM_DURABILITY_CRITICAL_NOTICE,
@@ -10,10 +12,10 @@ import type { CombatResult } from "@/libs/combat/types";
 import { getHuntingRank } from "@/libs/hunting";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
-import { capitalizeFirstLetter, formatAmount } from "@/utils/string";
+import { capitalizeFirstLetter, formatAmount, formatQuantity } from "@/utils/string";
 import type { HuntingReceipt } from "@/validators/hunting";
 
-/** Present settled combat rewards without fetching or granting anything on render. */
+/** Present settled combat rewards; rendering grants nothing and only loads loot pictures. */
 export function CombatRewards({
   result,
   isOutlaw,
@@ -144,11 +146,10 @@ export function CombatRewards({
           Bounty claimed: <strong>{formatAmount(bounty.amountRyo)} Ryo</strong>
         </p>
       ))}
-      {droppedItems.map((drop) => (
-        <p key={drop.itemId}>
-          Looted: <strong>{drop.name}</strong>
-        </p>
-      ))}
+      <ReceivedItems
+        title="Looted"
+        items={droppedItems.map(({ itemId, name }) => ({ itemId, name, quantity: 1 }))}
+      />
       {isQuest && (
         <p className="text-muted-foreground text-sm sm:col-span-2">
           Quest Energy is restored when you claim the completed quest's rewards.
@@ -203,14 +204,7 @@ export function HuntingRewards({ receipt }: { receipt: HuntingReceipt }) {
     >
       {receipt.outcome === "Won" ? (
         <>
-          {receipt.materials.map((material, index) => (
-            <p key={`${material.itemId}-${index}`}>
-              {material.bonus ? "Bonus" : "Guaranteed"}:{" "}
-              <strong>
-                {material.quantity}× {material.name}
-              </strong>
-            </p>
-          ))}
+          <ReceivedItems title="Materials" items={receipt.materials} />
           <p>
             +{receipt.experience.toLocaleString()} hunting experience ·{" "}
             {getHuntingRank(receipt.totalExperience)}
@@ -229,6 +223,58 @@ export function HuntingRewards({ receipt }: { receipt: HuntingReceipt }) {
         </p>
       )}
     </RewardSummary>
+  );
+}
+
+/**
+ * Items won in a fight as a row of pictures with their names. Equal finds share one tile
+ * with their total; bonus finds stay apart from guaranteed ones and carry a tag.
+ */
+function ReceivedItems({ title, items }: { title: string; items: ReceivedItem[] }) {
+  const titleId = useId();
+  if (items.length === 0) return null;
+  return (
+    <div className="min-w-0 sm:col-span-2">
+      <p id={titleId}>{title}:</p>
+      <ul aria-labelledby={titleId} className="mt-[6px] flex flex-wrap gap-[8px]">
+        {groupReceivedItems(items).map((item) => (
+          <ReceivedItemTile key={`${item.itemId}:${!!item.bonus}`} item={item} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One won item. Name and quantity come with the result; the picture and rarity load by item
+ * into a box of fixed size, which keeps its plain look for an item that cannot be loaded.
+ */
+function ReceivedItemTile({ item }: { item: ReceivedItem }) {
+  const { data, isLoading } = api.item.get.useQuery({ id: item.itemId });
+  return (
+    // Text and tile width follow the text size setting; the picture keeps its size.
+    <li className="w-[max(76px,6.3rem)]">
+      <ItemArt
+        image={data?.image}
+        // The name stands right below.
+        alt=""
+        rarity={data?.rarity}
+        isShaded={false}
+        className={cn(
+          "isolate mx-auto h-[76px] w-[76px] rounded-[12px]",
+          isLoading && "animate-pulse motion-reduce:animate-none",
+        )}
+      >
+        {item.bonus && (
+          <span className="absolute top-[5px] left-[5px] z-10 rounded-[6px] bg-amber-200 px-[5px] text-[0.92rem]/[1.45] font-bold text-amber-950 dark:bg-amber-900 dark:text-amber-50">
+            Bonus
+          </span>
+        )}
+      </ItemArt>{" "}
+      <strong className="mt-[5px] block text-center text-base/[1.25] font-semibold break-words hyphens-auto">
+        {formatQuantity(item.name || "Unknown item", item.quantity)}
+      </strong>
+    </li>
   );
 }
 
@@ -254,6 +300,20 @@ function RewardSummary({
     </section>
   );
 }
+
+/** Add up finds of the same item, keeping bonus finds apart, in the order first received. */
+const groupReceivedItems = (items: ReceivedItem[]) => {
+  const groups = new Map<string, ReceivedItem>();
+  for (const item of items) {
+    const key = `${item.itemId}:${!!item.bonus}`;
+    const group = groups.get(key);
+    groups.set(key, {
+      ...item,
+      quantity: (group?.quantity ?? 0) + item.quantity,
+    });
+  }
+  return [...groups.values()];
+};
 
 /**
  * Rewards read as whole numbers ("+40", not "39.99"). Small stat gains keep one decimal,
@@ -285,3 +345,6 @@ const getNoticeKind = (notice: string): (typeof NOTICE_GROUPS)[number]["kind"] =
         )
       ? "war"
       : "quest";
+
+/** An item a fight paid out; `bonus` marks a find beyond the guaranteed ones. */
+type ReceivedItem = { itemId: string; name: string; quantity: number; bonus?: boolean };

@@ -1,11 +1,30 @@
-import { afterEach, expect, it } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { cleanup, render, within } from "@testing-library/react";
+import * as client from "@/app/_trpc/client";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
 import type { CombatResult } from "@/libs/combat/types";
 import type { HuntingReceipt } from "@/validators/hunting";
 
-afterEach(cleanup);
+/** What `item.get` answers per item id; an id left out is still loading, null is missing. */
+let catalog: Record<string, { image: string; rarity: string } | null>;
+const getItem = vi.fn(({ id }: { id: string }) => ({
+  data: catalog[id],
+  isLoading: catalog[id] === undefined,
+}));
+
+beforeEach(() => {
+  catalog = {};
+  getItem.mockClear();
+  Object.assign(vi.spyOn(client, "api" as never), {
+    item: { get: { useQuery: getItem } },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it("reads battle notices in sections: quest progress, war, then equipment", () => {
   const view = render(
@@ -107,7 +126,8 @@ it("preserves ordinary rewards, mastery names, signed territory changes, bountie
     "Shrine HP in sector 724: -17.00",
     "War Shrine HP (Siege): +18.00",
     "Bounty claimed: 19 Ryo",
-    "Looted: Boar hide",
+    "Looted:",
+    "Boar hide",
     "PvP Energy reward: 0",
   ])
     expect(summary.textContent).toContain(reward);
@@ -258,8 +278,10 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   );
   const summary = view.getByRole("region", { name: "Hunting result" });
   expect(summary.textContent).toContain("Victory Settled · Forest Boar Hunt");
-  expect(summary.textContent).toContain("Guaranteed: 2× Boar hide");
-  expect(summary.textContent).toContain("Bonus: 1× Boar tusk");
+  expect(tileTexts(within(summary).getByRole("list", { name: "Materials:" }))).toEqual([
+    "Boar hide ×2",
+    "Bonus Boar tusk",
+  ]);
   expect(summary.textContent).toContain("+250 hunting experience");
   expect(summary.textContent).toContain("1 successful hunts remaining");
   expect(view.queryByRole("region", { name: "Combat rewards" })).toBeNull();
@@ -287,7 +309,7 @@ it.each(["Lost", "Fled", "Draw"] as const)(
     expect(view.container.textContent).toContain(
       "No completion rewards. Your hunt allowance and preparation are preserved;",
     );
-    expect(view.container.textContent).not.toContain("Guaranteed");
+    expect(view.queryByRole("list")).toBeNull();
   },
 );
 
@@ -302,10 +324,90 @@ it("shows the final-hunt cooldown and handles a receipt without material drops",
       }}
     />,
   );
+  expect(view.queryByRole("list")).toBeNull();
   expect(view.container.textContent).toContain("0 successful hunts remaining");
   expect(view.container.textContent).toContain("Contract cooldown until");
   expect(view.container.textContent).toContain("+250 hunting experience");
 });
+
+it("groups equal drops and reads each item once", () => {
+  const view = renderLoot(["hide", "kunai", "hide", "hide"]);
+  const loot = view.getByRole("list", { name: "Looted:" });
+  expect(tileTexts(loot)).toEqual(["hide name ×3", "kunai name"]);
+  // The name follows the player's text size setting, which scales rem.
+  expect(within(loot).getByText("kunai name").className).not.toMatch(/text-\[\d+px\]/);
+  expect(getItem.mock.calls.map(([input]) => input.id)).toEqual(["hide", "kunai"]);
+});
+
+it("shows a drop's picture on its rarity edge without repeating its name", () => {
+  catalog = { hide: { image: "/hide.webp", rarity: "EPIC" } };
+  const view = renderLoot(["hide"]);
+  const tile = view.getByRole("listitem");
+  expect(tile.querySelector('img[src*="hide.webp"]')).toBeTruthy();
+  expect([...tile.querySelectorAll("img")].every((img) => img.alt === "")).toBe(true);
+  expect(tile.querySelector(".border-violet-500")).toBeTruthy();
+  expect(tile.textContent?.trim()).toBe("hide name");
+});
+
+it("keeps name and tile size while a picture loads or cannot be loaded", () => {
+  catalog = { gone: null };
+  const view = renderLoot(["loading", "gone"]);
+  const [loading, gone] = view.getAllByRole("listitem");
+  for (const tile of [loading, gone]) {
+    expect(tile?.querySelector("img")).toBeNull();
+    expect(tile?.querySelector("svg")).toBeTruthy();
+    expect(tile?.querySelector(".border-border")).toBeTruthy();
+    expect(tile?.firstElementChild?.className).toContain("h-[76px]");
+  }
+  expect(loading?.querySelector(".animate-pulse")).toBeTruthy();
+  expect(gone?.querySelector(".animate-pulse")).toBeNull();
+  expect(gone?.textContent).toContain("gone name");
+});
+
+it("adds up equal materials but keeps a bonus find apart from the guaranteed ones", () => {
+  const hide = { itemId: "hide", name: "Boar hide" };
+  const view = render(
+    <HuntingRewards
+      receipt={{
+        ...huntingReceipt(),
+        materials: [
+          { ...hide, quantity: 2, bonus: false },
+          { ...hide, quantity: 1, bonus: true },
+          { ...hide, quantity: 3, bonus: false },
+          { itemId: "relic", name: "", quantity: 1, bonus: false },
+        ],
+      }}
+    />,
+  );
+  expect(tileTexts(view.getByRole("list"))).toEqual([
+    "Boar hide ×5",
+    "Bonus Boar hide",
+    "Unknown item",
+  ]);
+});
+
+/** Tiles as read aloud, in order. */
+const tileTexts = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("listitem")
+    .map((tile) => tile.textContent?.trim());
+
+const renderLoot = (itemIds: string[]) =>
+  render(
+    <CombatRewards
+      result={combatResult({
+        droppedItems: itemIds.map((itemId, index) => ({
+          itemId,
+          name: `${itemId} name`,
+          userItemId: `row-${index}`,
+          fromUserId: "foe",
+        })),
+      })}
+      isOutlaw={false}
+      showPvpEnergy={false}
+      isQuest={false}
+    />,
+  );
 
 /** Explicit settled-result fixture keeps display coverage independent of combat calculations. */
 function combatResult(overrides: Partial<CombatResult> = {}): CombatResult {
