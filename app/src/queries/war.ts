@@ -2050,8 +2050,12 @@ export const updateUserDataToQueuedForCypher = (
       ),
     );
 
-/** Lock the hunt and the joining side so resolution and elimination serialize with admission. */
-export const openCypherHunt = (huntId: string, sideVillageId?: string) => sql`EXISTS (
+/** Hold off resolution and elimination during admission. Only group creation serializes the cap check. */
+export const openCypherHunt = (
+  huntId: string,
+  sideVillageId?: string,
+  strength: "share" | "update" = "share",
+) => sql`EXISTS (
   SELECT 1 FROM ${warCypherHunt}
   INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
   WHERE ${warCypherHunt.id} = ${huntId}
@@ -2069,7 +2073,7 @@ export const openCypherHunt = (huntId: string, sideVillageId?: string) => sql`EX
             FOR SHARE
           ))`
     }
-  FOR UPDATE
+  ${strength === "update" ? sql`FOR UPDATE` : sql`FOR SHARE`}
 )`;
 
 /** Recheck the hunt after releasing a failed lobby claim. */
@@ -2096,7 +2100,7 @@ export const executeCreateCypherQueue = (
     INSERT INTO ${mpvpBattleQueue} (id, battleType, attackerEntityId, defenderEntityId, sector, raidMaxPlayers)
     SELECT ${teamId}, 'CYPHER_HUNT', ${huntId}, ${sideVillageId}, ${sectorNum}, ${maxPlayers}
     FROM (SELECT 1) AS dummy
-    WHERE ${openCypherHunt(huntId, sideVillageId)} AND (
+    WHERE ${openCypherHunt(huntId, sideVillageId, "update")} AND (
       SELECT COUNT(*)
       FROM ${mpvpBattleQueue} AS mq
       WHERE mq.battleType = 'CYPHER_HUNT'
@@ -2855,16 +2859,26 @@ export const findVillageForVoteOnWarDeclaration2 = (
     where: eq(village.id, voteRecord.targetId),
   });
 
-/** Build the `war` listing for `fetchActiveWars`, using predicates on `status` and `settlementPending`. */
+export type ShrineTarget = number | { shrineBattleId: string };
+
+/** Load active and settling wars, resolving the lobby's objective in the same statement. */
 export const listWarForFetchActiveWars = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   isSummary = false,
-  shrineSector?: number,
-) =>
-  client.query.war.findMany({
+  shrine?: ShrineTarget,
+) => {
+  const shrineSector =
+    typeof shrine === "object"
+      ? client
+          .select({ sector: mpvpBattleQueue.sector })
+          .from(mpvpBattleQueue)
+          .where(eq(mpvpBattleQueue.id, shrine.shrineBattleId))
+      : shrine;
+  return client.query.war.findMany({
     where: or(eq(war.status, "ACTIVE"), eq(war.settlementPending, true)),
     with: activeWarRelations(isSummary, shrineSector),
   });
+};
 
 /** Build the count of non-AI clan members belonging to a village. */
 export const selectClanMemberCountForVillage = (
@@ -3068,7 +3082,7 @@ const warSummaryRelations = () =>
   }) as const;
 
 /** A schedule refresh can return a still-active war used to choose shrine defenders. */
-const settlementWarRelations = (shrineSector?: number) =>
+const settlementWarRelations = (shrineSector?: number | SQLWrapper) =>
   ({
     ...warVillageRelations(),
     participants: {
@@ -3084,7 +3098,7 @@ const settlementWarRelations = (shrineSector?: number) =>
   }) as const;
 
 /** Active reads also resolve each player's mercenary allegiance. */
-const activeWarRelations = (isSummary = false, shrineSector?: number) => ({
+const activeWarRelations = (isSummary = false, shrineSector?: number | SQLWrapper) => ({
   ...(isSummary ? warSummaryRelations() : settlementWarRelations(shrineSector)),
   warMercenaries: { where: activeWarMercenaryWhere() },
 });

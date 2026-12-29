@@ -98,6 +98,7 @@ import {
   fetchVillage,
   fetchVillages,
 } from "@/queries/village";
+import type { ShrineTarget } from "@/queries/war";
 import {
   approvePendingWarDeclaration,
   clearWarMissionsForWars,
@@ -2769,7 +2770,7 @@ export const warRouter = createTRPCRouter({
  * @param villageId - Optional village participation filter
  * @param userId - With villageId, filter by the player's effective allegiance instead
  * @param isSummary - Skip World War objectives and participant shrine settings on the list read
- * @param shrineSector - Limit the initial objective relation to the shrine being attacked
+ * @param shrine - Limit the initial objective relation to a sector or its battle lobby
  * @returns The active wars
  */
 export const fetchActiveWars = async (
@@ -2777,13 +2778,13 @@ export const fetchActiveWars = async (
   villageId?: string,
   userId?: string,
   isSummary = false,
-  shrineSector?: number,
+  shrine?: ShrineTarget,
 ) => {
   // Include pending settlements so ended wars can finish their strategic writes.
   let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(
     client,
     isSummary,
-    shrineSector,
+    shrine,
   );
   // Settle before filtering so expired appointments no longer exclude other wars.
   activeWars = await Promise.all(
@@ -2809,8 +2810,8 @@ export const fetchActiveWars = async (
 };
 
 /** Scope the initial objective read to one shrine while keeping all sides and defender settings. */
-export const fetchActiveWarsForShrine = (client: DrizzleClient, sector: number) =>
-  fetchActiveWars(client, undefined, undefined, false, sector);
+export const fetchActiveWarsForShrine = (client: DrizzleClient, shrine: ShrineTarget) =>
+  fetchActiveWars(client, undefined, undefined, false, shrine);
 
 export type FetchActiveWarsReturnType = War & {
   warAllies: (WarAlly & { village: Village })[];

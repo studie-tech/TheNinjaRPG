@@ -1221,7 +1221,7 @@ const matchBattleParticipants = (
   const cypherEntry =
     cypherBoss &&
     and(
-      openCypherHunt(cypherBoss.huntId),
+      openCypherHunt(cypherBoss.huntId, cypherBoss.sideVillageId),
       warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId),
     );
   // Only claim the non-AI rows used to derive the expected count.

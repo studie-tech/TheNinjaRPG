@@ -17,6 +17,7 @@ import {
   actionLog,
   aiProfile,
   battle,
+  battleHistory,
   clan,
   gameSetting,
   logBattleLengths,
@@ -57,11 +58,13 @@ import { fetchBattleEssentials } from "@/queries/combat";
 import { deleteWarKillForDeleteUserInternal2 } from "@/queries/staff";
 import { listWarForGetSectorData } from "@/queries/travel";
 import {
+  executeCreateCypherQueue,
   fetchSettlementWar,
   insertWorldWarCypherHunt,
   updateUserDataForStartWarMission,
 } from "@/queries/war";
 import { listOpenWars } from "@/queries/warehouse";
+import { lockActiveWorldWar } from "@/queries/worldWar";
 import { clanRouter } from "@/server/api/routers/clan";
 import { kageRouter } from "@/server/api/routers/kage";
 import { questsRouter } from "@/server/api/routers/quests";
@@ -291,6 +294,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
   beforeEach(async () => {
     await resetTables(
       aiProfile,
+      battleHistory,
       battle,
       logBattleLengths,
       mpvpBattleUser,
@@ -378,18 +382,27 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const [local, elsewhere] = saved.warObjectives.filter(
       (o) => o.villageId === "v-konoki",
     );
+    if (!local || !elsewhere) throw new Error("Expected two Konoki shrines");
     const viewer = callerForDatabase(shrineRouter, "mod-1", db);
-    const read = () => viewer.getSectorShrine({ sector: local!.sector });
-    await db.update(userData).set({ status: "AWAKE", sector: local!.sector });
+    const read = () => viewer.getSectorShrine({ sector: local.sector });
+    await db.update(userData).set({ status: "AWAKE", sector: local.sector });
     expect((await read()).canDefendHiddenShrine).toBe(false);
 
     await db.insert(mpvpBattleQueue).values({
       id: "party",
-      sector: elsewhere!.sector,
+      sector: elsewhere.sector,
       battleType: "SHRINE_BATTLE",
       attackerEntityId: "v-shroud",
       defenderEntityId: "v-konoki",
     });
+    const queued = await recordQueries(() =>
+      fetchActiveWarsForShrine(db, { shrineBattleId: "party" }),
+    );
+    expect(queued.statements).toHaveLength(1);
+    expect(queued.result[0]?.warObjectives).toEqual([elsewhere]);
+    expect(queued.result[0]?.participants).toEqual(
+      expect.arrayContaining(saved.participants),
+    );
     await db.insert(mpvpBattleUser).values({
       id: "attacker",
       clanBattleId: "party",
@@ -398,12 +411,12 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       side: "ATTACKER",
     });
     expect((await read()).canDefendHiddenShrine).toBe(false);
-    await db.update(mpvpBattleQueue).set({ sector: local!.sector });
+    await db.update(mpvpBattleQueue).set({ sector: local.sector });
     const underAttack = await read();
     expect(underAttack.sectorData).toBeUndefined();
     expect(underAttack.warData?.[0]?.warObjectives).toEqual([]);
     expect(underAttack.canDefendHiddenShrine).toBe(true);
-    const [lobby] = await viewer.getShrineBattles({ sectorNumber: local!.sector });
+    const [lobby] = await viewer.getShrineBattles({ sectorNumber: local.sector });
     expect(lobby?.viewerSide).toBe("DEFENDER");
 
     await db.update(mpvpBattleQueue).set({ defenderEntityId: "f-hideout" });
@@ -1997,6 +2010,49 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     return { db, boss };
   };
+
+  it("admits a Cypher group while other readers hold the war and hunt open", async () => {
+    const { db, boss } = await seedCypherRaid();
+    const { huntId, sideVillageId } = boss;
+    await insertDefaultAiProfile();
+    await db
+      .update(userData)
+      .set({ sector: 110 })
+      .where(eq(userData.userId, "outlaw-1"));
+    const teamId = "group";
+    await executeCreateCypherQueue(db, teamId, huntId, sideVillageId, 110, 1, 1);
+    const player = callerForDatabase(warRouter, "outlaw-1", db);
+    const trigger = spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    try {
+      const { admission, started } = await db.transaction(async (tx) => {
+        await lockActiveWorldWar(tx, boss.warId, "share");
+        await tx
+          .select()
+          .from(warCypherHunt)
+          .where(eq(warCypherHunt.id, huntId))
+          .for("share");
+        let finished = false;
+        const admission = player
+          .joinCypherQueue({ huntId, teamId })
+          .then(async (joined) =>
+            joined.success ? player.startCypherBattle({ teamId }) : joined,
+          )
+          .finally(() => {
+            finished = true;
+          });
+        const started = await pollUntil(() => finished, {
+          attempts: 300,
+          intervalMs: 10,
+        });
+        return { admission, started };
+      });
+      const result = await admission;
+      expect(result.success, result.message).toBe(true);
+      expect(started).toBe(true);
+    } finally {
+      trigger.mockRestore();
+    }
+  });
 
   it.each(["PvP", "Cypher"])(
     "settles midnight before a lethal %s result from a preloaded battle",

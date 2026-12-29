@@ -49,10 +49,10 @@ export const WarFieldActions = ({
   const attempt = objectiveWars.some((war) => war.id === user?.warMission?.warId)
     ? user?.warMission
     : null;
-  // Refresh the badge on server deadlines without mounting the detailed panel.
+  // Mission readiness is known locally. Only event deadlines need new notices.
+  useRefreshAt([attempt?.endsAt], () => undefined, timeDiff, noticesEnabled);
   useRefreshAt(
     [
-      attempt?.endsAt,
       ...(camps.data?.map((camp) => camp.endsAt) ?? []),
       ...(cyphers.data?.map((hunt) => hunt.endsAt) ?? []),
     ],

@@ -591,9 +591,12 @@ describe("war field objectives", () => {
     const view = mount(<WarFieldActions />);
     expect(view.getByRole("button", { name: "War, 1 update" })).toBeDefined();
     advance(3000);
-    expect(campRefetch).toHaveBeenCalledTimes(1);
+    expect(campRefetch).not.toHaveBeenCalled();
+    expect(cypherRefetch).not.toHaveBeenCalled();
     expect(view.getByRole("button", { name: "War, 2 updates" })).toBeDefined();
     advance(63_000);
+    expect(campRefetch).toHaveBeenCalledTimes(1);
+    expect(cypherRefetch).toHaveBeenCalledTimes(1);
     expect(view.getByRole("button", { name: "War, 1 update" })).toBeDefined();
     expect(client.api.war.getObjectiveWarInfo.useQuery).not.toHaveBeenCalled();
     user.warMission = { ...user.warMission, warId: "unrelated" };

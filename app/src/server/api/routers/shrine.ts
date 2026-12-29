@@ -105,7 +105,7 @@ import { fetchAlliances, fetchSector, findVillageBySector } from "@/queries/vill
 import { listVillageDutyRoster } from "@/queries/villageDuty";
 import { initiateBattle, initiateVillageDutyBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
-import { fetchActiveWars, fetchActiveWarsForShrine } from "@/routers/war";
+import { fetchActiveWarsForShrine } from "@/routers/war";
 import {
   createTRPCRouter,
   errorResponse,
@@ -951,7 +951,7 @@ export const shrineRouter = createTRPCRouter({
         ),
         // Check if user is already in any active battle queue
         fetchActiveUserMpvpBattles(ctx.drizzle, ctx.userId),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input),
       ]);
 
       // Guards
@@ -1178,7 +1178,7 @@ export const shrineRouter = createTRPCRouter({
           input,
           shrineLobbyStaleBefore,
         ),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input),
         fetchAlliances(ctx.drizzle),
       ]);
 
