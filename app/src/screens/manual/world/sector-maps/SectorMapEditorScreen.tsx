@@ -1808,7 +1808,18 @@ function ResourceAnchorEditor({
     { enabled: open },
   );
   const selected = names.data?.find((option) => option.id === questId);
-  const pin = open && selected ? resourcePin(map, cell, selected.id) : undefined;
+  const pinned =
+    open &&
+    names.data?.find((option) =>
+      map.anchors.some(
+        (anchor) =>
+          anchor.x === cell.x &&
+          anchor.y === cell.y &&
+          anchor.key.startsWith(`resource.${option.id}.`),
+      ),
+    );
+  const pin =
+    open && selected && !pinned ? resourcePin(map, cell, selected.id) : undefined;
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer">Gathering site</summary>
@@ -1821,6 +1832,10 @@ function ResourceAnchorEditor({
         <Button size="sm" onClick={() => void names.refetch()}>
           Retry loading contracts
         </Button>
+      ) : pinned ? (
+        <p role="status" className="flex items-center gap-1 text-lime-200">
+          <MapPin aria-hidden className="size-4" /> {pinned.name} is pinned here.
+        </p>
       ) : (
         <div className="flex items-center gap-1">
           <select

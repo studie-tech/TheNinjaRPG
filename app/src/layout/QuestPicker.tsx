@@ -379,7 +379,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                           )}
                           <div className="flex flex-wrap items-center gap-2">
                             {quest.fieldDestination !== undefined && (
-                              <Button asChild size="sm">
+                              <Button asChild className="min-h-[44px] sm:min-h-9">
                                 <Link
                                   href={
                                     quest.fieldDestination === userData.sector

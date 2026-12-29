@@ -33,6 +33,7 @@ import {
   fetchUserQuestByQuestId,
   selectItemForUpdateRewards2,
 } from "@/queries/quests";
+import { findVillageBySector } from "@/queries/village";
 import { fetchUpdatedUser } from "@/routers/profile";
 import {
   createTRPCRouter,
@@ -67,9 +68,12 @@ export const gatheringRouter = createTRPCRouter({
       const editor = await fetchUser(ctx.drizzle, ctx.userId);
       if (editor.isBanned || !canChangeContent(editor.role))
         throw serverError("FORBIDDEN", "Not allowed");
-      const quests = await listResourceDefinitions(ctx.drizzle);
+      const [quests, village] = await Promise.all([
+        listResourceDefinitions(ctx.drizzle),
+        findVillageBySector(ctx.drizzle, input.sector),
+      ]);
       return quests
-        .filter((quest) => canPinResourceInSector(quest, input.sector))
+        .filter((quest) => canPinResourceInSector(quest, input.sector, village?.id))
         .map(({ id, name }) => ({ id, name }));
     }),
   sources: protectedProcedure

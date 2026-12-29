@@ -126,6 +126,7 @@ export const listResourceDefinitions = (client: Pick<DrizzleClient, "query">) =>
       id: true,
       name: true,
       questType: true,
+      requiredVillage: true,
       retryDelay: true,
       teamEnabled: true,
       content: true,

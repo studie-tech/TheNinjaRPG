@@ -157,6 +157,11 @@ describeWithDatabase("personal gathering", () => {
     expect(await editor.gathering.pinOptions({ sector })).toEqual([
       { id: questId, name: "Copper" },
     ]);
+    await db
+      .update(quest)
+      .set({ requiredVillage: "another-village" })
+      .where(eq(quest.id, questId));
+    expect(await editor.gathering.pinOptions({ sector })).toEqual([]);
   });
   it("projects confirmed work and cancellations with the same receipt and prior job count", async () => {
     const { db, caller, start, timer, finish } = await setup();

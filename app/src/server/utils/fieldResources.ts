@@ -101,11 +101,14 @@ export const findResourceDestinations = async (
 
 /** A pin sets a pocket within the quest's existing region without relaxing sector gates. */
 export const canPinResourceInSector = (
-  quest: Parameters<typeof fieldObjective>[0],
+  quest: Parameters<typeof fieldObjective>[0] & Pick<Quest, "requiredVillage">,
   sector: number,
+  villageId?: string,
 ) => {
   const objective = fieldObjective(quest);
   if (!objective) return false;
+  if (objective.sectorType === "user_village" && quest.requiredVillage)
+    return quest.requiredVillage === villageId;
   if (objective.sectorType === "random") {
     const biome = resourceProfile(quest)?.biome;
     return habitatSectorPool(biome ? [biome] : OverworldHabitats).includes(sector);
