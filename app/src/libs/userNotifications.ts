@@ -41,15 +41,20 @@ export const getUserFactionNotifications = (
   const notifications: NavBarDropdownLink[] = [];
   const warSideOf = (war: Parameters<typeof getWarSide>[0]) =>
     getWarSide(war, user?.villageId ?? null);
+  const hasActiveWorldWar = user?.activeWars?.some(
+    (w) => w.type === "WORLD_WAR" && !!warSideOf(w),
+  );
 
-  // Shrine notifications
+  // Temporary World War shrines can occupy sector 0, even though the war itself has no map sector.
   const shrineDefenseSectors = activeSectors(
     user?.shrineBattles,
     (b) => b.defenderEntityId === user?.villageId,
+    hasActiveWorldWar,
   );
   const shrineOffenseSectors = activeSectors(
     user?.shrineBattles,
     (b) => b.attackerEntityId === user?.villageId,
+    hasActiveWorldWar,
   );
 
   if (shrineDefenseSectors.length > 0) {
@@ -97,10 +102,7 @@ export const getUserFactionNotifications = (
   }
 
   // World War notification
-  const activeWorldWar = user?.activeWars?.find(
-    (w) => w.type === "WORLD_WAR" && !!warSideOf(w),
-  );
-  if (activeWorldWar) {
+  if (hasActiveWorldWar) {
     notifications.push({
       href: "/townhall#Wars",
       name: "World War active",
@@ -180,16 +182,17 @@ export const getUserFactionNotifications = (
   return notifications;
 };
 
-/** Distinct sectors of the matching rows. Sector 0 means the row has no map sector. */
+/** Distinct sectors of the matching rows, excluding the sector 0 placeholder by default. */
 const activeSectors = <Row extends { sector: number | null }>(
   rows: Row[] | undefined,
   isIncluded: (row: Row) => boolean,
+  includeSectorZero = false,
 ) => [
   ...new Set(
     rows
       ?.filter(isIncluded)
       .map((row) => row.sector)
-      .filter(Boolean) ?? [],
+      .filter((sector) => sector != null && (sector !== 0 || includeSectorZero)) ?? [],
   ),
 ];
 
