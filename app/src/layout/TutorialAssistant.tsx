@@ -1649,9 +1649,9 @@ const PlayerTutorialAssistant: React.FC<
                 />
               ) : (
                 !isCheckingRewards &&
-                dialogOptions.options.map((entry) => (
+                dialogOptions.options.map((entry, index) => (
                   <Button
-                    key={entry.nextObjectiveId ?? entry.text}
+                    key={`${index}-${entry.text}`}
                     variant={isQuestOverlay ? "outline" : "default"}
                     size="lg"
                     onClick={(e) => {
