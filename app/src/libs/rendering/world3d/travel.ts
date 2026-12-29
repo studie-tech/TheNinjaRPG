@@ -173,7 +173,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const placeNorth = () => {
     if (!northMarker || northYaw === undefined) return;
     northMarker.style.setProperty("--north", `${northYaw}rad`);
-    northMarker.style.visibility = "visible";
+    // Follow the stick when a conversation hides the map controls.
+    northMarker.style.visibility = "inherit";
   };
   const lines = createSprintLines();
 

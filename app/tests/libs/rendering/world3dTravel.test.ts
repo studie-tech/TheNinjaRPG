@@ -299,7 +299,7 @@ it("keeps north on the stick aligned with steering at street and overhead zoom",
   const angle = () => Number.parseFloat(marker.style.getPropertyValue("--north"));
   expect(marker.style.visibility).toBe("");
   f.advance(1000);
-  expect(marker.style.visibility).toBe("visible");
+  expect(marker.style.visibility).toBe("inherit");
   expect(angle()).toBeCloseTo(Math.PI / 3);
   const walkNorth = (time: number) => {
     const start = scene.walker.point()!.z;
