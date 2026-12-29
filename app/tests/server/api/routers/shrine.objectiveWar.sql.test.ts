@@ -31,6 +31,7 @@ import { defaultWorldWarRules, resolveWarRules } from "@/validators/war";
 import { storedBattle } from "../../../setup/battles";
 import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -279,9 +280,8 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     expect(await db.query.battle.findMany()).toHaveLength(0);
   });
 
-  it("keeps exits open but rejects both sides at a destroyed World War shrine", async () => {
+  const seedTemporaryWorldWarShrine = async () => {
     const db = await getTestDatabase();
-    const input = { shrineBattleId: lobbyId };
     const sectorNumber = 101;
     await db.update(war).set({
       type: "WORLD_WAR",
@@ -308,6 +308,71 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
       hp: 100,
       maxHp: 100,
     });
+    return db;
+  };
+
+  it.each([
+    ["joins", "foe"],
+    ["leaves", "guard"],
+    ["is replaced", "sub"],
+  ] as const)(
+    "keeps the World War lobby open if a defender %s before the launch claim",
+    async (change, expectedDefender) => {
+      const db = await seedTemporaryWorldWarShrine();
+      const input = { shrineBattleId: lobbyId };
+      await insertUsers([
+        { userId: "guard", username: "guard", isAi: true, inShrines: true },
+        {
+          userId: "sub",
+          username: "sub",
+          villageId: "b",
+          status: "AWAKE",
+          sector: 101,
+        },
+      ]);
+      const foe = callerForDatabase(shrineRouter, "foe", db);
+      const leave = async () =>
+        expect((await foe.leaveShrineBattle(input)).success).toBe(true);
+      if (change === "joins") await leave();
+      const delayed = beforeStatements(db, mpvpBattleQueue, [
+        async () => {
+          if (change !== "joins") await leave();
+          if (change !== "leaves") {
+            const defender = callerForDatabase(shrineRouter, expectedDefender, db);
+            const joined = await defender.joinShrineBattle({
+              ...input,
+              side: "DEFENDER",
+            });
+            expect(joined.success, joined.message).toBe(true);
+          }
+        },
+      ]);
+      const hero = callerForDatabase(shrineRouter, "hero", delayed);
+      const launch = await hero.initiateShrineBattle(input);
+      expect(launch.success, launch.message).toBe(false);
+      expect(launch.message).toContain("roster changed");
+      expect(await db.query.battle.findFirst()).toBeUndefined();
+      expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBeNull();
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "foe") }),
+      ).toMatchObject({
+        status: change === "joins" ? "QUEUED" : "AWAKE",
+        battleId: null,
+      });
+
+      const retry = await hero.initiateShrineBattle(input);
+      expect(retry.success, retry.message).toBe(true);
+      const saved = (await storedBattle(db, retry.battleId!))!;
+      expect(saved.usersState.map((u) => u.controllerId).sort()).toEqual(
+        ["ally", "hero", expectedDefender].sort(),
+      );
+    },
+  );
+
+  it("keeps exits open but rejects both sides at a destroyed World War shrine", async () => {
+    const db = await seedTemporaryWorldWarShrine();
+    const input = { shrineBattleId: lobbyId };
+    const sectorNumber = 101;
     await db.update(village).set({ kageId: "another" }).where(eq(village.id, "b"));
     const hidden = callerForDatabase(shrineRouter, "foe", db);
     const read = () => hidden.getSectorShrine({ sector: sectorNumber });

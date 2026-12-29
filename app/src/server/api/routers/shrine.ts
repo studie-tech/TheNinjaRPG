@@ -58,13 +58,13 @@ import {
   wakeQueuedUser,
 } from "@/queries/profile";
 import {
-  claimBattleQueue,
   deleteQueueById,
   deleteUnclaimedBattleQueue,
   releaseBattleQueueClaim,
   setQueueBattleId,
 } from "@/queries/raids";
 import {
+  claimShrineBattle,
   deleteMpvpBattleQueueForGetShrineBattles,
   deleteMpvpBattleUserForLeaveShrineBattle,
   executeUpgradeShrine,
@@ -1318,18 +1318,18 @@ export const shrineRouter = createTRPCRouter({
         }
       }
 
-      // CRITICAL: Claim the battle BEFORE calling initiateBattle()
-      // Use a placeholder battle ID to atomically claim this queue
       const claimId = createBattleClaimId(nanoid());
-      const claimResult = await claimBattleQueue(
+      const claimResult = await claimShrineBattle(
         ctx.drizzle,
+        input,
         claimId,
-        input.shrineBattleId,
+        shrineBattle.queue.map((entry) => entry.id),
       );
 
-      // If no rows updated, another process already claimed this battle
       if (claimResult.rowsAffected === 0) {
-        return errorResponse("Battle was already initiated by another participant");
+        return errorResponse(
+          "The shrine lobby closed or its roster changed. Refresh and try again.",
+        );
       }
 
       // Now we have exclusive ownership - start the battle

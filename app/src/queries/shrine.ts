@@ -16,6 +16,7 @@ import {
   lte,
   or,
   sql,
+  sum,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
@@ -686,7 +687,7 @@ export const insertMpvpBattleUserForJoinShrineBattle = (
       side: input.side,
       slot: availableSlot,
     },
-    exists(selectOpenShrineBattle(client, input, shrineLobbyFreshAfter()).for("share")),
+    exists(selectOpenShrineBattle(client, input, shrineLobbyFreshAfter())),
   );
 
 /** Build the `userData` lookup for `joinShrineBattle`, selecting only `status`, using predicates on `userId`. */
@@ -712,7 +713,15 @@ export const findMpvpBattleUserForJoinShrineBattle = (
     ),
   });
 
-/** Only unclaimed, unexpired shrine lobbies accept seat changes. */
+const openShrineBattle = (input: { shrineBattleId: string }, freshAfter: Date) =>
+  and(
+    eq(mpvpBattleQueue.id, input.shrineBattleId),
+    eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
+    isNull(mpvpBattleQueue.battleId),
+    gt(mpvpBattleQueue.createdAt, freshAfter),
+  );
+
+/** Hold the lobby open until a join or leave finishes changing its seats. */
 export const selectOpenShrineBattle = (
   client: Pick<DrizzleClient, "select">,
   input: { shrineBattleId: string },
@@ -721,12 +730,36 @@ export const selectOpenShrineBattle = (
   client
     .select({ id: mpvpBattleQueue.id })
     .from(mpvpBattleQueue)
+    .where(openShrineBattle(input, shrineLobbyStaleBefore))
+    .for("share");
+
+/** Claim only the exact seats used to validate both teams and choose any AI defenders. */
+export const claimShrineBattle = (
+  client: Pick<DrizzleClient, "update" | "select">,
+  input: { shrineBattleId: string },
+  claimId: string,
+  seatIds: string[],
+) =>
+  client
+    .update(mpvpBattleQueue)
+    .set({ battleId: claimId })
     .where(
       and(
-        eq(mpvpBattleQueue.id, input.shrineBattleId),
-        eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
-        isNull(mpvpBattleQueue.battleId),
-        gt(mpvpBattleQueue.createdAt, shrineLobbyStaleBefore),
+        openShrineBattle(input, shrineLobbyFreshAfter()),
+        exists(
+          client
+            .select({ seats: count() })
+            .from(mpvpBattleUser)
+            .where(eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id))
+            // A replacement in the same slot gets a new seat ID but keeps the count.
+            .having(
+              and(
+                eq(count(), seatIds.length),
+                eq(count(), sum(inArray(mpvpBattleUser.id, seatIds))),
+              ),
+            )
+            .for("share"),
+        ),
       ),
     );
 
