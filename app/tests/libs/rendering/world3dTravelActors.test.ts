@@ -3938,6 +3938,27 @@ it("frames a guard between two snowy crowns on a narrow phone", () => {
   expect(Math.abs(chest.project(chase.camera).x)).toBeLessThan(0.82);
 });
 
+it("looks past the hunter's pine when both close angles hide the quarry", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const forest = createTreeTrunks(new Vector3());
+  forest.add([new Matrix4().makeTranslation(-3.08, 0, Math.sqrt(3))], 6.33);
+  forest.add([new Matrix4().makeTranslation(0.08, 0, Math.sqrt(12))], 6.78);
+  const hunter = new Vector3();
+  const quarry = new Vector3(3, 0, -Math.sqrt(3));
+  const chase = createChaseCamera(canvas, 0, vi.fn(), forest.cameraLimit);
+  cleanups.push(chase.dispose);
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry, []);
+  chase.follow(hunter, 200, undefined, true);
+  const chest = quarry.clone().setY(0.9);
+  expect(forest.cameraLimit(chest, chase.camera.position, true)).toBe(1);
+  expect(Math.abs(chest.project(chase.camera).x)).toBeLessThan(0.9);
+});
+
 it("keeps a nearby guard inside the phone when only a few branches graze the shot", () => {
   const canvas = document.createElement("canvas");
   Object.defineProperties(canvas, {

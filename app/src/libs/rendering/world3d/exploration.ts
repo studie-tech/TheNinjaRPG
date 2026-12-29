@@ -712,11 +712,15 @@ export const createChaseCamera = (
           const sides = [shot(wider), shot(-wider)];
           if (!narrow || sides.some((side) => side.visible === 1)) shots.push(...sides);
           else if (shots.every((side) => side.subjectView < 1)) {
-            // A gap between overlapping crowns may reveal the quarry even if
-            // the hunter remains under branches. Keep both inside the phone.
+            // A gap between overlapping crowns may reveal the quarry while
+            // the hunter remains under branches. Prefer the tighter framing.
             const gap = shoulderAngle(1.44);
-            for (const candidate of [shot(gap), shot(-gap)])
-              if (candidate.subjectView === 1) shots.push(candidate);
+            for (const pair of [[shot(gap), shot(-gap)], sides]) {
+              const clear = pair.filter((side) => side.subjectView === 1);
+              if (!clear.length) continue;
+              shots.push(...clear);
+              break;
+            }
           }
         }
         const body = new Vector3();
