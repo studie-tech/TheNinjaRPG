@@ -57,7 +57,7 @@ import {
   type QuestDialogueEntry,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
-import { acceptsQuickPvp } from "@/libs/quest";
+import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
 import { getColdTrailSoloChoice } from "@/libs/quest/coldTrail";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
@@ -94,7 +94,11 @@ import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
-import { useRequiredUserDataSelector, useUserInfo } from "@/utils/UserContext";
+import {
+  useRequiredUserDataSelector,
+  useUserDataSelector,
+  useUserInfo,
+} from "@/utils/UserContext";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
@@ -1414,11 +1418,41 @@ export const QuestUpdateModal: React.FC<{
   );
 };
 
+/** A timed field pickup outlives the logbook card. Keep its one completion owner across layouts. */
+export function CollectionWatcher() {
+  const { data: pickup, timeDiff } = useUserDataSelector(timedPickup);
+  return pickup ? (
+    <PickupDeadline key={pickup.deadline} {...pickup} timeDiff={timeDiff} />
+  ) : null;
+}
+
+function PickupDeadline({
+  questId,
+  started,
+  deadline,
+  timeDiff,
+}: {
+  questId: string;
+  started: string;
+  deadline: string;
+  timeDiff: number;
+}) {
+  const { checkRewards } = useCheckRewards(true);
+  useRefreshAt(
+    [deadline],
+    () => checkRewards({ questId }),
+    timeDiff,
+    true,
+    new Date(started),
+  );
+  return null;
+}
+
 /**
  * Checks rewards and reconciles their caches.
  * @returns The checkRewards mutation.
  */
-export const useCheckRewards = () => {
+export const useCheckRewards = (automatic = false) => {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const openRewardChoice = useOpenRewardChoice();
   const { prepareQuestRewardUpdate, updateQuestRewards } = useQuestRewardCacheUpdate();
@@ -1429,6 +1463,7 @@ export const useCheckRewards = () => {
   // Mutations
   const { mutate: checkRewards, isPending: isCheckingRewards } =
     api.quests.checkRewards.useMutation({
+      meta: { handlesTransportError: automatic },
       onMutate: () => ({
         userRevision: prepareUserUpdate(),
         quests: prepareQuestRewardUpdate(),

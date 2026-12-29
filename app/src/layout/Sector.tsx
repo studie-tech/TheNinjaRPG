@@ -55,6 +55,7 @@ import type { SectorWindowData } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
+import Countdown from "@/layout/Countdown";
 import { DayNightIndicator } from "@/layout/DayNightIndicator";
 import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import HealingPopover from "@/layout/HealingPopover";
@@ -105,6 +106,7 @@ import {
   getQuestMapLocations,
   getUnmarkedObjectiveIds,
   groupMapLocations,
+  questLocationId,
 } from "@/libs/mapLocations";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { dialogChoiceContentId } from "@/libs/objectives";
@@ -122,6 +124,7 @@ import {
   GATHERING_CANCEL_PREFIX,
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
+  timedPickup,
 } from "@/libs/quest";
 import { encounterJourney } from "@/libs/quest/encounter";
 import {
@@ -3221,6 +3224,7 @@ const Sector = (props: SectorProps) => {
       actorRevisionRef.current++;
     },
   );
+  const pickup = userData && timedPickup(userData);
   const gathers =
     props.isActive &&
     thirdPerson &&
@@ -3233,6 +3237,7 @@ const Sector = (props: SectorProps) => {
   const fieldSites = gathers ? resources : undefined;
   const inputs = {
     resources: fieldSites,
+    pickupKey: pickup && questLocationId(pickup.questId, pickup.objectiveId),
     thirdPerson,
     liveQuestId,
     autoAttackMode,
@@ -3675,6 +3680,12 @@ const Sector = (props: SectorProps) => {
         data-map-hud=""
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
+        {pickup && props.isActive && !hasForegroundDialog && !props.showSorrounding && (
+          <div className="rounded-lg border border-amber-200/50 bg-slate-950/90 px-3 py-2 text-sm text-amber-50 shadow-lg">
+            {pickup.name} ·{" "}
+            <Countdown timeDiff={timeDiff} targetDate={new Date(pickup.deadline)} />
+          </div>
+        )}
         {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <HuntAction
             key={sector}

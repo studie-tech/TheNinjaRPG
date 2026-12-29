@@ -183,7 +183,7 @@ const landmarkPlacement: Partial<
 };
 
 /** Keep the collection visible beside the player while they stand on the target. */
-const COLLECTION_OFFSET = 1.3;
+const COLLECTION_OFFSET = 0.88;
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {

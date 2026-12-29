@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { getNewTrackers } from "@/libs/quest";
+import { getNewTrackers, timedPickup } from "@/libs/quest";
 import { getCollectDeadline } from "@/utils/time";
 import { DecreaseGatheringTime, IncreaseGatheringYield } from "@/validators/combat";
 import { QuestTracker } from "@/validators/objectives";
@@ -56,6 +56,26 @@ const evaluate = (user: Parameters<typeof getNewTrackers>[0]) => {
 };
 
 describe("getNewTrackers — timed collect_item", () => {
+  it("only watches the rolled pickup while the player stays on its tile", () => {
+    const user = makeCollectUser(0.5);
+    const objective = user.userQuests[0]!.quest.content.objectives[0]!;
+    if (objective.task !== "collect_item") throw Error("missing collectible");
+    objective.collectProp = "blacksteelShard";
+    const { goal, result } = evaluate(user);
+    user.questData = result.trackers;
+    expect(timedPickup(user)).toMatchObject({
+      name: "Herb",
+      deadline: goal?.collectDeadline,
+    });
+    expect(timedPickup({ ...user, status: "TRAVEL" })).toBeUndefined();
+    expect(timedPickup({ ...user, longitude: 2 })).toBeUndefined();
+    goal!.longitude = 2;
+    expect(timedPickup(user)).toBeUndefined();
+    expect(timedPickup({ ...user, longitude: 2 })).toBeDefined();
+    goal!.done = true;
+    expect(timedPickup({ ...user, longitude: 2 })).toBeUndefined();
+  });
+
   it("starts the timer on first arrival instead of granting the item", () => {
     const { goal, granted, result } = evaluate(makeCollectUser(0.5));
     expect(goal?.done).toBeUndefined();

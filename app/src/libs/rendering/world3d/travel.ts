@@ -1055,7 +1055,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
       // Hold small, hands-on details in view until the player advances the dialogue.
-      const site = snapshot.speaker && actors.landmark(snapshot.speaker.key);
+      const detail =
+        snapshot.speaker?.key ??
+        (!routing && !driving && !snapshot.travelling && snapshot.pickupKey);
+      const site = detail ? actors.landmark(detail) : undefined;
       const speaker =
         snapshot.speaker && !(snapshot.speaker.showDetail && site?.closeUp)
           ? actors.records.get(snapshot.speaker.key)

@@ -108,6 +108,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
   /** Kept in view with the viewer: the camera follows the point halfway between them. */
   cameraFocus?: MapAnchor | null;
+  /** Physical object under the player's hands during a timed collection. */
+  pickupKey?: string;
 };
 export type TravelPick = {
   tile: { sector: number; hex: TerrainHex; offset?: Footing } | null;

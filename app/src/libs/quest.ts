@@ -14,6 +14,7 @@ import type { BloodlineCollectionProgress } from "@/libs/bloodline";
 import { getFarmingLevel } from "@/libs/farming";
 import { isCarriedUserItem } from "@/libs/item";
 import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   canCountOutlawCrimes,
   findCompletedPredecessor,
@@ -232,6 +233,46 @@ const placeholderStartAt = (row: { startedAt?: Date | string | null }) => {
   return startedAt && !Number.isNaN(startedAt.getTime())
     ? startedAt.toISOString()
     : undefined;
+};
+
+/** Only unbound scenery on the player's tile can finish while the logbook is closed. */
+export const timedPickup = (user: NonNullable<UserWithRelations>) => {
+  if (user.status !== "AWAKE" || hasLiveMinigameProtection(user)) return;
+  for (const tracker of user.questData ?? []) {
+    if (tracker.failed || tracker.fieldWork) continue;
+    for (const goal of tracker.goals) {
+      if (!goal.collectDeadline || !goal.timestamp || goal.done) continue;
+      const active = user.userQuests.find(
+        (q) => q.questId === tracker.id && !q.completed && !q.endAt,
+      );
+      if (!active || getVillageEncounter(active.quest, user)) continue;
+      const { quest } = active;
+      const index = quest.content.objectives.findIndex((o) => o.id === goal.id);
+      const objective = quest.content.objectives[index];
+      if (
+        objective?.task !== "collect_item" ||
+        !objective.collectProp ||
+        objective.overworldPlacementId ||
+        !isQuestObjectiveAvailable(quest, tracker, index)
+      )
+        continue;
+      if (
+        isLocationObjective(user, {
+          ...objective,
+          sector: goal.sector ?? objective.sector,
+          longitude: goal.longitude ?? objective.longitude,
+          latitude: goal.latitude ?? objective.latitude,
+        })
+      )
+        return {
+          questId: tracker.id,
+          objectiveId: objective.id,
+          name: objective.item_name,
+          started: goal.timestamp,
+          deadline: goal.collectDeadline,
+        };
+    }
+  }
 };
 
 /**

@@ -175,7 +175,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   job_contract_completed: {
     href: "/occupation",
     label: "Open your job",
-    hint: "In Occupation, claim a Gathering quest, win the final hunt of a contract or earn crafting experience. Earlier work counts. If it’s already recorded, reload once before doing more.",
+    hint: "Collect at a field site, claim a Gathering quest, win a contract’s final hunt or earn crafting experience. Earlier work counts.",
   },
 };
 

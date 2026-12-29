@@ -183,6 +183,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       onFinish={async () => {
         if (
           (userData?.status === "AWAKE" &&
+            // The shared field timer runs even with this card folded away.
+            !(
+              parsed.task === "collect_item" &&
+              parsed.collectProp &&
+              !parsed.overworldPlacementId &&
+              status?.collectDeadline
+            ) &&
             !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
           (isBetweenPyramidBattles(userData) &&
             getIsolatedPyramid(userData)?.questId === tracker.id)

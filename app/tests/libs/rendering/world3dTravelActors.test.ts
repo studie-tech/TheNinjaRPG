@@ -470,7 +470,9 @@ it.each([false, true])(
     expect(root.children[0]).toBeInstanceOf(Mesh);
     const bounds = new Box3().setFromObject(root);
     expect(bounds.min.y).toBeCloseTo(1.5);
-    expect(bounds.min.x).toBeGreaterThan(6.9);
+    // A standing player clears the prop, which stays inside the portrait camera.
+    expect(bounds.min.x).toBeGreaterThan(6.45);
+    expect(bounds.max.x).toBeLessThan(7.3);
     for (const point of [bounds.min, bounds.max])
       expect(insideTravelCell({ x: point.x - 6, z: point.z + 6 })).toBe(true);
     expect(getQuestMapLocations(viewer, [])).toEqual([]);

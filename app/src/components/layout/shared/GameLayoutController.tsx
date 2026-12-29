@@ -53,6 +53,9 @@ import { getImageSet, layoutVariantClasses } from "./layoutVariants";
 
 // Lessons and quest scenes load once a character exists; visitors only need the welcome page.
 const TutorialAssistant = dynamic(() => import("@/layout/TutorialAssistant"));
+const CollectionWatcher = dynamic(() =>
+  import("@/layout/Logbook").then((module) => module.CollectionWatcher),
+);
 const ChapterCompleteWatcher = dynamic(() =>
   import("@/layout/ChapterComplete").then((module) => module.ChapterCompleteWatcher),
 );
@@ -422,6 +425,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     <GlobalAudioProvider userData={layoutUser}>
       {isGenin && <AcademyLessonsSync />}
       {layoutUser && <ChapterCompleteWatcher />}
+      {layoutUser && <CollectionWatcher />}
       {layoutUser && (
         <TutorialAssistant
           sidebarBreakpoint={getGameLayout(variant).sidebarBreakpoint}

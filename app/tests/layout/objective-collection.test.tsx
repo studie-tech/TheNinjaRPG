@@ -84,6 +84,17 @@ describe("collection objective countdown", () => {
         }),
       );
       expect(checkRewards).toHaveBeenCalledTimes(1);
+      if (hasDeadline && objective.task === "collect_item") {
+        view.rerender(
+          <Objective
+            objective={{ ...objective, collectProp: "blacksteelShard" }}
+            tracker={tracker}
+            checkRewards={checkRewards}
+          />,
+        );
+        fireEvent.click(view.getByRole("button", { name: collectDeadline }));
+        expect(checkRewards).toHaveBeenCalledTimes(1);
+      }
       actor.tutorialOn = false;
       actor.userQuests = [{ questId: "quest", quest: { content: { encounter: {} } } }];
       view.rerender(
