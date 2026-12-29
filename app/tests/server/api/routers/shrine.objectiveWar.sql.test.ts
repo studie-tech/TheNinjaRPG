@@ -20,11 +20,14 @@ import {
   villageAlliance,
   war,
   warAlly,
+  warObjective,
+  warParticipant,
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import * as combatRouter from "@/server/api/routers/combat";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { startDeclaredWar } from "@/server/utils/war";
+import { defaultWorldWarRules, resolveWarRules } from "@/validators/war";
 import { storedBattle } from "../../../setup/battles";
 import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
@@ -50,6 +53,8 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
       gameSetting,
       notification,
       warAlly,
+      warObjective,
+      warParticipant,
       war,
       sector,
       questHistory,
@@ -231,6 +236,63 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     expect(result.success).toBe(false);
     expect(result.message).toContain("destroyed");
     expect(await db.query.battle.findMany()).toHaveLength(0);
+  });
+
+  it("keeps exits open but rejects both sides at a destroyed World War shrine", async () => {
+    const db = await getTestDatabase();
+    const input = { shrineBattleId: lobbyId };
+    const sectorNumber = 101;
+    await db.update(war).set({
+      type: "WORLD_WAR",
+      combatStartedAt: new Date(Date.now() - 3600000),
+      rules: resolveWarRules(defaultWorldWarRules),
+      objectiveState: null,
+    });
+    await db.insert(warParticipant).values(
+      ["a", "b"].map((villageId) => ({
+        id: villageId,
+        warId,
+        villageId,
+        warHealth: 100,
+        warHealthMax: 100,
+        espionage: villageId === "a" ? WAR_ESPIONAGE_TARGET : 0,
+      })),
+    );
+    await db.delete(sector).where(eq(sector.sector, sectorNumber));
+    await db.insert(warObjective).values({
+      warId,
+      sector: sectorNumber,
+      villageId: "b",
+      isTemporary: true,
+      hp: 100,
+      maxHp: 100,
+    });
+    await db.update(village).set({ kageId: "another" }).where(eq(village.id, "b"));
+    const hidden = callerForDatabase(shrineRouter, "foe", db);
+    const read = () => hidden.getSectorShrine({ sector: sectorNumber });
+    expect((await read()).canDefendHiddenShrine).toBe(true);
+    await db.update(warObjective).set({ destroyed: true, hp: 0 });
+    const masked = await read();
+    expect(masked.canDefendHiddenShrine).toBe(false);
+    expect(masked.warData?.[0]?.warObjectives).toEqual([]);
+    for (const [userId, side] of [
+      ["foe", "DEFENDER"],
+      ["ally", "ATTACKER"],
+    ] as const) {
+      const viewer = callerForDatabase(shrineRouter, userId, db);
+      expect((await viewer.leaveShrineBattle(input)).success).toBe(true);
+      const result = await viewer.joinShrineBattle({ ...input, side });
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("destroyed");
+      expect(
+        (await viewer.getShrineBattles({ sectorNumber }))[0]?.viewerSide,
+      ).toBeNull();
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+          ?.status,
+      ).toBe("AWAKE");
+    }
+    expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(1);
   });
 
   it("reads wars only when the polled lobby lists a battle", async () => {

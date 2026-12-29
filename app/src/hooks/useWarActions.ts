@@ -3,8 +3,8 @@ import { api } from "@/app/_trpc/client";
 import type { UserData, War } from "@/drizzle/schema";
 import { isWorldWarEligibleVillage } from "@/libs/objectiveWar";
 import { showMutationToast } from "@/libs/toast";
-import { useUserDataSelector } from "@/utils/UserContext";
 import { canAdministrateWars, getContentRole } from "@/utils/permissions";
+import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Ally-offer handlers for `UserRequestSystem`, sharing one pending flag. */
 export const useAllyOfferActions = () => {
@@ -58,23 +58,26 @@ export const useWarEndDialog = (warId: string, canAdminEnd: boolean) => {
   const [showDialog, setShowDialog] = useState(false);
   if (!canAdminEnd && showDialog) setShowDialog(false);
   const refreshedWarId = useRef<string | null>(null);
-  const onWarEnded = useCallback(async () => {
-    // The objective poll and a successful cancellation can observe the same end.
-    if (refreshedWarId.current === warId) return;
-    refreshedWarId.current = warId;
-    setShowDialog(false);
-    await Promise.all([
-      // The profile also holds the membership lock for eliminated settlements.
-      isActiveWorldWar && refreshUser(),
-      utils.war.getActiveWars.invalidate(),
-      utils.war.getRaidOptions.invalidate(),
-      utils.war.getEndedWars.invalidate(),
-      utils.war.getAllyOffers.invalidate(),
-      utils.war.getWarCampNotices.invalidate(),
-      utils.war.getWarCypherNotices.invalidate(),
-      utils.war.getWorldWarPreview.invalidate(),
-    ]);
-  }, [utils, warId, isActiveWorldWar, refreshUser]);
+  const onWarEnded = useCallback(
+    async ({ refreshProfile = false } = {}) => {
+      // The objective poll and a successful cancellation can observe the same end.
+      if (refreshedWarId.current === warId) return;
+      refreshedWarId.current = warId;
+      setShowDialog(false);
+      await Promise.all([
+        // The profile owns both the sidebar's wars and the World War membership lock.
+        (isActiveWorldWar || refreshProfile) && refreshUser(),
+        utils.war.getActiveWars.invalidate(),
+        utils.war.getRaidOptions.invalidate(),
+        utils.war.getEndedWars.invalidate(),
+        utils.war.getAllyOffers.invalidate(),
+        utils.war.getWarCampNotices.invalidate(),
+        utils.war.getWarCypherNotices.invalidate(),
+        utils.war.getWorldWarPreview.invalidate(),
+      ]);
+    },
+    [utils, warId, isActiveWorldWar, refreshUser],
+  );
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });

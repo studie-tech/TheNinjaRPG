@@ -695,15 +695,18 @@ export const shrineRouter = createTRPCRouter({
       const side = activeWar
         ? getWarSide(activeWar, viewer.villageId, ctx.userId)
         : viewer.villageId;
+      const isDestroyed =
+        activeWar && isDestroyedObjective(activeWar, input.sectorNumber);
 
       return nonEmptyBattles.map((entry) => {
         return {
           ...entry,
-          viewerSide: !side
-            ? null
-            : side === entry.defenderEntityId
-              ? ("DEFENDER" as const)
-              : ("ATTACKER" as const),
+          viewerSide:
+            !side || isDestroyed
+              ? null
+              : side === entry.defenderEntityId
+                ? ("DEFENDER" as const)
+                : ("ATTACKER" as const),
           queue: entry.queue.map((member) => ({
             ...member,
             user:
@@ -839,6 +842,8 @@ export const shrineRouter = createTRPCRouter({
           return errorResponse(
             "This objective shrine is hidden until active combat and completed espionage",
           );
+        if (isDestroyedObjective(objectiveWar, input.sectorNumber))
+          return errorResponse("This shrine has been destroyed");
       }
 
       // Create new shrine battle queue with rollback on failure
@@ -969,6 +974,8 @@ export const shrineRouter = createTRPCRouter({
               !areWarObjectivesRevealed(objectiveWar, side))
         )
           return errorResponse("You cannot join this shrine party on that war side.");
+        if (isDestroyedObjective(objectiveWar, shrineBattle.sector))
+          return errorResponse("This shrine has been destroyed");
       } else if (
         !user.villageId ||
         (input.side === "ATTACKER"
@@ -1185,13 +1192,7 @@ export const shrineRouter = createTRPCRouter({
             w.sector === shrineBattle.sector &&
             w.type === "SECTOR_WAR",
         );
-      if (
-        userWar?.rules &&
-        getWarObjectives(userWar).some(
-          (objective) =>
-            objective.sector === shrineBattle.sector && objective.destroyed,
-        )
-      )
+      if (userWar?.rules && isDestroyedObjective(userWar, shrineBattle.sector))
         return errorResponse(
           "This shrine has been destroyed. Leave the queue and try again.",
         );
@@ -1381,6 +1382,12 @@ export const shrineRouter = createTRPCRouter({
       return errorResponse(`Failed to initiate shrine battle: ${result.message}`);
     }),
 });
+
+/** A destroyed objective closes the lobby to new seats and combat, but existing seats can leave. */
+const isDestroyedObjective = (
+  war: Parameters<typeof getWarObjectives>[0],
+  sector: number | null,
+) => getWarObjectives(war).some((o) => o.sector === sector && o.destroyed);
 
 /**
  * Returns whether the village controls at least one boost-level shrine outside its

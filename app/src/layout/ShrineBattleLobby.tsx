@@ -34,6 +34,7 @@ interface ShrineBattleLobbyProps {
   sideVillageId: string | null;
   defenderVillageId?: string | null;
   isProtected?: boolean;
+  isDestroyed?: boolean;
 }
 
 export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
@@ -42,6 +43,7 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
   sideVillageId,
   defenderVillageId,
   isProtected = false,
+  isDestroyed = false,
 }) => {
   const utils = api.useUtils();
   const { updateUser, prepareUserUpdate } = useRequiredUserInfo();
@@ -54,13 +56,14 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     { refetchInterval: 5000, refetchIntervalInBackground: false },
   );
 
-  /** Applies a lobby mutation's outcome; `applyProfile` is off for plain refusals. */
+  /** Reconcile confirmed changes and every exit, including a refused leave. */
   const applyLobbyResult = async (
     data: UserDeltaResponse,
     revision: number | undefined,
-    applyProfile = data.success || !!data.userPatch,
+    alwaysReconcile = false,
   ) => {
-    if (applyProfile) await updateUser(data, { revision });
+    if (alwaysReconcile || data.success || data.userPatch)
+      await updateUser(data, { revision });
     showMutationToast(data, { hideSuccess: true });
     if (data.success) {
       await utils.shrine.getShrineBattles.invalidate();
@@ -105,7 +108,7 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     defenderVillageId && sideVillageId !== defenderVillageId && !isProtected;
 
   // Check if user is already in any battle
-  const userInBattle = shrineBattles?.some((battle) =>
+  const queuedBattle = shrineBattles?.find((battle) =>
     battle.queue.some((q) => q.userId === userId),
   );
 
@@ -113,10 +116,21 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     return <Loader explanation="Loading shrine battles..." />;
   }
 
+  // The sector and lobby poll independently. Either can close a party first.
+  if (isDestroyed || (queuedBattle && !queuedBattle.viewerSide)) {
+    if (!queuedBattle) return null;
+    return (
+      <LeaveBattleButton
+        onLeave={() => leaveBattle({ shrineBattleId: queuedBattle.id })}
+        isLeaving={isLeaving}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Create new challenge button */}
-      {canCreateChallenge && !userInBattle && (
+      {canCreateChallenge && !queuedBattle && (
         <div className="flex justify-center">
           <Button
             size="lg"
@@ -253,15 +267,7 @@ const ShrineBattleCard: React.FC<ShrineBattleCardProps> = ({
         <div className="flex gap-2">
           {userInBattle && (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onLeave}
-                disabled={isLeaving}
-              >
-                <DoorOpen className="mr-1 h-4 w-4" />
-                {isLeaving ? "Leaving..." : "Leave"}
-              </Button>
+              <LeaveBattleButton onLeave={onLeave} isLeaving={isLeaving} />
 
               <Button
                 size="sm"
@@ -317,6 +323,17 @@ const ShrineBattleCard: React.FC<ShrineBattleCardProps> = ({
     </div>
   );
 };
+
+/** Keep the queue exit available independently of battle admission. */
+const LeaveBattleButton: React.FC<{
+  onLeave: () => void;
+  isLeaving: boolean;
+}> = ({ onLeave, isLeaving }) => (
+  <Button variant="outline" size="sm" onClick={onLeave} disabled={isLeaving}>
+    <DoorOpen className="mr-1 h-4 w-4" />
+    {isLeaving ? "Leaving..." : "Leave"}
+  </Button>
+);
 
 /** Render one shrine battle roster with its optional join control and side-specific details. */
 const QueueSide: React.FC<QueueSideProps> = ({

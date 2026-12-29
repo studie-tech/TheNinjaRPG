@@ -685,18 +685,34 @@ describe("objective war townhall health", () => {
     defenderWarHealthMax: 10000,
   } as FetchActiveWarsReturnType;
   const freshWar = { ...war, attackerWarHealth: 9700, defenderWarHealth: 8200 };
-  let response: FetchActiveWarsReturnType | undefined;
+  const invalidateActive = vi.fn();
+  const refreshUser = vi.fn();
+  let response: FetchActiveWarsReturnType | null | undefined;
   let pollInterval: (query: {
-    state: { data?: { war: FetchActiveWarsReturnType } };
+    state: { data?: { war: FetchActiveWarsReturnType } | null };
   }) => number | false;
 
   beforeEach(() => {
     response = undefined;
+    vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
+      (select) => ({ data: select(user), refreshUser }) as never,
+    );
     const mutation = {
       useMutation: () => ({ mutate: vi.fn(), isPending: false }),
     };
+    const cache = { invalidate: vi.fn() };
     Object.assign(vi.spyOn(client, "api" as never), {
-      useUtils: () => ({}),
+      useUtils: () => ({
+        war: {
+          getActiveWars: { invalidate: invalidateActive },
+          getRaidOptions: cache,
+          getEndedWars: cache,
+          getAllyOffers: cache,
+          getWarCampNotices: cache,
+          getWarCypherNotices: cache,
+          getWorldWarPreview: cache,
+        },
+      }),
       war: {
         getObjectiveWarInfo: {
           useQuery: (
@@ -704,7 +720,7 @@ describe("objective war townhall health", () => {
             options: { refetchInterval: typeof pollInterval },
           ) => {
             pollInterval = options.refetchInterval;
-            return { data: response ? { war: response } : undefined };
+            return { data: response ? { war: response } : response };
           },
         },
         getWarKills: { useQuery: () => ({}) },
@@ -943,6 +959,37 @@ describe("objective war townhall health", () => {
     expect(view.queryByRole("button", { name: /Administratively end/ })).toBeNull();
     expect(view.queryByText(/^HP \(/)).toBeNull();
     expect(pollInterval({ state: { data: { war: response } } })).toBe(false);
+    expect(refreshUser).not.toHaveBeenCalled();
+  });
+
+  it.each(["attacker", "defender"])(
+    "shows a remote cancellation to the %s and refreshes the active list once",
+    (villageId) => {
+      const viewer = { ...user, villageId };
+      response = freshWar;
+      const view = render(<VillageWar war={war} user={viewer} isKage />);
+      expect(invalidateActive).not.toHaveBeenCalled();
+      expect(refreshUser).not.toHaveBeenCalled();
+      response = { ...freshWar, status: "CANCELLED", endedAt: new Date() };
+      view.rerender(<VillageWar war={war} user={viewer} isKage />);
+      view.rerender(<VillageWar war={war} user={viewer} isKage />);
+      expect(view.getByText("Outcome: Cancelled")).toBeDefined();
+      expect(view.queryByRole("button", { name: /Surrender war/ })).toBeNull();
+      expect(pollInterval({ state: { data: { war: response } } })).toBe(false);
+      expect(invalidateActive).toHaveBeenCalledTimes(1);
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refreshes the active list when a cancelled war no longer includes the viewer", () => {
+    response = freshWar;
+    const view = render(<VillageWar war={war} user={user} isKage={false} />);
+    response = null;
+    view.rerender(<VillageWar war={war} user={user} isKage={false} />);
+    expect(view.queryByText(/^HP \(/)).toBeNull();
+    expect(pollInterval({ state: { data: null } })).toBe(false);
+    expect(invalidateActive).toHaveBeenCalledTimes(1);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
   });
 
   it.each(

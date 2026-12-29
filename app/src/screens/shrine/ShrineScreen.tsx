@@ -200,8 +200,7 @@ export function ShrineScreen() {
   const userIsDefender = userWars.some((war) => {
     const side = getWarSide(war, userData.villageId, userData.userId);
     if (war.type === "WORLD_WAR") {
-      const obj = getWarObjectives(war).find((o) => o.sector === userData.sector);
-      return !!side && !!obj && obj.villageId === side;
+      return worldWarObjective?.villageId === side && !worldWarObjective.destroyed;
     }
     return side === war.defenderVillageId;
   });
@@ -286,6 +285,7 @@ export function ShrineScreen() {
       sideVillageId={userSideVillageId}
       defenderVillageId={sectorOwnerVillageId}
       isProtected={isProtected}
+      isDestroyed={worldWarObjective?.destroyed}
     />
   );
 
@@ -445,6 +445,8 @@ export function ShrineScreen() {
                   </div>
                   {lobby}
                 </>
+              ) : isUserQueuedForThisSector ? (
+                lobby
               ) : (
                 <div className="text-center text-muted-foreground">
                   No active team battles for this sector.

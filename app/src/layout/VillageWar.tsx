@@ -11,7 +11,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -64,9 +64,7 @@ import {
   createAllianceOfferSchema,
 } from "@/validators/war";
 
-/**
- * War Component
- */
+/** Show the viewer's side first and reconcile the war room when the objective poll ends. */
 export const VillageWar: React.FC<{
   war: FetchActiveWarsReturnType;
   user: NonNullable<UserWithRelations>;
@@ -90,6 +88,7 @@ export const VillageWar: React.FC<{
     {
       enabled: !!initialWar.rules,
       refetchInterval: (query) =>
+        query.state.data !== null &&
         (query.state.data?.war.status ?? initialWar.status) === "ACTIVE"
           ? 10000
           : false,
@@ -234,6 +233,13 @@ export const VillageWar: React.FC<{
   // Mutations
   const allyOffers = useAllyOfferActions();
   const adminEnd = useAdminEndWar(war, user);
+  // Cancellation closes ally and mercenary contracts, so their poll can lose access.
+  const isRemoved =
+    initialWar.status === "ACTIVE" &&
+    (objectiveInfo === null || war.status === "CANCELLED");
+  useEffect(() => {
+    if (isRemoved) void adminEnd.onWarEnded({ refreshProfile: true });
+  }, [isRemoved, adminEnd.onWarEnded]);
 
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
@@ -286,6 +292,7 @@ export const VillageWar: React.FC<{
     }
     return false;
   });
+  if (isRemoved && !objectiveInfo) return <p>This war is no longer available.</p>;
   if (
     !war.attackerVillage ||
     !war.defenderVillage ||
@@ -318,11 +325,13 @@ export const VillageWar: React.FC<{
     ? [attackerSide, defenderSide]
     : [defenderSide, attackerSide];
   const outcome =
-    war.status === "DRAW"
-      ? WAR_OUTCOMES.draw
-      : (war.status === "ATTACKER_VICTORY") === isAttacker
-        ? WAR_OUTCOMES.victory
-        : WAR_OUTCOMES.defeat;
+    war.status === "CANCELLED"
+      ? WAR_OUTCOMES.cancelled
+      : war.status === "DRAW"
+        ? WAR_OUTCOMES.draw
+        : (war.status === "ATTACKER_VICTORY") === isAttacker
+          ? WAR_OUTCOMES.victory
+          : WAR_OUTCOMES.defeat;
   return (
     <div className="rounded-lg border p-4" aria-busy={isSurrendering || isAdminEnding}>
       <div className="mb-4 flex items-center justify-between">
@@ -928,6 +937,7 @@ const WarSideSupportingForces: React.FC<{
 
 /** Outcome line text and colour from the viewer's side. */
 const WAR_OUTCOMES = {
+  cancelled: { label: "Cancelled", className: "text-muted-foreground" },
   draw: { label: "War ended in a Draw", className: "text-yellow-500" },
   victory: { label: "Victory", className: "text-green-500" },
   defeat: { label: "Defeat", className: "text-red-500" },
