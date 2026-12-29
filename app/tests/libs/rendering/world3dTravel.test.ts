@@ -408,6 +408,34 @@ it("walks around a visible post but still reaches the post and a narrow lane beh
   scene.dispose();
 });
 
+it("keeps a water crossing when walking around a post without adding a new one", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(
+    12,
+    12,
+    (x, y) => ({
+      terrain: y === 7 || x === 8 || x === 10 ? "ocean" : "ground",
+    }),
+    { sector: 724 },
+  );
+  f.state.terrains.set("ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!);
+  const scene = await createWorldTravelScene(f.options);
+  const { grid } = scene.sectors.get(724)!;
+  const finder = new PathCalculator(grid);
+  const tile = (col: number, row: number) => grid.getHex({ col, row })!;
+  f.state.landmarks = [
+    { key: "load", kind: "crates", x: 4, y: 4 },
+    { key: "pier", kind: "firewood", x: 9, y: 4 },
+  ];
+  const across = scene.walkPath(finder, tile(4, 3), tile(4, 8));
+  expect(across?.filter((t) => t.spec?.isWater)).toEqual([tile(4, 7)]);
+  expect(across).not.toContain(tile(4, 4));
+  const pier = scene.walkPath(finder, tile(9, 3), tile(9, 6));
+  expect(pier).toContain(tile(9, 4));
+  scene.dispose();
+});
+
 it("frames a quest stop above portrait dialogue with a village wall behind the player", async () => {
   const f = stillMap();
   Object.defineProperties(f.game.canvas, {

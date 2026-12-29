@@ -395,18 +395,23 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (p) samples.set(tile, p);
       return p;
     };
-    return (from: TerrainHex, to: TerrainHex, grounded = false) => {
+    return (
+      from: TerrainHex,
+      to: TerrainHex,
+      originalPath?: ReadonlySet<TerrainHex>,
+    ) => {
       const a = at(from),
         b = at(to);
       return (
         !!a &&
         !!b &&
         !solid(a, b) &&
-        (!grounded || (!b.openWater && wallTop(a, b) === undefined))
+        (!originalPath ||
+          ((!b.openWater || originalPath.has(to)) && wallTop(a, b) === undefined))
       );
     };
   };
-  /** Prefer a short, dry detour around people and props. When a lane is too
+  /** Keep detours short and permit only water tiles already on the path. When a lane is too
    * crowded, pass a resident before resorting to walking through a solid prop. */
   const walkPath = (
     finder: PathCalculator,
@@ -439,11 +444,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const cost = (tiles: TerrainHex[]) =>
       tiles.reduce((sum, tile) => sum + tile.cost, 0);
     const budget = cost(path) + (3 * finder.minStepCost) / 2;
+    const originalPath = new Set(path);
     const detour = (avoid: Set<TerrainHex>) => {
       const clear = finder.getShortestPath(
         start,
         end,
-        (a, b) => !avoid.has(b) && canWalk(a, b, true),
+        (a, b) => !avoid.has(b) && canWalk(a, b, originalPath),
       );
       return clear && clear.length <= path.length + 3 && cost(clear) <= budget
         ? clear
