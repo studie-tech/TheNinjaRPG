@@ -41,7 +41,8 @@ import {
   getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
-import { getVillageEncounter } from "@/libs/quest/encounter";
+import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
@@ -89,7 +90,12 @@ interface ObjectiveProps {
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
   const [modalOpen, setModalOpen] = useState(false);
-  const onTravel = useContext(ObjectiveTravelContext);
+  const leaveDialog = useContext(ObjectiveTravelContext);
+  const focus = useSetAtom(selectMissionAtom);
+  const onTravel = () => {
+    if (userData?.liveStop) focus(props.tracker.id);
+    leaveDialog?.();
+  };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: getContentRole(u),
@@ -99,12 +105,10 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
-    livePickup:
-      props.objective.task === "collect_item" &&
-      u.userQuests?.some(
-        (q) =>
-          q.questId === props.tracker.id && q.quest && getVillageEncounter(q.quest, u),
-      ),
+    liveStop: u.userQuests?.some(
+      (q) =>
+        q.questId === props.tracker.id && q.quest && getVillageEncounter(q.quest, u),
+    ),
     teachesTravel: isTutorialTeachingTravel(u),
   }));
   const { objective, tier, tracker, titlePrefix, checkRewards } = props;
@@ -147,7 +151,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // Offer a retry only when the loss leaves the battle objective open.
   const canRetryBattle =
     (objective.task === "start_battle" || objective.task === "protect_ally") &&
-    canRetryQuestBattle(status) &&
+    !userData?.liveStop &&
+    (canRetryQuestBattle(status) ||
+      (!done &&
+        status?.sector !== undefined &&
+        isPostedLesson(
+          userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest,
+        ))) &&
     !props.grayedOut;
 
   const { retryBattle, isRetrying } = useRetryQuestBattle();
@@ -159,7 +169,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       : 0;
 
   const deadline =
-    !userData?.livePickup && status && getCollectDeadline(status, collectTimeMinutes);
+    !userData?.liveStop && status && getCollectDeadline(status, collectTimeMinutes);
   const isTimeEventCountdown = deadline ? (
     <Countdown
       timeDiff={timeDiff}
@@ -379,7 +389,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           href={travelHref}
                           onNavigate={() => {
                             setConfirmedTravelHref(travelHref);
-                            onTravel?.();
+                            onTravel();
                           }}
                         >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -505,7 +515,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                 className="flex items-center gap-2"
               >
                 <RotateCcw className="h-4 w-4" />
-                {isRetrying ? "Retrying..." : "Retry Battle"}
+                {isRetrying
+                  ? "Starting..."
+                  : status?.recentlyDied
+                    ? "Retry Battle"
+                    : "Start lesson"}
               </Button>
             </div>
           )}

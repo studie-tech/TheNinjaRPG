@@ -11,6 +11,9 @@ export const isVillageAssignment = (
   VILLAGE_ENCOUNTER_QUEST_TYPES.includes(quest.questType) &&
   !!getVillageEncounter(quest, user);
 
+/** A lesson and a board assignment can be active together. Keep the chosen route across a battle. */
+export const missionFocusAtom = atom<string | undefined>(undefined);
+
 /** Only presentation is transient. Actual progress belongs to the active quest tracker. */
 export const missionEncounterAtom = atom<
   | "offer"
@@ -23,3 +26,17 @@ export const missionEncounterAtom = atom<
   | "reward"
   | null
 >(null);
+
+/** Change routes and stage together so a different speaker never inherits a reply or walking state. */
+export const selectMissionAtom = atom(
+  null,
+  (
+    _get,
+    set,
+    questId: string | undefined,
+    stage: "offer" | "briefing" | "resume" | null = null,
+  ) => {
+    set(missionFocusAtom, questId);
+    set(missionEncounterAtom, stage);
+  },
+);

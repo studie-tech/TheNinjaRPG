@@ -62,6 +62,8 @@ export type CombatSceneSnapshot = {
   userId: string;
   viewer?: Pick<UserData, "userId" | "avatar" | "avatarLight" | "username">;
   action?: CombatAction;
+  /** The highlighted lesson hex takes precedence over a fighter leaning across it. */
+  guidedTile?: { col: number; row: number } | null;
   /** The battle is decided and holding its result on the field; a tap skips the replay. */
   settled?: boolean;
   /** Public performed-action details, bound to the exact cue the scene presents. */

@@ -582,7 +582,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         });
       }
     };
-    const pick = (at: { clientX: number; clientY: number }) => {
+    const pick = (
+      at: { clientX: number; clientY: number },
+      guided: CombatSceneSnapshot["guidedTile"],
+    ) => {
       // Hover runs before pose sampling. Update the pick volumes without
       // traversing every skeleton, socket and garment a second time.
       const proxies = actors.proxies();
@@ -593,7 +596,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const ray = game.rayAt(at);
       const terrainTile = terrain.pick(ray);
       const cover = effects.barrierHit(ray.ray);
-      const body = ray.intersectObjects(proxies, false)[0];
+      // In an angled view the player's shoulders can cover the centre of the lesson's target.
+      const onGuide =
+        guided && terrainTile?.col === guided.col && terrainTile.row === guided.row;
+      const body = onGuide ? undefined : ray.intersectObjects(proxies, false)[0];
       const obstacle =
         (body || cover) &&
         ray
@@ -868,7 +874,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (!chase) orbit.target.sub(shake);
       shake.set(0, 0, 0);
       const picked =
-        pointer && !dragging && !snapshot.settled ? pick(pointer) : undefined;
+        pointer && !dragging && !snapshot.settled
+          ? pick(pointer, snapshot.guidedTile)
+          : undefined;
       const tile = picked?.actor?.tile ?? picked?.tile ?? null;
       const hoveredId = picked?.actor?.userId;
       const scale = Math.max(0.001, pixelsPerMetre());
@@ -1252,7 +1260,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         if (options.getSnapshot().settled) {
           options.onTap(undefined);
         } else {
-          const hit = pick(event),
+          const hit = pick(event, options.getSnapshot().guidedTile),
             tile = hit.actor?.tile ?? hit.tile;
           if (tile)
             options.onTap(

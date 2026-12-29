@@ -55,6 +55,7 @@ import {
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp } from "@/libs/quest";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
@@ -403,6 +404,7 @@ interface LogbookEntryProps {
   userQuest: UserQuest;
   tracker: QuestTrackerType;
   showScene?: boolean;
+  onMeet?: (id: string, stage: "briefing" | "resume") => void;
   hideTitle?: boolean;
   /** Narrow activity panel: one objective column and no abandon control. */
   compact?: boolean;
@@ -497,9 +499,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     battleId: u.battleId,
     tutorialActive: isTutorialActive(u),
     tutorialStep: u.tutorialStep,
+    sector: u.sector,
     encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
-  const { userQuest, tracker, hideTitle, showScene } = props;
+  const { userQuest, tracker, hideTitle } = props;
+  const showScene = props.showScene && !userData?.encounter;
+  const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
@@ -823,19 +828,35 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       />
     </>
   );
-  const journey =
-    userData?.encounter && (allDone || liveDialog)
-      ? encounterJourney(quest, tracker)
-      : undefined;
-  const hasQuestAction = (allDone || liveDialog) && !userQuest.completed;
+  const journey = userData?.encounter ? encounterJourney(quest, tracker) : undefined;
+  const hasQuestAction =
+    (allDone || liveDialog || journey?.isLesson) && !userQuest.completed;
   const questAction = hasQuestAction && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      {userData?.encounter ? (
+      {props.onMeet &&
+      journey &&
+      userData?.status === "AWAKE" &&
+      journey.villageSector === userData.sector ? (
+        <Button
+          className="h-auto min-h-9 w-full text-balance whitespace-normal"
+          onClick={() =>
+            props.onMeet?.(quest.id, journey.underway ? "resume" : "briefing")
+          }
+        >
+          {journey.label}
+        </Button>
+      ) : userData?.encounter ? (
         <Button
           asChild
           className="h-auto min-h-9 w-full text-balance whitespace-normal"
         >
-          <Link href={getTravelHref(journey?.destination ?? {})} onNavigate={onTravel}>
+          <Link
+            href={getTravelHref(journey?.destination ?? {})}
+            onNavigate={() => {
+              focus(quest.id);
+              onTravel?.();
+            }}
+          >
             {journey?.label ??
               (allDone ? userData.encounter.handIn.label : "Return to the map")}
           </Link>

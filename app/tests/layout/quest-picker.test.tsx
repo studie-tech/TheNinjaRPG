@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
 import * as questStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Accordion from "@/layout/Accordion";
@@ -19,6 +20,9 @@ const quest = (id: string) => ({
 });
 
 beforeEach(() => {
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+    push: vi.fn(),
+  } as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     quests: {
       specificQuests: {

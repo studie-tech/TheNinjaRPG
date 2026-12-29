@@ -33,7 +33,7 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
-import { getVillageEncounter } from "@/libs/quest/encounter";
+import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -775,6 +775,7 @@ export const getNewTrackers = (
 
       // Convenience
       const task = objective.task;
+      const live = isVillageStop(objective) && getVillageEncounter(quest, user);
       // Kill objectives whose counting is gated by battle context per quest type
       const isWarContextKillTask = task === "pvp_kills" || task === "defeat_opponents";
 
@@ -878,18 +879,19 @@ export const getNewTrackers = (
             status.partyEffectsApplied = true;
           consequences.push({ type: "start_quest", ids: objective.newQuestIds });
         }
-      } else if (task === "start_battle" || task === "protect_ally") {
+      } else if (!live && (task === "start_battle" || task === "protect_ally")) {
+        const manual = isPostedLesson(quest) && status.sector !== undefined;
         // Only one fight can start. Keep unrelated automatic battles out of a retry.
         if (retry) {
           if (
             retry.questId === quest.id &&
             retry.objectiveId === objective.id &&
-            status.recentlyDied
+            (status.recentlyDied || manual)
           ) {
             status.recentlyDied = false;
             putInCombat();
           }
-        } else if (!status.recentlyDied && !settlingProtection) {
+        } else if (!manual && !status.recentlyDied && !settlingProtection) {
           putInCombat();
         }
       }
@@ -991,7 +993,6 @@ export const getNewTrackers = (
             }
           }
           // A passive check or another assignment can share both the tile and the objective ID.
-          const live = isVillageStop(objective) && getVillageEncounter(quest, user);
           const isPostAction =
             taskUpdate.task === task &&
             taskUpdate.contentId === objective.id &&
@@ -1062,7 +1063,7 @@ export const getNewTrackers = (
             status.done = true;
           }
 
-          if (live && task === "defeat_opponents") {
+          if (live && (task === "defeat_opponents" || task === "start_battle")) {
             // Only a confirmed interaction launches combat. Its result uses the
             // battle source, since combat coordinates belong to the arena.
             if (!matchesBattleSource) {
@@ -1421,7 +1422,9 @@ const instantiateGoalLocation = (
             status.sector ??
             questTracker.goals.find((goal) => goal.id === first?.id)?.sector ??
             user.sector);
-      if (objective.task === "dialog") objective.sector = sector;
+      // A lesson and a reply borrow their position from a resident. They have no authored tile.
+      if (objective.task === "dialog" || objective.task === "start_battle")
+        objective.sector = sector;
       if (
         sector !== undefined &&
         (status.sector !== sector ||
@@ -1879,8 +1882,7 @@ const getLocatedGoalsToCheck = (
         continue;
       if (
         goal.sector === undefined ||
-        goal.longitude === undefined ||
-        goal.latitude === undefined
+        (!anchor && (goal.longitude === undefined || goal.latitude === undefined))
       ) {
         continue;
       }

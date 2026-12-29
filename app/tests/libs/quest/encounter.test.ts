@@ -861,6 +861,65 @@ describe("Village encounters", () => {
       validateNormalizedSectorMap(saved, mergeTerrainSpecs([])).errors.join(),
     ).toContain("overlaps");
   });
+  it("resolves a tile-free Academy lesson and waits for the instructor before sparring", () => {
+    const lesson = trackerQuest(
+      QUEST,
+      [
+        getObjectiveSchema("start_battle").parse({
+          task: "start_battle",
+          id: FIRST,
+          combatLesson: "First Spar",
+          opponentAIs: [{ ids: ["teacher"], number: 1, quantity: 1 }],
+        }),
+      ],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        maxCompletes: 1,
+        content: {
+          encounter: { ...scene, steps: [{ ...scene.steps[0], seconds: 0 }] },
+        },
+      },
+    );
+    const user = trackerUser([lesson], [], { ...gate, status: "AWAKE" });
+    const idle = getNewTrackers(user, [{ task: "any" }]);
+    expect(idle.consequences.some((c) => c.type === "combat")).toBeFalse();
+    user.questData = idle.trackers;
+    expect(getQuestTargetSectorsToCheck(user, idle.trackers)).toEqual([gate.sector]);
+    const map = sectorMap(26, 26);
+    map.anchors.push({
+      key: "gate",
+      x: gate.longitude,
+      y: gate.latitude,
+      post: { side: 1 },
+    });
+    const maps = new Map([[gate.sector, map]]);
+    snapQuestTargetsToReachable(user, idle.trackers, maps);
+    const start = { ...finish, task: "start_battle" } as const;
+    expect(
+      getNewTrackers(user, [{ ...start, text: "other" }]).consequences.some(
+        (c) => c.type === "combat",
+      ),
+    ).toBeFalse();
+    expect(getNewTrackers(user, [start]).consequences).toContainEqual(
+      expect.objectContaining({
+        type: "combat",
+        combatLesson: "First Spar",
+        questId: QUEST,
+      }),
+    );
+    const guided = { ...user, tutorialOn: true, tutorialStep: 0 };
+    expect(getGlobeQuestGoals(guided)).toEqual([]);
+    expect(
+      getNewTrackers(guided, [{ task: "any" }]).consequences.some(
+        (c) => c.type === "combat",
+      ),
+    ).toBeFalse();
+    expect(atHandIn(gate, scene, idle.trackers[0], true)).toBeTrue();
+    map.anchors = [];
+    snapQuestTargetsToReachable(user, idle.trackers, maps);
+    expect(atHandIn(gate, scene, idle.trackers[0], true)).toBeFalse();
+  });
   it("resolves moved posts, clears stale work and follows the completed hand-in stop", () => {
     const map = sectorMap(26, 26);
     const user = trackerUser([structuredClone(errand)], [], gate);

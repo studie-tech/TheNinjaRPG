@@ -5,7 +5,11 @@ import {
   getObjectiveImage,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
-import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import {
+  encounterJourney,
+  getVillageEncounter,
+  isPostedLesson,
+} from "@/libs/quest/encounter";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
@@ -305,6 +309,8 @@ export const getGlobeQuestGoals = (
         ];
       }
     }
+    // A saved Academy tile is not a travel target while the tutor is unavailable.
+    if (!scene && isPostedLesson(quest)) return [];
     return quest.content.objectives.flatMap((objective, index) => {
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal?.done || (tracker && !isQuestObjectiveAvailable(quest, tracker, index)))

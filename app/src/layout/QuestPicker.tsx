@@ -17,7 +17,9 @@ import { LogbookEntry } from "@/layout/Logbook";
 import { PetTaskDispatch } from "@/layout/PetTasks";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { QuestEntryStock, TakeQuestButton } from "@/layout/TakeQuestButton";
+import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { isPetTaskContract } from "@/libs/pets/tasks";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import {
   blockingQuestsMessage,
   questTypeConcurrentBlockMessage,
@@ -66,6 +68,8 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   } | null>(null);
   const [localActiveElement, setLocalActiveElement] = useState<string>("");
   const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const { openMeeting, viewport } = useVillageMeeting(props.title);
+  const [accepted, setAccepted] = useState<string>();
 
   // State management
   const activeElement = props.activeQuestId || localActiveElement;
@@ -138,8 +142,25 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
         revision: context?.userRevision,
       });
       await updateQuestStart(data, context.quests, profileApplied);
+      if (data.success && !variables.replayLesson && props.questType === "starter")
+        setAccepted(variables.questId);
     },
   });
+
+  // Wait for the accepted attempt and its published village destination before framing the tutor.
+  useEffect(() => {
+    if (!accepted || !userData) return;
+    const run = userData.userQuests.find((u) => u.questId === accepted && !u.endAt);
+    const tracker = userData.questData?.find((t) => t.id === accepted);
+    if (!run || !tracker) return;
+    setAccepted(undefined);
+    if (
+      userData.status === "AWAKE" &&
+      getVillageEncounter(run.quest, userData) &&
+      encounterJourney(run.quest, tracker)?.villageSector === userData.sector
+    )
+      openMeeting(accepted, "briefing");
+  }, [accepted, userData, openMeeting]);
 
   // Default active tab
   useEffect(() => {
@@ -215,6 +236,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       padding={false}
       defaultBackHref={props.defaultBackHref}
     >
+      {viewport}
       {startError && (
         <div className="p-3">
           <Alert className="border-destructive/30 bg-destructive/5 [&>svg]:text-destructive pr-12">
@@ -320,6 +342,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                         tracker={currentTracker}
                         hideTitle
                         showScene
+                        onMeet={openMeeting}
                       />
                       {isPetTaskContract(quest) && (
                         <PetTaskDispatch

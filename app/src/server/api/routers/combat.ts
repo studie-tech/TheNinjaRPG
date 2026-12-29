@@ -4343,6 +4343,7 @@ export const initiateBattle = async (
           initialDurability,
           hunting: info.hunting,
           questBattleSource: info.questBattleSource,
+          lessonAtPost: info.combatLesson && info.questPostUpdatedAt ? true : undefined,
           warCamp: info.warCamp,
           privateWarCampUserId,
           aiEncounter: info.warCamp ? true : undefined,

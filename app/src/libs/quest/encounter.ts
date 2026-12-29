@@ -60,7 +60,8 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
     step: pickup ? { ...step, seconds: pickup } : step,
     // A reset can clear every completed step without reopening the briefing.
     underway:
-      tracker.hasRetriedEncounter || tracker.goals.some((g) => g.done || g.timestamp),
+      tracker.hasRetriedEncounter ||
+      tracker.goals.some((g) => g.done || g.timestamp || g.recentlyDied),
     returning,
     destination,
     // The hand-in stays in the commissioning village even if the first fight is away.
@@ -68,6 +69,7 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
       ? goal(scene.handIn.objectiveId)?.sector
       : destination?.sector,
     hasFieldBattles,
+    isLesson: objective?.task === "start_battle" && !!objective.combatLesson,
     isFieldBattle:
       objective?.task === "defeat_opponents" && objective.sectorType === "from_list",
     label: returning ? scene.handIn.label : step.label,
@@ -116,13 +118,30 @@ export function routeScenery(
   return pending;
 }
 
+/** A practice battle accepted at a post must stay opt-in if the player switches to ordinary quest UI. */
+export function isPostedLesson(quest?: Pick<Quest, "content">) {
+  const first = quest?.content.objectives[0];
+  return (
+    !!quest?.content.encounter && first?.task === "start_battle" && !!first.combatLesson
+  );
+}
+
 /** Hand-ins belong to the same attempt and village as the work, including after reload. */
 export function atHandIn(
   location: { sector: number; longitude: number; latitude: number },
   scene: VillageEncounter,
   tracker?: QuestTrackerType,
+  requirePost = false,
 ) {
   const goal = tracker?.goals.find((g) => g.id === scene.handIn.objectiveId);
+  if (
+    requirePost &&
+    (!goal?.locationChecked ||
+      !goal.checkedPost ||
+      goal.checkedPost !==
+        scene.steps.find((s) => s.objectiveId === scene.handIn.objectiveId)?.anchor)
+  )
+    return false;
   return (
     !!goal &&
     goal.sector === location.sector &&

@@ -180,14 +180,23 @@ export function usesEncounterPosts(
 }
 
 /** Only playable stops have map posts. A failed battle can route through a reset node. */
-export function isVillageStop(objective: { task: string }): objective is {
-  task: "move_to_location" | "collect_item" | "defeat_opponents" | "dialog";
+export function isVillageStop(objective: {
+  task: string;
+  combatLesson?: string;
+}): objective is {
+  task:
+    | "move_to_location"
+    | "collect_item"
+    | "defeat_opponents"
+    | "dialog"
+    | "start_battle";
 } {
   return (
     objective.task === "move_to_location" ||
     objective.task === "collect_item" ||
     objective.task === "defeat_opponents" ||
-    objective.task === "dialog"
+    objective.task === "dialog" ||
+    (objective.task === "start_battle" && !!objective.combatLesson)
   );
 }
 
@@ -230,6 +239,7 @@ export function encounterProblem(quest: {
     objectives: readonly {
       id: string;
       task: string;
+      combatLesson?: string;
       collect_time_minutes?: number;
       sectorType?: string;
       sectorList?: readonly string[];
@@ -254,7 +264,7 @@ export function encounterProblem(quest: {
     !quest.consecutiveObjectives ||
     quest.teamEnabled
   )
-    return "Village encounters require a solo mission, crime or errand with consecutive objectives.";
+    return "Village encounters require a solo mission, crime, errand or starter quest with consecutive objectives.";
   if (quest.questType === "crime" && quest.requiredVillage !== VILLAGE_SYNDICATE_ID)
     return "Choose the Syndicate for a Crimes Board encounter.";
   // A public entrance pins the tracker to its own tile and would reset the post timer.
@@ -266,9 +276,10 @@ export function encounterProblem(quest: {
     return "Start the route with a travel, pickup or battle objective.";
   if (
     encounter.briefing.boardAnchor &&
-    (quest.questType !== "errand" || quest.requiredVillage)
+    ((quest.questType !== "errand" && quest.questType !== "starter") ||
+      quest.requiredVillage)
   )
-    return "Only errands open to every village can add a Crimes Board resident.";
+    return "Only errands and starter quests open to every village can add a Crimes Board resident.";
   const home = stops.find((o) => o.task !== "dialog" && o.sectorType !== "from_list");
   if (
     quest.requiredVillage === VILLAGE_SYNDICATE_ID &&
@@ -306,13 +317,14 @@ export function encounterProblem(quest: {
       )
     )
       return "Use the same village sector for every local stop.";
-  } else if (home?.sectorType !== "user_village")
+  } else if (home?.task !== "start_battle" && home?.sectorType !== "user_village")
     return "Choose the player's village or a specific village sector.";
   if (
     stops.some(
       (o) =>
         !isVillageStop(o) ||
         (o.task !== "dialog" &&
+          o.task !== "start_battle" &&
           ((o.sectorType !== home.sectorType && o.sectorType !== "from_list") ||
             o.locationType !== "specific")) ||
         o.hideLocation ||
@@ -329,7 +341,7 @@ export function encounterProblem(quest: {
       return "Only a battle can name an opponent.";
     if (o.task === "dialog" && (step?.seconds || step?.followUp))
       return "Dialogue choices advance immediately. Put the reply on the next stop.";
-    if (o.task === "defeat_opponents") {
+    if (o.task === "defeat_opponents" || o.task === "start_battle") {
       const roster = o.opponentAIs;
       if (
         !roster?.length ||

@@ -22,6 +22,7 @@ import {
   isPreparedHealingWin,
   showsPreparedHealingHint,
 } from "@/libs/itemHealing";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -92,6 +93,22 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
   const lesson = battleRef.current?.extraState.combatLesson;
   const isLesson = !!lesson;
+  const selectMission = useSetAtom(selectMissionAtom);
+  const returnToPost = !!battle?.extraState.lessonAtPost;
+  // A reload inside combat loses the map selection. Only a posted attempt can resume here.
+  const resumeLesson = (runs: NonNullable<typeof userData>["userQuests"]) => {
+    if (!returnToPost || !lesson) return;
+    const run = runs?.find(({ quest, endAt, completed }) => {
+      const first = quest.content.objectives[0];
+      return (
+        !endAt &&
+        !completed &&
+        first?.task === "start_battle" &&
+        first.combatLesson === lesson
+      );
+    });
+    if (run) selectMission(run.questId, "resume");
+  };
   const lessonPassed = lesson && result.outcome === "Won";
   const isPyramid = getIsolatedPyramid(userData);
   const showQuestMap =
@@ -161,7 +178,10 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       !userData.battleId &&
       (!toHospital || userData.status === "HOSPITALIZED")
     ) {
-      if (toMap) return;
+      if (toMap) {
+        resumeLesson(userData.userQuests);
+        return;
+      }
       event.preventDefault();
       router.push(resolveReturnPage(userData));
       return;
@@ -184,6 +204,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
         });
         return;
       }
+      if (toMap && profile) resumeLesson(profile.userQuests);
       router.push(toMap ? destination : resolveReturnPage(profile));
     } catch {
       showMutationToast({
@@ -263,13 +284,15 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           >
             <Link
               href={
-                isLesson
-                  ? "/academy"
-                  : isPyramid
-                    ? "/combat"
-                    : toHospital
-                      ? "/hospital"
-                      : "/profile"
+                returnToPost
+                  ? "/travel"
+                  : isLesson
+                    ? "/academy"
+                    : isPyramid
+                      ? "/combat"
+                      : toHospital
+                        ? "/hospital"
+                        : "/profile"
               }
               aria-disabled={isReturnDisabled || undefined}
               aria-busy={isReturningFromTutorial || undefined}
@@ -280,18 +303,23 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                   return;
                 }
                 if (isPyramid) setBattleState(undefined);
-                void handleBattleReturn(event, toHospital ? "/hospital" : "/profile");
+                void handleBattleReturn(
+                  event,
+                  returnToPost ? "/travel" : toHospital ? "/hospital" : "/profile",
+                );
               }}
             >
               {isReturningFromTutorial
                 ? "Returning..."
-                : isLesson
-                  ? "Return to Academy"
-                  : isPyramid
-                    ? "Continue Pyramid"
-                    : isTutorialFight
-                      ? "Continue"
-                      : `Return to ${toHospital ? "Hospital" : "Profile"}`}
+                : returnToPost
+                  ? "Return to instructor"
+                  : isLesson
+                    ? "Return to Academy"
+                    : isPyramid
+                      ? "Continue Pyramid"
+                      : isTutorialFight
+                        ? "Continue"
+                        : `Return to ${toHospital ? "Hospital" : "Profile"}`}
             </Link>
           </Button>
           {showShrineAgain && (

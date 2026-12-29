@@ -561,6 +561,8 @@ export type ExtraState = {
   /** A fight the tutorial teaches by hand: the player's turns have no time limit. */
   tutorialGuided?: boolean;
   combatLesson?: CombatLesson;
+  /** Return to the instructor for posted lessons. Replays always return to the Academy. */
+  lessonAtPost?: boolean;
   lessonProgress?: { step: number; feedback?: string };
   /** Battle IDs distinguish protected NPCs from copies, summons and opponents. */
   protection?: {

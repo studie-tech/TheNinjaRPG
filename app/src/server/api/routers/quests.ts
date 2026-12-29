@@ -66,6 +66,7 @@ import {
   atHandIn,
   canFinishInteraction,
   getVillageEncounter,
+  isPostedLesson,
 } from "@/libs/quest/encounter";
 import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
 import { toQuestListing } from "@/libs/quest/listing";
@@ -1713,6 +1714,7 @@ export const questsRouter = createTRPCRouter({
           user,
           encounter,
           user.questData?.find((t) => t.id === input.questId),
+          isPostedLesson(definition),
         )
       )
         return errorResponse(encounter.handIn.label);
@@ -2018,8 +2020,9 @@ export const questsRouter = createTRPCRouter({
         return errorResponse("Return to the active quest location and try again.");
       // A patrol’s fallback coordinates alone cannot establish that the visitor is there.
       if (
-        objective.task === "defeat_opponents" &&
-        objective.sectorType === "from_list" &&
+        (objective.task === "start_battle" ||
+          (objective.task === "defeat_opponents" &&
+            objective.sectorType === "from_list")) &&
         (!goal.locationChecked || goal.checkedPost !== step.anchor)
       )
         return errorResponse(
@@ -2076,7 +2079,10 @@ export const questsRouter = createTRPCRouter({
             dialogNextObjectiveId: input.nextObjectiveId,
           },
         ]);
-        if (objective.task === "defeat_opponents") {
+        if (
+          objective.task === "defeat_opponents" ||
+          objective.task === "start_battle"
+        ) {
           const opponent = consequences.find(
             (c) =>
               c.type === "combat" &&
@@ -2399,11 +2405,17 @@ export const questsRouter = createTRPCRouter({
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
       const tracker = user.questData?.find((t) => t.id === input.questId);
+      const activeAttempt = user.userQuests.find(
+        (entry) => entry.questId === input.questId && !entry.endAt,
+      );
       // Lesson controls can omit the objective when there is exactly one lost fight.
       const losses =
         tracker?.goals.filter(
           (goal) =>
-            canRetryQuestBattle(goal) &&
+            (canRetryQuestBattle(goal) ||
+              (!goal.done &&
+                goal.sector !== undefined &&
+                isPostedLesson(activeAttempt?.quest))) &&
             (input.objectiveId === undefined || goal.id === input.objectiveId),
         ) ?? [];
       if (losses.length > 1)
@@ -2418,12 +2430,11 @@ export const questsRouter = createTRPCRouter({
           getIsolatedPyramid(user)?.questId !== input.questId)
       )
         return errorResponse("Finish your current battle before retrying a quest");
-      const activeAttempt = user.userQuests.find(
-        (entry) => entry.questId === input.questId && !entry.endAt,
-      );
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
+      if (activeAttempt?.quest && getVillageEncounter(activeAttempt.quest, user))
+        return errorResponse("Return to your instructor to retry the lesson.");
       const { trackers, notifications, consequences } = getNewTrackers(user, [
         { task: "retry_battle", questId: input.questId, objectiveId: goal.id },
       ]);

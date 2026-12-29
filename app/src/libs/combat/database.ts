@@ -1578,9 +1578,13 @@ export const updateUser = async (
       if (result.outcome === "Won")
         updatedQuestIds.push(curBattle.extraState.questBattleSource.questId);
       result.notifications.push(
-        result.outcome === "Won"
-          ? "Lesson complete. Claim your quest in the logbook."
-          : "Open your quest to retry the lesson.",
+        curBattle.extraState.lessonAtPost
+          ? result.outcome === "Won"
+            ? "Return to your instructor to finish the lesson."
+            : "Speak to your instructor to try again."
+          : result.outcome === "Won"
+            ? "Lesson complete. Claim your quest in the logbook."
+            : "Open your quest to retry the lesson.",
       );
     }
     if (curBattle.extraState.combatLesson && !curBattle.extraState.questBattleSource)

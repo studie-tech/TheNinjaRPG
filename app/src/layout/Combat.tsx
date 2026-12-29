@@ -1024,6 +1024,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           presentationTopInset: props.presentationTopInset,
           presentationBottomInset: (props.actionInset ?? 0) + bottomInset || undefined,
           action: settledResult ? undefined : props.action,
+          guidedTile,
           settled: !!settledResult,
           actions: precomputedActions,
           userId: props.userId,

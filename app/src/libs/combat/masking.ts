@@ -196,6 +196,7 @@ const maskBattleExtraState = (
     tutorialGuided: state?.tutorialGuided,
     ...(state?.aiEncounter ? { aiEncounter: state.aiEncounter } : {}),
     combatLesson: state?.combatLesson,
+    ...(state?.lessonAtPost ? { lessonAtPost: true } : {}),
     protection: state?.protection,
     lessonProgress: state?.lessonProgress,
     encounter: state?.encounter ? { wave: state.encounter.wave } : undefined,

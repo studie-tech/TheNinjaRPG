@@ -1,5 +1,5 @@
 "use client";
-
+import { useAtomValue } from "jotai";
 import {
   Cookie,
   Eye,
@@ -71,6 +71,7 @@ import { WarFieldActions } from "@/layout/WarFieldActions";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { nonCombatConsume } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { hasRequiredRank } from "@/libs/rank";
 import {
   calcGlobalTravelTime,
@@ -213,14 +214,16 @@ export function TravelView({
     return () => setVisiting(undefined);
   }, [setVisiting, visiting]);
 
+  const encounter = useAtomValue(missionEncounterAtom);
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
   useEffect(() => {
-    if (!destination || !isInteractive) return;
+    if ((!destination && !encounter) || !isInteractive) return;
     if (isTraveling || !sectorLink) setDestination?.(null);
     else if (isGlobal) setActiveTab(sectorLink);
   }, [
     destination,
+    encounter,
     isInteractive,
     isTraveling,
     isGlobal,

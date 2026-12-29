@@ -1,8 +1,7 @@
 "use client";
-import "../styles/mission-encounter.css";
 
-import { useAtom } from "jotai";
-import dynamic from "next/dynamic";
+import { useSetAtom } from "jotai";
+
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import {
@@ -16,7 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   ERRANDS_PER_DAY,
@@ -46,13 +45,11 @@ import MissionPicker, {
 } from "@/layout/MissionPicker";
 import { PageBanner } from "@/layout/PageBanner";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
+import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
 import { acceptsQuickPvp } from "@/libs/quest";
 import { encounterJourney } from "@/libs/quest/encounter";
-import {
-  isVillageAssignment,
-  missionEncounterAtom,
-} from "@/libs/quest/missionEncounter";
+import { isVillageAssignment, selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   filterMissionHallQuests,
   getMissionHallRewardPreview,
@@ -68,16 +65,10 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
-import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
 import { briefingAnchor } from "@/validators/encounter";
 import { getTravelHref } from "@/validators/travel";
-
-const TravelScreen = dynamic(
-  () => import("@/screens/travel/TravelScreen").then((m) => m.TravelScreen),
-  { ssr: false },
-);
 
 interface MissionHallProps {
   userData: NonNullable<UserWithRelations>;
@@ -144,13 +135,13 @@ export default function MissionHall({ userData }: MissionHallProps) {
   );
 
   const { mutate: startRandom, isPending } = useRandomMission();
-  const [encounter, setEncounter] = useAtom(missionEncounterAtom);
-  const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
-  const meet = (stage: "offer" | "briefing" | "resume") => {
-    setEncounter(stage);
-    if (world) void router.push("/travel");
-  };
+  const { openMeeting, viewport } = useVillageMeeting(
+    userData.isOutlaw ? "Crimes Board" : "Mission Hall",
+  );
+  const focus = useSetAtom(selectMissionAtom);
+  const meet = (stage: "offer" | "briefing" | "resume") =>
+    openMeeting(currentQuest?.questId, stage);
   const { mutateAsync: startQuest } = api.quests.startQuest.useMutation({
     meta: { handlesTransportError: true },
   });
@@ -262,24 +253,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
 
   return (
     <>
-      {!world && encounter && !tutorial && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setEncounter(null);
-          }}
-        >
-          <DialogContent
-            aria-describedby={undefined}
-            className="mission-viewport block h-[min(82dvh,720px)] overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white md:max-w-[min(94vw,1120px)]"
-          >
-            <DialogTitle className="sr-only">
-              {userData.isOutlaw ? "Crimes Board" : "Mission Hall"} · Village assignment
-            </DialogTitle>
-            <TravelScreen immersive />
-          </DialogContent>
-        </Dialog>
-      )}
+      {!tutorial && viewport}
       {!currentQuest && (
         <>
           <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
@@ -337,6 +311,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 } else if (canResume) {
                   meet("resume");
                 } else {
+                  focus(currentQuest.questId);
                   void router.push(
                     getTravelHref(
                       journey?.destination ?? { sector: userData.village?.sector },

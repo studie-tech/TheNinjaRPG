@@ -2,7 +2,7 @@
 
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
@@ -117,9 +117,12 @@ import {
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
 } from "@/libs/quest";
+import { encounterJourney } from "@/libs/quest/encounter";
 import {
   isVillageAssignment,
   missionEncounterAtom,
+  missionFocusAtom,
+  selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -204,6 +207,7 @@ import {
   useUserDataRef,
 } from "@/utils/UserContext";
 import { canAccessStructure, villageDirectory } from "@/utils/village";
+import { briefingAnchor } from "@/validators/encounter";
 import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
@@ -257,6 +261,8 @@ const Sector = (props: SectorProps) => {
   );
   const liveZoomRef = useRef<number | null>(null);
   const encounter = useAtomValue(missionEncounterAtom);
+  const selectMission = useSetAtom(selectMissionAtom);
+  const focusId = useAtomValue(missionFocusAtom);
   const missionFrame = useRef<MissionFrame>({});
   const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
@@ -695,16 +701,53 @@ const Sector = (props: SectorProps) => {
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
   // The officer can also draw an ordinary errand and send the player back to the hall.
-  const encounterQuest = thirdPerson
-    ? userQuests?.find(
+  const assignments = thirdPerson
+    ? userQuests?.filter(
         (q) =>
           !q.endAt &&
           !q.completed &&
           (encounter === "offer"
             ? q.quest.questType === "errand"
             : isVillageAssignment(q.quest, profile)),
-      )?.quest
+      )
     : undefined;
+  // Do not carry a claimed assignment's open dialogue onto a concurrent lesson.
+  const selected = assignments?.find((q) => q.questId === focusId);
+  useEffect(() => {
+    if (focusId && userQuests && !selected && encounter !== "offer")
+      selectMission(undefined);
+  }, [focusId, userQuests, selected, encounter, selectMission]);
+  const encounterQuest = (
+    selected ?? (encounter && focusId ? undefined : assignments?.[0])
+  )?.quest;
+  // Check other assignments only on a resident tap. The visible dialogue gets first refusal.
+  const visitResident = useCallback(
+    (key: string) => {
+      const user = userRef.current;
+      if (!user) return false;
+      for (const { quest, endAt, completed } of user.userQuests) {
+        if (endAt || completed || !isVillageAssignment(quest, user)) continue;
+        const journey = encounterJourney(
+          quest,
+          user.questData?.find((q) => q.id === quest.id),
+        );
+        if (!journey) continue;
+        const brief =
+          !journey.underway &&
+          journey.villageSector === sector &&
+          briefingAnchor(quest.content.encounter, user.villageId) === key;
+        if (
+          !brief &&
+          (journey.step.anchor !== key || journey.destination?.sector !== sector)
+        )
+          continue;
+        selectMission(quest.id, brief ? "briefing" : "resume");
+        return true;
+      }
+      return false;
+    },
+    [sector, selectMission, userRef],
+  );
   const liveQuestId =
     encounterQuest && isVillageAssignment(encounterQuest, profile)
       ? encounterQuest.id
@@ -3352,6 +3395,7 @@ const Sector = (props: SectorProps) => {
               hall={ownSector ? missionHall : undefined}
               active={!!encounter || !!liveQuestId}
               quest={encounterQuest}
+              visitResident={visitResident}
               progress={
                 liveQuestId ? questData?.find((t) => t.id === liveQuestId) : undefined
               }

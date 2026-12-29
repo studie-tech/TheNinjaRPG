@@ -96,7 +96,9 @@ export function VillageEncounterEditor({
   const location = locations.find((v) => v.id === locationId) ?? locations[0];
   const anchors = location?.anchors ?? [];
   const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
-  const sharedErrand = !quest.requiredVillage && quest.questType === "errand";
+  const sharedContact =
+    !quest.requiredVillage &&
+    (quest.questType === "errand" || quest.questType === "starter");
   const steps = objectives
     .filter(isVillageStop)
     .map(
@@ -157,6 +159,7 @@ export function VillageEncounterEditor({
   const step = steps.find((s) => s.objectiveId === tab);
   const objective = objectives.find((o) => o.id === tab);
   const battle = objective?.task === "defeat_opponents";
+  const lesson = objective?.task === "start_battle";
   const replies = objective?.task === "dialog" ? objective.nextObjectiveId : undefined;
   const pickup = postPickupSeconds(objective);
   const seconds = pickup || step?.seconds;
@@ -212,7 +215,7 @@ export function VillageEncounterEditor({
   // A field-only draft needs its first village stop before the route can validate.
   const canAddStep = fields.length
     ? quest.requiredVillage && village && (!homeSteps.length || !problem)
-    : !problem;
+    : !problem && objectives[0]?.task !== "start_battle";
   const addStep = () => {
     const first = objectives[0];
     const homeSector = fields.length
@@ -220,6 +223,7 @@ export function VillageEncounterEditor({
       : first &&
           isVillageStop(first) &&
           first.task !== "dialog" &&
+          first.task !== "start_battle" &&
           first.sectorType === "specific"
         ? first.sector
         : undefined;
@@ -321,7 +325,7 @@ export function VillageEncounterEditor({
           <div className="min-w-0">
             {!step && !returning && (
               <>
-                {(!sharedErrand || village?.id !== VILLAGE_SYNDICATE_ID) && (
+                {(!sharedContact || village?.id !== VILLAGE_SYNDICATE_ID) && (
                   <label>
                     Briefing speaker
                     <select
@@ -341,7 +345,7 @@ export function VillageEncounterEditor({
                     </select>
                   </label>
                 )}
-                {(sharedErrand || scene.briefing.boardAnchor) && (
+                {(sharedContact || scene.briefing.boardAnchor) && (
                   <label>
                     Crimes Board speaker
                     <select
@@ -356,7 +360,7 @@ export function VillageEncounterEditor({
                         chooseLocation(boardAnchor ? VILLAGE_SYNDICATE_ID : "");
                       }}
                     >
-                      <option value="">Travel only in the Syndicate</option>
+                      <option value="">Standard quest in the Syndicate</option>
                       <ResidentOptions
                         anchors={board?.anchors ?? []}
                         value={scene.briefing.boardAnchor}
@@ -476,7 +480,8 @@ export function VillageEncounterEditor({
                       onChange={(e) => update({ action: e.target.value })}
                     />
                   </label>
-                  {replies && !step.seconds ? null : battle && !step.seconds ? (
+                  {replies && !step.seconds ? null : (battle || lesson) &&
+                    !step.seconds ? (
                     <span
                       className="self-end whitespace-nowrap"
                       title="Edit opponents and outcomes on the battle objective"
@@ -556,7 +561,7 @@ export function VillageEncounterEditor({
                 onChange={(e) => update({ line: e.target.value })}
               />
             </label>
-            {step && ((!battle && !replies) || step.followUp) && (
+            {step && ((!battle && !lesson && !replies) || step.followUp) && (
               <label>
                 After the action (optional)
                 <textarea

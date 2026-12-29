@@ -17,7 +17,7 @@ import {
   getVillageEncounter,
   pendingScenery,
 } from "@/libs/quest/encounter";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type {
@@ -40,7 +40,7 @@ import { getTravelHref } from "@/validators/travel";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
-  const { map, hall, covered, updateFrame, active } = props;
+  const { map, hall, covered, updateFrame, active, visitResident } = props;
   const [greeting, setGreeting] = useState<string>();
   const setStage = useSetAtom(missionEncounterAtom);
   const { quest, progress } = props;
@@ -94,14 +94,17 @@ export function MissionEncounter(props: Props) {
           storyPlacementId(`post:${a.key}`) === id && postResident(a.post, map.anchors),
       );
       if (!post) return false;
+      if (visitResident?.(post.key)) return true;
       setGreeting(post.key);
       setStage("greeting");
       return true;
     };
     updateFrame({ cast, greet });
     return () => updateFrame({ cast: undefined, greet: undefined });
-  }, [cast, map, setStage, updateFrame]);
-  return active && cast ? <MissionDialogue {...props} greeting={greeting} /> : null;
+  }, [cast, map, setStage, updateFrame, visitResident]);
+  return active && cast ? (
+    <MissionDialogue key={quest?.id} {...props} greeting={greeting} />
+  ) : null;
 }
 
 /** Only an active conversation or assignment subscribes to movement and quest mutations. */
@@ -116,6 +119,7 @@ function MissionDialogue({
   greeting,
 }: Props & { greeting?: string }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
+  const focus = useSetAtom(missionFocusAtom);
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
   const {
@@ -143,7 +147,7 @@ function MissionDialogue({
       : undefined;
   // A stale map or a saved ordinary tile cannot stand in for a live field post.
   const missingPost =
-    route?.isFieldBattle &&
+    (route?.isFieldBattle || route?.isLesson) &&
     (!target?.locationChecked ||
       target.checkedPost !== step?.anchor ||
       (target.sector === sector &&
@@ -176,13 +180,17 @@ function MissionDialogue({
     const task = objectiveAt(id)?.task;
     if (task === "collect_item")
       await Promise.all([updateUser(undefined, { revision }), invalidateInventory()]);
-    else if (task === "defeat_opponents" || task === "dialog")
+    else if (
+      task === "defeat_opponents" ||
+      task === "start_battle" ||
+      task === "dialog"
+    )
       await updateUser(undefined, { revision });
   };
   const interaction = api.quests.interactAtPost.useMutation({
     onMutate: (input) => {
-      if (objectiveAt(input.objectiveId)?.task === "defeat_opponents")
-        prepareCombatEntry();
+      const task = objectiveAt(input.objectiveId)?.task;
+      if (task === "defeat_opponents" || task === "start_battle") prepareCombatEntry();
       return prepareUserUpdate();
     },
     onSuccess: async (result, input, revision) => {
@@ -322,6 +330,7 @@ function MissionDialogue({
   }, [stage, arrived, !!step, busy, returning, setStage, moving]);
   useEffect(() => {
     if (!stage || busy || idle) return;
+    if (scene && quest) focus(quest.id);
     if (offer && scene) setStage("briefing");
     else if ((!offer && !scene) || (briefing && !inVillage)) setStage(null);
     else if (stage === "resume" && destination && !missingPost) go();
@@ -329,6 +338,8 @@ function MissionDialogue({
       setStage("walking");
     else if (stage === "followUp" && !previous) setStage("walking");
   }, [
+    focus,
+    quest,
     stage,
     busy,
     idle,
@@ -508,7 +519,9 @@ function MissionDialogue({
     : offer
       ? "Draw a random errand"
       : reward
-        ? "Collect reward"
+        ? route?.isLesson
+          ? "Finish lesson"
+          : "Collect reward"
         : idle
           ? "Farewell"
           : working && step
@@ -696,6 +709,7 @@ export type MissionFrame = {
 type Props = {
   active: boolean;
   quest?: Quest;
+  visitResident?: (key: string) => boolean;
   progress?: QuestTrackerType;
   sector: number;
   map: NormalizedSectorMap | null | undefined;
