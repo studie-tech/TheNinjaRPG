@@ -909,6 +909,7 @@ export const questsRouter = createTRPCRouter({
       // tierLevel is unique and only meaningful for tier quests; anything else stores NULL
       // so a stray 0 can never block creating or copying other quests.
       if (input.data.questType !== "tier") input.data.tierLevel = null;
+      const encounter = input.data.content.encounter ?? input.data.content.postDialogue;
       const fields =
         input.data.content.encounter && !input.data.hidden
           ? fieldBattles(input.data.content.objectives)
@@ -932,7 +933,7 @@ export const questsRouter = createTRPCRouter({
         validateTitleRewardIds(ctx.drizzle, input.data.content),
         validateQuestStructures(ctx.drizzle, input.data),
         validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
-        input.data.content.encounter && !input.data.hidden
+        encounter && !input.data.hidden
           ? publishedVillagePosts(ctx.drizzle, sectors)
           : undefined,
       ]);
@@ -988,7 +989,6 @@ export const questsRouter = createTRPCRouter({
       if (!check) {
         return { success: false, message: `Objective flow invalid: ${message}` };
       }
-      const encounter = input.data.content.encounter;
       if (encounter && posts) {
         const eligible = posts.villages.filter((v) =>
           usesEncounterPosts(input.data.requiredVillage, encounter, v),
@@ -1001,7 +1001,8 @@ export const questsRouter = createTRPCRouter({
           return errorResponse("The Crimes Board needs a published Syndicate map.");
         for (const village of eligible) {
           const problem =
-            encounterSectorProblem(input.data.content.objectives, village.sector) ??
+            (input.data.content.encounter &&
+              encounterSectorProblem(input.data.content.objectives, village.sector)) ??
             missingPost(encounter, village.anchors, village.id, fields);
           if (problem) return errorResponse(`${village.name}: ${problem}`);
         }
@@ -1032,7 +1033,7 @@ export const questsRouter = createTRPCRouter({
         !input.data.hidden &&
         input.data.questType !== "village_mission" &&
         !isConcurrentWarMission &&
-        !input.data.content.encounter &&
+        !encounter &&
         !hasMainSceneCharacters &&
         !allObjectivesHaveSceneCharacters
       ) {

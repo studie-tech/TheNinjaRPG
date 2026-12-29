@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  POST_DIALOGUE_QUEST_TYPES,
   QUEST_MAX_ATTACKERS,
   type QuestType,
   VILLAGE_ENCOUNTER_QUEST_TYPES,
@@ -159,8 +160,23 @@ export const villageEncounter = z.object({
 });
 export type VillageEncounter = z.infer<typeof villageEncounter>;
 
+/** Optional visits use one permanent resident. No position, timer or reply advances a tracker. */
+const topic = conversation.extend({ label });
+export const postDialogue = z.strictObject({
+  briefing: villageEncounter.shape.briefing.extend({ anchor }),
+  topics: z
+    .array(topic.extend({ objectiveId: z.string().min(1).max(191) }).strict())
+    .min(1)
+    .max(50),
+  ending: topic.strict(),
+});
+export type PostDialogue = z.infer<typeof postDialogue>;
+
 /** A shared errand can name a Syndicate resident in place of its village speaker. */
-export function briefingAnchor(scene?: VillageEncounter, villageId?: string | null) {
+export function briefingAnchor(
+  scene?: VillageEncounter | PostDialogue,
+  villageId?: string | null,
+) {
   const briefing = scene?.briefing;
   return villageId === VILLAGE_SYNDICATE_ID
     ? (briefing?.boardAnchor ?? briefing?.anchor)
@@ -170,7 +186,7 @@ export function briefingAnchor(scene?: VillageEncounter, villageId?: string | nu
 /** Quest and map publication must agree on which villages need the route's posts. */
 export function usesEncounterPosts(
   requiredVillage: string | null | undefined,
-  scene: VillageEncounter | undefined,
+  scene: VillageEncounter | PostDialogue | undefined,
   village: { id: string; type: string },
 ) {
   return requiredVillage
@@ -236,6 +252,7 @@ export function encounterProblem(quest: {
   publicLocations?: boolean;
   content: {
     encounter?: VillageEncounter;
+    postDialogue?: PostDialogue;
     objectives: readonly {
       id: string;
       task: string;
@@ -257,7 +274,27 @@ export function encounterProblem(quest: {
     }[];
   };
 }) {
-  const { encounter, objectives } = quest.content;
+  const { encounter, objectives, postDialogue: visit } = quest.content;
+  if (visit) {
+    if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
+      return "Optional visits belong to achievements, tiers and dailies without an assigned route.";
+    if (quest.requiredVillage && visit.briefing.boardAnchor)
+      return "Choose just the local speaker for a village-specific visit.";
+    const ids = new Set(visit.topics.map((t) => t.objectiveId));
+    if (
+      ids.size !== visit.topics.length ||
+      ids.size !== objectives.length ||
+      objectives.some((o) => !ids.delete(o.id))
+    )
+      return "Each objective needs exactly one conversation topic.";
+    if (
+      [visit.briefing, ...visit.topics, visit.ending].some((d) =>
+        d.questions.some((q) => q.showDetail),
+      )
+    )
+      return "Optional visits stay with the speaker. Remove prop close-ups.";
+    return;
+  }
   if (!encounter) return;
   if (
     !VILLAGE_ENCOUNTER_QUEST_TYPES.includes(quest.questType) ||
@@ -462,12 +499,18 @@ export function encounterSectorProblem(
 
 /** A route must remain playable in every village where it can be drawn. */
 export function missingPost(
-  encounter: VillageEncounter,
+  encounter: VillageEncounter | PostDialogue,
   anchors: readonly PostAnchor[],
   villageId?: string,
   fields: readonly FieldBattle[] = [],
 ) {
   const briefing = briefingAnchor(encounter, villageId);
+  if ("topics" in encounter) {
+    const speaker = anchors.find((a) => a.key === briefing)?.post?.resident;
+    if (!speaker || speaker.onVisit)
+      return `Choose a permanent resident at “${briefing}”.`;
+    return;
+  }
   if (briefing && !postResident(anchors.find((a) => a.key === briefing)?.post, anchors))
     return `The briefing post “${briefing}” needs a resident.`;
   for (const step of encounter.steps) {
@@ -488,11 +531,12 @@ export function missingPost(
 
 /** Check only the patrols that can send a player to this sector, even on maps without villages. */
 export function missingFieldPost(
-  encounter: VillageEncounter,
+  encounter: VillageEncounter | PostDialogue,
   anchors: readonly PostAnchor[],
   sector: number,
   fields: readonly FieldBattle[],
 ) {
+  if ("topics" in encounter) return;
   for (const field of fields) {
     if (!field.sectors.includes(sector)) continue;
     const step = encounter.steps.find((s) => s.objectiveId === field.objectiveId);

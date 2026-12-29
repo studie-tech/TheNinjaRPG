@@ -9,6 +9,7 @@ import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
+import { useResidentStories } from "@/hooks/useResidentStories";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
@@ -17,7 +18,11 @@ import {
   getVillageEncounter,
   pendingScenery,
 } from "@/libs/quest/encounter";
-import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
+import {
+  missionEncounterAtom,
+  missionFocusAtom,
+  type ResidentVisit,
+} from "@/libs/quest/missionEncounter";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type {
@@ -41,8 +46,7 @@ import { getTravelHref } from "@/validators/travel";
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
   const { map, hall, covered, updateFrame, active, visitResident } = props;
-  const [greeting, setGreeting] = useState<string>();
-  const setStage = useSetAtom(missionEncounterAtom);
+  const [stage, setStage] = useAtom(missionEncounterAtom);
   const { quest, progress } = props;
   const staged = useMemo(
     () =>
@@ -95,16 +99,87 @@ export function MissionEncounter(props: Props) {
       );
       if (!post) return false;
       if (visitResident?.(post.key)) return true;
-      setGreeting(post.key);
-      setStage("greeting");
+      setStage({ post: post.key });
       return true;
     };
     updateFrame({ cast, greet });
     return () => updateFrame({ cast: undefined, greet: undefined });
   }, [cast, map, setStage, updateFrame, visitResident]);
-  return active && cast ? (
-    <MissionDialogue key={quest?.id} {...props} greeting={greeting} />
-  ) : null;
+  if (!active || !cast) return null;
+  if (stage && typeof stage === "object")
+    return <ResidentConversation {...props} visit={stage} />;
+  return <MissionDialogue key={quest?.id} {...props} />;
+}
+
+/** Only a resident conversation reads optional topics. Keep them out of the movement loop. */
+function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisit }) {
+  const resident = props.map?.anchors.find((a) => a.key === visit.post)?.post?.resident;
+  const greeting = useResidentStories(
+    visit,
+    props.sector,
+    !!resident && !resident.onVisit,
+  );
+  return <MissionDialogue {...props} greeting={greeting} />;
+}
+
+/** Topics and answers only navigate the conversation. Only the quest card pays a reward. */
+function ResidentTopics({
+  greeting,
+  disabled,
+}: {
+  greeting: ReturnType<typeof useResidentStories>;
+  disabled: boolean;
+}) {
+  const setStage = useSetAtom(missionEncounterAtom);
+  const { visit, stories, story, topic, pending, retry } = greeting;
+  const choices: { label: string; next: ResidentVisit }[] = story
+    ? story.topics.map((t) => ({
+        label: t.label,
+        next: { ...visit, topic: t.objectiveId },
+      }))
+    : stories.map((s) => ({
+        label: s.label,
+        next: { post: visit.post, selection: s.selection },
+      }));
+  return (
+    <>
+      {!topic &&
+        choices.map(({ label, next }) => (
+          <button
+            key={next.topic ?? next.selection?.questId}
+            type="button"
+            className="mission-choice"
+            disabled={disabled}
+            onClick={() => setStage(next)}
+          >
+            <ChevronRight size={16} />
+            {label}
+          </button>
+        ))}
+      {visit.selection && (
+        <button
+          type="button"
+          className="mission-choice"
+          disabled={disabled}
+          onClick={() =>
+            setStage({
+              post: visit.post,
+              selection: topic ? visit.selection : undefined,
+            })
+          }
+        >
+          <ChevronLeft size={16} />
+          {topic ? "Back" : "Back to greeting"}
+        </button>
+      )}
+      {pending && <p role="status">Checking for stories…</p>}
+      {retry && (
+        <button type="button" className="mission-choice" onClick={retry}>
+          Couldn’t load stories. Retry
+        </button>
+      )}
+    </>
+  );
 }
 
 /** Only an active conversation or assignment subscribes to movement and quest mutations. */
@@ -117,7 +192,9 @@ function MissionDialogue({
   walk,
   moving,
   greeting,
-}: Props & { greeting?: string }) {
+}: Props & {
+  greeting?: ReturnType<typeof useResidentStories>;
+}) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(missionFocusAtom);
   const world = useActiveLayout() === "sector";
@@ -247,7 +324,7 @@ function MissionDialogue({
   // Return from a question before showing replies that commit the player's choice.
   const reading = inspecting || (!!replies && questionIndex !== undefined);
   const replyMenu = replies && !reading ? step?.objectiveId : undefined;
-  const idle = stage === "greeting";
+  const idle = !!greeting;
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
   const inVillage = route?.villageSector === sector;
@@ -259,7 +336,7 @@ function MissionDialogue({
     briefing || contact
       ? speaker
       : idle
-        ? greeting
+        ? greeting.visit.post
         : stage === "followUp"
           ? previous?.anchor
           : step?.anchor;
@@ -362,7 +439,13 @@ function MissionDialogue({
     ask(undefined);
     setError("");
     setTimer(undefined);
-  }, [stage, quest?.id, step?.objectiveId]);
+  }, [
+    stage,
+    quest?.id,
+    step?.objectiveId,
+    greeting?.story?.selection.attempt,
+    greeting?.topic?.objectiveId,
+  ]);
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
     const stop =
@@ -490,30 +573,35 @@ function MissionDialogue({
       </div>
     );
   const other = offer && quest && !scene;
-  const dialogue = offer
-    ? {
-        line: resident?.greeting ?? dutyOfficer.greeting,
-        questions: [
-          {
-            prompt: "How does it work?",
-            answer: "One errand at a time. Take the next slip and see it through.",
-          },
-        ],
-      }
-    : briefing
-      ? scene?.briefing
-      : reward
-        ? scene?.handIn
-        : working
-          ? step
-          : undefined;
+  const dialogue = greeting
+    ? (greeting.topic ?? greeting.story?.dialogue)
+    : offer
+      ? {
+          line: resident?.greeting ?? dutyOfficer.greeting,
+          questions: [
+            {
+              prompt: "How does it work?",
+              answer: "One errand at a time. Take the next slip and see it through.",
+            },
+          ],
+        }
+      : briefing
+        ? scene?.briefing
+        : reward
+          ? scene?.handIn
+          : working
+            ? step
+            : undefined;
   const reply =
     questionIndex === undefined ? undefined : dialogue?.questions[questionIndex];
   const line = other
     ? quest.name
     : reply?.answer ||
       dialogue?.line ||
-      (idle ? resident?.greeting : previous?.followUp);
+      (idle
+        ? (resident?.greeting ??
+          "This resident is unavailable. Leave the conversation and check the map.")
+        : previous?.followUp);
   const action = reading
     ? "Back"
     : offer
@@ -580,7 +668,11 @@ function MissionDialogue({
       <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
         <div aria-live="polite" className="text-shadow-black text-shadow-lg">
           <p className="text-[11px] font-bold tracking-[.2em] text-amber-200 uppercase">
-            {offer ? "Mission Hall" : idle ? "Village" : quest?.name}
+            {offer
+              ? "Mission Hall"
+              : idle
+                ? (greeting.story?.name ?? "Village")
+                : quest?.name}
             {resident?.role && ` · ${resident.role}`}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">
@@ -608,6 +700,9 @@ function MissionDialogue({
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
+          {greeting && resident && questionIndex === undefined && (
+            <ResidentTopics greeting={greeting} disabled={busy || !ready} />
+          )}
           {replies && !reading ? (
             <fieldset className="flex min-w-0 flex-col gap-1" aria-label={step?.action}>
               {replies.map(({ text, nextObjectiveId }, index) => (

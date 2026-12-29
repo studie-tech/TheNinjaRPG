@@ -117,6 +117,8 @@ import {
 } from "@/validators/combat";
 import {
   encounterProblem,
+  type PostDialogue,
+  postDialogue,
   type VillageEncounter,
   villageEncounter,
 } from "@/validators/encounter";
@@ -1166,6 +1168,7 @@ export type QuestNodePositions = z.infer<typeof questNodePositionsSchema>;
 
 export type QuestContentType = {
   encounter?: VillageEncounter;
+  postDialogue?: PostDialogue;
   nodePositions?: QuestNodePositions;
   /** Personal-run item requirements, consumed once when the run starts. */
   entryItems?: z.infer<typeof questEntryItemsSchema>;
@@ -1235,6 +1238,7 @@ export const QuestValidatorRawSchema = z.object({
     ...questRunFields,
     nodePositions: questNodePositionsSchema.optional(),
     encounter: villageEncounter.optional(),
+    postDialogue: postDialogue.optional(),
     objectives: z.array(AllObjectives),
     reward: QuestReward,
     ...questRewardModeFields,
@@ -1261,7 +1265,11 @@ const questSuperRefine = (
 ) => {
   const problem = encounterProblem(val);
   if (problem)
-    ctx.addIssue({ code: "custom", message: problem, path: ["content", "encounter"] });
+    ctx.addIssue({
+      code: "custom",
+      message: problem,
+      path: ["content", val.content.postDialogue ? "postDialogue" : "encounter"],
+    });
   val.content.objectives.forEach((objective, index) => {
     if (
       objective.task === "protect_ally" &&

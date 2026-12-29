@@ -159,7 +159,7 @@ export const worldMapRouter = createTRPCRouter({
             ...new Set([
               ...(r.route.briefing.anchor ? [r.route.briefing.anchor] : []),
               ...(r.route.briefing.boardAnchor ? [r.route.briefing.boardAnchor] : []),
-              ...r.route.steps.map((s) => s.anchor),
+              ...("steps" in r.route ? r.route.steps.map((s) => s.anchor) : []),
             ]),
           ],
         })),

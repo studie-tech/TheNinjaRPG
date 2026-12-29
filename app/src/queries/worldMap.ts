@@ -3,7 +3,10 @@
  */
 import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
+import {
+  POST_DIALOGUE_QUEST_TYPES,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
+} from "@/drizzle/constants";
 import {
   actionLog,
   dungeon,
@@ -379,13 +382,16 @@ export const listVillageEncounters = (client: DrizzleClient) =>
       patrol: sql<
         string | null
       >`IF(JSON_CONTAINS(JSON_EXTRACT(${quest.content}, '$.objectives[*].sectorType'), '"from_list"'), CAST(JSON_EXTRACT(${quest.content}, '$.objectives') AS CHAR), NULL)`,
-      route: sql<string>`CAST(JSON_EXTRACT(${quest.content}, '$.encounter') AS CHAR)`,
+      route: sql<string>`CAST(COALESCE(JSON_EXTRACT(${quest.content}, '$.encounter'),JSON_EXTRACT(${quest.content}, '$.postDialogue')) AS CHAR)`,
     })
     .from(quest)
     .where(
       and(
-        inArray(quest.questType, [...VILLAGE_ENCOUNTER_QUEST_TYPES]),
+        inArray(quest.questType, [
+          ...VILLAGE_ENCOUNTER_QUEST_TYPES,
+          ...POST_DIALOGUE_QUEST_TYPES,
+        ]),
         eq(quest.hidden, false),
-        sql`JSON_CONTAINS_PATH(${quest.content},'one','$.encounter') = 1`,
+        sql`JSON_CONTAINS_PATH(${quest.content},'one','$.encounter','$.postDialogue') = 1`,
       ),
     );

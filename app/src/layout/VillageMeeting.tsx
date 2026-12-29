@@ -6,7 +6,11 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useNavigationRouter } from "@/hooks/navigation";
-import { missionEncounterAtom, selectMissionAtom } from "@/libs/quest/missionEncounter";
+import {
+  missionEncounterAtom,
+  type ResidentVisit,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
 import { useActiveLayout } from "@/utils/LayoutContext";
 
 const TravelScreen = dynamic(
@@ -23,13 +27,20 @@ export function useVillageMeeting(title: string) {
   const router = useNavigationRouter();
 
   if (openedHere && !stage) setOpenedHere(false);
+  const showMap = () => {
+    if (world) void router.push("/travel");
+    else setOpenedHere(true);
+  };
+  const openVisit = (visit: ResidentVisit) => {
+    setStage(visit);
+    showMap();
+  };
   const openMeeting = (
     questId: string | undefined,
     next: "offer" | "briefing" | "resume",
   ) => {
     focus(questId, next);
-    if (world) void router.push("/travel");
-    else setOpenedHere(true);
+    showMap();
   };
   const viewport = !world && openedHere && stage && (
     <Dialog
@@ -47,5 +58,5 @@ export function useVillageMeeting(title: string) {
       </DialogContent>
     </Dialog>
   );
-  return { openMeeting, viewport };
+  return { openMeeting, openVisit, viewport };
 }

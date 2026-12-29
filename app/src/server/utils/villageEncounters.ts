@@ -5,7 +5,11 @@ import {
   listVillagePosts,
 } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
-import { fieldBattles, type VillageEncounter } from "@/validators/encounter";
+import {
+  fieldBattles,
+  type PostDialogue,
+  type VillageEncounter,
+} from "@/validators/encounter";
 
 const withPosts = <T extends { anchors: string | null }>({ anchors, ...row }: T) => ({
   ...row,
@@ -37,7 +41,7 @@ export async function villageRoutes(client: DrizzleClient) {
       ? [
           {
             ...r,
-            route: JSON.parse(r.route) as VillageEncounter,
+            route: JSON.parse(r.route) as VillageEncounter | PostDialogue,
             fields: r.patrol ? fieldBattles(JSON.parse(r.patrol)) : [],
           },
         ]

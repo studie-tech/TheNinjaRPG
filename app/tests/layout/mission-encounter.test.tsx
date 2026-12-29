@@ -57,7 +57,11 @@ function mockEncounter() {
     }) => ({ mutate: interact, isPending: false }),
   );
   Object.assign(vi.spyOn(client, "api" as never), {
-    quests: { interactAtPost: { useMutation } },
+    quests: {
+      interactAtPost: { useMutation },
+      getAll: { useQuery: () => ({}) },
+      getAchievementCatalogue: { useQuery: () => ({}) },
+    },
   });
   return { interact, checkRewards, push, prepareCombatEntry, loadBattle, useMutation };
 }

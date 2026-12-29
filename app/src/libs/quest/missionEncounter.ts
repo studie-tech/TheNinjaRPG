@@ -14,6 +14,13 @@ export const isVillageAssignment = (
 /** A lesson and a board assignment can be active together. Keep the chosen route across a battle. */
 export const missionFocusAtom = atom<string | undefined>(undefined);
 
+/** A visit never selects, advances or abandons a route. A daily can reuse a history row. */
+export type ResidentVisit = {
+  post: string;
+  selection?: { questId: string; attempt: string };
+  topic?: string;
+};
+
 /** Only presentation is transient. Actual progress belongs to the active quest tracker. */
 export const missionEncounterAtom = atom<
   | "offer"
@@ -21,7 +28,7 @@ export const missionEncounterAtom = atom<
   | "resume"
   | "interact"
   | "followUp"
-  | "greeting"
+  | ResidentVisit
   | "walking"
   | "reward"
   | null

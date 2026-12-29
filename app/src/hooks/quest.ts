@@ -162,7 +162,13 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
         await Promise.allSettled([
           refetch(),
           utils.quests.getAchievementCatalogue.invalidate(),
-          ...(quest.content.encounter || variables.data.content.encounter
+          ...(quest.questType === "tier" || variables.data.questType === "tier"
+            ? [utils.quests.getAll.invalidate({ questType: "tier", hidden: false })]
+            : []),
+          ...(quest.content.encounter ||
+          variables.data.content.encounter ||
+          quest.content.postDialogue ||
+          variables.data.content.postDialogue
             ? [utils.worldMap.encounterPosts.invalidate()]
             : []),
         ]);
@@ -216,6 +222,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       content: {
         nodePositions: data.content.nodePositions,
         encounter: data.content.encounter,
+        postDialogue: data.content.postDialogue,
         entryItems: data.content.entryItems,
         isolated: data.content.isolated,
         sceneBackground: data.sceneBackground,
@@ -270,10 +277,19 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   const setObjectives = (values: AllObjectivesType[]) => {
     // Undo runs from the removal render. Prefer later edits and recover only the missing node.
     const latest = form.getValues("content") as ZodQuestFormType["content"];
-    const encounter = latest.encounter;
+    const { encounter, postDialogue } = latest;
     const newContent = {
       ...latest,
       objectives: values,
+      postDialogue: postDialogue && {
+        ...postDialogue,
+        topics: values.flatMap(
+          ({ id }) =>
+            postDialogue.topics.find((t) => t.objectiveId === id) ??
+            content.postDialogue?.topics.find((t) => t.objectiveId === id) ??
+            [],
+        ),
+      },
       encounter: encounter && {
         ...encounter,
         steps: values

@@ -20,6 +20,8 @@ import {
   isVillageStop,
   missingFieldPost,
   missingPost,
+  type PostDialogue,
+  postDialogue,
   postPickupSeconds,
   postResident,
   usesEncounterPosts,
@@ -174,15 +176,6 @@ export function VillageEncounterEditor({
     else if (returning) change({ ...scene, handIn: { ...scene.handIn, ...patch } });
     else change({ ...scene, briefing: { ...scene.briefing, ...patch } });
   };
-  const updateQuestion = (
-    index: number,
-    patch: Partial<(typeof dialogue.questions)[number]>,
-  ) =>
-    update({
-      questions: dialogue.questions.map((q, i) =>
-        i === index ? { ...q, ...patch } : q,
-      ),
-    });
   const target =
     step ??
     (returning
@@ -571,62 +564,12 @@ export function VillageEncounterEditor({
                 />
               </label>
             )}
-            {dialogue.questions.map((q, i) => (
-              <div className="mb-1 rounded border p-2" key={i}>
-                <label>
-                  Player question
-                  <input
-                    className={field}
-                    value={q.prompt}
-                    onChange={(e) => updateQuestion(i, { prompt: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Reply
-                  <textarea
-                    className={field}
-                    value={q.answer}
-                    onChange={(e) => updateQuestion(i, { answer: e.target.value })}
-                  />
-                </label>
-                {step && (prop?.closeUp || q.showDetail) && (
-                  <label className="mb-2 flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={!!q.showDetail}
-                      onChange={(e) =>
-                        updateQuestion(i, { showDetail: e.target.checked || undefined })
-                      }
-                    />
-                    {prop?.closeUp
-                      ? `Show a close-up during the reply · ${prop.label}`
-                      : "Show a close-up during the reply (unavailable at this post)"}
-                  </label>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setQuestion(undefined);
-                    update({ questions: dialogue.questions.filter((_, n) => n !== i) });
-                  }}
-                >
-                  Remove question
-                </Button>
-              </div>
-            ))}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={dialogue.questions.length >= 9}
-              onClick={() =>
-                update({
-                  questions: [...dialogue.questions, { prompt: "", answer: "" }],
-                })
-              }
-            >
-              + Optional question
-            </Button>
+            <ConversationQuestions
+              dialogue={dialogue}
+              update={update}
+              prop={prop}
+              setQuestion={step ? setQuestion : undefined}
+            />
           </div>
           <div className="min-w-0">
             {location?.anchors && (
@@ -798,5 +741,323 @@ function PostPreview({
       decorationAssets={decorationAssets}
       terrainRegistry={terrainRegistry}
     />
+  );
+}
+
+/** Questions are optional follow-ups for both assignments and visits. Only staged work can frame a prop. */
+function ConversationQuestions({
+  dialogue,
+  update,
+  prop,
+  setQuestion,
+}: {
+  dialogue: Pick<PostDialogue["briefing"], "questions">;
+  update: (patch: typeof dialogue) => void;
+  prop?: { closeUp?: boolean; label: string };
+  setQuestion?: (index?: number) => void;
+}) {
+  const updateQuestion = (
+    index: number,
+    patch: Partial<(typeof dialogue.questions)[number]>,
+  ) =>
+    update({
+      questions: dialogue.questions.map((q, i) =>
+        i === index ? { ...q, ...patch } : q,
+      ),
+    });
+  return (
+    <>
+      {dialogue.questions.map((q, i) => (
+        <div className="mb-1 rounded border p-2" key={i}>
+          <label>
+            Player question
+            <input
+              className={field}
+              value={q.prompt}
+              onChange={(e) => updateQuestion(i, { prompt: e.target.value })}
+            />
+          </label>
+          <label>
+            Reply
+            <textarea
+              className={field}
+              value={q.answer}
+              onChange={(e) => updateQuestion(i, { answer: e.target.value })}
+            />
+          </label>
+          {setQuestion && (prop?.closeUp || q.showDetail) && (
+            <label className="mb-2 flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!!q.showDetail}
+                onChange={(e) =>
+                  updateQuestion(i, { showDetail: e.target.checked || undefined })
+                }
+              />
+              {prop?.closeUp
+                ? `Show a close-up during the reply · ${prop.label}`
+                : "Show a close-up during the reply (unavailable at this post)"}
+            </label>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setQuestion?.(undefined);
+              update({ questions: dialogue.questions.filter((_, n) => n !== i) });
+            }}
+          >
+            Remove question
+          </Button>
+        </div>
+      ))}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={dialogue.questions.length >= 9}
+        onClick={() =>
+          update({
+            questions: [...dialogue.questions, { prompt: "", answer: "" }],
+          })
+        }
+      >
+        + Optional question
+      </Button>
+    </>
+  );
+}
+
+/** One resident follows the player's progress. Editing a line never rewires the objective graph. */
+export function PostDialogueEditor({
+  quest,
+  disabled,
+  change,
+}: {
+  quest: ZodQuestFormType;
+  disabled: boolean;
+  change: (scene?: PostDialogue) => void;
+}) {
+  const { postDialogue: scene, objectives } = quest.content;
+  const [tab, select] = useState("briefing");
+  const [villageId, chooseVillage] = useState("");
+  const [preview, showPreview] = useState(false);
+  const { data, error } = api.worldMap.encounterPosts.useQuery(undefined, {
+    enabled: !!scene,
+    refetchOnWindowFocus: "always",
+  });
+  const topics = objectives.map(
+    ({ id }) =>
+      scene?.topics.find((t) => t.objectiveId === id) ?? {
+        ...blank,
+        objectiveId: id,
+        label: "",
+      },
+  );
+  if (!scene)
+    return (
+      <ContentBox title="Resident dialogue" initialBreak>
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <p>
+            Let players visit a resident for optional conversations. Progress and
+            rewards stay on the quest card.
+          </p>
+          <Button
+            disabled={disabled || !topics.length}
+            onClick={() => {
+              select("briefing");
+              change({
+                briefing: { ...blank, anchor: "" },
+                topics,
+                ending: { ...blank, label: "" },
+              });
+            }}
+          >
+            Add conversation
+          </Button>
+        </div>
+      </ContentBox>
+    );
+  const villages =
+    data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
+    [];
+  const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
+  const village = villages.find((v) => v.id === villageId) ?? villages[0];
+  const anchor = briefingAnchor(scene, village?.id);
+  const topic = topics.find((t) => t.objectiveId === tab);
+  const ending = tab === "ending";
+  const dialogue = topic ?? (ending ? scene.ending : scene.briefing);
+  const update = (patch: Partial<PostDialogue["ending"]>) => {
+    if (topic)
+      change({
+        ...scene,
+        topics: topics.map((t) => (t === topic ? { ...t, ...patch } : t)),
+      });
+    else if (ending) change({ ...scene, ending: { ...scene.ending, ...patch } });
+    else change({ ...scene, briefing: { ...scene.briefing, ...patch } });
+  };
+  const problem =
+    encounterProblem(quest) ?? postDialogue.safeParse(scene).error?.issues[0]?.message;
+  const speaker = (key: "anchor" | "boardAnchor", location: typeof village) => {
+    const value = scene.briefing[key];
+    return (
+      <label>
+        {key === "anchor" ? "Resident post" : "Syndicate post"}
+        <select
+          className={field}
+          value={value ?? ""}
+          onChange={(e) =>
+            change({
+              ...scene,
+              briefing: {
+                ...scene.briefing,
+                [key]: e.target.value || (key === "anchor" ? "" : undefined),
+              },
+            })
+          }
+        >
+          <option value="">
+            {key === "anchor" ? "Choose a resident" : "No Syndicate visit"}
+          </option>
+          <ResidentOptions
+            value={value}
+            anchors={
+              location?.anchors.filter(
+                (a) => a.post?.resident && !a.post.resident.onVisit,
+              ) ?? []
+            }
+          />
+        </select>
+      </label>
+    );
+  };
+  return (
+    <ContentBox title="Resident dialogue" initialBreak>
+      <fieldset className="@container space-y-3 p-3" disabled={disabled}>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={!topic && !ending ? "default" : "outline"}
+            onClick={() => select("briefing")}
+          >
+            Briefing
+          </Button>
+          {topics.map((t, i) => (
+            <Button
+              key={t.objectiveId}
+              size="sm"
+              variant={topic === t ? "default" : "outline"}
+              onClick={() => select(t.objectiveId)}
+            >
+              {i + 1} · {t.label || "Topic"}
+            </Button>
+          ))}
+          <Button
+            size="sm"
+            variant={ending ? "default" : "outline"}
+            onClick={() => select("ending")}
+          >
+            Ending
+          </Button>
+          <Button
+            className="ml-auto"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Remove this conversation from the draft? Objectives will remain.",
+                )
+              )
+                change();
+            }}
+          >
+            Remove dialogue
+          </Button>
+        </div>
+        <div className="grid gap-3 @2xl:grid-cols-2">
+          <div className="min-w-0">
+            {"label" in dialogue ? (
+              <label>
+                {topic
+                  ? objectives.find((o) => o.id === topic.objectiveId)?.description
+                  : "After completing all objectives"}
+                <input
+                  aria-label="Visit label"
+                  className={field}
+                  value={dialogue.label}
+                  placeholder="Visit label"
+                  onChange={(e) => update({ label: e.target.value })}
+                />
+              </label>
+            ) : (
+              <>
+                {speaker(
+                  "anchor",
+                  !quest.requiredVillage && village?.id === VILLAGE_SYNDICATE_ID
+                    ? villages[0]
+                    : village,
+                )}
+                {!quest.requiredVillage && speaker("boardAnchor", board)}
+              </>
+            )}
+            <label>
+              Spoken line
+              <textarea
+                rows={3}
+                className={field}
+                value={dialogue.line}
+                onChange={(e) => update({ line: e.target.value })}
+              />
+            </label>
+            <ConversationQuestions dialogue={dialogue} update={update} />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <label>
+              Rehearse in
+              <select
+                className={field}
+                value={village?.id ?? ""}
+                onChange={(e) => chooseVillage(e.target.value)}
+              >
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {village && anchor && !missingPost(scene, village.anchors, village.id) && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => showPreview(!preview)}
+                >
+                  {preview ? "Close 3D preview" : "Preview in 3D"}
+                </Button>
+                {preview && (
+                  <PostPreview
+                    sector={village.sector}
+                    focus={anchor}
+                    visit={false}
+                    showDetail={false}
+                  />
+                )}
+              </>
+            )}
+            <p className="font-semibold">Publication checks</p>
+            {(error || problem) && <p role="alert">{error?.message ?? problem}</p>}
+            {data && !villages.length && (
+              <p role="alert">Choose a playable home village.</p>
+            )}
+            {villages.map((v) => (
+              <p key={v.id}>
+                {v.name} · {missingPost(scene, v.anchors, v.id) ?? "✓ Ready"}
+              </p>
+            ))}
+          </div>
+        </div>
+      </fieldset>
+    </ContentBox>
   );
 }

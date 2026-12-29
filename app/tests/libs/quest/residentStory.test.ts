@@ -1,0 +1,206 @@
+import { describe, expect, it } from "bun:test";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import { residentHome, residentStory } from "@/libs/quest/residentStory";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
+import {
+  encounterProblem,
+  missingFieldPost,
+  missingPost,
+  postDialogue,
+  usesEncounterPosts,
+} from "@/validators/encounter";
+import { QuestFormSchema, QuestTracker, QuestValidator } from "@/validators/objectives";
+import { trackerQuest, trackerUser } from "../../setup/quest";
+
+const line = { line: "How is training going?", questions: [] };
+const visit = postDialogue.parse({
+  briefing: { ...line, anchor: "hall", boardAnchor: "contact" },
+  topics: [
+    { ...line, objectiveId: "spar", label: "Practice" },
+    { ...line, objectiveId: "train", label: "Level up" },
+    { ...line, objectiveId: "fight", label: "Battle" },
+  ],
+  ending: { line: "You did it.", questions: [], label: "Results" },
+});
+const daily = trackerQuest(
+  "training",
+  [
+    { id: "spar", task: "spars_won", value: 2, nextObjectiveId: "train" },
+    { id: "train", task: "user_level", value: 3, nextObjectiveId: "fight" },
+    { id: "fight", task: "pvp_kills", value: 2 },
+  ],
+  "daily",
+  {
+    description: "Train.",
+    successDescription: "Well done.",
+    tierLevel: null,
+    startsAt: null,
+    content: { postDialogue: visit },
+  },
+);
+const user = trackerUser([daily], [], {
+  status: "AWAKE",
+  tutorialOn: false,
+  village: { id: "v1", type: "VILLAGE", sector: 1 },
+});
+const home = residentHome(user);
+const quest = user.userQuests[0]?.quest;
+if (!home || !quest) throw new Error("Missing training quest or village");
+const attempt = { id: "row", startedAt: new Date(0), completed: 0 };
+const fresh = QuestTracker.parse({
+  id: quest.id,
+  startAt: attempt.startedAt.toISOString(),
+});
+const midway = QuestTracker.parse({
+  ...fresh,
+  goals: [
+    { id: "spar", done: true, selectedNextObjectiveId: "train" },
+    { id: "train", done: true, selectedNextObjectiveId: "fight" },
+  ],
+});
+const done = QuestTracker.parse({
+  ...fresh,
+  goals: [...midway.goals, { id: "fight", value: 2 }],
+});
+const receipt = { ...attempt, id: "paid", completed: 1, endAt: new Date(1) };
+
+describe("Optional resident posts", () => {
+  it.each(["daily", "achievement", "tier"])(
+    "preserves %s dialogue through the staff form and server validator",
+    (questType) => {
+      const draft = QuestFormSchema.parse({
+        ...daily,
+        questType,
+        tierLevel: questType === "tier" ? 1 : null,
+      });
+      expect(QuestValidator.parse(draft).content.postDialogue).toEqual(visit);
+    },
+  );
+
+  it("rejects missions and village-specific board overrides", () => {
+    expect(encounterProblem({ ...quest, questType: "mission" })).toBeDefined();
+    expect(encounterProblem({ ...quest, requiredVillage: home.id })).toBeDefined();
+  });
+
+  it("pairs every objective ID with exactly one topic", () => {
+    const { topics } = visit;
+    const { objectives } = quest.content;
+    const duplicate = topics.map((t, i) => (i ? t : { ...t, objectiveId: "train" }));
+    for (const patch of [
+      { postDialogue: { ...visit, topics: topics.slice(1) } },
+      { postDialogue: { ...visit, topics: duplicate } },
+      { objectives: objectives.map((o, i) => (i ? o : { ...o, id: "train" })) },
+    ]) {
+      const content = { ...daily.content, ...patch };
+      const result = QuestValidator.safeParse({ ...daily, content });
+      expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([
+        "content",
+        "postDialogue",
+      ]);
+    }
+  });
+
+  it("checks each permanent speaker on its own map, independent of patrol sectors", () => {
+    const board = { ...home, id: VILLAGE_SYNDICATE_ID, type: "OUTLAW" as const };
+    const local = { ...visit, briefing: { ...line, anchor: "hall" } };
+    expect(usesEncounterPosts(null, local, board)).toBe(false);
+    expect(usesEncounterPosts(null, visit, board)).toBe(true);
+    expect(usesEncounterPosts(null, visit, home)).toBe(true);
+    expect(usesEncounterPosts(home.id, local, board)).toBe(false);
+    expect(residentStory(board, quest, attempt, fresh)?.post).toBe("contact");
+    const post = { side: 1, resident: dutyOfficer };
+    const hall = [{ key: "hall", post }];
+    const contact = [{ key: "contact", post }];
+    expect(missingPost(visit, hall, home.id)).toBeUndefined();
+    expect(missingPost(visit, hall, board.id)).toContain("contact");
+    expect(missingPost(visit, contact, board.id)).toBeUndefined();
+    expect(missingPost(visit, contact, home.id)).toContain("hall");
+    expect(
+      missingFieldPost(visit, [], 4, [{ objectiveId: "fight", sectors: [4] }]),
+    ).toBeUndefined();
+  });
+
+  it("rejects transient and borrowed speakers even when a visitor can be resolved", () => {
+    const post = { side: 1, resident: { ...dutyOfficer, onVisit: true as const } };
+    expect(missingPost(visit, [{ key: "hall", post }], home.id)).toContain("hall");
+    const borrowed = [
+      { key: "source", post },
+      { key: "hall", post: { side: 1, visitorFrom: "source" } },
+    ];
+    expect(missingPost(visit, borrowed, home.id)).toContain("hall");
+  });
+});
+
+describe("Resident stories", () => {
+  it("keeps the tutorial, protected runs and unavailable players out of visits", () => {
+    expect(residentHome({ ...user, villageId: "other" })).toBeUndefined();
+    expect(residentHome({ ...user, tutorialOn: true })).toBeUndefined();
+    expect(residentHome({ ...user, status: "ASLEEP" })).toBeUndefined();
+    expect(
+      residentHome({
+        ...user,
+        minigameRunId: "run",
+        minigameProtectionUntil: new Date(Date.now() + 60_000),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("offers only the active step along a consecutive path", () => {
+    const chain = { ...quest, consecutiveObjectives: true };
+    expect(residentStory(home, chain, attempt, fresh)).toMatchObject({
+      post: "hall",
+      label: "Practice",
+      dialogue: visit.briefing,
+      topics: visit.topics.slice(0, 1),
+    });
+    expect(residentStory(home, chain, attempt, midway)?.topics).toEqual(
+      visit.topics.slice(2),
+    );
+  });
+
+  it("groups open goals under the quest name until only one remains", () => {
+    expect(residentStory(home, quest, attempt, fresh)).toMatchObject({
+      label: quest.name,
+      topics: visit.topics,
+    });
+    expect(residentStory(home, quest, attempt, midway)).toMatchObject({
+      label: "Battle",
+      topics: visit.topics.slice(2),
+    });
+  });
+
+  it("shows a daily ending before claim and starts a fresh conversation when the row resets", () => {
+    const ending = residentStory(home, quest, attempt, done);
+    expect(ending).toMatchObject({ dialogue: visit.ending, topics: [] });
+    expect(residentStory(home, quest, receipt, done)).toBeUndefined();
+    const next = { ...attempt, startedAt: new Date(2) };
+    const reset = residentStory(home, quest, next, fresh);
+    expect(reset?.topics).toEqual(visit.topics);
+    expect(reset?.selection).not.toEqual(ending?.selection);
+  });
+
+  it.each(["achievement", "tier"] as const)(
+    "replays a claimed %s without a tracker",
+    (questType) => {
+      const permanent = { ...quest, questType };
+      const ending = residentStory(home, permanent, attempt, done);
+      const replay = residentStory(home, permanent, receipt);
+      expect(replay?.selection).toEqual(ending?.selection);
+      expect(replay).toMatchObject({
+        dialogue: visit.ending,
+        label: visit.ending.label,
+        topics: [],
+      });
+    },
+  );
+
+  it("skips missing trackers, failures, abandoned attempts and hidden quests", () => {
+    expect(residentStory(home, quest, attempt)).toBeUndefined();
+    const failed = { ...done, failed: true };
+    expect(residentStory(home, quest, attempt, failed)).toBeUndefined();
+    const ended = { ...attempt, endAt: new Date(1) };
+    expect(residentStory(home, quest, ended, done)).toBeUndefined();
+    const hidden = { ...quest, hidden: true };
+    expect(residentStory(home, hidden, attempt, fresh)).toBeUndefined();
+  });
+});

@@ -1409,6 +1409,12 @@ export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
   "crime",
   "errand",
 ];
+/** These quests can offer conversations without changing their normal completion rules. */
+export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
+  "achievement",
+  "tier",
+  "daily",
+];
 /** Daily-capped assignments accepted at the Mission Hall. */
 export const MISSION_HALL_QUEST_TYPES: readonly QuestType[] = [
   ...MISSION_HALL_SOLO_QUEST_TYPES,

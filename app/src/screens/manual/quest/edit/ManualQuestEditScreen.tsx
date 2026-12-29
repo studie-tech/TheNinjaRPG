@@ -10,6 +10,7 @@ import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   isPetTaskQuestType,
+  POST_DIALOGUE_QUEST_TYPES,
   VILLAGE_ENCOUNTER_QUEST_TYPES,
   VILLAGE_MISSION_RANK_POINTS,
 } from "@/drizzle/constants";
@@ -41,7 +42,7 @@ import type {
   ZodQuestFormType,
 } from "@/validators/objectives";
 import { QuestFormRawSchema, SimpleObjective } from "@/validators/objectives";
-import { VillageEncounterEditor } from "./VillageEncounterEditor";
+import { PostDialogueEditor, VillageEncounterEditor } from "./VillageEncounterEditor";
 
 /** Load quest data and enforce staff access before mounting the editing form. */
 export function ManualQuestEditScreen(props: { params: { questid: string } }) {
@@ -302,6 +303,20 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
             setObjectives={setObjectives}
             change={(value) =>
               form.setValue("content.encounter", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
+      {props.canSave &&
+        (POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType) ||
+          currentValues.content.postDialogue) && (
+          <PostDialogueEditor
+            quest={currentValues}
+            disabled={isUpdating}
+            change={(value) =>
+              form.setValue("content.postDialogue", value, {
                 shouldDirty: true,
                 shouldValidate: true,
               })
