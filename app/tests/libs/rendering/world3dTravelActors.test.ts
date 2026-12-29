@@ -3381,3 +3381,22 @@ it("frames nearby quarry beside the hunter and yields to manual orbit", () => {
   chase.follow(hunter, 1200, undefined, true);
   expect(chase.yaw()).toBeCloseTo(aimed);
 });
+
+it("picks the opposite shoulder when another hunter would obscure the quarry", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 590 },
+    clientHeight: { value: 640 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  cleanups.push(chase.dispose);
+  const hunter = new Vector3();
+  const quarry = new Vector3(0, 0.6, -1.73);
+  const neighbor = new Group();
+  neighbor.position.x = 0.76;
+  chase.follow(hunter, 100, undefined, true);
+  chase.faceQuarry(hunter, quarry, [{ root: neighbor }]);
+  chase.follow(hunter, 200, undefined, true);
+  expect(quarry.clone().project(chase.camera).x).toBeLessThan(0);
+  expect(neighbor.position.clone().project(chase.camera).x).toBeGreaterThan(0);
+});

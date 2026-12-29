@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import {
   aiProfile,
@@ -257,7 +258,7 @@ describeWithDatabase("Personal hunting trails", () => {
       .update(userData)
       .set({ status: "ASLEEP", autoWakeUp: true })
       .where(eq(userData.userId, "hunter"));
-    const delayed = beforeStatements(db, userData, [() => Bun.sleep(100)]);
+    const delayed = beforeStatements(db, userData, [() => delay(100)]);
     expect(
       (await callerForDatabase(huntingRouter, "hunter", delayed).accept(packet))
         .success,

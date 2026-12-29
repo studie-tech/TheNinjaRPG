@@ -661,13 +661,53 @@ export const createChaseCamera = (
     faceQuarry: (
       hunter: { x: number; z: number },
       target: { x: number; z: number },
+      actors?: Iterable<{ root: { position: Vector3; visible: boolean } }>,
     ) => {
       const dx = hunter.x - target.x,
         dz = hunter.z - target.z;
-      const offset = Math.atan2(1.05, Math.hypot(dx, dz));
-      const angle = orbit.getAzimuthalAngle() - Math.atan2(dx, dz);
+      const bearing = Math.atan2(dx, dz);
+      const angle = orbit.getAzimuthalAngle() - bearing;
       const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
-      turnToQuarry = shortest - (shortest < 0 ? -offset : offset);
+      let offset = Math.sign(shortest || 1) * Math.atan2(1.05, Math.hypot(dx, dz));
+      // Choose a clear shoulder once. Nearby players keep their actual footing.
+      if (actors) {
+        const shot = (yaw: number) =>
+          new Line3(
+            new Vector3(
+              hunter.x + orbit.getDistance() * Math.sin(yaw),
+              0,
+              hunter.z + orbit.getDistance() * Math.cos(yaw),
+            ),
+            new Vector3(target.x, 0, target.z),
+          );
+        const near = shot(bearing + offset);
+        const far = shot(bearing - offset);
+        const body = new Vector3();
+        const nearest = new Vector3();
+        let first = 0.65 ** 2,
+          second = first;
+        for (const { root } of actors) {
+          const { x, z } = root.position;
+          if (
+            !root.visible ||
+            root.position === hunter ||
+            (x - target.x) ** 2 + (z - target.z) ** 2 < 0.04
+          )
+            continue;
+          body.set(x, 0, z);
+          first = Math.min(
+            first,
+            near.closestPointToPoint(body, true, nearest).distanceToSquared(body),
+          );
+          second = Math.min(
+            second,
+            far.closestPointToPoint(body, true, nearest).distanceToSquared(body),
+          );
+        }
+        if (second > first) offset = -offset;
+      }
+      const turn = shortest - offset;
+      turnToQuarry = Math.atan2(Math.sin(turn), Math.cos(turn));
     },
     follow: (
       foot: { x: number; y: number; z: number },

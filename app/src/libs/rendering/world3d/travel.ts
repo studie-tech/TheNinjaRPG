@@ -1076,7 +1076,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (stop && framedSign !== stop) {
           const destination = point(snapshot.sector, target.x, target.y);
           if (destination) {
-            chase.faceQuarry(own, destination);
+            chase.faceQuarry(own, destination, actors.records.values());
             framedSign = stop;
           }
         }
