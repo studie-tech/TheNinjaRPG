@@ -21,7 +21,7 @@ import {
   getCraftingSeconds,
 } from "@/libs/crafting";
 import {
-  getActiveImbuingService,
+  getActiveServiceForSlot,
   getServiceRepairDurability,
   isImbuingService,
   isServiceEquipmentAvailable,
@@ -526,7 +526,7 @@ export const craftingServiceProcedures = {
         : "Your crafting slot is occupied. Wait for your current work and queue to finish";
       if (
         isImbuing
-          ? getActiveImbuingService(user.serviceRequests)
+          ? getActiveServiceForSlot(user.serviceRequests, "IMBUE")
           : (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
             user.queue.some((row) => row.kind === "CRAFT")
       )

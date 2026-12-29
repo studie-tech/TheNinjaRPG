@@ -169,6 +169,15 @@ describeWithDatabase("crafting services escrow and delivery", () => {
   const submit = async (
     service: "CRAFT" | "IMBUE" | "DISIMBUE" | "REPAIR" = "CRAFT",
   ) => {
+    if (service === "DISIMBUE") {
+      const db = await getTestDatabase();
+      await db.insert(userItemImbuement).values({
+        id: "imb",
+        userItemId: "sword",
+        imbuementItemId: "crystal",
+        craftingFinishedAt: new Date(0),
+      });
+    }
     const caller = await callerFor(occupationRouter, "requester");
     return caller.submitServiceRequest({
       crafterId: "crafter",
@@ -211,13 +220,14 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     await db.insert(userCraftingRecipe).values({ userId: "crafter", itemId: "recipe" });
     expect((await accept()).success).toBe(true);
   });
-  const receipt = async () => {
-    const rows = await findOpenServiceRequests(await getTestDatabase(), "requester");
+  const receipt = async (status?: "PENDING" | "ACTIVE") => {
+    const open = await findOpenServiceRequests(await getTestDatabase(), "requester");
+    const rows = status ? open.filter((row) => row.status === status) : open;
     expect(rows).toHaveLength(1);
     return rows[0]!;
   };
   const accept = async () => {
-    const request = await receipt();
+    const request = await receipt("PENDING");
     const caller = await callerFor(occupationRouter, "crafter");
     return caller.respondToServiceRequest({ requestId: request.id, action: "ACCEPT" });
   };
@@ -1148,13 +1158,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     "notifies the crafter to review %s and both participants on completion",
     async (service) => {
       const db = await getTestDatabase();
-      if (service === "DISIMBUE")
-        await db.insert(userItemImbuement).values({
-          id: "imb",
-          userItemId: "sword",
-          imbuementItemId: "crystal",
-          craftingFinishedAt: new Date(0),
-        });
       expect(await submit(service)).toMatchObject({ success: true });
       const messages = await db.query.conversationComment.findMany();
       expect(messages).toHaveLength(1);
@@ -1246,12 +1249,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
   });
   it("returns a disimbued crystal to the requester", async () => {
     const db = await getTestDatabase();
-    await db.insert(userItemImbuement).values({
-      id: "imb",
-      userItemId: "sword",
-      imbuementItemId: "crystal",
-      craftingFinishedAt: new Date(0),
-    });
     expect(await submit("DISIMBUE")).toMatchObject({ success: true });
     expect(await accept()).toMatchObject({ success: true });
     const request = await due();
@@ -1410,26 +1407,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
           .set({ serviceCraftUntil: finishesAt })
           .where(eq(userData.userId, "crafter"));
     };
-    const installImbuement = async () => {
-      const db = await getTestDatabase();
-      await db.insert(userItemImbuement).values({
-        id: "imb",
-        userItemId: "sword",
-        imbuementItemId: "crystal",
-        craftingFinishedAt: new Date(Date.now() - 1000),
-      });
-    };
-    const acceptPending = async () => {
-      const db = await getTestDatabase();
-      const request = await db.query.craftingServiceRequest.findFirst({
-        where: eq(craftingServiceRequest.status, "PENDING"),
-      });
-      const caller = await callerFor(occupationRouter, "crafter");
-      return caller.respondToServiceRequest({
-        requestId: request!.id,
-        action: "ACCEPT",
-      });
-    };
     const craftingWork = {
       "own craft": ownCraft,
       "queued craft": queuedCraft,
@@ -1447,10 +1424,9 @@ describeWithDatabase("crafting services escrow and delivery", () => {
       ),
     )("accepts $service work beside a running $name", async ({ service, start }) => {
       await start();
-      if (service === "DISIMBUE") await installImbuement();
       const before = await requireUser("crafter");
       expect(await submit(service)).toMatchObject({ success: true });
-      expect(await acceptPending()).toMatchObject({ success: true });
+      expect(await accept()).toMatchObject({ success: true });
       expect((await requireUser("crafter")).serviceCraftUntil).toEqual(
         before.serviceCraftUntil,
       );
@@ -1460,7 +1436,7 @@ describeWithDatabase("crafting services escrow and delivery", () => {
       async ({ start }) => {
         await start();
         expect(await submit("CRAFT")).toMatchObject({ success: true });
-        expect(await acceptPending()).toMatchObject({ success: true });
+        expect(await accept()).toMatchObject({ success: true });
       },
     );
     it("ignores hidden, missing, empty and other players' items when checking the crafting slot", async () => {
@@ -1474,14 +1450,14 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         ].map((row) => ({ ...row, craftingFinishedAt: future() })),
       );
       expect(await submit("CRAFT")).toMatchObject({ success: true });
-      expect(await acceptPending()).toMatchObject({ success: true });
+      expect(await accept()).toMatchObject({ success: true });
     });
     it.each(Object.entries(craftingWork).map(([name, start]) => ({ name, start })))(
       "rejects CRAFT work behind a running $name",
       async ({ start }) => {
         await start();
         await submit("CRAFT");
-        expect(await acceptPending()).toMatchObject({
+        expect(await accept()).toMatchObject({
           success: false,
           message:
             "Your crafting slot is occupied. Wait for your current work and queue to finish",
@@ -1494,9 +1470,8 @@ describeWithDatabase("crafting services escrow and delivery", () => {
       ),
     )("rejects $service work behind a running $name", async ({ service, start }) => {
       await start();
-      if (service === "DISIMBUE") await installImbuement();
       expect(await submit(service)).toMatchObject({ success: true });
-      expect(await acceptPending()).toMatchObject({
+      expect(await accept()).toMatchObject({
         success: false,
         message:
           "Your imbuing slot is occupied. Wait for your current imbuing work to finish",
@@ -1601,7 +1576,7 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         })
         .where(eq(craftingServiceRequest.id, "service:active-IMBUE"));
       expect(await submit("IMBUE")).toMatchObject({ success: true });
-      expect(await acceptPending()).toMatchObject({ success: true });
+      expect(await accept()).toMatchObject({ success: true });
     });
     it("starts a due queued craft during an imbue service", async () => {
       await activeService("IMBUE");

@@ -37,7 +37,7 @@ import {
   getTotalItemQuantity,
   toCraftingQueueEntry,
 } from "@/libs/crafting";
-import { getActiveImbuingService } from "@/libs/craftingServices";
+import { getActiveServiceForSlot } from "@/libs/craftingServices";
 import {
   countInventoryBucketSlots,
   getEffectiveStackSize,
@@ -732,7 +732,7 @@ export const occupationRouter = createTRPCRouter({
       const crystalUserItem = userItems.find((ui) => ui.id === input.userCrystalItemId);
 
       // Derived
-      if (getActiveImbuingService(user.serviceRequests))
+      if (getActiveServiceForSlot(user.serviceRequests, "IMBUE"))
         return errorResponse("Your imbuing slot is occupied by a service request");
       const userCraftingRank = getCraftingRank(user.craftingExperience);
       const maxImbuedItems = getEffectiveMaxImbuements(

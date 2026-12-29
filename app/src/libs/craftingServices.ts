@@ -12,19 +12,18 @@ import { hasRequiredSkill } from "@/libs/skillRequirements";
 /** Imbue and disimbue work uses the imbuing slot; craft work uses the crafting slot. */
 export const isImbuingService = (service: (typeof CRAFTING_SERVICES)[number]) =>
   service === "IMBUE" || service === "DISIMBUE";
-/** The accepted service holding a crafter's imbuing slot, from the requests made to them. */
-export const getActiveImbuingService = <
-  T extends Pick<CraftingServiceRequest, "service" | "status" | "finishesAt">,
->(
-  incoming: readonly T[] | undefined,
+/** Find the unfinished service requested from this crafter for the given slot. */
+export const getActiveServiceForSlot = (
+  incoming: readonly CraftingServiceRequest[] | undefined,
+  slot: "CRAFT" | "IMBUE",
   now = new Date(),
 ) =>
   incoming?.find(
     (row) =>
-      isImbuingService(row.service) &&
       row.status === "ACTIVE" &&
-      !!row.finishesAt &&
-      row.finishesAt > now,
+      row.finishesAt !== null &&
+      row.finishesAt > now &&
+      (slot === "CRAFT" ? row.service === "CRAFT" : isImbuingService(row.service)),
   );
 /** An available, unequipped copy can be escrowed; live imbuements remain unavailable. */
 export const isServiceEquipmentAvailable = (

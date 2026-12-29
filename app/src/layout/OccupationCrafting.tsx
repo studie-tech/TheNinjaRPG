@@ -42,7 +42,7 @@ import {
   getImbueBlockedMessage,
   getImbuementRankCapMessage,
 } from "@/libs/crafting";
-import { getActiveImbuingService } from "@/libs/craftingServices";
+import { getActiveServiceForSlot } from "@/libs/craftingServices";
 import {
   calcItemRepairCost,
   finishedImbuementItems,
@@ -262,16 +262,11 @@ export default function OccupationCrafting({
   const openImbueOptions = imbueOptions.filter((option) => option.canAddMoreCrystals);
   const rankCappedItems = imbueOptions.filter((option) => option.rankCapMessage);
   const now = new Date(Date.now() - timeDiff);
-  const craftService = userData?.serviceRequests?.find(
-    (request) =>
-      request.service === "CRAFT" &&
-      request.status === "ACTIVE" &&
-      request.finishesAt &&
-      request.finishesAt > now,
-  );
+  const incoming = userData?.serviceRequests;
+  const craftService = getActiveServiceForSlot(incoming, "CRAFT", now);
+  const imbuingService = getActiveServiceForSlot(incoming, "IMBUE", now);
   const isCraftSlotServing =
     !!userData?.serviceCraftUntil && userData.serviceCraftUntil > now;
-  const imbuingService = getActiveImbuingService(userData?.serviceRequests, now);
   const imbueBlockedMessage = imbuingService
     ? "You can imbue items when the service request finishes."
     : getImbueBlockedMessage(
