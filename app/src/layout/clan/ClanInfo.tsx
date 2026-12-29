@@ -77,7 +77,7 @@ import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
 import type { ClanRouter } from "@/routers/clan";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector, useRequiredUserInfo } from "@/utils/UserContext";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
 import { UploadButton } from "@/utils/uploadthing";
@@ -114,7 +114,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     clanId: u.clanId,
     isOutlaw: u.isOutlaw,
     money: u.money,
-    role: u.role,
+    role: getContentRole(u),
     userId: u.userId,
     village: u.village,
   }));
@@ -436,6 +436,9 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const inClan = !hasLeftGroup && userData.clanId === clanData.id;
   const isInDifferentClan = userData.clanId !== null && userData.clanId !== clanData.id;
   const isLeader = userData.userId === clanData.leaderId;
+  const canTakeLeadership =
+    !hasInstantlyTakenLeadership && !isLeader && canEditClans(userData.role);
+  if (!canTakeLeadership && isInstantJoinModalOpen) setIsInstantJoinModalOpen(false);
   const isCoLeader = checkCoLeader(userData.userId, clanData);
   const leaderLike = isLeader || isCoLeader;
   const hasEligibleSuccessor = clanData.members.some(
@@ -1034,7 +1037,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               </div>
             </Confirm>
           )}
-          {!hasInstantlyTakenLeadership && !isLeader && canEditClans(userData.role) && (
+          {canTakeLeadership && (
             <>
               <Button
                 id="instant-join-lead"

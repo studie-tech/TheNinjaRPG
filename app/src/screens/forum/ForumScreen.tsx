@@ -115,6 +115,9 @@ function ForumBrowse({
   }, [boardId, appliedAuthor, appliedSince, appliedUntil, updateUrl]);
   const { data: context, isPending, error, refetch } = api.forum.getContext.useQuery();
   const boards = context?.boards;
+  // Browser history can restore a board the current viewer can no longer read.
+  if (boardId && boards && !boards.some((b) => b.id === boardId && b.permissions.read))
+    setBoardId("");
   const topics = api.forum.getThreads.useInfiniteQuery(
     {
       limit: 20,

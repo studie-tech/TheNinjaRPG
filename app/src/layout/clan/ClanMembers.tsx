@@ -15,7 +15,7 @@ import Modal from "@/layout/Modal";
 import Table from "@/layout/Table";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { checkAssassin, checkCoLeader } from "@/validators/clan";
 
@@ -32,7 +32,10 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     data: userData,
     updateUser,
     prepareUserUpdate,
-  } = useRequiredUserDataSelector((u) => ({ isOutlaw: u.isOutlaw, role: u.role }));
+  } = useRequiredUserDataSelector((u) => ({
+    isOutlaw: u.isOutlaw,
+    role: getContentRole(u),
+  }));
   const groupLabel = userData?.isOutlaw ? "faction" : "clan";
 
   // State
@@ -172,20 +175,33 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     });
   }, [clanData, clanDataUpdatedAt, successfulDemotions.length]);
 
+  // Derived
+  const isColeader = checkCoLeader(userId, clanData);
+  const isLeader = userId === clanData?.leaderId;
+  const canEdit = userData ? canEditClans(userData.role) : false;
+  // Co-leaders may manage ordinary members and step down themselves.
+  const canManageMember = (memberId: string) =>
+    canEdit ||
+    (memberId !== clanData?.leaderId &&
+      (isLeader ||
+        (isColeader && (memberId === userId || !checkCoLeader(memberId, clanData)))));
+  const findTarget = (targetId: string | null) =>
+    clanData?.members.find(
+      (member) => member.userId === targetId && canManageMember(member.userId),
+    );
+  const kickTarget = findTarget(kickTargetId);
+  const promoteTarget = findTarget(promoteTargetId);
+  const demoteTarget = findTarget(demoteTargetId);
+
+  useEffect(() => {
+    if (!kickTarget) setKickTargetId(null);
+    if (!promoteTarget) setPromoteTargetId(null);
+    if (!demoteTarget) setDemoteTargetId(null);
+  }, [kickTarget, promoteTarget, demoteTarget]);
+
   // Loader
   if (!clanData) return <Loader explanation="Loading clan data" />;
 
-  // Derived
-  const isColeader = checkCoLeader(userId, clanData);
-  const isLeader = userId === clanData.leaderId;
-  const canEdit = userData ? canEditClans(userData.role) : false;
-  const kickTarget = clanData.members.find((member) => member.userId === kickTargetId);
-  const promoteTarget = clanData.members.find(
-    (member) => member.userId === promoteTargetId,
-  );
-  const demoteTarget = clanData.members.find(
-    (member) => member.userId === demoteTargetId,
-  );
   const promoteTargetIsLeader = promoteTarget?.userId === clanData.leaderId;
   const promoteTargetIsColeader = promoteTarget
     ? checkCoLeader(promoteTarget.userId, clanData)
@@ -322,10 +338,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
       const memberIsLeader = member.userId === clanData.leaderId;
       const memberIsColeader = checkCoLeader(member.userId, clanData);
       const memberIsAssassin = checkAssassin(member.userId, clanData);
-      const canKick =
-        canEdit || // canEdit role can kick anyone
-        (isLeader && !memberIsLeader) || // Leader can kick anyone except other leaders
-        (isColeader && !memberIsLeader && !memberIsColeader); // Co-leaders can kick normal members only
+      const canManage = canManageMember(member.userId);
       const isThisMemberBeingKicked = kickingMembers.ids.has(member.userId);
       const isThisMemberBeingPromoted = promotingMembers.ids.has(member.userId);
       const isThisMemberBeingDemoted = demotingMembers.ids.has(member.userId);
@@ -340,14 +353,10 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
         (demotion) => demotion.memberId === member.userId,
       );
       const canAttemptDemotion =
+        canManage &&
         (memberIsLeader
-          ? canEdit && member.userId !== userId
-          : isLeader ||
-            canEdit ||
-            (isColeader &&
-              ((memberIsAssassin && !memberIsColeader) ||
-                (memberIsColeader && member.userId === userId)))) &&
-        (memberIsAssassin || memberIsLeader || memberIsColeader);
+          ? member.userId !== userId
+          : memberIsAssassin || memberIsColeader);
       return {
         ...member,
         rank: memberIsLeader
@@ -362,7 +371,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
             {member.userId !== userId && (
               <>
                 {/* Kick: staff with canEdit may also kick leaders */}
-                {canKick && (
+                {canManage && (
                   <Button
                     id={`kick-${member.userId}`}
                     hoverText="Kick Member"
@@ -390,34 +399,30 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
                 )}
 
                 {/* PROMOTE BUTTON */}
-                {(isLeader ||
-                  (isColeader && !memberIsLeader && !memberIsColeader) ||
-                  canEdit) &&
-                  !memberIsLeader &&
-                  !hasCommittedPromotion && (
-                    <Button
-                      id={`promote-${member.userId}`}
-                      hoverText="Promote Member"
-                      disabled={isThisMemberBusy}
-                      aria-busy={isThisMemberBeingPromoted}
-                      aria-label={
-                        isThisMemberBeingPromoted
-                          ? "Promoting"
-                          : `Promote ${member.username}`
-                      }
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setPromoteTargetId(member.userId);
-                      }}
-                    >
-                      {isThisMemberBeingPromoted ? (
-                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-                      ) : (
-                        <ArrowBigUpDash className="h-5 w-5" aria-hidden />
-                      )}
-                    </Button>
-                  )}
+                {canManage && !memberIsLeader && !hasCommittedPromotion && (
+                  <Button
+                    id={`promote-${member.userId}`}
+                    hoverText="Promote Member"
+                    disabled={isThisMemberBusy}
+                    aria-busy={isThisMemberBeingPromoted}
+                    aria-label={
+                      isThisMemberBeingPromoted
+                        ? "Promoting"
+                        : `Promote ${member.username}`
+                    }
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setPromoteTargetId(member.userId);
+                    }}
+                  >
+                    {isThisMemberBeingPromoted ? (
+                      <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                    ) : (
+                      <ArrowBigUpDash className="h-5 w-5" aria-hidden />
+                    )}
+                  </Button>
+                )}
               </>
             )}
 

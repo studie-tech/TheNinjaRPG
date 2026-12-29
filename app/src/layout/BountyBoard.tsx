@@ -51,7 +51,11 @@ import { useInfinitePagination } from "@/libs/pagination";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { canSeeHiddenBountyInfo } from "@/utils/permissions";
+import {
+  canSeeHiddenBountyInfo,
+  canViewBounty,
+  getContentRole,
+} from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -67,7 +71,9 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const actionFeedback = useMutationFeedback();
   const { updateUser, prepareUserUpdate } = useRequiredUserInfo();
   const [bountyStatus, setBountyStatus] = useState<BountyStatus | "all">("OPEN");
-  const boardFilter = { limit: 20, status: bountyStatus };
+  const isStaff = canSeeHiddenBountyInfo(getContentRole(userData));
+  // A status picked before the staff filter was hidden must not keep narrowing the board.
+  const boardFilter = { limit: 20, status: isStaff ? bountyStatus : ("OPEN" as const) };
   const { prepareBoardUpdate, updateBoard } = useBountyBoardCacheUpdate(boardFilter);
   /** Capture the profile and the shown board filter before sending an action. */
   const prepareUpdates = () => ({
@@ -77,7 +83,6 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const [addingMoneyTo, setAddingMoneyTo] = useState<string | null>(null);
   const [addMoneyAmount, setAddMoneyAmount] = useState<number>(0);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
-  const isStaff = canSeeHiddenBountyInfo(userData.role);
 
   const form = useForm<
     z.input<typeof createBountySchema>,
@@ -107,8 +112,13 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
     });
 
-  // Flatten all pages data
-  const allBounties = data?.pages.flatMap((page) => page.data) ?? [];
+  // The OPEN pages may still contain staff rows while a view change refreshes them.
+  const allBounties =
+    data?.pages.flatMap((page) =>
+      page.data.filter((b) =>
+        canViewBounty(userData, b.targetUser?.villageId, b.isCreator),
+      ),
+    ) ?? [];
 
   // Use infinite pagination hook
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
@@ -117,6 +127,13 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
     setAddingMoneyTo(null);
     setAddMoneyAmount(0);
   };
+
+  if (
+    addingMoneyTo &&
+    !allBounties.some((b) => b.id === addingMoneyTo && b.status === "OPEN")
+  ) {
+    closeAddMoney();
+  }
 
   // Mutations
   // Confirmed actions patch the shown board pages and the balance they changed; a rejected
@@ -238,7 +255,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
       header: "Hunters",
       type: "jsx",
     },
-    ...(allBounties.some((b) => b.creatorUser)
+    ...(isStaff && allBounties.some((b) => b.creatorUser)
       ? [
           {
             key: "creatorInfo",
@@ -247,7 +264,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
           },
         ]
       : []),
-    ...(allBounties.some((b) => b.huntingUsers)
+    ...(isStaff && allBounties.some((b) => b.huntingUsers)
       ? [
           {
             key: "huntingInfo",

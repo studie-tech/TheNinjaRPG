@@ -1,7 +1,6 @@
 import type React from "react";
-import type { UserReport } from "@/drizzle/schema";
+import type { UserData, UserReport } from "@/drizzle/schema";
 import Image from "@/layout/Image";
-import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { canSeeSecretData } from "@/utils/permissions";
 import type { ModerationDecision } from "@/validators/moderation";
@@ -28,7 +27,7 @@ const ParsedReportJson: React.FC<{
     | "system"
     | "createdAt"
   >;
-  viewer: NonNullable<UserWithRelations>;
+  viewer: Pick<UserData, "role">;
 }> = (props) => {
   const infraction = props.report.infraction as InfractionData | null;
   const assessmentObservedAt =

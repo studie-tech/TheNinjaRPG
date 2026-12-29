@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ConversationComment, UserReportComment } from "@/drizzle/schema";
+import { useIsStaffPage } from "@/hooks/useStaffRole";
 import {
   ChallengeButton,
   type ChallengeFrom,
@@ -30,6 +31,7 @@ import {
   canDeleteComment,
   canSeeSecretData,
   getBanOrSilenceRestriction,
+  getContentRole,
 } from "@/utils/permissions";
 import { splitQuotedReply } from "@/utils/richText";
 import { stripHtmlPreview } from "@/utils/string";
@@ -73,9 +75,11 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
   const [editing, setEditing] = useState(false);
   const utils = api.useUtils();
   const deleteInFlightRef = useRef(false);
+  const isStaffPage = useIsStaffPage();
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    // Floating chat stays in the player view even when opened over a staff page.
+    role: isStaffPage && !props.compact ? u.role : getContentRole(u),
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
   }));
@@ -197,10 +201,11 @@ interface BaseCommentProps extends PostProps {
   challengeFrom?: ChallengeFrom;
 }
 const BaseComment: React.FC<BaseCommentProps> = (props) => {
+  const isStaffPage = useIsStaffPage();
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     username: u.username,
-    role: u.role,
+    role: isStaffPage ? u.role : getContentRole(u),
   }));
   const [emojiOpen, setEmojiOpen] = useState(false);
 

@@ -31,7 +31,7 @@ import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
 import Loader from "@/layout/Loader";
-import { useInfinitePagination } from "@/libs/pagination";
+import { playerViewPagingOptions, useInfinitePagination } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
 import {
   type AuctionListingRow,
@@ -51,6 +51,7 @@ export const AuctionListing: React.FC<AuctionListingProps> = ({
   const [sellerSearchTerm, setSellerSearchTerm] = useState("");
   const { timeDiff, data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
+    playsAsPlayer: u.playsAsPlayer,
   }));
 
   // State
@@ -95,6 +96,7 @@ export const AuctionListing: React.FC<AuctionListingProps> = ({
     status: selectedStatus,
     limit: 10,
   };
+  const paging = playerViewPagingOptions(userData?.playsAsPlayer);
   const {
     data: listings,
     isLoading,
@@ -107,6 +109,7 @@ export const AuctionListing: React.FC<AuctionListingProps> = ({
     hasNextPage,
   } = api.auction.getAuctionListings.useInfiniteQuery(search, {
     getNextPageParam: (lastPage) => lastPage.nextCursor,
+    meta: paging.meta,
     placeholderData: (previousData, previousQuery) => {
       const previousInput = previousQuery?.queryKey[1]?.input as
         | RouterInputs["auction"]["getAuctionListings"]
@@ -118,7 +121,7 @@ export const AuctionListing: React.FC<AuctionListingProps> = ({
             ? previousInput?.onlyBidOn === true
             : previousInput?.listingType === browseTab;
       return previousInput?.status === selectedStatus && isSameScope
-        ? previousData
+        ? paging.placeholderData(previousData, previousQuery)
         : undefined;
     },
     refetchInterval: 10000,

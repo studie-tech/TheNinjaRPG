@@ -20,7 +20,6 @@ import { auctionHouseLevelMessage } from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as ItemDetails from "@/layout/ItemWithEffects";
 import { AuctionDetailsDialog } from "@/screens/auctionhouse/ListingDetailsDialog";
-import * as UserContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -66,7 +65,11 @@ const listingFor = (overrides: object = {}) => ({
   ...overrides,
 });
 
-const renderDialog = (listing: object, user: object = {}, utils: object = {}) => {
+const renderDialog = (
+  listing: object | null | undefined,
+  user: object = {},
+  utils: object = {},
+) => {
   mockUserContextValue({
     data: { userId: "viewer", level: 20, bank: 1000, reputationPoints: 0, ...user },
     prepareUserUpdate: () => 7,
@@ -80,7 +83,13 @@ const renderDialog = (listing: object, user: object = {}, utils: object = {}) =>
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => utils,
     auction: {
-      getAuctionListing: { useQuery: () => ({ data: listing, isLoading: false }) },
+      getAuctionListing: {
+        useQuery: () => ({
+          data: listing,
+          isPending: listing === undefined,
+          isLoading: false,
+        }),
+      },
       placeBid: {
         useMutation: (options: UseMutationOptions<never, Error, Bid>) =>
           useMutation({ ...options, mutationFn: placeBid }),
@@ -112,6 +121,25 @@ afterEach(async () => {
   queryClient.clear();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+it("keeps the loader visible while the initial listing request is paused", () => {
+  renderDialog(undefined);
+  expect(screen.getByRole("status", { name: "Loading" })).toBeDefined();
+  expect(screen.queryByText("This auction is no longer available.")).toBeNull();
+});
+
+it("shows an unavailable auction when the viewer cannot access the listing", () => {
+  renderDialog(null);
+  expect(screen.getByText("This auction is no longer available.")).toBeDefined();
+});
+
+it("explains when a returned auction is missing its item", () => {
+  renderDialog(listingFor({ item: null }));
+  expect(screen.getByText("This auction is no longer available.")).toBeDefined();
+  expect(
+    screen.getByText("The item associated with this auction could not be found."),
+  ).toBeDefined();
 });
 
 describe("bid and buyout confirmations", () => {

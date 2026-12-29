@@ -20,7 +20,7 @@ import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
 import { cn } from "@/libs/shadui";
-import { canManageQuickPvp } from "@/utils/permissions";
+import { canManageQuickPvp, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -32,7 +32,7 @@ export function QuickPvpMode() {
     username: u.username,
     avatar: u.avatar,
     rank: u.rank,
-    role: u.role,
+    role: getContentRole(u),
   }));
   const { data, error, refetch } = api.quickPvp.status.useQuery(undefined, {
     staleTime: 15000,

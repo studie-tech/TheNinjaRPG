@@ -20,6 +20,7 @@ import {
   canModifyEventGains,
   canSubmitNotification,
   canUseMonitoringTests,
+  getContentRole,
 } from "@/utils/permissions";
 import { useRecipientPicker } from "@/utils/search";
 import { DAY_S, secondsPassed } from "@/utils/time";
@@ -80,14 +81,15 @@ const EventGainMultiplierPanel: React.FC<{
 }> = ({ setting, title, subtitle, initialBreak }) => {
   const utils = api.useUtils();
   const {
-    data: userData,
+    data: role,
     timeDiff,
     prepareUserUpdate,
     updateUser,
-  } = useRequiredUserDataSelector((u) => ({ role: u.role }));
+  } = useRequiredUserDataSelector(getContentRole);
+  const canModify = !!role && canModifyEventGains(role);
   const { data: settingData } = api.misc.getSetting.useQuery(
     { name: setting },
-    { enabled: !!userData },
+    { enabled: canModify },
   );
 
   const { mutate: setEventGameSetting, isPending } =
@@ -121,8 +123,7 @@ const EventGainMultiplierPanel: React.FC<{
     }
   }, [settingData, timeDiff, form]);
 
-  if (!userData) return null;
-  if (!canModifyEventGains(userData.role)) return null;
+  if (!canModify) return null;
 
   return (
     <ContentBox title={title} subtitle={subtitle} initialBreak={initialBreak}>
@@ -170,15 +171,14 @@ const TestErrorMonitoring: React.FC = () => {
   const [shouldThrow, setShouldThrow] = useState(false);
 
   // Query data
-  const { data: userData } = useRequiredUserDataSelector((u) => ({ role: u.role }));
+  const { data: role } = useRequiredUserDataSelector(getContentRole);
 
   // Trpc error trigger
   const trpcErrorMutation = api.staff.throwError.useMutation();
   const trpcTrpcErrorMutation = api.staff.throwTrpcError.useMutation();
 
   // Guard
-  if (!userData) return null;
-  if (!canUseMonitoringTests(userData.role)) return null;
+  if (!role || !canUseMonitoringTests(role)) return null;
   if (shouldThrow) throw new Error("Test render error");
 
   return (
@@ -231,7 +231,7 @@ const NotificationSystem: React.FC = () => {
     rank: u.rank,
     level: u.level,
     federalStatus: u.federalStatus,
-    role: u.role,
+    role: getContentRole(u),
     isOutlaw: u.isOutlaw,
   }));
 

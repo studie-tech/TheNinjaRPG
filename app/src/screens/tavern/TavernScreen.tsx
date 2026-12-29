@@ -32,36 +32,22 @@ export function TavernScreen() {
     availTaverns,
     localTavern,
     canAccessGlobal,
-    globalTavernEnabled,
+    isStaff,
     isLoading: isLoadingTaverns,
   } = useTaverns(userData);
   const tavernIds = useTavernIds(userData);
 
-  // If no tavern defined, set the tavern
+  const defaultTavern = !userData || canAccessGlobal ? "Global" : localTavern;
+  const globalUnavailable = activeTab === "Global" && !canAccessGlobal;
   useEffect(() => {
-    if (userData && !activeTab) {
-      setActiveTab(canAccessGlobal ? "Global" : localTavern);
-    }
-  }, [userData, localTavern, canAccessGlobal]);
+    if (userData && (!activeTab || globalUnavailable)) setActiveTab(defaultTavern);
+  }, [userData, activeTab, globalUnavailable, defaultTavern, setActiveTab]);
 
-  // Redirect to village tavern if global is disabled and user is on Global (only for USER role)
-  useEffect(() => {
-    if (
-      userData &&
-      userData.role === "USER" &&
-      !globalTavernEnabled &&
-      activeTab === "Global"
-    ) {
-      setActiveTab(localTavern);
-    }
-  }, [userData, globalTavernEnabled, activeTab, localTavern]);
-
-  // Derived: the selector and the conversation share this fallback.
-  const defaultTavern = canAccessGlobal ? "Global" : localTavern;
-  const conversation =
-    !activeTab || (activeTab === "Global" && !canAccessGlobal)
-      ? defaultTavern
-      : activeTab;
+  // Keep the saved staff tavern while player view temporarily hides it.
+  const lostAccess =
+    globalUnavailable ||
+    (!!activeTab && userData?.playsAsPlayer && !availTaverns.includes(activeTab));
+  const conversation = !activeTab || lostAccess ? defaultTavern : activeTab;
   const tavernId = tavernIds?.find((tavern) => tavern.title === conversation)?.id;
   const convoProps = {
     refreshKey: 0,
@@ -77,33 +63,33 @@ export function TavernScreen() {
   if (userData.isBanned || userData.isSilenced) return <BanInfo />;
 
   // Tavern selector
-  const tavernSelector =
-    userData?.role !== "USER" ? (
-      <Select onValueChange={(e) => setActiveTab(e)}>
-        <SelectTrigger>
-          <SelectValue placeholder={conversation} />
-        </SelectTrigger>
-        <SelectContent>
-          {availTaverns?.map((village, i) => (
-            <SelectItem key={`${village}-${i}`} value={village}>
-              {village}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : (
-      <NavTabs
-        id="tavernSelector"
-        current={conversation}
-        options={availTaverns}
-        setValue={setActiveTab}
-      />
-    );
+  const tavernSelector = isStaff ? (
+    <Select onValueChange={(e) => setActiveTab(e)}>
+      <SelectTrigger>
+        <SelectValue placeholder={conversation} />
+      </SelectTrigger>
+      <SelectContent>
+        {availTaverns?.map((village, i) => (
+          <SelectItem key={`${village}-${i}`} value={village}>
+            {village}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ) : (
+    <NavTabs
+      id="tavernSelector"
+      current={conversation}
+      options={availTaverns}
+      setValue={setActiveTab}
+    />
+  );
 
   return (
     <Conversation
       {...convoProps}
       convo_title={conversation}
+      availableTaverns={availTaverns}
       tavernStyling
       allowChallenge
       topRightContent={

@@ -8,7 +8,7 @@ import {
   listBloodlineRollsForGetBloodlineHistory,
   listVillageForGetContentChanges,
 } from "@/queries/logs";
-import { fetchUser, fetchViewerRole } from "@/queries/profile";
+import { fetchUser, fetchViewerRole, findUserRoleById } from "@/queries/profile";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -16,8 +16,13 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSeeSecretData,
+  getContentRole,
+} from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
 
@@ -65,20 +70,25 @@ export const logsRouter = createTRPCRouter({
       const { skip, cursorAfter } = offsetPage(input);
       // Query
       const [user, target] = await Promise.all([
-        ctx.userId ? fetchUser(ctx.drizzle, ctx.userId) : null,
+        ctx.userId ? findUserRoleById(ctx.drizzle, ctx.userId) : null,
         ctx.userId && input.username
           ? findUserDataForGetContentChanges(ctx.drizzle, { username: input.username })
           : null,
       ]);
+      if (ctx.userId && !user)
+        throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // Get entries
-      const canSeeAuthors = !!user && canSeeSecretData(user.role);
+      // The clan page asks for one clan's logs; the manual lists them for every clan.
+      const isClanPage = input.logtype === "clan" && !!input.relatedId;
+      const authorRole = user && isClanPage ? getContentRole(user) : user?.role;
+      const canSeeAuthors = !!authorRole && canSeeSecretData(authorRole);
       const rows = await listActionLogForGetContentChanges(
         ctx.drizzle,
         input,
-        user,
         target,
         skip,
-        !!user && canChangeContent(user.role),
+        !!user && canChangeContent(getContentRole(user)),
+        canSeeAuthors,
       );
       // Searches already match the public text before pagination; response masking
       // removes author columns and images without changing the page's membership.

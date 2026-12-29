@@ -18,18 +18,20 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserFiltering, { getFilter, useFiltering } from "@/layout/UserFiltering";
 import { UserInfoCell } from "@/layout/UserInfoCell";
 import { getFarmingLevel } from "@/libs/farming";
-import { useInfinitePagination } from "@/libs/pagination";
+import { playerViewPagingOptions, useInfinitePagination } from "@/libs/pagination";
 import { getRankedRank } from "@/libs/ranked_pvp";
-import { canSeeIps } from "@/utils/permissions";
+import { canSeeIps, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { GetPublicUsersSchema } from "@/validators/user";
 
 /** Render the users screen independently of its route adapter. */
 export function UsersScreen() {
-  const { data: userData, isClerkLoaded } = useRequiredUserDataSelector((profile) => ({
-    role: profile.role,
+  const { data: viewer, isClerkLoaded } = useRequiredUserDataSelector((u) => ({
+    role: getContentRole(u),
+    playsAsPlayer: u.playsAsPlayer,
   }));
+  const role = viewer?.role;
   const tabNames: TabName[] = [
     "Online",
     "Strongest",
@@ -42,24 +44,35 @@ export function UsersScreen() {
     "Medical",
     "Staff",
     "Recruiters",
-    ...(userData?.role !== "USER" ? (["Dailies"] as const) : []),
+    ...(role !== "USER" ? (["Dailies"] as const) : []),
   ];
-  const [activeTab, setActiveTab] = useState<TabName>("Online");
+  const [selectedTab, setSelectedTab] = useState<TabName>("Online");
+  // The staff tab closes when its viewer starts to play as a regular player.
+  const activeTab = tabNames.includes(selectedTab) ? selectedTab : "Online";
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
 
   // Two-level filtering
   const state = useFiltering();
+  const { ip, ...filter } = getFilter(state);
+  const canFilterIps = !!role && canSeeIps(role);
 
   const {
     data: users,
     fetchNextPage,
     hasNextPage,
   } = api.profile.getPublicUsers.useInfiniteQuery(
-    { ...getFilter(state), limit: 30, orderBy: activeTab, isAi: false },
+    {
+      ...filter,
+      // An address typed before the field was hidden must not keep narrowing the list.
+      ip: canFilterIps && typeof ip === "string" ? ip : undefined,
+      limit: 30,
+      orderBy: activeTab,
+      isAi: false,
+    },
     {
       enabled: isClerkLoaded,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
+      ...playerViewPagingOptions(viewer?.playsAsPlayer),
       staleTime: 1000 * 60 * 5,
     },
   );
@@ -150,11 +163,11 @@ export function UsersScreen() {
         `${(user.dailyErrands / Number(hoursPassed)).toFixed(2)} per hour`,
     });
   }
-  if (userData && canSeeIps(userData.role)) {
+  if (canFilterIps) {
     columns.push({ key: "lastIp", header: "LastIP", type: "string" });
   }
 
-  if (!userData) return <Loader explanation="Loading userdata" />;
+  if (!role) return <Loader explanation="Loading userdata" />;
 
   return (
     <ContentBox
@@ -163,9 +176,12 @@ export function UsersScreen() {
       padding={false}
       topRightContent={
         <div className="flex flex-row items-center gap-1">
-          <Select onValueChange={(value) => setActiveTab(value as TabName)}>
+          <Select
+            value={activeTab}
+            onValueChange={(value) => setSelectedTab(value as TabName)}
+          >
             <SelectTrigger>
-              <SelectValue placeholder={activeTab} />
+              <SelectValue>{activeTab}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {tabNames.map((tab, i) => (

@@ -39,7 +39,11 @@ import type { ChatStartUser } from "@/libs/chatPanel";
 import { showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { canDeleteComment, canSeeSecretData } from "@/utils/permissions";
+import {
+  canDeleteComment,
+  canSeeSecretData,
+  getContentRole,
+} from "@/utils/permissions";
 import { splitQuotedReply } from "@/utils/richText";
 import { useUserDataSelector } from "@/utils/UserContext";
 import {
@@ -56,7 +60,7 @@ export function CompactComment(props: CompactCommentProps) {
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     username: u.username,
-    role: u.role,
+    role: getContentRole(u),
   }));
   const [emojiOpen, setEmojiOpen] = useState(false);
   const { user, comment } = props;

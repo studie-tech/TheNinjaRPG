@@ -164,6 +164,27 @@ describeWithDatabase(
           ?.nThreads,
       ).toBe(0);
     });
+    it.each([true, false])(
+      "uses the effective role for AI topic senders (playsAsPlayer: %p)",
+      async (playsAsPlayer) => {
+        const db = await getTestDatabase();
+        await insertUsers([
+          { userId: "event", role: "EVENT", level: 50, playsAsPlayer },
+          { userId: "npc", isAi: true },
+        ]);
+        const result = await (await client("event")).createThread({
+          ...topicInput(),
+          senderId: "npc",
+        });
+        expect(result.success).toBe(true);
+        const userId = playsAsPlayer ? "event" : "npc";
+        expect((await db.query.forumThread.findFirst())?.userId).toBe(userId);
+        expect(await db.query.forumPost.findFirst()).toMatchObject({
+          userId,
+          authorId: "event",
+        });
+      },
+    );
     it("sanitizes opening posts and edits, records revisions, and rejects player News creation", async () => {
       const result = await (await client()).createThread({
         ...topicInput(),

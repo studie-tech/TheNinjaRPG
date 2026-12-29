@@ -61,7 +61,7 @@ const setup = (
       village: { findMany: findVillages },
     },
   };
-  // Query planning and masking use the real resolver and fetchUser with a local database stub.
+  // Query planning and masking use the real resolver with a local database stub.
   const resolver = resolverOf(logsRouter.getContentChanges);
   const query = (input: Partial<Input> = {}) =>
     resolver({

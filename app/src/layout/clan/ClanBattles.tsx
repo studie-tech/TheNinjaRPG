@@ -40,7 +40,7 @@ import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { pushToCombat } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { secondsFromDate } from "@/utils/time";
@@ -64,16 +64,18 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
   } = useRequiredUserDataSelector((u) => ({
     clanId: u.clanId,
     isOutlaw: u.isOutlaw,
-    role: u.role,
+    role: getContentRole(u),
     userId: u.userId,
     status: u.status,
     autoWakeUp: u.autoWakeUp,
   }));
   const { pusher } = useUserInfo();
   const groupLabel = userData?.isOutlaw ? "Faction" : "Clan";
+  const canDeleteBattle = canCreate || (!!userData && canEditClans(userData.role));
   const [isChallengeModalOpen, setIsChallengeModalOpen] = useState(false);
   const [deletingBattleId, setDeletingBattleId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  if (!canDeleteBattle && deletingBattleId) setDeletingBattleId(null);
   // Hide successful deletions while a refetch can still expose its cached rows.
   const [deletedBattleIds, setDeletedBattleIds] = useState<Set<string>>(
     () => new Set(),
@@ -121,7 +123,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
     });
   /** Keep rejection feedback in the dialog and refresh combat/profile after deletion. */
   const onDeleteBattle = async () => {
-    if (!deletingBattleId) return;
+    if (!canDeleteBattle || !deletingBattleId) return;
     await deleteFlight.run(true, async () => {
       setDeleteError("");
       try {
@@ -631,7 +633,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
                 )}
               </div>
             )}
-            {(canCreate || canEditClans(userData.role)) && (
+            {canDeleteBattle && (
               <Button
                 variant="destructive"
                 disabled={isDeletingBattle}
@@ -709,7 +711,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
       <Modal
         id="delete-clan-battle"
         title="Delete clan battle"
-        isOpen={!!deletingBattleId}
+        isOpen={canDeleteBattle && !!deletingBattleId}
         setIsOpen={(open) => {
           if (!open) setDeletingBattleId(null);
         }}

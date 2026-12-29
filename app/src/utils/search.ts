@@ -47,6 +47,15 @@ export const useUserPicker = (max = 1, defaultUsers: UserSearchResult[] = []) =>
   return { methods, users, user: users[0] };
 };
 
+/** A staff sender selection expires with permission to post as someone else. */
+export const useSenderPicker = (enabled: boolean) => {
+  const { methods, user } = useUserPicker();
+  useEffect(() => {
+    if (!enabled && user) methods.reset();
+  }, [enabled, user, methods]);
+  return { methods, user: enabled ? user : undefined };
+};
+
 /**
  * Single `useUserPicker` that falls back to `self` whenever its selection is empty, for
  * purchases that default to the buyer. Clearing the selection therefore means "yourself".

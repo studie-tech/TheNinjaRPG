@@ -17,7 +17,6 @@ import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars } from "@/utils/permissions";
 
 /**
  * Sector War Component
@@ -31,7 +30,7 @@ export const SectorWar: React.FC<{
   const utils = api.useUtils();
 
   // Mutations
-  const adminEnd = useAdminEndWar(war.id);
+  const adminEnd = useAdminEndWar(war, user);
   const { mutate: buildShrine, isPending: isBuilding } =
     api.war.buildShrine.useMutation({
       onSuccess: async (data) => {
@@ -66,7 +65,7 @@ export const SectorWar: React.FC<{
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-2">
           <div className="flex w-full justify-end">
-            {canAdministrateWars(user.role) && (
+            {adminEnd.canAdminEnd && (
               <Button
                 variant="destructive"
                 size="icon"

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -8,19 +8,21 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import ForumManagement from "@/app/[shell]/forum/manage/page";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import * as ContentBox from "@/layout/ContentBox";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
-import { TrpcTestProviders, testApi } from "../../setup/trpc";
+import { deferred } from "../../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let queryClient: QueryClient;
@@ -31,6 +33,7 @@ let holdSave: boolean;
 let finishSave: (() => void) | undefined;
 let reviewPosts: NonNullable<RouterOutputs["forum"]["administration"]>["posts"];
 let reviewRequests: { path: string; input: unknown }[];
+let canManage: boolean;
 let canModerate: boolean;
 let hasMoreReviews: boolean;
 
@@ -43,6 +46,7 @@ beforeEach(() => {
   finishSave = undefined;
   reviewPosts = [];
   reviewRequests = [];
+  canManage = true;
   canModerate = true;
   hasMoreReviews = false;
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -91,16 +95,18 @@ afterEach(() => {
 });
 
 /** Exercise the actual staff form with controlled application responses and the existing picker contract. */
-async function renderManagement(tab = "Staff") {
+function renderWorkspace(hasAccess: boolean) {
   const trpcClient = testApi.createClient({
     links: [
       () =>
         ({ op }) =>
           observable((observer) => {
             let data: unknown = [];
-            if (op.path === "forum.administration")
+            if (op.path === "forum.analytics") data = null;
+            if (op.path === "forum.administration" && !hasAccess) data = null;
+            else if (op.path === "forum.administration")
               data = {
-                canManage: true,
+                canManage,
                 boards: hasLocations
                   ? [
                       {
@@ -150,15 +156,126 @@ async function renderManagement(tab = "Staff") {
           }),
     ],
   });
-  const view = render(
+  return render(
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
       <ForumManagement />
     </TrpcTestProviders>,
   );
+}
+
+async function renderManagement(tab = "Staff") {
+  const view = renderWorkspace(true);
   const target = await view.findByRole("button", { name: tab });
   if (tab !== "Approvals") fireEvent.click(target);
   return view;
 }
+
+it.each([false, true])(
+  "drops staff controls while paging into player view (first page observed=%s)",
+  async (observed) => {
+    trackPlayerViewReads(queryClient);
+    const readProfile = async (playsAsPlayer: boolean) => {
+      const data = { userId: "staff", role: "MODERATOR", playsAsPlayer };
+      mockUserContextValue({ data });
+      await queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        queryFn: async () => ({ userData: data }),
+      });
+    };
+    await readProfile(false);
+    const staffPage = {
+      canManage: true,
+      boards: [],
+      posts: [],
+      threads: [],
+      hasMoreReviews: true,
+    };
+    const pending = deferred<typeof staffPage>();
+    const trpcClient = fakeTrpcClient((_path, input) =>
+      (input as RouterInputs["forum"]["administration"]).reviewPage === 0
+        ? staffPage
+        : pending.promise,
+    );
+    const page = () => (
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <ForumManagement />
+      </TrpcTestProviders>
+    );
+    const view = render(page());
+    fireEvent.click(await view.findByRole("button", { name: "Next" }));
+    expect(view.getByText("Loading approvals and recovery…")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Staff" })).toBeTruthy();
+
+    const firstPage = getQueryKey(
+      testApi.forum.administration,
+      { query: "", reviewPage: 0 },
+      "query",
+    );
+    const unsubscribe = observed
+      ? new QueryObserver(queryClient, {
+          queryKey: firstPage,
+          enabled: false,
+        }).subscribe(() => {})
+      : undefined;
+    await act(() => readProfile(true));
+    expect(!!queryClient.getQueryState(firstPage)).toBe(observed);
+    expect(queryClient.getQueryData(firstPage)).toBeUndefined();
+    unsubscribe?.();
+    view.rerender(page());
+    expect(view.queryByRole("button", { name: "Staff" })).toBeNull();
+    expect(view.getByText("Loading staff workspace…")).toBeTruthy();
+
+    pending.resolve({ ...staffPage, canManage: false, hasMoreReviews: false });
+    expect(await view.findByRole("button", { name: "Approvals" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Staff" })).toBeNull();
+  },
+);
+
+it("directs moderators in player view to the switch instead of denying permission", async () => {
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: true } });
+  const view = renderWorkspace(false);
+  const link = await view.findByRole("link", { name: "Staff tools" });
+  expect(link.getAttribute("href")).toBe("/manual#staff-tools");
+  expect(view.queryByText(/do not have permission/)).toBeNull();
+});
+
+it.each([
+  { role: "CONTENT", playsAsPlayer: true },
+  { role: "MODERATOR", playsAsPlayer: false },
+  { role: "MODERATOR", playsAsPlayer: true, isSilenced: true },
+  { role: "MODERATOR", playsAsPlayer: true, isBanned: true },
+])("shows only the permission denial for %p", async (data) => {
+  mockUserContextValue({ data });
+  const view = renderWorkspace(false);
+  expect(await view.findByText(/do not have permission/)).toBeTruthy();
+  expect(view.queryByRole("link", { name: "Staff tools" })).toBeNull();
+});
+
+it("keeps individual forum access available in player view", async () => {
+  mockUserContextValue({ data: { role: "CONTENT", playsAsPlayer: true } });
+  const view = await renderManagement("Approvals");
+  expect(view.queryByRole("link", { name: "Staff tools" })).toBeNull();
+});
+
+it.each(["Boards", "Staff", "Restrictions", "Analytics"])(
+  "returns to approvals when a refreshed grant no longer allows %s",
+  async (name) => {
+    const view = await renderManagement(name);
+    expect(view.getByRole("button", { name, pressed: true })).toBeTruthy();
+    canManage = false;
+    canModerate = false;
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    expect(
+      await view.findByRole("button", { name: "Approvals", pressed: true }),
+    ).toBeTruthy();
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(
+      view.getByText("No content awaiting approval or recovery on this page."),
+    ).toBeTruthy();
+  },
+);
 
 it("explains a missing player and applies selection and clearing without a second confirmation", async () => {
   const view = await renderManagement();

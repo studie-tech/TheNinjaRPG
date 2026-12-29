@@ -7,41 +7,64 @@ import NotFoundPage from "@/components/layout/NotFoundPage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FANCY_FORUM_THREADS_PER_PAGE } from "@/drizzle/constants";
+import { useRenderedForViewer } from "@/hooks/useRenderedForViewer";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { QueryError } from "@/layout/QueryError";
 import type { InfiniteThreads } from "@/libs/forum";
 import { useInfinitePagination } from "@/libs/pagination";
 import { parseHtml } from "@/utils/parse";
+import { canCreateNews, getContentRole } from "@/utils/permissions";
 import { forumTitleText } from "@/utils/string";
+import { useUserDataSelector } from "@/utils/UserContext";
 
 interface FancyForumThreadsProps {
   board_name: string;
   defaultBackHref?: string;
   initialData: Awaited<InfiniteThreads>;
+  renderedFor: string | null;
   image?: string;
   canPost?: boolean | null;
 }
 
 export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
+  const { data: viewerCanPost } = useUserDataSelector((u) =>
+    canCreateNews(getContentRole(u)),
+  );
+  const sameViewer = useRenderedForViewer(props.renderedFor);
+  const canPost = viewerCanPost ?? (sameViewer ? props.canPost : undefined);
+  // Back can restore a board rendered before the player-view switch.
+  const viewChanged =
+    !sameViewer || (props.canPost != null && props.canPost !== canPost);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const {
     data: threads,
     fetchNextPage,
     hasNextPage,
+    isStale,
+    isError,
+    refetch,
   } = api.forum.getThreads.useInfiniteQuery(
-    { limit: FANCY_FORUM_THREADS_PER_PAGE, boardName: props.board_name },
     {
-      initialData: () => ({ pages: [props.initialData], pageParams: [null] }),
+      limit: FANCY_FORUM_THREADS_PER_PAGE,
+      boardName: props.board_name,
+      staffView: canPost ?? undefined,
+    },
+    {
+      initialData:
+        viewChanged || !props.initialData.board
+          ? undefined
+          : { pages: [props.initialData], pageParams: [null] },
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
-      refetchOnMount: false,
+      enabled: viewChanged || !!props.initialData.board,
+      staleTime: Infinity,
       refetchOnReconnect: false,
     },
   );
-  const allThreads = threads.pages.flatMap((page) => page.threads);
-  const board = threads.pages[0]?.board;
+  const allThreads = threads?.pages.flatMap((page) => page.threads) ?? [];
+  const board = threads?.pages[0]?.board;
 
   useInfinitePagination({
     fetchNextPage,
@@ -49,7 +72,19 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
     lastElement,
   });
 
-  if (!board)
+  // Wait for the invalidated query to confirm access before showing another view's cached topics.
+  if (viewChanged && isStale)
+    return isError ? (
+      <ContentBox title={props.board_name} defaultBackHref={props.defaultBackHref}>
+        <QueryError
+          message="Could not load this board."
+          onRetry={() => void refetch()}
+        />
+      </ContentBox>
+    ) : (
+      <FancyForumThreadsSkeleton {...props} />
+    );
+  if ((!viewChanged && !props.initialData.board) || !board)
     return (
       <NotFoundPage
         message="This forum board does not exist. It may have been removed."
@@ -69,7 +104,7 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
       defaultBackHref={props.defaultBackHref}
       padding={false}
       topRightContent={
-        props.canPost && (
+        canPost && (
           <Button asChild id="conversation">
             <Link href={`/forum/${board.id}`}>
               <SquarePen className="mr-2 h-5 w-5" />
@@ -95,7 +130,7 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
             className="m-2"
             title="No threads yet"
             description={
-              props.canPost
+              canPost
                 ? "Be the first to start a conversation!"
                 : "New posts from staff will appear here."
             }

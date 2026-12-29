@@ -56,7 +56,6 @@ import { showMutationToast } from "@/libs/toast";
 import { canJoinWar, isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import type { ArrayElement } from "@/utils/typeutils";
 import {
@@ -234,7 +233,7 @@ export const VillageWar: React.FC<{
 
   // Mutations
   const allyOffers = useAllyOfferActions();
-  const adminEnd = useAdminEndWar(war.id);
+  const adminEnd = useAdminEndWar(war, user);
 
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
@@ -370,7 +369,7 @@ export const VillageWar: React.FC<{
               )}
             </Button>
           )}
-          {canAdministrateWars(user.role) && war.status === "ACTIVE" && (
+          {adminEnd.canAdminEnd && (
             <Button
               variant="destructive"
               size="icon"
@@ -445,7 +444,7 @@ export const VillageWar: React.FC<{
       <Modal
         id="village-admin-end-war"
         title={war.type === "WAR_RAID" ? "End War Raid" : "End Village War"}
-        isOpen={adminEnd.showDialog && war.status === "ACTIVE"}
+        isOpen={adminEnd.showDialog}
         setIsOpen={adminEnd.setShowDialog}
         proceed_label={war.type === "WAR_RAID" ? "End war raid" : "End village war"}
         proceed_loading_label="Ending"

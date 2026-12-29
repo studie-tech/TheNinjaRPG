@@ -15,7 +15,7 @@ import {
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useForumCacheUpdate } from "@/hooks/useForumCacheUpdate";
-import { useRenderedForViewer } from "@/hooks/useRenderedForViewer";
+import { type ForumSeed, useForumSeed } from "@/hooks/useForumSeed";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { CopyButton } from "@/layout/CopyButton";
@@ -29,6 +29,7 @@ import Pagination from "@/layout/Pagination";
 import Post from "@/layout/Post";
 import ReportUser from "@/layout/Report";
 import RichInput from "@/layout/RichInput";
+import { playerViewPagingOptions } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
@@ -36,30 +37,21 @@ import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Coordinate stable post links, visible read positions, drafts and confirmed-removal cache reconciliation. */
-export default function Thread({
-  threadId,
-  initialPage,
-  initialCursor,
-  linkedPost,
-  initialContext,
-  renderedFor,
-  fetchedAt,
-}: {
-  threadId: string;
-  initialPage: ThreadData;
-  initialCursor: number;
-  /** The `?post=` link the server resolved; `target` is null when it is unavailable. */
-  linkedPost: { postId: string; target: ResolvedPost } | null;
-  initialContext: RouterOutputs["forum"]["getContext"];
-  /** The account the server rendered the seeds for, or null for a guest. */
-  renderedFor: string | null;
-  /** Server render time; a replayed render's seed data is stale rather than fresh. */
-  fetchedAt: number;
-}) {
+export default function Thread(
+  props: ForumSeed & {
+    threadId: string;
+    initialPage: ThreadData;
+    initialCursor: number;
+    /** The `?post=` link the server resolved; `target` is null when it is unavailable. */
+    linkedPost: { postId: string; target: ResolvedPost } | null;
+  },
+) {
+  const { threadId, initialPage, initialCursor, linkedPost, fetchedAt } = props;
   const { data: user } = useUserDataSelector((u) => ({
     userId: u.userId,
     username: u.username,
     level: u.level,
+    playsAsPlayer: u.playsAsPlayer,
   }));
   const params = useSearchParams();
   const router = useNavigationRouter();
@@ -70,12 +62,7 @@ export default function Thread({
   const [tools, setTools] = useState(false);
   const [selectedPosts, setSelectedPosts] = useState<string[]>([]);
   const postId = params.get("post");
-  const seeded = useRenderedForViewer(renderedFor);
-  // Seed the navigation context the server already computed for the shared forum header.
-  api.forum.getContext.useQuery(undefined, {
-    initialData: seeded ? initialContext : undefined,
-    initialDataUpdatedAt: fetchedAt,
-  });
+  const seeded = useForumSeed(props, user?.playsAsPlayer);
   const resolved = api.forum.resolvePost.useQuery(
     { postId: postId ?? "" },
     {
@@ -92,7 +79,7 @@ export default function Thread({
       initialData: seeded && page === initialCursor ? initialPage : undefined,
       initialDataUpdatedAt: fetchedAt,
       // Keep the current page on screen, dimmed, while the next one loads.
-      placeholderData: (previous) => previous,
+      ...playerViewPagingOptions(user?.playsAsPlayer),
       staleTime: 15000,
       refetchInterval: 20000,
     },

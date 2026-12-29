@@ -34,6 +34,7 @@ import {
 } from "@/libs/trpcSession";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { shareUserCache } from "@/utils/userCacheSharing";
+import { deferred } from "../setup/deferred";
 import { actualShowMutationToast } from "../setup/preload";
 
 const testApi = createTRPCReact<AppRouter>();
@@ -62,6 +63,7 @@ const mountProvider = (activeSession: Clerk["session"], children?: React.ReactNo
     Provider: testApi.Provider,
     createClient: testApi.createClient,
     profile: testApi.profile,
+    forum: testApi.forum,
     meta: testApi.meta,
   });
   let trpc!: TRPCClient<AppRouter>;
@@ -401,6 +403,163 @@ it.each([BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE])(
     );
   },
 );
+
+it.each([false, true])(
+  "refreshes a staff forum seed only if the first profile differs (player view: %s)",
+  async (playsAsPlayer) => {
+    mountProvider(session("a"));
+    const load = vi.fn(async () => ({ playsAsPlayer, canManage: !playsAsPlayer }));
+    const context = new QueryObserver(queryClient, {
+      queryKey: getQueryKey(testApi.forum.getContext, undefined, "query"),
+      initialData: { playsAsPlayer: false, canManage: true },
+      queryFn: load,
+    });
+    profileObservers.push(context.subscribe(() => {}));
+    const readProfile = () =>
+      queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        staleTime: 0,
+        queryFn: async () => ({
+          userData: { userId: "staff", role: "MODERATOR", playsAsPlayer },
+        }),
+      });
+    await readProfile();
+    expect(load).toHaveBeenCalledTimes(playsAsPlayer ? 1 : 0);
+    await readProfile();
+    expect(load).toHaveBeenCalledTimes(playsAsPlayer ? 1 : 0);
+    expect(context.getCurrentResult().data?.canManage).toBe(!playsAsPlayer);
+  },
+);
+
+it("clears staff data when a profile read discovers a view switch in another tab", async () => {
+  mountProvider(session("a"));
+  const profile = getQueryKey(testApi.profile.getUser, undefined, "query");
+  const auctions = testApi.auction.getAuctionListings;
+  const folders = testApi.skillTree.getAllFolders;
+  const filteredKeys = [
+    getQueryKey(testApi.anbu.getAll, { villageId: "away" }, "query"),
+    getQueryKey(testApi.anbu.getRequests, { squadId: "squad" }, "query"),
+    getQueryKey(auctions, { listingType: "AUCTION" }, "infinite"),
+    getQueryKey(testApi.blackmarket.getRyoOffers, { audience: "Directed" }, "infinite"),
+    getQueryKey(folders, { includeHidden: true }, "query"),
+    getQueryKey(testApi.forum.getContext, undefined, "query"),
+    getQueryKey(testApi.forum.getThreads, { boardId: "forum" }, "infinite"),
+    getQueryKey(testApi.ai.getAiRelations, { aiId: "ai" }, "query"),
+    getQueryKey(testApi.item.getItemRelations, { itemId: "item" }, "query"),
+    getQueryKey(testApi.jutsu.getJutsuRelations, { jutsuId: "jutsu" }, "query"),
+    getQueryKey(testApi.bloodright.catalog, {}, "query"),
+    getQueryKey(testApi.bloodright.get, undefined, "query"),
+    getQueryKey(testApi.coop.quest.overview, undefined, "query"),
+    getQueryKey(testApi.profile.getPublicUser, { userId: "other" }, "query"),
+    getQueryKey(testApi.item.getEvolutions, { itemId: "item" }, "query"),
+    getQueryKey(testApi.jutsu.getEvolutions, { jutsuId: "jutsu" }, "query"),
+    getQueryKey(testApi.quests.allianceBuilding, { villageId: "home" }, "query"),
+    getQueryKey(testApi.quests.getPetTask, { petId: "pet" }, "query"),
+    getQueryKey(testApi.quests.missionHall, { villageId: "home", level: 1 }, "query"),
+    getQueryKey(
+      testApi.quests.specificQuests,
+      { questType: "starter", level: 1 },
+      "query",
+    ),
+    getQueryKey(testApi.travel.getSectorData, { sector: 1 }, "query"),
+  ];
+  const queue = getQueryKey(
+    testApi.forum.administration,
+    { query: "", reviewPage: 0 },
+    "query",
+  );
+  const readProfile = (playsAsPlayer: boolean) =>
+    queryClient.fetchQuery({
+      queryKey: profile,
+      staleTime: 0,
+      queryFn: async () => ({
+        userData: { userId: "staff", villageId: "home", playsAsPlayer },
+      }),
+    });
+  const result = deferred<{ name: string }>();
+  const load = vi.fn(() => result.promise);
+  const observe = (
+    queryKey: readonly unknown[],
+    initialData: {
+      name: string;
+      hidden?: boolean;
+      folder?: { hidden: boolean };
+      villageId?: string;
+    },
+  ) => {
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      initialData,
+      queryFn: load,
+    });
+    profileObservers.push(observer.subscribe(() => {}));
+    return observer;
+  };
+  const unaffected = [
+    getQueryKey(auctions, { onlyMine: true }, "infinite"),
+    getQueryKey(auctions, { onlyBidOn: true }, "infinite"),
+    getQueryKey(folders, { includeHidden: false }, "query"),
+    getQueryKey(folders, undefined, "query"),
+  ].map((key) => observe(key, { name: "shared" }));
+  const ownProfile = observe(
+    getQueryKey(testApi.profile.getPublicUser, { userId: "staff" }, "query"),
+    { name: "equipped jutsu" },
+  );
+  const editors = [
+    observe(getQueryKey(testApi.anbu.getAll, { villageId: "home" }, "query"), {
+      name: "editing",
+    }),
+    observe(getQueryKey(testApi.anbu.get, { id: "squad" }, "query"), {
+      name: "editing",
+      villageId: "home",
+    }),
+    observe(getQueryKey(testApi.quests.get, { id: "quest" }, "query"), {
+      name: "editing",
+    }),
+    observe(getQueryKey(testApi.skillTree.get, { id: "skill" }, "query"), {
+      name: "editing",
+      hidden: false,
+    }),
+  ];
+  const observers = [
+    ...filteredKeys.map((key) => observe(key, { name: "staff" })),
+    observe(getQueryKey(testApi.anbu.get, { id: "other" }, "query"), {
+      name: "staff",
+      villageId: "away",
+    }),
+    observe(getQueryKey(testApi.skillTree.get, { id: "hidden" }, "query"), {
+      name: "staff",
+      hidden: false,
+      folder: { hidden: true },
+    }),
+  ];
+  queryClient.setQueryData(queue, ["staff review"]);
+  await readProfile(false);
+  await readProfile(false);
+  expect(load).not.toHaveBeenCalled();
+  expect(queryClient.getQueryData(queue)).toEqual(["staff review"]);
+  await readProfile(true);
+  for (const observer of unaffected)
+    expect(observer.getCurrentResult().data?.name).toBe("shared");
+  expect(ownProfile.getCurrentResult().data?.name).toBe("equipped jutsu");
+  expect(load).toHaveBeenCalledTimes(observers.length + editors.length);
+  for (const observer of observers)
+    expect(observer.getCurrentResult().data).toBeUndefined();
+  expect(queryClient.getQueryData(queue)).toBeUndefined();
+  for (const editor of editors)
+    expect(editor.getCurrentResult().data?.name).toBe("editing");
+  result.resolve({ name: "public" });
+  await waitFor(() => {
+    for (const observer of [...observers, ...editors])
+      expect(observer.getCurrentResult().data?.name).toBe("public");
+  });
+  // The local switch patches the profile before its own awaited invalidation.
+  queryClient.setQueryData(profile, {
+    userData: { userId: "staff", playsAsPlayer: false },
+  });
+  await readProfile(false);
+  expect(load).toHaveBeenCalledTimes(observers.length + editors.length);
+});
 
 it("shares equal Dates across every query, including imperative reads", async () => {
   mountProvider(session("a"));

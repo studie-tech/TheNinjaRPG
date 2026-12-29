@@ -30,7 +30,7 @@ import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { isVillageInvolvedInAnyWar } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement } from "@/utils/array";
-import { canAbandonQuestType } from "@/utils/permissions";
+import { canAbandonQuestType, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter, formatAmount } from "@/utils/string";
 import { canAccessStructure, type SectorVillage } from "@/utils/village";
 
@@ -315,7 +315,7 @@ export const questTypeConcurrentBlockMessage = (
       const cur = activeOfType(quest.questType);
       if (cur.length >= QUESTS_CONCURRENT_LIMIT) {
         // Only point at abandoning when this player has an abandon button for the type.
-        const remedy = canAbandonQuestType(user.role, quest.questType)
+        const remedy = canAbandonQuestType(getContentRole(user), quest.questType)
           ? "Abandon one to start this quest."
           : "Finish one to start this quest.";
         return `Already ${QUESTS_CONCURRENT_LIMIT} active ${quest.questType} quests; ${cur
@@ -337,7 +337,7 @@ export const questTypeConcurrentBlockMessage = (
         (q) => starterQuestSlot(q.questId) === slot,
       );
       if (activeStarter) {
-        return canAbandonQuestType(user.role, "starter")
+        return canAbandonQuestType(getContentRole(user), "starter")
           ? `Already in active starter quest (${activeStarter.quest.name}). Abandon it if you want to restart.`
           : `Finish ${activeStarter.quest.name} first. Starter chapters can't be abandoned.`;
       }

@@ -150,6 +150,8 @@ describe("staff lighting preview", () => {
     expect(view.queryByRole("combobox")).toBeNull();
     expect(view.queryByText(/Preview ·/)).toBeNull();
     expect(onWeatherChange).not.toHaveBeenCalled();
+    view.rerender(<PreviewMap />);
+    expect(view.queryByRole("combobox")).toBeNull();
   });
   it.each(["USER", null] as const)(
     "keeps the badge read-only for role %s and ignores a supplied preview",

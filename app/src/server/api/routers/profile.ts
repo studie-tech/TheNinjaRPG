@@ -213,7 +213,6 @@ import {
   fetchHasUnansweredSurveys,
   fetchHasUnvotedPolls,
   fetchUser,
-  fetchViewerRole,
   findAbEventForUpdateTutorialStep,
   findCharacterNindoContent,
   findOwnedUserPet,
@@ -229,6 +228,7 @@ import {
   findUserDataForUpdateUser,
   findUserDataForUpdateUsername,
   findUserNindoByUserId,
+  findUserRoleById,
   findUserVoteForClaimVotes,
   findVillageForFetchUpdatedUserOnce,
   insertAbEventForUpdateTutorialStep,
@@ -413,7 +413,9 @@ import {
   canResetPetImageGeneration,
   canSeeIps,
   canSeeSecretData,
+  canViewContentDefinition,
   getBanOrSilenceRestriction,
+  getContentRole,
   isRestrictedToSelf,
   isStaffRole,
 } from "@/utils/permissions";
@@ -2509,13 +2511,15 @@ export const profileRouter = createTRPCRouter({
     .input(z.object({ userId: z.string() }))
     .query(async ({ ctx, input }) => {
       // Query
-      const [viewerRole, user] = await Promise.all([
-        fetchViewerRole(ctx.drizzle, ctx.userId),
+      const [viewer, user] = await Promise.all([
+        ctx.userId ? findUserRoleById(ctx.drizzle, ctx.userId) : undefined,
         findUserDataForGetPublicUser2(ctx.drizzle, input, ctx.userId === input.userId),
       ]);
       // Guard
       if (!user) return null;
-      // Hide secrets
+      // Hide secrets. Staff edit from this response, so the fields their form submits
+      // answer to their own role even while they play as a regular player.
+      const viewerRole = viewer?.role ?? "USER";
       const isSelf = ctx.userId === user.userId;
       if (!isSelf && !canSeeSecretData(viewerRole)) {
         user.earnedExperience = 8008;
@@ -2537,7 +2541,10 @@ export const profileRouter = createTRPCRouter({
       if (user.bloodline && user.activeReskin) {
         user.bloodline = getReskinnedBloodline(user.bloodline, user.activeReskin);
       }
-      if (user.sageMode?.hidden && !isSelf && !canChangeContent(viewerRole)) {
+      if (
+        user.sageMode &&
+        !canViewContentDefinition(user.sageMode, viewerRole, isSelf)
+      ) {
         user.sageMode = null;
         user.sageModeId = null;
       }
@@ -2552,7 +2559,9 @@ export const profileRouter = createTRPCRouter({
       // Hide PvP W/L unless the owner opted in, the viewer is the owner, or staff.
       // Null (not omit) so the public payload shape stays stable for clients.
       const canSeePvpRecord =
-        isSelf || user.showPvpRecord || canSeeSecretData(viewerRole);
+        isSelf ||
+        user.showPvpRecord ||
+        canSeeSecretData(viewer ? getContentRole(viewer) : "USER");
       const { staffAccount, movedTooFastCount, ...publicUser } = user;
       const profile = {
         ...publicUser,

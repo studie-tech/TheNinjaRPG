@@ -21,7 +21,7 @@ import UserSearchSelect from "@/layout/UserSearchSelect";
 import { getRewardArray } from "@/libs/objectives";
 import { showMutationToast } from "@/libs/toast";
 import { currentEventRound } from "@/libs/tournament/events";
-import { canManageTournaments } from "@/utils/permissions";
+import { canManageTournaments, getContentRole } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 import type { EventGame, EventTournamentState } from "@/validators/tournament";
@@ -52,11 +52,12 @@ export const EventTournaments = ({
     isSignedIn,
   } = useUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: staff ? u.role : getContentRole(u),
   }));
   const reconcile = useEventActionCache();
   const [editing, setEditing] = useState(false);
   const canManage = canManageTournaments(user?.role ?? "USER");
+  if (!canManage && editing) setEditing(false);
   // Shared staff URLs give non-managers the player view and registration navigation.
   const staffView = staff && canManage;
   const basePath = staffView ? "/manual/tournaments" : "/tournaments";
@@ -101,7 +102,11 @@ export const EventTournaments = ({
       await Promise.all([refresh(), reconcile.apply(result, revision)]);
     },
   });
-  const event = details.data?.eventData;
+  // The server lists drafts for managers; the player page shows them to nobody else.
+  const isShown = (status?: string) => status !== "DRAFT" || canManage;
+  const loadedEvent = details.data?.eventData;
+  const event = isShown(loadedEvent?.status) ? loadedEvent : undefined;
+  const events = list.data?.filter((row) => isShown(row.eventData?.status));
   const pending = manage.isPending || participate.isPending;
   const playerAction = (
     action: "JOIN" | "WITHDRAW" | "DECLINE" | "ACCEPT" | "READY" | "NOT_READY",
@@ -188,7 +193,7 @@ export const EventTournaments = ({
           )}
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          {list.data?.map(
+          {events?.map(
             (row) =>
               row.eventData && (
                 <Link
@@ -215,7 +220,7 @@ export const EventTournaments = ({
               ),
           )}
         </div>
-        {!list.data?.length && (
+        {!events?.length && (
           <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
             No tournaments have been announced.
           </p>

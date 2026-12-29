@@ -612,6 +612,7 @@ describe("objective war townhall health", () => {
         cancelAllyOffer: mutation,
         createAllyOffer: mutation,
         surrender: mutation,
+        buildShrine: mutation,
         adminEndWar: mutation,
       },
     });
@@ -619,6 +620,30 @@ describe("objective war townhall health", () => {
     vi.spyOn(building, "default").mockImplementation(() => null);
     vi.spyOn(Image, "default").mockImplementation(() => null);
   });
+
+  it.each(["SECTOR_WAR", "VILLAGE_WAR"] as const)(
+    "closes the administrative end confirmation for %s in player view",
+    (type) => {
+      const Card = type === "SECTOR_WAR" ? SectorWar : VillageWar;
+      const card = (playsAsPlayer: boolean) => (
+        <Card
+          war={{ ...war, type }}
+          user={{ ...user, role: "CONTENT", playsAsPlayer }}
+          isKage={false}
+        />
+      );
+      const view = render(card(false));
+      const name = /end (sector|village) war objective-war/i;
+      fireEvent.click(view.getByRole("button", { name }));
+      expect(view.getByRole("dialog")).toBeTruthy();
+      view.rerender(card(true));
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(view.queryByRole("button", { name })).toBeNull();
+      view.rerender(card(false));
+      expect(view.getByRole("button", { name })).toBeTruthy();
+      expect(view.queryByRole("dialog")).toBeNull();
+    },
+  );
 
   const expectHealth = (view: ReturnType<typeof render>, health: number[]) => {
     const labels = view.getAllByText(/^HP \(/);

@@ -18,7 +18,7 @@ import {
 } from "@/queries/villageMission";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import { getRandomElement } from "@/utils/array";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -52,7 +52,7 @@ export const villageMissionRouter = createTRPCRouter({
     return {
       mission: getVillageMissionProgress(villageData),
       isKage: villageData.kageId === ctx.userId,
-      isStaff: isStaffRole(user.role) && !user.isBanned,
+      isStaff: isStaffRole(getContentRole(user)) && !user.isBanned,
     };
   }),
   select: protectedProcedure

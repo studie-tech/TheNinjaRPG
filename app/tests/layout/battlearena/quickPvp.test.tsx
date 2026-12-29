@@ -124,6 +124,21 @@ it("keeps entry disabled for Genin and while staff has closed the queue", () => 
   expect(toggle).toHaveBeenCalledWith({ enabled: true });
 });
 
+it("keeps the queue available but hides the staff switch in player view", () => {
+  const staff = { ...user, role: "CODING-ADMIN", playsAsPlayer: false };
+  user = staff;
+  const view = render(<QuickPvpMode />);
+  const toggleButton = () =>
+    screen.queryByRole("button", { name: /Disable Quick PvP/ });
+  expect(toggleButton()).toBeTruthy();
+  staff.playsAsPlayer = true;
+  view.rerender(<QuickPvpMode />);
+  expect(toggleButton()).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Find quick match" }).hasAttribute("disabled"),
+  ).toBe(false);
+});
+
 it("times the wait beside the announced search status", () => {
   const view = render(<QuickPvpMode />);
   const announced = () => screen.getByRole("status").textContent;

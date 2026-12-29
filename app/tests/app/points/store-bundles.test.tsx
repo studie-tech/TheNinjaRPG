@@ -21,6 +21,7 @@ import {
 } from "../../setup/browserGlobals";
 
 let purchaseCount: number;
+const invalidateBundles = vi.fn();
 const rewards = [
   {
     id: "hat",
@@ -42,7 +43,11 @@ const rewards = [
 beforeEach(() => {
   installBrowserGlobals();
   purchaseCount = 0;
+  invalidateBundles.mockClear();
   Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({
+      paypal: { getStoreBundles: { invalidate: invalidateBundles } },
+    }),
     cosmetic: {
       getPreviewOutfit: {
         useQuery: () => ({ data: { items: [], cosmeticSlots: [] } }),
@@ -75,7 +80,14 @@ beforeEach(() => {
           refetch: vi.fn(),
         }),
       },
-      saveStoreBundle: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+      saveStoreBundle: {
+        useMutation: (options: {
+          onSuccess: (result: { success: boolean; message: string }) => Promise<void>;
+        }) => ({
+          mutate: () => options.onSuccess({ success: true, message: "Bundle saved" }),
+          isPending: false,
+        }),
+      },
     },
   });
   vi.spyOn(UserContext, "useRequiredUserData").mockReturnValue({
@@ -133,6 +145,28 @@ it.each(["Escape", "Close"])(
     await waitFor(() => expect(document.activeElement).toBe(opener));
   },
 );
+
+it("invalidates both staff and player catalogs after saving a bundle", async () => {
+  const view = render(<StoreBundles />);
+  fireEvent.click(view.getByRole("button", { name: "Edit" }));
+  fireEvent.click(view.getByRole("button", { name: "Save bundle" }));
+  await view.findByText("Bundle saved");
+  expect(invalidateBundles).toHaveBeenCalledWith();
+});
+
+it("closes the bundle editor across a round trip through player view", () => {
+  const data = { userId: "buyer", role: "CONTENT-ADMIN", playsAsPlayer: false };
+  vi.spyOn(UserContext, "useRequiredUserData").mockReturnValue({ data } as never);
+  const view = render(<StoreBundles />);
+  fireEvent.click(view.getByRole("button", { name: "Edit" }));
+  expect(view.getByRole("dialog", { name: "Edit bundle" })).toBeTruthy();
+  for (const playsAsPlayer of [true, false]) {
+    data.playsAsPlayer = playsAsPlayer;
+    view.rerender(<StoreBundles />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(!!view.queryByRole("button", { name: "Edit" })).toBe(!playsAsPlayer);
+  }
+});
 
 it.each(["Create bundle", "Edit"])(
   "associates the limit instructions with the field in %s",

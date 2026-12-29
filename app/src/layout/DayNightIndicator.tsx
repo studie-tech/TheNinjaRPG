@@ -15,7 +15,7 @@ import { useDayNightCycle } from "@/hooks/day-night-cycle";
 import Countdown from "@/layout/Countdown";
 import { getWorldCyclePosition, getWorldCycleState } from "@/libs/dayNight";
 import type { WorldWeather } from "@/libs/rendering/worldWeather";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 type DayNightIndicatorProps = {
@@ -34,14 +34,13 @@ export const DayNightIndicator = memo(function DayNightIndicator({
   previewWeather = null,
   onPreviewWeatherChange,
 }: DayNightIndicatorProps) {
-  const { data: userData, timeDiff } = useUserDataSelector((user) => ({
-    role: user.role,
-  }));
+  const { data: role, timeDiff } = useUserDataSelector(getContentRole);
   const [isOpen, setOpen] = useState(false);
   const sliderId = useId();
   const weatherId = useId(),
     strengthId = useId();
-  const canPreview = isStaffRole(userData?.role) && !!onPreviewDateChange;
+  const canPreview = isStaffRole(role) && !!onPreviewDateChange;
+  if (!canPreview && isOpen) setOpen(false);
   const selectedDate = canPreview ? previewDate : null;
   const selectedWeather = canPreview && onPreviewWeatherChange ? previewWeather : null;
   // A frozen preview has no live clock changes to publish to the controls.

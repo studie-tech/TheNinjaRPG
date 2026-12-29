@@ -292,3 +292,40 @@ it("falls back to a known category when a setting link is stale", () => {
   expect(view.getByRole("navigation", { name: "Profile & appearance" })).toBeTruthy();
   expect(mounted).not.toHaveBeenCalled();
 });
+
+it("offers staff the player view under Staff tools, also while it is on", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    misc: { getPersonalEmailReminder: { useQuery: () => ({}) } },
+    discord: { getStatus: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
+  const find = (user: { role: string; playsAsPlayer: boolean }) => {
+    mockUserContextValue({
+      data: { userId: "actor", rank: "JONIN", ...user },
+      updateUser: vi.fn(),
+    } as never);
+    const view = render(<ProfileEdit />);
+    fireEvent.change(view.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "regular player" },
+    });
+    const text = view.queryByRole("link", {
+      name: /Play as a regular player/,
+    })?.textContent;
+    fireEvent.change(view.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "swap village" },
+    });
+    const swapsVillage = !!view.queryByRole("link", { name: /Swap village/ });
+    view.unmount();
+    return { text, swapsVillage };
+  };
+  expect(find({ role: "USER", playsAsPlayer: false })).toEqual({
+    text: undefined,
+    swapsVillage: false,
+  });
+  const off = find({ role: "CONTENT", playsAsPlayer: false });
+  expect(off.text).toContain("Off: you see staff controls");
+  expect(off.swapsVillage).toBe(true);
+  const on = find({ role: "CONTENT", playsAsPlayer: true });
+  expect(on.text).toContain("On: you see the game as a player does");
+  expect(on.swapsVillage).toBe(false);
+});

@@ -74,7 +74,7 @@ import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { membershipUpdate } from "@/server/utils/push/messages";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromDate } from "@/utils/time";
 import { getEffectiveStructureLevel } from "@/utils/village";
@@ -120,7 +120,7 @@ export const anbuRouter = createTRPCRouter({
       if (
         squad &&
         user &&
-        (squad.villageId === user.villageId || canEditClans(user.role))
+        (squad.villageId === user.villageId || canEditClans(getContentRole(user)))
       ) {
         return squad;
       }
@@ -136,7 +136,10 @@ export const anbuRouter = createTRPCRouter({
         fetchSquads(ctx.drizzle, input.villageId),
       ]);
       // Guard
-      if (user && (user.villageId === input.villageId || canEditClans(user.role))) {
+      if (
+        user &&
+        (user.villageId === input.villageId || canEditClans(getContentRole(user)))
+      ) {
         return squads;
       }
       return null;
@@ -663,7 +666,7 @@ export async function getAnbuRequests(args: {
       isLeader ||
       isKageOfSquadVillage ||
       isElderOfSquadVillage ||
-      canEditClans(user.role)
+      canEditClans(getContentRole(user))
     ) {
       return fetchRequests(
         ctx.drizzle,

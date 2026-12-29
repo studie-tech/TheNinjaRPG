@@ -239,6 +239,26 @@ it("skips the message when the comment lookup fails", async () => {
   expect(activity()).toEqual({});
 });
 
+it("counts only reachable tavern pings while staff play as a player, even when muted", () => {
+  const staff = (playsAsPlayer: boolean) =>
+    ({ ...(player([]) as object), role: "MODERATOR", playsAsPlayer }) as never;
+  const { rerender } = renderHook(({ user }) => useTavernActivity(pusher, user), {
+    initialProps: { user: staff(false) },
+  });
+  const pings = { akikaze: 1, hyorin: 2 };
+  store.set(chatMentionsAtom, pings);
+  vi.spyOn(taverns, "useTaverns").mockReturnValueOnce({ isLoading: true } as never);
+  rerender({ user: staff(true) });
+  expect(store.get(chatMentionsAtom)).toEqual(pings);
+  rerender({ user: staff(true) });
+  expect(store.get(chatMentionsAtom)).toEqual({ akikaze: 1 });
+  store.set(chatMentionsAtom, { akikaze: 2, hyorin: 1 });
+  expect(store.get(chatMentionsAtom)).toEqual({ akikaze: 2 });
+  rerender({ user: staff(false) });
+  store.set(chatMentionsAtom, pings);
+  expect(store.get(chatMentionsAtom)).toEqual(pings);
+});
+
 it("keeps counts during a tavern lookup and discards unavailable taverns once it settles", async () => {
   let visible: { id: string; title: string }[] | undefined = [
     { id: "global", title: "Global" },

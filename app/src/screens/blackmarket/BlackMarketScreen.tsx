@@ -69,7 +69,11 @@ import { nextSilver } from "@/libs/silverRoutes";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { round } from "@/utils/math";
-import { canSeeRyoTradeIdentities, isSiteOwnerAccount } from "@/utils/permissions";
+import {
+  canSeeRyoTradeIdentities,
+  getContentRole,
+  isSiteOwnerAccount,
+} from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserData, useRequiredUserInfo } from "@/utils/UserContext";
@@ -328,9 +332,11 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     "Public",
   );
   const audience = showActive ? activeAudience : ledgerAudience;
+  const role = getContentRole(userData);
+  const isSiteOwner = isSiteOwnerAccount({ username: userData.username, role });
   // Staff see names in every ledger view so they can spot farming.
   const showIdentities =
-    showActive || audience === "All" || canSeeRyoTradeIdentities(userData.role);
+    showActive || audience === "All" || canSeeRyoTradeIdentities(role);
   const showNamedLedger = !showActive && showIdentities;
   const market = api.blackmarket.publicMarket.useQuery(undefined, { staleTime: 60000 });
 
@@ -409,7 +415,6 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     .map((offer) => {
       const hasRyo = userData.money >= offer.requestedRyo;
       const owner = offer.creatorUserId === userData.userId;
-      const isOwner = isSiteOwnerAccount(userData);
       const canDelist = now >= getRyoOfferUnfreezeDate(offer.createdAt);
       const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
       const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);
@@ -508,7 +513,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
                   </p>
                 </Confirm>
               )}
-            {showActive && (isOwner || (owner && canDelist)) && (
+            {showActive && (isSiteOwner || (owner && canDelist)) && (
               <Confirm
                 title="Delist offer"
                 proceed_label="Delist"

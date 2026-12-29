@@ -386,5 +386,5 @@ export const findUserDataForBoard = (
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
-    columns: { role: true, villageId: true },
+    columns: { role: true, playsAsPlayer: true, villageId: true },
   });

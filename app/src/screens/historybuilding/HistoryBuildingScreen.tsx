@@ -19,6 +19,7 @@ export async function HistoryBuildingScreen() {
   return (
     <FancyForumThreads
       board_name="History"
+      renderedFor={userId}
       canPost={canPost}
       defaultBackHref="/village"
       image={IMG_BUILDING_ARCHIVE}

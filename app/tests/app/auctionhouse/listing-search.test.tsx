@@ -4,24 +4,21 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import * as client from "@/app/_trpc/client";
 import * as pagination from "@/libs/pagination";
 import { AuctionListing } from "@/screens/auctionhouse/Listings";
-import * as UserContext from "@/utils/UserContext";
 import { mockUserContextValue } from "../../setup/userContext";
 
+const listed = vi.fn();
+
 beforeEach(() => {
+  listed.mockClear();
+  listed.mockReturnValue({ data: { pages: [] }, isLoading: false, hasNextPage: false });
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   mockUserContextValue({
-    data: { userId: "viewer" },
+    data: { userId: "viewer", playsAsPlayer: false },
     timeDiff: 0,
   } as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     auction: {
-      getAuctionListings: {
-        useInfiniteQuery: () => ({
-          data: { pages: [] },
-          isLoading: false,
-          hasNextPage: false,
-        }),
-      },
+      getAuctionListings: { useInfiniteQuery: listed },
     },
   });
 });
@@ -68,4 +65,25 @@ it("only blames the filters for an empty result when a filter is set", () => {
     "You have no listings",
     "You have no bids",
   ]);
+});
+
+it("retains lots between searches only for the same player view, tab and status", () => {
+  const page = () => (
+    <AppRouterContext.Provider value={{} as never}>
+      <AuctionListing browseTab="DIRECT" selectedStatus="ACTIVE" />
+    </AppRouterContext.Provider>
+  );
+  const view = render(page());
+  const staff = listed.mock.lastCall?.[1];
+  const previous = (listingType = "DIRECT", status = "ACTIVE") => ({
+    meta: staff.meta,
+    queryKey: [[], { input: { listingType, status, itemName: "Ore" } }],
+  });
+  expect(staff.placeholderData("lot", previous())).toBe("lot");
+  expect(staff.placeholderData("lot", previous("AUCTION"))).toBeUndefined();
+  expect(staff.placeholderData("lot", previous("DIRECT", "SOLD"))).toBeUndefined();
+
+  mockUserContextValue({ data: { userId: "viewer", playsAsPlayer: true } });
+  view.rerender(page());
+  expect(listed.mock.lastCall?.[1].placeholderData("lot", previous())).toBeUndefined();
 });

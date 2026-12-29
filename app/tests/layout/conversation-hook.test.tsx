@@ -554,6 +554,7 @@ it("keeps non-matching new messages out of search results and shows matching one
 });
 
 it("gives an AI sender's missing details defaults rather than the poster's", async () => {
+  mockUserContextValue({ data: { ...user, role: "OWNER" }, pusher } as never);
   const hook = mount();
   await loaded(hook);
   act(() =>
@@ -595,6 +596,39 @@ it("gives an AI sender's missing details defaults rather than the poster's", asy
   expect(createInputs[0]).toEqual(expect.objectContaining({ senderId: "ai" }));
   await act(async () => finishCreate({ success: false, message: "Nope" }));
 });
+
+it.each([false, true])(
+  "forgets the AI sender in player view (return to staff: %p)",
+  async (returnToStaff) => {
+    let viewer = { ...user, role: "OWNER", playsAsPlayer: false };
+    mockUserContextValue(() => ({ data: viewer, pusher }) as never);
+    const hook = mount();
+    await loaded(hook);
+    act(() =>
+      hook.result.current.userSearchMethods.setValue("users", [
+        { userId: "ai", username: "Kakashi", rank: "JONIN", level: 80 } as never,
+      ]),
+    );
+    act(() => hook.result.current.setValue("comment", "Hello"));
+    expect(hook.result.current.senderUser?.userId).toBe("ai");
+    viewer = { ...viewer, playsAsPlayer: true };
+    // Any state change renders the hook again, as the updated profile does in the game.
+    act(() => hook.result.current.toggleQuoteId("a"));
+    expect(hook.result.current.senderUser).toBeUndefined();
+    if (returnToStaff) {
+      viewer = { ...viewer, playsAsPlayer: false };
+      act(() => hook.result.current.toggleQuoteId("a"));
+      expect(hook.result.current.senderUser).toBeUndefined();
+    }
+    expect(hook.result.current.getValues("comment")).toBe("Hello");
+    await act(async () => {
+      await hook.result.current.handleSubmitComment();
+    });
+    await waitFor(() => expect(createInputs).toHaveLength(1));
+    expect(createInputs[0]).not.toHaveProperty("senderId", "ai");
+    await act(async () => finishCreate({ success: false, message: "Nope" }));
+  },
+);
 
 for (const withFloatingView of [false, true]) {
   it(`catches up messages missed during private authorization and reconnect${withFloatingView ? " with a shared floating view" : ""}`, async () => {

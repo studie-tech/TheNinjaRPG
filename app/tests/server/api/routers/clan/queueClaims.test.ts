@@ -248,6 +248,7 @@ describeWithDatabase("clan queue claim ownership", () => {
       if (delivery !== "disconnected") actor.connection.socket_id = "4.1";
       const setDeleteError = vi.fn();
       const invoke = new Function(
+        "canDeleteBattle",
         "deletingBattleId",
         "deleteFlight",
         "setDeleteError",
@@ -261,6 +262,7 @@ describeWithDatabase("clan queue claim ownership", () => {
         "utils",
         `return (${action});`,
       )(
+        true,
         "old",
         { run: (_request: unknown, task: () => Promise<void>) => task() },
         setDeleteError,

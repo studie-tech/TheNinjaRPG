@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
@@ -15,7 +15,7 @@ import { mockUserContextValue } from "../setup/userContext";
 const router = testRouter("tournament-staff-route");
 
 /** An open registration event, as a player would see it from a shared link. */
-const event = () => {
+const event = (status: "REGISTRATION" | "DRAFT" = "REGISTRATION") => {
   const state = createEventState(
     eventTournamentConfigSchema.parse({
       name: "Winter Cup",
@@ -44,11 +44,11 @@ const event = () => {
       },
     }),
   );
-  state.status = "REGISTRATION";
+  state.status = status;
   return state;
 };
 
-const mockApi = () => {
+const mockApi = (status?: "DRAFT") => {
   const query =
     (data: unknown) => (_input?: unknown, options?: { enabled?: boolean }) => ({
       data: options?.enabled === false ? undefined : data,
@@ -68,10 +68,11 @@ const mockApi = () => {
     tournament: {
       listEvents: {
         useQuery: query([
-          { id: "cup", eventData: { ...event(), participantCount: 0 } },
+          { id: "cup", eventData: { ...event(status), participantCount: 0 } },
         ]),
       },
-      getEvent: { useQuery: query({ eventData: event(), eligibility: [] }) },
+      getEvent: { useQuery: query({ eventData: event(status), eligibility: [] }) },
+      saveEvent: { useMutation: mutation },
       manageEvent: { useMutation: mutation },
       participateEvent: { useMutation: mutation },
     },
@@ -164,4 +165,57 @@ it("keeps player navigation when a manager opens the player route", () => {
     "/tournaments/cup",
   );
   expect(screen.queryByRole("link", { name: "player page" })).toBeNull();
+});
+
+describe("draft tournaments", () => {
+  const signInAs = (playsAsPlayer: boolean) =>
+    mockUserContextValue({
+      isSignedIn: true,
+      status: "success",
+      timeDiff: 0,
+      data: { userId: "manager", role: "CONTENT", playsAsPlayer } as never,
+    });
+
+  beforeEach(() => mockApi("DRAFT"));
+
+  it("leaves the tournament editor closed after a round trip through player view", () => {
+    signInAs(false);
+    const list = () => (
+      <AppRouterContext.Provider value={router}>
+        <EventTournaments />
+      </AppRouterContext.Provider>
+    );
+    const view = render(list());
+    const create = { name: "Create tournament" };
+    fireEvent.click(view.getByRole("button", create));
+    expect(view.queryByRole("button", create)).toBeNull();
+    for (const playsAsPlayer of [true, false]) {
+      signInAs(playsAsPlayer);
+      view.rerender(list());
+      expect(!!view.queryByRole("button", create)).toBe(!playsAsPlayer);
+    }
+  });
+
+  it("stay off the player page for managers who play as a regular player", () => {
+    signInAs(true);
+    const list = mount({});
+    expect(list.queryByRole("link", { name: /Winter Cup/ })).toBeNull();
+    expect(list.getByText("No tournaments have been announced.")).toBeTruthy();
+    expect(list.queryByRole("button", { name: "Create tournament" })).toBeNull();
+    list.unmount();
+    mount({ tournamentId: "cup" });
+    expect(
+      screen.getByRole("heading", { name: "Tournament unavailable" }),
+    ).toBeTruthy();
+  });
+
+  it("stay on the staff page for them, and on both pages for other managers", () => {
+    signInAs(true);
+    const staffPage = mount({ staff: true });
+    expect(staffPage.getByRole("link", { name: /Winter Cup/ })).toBeTruthy();
+    staffPage.unmount();
+    signInAs(false);
+    mount({});
+    expect(screen.getByRole("link", { name: /Winter Cup/ })).toBeTruthy();
+  });
 });

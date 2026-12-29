@@ -98,20 +98,45 @@ const mount = () =>
   render(<BadgesTab userId="target" username="Target" currentBadges={currentBadges} />);
 
 it.each([
-  { role: "USER", canViewStatistics: false },
-  { role: "guest", canViewStatistics: false },
-  { role: "OWNER", canViewStatistics: true },
+  { role: "USER", playsAsPlayer: false, canViewStatistics: false },
+  { role: "guest", playsAsPlayer: false, canViewStatistics: false },
+  { role: "OWNER", playsAsPlayer: false, canViewStatistics: true },
+  { role: "OWNER", playsAsPlayer: true, canViewStatistics: false },
 ])(
-  "shows badge statistics according to the viewer's role ($role)",
-  ({ role, canViewStatistics }) => {
+  "shows badge statistics according to the viewer's role ($role, as a player: $playsAsPlayer)",
+  ({ role, playsAsPlayer, canViewStatistics }) => {
     mockUserContextValue({
-      data: role === "guest" ? undefined : { role },
+      data: role === "guest" ? undefined : { role, playsAsPlayer },
     } as never);
     const view = mount();
     expect(view.getByAltText("Old Badge")).toBeTruthy();
     expect(
       !!view.queryByRole("button", { name: "View statistics for Old Badge" }),
     ).toBe(canViewStatistics);
+  },
+);
+
+it.each(["Add", "Remove"])(
+  "hides an open %s badge confirmation when staff switch to player view",
+  async (action) => {
+    const view = mount();
+    if (action === "Add") {
+      fireEvent.click(view.getByRole("button", { name: /New/ }));
+      fireEvent.click(await view.findByRole("button", { name: "Pick New Badge" }));
+    } else {
+      fireEvent.click(
+        view.getByRole("button", { name: "Remove Old Badge from Target" }),
+      );
+    }
+    expect(view.getByRole("dialog", { name: `${action} badge` })).toBeTruthy();
+    for (const playsAsPlayer of [true, false]) {
+      mockUserContextValue({ data: { role: "OWNER", playsAsPlayer } });
+      view.rerender(
+        <BadgesTab userId="target" username="Target" currentBadges={currentBadges} />,
+      );
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(view.getByAltText("Old Badge")).toBeTruthy();
+    }
   },
 );
 

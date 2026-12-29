@@ -122,7 +122,9 @@ import {
   canSeeIps,
   canSeeSecretData,
   canUnstuckVillage,
+  canViewContentDefinition,
   canViewOtherUsersBattleLogs,
+  getContentRole,
 } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { useUserData } from "@/utils/UserContext";
@@ -225,8 +227,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   // Get state
   const [showEditModal, setShowEditModal] = useState(false);
   const [isUserQuestDeletionPending, setIsUserQuestDeletionPending] = useState(false);
-  const [showActive, setShowActive] = useState("nindo");
-  const [showForceAwakeModal, setShowForceAwakeModal] = useState(false);
+  const [selectedTab, setSelectedTab] = useState("nindo");
   const [forceAwakeReason, setForceAwakeReason] = useState("");
   const [forceAwakeTarget, setForceAwakeTarget] = useState<{
     userId: string;
@@ -282,19 +283,38 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   const experienceAwardRequestRef = useRef<ExperienceAwardTarget | null>(null);
   const { data: userData, isSignedIn, prepareUserUpdate, updateUser } = useUserData();
   const isGuest = !isSignedIn;
+  // Staff who play as a regular player see the profile a player sees.
+  const viewerRole = userData ? getContentRole(userData) : "USER";
 
-  const canSeeSecrets = userData && canSeeSecretData(userData.role);
+  const canChange = !!userData && canClearUserNindo({ role: viewerRole });
+  const canForceAwake = !!userData && canUnstuckVillage(viewerRole);
+  const canAwardXp = !!userData && canAwardExperience({ role: viewerRole });
+  const canSeeSecrets = userData && canSeeSecretData(viewerRole);
   const enableReports = showReports && canSeeSecrets;
   const enablePaypal = showTransactions && canSeeSecrets;
   const enableLogs = showActionLogs && canSeeSecrets;
-  const enableHistoricalIps = showHistoricalIps && userData && canSeeIps(userData.role);
+  const enableTrainingLogs = showTrainingLogs && enableLogs;
+  const enableHistoricalIps = showHistoricalIps && userData && canSeeIps(viewerRole);
   const enableActivityEvents =
-    showActivityEvents && userData && canSeeActivityEvents(userData.role);
+    showActivityEvents && userData && canSeeActivityEvents(viewerRole);
   const enableBloodlineHistory = showBloodlineHistory && canSeeSecrets;
   const enableCombatHistory =
     showCombatLogs &&
     userData &&
-    (userData.userId === userId || canViewOtherUsersBattleLogs(userData.role));
+    (userData.userId === userId || canViewOtherUsersBattleLogs(viewerRole));
+
+  useEffect(() => {
+    if (!canChange) {
+      setAvatarUpdateTarget(null);
+      setClearNindoTarget(null);
+    }
+    if (!canForceAwake) {
+      setForceAwakeTarget(null);
+      setForceAwakeReason("");
+    }
+    if (viewerRole === "USER") setShowEditModal(false);
+    if (!canAwardXp) setShowExperienceAwardModal(false);
+  }, [canChange, canForceAwake, canAwardXp, viewerRole]);
 
   // Two-level filtering
   const state = useFiltering();
@@ -361,7 +381,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
   const handleAvatarUpdate = async () => {
     const target = avatarUpdateTarget;
-    if (!target) return;
+    if (!canChange || !target) return;
 
     await avatarUpdateFlight.run(target, async () => {
       try {
@@ -389,7 +409,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
   const handleClearNindo = async () => {
     const target = clearNindoTarget;
-    if (!target) return;
+    if (!canChange || !target) return;
 
     await clearNindoFlight.run(target, async () => {
       try {
@@ -438,7 +458,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   const handleForceAwake = async () => {
     const target = forceAwakeTarget;
     const reason = forceAwakeReason.trim();
-    if (!target || reason.length < 10) return;
+    if (!canForceAwake || !target || reason.length < 10) return;
 
     await forceAwakeFlight.run(target, async () => {
       try {
@@ -451,7 +471,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
         // Suppress a second intervention before any cache refresh can return stale profile data.
         setCommittedForceAwakeUserId(target.userId);
-        setShowForceAwakeModal(false);
         setForceAwakeTarget(null);
         setForceAwakeReason("");
         void Promise.allSettled([
@@ -644,11 +663,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   };
 
   const accountStatus = profile
-    ? profile.isBanned
-      ? "BANNED"
-      : profile.isSilenced
-        ? "SILENCED"
-        : "GOOD STANDING"
+    ? publicAccountStatus(profile, canSeeSecrets || userData?.userId === profile.userId)
     : "Loading...";
 
   const visibleReputationPoints =
@@ -668,9 +683,14 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       : profile?.earnedExperience;
 
   // Derived
-  const canChange = userData && canClearUserNindo(userData);
   const isOwnProfile = !!userData && !!profile && userData.userId === profile.userId;
   const nindo = profile?.nindo;
+  // The server returns another player's unreleased sage mode to content staff only.
+  const shownSageMode =
+    profile?.sageMode &&
+    canViewContentDefinition(profile.sageMode, viewerRole, isOwnProfile)
+      ? profile.sageMode
+      : null;
 
   const suppressStaleClearedNindo = Boolean(
     committedNindoClear &&
@@ -753,6 +773,28 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
     );
   }
 
+  // A role change can remove the selected tab while the profile stays mounted.
+  const profileTabs = (
+    [
+      showNindo && "nindo",
+      showCombatLogs && "graph",
+      enableCombatHistory && "combatHistory",
+      enablePaypal && "transactions",
+      enableReports && "reports",
+      showMarriages && "marriages",
+      showStudents && "students",
+      showRecruited && "recruits",
+      enableTrainingLogs && "training",
+      enableLogs && "content",
+      enableHistoricalIps && "historicalIps",
+      enableActivityEvents && "activityEvents",
+      enableBloodlineHistory && "bloodlineHistory",
+      "ranked",
+    ] as const
+  ).filter((value): value is ProfileTab => !!value);
+  const showActive =
+    profileTabs.find((tab) => tab === selectedTab) ?? profileTabs[0] ?? "nindo";
+
   // Profile name
   let profileName = `${profile.username}`;
   if (profile.displayTitle) profileName += ` [${profile.displayTitle}]`;
@@ -776,7 +818,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               !isOwnProfile &&
               profile.occupation === "CRAFTING" &&
               !profile.isAi && <CraftForMe crafterId={profile.userId} />}
-            {userData && canCloneUser(userData.role) && (
+            {userData && canCloneUser(viewerRole) && (
               <>
                 <DebugUserCloneControl
                   key={profile.userId}
@@ -834,7 +876,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                   preSelectedUser={toSearchUser(profile)}
                 />
               )}
-            {userData && userData.role !== "USER" && (
+            {userData && viewerRole !== "USER" && (
               <>
                 <TooltipProvider>
                   <Tooltip>
@@ -893,7 +935,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 </Modal>
               </>
             )}
-            {userData && canAwardReputation(userData.role) && (
+            {userData && canAwardReputation(viewerRole) && (
               <Confirm
                 id="award-reputation"
                 title="Award Reputation Points"
@@ -1036,11 +1078,11 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               </Confirm>
             )}
 
-            {userData && canEditSeichiSilver(userData.role) && !profile.isAi && (
+            {userData && canEditSeichiSilver(viewerRole) && !profile.isAi && (
               <AdjustSeichiSilver userId={profile.userId} username={profile.username} />
             )}
 
-            {userData && canEditPetPotential(userData.role) && !profile.isAi && (
+            {userData && canEditPetPotential(viewerRole) && !profile.isAi && (
               <StaffPetPotential
                 key={`potential:${profile.userId}`}
                 userId={profile.userId}
@@ -1048,7 +1090,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
 
-            {userData && canResetPetImageGeneration(userData.role) && !profile.isAi && (
+            {userData && canResetPetImageGeneration(viewerRole) && !profile.isAi && (
               <ResetPetImageGeneration
                 key={profile.userId}
                 userId={profile.userId}
@@ -1056,7 +1098,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
 
-            {userData && canRemoveBloodlineFromPool(userData.role) && !profile.isAi && (
+            {userData && canRemoveBloodlineFromPool(viewerRole) && !profile.isAi && (
               <BloodlinePoolManager
                 userId={profile.userId}
                 username={profile.username}
@@ -1064,7 +1106,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
 
-            {userData && canAwardExperience(userData) && (
+            {canAwardXp && (
               <>
                 <TooltipProvider>
                   <Tooltip>
@@ -1193,7 +1235,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 }
               />
             )}
-            {userData && canUnstuckVillage(userData.role) ? (
+            {canForceAwake ? (
               <>
                 {committedForceAwakeUserId !== profile.userId && (
                   <TooltipProvider>
@@ -1211,7 +1253,6 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                               expectedStatus: profile.status,
                             });
                             setForceAwakeReason("");
-                            setShowForceAwakeModal(true);
                           }}
                         >
                           <PersonStanding className="h-6 w-6" />
@@ -1259,7 +1300,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             </p>
             <p>
               Sage Mode:{" "}
-              {profile.sageMode ? <EffectsPopover item={profile.sageMode} /> : "None"}
+              {shownSageMode ? <EffectsPopover item={shownSageMode} /> : "None"}
             </p>
             <p>
               Sensei:{" "}
@@ -1307,13 +1348,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             <SectionHeading className="font-bold">Special</SectionHeading>
             <p>Reputation points: {visibleReputationPoints}</p>
             <p>Federal Support: {profile.federalStatus.toLowerCase()}</p>
-            {userData && canSeeSecretData(userData.role) && (
+            {userData && canSeeSecretData(viewerRole) && (
               <div>
                 <br />
                 <SectionHeading className="font-bold">Information</SectionHeading>
                 <p>Too fast infractions: {profile.movedTooFastCount}</p>
                 {!profile.isAi && <PlayerTurnOrder userId={profile.userId} />}
-                {canSeeIps(userData.role) && (
+                {canSeeIps(viewerRole) && (
                   <Link
                     href={`/users/ipsearch/${profile.lastIp}`}
                     className="hover:cursor-pointer hover:text-orange-500"
@@ -1378,7 +1419,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       <Modal
         id="moderate-user-avatar"
         title="Replace User Avatar"
-        isOpen={avatarUpdateTarget !== null}
+        isOpen={canChange && avatarUpdateTarget !== null}
         setIsOpen={(open) => {
           if (!open && !avatarUpdatePending) setAvatarUpdateTarget(null);
         }}
@@ -1399,7 +1440,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       <Modal
         id="clear-user-nindo"
         title="Clear User Nindo"
-        isOpen={clearNindoTarget !== null}
+        isOpen={canChange && clearNindoTarget !== null}
         setIsOpen={(open) => {
           if (!open && !clearNindoPending) setClearNindoTarget(null);
         }}
@@ -1445,7 +1486,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
         <Tabs
           value={showActive}
           className="mt-3 flex flex-col items-center justify-center"
-          onValueChange={(value) => setShowActive(value)}
+          onValueChange={setSelectedTab}
         >
           {userData && (
             <div className="flex max-w-full flex-col gap-1 overflow-x-auto">
@@ -1453,27 +1494,8 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 accessibleTabs
                 remember={false}
                 label="Profile sections"
-                current={profileTabLabels[showActive as ProfileTab] ?? null}
-                options={(
-                  [
-                    showNindo && "nindo",
-                    showCombatLogs && "graph",
-                    enableCombatHistory && "combatHistory",
-                    showTransactions && enablePaypal && "transactions",
-                    showReports && enableReports && "reports",
-                    showMarriages && "marriages",
-                    showStudents && "students",
-                    showRecruited && "recruits",
-                    showTrainingLogs && enableLogs && "training",
-                    enableLogs && "content",
-                    enableHistoricalIps && "historicalIps",
-                    enableActivityEvents && "activityEvents",
-                    enableBloodlineHistory && "bloodlineHistory",
-                    "ranked",
-                  ] as const
-                )
-                  .filter((value): value is ProfileTab => !!value)
-                  .map((value) => profileTabLabels[value])}
+                current={profileTabLabels[showActive]}
+                options={profileTabs.map((value) => profileTabLabels[value])}
                 values={profileTabValues}
                 listClassName="flex-wrap justify-center"
               />
@@ -1618,7 +1640,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             </TabsContent>
           )}
           {/* USER TRAINING LOG */}
-          {showTrainingLogs && (
+          {enableTrainingLogs && (
             <TabsContent value="training">
               <UserTrainingLog
                 userId={profile.userId}
@@ -1677,15 +1699,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       )}
 
       {/* Force Awake Modal */}
-      {showForceAwakeModal && forceAwakeTarget && (
+      {canForceAwake && forceAwakeTarget && (
         <Modal
           id="force-awake"
           title="Force User Awake"
-          isOpen={showForceAwakeModal}
+          isOpen
           setIsOpen={(open) => {
-            if (forceAwakePending) return;
-            setShowForceAwakeModal(open);
-            if (!open) {
+            if (!open && !forceAwakePending) {
               setForceAwakeTarget(null);
               setForceAwakeReason("");
             }
@@ -1735,6 +1755,15 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 };
 
 export default PublicUserComponent;
+
+/** A profile's standing. Other players are never told about a ban. */
+export const publicAccountStatus = (
+  profile: { isBanned: boolean; isSilenced: boolean },
+  canSeeBan = false,
+) => {
+  if (profile.isBanned && canSeeBan) return "BANNED";
+  return profile.isSilenced ? "SILENCED" : "GOOD STANDING";
+};
 
 /** Start a staff award draft for this profile with zero currency and an empty reason. */
 const awardDefaults = (userId: string) => ({

@@ -42,7 +42,7 @@ import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { StoreCheckout } from "@/screens/points/StoreCheckout";
 import { getStoreBundleMinimumPriceCents } from "@/utils/paypal";
-import { canManageStore } from "@/utils/permissions";
+import { canManageStore, getContentRole } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { type StoreBundleInput, storeBundleSchemaForItems } from "@/validators/points";
@@ -50,13 +50,18 @@ import { type StoreBundleInput, storeBundleSchemaForItems } from "@/validators/p
 /** Show per-recipient availability and staff editing through the shared validated bundle catalog. */
 export function StoreBundles() {
   const { data: user } = useRequiredUserData();
-  const canManage = canManageStore(user?.role);
+  const utils = api.useUtils();
+  const canManage = canManageStore(user ? getContentRole(user) : undefined);
   const query = api.paypal.getStoreBundles.useQuery({ includeInactive: canManage });
   const [selected, setSelected] = useState<string>();
   const [isGift, setIsGift] = useState(false);
   const [isCheckoutPending, setIsCheckoutPending] = useState(false);
   const [editing, setEditing] = useState<{ id?: string; data: StoreBundleInput }>();
   const [message, setMessage] = useState<string>();
+  if (!canManage && (editing || message)) {
+    setEditing(undefined);
+    setMessage(undefined);
+  }
   const returnFocusRef = useRef<HTMLElement>(null);
   const selectedBundleRef = useRef<HTMLDivElement>(null);
   const { methods, users } = useUserPicker();
@@ -65,7 +70,7 @@ export function StoreBundles() {
       setMessage(result.message);
       if (result.success) {
         setEditing(undefined);
-        await query.refetch();
+        await utils.paypal.getStoreBundles.invalidate();
       }
     },
     onError: (error) => setMessage(error.message),

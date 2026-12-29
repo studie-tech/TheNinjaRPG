@@ -273,7 +273,7 @@ function TavernPane({
   onClose: () => void;
 }) {
   const { data: userData } = useUserDataSelector(selectUserWithoutPosition);
-  const { availTaverns, localTavern, canAccessGlobal, isLoading } =
+  const { availTaverns, localTavern, canAccessGlobal, isStaff, isLoading } =
     useTaverns(userData);
   const tavernUnread = useTavernUnread();
   // Shared with the tavern page, so both open the same tavern.
@@ -281,13 +281,14 @@ function TavernPane({
     "selectedTavern2",
     undefined,
   );
+  // The phone selection can outlive access to its tavern after a profile refresh.
+  const requestedTavern = fixedTavern ?? selected;
   const tavern =
-    fixedTavern ??
-    (selected && availTaverns.includes(selected)
-      ? selected
+    requestedTavern && availTaverns.includes(requestedTavern)
+      ? requestedTavern
       : canAccessGlobal
         ? "Global"
-        : localTavern);
+        : localTavern;
   const [loadedConversation, setLoadedConversation] = useState<{
     tavern: string;
     id: string;
@@ -309,7 +310,7 @@ function TavernPane({
   }
   const tavernSwitch = fixedTavern ? (
     <span className="truncate px-[4px] text-[13px] font-semibold">{tavern} Tavern</span>
-  ) : userData.role !== "USER" ? (
+  ) : isStaff ? (
     <Select value={tavern} onValueChange={setSelected}>
       <SelectTrigger className="h-[32px] w-[160px]" aria-label="Tavern">
         <SelectValue />

@@ -57,9 +57,8 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   const [tab, setTab] = useState("combat");
   const showRules = !!userId && tab === "aiprofile";
   // Queries & mutations
-  const utils = api.useUtils();
   const {
-    data: profile,
+    data: choices,
     isPending: isPendingProfile,
     isFetching: isFetchingProfile,
     refetch: refetchProfile,
@@ -68,6 +67,8 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     // The player may have learned or acquired actions since their last visit.
     staleTime: 0,
   });
+  // A view change clears choices. Keep the draft mounted without any outgoing action names.
+  const profile = choices ?? { userId, jutsus: [], items: [] };
   const { data: userData, updateUser } = useRequiredUserDataSelector((u) => ({
     preferredDamageElement: u.preferredDamageElement,
     preferredGeneral1: u.preferredGeneral1,
@@ -148,8 +149,6 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     });
   };
 
-  const aiProfileId = userData?.aiProfileId || "Default";
-
   // The warning about leaving the rules tab ends with the unsaved edits.
   useEffect(() => {
     if (showRules && !hasUnsavedRules) actionFeedback.clear();
@@ -216,9 +215,6 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
           return;
         }
         actionFeedback.clear();
-        // The editor mounts once choices arrive, but its rules can load alongside them.
-        if (next === "aiprofile" && userId)
-          void utils.ai.getAiProfile.prefetch({ id: aiProfileId });
         setTab(next);
       }}
       className="w-full"
@@ -428,7 +424,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
         <ElementalMastery />
       </TabsContent>
       <TabsContent value="aiprofile" className="mt-5">
-        {profile ? (
+        <div hidden={!choices}>
           <AiProfileEdit
             userData={{
               ...profile,
@@ -446,7 +442,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
             maxCustomRules={AI_PROFILE_MAX_RULES}
             onDirtyChange={setHasUnsavedRules}
             onBusyChange={setIsUpdatingRules}
-            locked={isSwitchingLoadout}
+            locked={!choices || isSwitchingLoadout}
             toggleCache={{
               prepare: prepareLoadoutUpdate,
               update: (toggled, snapshot) =>
@@ -475,22 +471,24 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 size="large"
                 label="Jutsu loadout"
                 // A Default or Custom switch applies to the loadout active when it lands.
-                disabled={hasUnsavedRules || isUpdatingRules}
+                disabled={!choices || hasUnsavedRules || isUpdatingRules}
                 describedBy={hasUnsavedRules ? unsavedRulesId : undefined}
                 onSelecting={setIsSwitchingLoadout}
               />
             }
             unsavedNoticeId={unsavedRulesId}
           />
-        ) : isPendingProfile ? (
-          <Loader explanation="Loading profile" />
-        ) : (
-          <QueryError
-            message="Could not load your AI profile."
-            onRetry={() => void refetchProfile()}
-            isRetrying={isFetchingProfile}
-          />
-        )}
+        </div>
+        {!choices &&
+          (isPendingProfile ? (
+            <Loader explanation="Loading profile" />
+          ) : (
+            <QueryError
+              message="Could not load your AI profile."
+              onRetry={() => void refetchProfile()}
+              isRetrying={isFetchingProfile}
+            />
+          ))}
       </TabsContent>
     </Tabs>
   );

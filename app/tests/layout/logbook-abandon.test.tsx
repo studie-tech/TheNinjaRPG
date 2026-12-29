@@ -33,8 +33,15 @@ const renderEntry = (
   props: Partial<EntryProps> = {},
   startedAt: Date | null = new Date(0),
 ) => {
+  const data = {
+    userId: "viewer",
+    role,
+    playsAsPlayer: false,
+    status: "AWAKE",
+    dailyMissions: 0,
+  };
   mockUserContextValue({
-    data: { userId: "viewer", role, status: "AWAKE", dailyMissions: 0 },
+    data,
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -47,14 +54,22 @@ const renderEntry = (
     description: "",
     content: { objectives: [], reward: {} },
   };
-  return render(
+  const entry = () => (
     <logbook.LogbookEntry
       userQuest={{ id, questId: id, quest, startedAt, completed: 0 } as never}
       tracker={{ id, goals: [] } as never}
       hideTitle
       {...props}
-    />,
+    />
   );
+  const view = render(entry());
+  return {
+    ...view,
+    setPlayerView: (enabled: boolean) => {
+      data.playsAsPlayer = enabled;
+      view.rerender(entry());
+    },
+  };
 };
 const abandonButton = () => screen.queryByRole("button", { name: "Abandon Contract" });
 const lockedReason = () =>
@@ -144,9 +159,18 @@ describe("logbook abandon control", () => {
     const view = renderEntry("anbu");
     expect(abandonButton()).toBeNull();
     view.unmount();
-    renderEntry("anbu", "CONTENT");
+    const staffView = renderEntry("anbu", "CONTENT");
     expect(abandonButton()).toBeTruthy();
     expect(lockedReason()).toBeNull();
+    fireEvent.click(abandonButton() as HTMLElement);
+    expect(screen.getByRole("button", { name: "Abandon quest" })).toBeTruthy();
+    staffView.setPlayerView(true);
+    expect(screen.queryByRole("button", { name: "Abandon quest" })).toBeNull();
+    expect(abandonButton()).toBeNull();
+    expect(lockedReason()).toBeTruthy();
+    staffView.setPlayerView(false);
+    expect(abandonButton()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abandon quest" })).toBeNull();
   });
 
   it("hides the control in the compact panel and without a recorded start", () => {

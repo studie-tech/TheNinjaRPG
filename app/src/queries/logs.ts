@@ -19,7 +19,7 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { ACTION_LOG_ACTOR_CHARACTERS, REDACTED_ACTOR } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData, isStaffRole } from "@/utils/permissions";
+import { isStaffRole } from "@/utils/permissions";
 
 /** Build the `userData` lookup for `getContentChanges`, using predicates on `username`. */
 export const findUserDataForGetContentChanges = (
@@ -27,13 +27,13 @@ export const findUserDataForGetContentChanges = (
   input: { username: string },
 ) =>
   client.query.userData.findFirst({
+    columns: { userId: true },
     where: like(userData.username, `%${input.username}%`),
   });
 
 /**
  * Build the `actionLog` listing for `getContentChanges`, including predicates on `tableName`,
- * `relatedId`, `changes`. Guide entries are limited to guides that are currently published
- * unless `includeUnpublishedGuides`, so drafts never surface through their edit history.
+ * `relatedId`, `changes`. Public histories exclude hidden definitions and draft guides.
  * Public searches match redacted text before pagination, so both results and cursors
  * are independent of hidden identities. The author is loaded for response masking.
  */
@@ -46,10 +46,10 @@ export const listActionLogForGetContentChanges = (
     username?: undefined | string;
     limit: number;
   },
-  user: null | UserData,
-  target: undefined | null | UserData,
+  target: undefined | null | Pick<UserData, "userId">,
   skip: number,
-  includeUnpublishedGuides: boolean,
+  includeUnreleasedContent: boolean,
+  canSeeAuthors: boolean,
 ) => {
   const definition =
     input.logtype === "jutsu"
@@ -60,7 +60,7 @@ export const listActionLogForGetContentChanges = (
           ? bloodline
           : undefined;
   const releasedIds =
-    definition && (!user || !canChangeContent(user.role))
+    definition && !includeUnreleasedContent
       ? client
           .select({ id: definition.id })
           .from(definition)
@@ -76,18 +76,16 @@ export const listActionLogForGetContentChanges = (
         ...(input.search
           ? [
               like(
-                user && canSeeSecretData(user.role)
-                  ? log.changes
-                  : publicLogChanges(client, log),
+                canSeeAuthors ? log.changes : publicLogChanges(client, log),
                 `%${input.search}%`,
               ),
             ]
           : []),
         // Username filtering if allowed
-        ...(input.username && user && target && canSeeSecretData(user.role)
+        ...(input.username && target && canSeeAuthors
           ? [eq(log.userId, target.userId)]
           : []),
-        ...(input.logtype === "guide" && !includeUnpublishedGuides
+        ...(input.logtype === "guide" && !includeUnreleasedContent
           ? [
               inArray(
                 log.relatedId,

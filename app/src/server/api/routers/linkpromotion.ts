@@ -8,16 +8,17 @@ import {
   updateLinkPromotionForReviewLinkPromotion,
   updateUserDataForReviewLinkPromotion,
 } from "@/queries/linkpromotion";
-import { fetchUser } from "@/queries/profile";
-
+import { fetchUser, findUserRoleById } from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
-import { canReviewLinkPromotions } from "@/utils/permissions";
+import { missingUserMessage } from "@/server/utils/sentry";
+import { canReviewLinkPromotions, getContentRole } from "@/utils/permissions";
 import {
   linkPromotionReviewSchema,
   linkPromotionSchema,
@@ -32,13 +33,12 @@ export const linkPromotionRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      // Query 1
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
-      // Query 2
+      const user = await findUserRoleById(ctx.drizzle, ctx.userId);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       const { skip, cursorAfter } = offsetPage(input);
       const results = await listLinkPromotionForGetLinkPromotions(
         ctx.drizzle,
-        user,
+        { role: getContentRole(user) },
         { userId: ctx.userId, limit: input.limit },
         skip,
       );

@@ -11,7 +11,7 @@ import ContentBox from "@/layout/ContentBox";
 import { UserAvatarTile } from "@/layout/UserAvatarTile";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
-import { canDeleteReferral } from "@/utils/permissions";
+import { canDeleteReferral, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 // ---------------- Recruited Users Tab ----------------
@@ -37,8 +37,8 @@ export const RecruitedUsersTab: React.FC<RecruitedUsersTabProps> = ({
   parentUsername,
   parentRecruitedCount,
 }) => {
-  const { data: currentUser } = useUserDataSelector((u) => ({ role: u.role }));
-  const canDelete = currentUser && canDeleteReferral(currentUser.role);
+  const { data: role } = useUserDataSelector(getContentRole);
+  const canDelete = role && canDeleteReferral(role);
   const [removedRecruitIds, setRemovedRecruitIds] = useState<Set<string>>(
     () => new Set(),
   );

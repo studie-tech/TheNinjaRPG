@@ -52,7 +52,11 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { missingUserMessage } from "@/server/utils/sentry";
-import { canSeeHiddenBountyInfo } from "@/utils/permissions";
+import {
+  canSeeHiddenBountyInfo,
+  canViewBounty,
+  getContentRole,
+} from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
@@ -105,24 +109,17 @@ export const bountyRouter = createTRPCRouter({
       ]);
       if (!currentUser) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
 
-      const canSeeHiddenInfo = canSeeHiddenBountyInfo(currentUser.role);
+      const canSeeHiddenInfo = canSeeHiddenBountyInfo(getContentRole(currentUser));
 
       // Transform results and filter based on permissions
       const transformedResults = results
-        .filter((bountyItem) => {
-          // Staff and syndicate users can see all bounties
-          if (canSeeHiddenInfo || currentUser.villageId === VILLAGE_SYNDICATE_ID) {
-            return true;
-          }
-
-          // For other users, hide bounties where the target is from the same village
-          const targetVillageId = bountyItem.target?.villageId;
-          const userVillageId = currentUser.villageId;
-          const isCreator = bountyItem.creatorUserId === userId;
-
-          // Show if user is the creator, or if target is from a different village
-          return isCreator || targetVillageId !== userVillageId;
-        })
+        .filter((bountyItem) =>
+          canViewBounty(
+            currentUser,
+            bountyItem.target?.villageId,
+            bountyItem.creatorUserId === userId,
+          ),
+        )
         .map((bountyItem) => ({
           id: bountyItem.id,
           amountRyo: bountyItem.amountRyo,

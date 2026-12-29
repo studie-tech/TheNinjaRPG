@@ -103,6 +103,7 @@ import {
   canViewConversation,
   canViewStaffReviews,
   canWarnUsers,
+  getContentRole,
   isStaffRole,
 } from "@/utils/permissions";
 import { htmlToModerationText } from "@/utils/sanitize";
@@ -281,8 +282,9 @@ export const reportsRouter = createTRPCRouter({
       activeReport("SILENCE_ACTIVATED") ??
       activeReport("TIMEOUT_ACTIVATED") ??
       null;
-    if (report && !canSeeSecretData(user.role)) report.reporterUser = null;
-    return report ? reportForViewer(report, user) : null;
+    const viewer = { userId: user.userId, role: getContentRole(user) };
+    if (report && !canSeeSecretData(viewer.role)) report.reporterUser = null;
+    return report ? reportForViewer(report, viewer) : null;
   }),
   // Accept warning
   acceptWarning: protectedProcedure

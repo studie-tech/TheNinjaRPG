@@ -12,6 +12,7 @@ let unmutedTavernIds: string[];
 let chatMuted: boolean;
 let storedTavern: string | undefined;
 let role: string;
+let playsAsPlayer: boolean;
 let globalTavernEnabled: boolean;
 const toggleTavernMute = vi.fn();
 const setChatMuted = vi.fn();
@@ -21,24 +22,32 @@ beforeEach(() => {
   chatMuted = false;
   storedTavern = "Konoki";
   role = "USER";
+  playsAsPlayer = false;
   globalTavernEnabled = true;
   toggleTavernMute.mockReset();
   setChatMuted.mockReset();
   vi.spyOn(context, "useRequiredUserData").mockImplementation(
     () =>
       ({
-        data: { userId: "reader", role, isBanned: false, isSilenced: false },
+        data: {
+          userId: "reader",
+          role,
+          playsAsPlayer,
+          isBanned: false,
+          isSilenced: false,
+        },
       }) as never,
   );
   vi.spyOn(taverns, "useTaverns").mockImplementation(() => {
-    const canAccessGlobal = globalTavernEnabled || role !== "USER";
+    const isStaff = !playsAsPlayer && role !== "USER";
+    const canAccessGlobal = globalTavernEnabled || isStaff;
     return {
       availTaverns: canAccessGlobal ? ["Global", "Konoki"] : ["Konoki"],
       localTavern: "Konoki",
       canAccessGlobal,
-      globalTavernEnabled,
+      isStaff,
       isLoading: false,
-    } as never;
+    };
   });
   vi.spyOn(tavernActivity, "useTavernIds").mockReturnValue([
     { id: "global-id", title: "Global" },
@@ -116,10 +125,58 @@ it.each([
   ).toBe(true);
 });
 
+it("keeps the conversation mounted and the selected tab focused between taverns", () => {
+  const view = render(<Tavern />);
+  const heading = view.getByRole("heading", { name: "Conversation Konoki" });
+  const global = view.getByRole("button", { name: "Global" });
+  global.focus();
+  storedTavern = "Global";
+  view.rerender(<Tavern />);
+  expect(heading.textContent).toBe("Conversation Global");
+  expect(document.activeElement).toBe(global);
+});
+
 it("shows the open tavern in the staff tavern picker before one is chosen", () => {
   storedTavern = undefined;
   role = "MODERATOR";
   const view = render(<Tavern />);
   expect(view.getByRole("heading", { name: "Conversation Global" })).toBeDefined();
   expect(view.getByRole("combobox").textContent).toBe("Global");
+});
+
+it.each(["Global", "Konoki"])(
+  "keeps an accessible %s conversation mounted across view switches",
+  (tavern) => {
+    storedTavern = tavern;
+    role = "MODERATOR";
+    const view = render(<Tavern />);
+    const heading = view.getByRole("heading", { name: `Conversation ${tavern}` });
+    for (const asPlayer of [true, false]) {
+      playsAsPlayer = asPlayer;
+      view.rerender(<Tavern />);
+      expect(heading.isConnected).toBe(true);
+      expect(!!view.queryByRole("combobox")).toBe(!asPlayer);
+    }
+  },
+);
+
+it("keeps tab focus when switching from a hidden staff tavern's fallback", () => {
+  storedTavern = "Shroud";
+  role = "MODERATOR";
+  const view = render(<Tavern />);
+  const heading = view.getByRole("heading", { name: "Conversation Shroud" });
+  playsAsPlayer = true;
+  view.rerender(<Tavern />);
+  expect(heading.textContent).toBe("Conversation Global");
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(conversation.default).toHaveBeenLastCalledWith(
+    expect.objectContaining({ availableTaverns: ["Global", "Konoki"] }),
+    undefined,
+  );
+  const konoki = view.getByRole("button", { name: "Konoki" });
+  konoki.focus();
+  storedTavern = "Konoki";
+  view.rerender(<Tavern />);
+  expect(heading.textContent).toBe("Conversation Konoki");
+  expect(document.activeElement).toBe(konoki);
 });

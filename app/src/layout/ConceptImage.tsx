@@ -34,7 +34,7 @@ import ReportUser from "@/layout/Report";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import type { ImageWithRelations } from "@/routers/conceptart";
-import { canDeleteConceptArt } from "@/utils/permissions";
+import { canDeleteConceptArt, getContentRole } from "@/utils/permissions";
 import { secondsPassed } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -52,7 +52,7 @@ const ConceptImage: React.FC<InputProps> = (props) => {
   const { image, showDetails } = props;
   const { data: user } = useUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: getContentRole(u),
   }));
   const router = useNavigationRouter();
   const [copied, setCopied] = useState(false);

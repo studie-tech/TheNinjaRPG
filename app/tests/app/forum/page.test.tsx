@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as clerk from "@clerk/nextjs";
 import { QueryClient } from "@tanstack/react-query";
 import {
   act,
@@ -8,15 +9,18 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import * as navigation from "next/navigation";
 import type { RouterInputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Forum from "@/app/[shell]/forum/page";
+import { trackPlayerViewReads } from "@/hooks/useStaffPlayerViewCacheUpdate";
 import * as ContentBox from "@/layout/ContentBox";
+import { FancyForumThreads } from "@/layout/FancyForumThreads";
 import * as Link from "@/layout/Link";
-import * as UserContext from "@/utils/UserContext";
-import { TrpcTestProviders, testApi } from "../../setup/trpc";
+import * as pagination from "@/libs/pagination";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let params: URLSearchParams;
@@ -38,17 +42,28 @@ beforeEach(() => {
       params = new URLSearchParams(window.location.search);
     });
   }
+  vi.spyOn(clerk, "useUser").mockReturnValue({
+    isLoaded: true,
+    user: { id: "reader" },
+  } as ReturnType<typeof clerk.useUser>);
   vi.spyOn(navigation, "useSearchParams").mockImplementation(() => params as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     forum: testApi.forum,
+    profile: testApi.profile,
     useUtils: testApi.useUtils,
   });
   mockUserContextValue({
     data: { userId: "reader", role: "USER" },
   } as never);
-  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
-    <div>{children}</div>
-  ));
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ children, topRightContent, title, defaultBackHref }) => (
+      <div>
+        <span data-back={defaultBackHref}>{title}</span>
+        {topRightContent}
+        {children}
+      </div>
+    ),
+  );
   vi.spyOn(Link, "default").mockImplementation(
     ({ children, href, onNavigate, prefetch: _prefetch, ...props }) => (
       <a
@@ -209,6 +224,20 @@ it("restores all URL filter defaults on same-view and same-tag navigation and re
   }
 });
 
+it("clears an inaccessible board on return without dropping other discussion filters", async () => {
+  params.set("board", "staff");
+  window.history.replaceState(null, "", `/forum?${params}`);
+  const view = renderForum();
+  expect(await view.findByRole("link", { name: "Guides across boards" })).toBeTruthy();
+  expect(params.has("board")).toBe(false);
+  expect(requests.at(-1)).toMatchObject({
+    boardId: undefined,
+    author: "reader",
+    tag: "guide",
+    view: "latest",
+  });
+});
+
 it("retains focused controls and unfinished search during debounce, and cancels pending edits on navigation", async () => {
   const view = renderForum();
   await waitFor(() => expect(requests.length).toBe(1));
@@ -244,3 +273,157 @@ it("retains focused controls and unfinished search during debounce, and cancels 
     tag: "guide",
   });
 });
+
+it("honors denied board access over cached threads and refreshes invalidated boards on return", async () => {
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+  queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+  const denied = { board: null, threads: [], nextCursor: null };
+  const allowed = {
+    board: { id: "board", name: "History" },
+    threads: [{ id: "topic", title: "Staff topic", posts: [], createdAt: new Date() }],
+    nextCursor: null,
+  };
+  const respond = vi.fn((): typeof allowed | typeof denied => denied);
+  const trpcClient = fakeTrpcClient(respond);
+  const visit = (initialData: typeof denied | typeof allowed, canPost = false) =>
+    render(
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <FancyForumThreads
+          board_name="History"
+          renderedFor="reader"
+          defaultBackHref="/village"
+          canPost={canPost}
+          initialData={initialData as never}
+        />
+      </TrpcTestProviders>,
+    );
+
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: false } });
+  const staff = visit(allowed, true);
+  expect(staff.getByText("Staff topic")).toBeTruthy();
+  staff.unmount();
+  await queryClient.invalidateQueries();
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: true } });
+  const player = visit(denied);
+  expect(player.queryByText("Staff topic")).toBeNull();
+  expect(player.getByText(/This forum board does not exist/)).toBeTruthy();
+  expect(respond).not.toHaveBeenCalled();
+  player.unmount();
+
+  respond.mockImplementationOnce(() => {
+    throw new Error("Offline");
+  });
+  const revisit = visit(allowed, true);
+  expect(revisit.queryByText("Staff topic")).toBeNull();
+  const retry = await revisit.findByRole("button", { name: "Try again" });
+  expect(revisit.getByText("History").getAttribute("data-back")).toBe("/village");
+  fireEvent.click(retry);
+  expect(await revisit.findByText(/This forum board does not exist/)).toBeTruthy();
+  expect(respond).toHaveBeenCalledTimes(2);
+  revisit.unmount();
+
+  await queryClient.invalidateQueries();
+  mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer: false } });
+  respond.mockReturnValue(allowed);
+  const restored = visit(denied);
+  expect(await restored.findByText("Staff topic")).toBeTruthy();
+  expect(respond).toHaveBeenCalledTimes(3);
+});
+
+function newsPage(canPost: boolean, renderedFor = "reader") {
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+  queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+  const initialData = {
+    board: { id: "board", name: "News" },
+    threads: [{ id: "topic", title: "Seed topic", posts: [], createdAt: new Date() }],
+    nextCursor: null,
+  };
+  const respond = vi.fn(() => ({ ...initialData, threads: [] }));
+  const trpcClient = fakeTrpcClient(respond);
+  const page = () => (
+    <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      <FancyForumThreads
+        board_name="News"
+        renderedFor={renderedFor}
+        canPost={canPost}
+        initialData={initialData as never}
+      />
+    </TrpcTestProviders>
+  );
+  return { page, respond };
+}
+
+it.each([
+  { viewer: "another reader", canPost: false },
+  { viewer: "a guest", canPost: true },
+])(
+  "reloads News rendered for a different account when viewed by $viewer",
+  async ({ viewer, canPost }) => {
+    if (viewer === "a guest") {
+      vi.spyOn(clerk, "useUser").mockReturnValue({
+        isLoaded: true,
+        isSignedIn: false,
+        user: null,
+      });
+      mockUserContextValue({});
+    }
+    const { page, respond } = newsPage(canPost, "previous");
+    const view = render(page());
+    expect(view.queryByText("Seed topic")).toBeNull();
+    expect(await view.findByText(/New posts from staff/)).toBeTruthy();
+    expect(view.queryByRole("link", { name: "New" })).toBeNull();
+    expect(respond).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  { canPost: true, playsAsPlayer: true },
+  { canPost: false, playsAsPlayer: false },
+])(
+  "updates restored News topics and controls when the profile loads with %p",
+  async ({ canPost, playsAsPlayer }) => {
+    const { page, respond } = newsPage(canPost);
+    mockUserContextValue({});
+    const view = render(page());
+    const newLink = () => view.queryByRole("link", { name: "New" });
+    expect(!!newLink()).toBe(canPost);
+
+    mockUserContextValue({ data: { role: "MODERATOR", playsAsPlayer } });
+    view.rerender(page());
+    expect(view.queryByText("Seed topic")).toBeNull();
+    expect(
+      await view.findByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
+    ).toBeTruthy();
+    expect(!!newLink()).toBe(!playsAsPlayer);
+    expect(respond).toHaveBeenCalledTimes(1);
+
+    mockUserContextValue({
+      data: { role: "MODERATOR", playsAsPlayer: !playsAsPlayer },
+    });
+    view.rerender(page());
+    expect(view.getByText("Seed topic")).toBeTruthy();
+    expect(!!newLink()).toBe(canPost);
+
+    // A cross-tab change should fetch only the incoming key, even while the old one is observed.
+    trackPlayerViewReads(queryClient);
+    const readProfile = async (asPlayer: boolean) => {
+      const data = { userId: "reader", role: "MODERATOR", playsAsPlayer: asPlayer };
+      mockUserContextValue({ data });
+      await queryClient.fetchQuery({
+        queryKey: getQueryKey(testApi.profile.getUser, undefined, "query"),
+        staleTime: 0,
+        queryFn: async () => ({ userData: data }),
+      });
+    };
+    await act(async () => {
+      await readProfile(!playsAsPlayer);
+      await readProfile(playsAsPlayer);
+    });
+    view.rerender(page());
+    expect(view.queryByText("Seed topic")).toBeNull();
+    expect(
+      await view.findByText(playsAsPlayer ? /New posts from staff/ : /Be the first/),
+    ).toBeTruthy();
+    expect(respond).toHaveBeenCalledTimes(2);
+  },
+);

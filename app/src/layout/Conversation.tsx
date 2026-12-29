@@ -28,6 +28,7 @@ import {
 import { useNativeShell } from "@/hooks/useNativeShell";
 import { usePageActive } from "@/hooks/usePageActive";
 import { usePlayerDraft } from "@/hooks/usePlayerDraft";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import { useTypingIndicators } from "@/hooks/useTypingIndicators";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
 import ContentBox from "@/layout/ContentBox";
@@ -39,7 +40,7 @@ import { subscribeConversation } from "@/libs/conversationEvents";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi, getConversationComposeRestriction } from "@/utils/permissions";
-import { useUserPicker } from "@/utils/search";
+import { useSenderPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 import { type SearchFormSchema, searchFormSchema } from "@/validators/chat";
@@ -49,6 +50,7 @@ import { mutateCommentSchema } from "@/validators/comments";
 /** Props that select a conversation and react to its events. */
 export interface ConversationLogicProps {
   convo_title?: string;
+  availableTaverns?: readonly string[];
   convo_id?: string;
   refreshKey: number;
   /** The compact panel remains visible while its phone dialog covers the full page. */
@@ -163,7 +165,12 @@ export const useConversation = (props: ConversationLogicProps) => {
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    placeholderData: (previousData) => previousData,
+    // Access to the last loaded tavern can change while another tab is loading.
+    placeholderData: (previousData) => {
+      if (!props.availableTaverns) return previousData;
+      const title = previousData?.pages[0]?.convo?.title;
+      return title && props.availableTaverns.includes(title) ? previousData : undefined;
+    },
   });
   const conversation = comments?.pages[0]?.convo;
   useConversationViewing(conversation?.id, isPageActive, props.isInChatPanel);
@@ -426,8 +433,9 @@ export const useConversation = (props: ConversationLogicProps) => {
   } = commentForm;
 
   // User search for sender selection (AI posting)
-  const { methods: userSearchMethods, user: senderUser } = useUserPicker();
-  const canPostAsAI = userData && canPostAsAi(userData.role);
+  const staffRole = useStaffRole();
+  const canPostAsAI = canPostAsAi(staffRole ?? "USER");
+  const { methods: userSearchMethods, user: senderUser } = useSenderPicker(canPostAsAI);
 
   // Current quote ID
   const quoteIds = useWatch({

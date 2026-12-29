@@ -59,7 +59,7 @@ import { recruiterLevelReward, showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getVotingLink } from "@/libs/voting";
-import { canReviewLinkPromotions } from "@/utils/permissions";
+import { canReviewLinkPromotions, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -377,7 +377,7 @@ const RecruitPromotionGuide: React.FC = () => {
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: getContentRole(u),
   }));
 
   // Form
@@ -421,7 +421,11 @@ const RecruitPromotionGuide: React.FC = () => {
   );
   const rawPromotions = promotions?.pages.flatMap((page) => page.data) ?? [];
   const canReview = !!userData && canReviewLinkPromotions(userData.role);
-  const allPromotions = rawPromotions.map((promotion) => {
+  // Cached pages can still contain the staff review queue after switching views.
+  const visiblePromotions = rawPromotions.filter(
+    (promotion) => canReview || promotion.userId === userData?.userId,
+  );
+  const allPromotions = visiblePromotions.map((promotion) => {
     const issue = getPromotionUrlIssue(promotion.url);
     const status = promotion.reviewed
       ? promotion.points > 0

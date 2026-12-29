@@ -37,8 +37,10 @@ import { ForumTopicTools } from "@/layout/ForumModeration";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import UserSearchSelect from "@/layout/UserSearchSelect";
+import { playerViewPagingOptions } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
+import { canModerate } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { addDays } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -53,15 +55,39 @@ import {
 /** Load one scoped staff workspace and retain scoped approvals, recovery, structure, access and audit views. */
 export function ForumManagementScreen() {
   const fieldPrefix = useId();
-  const { data: user } = useUserDataSelector((u) => ({ username: u.username }));
-  const [tab, setTab] = useState("review");
+  const { data: user } = useUserDataSelector((u) => ({
+    playsAsPlayer: u.playsAsPlayer,
+    canResumeModeration:
+      u.playsAsPlayer && !u.isBanned && !u.isSilenced && canModerate(u.role),
+  }));
+  const [selectedTab, setSelectedTab] = useState("review");
   const [query, setQuery] = useState("");
   const [reviewPage, setReviewPage] = useState(0);
   const debouncedQuery = useDebouncedValue(query);
   const data = api.forum.administration.useQuery(
     { query: debouncedQuery, reviewPage },
-    { enabled: !!user, placeholderData: (previous) => previous },
+    { enabled: !!user, ...playerViewPagingOptions(user?.playsAsPlayer) },
   );
+  const canManage = data.data?.canManage;
+  const canModerateBoards =
+    canManage || data.data?.boards.some((board) => board.permissions.moderate);
+  const tabs = [
+    { key: "review", label: "Approvals", icon: ClipboardCheck },
+    ...(canManage
+      ? [
+          { key: "structure", label: "Boards", icon: FolderTree },
+          { key: "staff", label: "Staff", icon: Users },
+        ]
+      : []),
+    ...(canModerateBoards
+      ? [{ key: "restrictions", label: "Restrictions", icon: Ban }]
+      : []),
+    { key: "logs", label: "Audit log", icon: ScrollText },
+    ...(canModerateBoards
+      ? [{ key: "analytics", label: "Analytics", icon: BarChart3 }]
+      : []),
+  ];
+  const tab = tabs.some(({ key }) => key === selectedTab) ? selectedTab : "review";
   const utils = api.useUtils();
   const refresh = async () => {
     await Promise.all([
@@ -95,7 +121,17 @@ export function ForumManagementScreen() {
           )}
         </p>
       ) : !data.data ? (
-        <p>You do not have permission to manage this forum.</p>
+        user.canResumeModeration ? (
+          <p role="status">
+            To use your moderator role, turn off “Play as a regular player” under{" "}
+            <Link href="/manual#staff-tools" className="font-semibold underline">
+              Staff tools
+            </Link>
+            .
+          </p>
+        ) : (
+          <p>You do not have permission to manage this forum.</p>
+        )
       ) : (
         <>
           {/* Game sidebars constrain the workspace independently of the viewport. */}
@@ -103,24 +139,7 @@ export function ForumManagementScreen() {
             aria-label="Staff tools"
             className="@container mb-4 flex gap-2 border-b pb-3"
           >
-            {[
-              { key: "review", label: "Approvals", icon: ClipboardCheck },
-              ...(data.data.canManage
-                ? [
-                    { key: "structure", label: "Boards", icon: FolderTree },
-                    { key: "staff", label: "Staff", icon: Users },
-                  ]
-                : []),
-              ...(data.data.canManage ||
-              data.data.boards.some((b) => b.permissions.moderate)
-                ? [{ key: "restrictions", label: "Restrictions", icon: Ban }]
-                : []),
-              { key: "logs", label: "Audit log", icon: ScrollText },
-              ...(data.data.canManage ||
-              data.data.boards.some((b) => b.permissions.moderate)
-                ? [{ key: "analytics", label: "Analytics", icon: BarChart3 }]
-                : []),
-            ].map(({ key, label, icon: Icon }) => (
+            {tabs.map(({ key, label, icon: Icon }) => (
               <Button
                 key={key}
                 variant={tab === key ? "default" : "outline"}
@@ -129,7 +148,7 @@ export function ForumManagementScreen() {
                 aria-label={label}
                 hoverText={label}
                 aria-pressed={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => setSelectedTab(key)}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="hidden @min-[42rem]:inline">{label}</span>

@@ -19,7 +19,7 @@ import NavTabs from "@/layout/NavTabs";
 import { showMutationToast } from "@/libs/toast";
 import type { GuideSummary } from "@/queries/guide";
 import { groupBy } from "@/utils/grouping";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 interface GuideHubProps {
@@ -35,9 +35,9 @@ const HUB_TITLE = "TheNinja-RPG Guide";
 const HUB_SUBTITLE = "How to play the ninja browser game in Seichi";
 
 export const GuideHub: React.FC<GuideHubProps> = ({ articles }) => {
-  const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
+  const { data: role } = useUserDataSelector(getContentRole);
   const router = useNavigationRouter();
-  const isStaff = Boolean(userData && canChangeContent(userData.role));
+  const isStaff = Boolean(role && canChangeContent(role));
   const [category, setCategory] = useState<string>(ALL_TAB);
   const [search, setSearch] = useState("");
 
@@ -54,7 +54,8 @@ export const GuideHub: React.FC<GuideHubProps> = ({ articles }) => {
     { includeDrafts: true },
     { enabled: isStaff },
   );
-  const catalog = staffArticles ?? articles;
+  // The drafts a disabled read left in the cache stay out of the player view.
+  const catalog = (isStaff && staffArticles) || articles;
   const featured = catalog.find((article) => article.slug === "getting-started");
   const selectedCategory = GUIDE_HUB_CATEGORY_ORDER.find(
     (key) => GUIDE_CATEGORY_LABELS[key] === category,

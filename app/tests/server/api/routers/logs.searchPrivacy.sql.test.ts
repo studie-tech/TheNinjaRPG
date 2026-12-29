@@ -14,7 +14,14 @@ import { countUserReads } from "../../../setup/userReads";
 
 /** Read actor privacy independently of the gameplay definitions' release-visibility guard. */
 const query = async (
-  input: { search?: string; limit?: number; cursor?: number; relatedId?: string } = {},
+  input: {
+    logtype?: "clan";
+    search?: string;
+    username?: string;
+    limit?: number;
+    cursor?: number;
+    relatedId?: string;
+  } = {},
   userId: string | null = null,
 ) =>
   resolverOf(logsRouter.getContentChanges)({
@@ -243,5 +250,37 @@ describeWithDatabase("content-log search privacy", () => {
       { id: "long" },
     );
     expect(await query({ search: "Kakashi" })).toEqual({ data: [], nextCursor: null });
+  });
+
+  it("filters clan logs by author only for staff who also see the author", async () => {
+    await insertUsers([
+      {
+        userId: "as-player",
+        username: "StaffAsPlayer",
+        role: "MODERATOR",
+        playsAsPlayer: true,
+      },
+    ]);
+    await insertLog(["Changed the fund"], {
+      id: "one",
+      tableName: "clan",
+      relatedId: "clan-id",
+    });
+    await insertLog(["Changed the image"], {
+      id: "two",
+      tableName: "clan",
+      relatedId: "clan-id",
+      userId: "player-author",
+    });
+    const clanLogs = { logtype: "clan", username: "Kakashi", limit: 10 } as const;
+    const authored = async (userId: string) =>
+      (await query({ ...clanLogs, relatedId: "clan-id" }, userId)).data.length;
+    expect(await authored("moderator")).toBe(1);
+    // The filter is ignored, as it is for a player, so it cannot reveal who wrote what.
+    expect(await authored("as-player")).toBe(2);
+    expect(await authored("player-author")).toBe(2);
+    // The manual lists every clan's logs and keeps the staff member's real permissions.
+    const manual = await query(clanLogs, "as-player");
+    expect(manual.data.map((entry) => entry.changes)).toEqual([["Changed the fund"]]);
   });
 });
