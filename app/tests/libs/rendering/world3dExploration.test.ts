@@ -16,6 +16,7 @@ import {
 } from "@/libs/rendering/world3d/exploration";
 import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
+import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
 import {
   adjacentFooting,
   clipFooting,
@@ -388,6 +389,46 @@ it("frames dialogue from the listener's side and clears the sightline only durin
     chase.follow(listener, 200, undefined, true);
     expect(chase.obscuresSpeaker(blocker)).toBeFalse();
   }
+  chase.dispose();
+});
+
+it("keeps a distant speaker visible beyond a wall without retesting a still conversation", () => {
+  const obstacle = wallObstacles({
+    panel: [{ x: 0, z: 1.5, y: 0, angle: 0, span: 16, scaleY: 2 }],
+    pier: [],
+    gate: [],
+    tower: [],
+    footing: [],
+  });
+  const speaker = new Vector3();
+  const listener = new Vector3(0, 0, 40);
+  const face = new Vector3(0, 1.37, 0);
+  const origin = new Vector3();
+  let probes = 0;
+  const chase = createChaseCamera(
+    document.createElement("canvas"),
+    0,
+    vi.fn(),
+    (from, eye, framed) => {
+      if (!framed) return 1;
+      probes++;
+      return obstacle(from, eye, origin) === undefined ? 1 : 0;
+    },
+  );
+  chase.follow(listener, 100, undefined, true, 0, 0, speaker);
+  const eye = chase.camera.position;
+  expect(probes).toBeGreaterThan(1);
+  expect(obstacle(face, eye, origin)).toBeUndefined();
+  expect(eye.z).toBeGreaterThan(0);
+  const first = probes;
+  chase.follow(listener, 200, undefined, true, 0, 0, speaker);
+  expect(probes).toBe(first);
+  listener.z = -40;
+  chase.follow(listener, 300, undefined, true, 0, 0, speaker);
+  expect(eye.z).toBeLessThan(-1.9);
+  expect(probes).toBe(first + 1);
+  chase.follow(listener, 400, undefined, true);
+  expect(chase.dialogueFocus()).toBe(0);
   chase.dispose();
 });
 

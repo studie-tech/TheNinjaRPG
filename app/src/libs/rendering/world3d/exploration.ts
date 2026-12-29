@@ -528,6 +528,7 @@ export const createChaseCamera = (
 ) => {
   // Compose dialogue on the live camera while leaving the player's orbit intact.
   let framingSpeaker = 0;
+  let speakerYaw: number | undefined;
   let distantShot = false;
   let propTilt = 0;
   const face = new Vector3(),
@@ -880,6 +881,7 @@ export const createChaseCamera = (
       if (rush < 0.001) rush = 0;
       const landmark = site?.root.position;
       const subject = speaker ?? landmark;
+      if (!speaker) speakerYaw = undefined;
       const goal = subject ? 1 : 0;
       // A Mission Hall briefing can open from across the village. Cut both ways
       // beyond street range so the camera never flies through the intervening buildings.
@@ -1024,10 +1026,24 @@ export const createChaseCamera = (
       }
       camera.position.copy(orbit.target).add(direction);
       if (speaker) {
-        face.set(speaker.x, speaker.y + 1.37, speaker.z);
-        // Shoot from the listener's side, just off the line between their faces.
+        // A remote listener may be on the other side of a village wall. Find an
+        // open shoulder on the listener's side once while both positions hold.
         const yaw = Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
-        eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
+        probe.set(speaker.x, speaker.y + 1.37, speaker.z);
+        if (speakerYaw !== yaw || !face.equals(probe)) {
+          speakerYaw = yaw;
+          face.copy(probe);
+          eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
+          if (cameraLimit && cameraLimit(face, eye, true) < 1) {
+            for (const turn of [-0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
+              probe.setFromCylindricalCoords(2.02, yaw + turn, 1.65).add(speaker);
+              if (cameraLimit(face, probe, true) === 1) {
+                eye.copy(probe);
+                break;
+              }
+            }
+          }
+        }
       } else if (landmark && site?.closeUp) {
         // Leave room above portrait dialogue without cropping tall props.
         // Raise the eye for wide props to keep the player out of shot.
