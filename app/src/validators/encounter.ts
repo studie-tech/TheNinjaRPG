@@ -10,6 +10,7 @@ import {
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
+import { sectorLatitudeSchema, sectorLongitudeSchema } from "@/validators/travel";
 
 const label = z.string().trim().min(1).max(100);
 const line = z.string().trim().min(1).max(1200);
@@ -29,6 +30,7 @@ export const villageScenery = {
   taggedBasket: { label: "Tagged flower basket", closeUp: true },
   cutCherry: { label: "Cherry stump with rope-bound shoot", closeUp: true },
   savedCherry: { label: "Cherry stump with staked shoot", closeUp: true },
+  campfire: { label: "Campfire", closeUp: false },
   cart: { label: "Loaded handcart", closeUp: true },
   cat: { label: "Cat", closeUp: true },
   cornerChair: { label: "Corner chair", closeUp: true },
@@ -185,18 +187,36 @@ const greetingTopic = z.strictObject({
     .min(1)
     .max(50),
 });
-export const postDialogue = z.strictObject({
-  // One private reader stays beside the saved arrival tile through consecutive letters.
-  field: z
-    .strictObject({ after: objectiveId, resident: villagePost.shape.resident.unwrap() })
-    .optional(),
-  briefing: villageEncounter.shape.briefing.extend({ anchor }).optional(),
-  topics: z
-    .array(z.union([topic.extend({ objectiveId }).strict(), greetingTopic]))
-    .min(1)
-    .max(50),
-  ending: topic.strict().optional(),
-});
+export const postDialogue = z
+  .strictObject({
+    // An event may offer its existing dialogue at a fixed, friendly map character.
+    meeting: z
+      .strictObject({
+        placementId: anchor,
+        sector: z.int().refine(isValidSectorId),
+        longitude: sectorLongitudeSchema,
+        latitude: sectorLatitudeSchema,
+        label,
+        prop: z.literal("campfire").optional(),
+      })
+      .optional(),
+    // One private reader stays beside the saved arrival tile through consecutive letters.
+    field: z
+      .strictObject({
+        after: objectiveId,
+        resident: villagePost.shape.resident.unwrap(),
+      })
+      .optional(),
+    briefing: villageEncounter.shape.briefing.extend({ anchor }).optional(),
+    topics: z
+      .array(z.union([topic.extend({ objectiveId }).strict(), greetingTopic]))
+      .max(50),
+    ending: topic.strict().optional(),
+  })
+  .refine(
+    (v) => !!v.meeting || v.topics.length > 0,
+    "Add at least one conversation topic.",
+  );
 export type PostDialogue = z.infer<typeof postDialogue>;
 
 /** Match by stable village ID. The published anchor supplies the resident's identity. */
@@ -333,6 +353,27 @@ export function encounterProblem(quest: {
   };
 }) {
   const { encounter, objectives, postDialogue: visit } = quest.content;
+  if (visit?.meeting) {
+    if (
+      encounter ||
+      visit.field ||
+      visit.briefing ||
+      visit.ending ||
+      visit.topics.length ||
+      quest.questType !== "event" ||
+      quest.teamEnabled ||
+      !quest.consecutiveObjectives ||
+      !objectives.some(
+        (o) =>
+          o.task === "dialog" &&
+          !o.overworldPlacementId &&
+          Array.isArray(o.nextObjectiveId) &&
+          o.nextObjectiveId.length,
+      )
+    )
+      return "A map conversation needs a solo, consecutive event with a choice in the Logbook.";
+    return;
+  }
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
       return "Optional visits belong to starters, achievements, tiers and dailies without an assigned route.";

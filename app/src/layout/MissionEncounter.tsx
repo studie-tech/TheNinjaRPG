@@ -41,9 +41,10 @@ import {
 import { residentGreeting } from "@/libs/quest/residentStory";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
-import type {
-  StoryLandmark,
-  TravelActorsSnapshot,
+import {
+  type StoryLandmark,
+  type TravelActorsSnapshot,
+  travelActorKey,
 } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
@@ -73,11 +74,20 @@ export function MissionEncounter(props: Props) {
         : map,
     [map, progress, quest],
   );
+  const meeting = field?.meeting;
   const cast = useMemo(() => {
     if (!staged) return;
     const { actors, visitors, landmarks } = villageCast(staged, hall, covered);
     // Build the visit variants once. The render loop only looks up the current stop.
     const permanent = landmarks.filter((site) => !site.onVisit);
+    if (meeting?.prop)
+      permanent.push({
+        key: `meeting:${meeting.npc.npcPlacementId}`,
+        kind: meeting.prop,
+        x: meeting.npc.longitude,
+        y: meeting.npc.latitude,
+        besideResident: true,
+      });
     const visits = new Map<string, StoryLandmark[]>();
     for (const site of landmarks) {
       if (site.onVisit) visits.set(site.onVisit, [...permanent, site]);
@@ -107,7 +117,7 @@ export function MissionEncounter(props: Props) {
         return merged;
       },
     };
-  }, [staged, hall, covered]);
+  }, [staged, hall, covered, meeting]);
   useLayoutEffect(() => {
     if (!cast) return;
     const greet = (id: string) => {
@@ -294,6 +304,7 @@ function MissionDialogue({
   walk,
   moving,
   greeting,
+  field: linkedField,
 }: Props & {
   greeting?: ReturnType<typeof useResidentStories>;
 }) {
@@ -500,12 +511,15 @@ function MissionDialogue({
   const resident =
     postResident(anchor?.post, map?.anchors ?? []) ??
     (officer ? dutyOfficer : undefined);
+  const npc =
+    linkedField?.post === greeting?.visit.post ? linkedField?.meeting?.npc : undefined;
   const role =
     anchor?.post && (resident || anchor.post.prop)
       ? `post:${anchor.key}`
       : officer
         ? "officer"
         : undefined;
+  const speakerKey = npc ? travelActorKey(npc) : role && storyActorKey(role);
   const busy =
     draw.isPending || interaction.isPending || choice.isPending || isCheckingRewards;
   const [ready, setReady] = useState(false);
@@ -516,7 +530,9 @@ function MissionDialogue({
     (stage === "followUp" &&
       scene?.steps.some((s) => s.anchor === previous?.anchor && !!s.pendingProp));
   const pending =
-    talking && resident && !showDetail && role !== framed ? role : undefined;
+    talking && (npc || resident) && !showDetail && speakerKey !== framed
+      ? speakerKey
+      : undefined;
   function go() {
     if (missingPost) {
       setError(postUnavailable);
@@ -630,11 +646,11 @@ function MissionDialogue({
       stops,
       visit: returning && stage !== "followUp" ? undefined : stops[0],
       speaker:
-        talking && role
+        talking && speakerKey
           ? {
-              key: storyActorKey(role),
+              key: speakerKey,
               since: performance.now(),
-              silent: !resident || !!timer,
+              silent: (!resident && !npc) || !!timer,
               showDetail,
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
@@ -661,7 +677,8 @@ function MissionDialogue({
     updateFrame,
     selectMission,
     quest?.id,
-    role,
+    speakerKey,
+    npc,
     map,
     scene,
     pending,
@@ -694,7 +711,7 @@ function MissionDialogue({
     if (!talking || pending) return;
     const id = setTimeout(() => setReady(true), 430);
     return () => clearTimeout(id);
-  }, [role, talking, replyMenu, pending]);
+  }, [speakerKey, talking, replyMenu, pending]);
 
   if (!user) return null;
   const leave = () => {
@@ -884,12 +901,18 @@ function MissionDialogue({
             {resident?.role && ` · ${resident.role}`}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">
-            {resident?.name ?? (stage === "followUp" ? previous?.label : step?.label)}
+            {npc?.username ??
+              resident?.name ??
+              (stage === "followUp" ? previous?.label : step?.label)}
           </h2>
           <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
-            {timer ? `${step?.action}…` : line}
+            {npc && letter?.description
+              ? parseHtml(letter.description)
+              : timer
+                ? `${step?.action}…`
+                : line}
           </p>
-          {letter?.description && (
+          {!npc && letter?.description && (
             <div
               data-reading-text
               className="mt-3 border-l-2 border-amber-300/70 bg-slate-950/85 p-3 font-serif text-[16px] leading-relaxed text-amber-50"

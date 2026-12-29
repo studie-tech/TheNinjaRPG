@@ -118,6 +118,7 @@ const landmarkModels = {
   gate: "woodland.torii-cf278a6d6e",
   well: "oasis.well-7d1fa9ae55",
   crates: "camp.crates-wide",
+  campfire: "camp.campfire",
 } as const;
 
 const usesLandmarkModel = (
@@ -180,6 +181,7 @@ const landmarkPlacement: Partial<
   royalPenguin: { scale: 0.91, detailFocus: 0.22 },
   iceCarving: { scale: 0.88 },
   cornerChair: { scale: 0.78 },
+  campfire: { scale: 0.45, yaw: 0.3, x: -0.75, z: 0.72 },
   firewood: { scale: 1.5, yaw: 0.35, x: -0.75, z: -0.65 },
   // Keep the wheel beside the resident's shoulder when approached from the south.
   overturnedCart: { scale: 1.38, yaw: -0.03, x: 0.06, z: 1.11 },

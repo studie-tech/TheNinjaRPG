@@ -142,6 +142,21 @@ export const overworldAiRouter = createTRPCRouter({
       id: r.id,
       aiTemplateUserId: r.aiTemplateUserId,
       interactionType: r.interactionType,
+      meeting:
+        r.isActive &&
+        r.interactionType === "FRIENDLY" &&
+        r.sectorType === "specific" &&
+        r.locationType === "specific" &&
+        !r.wanderRadius &&
+        r.spawnCount === 1 &&
+        r.groupMax === 1
+          ? {
+              placementId: r.id,
+              sector: r.sector,
+              longitude: r.longitude,
+              latitude: r.latitude,
+            }
+          : undefined,
       label: `${r.aiTemplate?.username ?? "?"} · ${r.interactionType} · sector ${r.sector}${r.isActive ? "" : " [inactive]"}`,
     }));
   }),

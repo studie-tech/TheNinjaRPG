@@ -2304,7 +2304,10 @@ const Sector = (props: SectorProps) => {
       return false;
     }
     if (distance(npc) <= npcReach(npc)) {
-      interactWithNpc(npc);
+      // Tapping a speaker must offer the story before rolling an ordinary job.
+      if (field?.story.meeting?.npc.npcPlacementId === placementId && !copy)
+        setArrivalNpc(npc);
+      else interactWithNpc(npc);
     } else {
       setTarget({ x: npc.longitude, y: npc.latitude });
     }
@@ -3478,7 +3481,13 @@ const Sector = (props: SectorProps) => {
       userSector === sector &&
       userQuests &&
       questData
-        ? stageFieldVisit(sectorMap, userQuests, questData, isMissionTileCovered)
+        ? stageFieldVisit(
+            sectorMap,
+            userQuests,
+            questData,
+            isMissionTileCovered,
+            data?.overworldAis,
+          )
         : undefined,
     [
       thirdPerson,
@@ -3488,8 +3497,15 @@ const Sector = (props: SectorProps) => {
       userQuests,
       questData,
       isMissionTileCovered,
+      data?.overworldAis,
     ],
   );
+  const eventStory =
+    arrivalNpc?.npcPlacementId &&
+    field?.story.meeting?.npc.npcPlacementId === arrivalNpc.npcPlacementId &&
+    !arrivalNpc.npcCopy
+      ? field.story
+      : undefined;
   // Hand the ordinary arrival prompt to the reader once. Closing it leaves the actor tappable.
   const reading =
     props.isActive &&
@@ -3497,6 +3513,7 @@ const Sector = (props: SectorProps) => {
     profile?.status === "AWAKE" &&
     !encounter &&
     logbookModalQuestId &&
+    !field?.story.meeting &&
     logbookModalQuestId === field?.story.selection.questId
       ? field.story
       : undefined;
@@ -4000,6 +4017,19 @@ const Sector = (props: SectorProps) => {
         >
           <div className="flex flex-col items-center gap-4 p-2">
             <NpcArrivalPortrait npc={arrivalNpc} />
+            {eventStory && (
+              <Button
+                type="button"
+                disabled={isInteracting || isMoving}
+                className="w-full"
+                onClick={() => {
+                  setArrivalNpc(null);
+                  openVisit({ post: eventStory.post, selection: eventStory.selection });
+                }}
+              >
+                {eventStory.label}
+              </Button>
+            )}
             <p className="text-center text-sm">{arrivalCta?.question}</p>
             <div className="flex w-full gap-2">
               <Button

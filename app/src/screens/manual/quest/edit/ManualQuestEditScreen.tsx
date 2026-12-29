@@ -312,7 +312,8 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
         )}
       {props.canSave &&
         ((!currentValues.content.encounter &&
-          POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType)) ||
+          (currentValues.questType === "event" ||
+            POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType))) ||
           currentValues.content.postDialogue) && (
           <PostDialogueEditor
             quest={currentValues}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { placementToSectorUser } from "@/libs/overworldAi";
 import { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
-import { encounterProblem } from "@/validators/encounter";
+import { encounterProblem, postDialogue } from "@/validators/encounter";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 import { sectorMap } from "../../setup/sectorMap";
@@ -120,5 +121,120 @@ describe("private field readers", () => {
         clear,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("event conversations at a friendly placement", () => {
+  const place = {
+    id: "guide",
+    sector: 1,
+    longitude: 3,
+    latitude: 2,
+    aiTemplateUserId: "speaker",
+    interactionType: "FRIENDLY",
+    positionVersion: 3,
+    wanderRadius: 0,
+    wildOnly: false,
+  } as const;
+  const npc = placementToSectorUser(place, {
+    userId: "speaker",
+    username: "Guide",
+    avatar: null,
+    avatarLight: null,
+    curHealth: 100,
+    maxHealth: 100,
+    level: 1,
+    rank: "JONIN",
+  });
+  const talk = {
+    topics: [],
+    meeting: {
+      placementId: "guide",
+      sector: 1,
+      longitude: 3,
+      latitude: 2,
+      label: "Ask about the wreck",
+      prop: "campfire",
+    },
+  };
+  const intro = trackerQuest(
+    "beach",
+    [
+      question("intro", "ask"),
+      question("ask", "claim"),
+      { id: "claim", task: "win_quest" },
+    ],
+    "event",
+    { consecutiveObjectives: true, content: { postDialogue: talk } },
+  );
+  const attempts = trackerUser([intro]).userQuests;
+  const trackers = [QuestTracker.parse({ id: "beach", goals: [] })];
+  const shore = sectorMap(5, 5);
+  it("uses the current choice on the existing character without adding a resident", () => {
+    const current = attempts[0]!.quest;
+    expect(encounterProblem(current)).toBeUndefined();
+    expect(postDialogue.parse(talk)).toEqual(talk);
+    const opening = stageFieldVisit(shore, attempts, trackers, clear, [npc]);
+    expect(opening?.map).toBe(shore);
+    expect(opening?.story.meeting?.npc).toBe(npc);
+    expect(opening?.story.label).toBe("Ask about the wreck");
+    expect(opening?.story.letter.id).toBe("intro");
+    const saved = QuestTracker.parse({
+      id: "beach",
+      goals: [{ id: "intro", done: true, selectedNextObjectiveId: "ask" }],
+    });
+    const resumed = stageFieldVisit(shore, attempts, [saved], clear, [npc]);
+    expect(resumed?.story.letter.id).toBe("ask");
+    expect(resumed?.story.selection).toEqual(opening?.story.selection);
+    expect(resumed?.story.meeting?.npc).toBe(npc);
+  });
+  it("does not offer an optional meeting from a stale or unrelated map character", () => {
+    for (const tweak of [
+      { longitude: 4 },
+      { sector: 2 },
+      { npcCopy: 1 },
+      { npcMember: 1 },
+      { npcPlacementId: "elsewhere" },
+      { isNpc: false },
+      { npcInteractionType: "HOSTILE" as const },
+    ]) {
+      expect(
+        stageFieldVisit(shore, attempts, trackers, clear, [{ ...npc, ...tweak }]),
+      ).toBeUndefined();
+    }
+    expect(stageFieldVisit(shore, attempts, trackers, clear, [])).toBeUndefined();
+    expect(
+      stageFieldVisit(
+        shore,
+        attempts.map((a) => ({ ...a, completed: 1 })),
+        trackers,
+        clear,
+        [npc],
+      ),
+    ).toBeUndefined();
+    expect(
+      stageFieldVisit(
+        shore,
+        attempts,
+        [QuestTracker.parse({ id: "beach", failed: true })],
+        clear,
+        [npc],
+      ),
+    ).toBeUndefined();
+  });
+  it("accepts only optional solo event choices and valid coordinates", () => {
+    const current = attempts[0]!.quest;
+    for (const tweak of [
+      { teamEnabled: true },
+      { consecutiveObjectives: false },
+      { questType: "starter" as const },
+      { content: { ...current.content, objectives: [] } },
+    ])
+      expect(encounterProblem({ ...current, ...tweak })).toContain("solo");
+    expect(postDialogue.safeParse({ topics: [] }).success).toBe(false);
+    expect(
+      postDialogue.safeParse({ ...talk, meeting: { ...talk.meeting, longitude: -1 } })
+        .success,
+    ).toBe(false);
   });
 });

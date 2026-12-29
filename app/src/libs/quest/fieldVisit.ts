@@ -9,6 +9,7 @@ import {
   getSectorTile,
   postCells,
 } from "@/libs/sector-map/validation";
+import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
@@ -17,34 +18,72 @@ export function stageFieldVisit(
   attempts: readonly UserQuest[],
   trackers: readonly QuestTrackerType[],
   covered: (tile: SectorCoordinate, check: "footing") => boolean,
+  npcs: readonly SectorUser[] = [],
 ) {
   for (const history of attempts) {
     const { quest } = history;
-    const field = quest.content.postDialogue?.field;
+    const { field, meeting } = quest.content.postDialogue ?? {};
     if (
-      !field ||
+      (!field && !meeting) ||
       history.completed ||
       history.endAt ||
       quest.hidden ||
-      !hasFieldNotes(quest)
+      (meeting ? meeting.sector !== map.sector : !hasFieldNotes(quest))
     )
       continue;
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker || tracker.failed) continue;
-    const arrival = tracker.goals.find((g) => g.id === field.after);
-    if (
-      !arrival?.done ||
-      arrival.sector !== map.sector ||
-      arrival.longitude == null ||
-      arrival.latitude == null
-    )
-      continue;
     const letter = getActiveObjective(quest, tracker);
     if (
       letter?.task !== "dialog" ||
       letter.overworldPlacementId ||
       !letter.nextObjectiveId?.length ||
       hasUnclaimedPredecessorReward(quest, tracker, letter.id)
+    )
+      continue;
+    const selection = {
+      questId: quest.id,
+      attempt: `${history.id}:${history.startedAt?.getTime()}`,
+      letter: true,
+    };
+    const key = `field:${quest.id}`;
+    if (meeting) {
+      // Only a live, stationary speaker can offer this visit. A moved or retired
+      // placement leaves all conversation choices in the Logbook.
+      const npc = npcs.find(
+        (u) =>
+          u.isNpc &&
+          u.npcInteractionType === "FRIENDLY" &&
+          !u.npcWander &&
+          !u.npcCopy &&
+          !u.npcMember &&
+          u.npcPlacementId === meeting.placementId &&
+          u.sector === meeting.sector &&
+          u.longitude === meeting.longitude &&
+          u.latitude === meeting.latitude,
+      );
+      if (!npc) continue;
+      return {
+        map,
+        story: {
+          post: key,
+          selection,
+          name: quest.name,
+          label: meeting.label,
+          dialogue: { line: "", questions: [] },
+          topics: [],
+          letter,
+          meeting: { npc, prop: meeting.prop },
+        },
+      };
+    }
+    if (!field) continue;
+    const arrival = tracker.goals.find((g) => g.id === field.after);
+    if (
+      !arrival?.done ||
+      arrival.sector !== map.sector ||
+      arrival.longitude == null ||
+      arrival.latitude == null
     )
       continue;
     // Follow the player's saved answers, including earlier routes with fewer questions.
@@ -65,7 +104,6 @@ export function stageFieldVisit(
     if (next !== letter.id) continue;
 
     const at = { x: arrival.longitude, y: arrival.latitude };
-    const key = `field:${quest.id}`;
     if (!getSectorTile(map, at) || map.anchors.some((a) => a.key === key)) continue;
     const occupied = map.anchors.flatMap(postCells);
     const neighbors = getNeighborCoordinates(at);
@@ -87,11 +125,6 @@ export function stageFieldVisit(
       available.find(({ tile }) => isWanderTile(tile, false)) ?? available[0];
     if (!spot) continue;
     const post = { side: spot.side, resident: field.resident };
-    const selection = {
-      questId: quest.id,
-      attempt: `${history.id}:${history.startedAt?.getTime()}`,
-      letter: true,
-    };
     return {
       map: { ...map, anchors: [...map.anchors, { key, ...at, post }] },
       story: {
@@ -99,6 +132,7 @@ export function stageFieldVisit(
         selection,
         name: quest.name,
         label: "Read the letter",
+        meeting: undefined,
         dialogue: { line: field.resident.greeting, questions: [] },
         topics: [],
         letter,

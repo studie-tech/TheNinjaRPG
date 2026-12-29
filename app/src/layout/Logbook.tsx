@@ -596,11 +596,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   }));
   const { userQuest, tracker, hideTitle } = props;
   const fieldNotes = hasFieldNotes(userQuest.quest);
+  const meeting = userQuest.quest.content.postDialogue?.meeting;
   const showScene =
     props.showScene &&
     !fieldNotes &&
     !userData?.encounter &&
-    (userQuest.quest.questType === "starter" || !userQuest.quest.content.postDialogue);
+    (userQuest.quest.questType === "starter" ||
+      !!meeting ||
+      !userQuest.quest.content.postDialogue);
   const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
@@ -1167,6 +1170,17 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {leadsWithObjectiveClaim && !focusesTutorialClaim
           ? objectiveCards(isWaitingClaim)
           : null}
+        {canProgress &&
+          isLogbookDialog &&
+          !holdsDialogForClaim &&
+          !isAnsweredInLesson &&
+          meeting && (
+            <Button asChild variant="outline" className="w-full">
+              <Link href={getTravelHref(meeting)} onNavigate={() => onTravel?.()}>
+                {meeting.label} · Sector {meeting.sector}
+              </Link>
+            </Button>
+          )}
         {canProgress && travelHref && (
           <Button asChild className="w-full">
             <Link

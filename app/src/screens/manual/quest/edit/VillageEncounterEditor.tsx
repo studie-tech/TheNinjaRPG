@@ -900,9 +900,11 @@ export function PostDialogueEditor({
   const [villageId, chooseVillage] = useState("");
   const [preview, showPreview] = useState(false);
   const { data, error } = api.worldMap.encounterPosts.useQuery(undefined, {
-    enabled: !!scene,
+    enabled: !!scene && !scene.meeting,
     refetchOnWindowFocus: "always",
   });
+  if (quest.questType === "event" || scene?.meeting)
+    return <EventMeeting scene={scene} disabled={disabled} change={change} />;
   const starter = quest.questType === "starter";
   const topics = objectives.map(({ id }) => {
     const saved = scene?.topics.find((t) => t.objectiveId === id);
@@ -1298,5 +1300,90 @@ function FieldReaderEditor({
         </>
       )}
     </div>
+  );
+}
+
+/** The chosen placement supplies both the speaker and the travel link. */
+function EventMeeting({
+  scene,
+  disabled,
+  change,
+}: {
+  scene?: PostDialogue;
+  disabled: boolean;
+  change: (scene?: PostDialogue) => void;
+}) {
+  const { data, error } = api.overworldAi.getAllPlacementNames.useQuery();
+  const options = data?.filter((p) => p.meeting) ?? [];
+  const meeting = scene?.meeting;
+  return (
+    <ContentBox title="Map conversation" initialBreak>
+      <div className="p-3">
+        <p>
+          Let players answer from the Logbook or visit a friendly character. The
+          character keeps their usual work.
+        </p>
+        <label className="block">
+          Stationary character
+          <select
+            className={field}
+            disabled={disabled || !data}
+            value={meeting?.placementId ?? ""}
+            onChange={(e) => {
+              const place = options.find((p) => p.id === e.target.value)?.meeting;
+              change(
+                place
+                  ? {
+                      topics: [],
+                      meeting: { label: "Discuss this event", ...meeting, ...place },
+                    }
+                  : undefined,
+              );
+            }}
+          >
+            <option value="">None</option>
+            {options.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && <p role="alert">Could not load map characters.</p>}
+        {meeting && (
+          <>
+            <label className="block">
+              Conversation button
+              <input
+                className={field}
+                disabled={disabled}
+                maxLength={100}
+                value={meeting.label}
+                onChange={(e) =>
+                  change({ topics: [], meeting: { ...meeting, label: e.target.value } })
+                }
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!!meeting.prop}
+                disabled={disabled}
+                onChange={(e) =>
+                  change({
+                    topics: [],
+                    meeting: {
+                      ...meeting,
+                      prop: e.target.checked ? "campfire" : undefined,
+                    },
+                  })
+                }
+              />
+              Light a campfire beside the character
+            </label>
+          </>
+        )}
+      </div>
+    </ContentBox>
   );
 }

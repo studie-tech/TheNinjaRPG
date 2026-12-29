@@ -955,7 +955,7 @@ export const questsRouter = createTRPCRouter({
         validateTitleRewardIds(ctx.drizzle, input.data.content),
         validateQuestStructures(ctx.drizzle, input.data),
         validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
-        encounter && !input.data.hidden
+        encounter && !input.data.hidden && !input.data.content.postDialogue?.meeting
           ? publishedVillagePosts(ctx.drizzle, sectors)
           : undefined,
       ]);
