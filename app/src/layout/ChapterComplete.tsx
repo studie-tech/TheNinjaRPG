@@ -67,6 +67,8 @@ export const ChapterCompleteWatcher: React.FC = () => {
   if (!shown) return null;
   const { reward } = shown;
   const unlocks = getChapterUnlocks(shown.chapter.chapter);
+  const teaser =
+    user && story && getChapterTeaser(shown.chapter.chapter, user.level, story);
   return (
     <Dialog open onOpenChange={(open) => !open && setShown(null)}>
       <DialogContent className="sm:max-w-lg">
@@ -101,9 +103,7 @@ export const ChapterCompleteWatcher: React.FC = () => {
             ))}
           </div>
         )}
-        <p className="text-muted-foreground text-sm">
-          {getChapterTeaser(shown.chapter.chapter, user?.level)}
-        </p>
+        {teaser && <p className="text-muted-foreground text-sm">{teaser}</p>}
         <DialogFooter>
           <Button size="lg" onClick={() => setShown(null)}>
             Continue <ArrowRight className="ml-2 h-5 w-5" />

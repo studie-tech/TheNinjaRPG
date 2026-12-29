@@ -7,6 +7,7 @@ import {
 import { calcLevelRequirements } from "@/libs/profile";
 import {
   getChapterReward,
+  getChapterTeaser,
   getChapterUnlocks,
   getDockAttentionKey,
   getLevelLockedChapter,
@@ -368,6 +369,37 @@ describe("hasLeadsToShow", () => {
 });
 
 describe("payoff helpers", () => {
+  const teaser = (user: StoryUser, chapterNumber = 17) =>
+    getChapterTeaser(chapterNumber, user.level, getStoryProgress(user));
+
+  it("only sends eligible Genin to the Chunin Exams from the chapter card and dock", () => {
+    expect(teaser(genin({ level: 26 }))).toContain("at level 27");
+    for (const level of [27, 30]) {
+      const user = genin({ level });
+      expect(teaser(user)).toContain("ready now at the Academy");
+      expect(getStoryDockItem(user)?.kind).toBe("exam");
+    }
+    for (const user of [
+      genin({ level: 31 }),
+      genin({ level: 29, rank: "CHUNIN" }),
+      genin({ level: 50, rank: "JONIN" }),
+      genin({ level: 28, completedQuests: done(CHUNIN_EXAM_QUEST_ID) }),
+    ]) {
+      expect(teaser(user, 16)).toBeNull();
+      expect(teaser(user)).toBeNull();
+      expect(getStoryDockItem(user)?.kind).not.toBe("exam");
+    }
+  });
+
+  it("points back to an active exam and preserves earlier chapter handoffs", () => {
+    const user = genin({
+      level: 27,
+      userQuests: [{ questId: CHUNIN_EXAM_QUEST_ID, completed: 0 }],
+    });
+    expect(teaser(user)).toContain("logbook");
+    expect(teaser(user, 15)).toContain("Chapter 16, Deployment");
+  });
+
   it("rounds chapter rewards to whole numbers", () => {
     expect(getChapterReward({ reward_exp: 39.99, reward_money: 8000 })).toEqual([
       "+40 XP",

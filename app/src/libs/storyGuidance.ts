@@ -7,6 +7,7 @@ import {
   type GuidanceLevel,
   type StoryNavigationLevel,
   StoryNavigationLevels,
+  USER_CAPS,
 } from "@/drizzle/constants";
 import type { Quest, UserRank } from "@/drizzle/schema";
 import { getActiveObjective } from "@/libs/objectives";
@@ -110,7 +111,10 @@ export const getStoryProgress = (user: StoryUser) => {
   const openLeadIds = finishedChapters
     .flatMap((chapter) => chapter.leadQuestIds as readonly string[])
     .filter((id) => !completedIds.has(id));
-  const examDone = completedIds.has(CHUNIN_EXAM_QUEST_ID) || isPromoted(user.rank);
+  const hasExamAhead =
+    user.rank === "GENIN" &&
+    user.level <= USER_CAPS.GENIN.LVL_CAP &&
+    !completedIds.has(CHUNIN_EXAM_QUEST_ID);
   return {
     current,
     currentQuestId,
@@ -122,7 +126,7 @@ export const getStoryProgress = (user: StoryUser) => {
     activeLeadIds: BLACKSTEEL_LEAD_QUEST_IDS.filter((id) => activeIds.has(id)),
     isStarted,
     isDone,
-    examDone,
+    hasExamAhead,
     isExamActive: activeIds.has(CHUNIN_EXAM_QUEST_ID),
   };
 };
@@ -178,8 +182,7 @@ export const getStoryDockItem = (
 ): StoryDockItem | null => {
   if (user.rank !== "GENIN") return null;
   const story = getStoryProgress(user);
-  const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
-  const level = getWaitingLevel(user);
+  const isExamReady = story.hasExamAhead && user.level >= EXAM_LEVEL;
   const { current, currentQuestId } = story;
   const isAtAcademy =
     academyQuestIds === undefined ||
@@ -344,10 +347,18 @@ export const STORY_SO_FAR: Record<number, string> = {
 };
 
 /** One sentence that follows a finished chapter, shown on its chapter-complete card. */
-export const getChapterTeaser = (chapterNumber: number, playerLevel = 0) => {
+export const getChapterTeaser = (
+  chapterNumber: number,
+  playerLevel: number,
+  story: ReturnType<typeof getStoryProgress>,
+) => {
   const next = BLACKSTEEL_CHAPTERS.find(
     (chapter) => chapter.chapter > chapterNumber && !("optional" in chapter),
   );
+  if (!next) {
+    if (!story.hasExamAhead) return null;
+    if (story.isExamActive) return "Continue the Chunin Exams in your logbook.";
+  }
   const name = next ? `Chapter ${next.chapter}, ${next.title}` : "The Chunin Exams";
   const level = next?.level ?? EXAM_LEVEL;
   return playerLevel >= level
