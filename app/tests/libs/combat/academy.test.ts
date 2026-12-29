@@ -29,12 +29,13 @@ function practice(
 ) {
   const player = makeBattleUser("player", {
     direction: "left",
+    round: 0,
     level: 90,
     isAutoCombat: true,
     bloodlineId: "real",
     ...appearance,
   });
-  const foe = makeBattleUser("foe", { direction: "right", isAi: true });
+  const foe = makeBattleUser("foe", { direction: "right", isAi: true, round: 0 });
   const battle = makeCompleteBattle({
     width: 12,
     height: 8,
@@ -157,7 +158,7 @@ describe("Academy practice", () => {
         const [me, foe] = battle.usersState;
         if (!me || !foe) throw new Error("Missing practice pair");
 
-        if (me.actionPoints === 0 && key === "Timing") {
+        if (me.actionPoints === 0 && plan.stanceFinish) {
           battle = nextRound(battle);
         } else if (me.actionPoints === 0) {
           battle.round++;
@@ -272,6 +273,41 @@ describe("Academy practice", () => {
     expect(calcBattleResult(play(ready, "basicAttack", 3), "player")?.outcome).toBe(
       "Won",
     );
+  });
+
+  it.each(["Layering", "Offense"] as const)(
+    "counts both effects after automatic turn end in %s",
+    (key) => {
+      let battle = practice(key);
+      if (key === "Layering") battle = nextRound(play(battle, "wait", 2));
+      battle = play(play(battle, "expose", 3), "offensiveStance", 2);
+      for (let i = 0; i < 6; i++) battle = play(battle, "move", i % 2 === 0 ? 1 : 2);
+      const ready = nextRound(battle);
+      expect(currentLessonProgress(maskBattle(ready, "player"), "player")?.step).toBe(
+        curriculum[key].steps.length - 1,
+      );
+      expect(calcBattleResult(play(ready, "basicAttack", 3), "player")?.outcome).toBe(
+        "Won",
+      );
+    },
+  );
+
+  it("recognizes the opening Clear when the student spent the first turn moving", () => {
+    let battle = practice("Layering");
+    for (let i = 0; i < 10; i++) battle = play(battle, "move", i % 2 === 0 ? 1 : 2);
+    const cleared = nextRound(battle);
+    expect(currentLessonProgress(maskBattle(cleared, "player"), "player")?.step).toBe(
+      1,
+    );
+    expect(play(cleared, "expose", 3).extraState.lessonProgress?.step).toBe(2);
+  });
+
+  it("does not award the overlap exercise for Expose alone after Clear", () => {
+    const cleared = nextRound(play(practice("Layering"), "wait", 2));
+    const prepared = play(play(cleared, "expose", 3), "offensiveStance", 2);
+    const ready = nextRound(play(prepared, "wait", 2));
+    const late = nextRound(play(ready, "wait", 2));
+    expect(calcBattleResult(play(late, "basicAttack", 3), "player")).toBeNull();
   });
 
   it("requires a live attack boost and lets the student set up another strike after expiry", () => {

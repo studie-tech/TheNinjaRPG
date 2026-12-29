@@ -42,10 +42,12 @@ export function useCombatLesson(
       foe.latitude,
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
+    // Lemu clears the stance on her third turn. Only a strike before that reply can count.
+    const lastStrikeRound = lesson === "Layering" ? 3 : plan.rounds;
     const needsRetry =
-      lesson === "Timing" &&
-      battle.round >= plan.rounds &&
-      (expected === "offensiveStance" || expected === "wait");
+      plan.stanceFinish &&
+      battle.round >= lastStrikeRound &&
+      index < plan.steps.length - 1;
     const desired = actions.find((a) => a.id === (needsRetry ? "flee" : expected));
     const shortJump =
       desired?.id === "replacementTechnique" &&
@@ -84,7 +86,7 @@ export function useCombatLesson(
       if (guided && shortJump)
         return "You’re too far away to land the jump. Move one step toward me and check your range.";
       if (needsRetry)
-        return "There’s no round left to activate your stance. Leave the lesson and try again.";
+        return "You’ve missed the chance to land a boosted hit. Leave the lesson and try again.";
       if (progress?.feedback) return progress.feedback;
       if (!guided) return plan.challenge ?? plan.goal;
       if (closing)
@@ -108,6 +110,7 @@ export function useCombatLesson(
             : "";
         return `Choose ${prompt.name} · ${cost} AP${pool}`;
       }
+      if (needsRetry) return "Choose your own tile to leave the lesson.";
       if (prompt.id === "field") return "Place Cinder Field under Lemu.";
       if (reason === "end") return `Use ${prompt.name} on yourself.`;
       if (reason === "attack") return `Use ${prompt.name} on Lemu.`;

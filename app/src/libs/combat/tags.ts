@@ -3135,10 +3135,9 @@ const getInfo = (
 ): ActionEffect | undefined => {
   if (e.isNew && e.rounds) {
     const infoColor = getEffectInfoColor(e.type);
+    const start = isInstantJutsuEffect(e) ? "this round and " : "";
     return {
-      txt: isInstantJutsuEffect(e)
-        ? `${target.username} ${msg} this round and for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`
-        : `${target.username} ${msg} for the next ${e.rounds} rounds`,
+      txt: `${target.username} ${msg} ${start}for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`,
       color: infoColor,
     };
   }

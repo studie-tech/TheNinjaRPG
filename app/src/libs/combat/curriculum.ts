@@ -68,6 +68,8 @@ export interface LessonPlan {
   challenge?: string;
   choices?: readonly LessonMove[];
   rounds: number;
+  /** The finishing strike must land during the stance, optionally while the rival is exposed. */
+  stanceFinish?: "boost" | "overlap";
   replayApproach?: boolean;
   second?: boolean;
   /** Starting health measured in unmodified basic hits from the sparring partner. */
@@ -242,6 +244,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "The boost is active now. Hit me while it lasts. In a real fight, prepare your stance one turn before your strongest attack.",
       ],
     ],
+    { stanceFinish: "boost" },
   ),
   Layering: genin(
     "After the Clear",
@@ -269,6 +272,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "Check both rows. Your boost increases what you deal and Exposed increases what I take. Strike before I clear your boost again.",
       ],
     ],
+    { stanceFinish: "overlap" },
   ),
   Offense: genin(
     "Make Every Hit Count",
@@ -292,7 +296,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "This is your last round. Look for Attack boost on you and Exposed on me. Use the overlap to finish with one strike.",
       ],
     ],
-    { rounds: 2, knockout: true },
+    { rounds: 2, knockout: true, stanceFinish: "overlap" },
   ),
   Defense: genin(
     "Enough Armor",

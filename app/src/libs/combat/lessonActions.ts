@@ -187,23 +187,30 @@ export function currentLessonProgress(
   playerId: string,
 ) {
   const { combatLesson, lessonProgress } = battle.extraState;
-  if (combatLesson !== "Timing" || !lessonProgress) return lessonProgress;
-  const expected = curriculum.Timing.steps[lessonProgress.step]?.[0];
-  const boosted = hasActiveEffectOfType(
-    playerId,
-    battle.usersEffects,
-    "increasedamagegiven",
-  );
-  // Spending the last AP can end the turn without pressing End Turn.
-  if (expected === "wait" && boosted) return { step: lessonProgress.step + 1 };
-  if (expected === "basicAttack" && !boosted) {
-    return {
-      step: 0,
-      feedback:
-        "Your boost wore off. Take Offensive Stance again, then strike on your next turn.",
-    };
-  }
-  return lessonProgress;
+  if (!combatLesson || !lessonProgress || battle.activeUserId !== playerId)
+    return lessonProgress;
+  const { steps, stanceFinish } = curriculum[combatLesson];
+  if (!stanceFinish) return lessonProgress;
+  const strike = steps.length - 1;
+  // Lemu already answered the opening turn even if movement used the last AP.
+  const { step } = lessonProgress;
+  if (combatLesson === "Layering" && step === 0 && battle.round > 1) return { step: 1 };
+  if (step !== strike && step !== strike - 1) return lessonProgress;
+  const ready =
+    hasActiveEffectOfType(playerId, battle.usersEffects, "increasedamagegiven") &&
+    (stanceFinish === "boost" ||
+      hasActiveEffectOfType(
+        battle.usersState.find((user) => user.isAi)?.userId,
+        battle.usersEffects,
+        "increasedamagetaken",
+      ));
+  if (ready) return step === strike ? lessonProgress : { step: strike };
+  if (step !== strike) return lessonProgress;
+  return {
+    step: steps.findIndex(([move]) => move === "offensiveStance"),
+    feedback:
+      "Your boost wore off. Take Offensive Stance again, then strike on your next turn.",
+  };
 }
 
 /** Record only resolved actions. Aim and position matter even when the action itself was legal. */
