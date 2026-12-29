@@ -68,7 +68,7 @@ export function HuntAction({
         : "Follow the tracks";
   return (
     <div className="world-glass bg-background pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg any-pointer-coarse:w-60 any-pointer-coarse:max-w-full any-pointer-coarse:text-base">
-      <div className="flex items-center gap-1 px-1 pb-1 font-semibold">
+      <div className="flex items-center gap-1 px-1 pb-1 font-semibold max-sm:any-pointer-coarse:-mx-2 max-sm:any-pointer-coarse:gap-0 max-sm:any-pointer-coarse:tracking-tight">
         <PawPrint
           aria-hidden
           className="size-5 shrink-0 text-amber-300 max-sm:any-pointer-coarse:hidden"
