@@ -201,6 +201,23 @@ export function postPickupSeconds(objective?: {
     : 0;
 }
 
+type FieldBattle = { objectiveId: string; sectors: number[] };
+
+/** A patrol chooses one sector per attempt. Its post must exist on every candidate map. */
+export function fieldBattles(
+  objectives: readonly {
+    id: string;
+    sectorType?: string;
+    sectorList?: readonly string[];
+  }[],
+): FieldBattle[] {
+  return objectives.flatMap((o) =>
+    o.sectorType === "from_list"
+      ? [{ objectiveId: o.id, sectors: (o.sectorList ?? []).map(Number) }]
+      : [],
+  );
+}
+
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: {
   questType: QuestType;
@@ -215,6 +232,7 @@ export function encounterProblem(quest: {
       task: string;
       collect_time_minutes?: number;
       sectorType?: string;
+      sectorList?: readonly string[];
       sector?: number;
       locationType?: string;
       hideLocation?: boolean;
@@ -249,34 +267,58 @@ export function encounterProblem(quest: {
     (quest.questType !== "errand" || quest.requiredVillage)
   )
     return "Only errands open to every village can add a Crimes Board resident.";
+  const home = stops.find((o) => o.task !== "dialog" && o.sectorType !== "from_list");
   if (
     quest.requiredVillage === VILLAGE_SYNDICATE_ID &&
-    (first.sectorType !== "specific" || !encounter.briefing.anchor)
+    (home?.sectorType !== "specific" || !encounter.briefing.anchor)
   )
     return "Choose a briefing resident and a fixed sector for the Crimes Board.";
-  if (first.sectorType === "specific") {
+  for (const o of stops) {
+    if (o.sectorType !== "from_list") continue;
+    if (o.task !== "defeat_opponents" || home?.sectorType !== "specific")
+      return "Use sector lists for battles with a fixed village to return to.";
+    if (o.id === encounter.handIn.objectiveId)
+      return "Choose a village post to collect the reward.";
+    if (
+      !o.sectorList?.length ||
+      o.sectorList.some(
+        (id) =>
+          !isValidSectorId(Number(id)) ||
+          String(Number(id)) !== id ||
+          Number(id) === home.sector,
+      )
+    )
+      return "Choose field sectors outside the village for each patrol.";
+  }
+  if (home?.sectorType === "specific") {
     if (!quest.requiredVillage?.trim())
       return "Choose a required village for a fixed-sector encounter.";
     if (
-      first.sector === undefined ||
-      !isValidSectorId(first.sector) ||
-      stops.some((o) => o.task !== "dialog" && o.sector !== first.sector)
+      home.sector === undefined ||
+      !isValidSectorId(home.sector) ||
+      stops.some(
+        (o) =>
+          o.task !== "dialog" &&
+          o.sectorType !== "from_list" &&
+          o.sector !== home.sector,
+      )
     )
-      return "Use the same village sector for every stop.";
-  } else if (first.sectorType !== "user_village")
+      return "Use the same village sector for every local stop.";
+  } else if (home?.sectorType !== "user_village")
     return "Choose the player's village or a specific village sector.";
   if (
     stops.some(
       (o) =>
         !isVillageStop(o) ||
         (o.task !== "dialog" &&
-          (o.sectorType !== first.sectorType || o.locationType !== "specific")) ||
+          ((o.sectorType !== home.sectorType && o.sectorType !== "from_list") ||
+            o.locationType !== "specific")) ||
         o.hideLocation ||
         o.overworldPlacementId ||
         o.attackers?.length,
     )
   )
-    return "Use visible travel, pickup, battle or dialogue stops in one village, with specific tiles for travel, pickups and battles. Remove ambushes and NPC bindings.";
+    return "Use visible travel, pickup, battle or dialogue stops with specific tiles. Remove ambushes and NPC bindings.";
   for (const o of stops) {
     const step = encounter.steps.find((s) => s.objectiveId === o.id);
     if (step?.opponentPortrait && !step.opponentName)
@@ -409,11 +451,13 @@ export function missingPost(
   encounter: VillageEncounter,
   anchors: readonly PostAnchor[],
   villageId?: string,
+  fields: readonly FieldBattle[] = [],
 ) {
   const briefing = briefingAnchor(encounter, villageId);
   if (briefing && !postResident(anchors.find((a) => a.key === briefing)?.post, anchors))
     return `The briefing post “${briefing}” needs a resident.`;
   for (const step of encounter.steps) {
+    if (fields.some((f) => f.objectiveId === step.objectiveId)) continue;
     const post = anchors.find((a) => a.key === step.anchor)?.post;
     if (!post) return `Missing quest post “${step.anchor}”.`;
     if (post.visitorFrom && !postResident(post, anchors))
@@ -425,5 +469,24 @@ export function missingPost(
       !postResident(post, anchors)
     )
       return `The hand-in post “${step.anchor}” needs a resident.`;
+  }
+}
+
+/** Check only the patrols that can send a player to this sector, even on maps without villages. */
+export function missingFieldPost(
+  encounter: VillageEncounter,
+  anchors: readonly PostAnchor[],
+  sector: number,
+  fields: readonly FieldBattle[],
+) {
+  for (const field of fields) {
+    if (!field.sectors.includes(sector)) continue;
+    const step = encounter.steps.find((s) => s.objectiveId === field.objectiveId);
+    if (!step) continue;
+    const post = anchors.find((a) => a.key === step.anchor)?.post;
+    if (!postResident(post, anchors))
+      return `The field post “${step.anchor}” needs a resident.`;
+    if (step.pendingProp && (!post?.prop || post.propOnVisit))
+      return `Choose a permanent finished prop at “${step.anchor}”.`;
   }
 }

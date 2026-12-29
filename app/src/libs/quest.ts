@@ -1285,6 +1285,18 @@ export const getNewTrackers = (
               notifications.push(objective.fleeDescription);
             if (completionOutcome === "Flee") status.done = true;
           }
+          // A fight without a reset node can be the first stop. Returning from
+          // hospital should offer the same fight, without repeating the briefing.
+          if (
+            !status.done &&
+            !objective.failObjectiveId &&
+            quest.content.encounter &&
+            task === "defeat_opponents" &&
+            !questTracker.hasRetriedEncounter
+          ) {
+            questTracker.hasRetriedEncounter = true;
+            consequences.push({ type: "update_user", ids: [quest.id] });
+          }
           if (!status.done && objective.failObjectiveId) {
             status.selectedNextObjectiveId = objective.failObjectiveId;
             status.done = true;
@@ -1382,32 +1394,48 @@ const instantiateGoalLocation = (
   // A new route can relocate accepted stops. Faction members can live outside the
   // commissioning village, so a fixed post follows the published sector even for them.
   if (isVillageStop(objective) && getVillageEncounter(quest, user)) {
-    // A reply has no independent sector roll. Seed it from the route so the
-    // published map can place every branch before the player makes a choice.
+    // A reply belongs to the home village even if a field battle opens the route.
     const first = quest.content.objectives[0];
-    const stop = objective.task === "dialog" ? first : objective;
-    // Tracker updates can omit the village while the player is away from home.
-    const sector =
-      stop && "sectorType" in stop && stop.sectorType === "specific"
-        ? stop.sector
-        : (user.village?.sector ??
-          status.sector ??
-          questTracker.goals.find((goal) => goal.id === first?.id)?.sector ??
-          user.sector);
-    if (objective.task === "dialog") objective.sector = sector;
-    if (
-      sector !== undefined &&
-      (status.sector !== sector ||
-        status.longitude === undefined ||
-        status.latitude === undefined)
-    ) {
-      status.sector = sector;
-      status.longitude = objective.longitude ?? stop?.longitude;
-      status.latitude = objective.latitude ?? stop?.latitude;
-      delete status.locationChecked;
-      delete status.timestamp;
-      delete status.collectDeadline;
-      consequences.push({ type: "update_user", ids: ["location_update"] });
+    const stop =
+      objective.task === "dialog"
+        ? quest.content.objectives.find(
+            (o) => "sectorType" in o && o.sectorType !== "from_list",
+          )
+        : objective;
+    if (stop && "sectorType" in stop && stop.sectorType === "from_list") {
+      // Preserve the saved roll across travel and retries. Re-roll only if an
+      // editor retired this sector, then let the ordinary list resolver run.
+      if (
+        status.sector !== undefined &&
+        !stop.sectorList.includes(String(status.sector))
+      ) {
+        delete status.sector;
+        delete status.locationChecked;
+      }
+    } else {
+      // Tracker updates can omit the village while the player is away from home.
+      const sector =
+        stop && "sectorType" in stop && stop.sectorType === "specific"
+          ? stop.sector
+          : (user.village?.sector ??
+            status.sector ??
+            questTracker.goals.find((goal) => goal.id === first?.id)?.sector ??
+            user.sector);
+      if (objective.task === "dialog") objective.sector = sector;
+      if (
+        sector !== undefined &&
+        (status.sector !== sector ||
+          status.longitude === undefined ||
+          status.latitude === undefined)
+      ) {
+        status.sector = sector;
+        status.longitude = objective.longitude ?? stop?.longitude;
+        status.latitude = objective.latitude ?? stop?.latitude;
+        delete status.locationChecked;
+        delete status.timestamp;
+        delete status.collectDeadline;
+        consequences.push({ type: "update_user", ids: ["location_update"] });
+      }
     }
   }
 
@@ -1911,7 +1939,15 @@ export const snapQuestTargetsToReachable = (
     const post = anchor && map?.anchors.find((a) => a.key === anchor);
     // A cached map can predate publication of the route. Retry a missing post
     // on the next refresh instead of certifying the fallback tile as its location.
-    if (anchor && !post) continue;
+    if (anchor && !post) {
+      // A checked post from a different map revision cannot authorize a field battle.
+      if (map && goal.checkedPost === anchor) {
+        delete goal.checkedPost;
+        delete goal.locationChecked;
+        changed = true;
+      }
+      continue;
+    }
     const reachable =
       post ||
       (map

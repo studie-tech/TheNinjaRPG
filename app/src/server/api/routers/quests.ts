@@ -257,7 +257,9 @@ import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/
 import { canAccessStructure } from "@/utils/village";
 import {
   encounterSectorProblem,
+  fieldBattles,
   isVillageStop,
+  missingFieldPost,
   missingPost,
   postPickupSeconds,
   usesEncounterPosts,
@@ -906,6 +908,11 @@ export const questsRouter = createTRPCRouter({
       // tierLevel is unique and only meaningful for tier quests; anything else stores NULL
       // so a stray 0 can never block creating or copying other quests.
       if (input.data.questType !== "tier") input.data.tierLevel = null;
+      const fields =
+        input.data.content.encounter && !input.data.hidden
+          ? fieldBattles(input.data.content.objectives)
+          : [];
+      const sectors = [...new Set(fields.flatMap((f) => f.sectors))];
       // Query
       const [
         user,
@@ -925,8 +932,8 @@ export const questsRouter = createTRPCRouter({
         validateQuestStructures(ctx.drizzle, input.data),
         validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
         input.data.content.encounter && !input.data.hidden
-          ? publishedVillagePosts(ctx.drizzle)
-          : [],
+          ? publishedVillagePosts(ctx.drizzle, sectors)
+          : undefined,
       ]);
       // Guards
       if (titleError) return errorResponse(titleError);
@@ -981,8 +988,8 @@ export const questsRouter = createTRPCRouter({
         return { success: false, message: `Objective flow invalid: ${message}` };
       }
       const encounter = input.data.content.encounter;
-      if (encounter && !input.data.hidden) {
-        const eligible = posts.filter((v) =>
+      if (encounter && posts) {
+        const eligible = posts.villages.filter((v) =>
           usesEncounterPosts(input.data.requiredVillage, encounter, v),
         );
         if (!eligible.length) return errorResponse("Choose a playable home village.");
@@ -994,8 +1001,18 @@ export const questsRouter = createTRPCRouter({
         for (const village of eligible) {
           const problem =
             encounterSectorProblem(input.data.content.objectives, village.sector) ??
-            missingPost(encounter, village.anchors, village.id);
+            missingPost(encounter, village.anchors, village.id, fields);
           if (problem) return errorResponse(`${village.name}: ${problem}`);
+        }
+        for (const sector of sectors) {
+          const map = posts.fields.find((m) => m.sector === sector);
+          const problem = missingFieldPost(
+            encounter,
+            map?.anchors ?? [],
+            sector,
+            fields,
+          );
+          if (problem) return errorResponse(`Sector ${sector}: ${problem}`);
         }
       }
       // Shared Village Missions and concurrent war missions progress outside quest scenes.
@@ -1999,6 +2016,15 @@ export const questsRouter = createTRPCRouter({
         !isLocationObjective(user, objective)
       )
         return errorResponse("Return to the active quest location and try again.");
+      // A patrol’s fallback coordinates alone cannot establish that the visitor is there.
+      if (
+        objective.task === "defeat_opponents" &&
+        objective.sectorType === "from_list" &&
+        (!goal.locationChecked || goal.checkedPost !== step.anchor)
+      )
+        return errorResponse(
+          "The field post is unavailable. Reopen the quest and try again.",
+        );
       const now = new Date();
       if (objective.task === "dialog") {
         if (

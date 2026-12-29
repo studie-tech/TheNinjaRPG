@@ -343,6 +343,15 @@ type PublishedMapColumns = {
   normalizedJson: true;
 };
 
+const postAnchors = sql<string>`CAST(JSON_EXTRACT(${sectorMap.normalizedJson}, '$.anchors') AS CHAR)`;
+
+/** Field battles also use published posts on maps outside village bounds. */
+export const listFieldPosts = (client: DrizzleClient, sectors: number[]) =>
+  client
+    .select({ sector: sectorMap.sector, anchors: postAnchors })
+    .from(sectorMap)
+    .where(and(inArray(sectorMap.sector, sectors), eq(sectorMap.status, "PUBLISHED")));
+
 /** Editor-only inventory. Avoid downloading whole sector maps to check named posts. */
 export const listVillagePosts = (client: DrizzleClient) =>
   client
@@ -351,7 +360,7 @@ export const listVillagePosts = (client: DrizzleClient) =>
       name: village.name,
       sector: village.sector,
       type: village.type,
-      anchors: sql<string>`CAST(JSON_EXTRACT(${sectorMap.normalizedJson}, '$.anchors') AS CHAR)`,
+      anchors: postAnchors,
     })
     .from(village)
     .leftJoin(
@@ -366,6 +375,10 @@ export const listVillageEncounters = (client: DrizzleClient) =>
     .select({
       name: quest.name,
       requiredVillage: quest.requiredVillage,
+      // Only patrols need objective data to guard their outlying maps.
+      patrol: sql<
+        string | null
+      >`IF(JSON_CONTAINS(JSON_EXTRACT(${quest.content}, '$.objectives[*].sectorType'), '"from_list"'), CAST(JSON_EXTRACT(${quest.content}, '$.objectives') AS CHAR), NULL)`,
       route: sql<string>`CAST(JSON_EXTRACT(${quest.content}, '$.encounter') AS CHAR)`,
     })
     .from(quest)

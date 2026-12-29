@@ -8,6 +8,7 @@ import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
 import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
+import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
@@ -606,6 +607,137 @@ it("keeps a visiting merchant and cart together from briefing through unloading"
   act(() => frame.dialogue?.speaker?.onFramed?.());
   expect(view.getByRole("heading").textContent).toBe("Merchant");
 });
+
+it.each(["default", "sector"] as const)(
+  "travels from the village speaker to a rolled battle and back to the saved hand-in in %s",
+  async (layout) => {
+    const { push, interact } = mockEncounter();
+    const line = { line: "Check the ridge.", questions: [] };
+    const encounter = {
+      briefing: { ...line, anchor: "dispatch" },
+      steps: ["ridge", "dispatch"].map((id) => ({
+        ...line,
+        objectiveId: id,
+        anchor: id,
+        label: id,
+        action: "Approach",
+        seconds: 0,
+        followUp: "",
+      })),
+      handIn: { ...line, objectiveId: "dispatch", label: "Report back" },
+    };
+    const quest = trackerQuest(
+      "patrol",
+      [
+        {
+          id: "ridge",
+          task: "defeat_opponents",
+          sectorType: "from_list",
+          sectorList: ["3", "4"],
+          nextObjectiveId: "dispatch",
+        },
+        { id: "dispatch", task: "move_to_location", sectorType: "specific", sector: 1 },
+      ],
+      "mission",
+      { consecutiveObjectives: true, content: { encounter } },
+    );
+    const field = {
+      id: "ridge",
+      // An earned single-stop save has no selected successor. A new run reports in person.
+      selectedNextObjectiveId: layout === "default" ? undefined : "dispatch",
+      sector: 4,
+      longitude: 0,
+      latitude: 3,
+      done: false,
+      locationChecked: true,
+      checkedPost: "ridge",
+    };
+    const home = { id: "dispatch", sector: 1, longitude: 2, latitude: 0, done: false };
+    const user = trackerUser([quest], [{ id: quest.id, goals: [field, home] }], {
+      tutorialOn: false,
+    });
+    mockUserContextValue({ data: user });
+    const frame: MissionFrame = {};
+    const walk = vi.fn();
+    const updateFrame = (changes: MissionFrame) => Object.assign(frame, changes);
+    const viewport = (sector: number, missing = false) => {
+      Object.assign(user, { sector });
+      const map = sectorMap(6, 6, undefined, { sector });
+      const village = sector === home.sector;
+      const post = village ? home : field;
+      if (!missing)
+        map.anchors.push({
+          key: post.id,
+          x: post.longitude,
+          y: post.latitude,
+          post: {
+            side: 1,
+            resident: {
+              ...dutyOfficer,
+              name: village ? "Officer" : "Scout",
+              onVisit: true,
+            },
+          },
+        });
+      return (
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <MissionEncounter
+            active
+            sector={sector}
+            map={map}
+            quest={user.userQuests[0]?.quest}
+            progress={structuredClone(user.questData?.[0])}
+            covered={() => false}
+            moving={() => false}
+            updateFrame={updateFrame}
+            walk={walk}
+          />
+        </LayoutContextProvider>
+      );
+    };
+    const view = render(viewport(home.sector));
+    expect(getGlobeQuestGoals(user)).toMatchObject([
+      { sector: 4, tile: { col: 0, row: 3 } },
+    ]);
+    fireEvent.click(view.getByRole("button", { name: /Talk to Officer/ }));
+    expect(frame.dialogue?.stops).toEqual(["dispatch"]);
+    act(() => frame.dialogue?.speaker?.onFramed?.());
+    const outbound = () => view.getByRole("button", { name: /Travel to sector 4/ });
+    await waitFor(() => expect(outbound().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(outbound());
+    expect(push).toHaveBeenLastCalledWith("/travel?sector=4&longitude=0&latitude=3");
+    expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
+    expect(walk).not.toHaveBeenCalled();
+
+    view.rerender(viewport(field.sector, true));
+    expect(
+      view.getByRole("button", { name: /unavailable/ }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(frame.dialogue?.stops).toEqual([]);
+    view.rerender(viewport(field.sector));
+    expect(frame.dialogue?.stops).toEqual(["ridge"]);
+    expect(view.queryByText(/Talk to Officer/)).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: /ridge/ }));
+    expect(walk).toHaveBeenCalledWith({ x: 0, y: 3 });
+    expect(interact).not.toHaveBeenCalled();
+    view.unmount();
+
+    field.done = true;
+    getDefaultStore().set(missionEncounterAtom, null);
+    const won = render(viewport(field.sector));
+    const report = field.selectedNextObjectiveId ? "dispatch" : "Report back";
+    expect(getGlobeQuestGoals(user)).toMatchObject([
+      { sector: 1, tile: { col: 2, row: 0 }, goal: report },
+    ]);
+    fireEvent.click(
+      won.getByRole("button", { name: `Travel to sector 1 · ${report}` }),
+    );
+    expect(push).toHaveBeenLastCalledWith("/travel?sector=1&longitude=2&latitude=0");
+    won.rerender(viewport(home.sector));
+    fireEvent.click(won.getByRole("button", { name: `Quest patrol · ${report}` }));
+    expect(walk).toHaveBeenLastCalledWith({ x: 2, y: 0 });
+  },
+);
 
 it.each(["default", "sector"] as const)(
   "waits for the fight choice, recovers a failed launch and resumes the route in %s",

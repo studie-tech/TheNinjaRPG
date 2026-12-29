@@ -122,10 +122,14 @@ export default function MissionHall({ userData }: MissionHallProps) {
   // The resident who gave a local assignment may live outside a faction member’s home.
   const atDestination = journey?.destination?.sector === userData.sector;
   const canMeet =
-    atDestination &&
     userData.status === "AWAKE" &&
     (canMeetOfficer ||
       !!briefingAnchor(currentQuest?.quest.content.encounter, userData.villageId));
+  const canBrief =
+    canMeet && journey?.villageSector === userData.sector && !journey.underway;
+  const canResume =
+    atDestination &&
+    (canMeet || (journey.isFieldBattle && userData.status === "AWAKE"));
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {
@@ -228,13 +232,13 @@ export default function MissionHall({ userData }: MissionHallProps) {
       (committedStart.context !== activeContext || committedStartIsReflected)
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
-      if (committedStartIsReflected && canMeet && liveAssignment) meet("briefing");
+      if (committedStartIsReflected && canBrief && liveAssignment) meet("briefing");
     }
   }, [
     activeContext,
     committedStart,
     committedStartIsReflected,
-    canMeet,
+    canBrief,
     liveAssignment,
   ]);
   const hasUnrefreshedCommittedStart =
@@ -326,8 +330,10 @@ export default function MissionHall({ userData }: MissionHallProps) {
               type="button"
               className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
               onClick={() => {
-                if (canMeet) {
-                  meet(journey?.underway ? "resume" : "briefing");
+                if (canBrief) {
+                  meet("briefing");
+                } else if (canResume) {
+                  meet("resume");
                 } else {
                   void router.push(
                     getTravelHref(
@@ -337,11 +343,13 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 }
               }}
             >
-              {atDestination
+              {canBrief || atDestination
                 ? "Continue"
-                : userData.isOutlaw
-                  ? "Travel to continue"
-                  : "Travel home to continue"}{" "}
+                : journey?.hasFieldBattles && journey.destination?.sector !== undefined
+                  ? `Travel to sector ${journey.destination.sector} to continue`
+                  : userData.isOutlaw
+                    ? "Travel to continue"
+                    : "Travel home to continue"}{" "}
               {currentQuest.quest.name}
             </button>
           )}

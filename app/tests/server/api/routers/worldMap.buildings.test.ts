@@ -14,6 +14,7 @@ import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { worldMapRouter } from "@/server/api/routers/worldMap";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { DefeatOpponents } from "@/validators/objectives";
 import { insertQuests, insertUsers } from "../../../setup/factories";
 import { huntingMap } from "../../../setup/hunting";
 import {
@@ -122,6 +123,60 @@ describeWithDatabase("versioned village layouts", () => {
       ).toBe(true);
     },
   );
+
+  it("guards a patrol post on every candidate map, including wilderness sectors", async () => {
+    const { api, map } = await editor();
+    const conversation = { line: "Report", questions: [] };
+    await insertQuests([
+      {
+        name: "Patrol",
+        questType: "mission",
+        requiredVillage: "move-cache-village",
+        hidden: false,
+        content: {
+          objectives: [
+            DefeatOpponents.parse({
+              id: "fight",
+              task: "defeat_opponents",
+              sectorType: "from_list",
+              sectorList: ["3", "4"],
+              opponentAIs: [{ ids: ["patrol"], number: 1 }],
+            }),
+          ],
+          encounter: {
+            briefing: conversation,
+            handIn: { ...conversation, objectiveId: "home", label: "Report" },
+            steps: [
+              {
+                ...conversation,
+                objectiveId: "fight",
+                anchor: "ford",
+                label: "Reach the ford",
+                action: "Fight",
+                seconds: 0,
+                followUp: "",
+              },
+            ],
+          },
+        },
+      },
+    ]);
+    const publish = (sector: number) =>
+      api.saveSectorMap({
+        map: { ...map, buildings: [], sector },
+        latestVersion: 0,
+        publish: true,
+      });
+    for (const sector of [3, 4])
+      expect(await publish(sector)).toMatchObject({
+        success: false,
+        message: "Patrol: The field post “ford” needs a resident.",
+      });
+    expect((await publish(5)).success).toBe(true);
+    expect((await api.encounterPosts({ sectors: [3, 4, 5] })).fields).toEqual([
+      { sector: 5, anchors: [] },
+    ]);
+  });
 
   it("returns only the committed structure identity and new coordinates", async () => {
     const { db, api, map } = await editor();

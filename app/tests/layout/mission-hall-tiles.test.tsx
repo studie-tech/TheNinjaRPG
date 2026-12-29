@@ -234,6 +234,72 @@ describe("Mission Hall tiles", () => {
     expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
   });
 
+  it("briefs at the village hall and sends a retry to the saved field post", () => {
+    vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
+    const quest = trackerQuest(
+      "patrol",
+      [
+        {
+          id: "fight",
+          task: "defeat_opponents",
+          sectorType: "from_list",
+          sectorList: ["3", "4"],
+          nextObjectiveId: "report",
+        },
+        { id: "report", task: "move_to_location", sectorType: "specific", sector: 1 },
+      ],
+      "mission",
+      {
+        consecutiveObjectives: true,
+        content: {
+          encounter: {
+            briefing: { anchor: "dispatch" },
+            steps: [
+              { objectiveId: "fight", anchor: "camp" },
+              { objectiveId: "report", anchor: "dispatch" },
+            ],
+            handIn: { objectiveId: "report" },
+          },
+        },
+      },
+    );
+    const fight = {
+      id: "fight",
+      sector: 4,
+      longitude: 0,
+      latitude: 2,
+      done: false,
+      locationChecked: true,
+      checkedPost: "camp",
+    };
+    const report = { id: "report", sector: 1, longitude: 2, latitude: 3, done: false };
+    const hall = (sector: number, hasRetriedEncounter?: true) => (
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <MissionHall
+          userData={
+            trackerUser(
+              [quest],
+              [{ id: quest.id, goals: [fight, report], hasRetriedEncounter }],
+              { sector, status: "AWAKE", tutorialOn: false },
+            ) as HallUser
+          }
+        />
+      </LayoutContextProvider>
+    );
+    const view = render(hall(1));
+    const resume = () =>
+      fireEvent.click(view.getByRole("button", { name: /Continue Quest patrol/ }));
+    resume();
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe("briefing");
+    expect(push).toHaveBeenLastCalledWith("/travel");
+    view.rerender(hall(4));
+    resume();
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe("resume");
+    view.rerender(hall(1, true));
+    fireEvent.click(view.getByRole("button", { name: /Travel to sector 4/ }));
+    expect(push).toHaveBeenLastCalledWith("/travel?sector=4&longitude=0&latitude=2");
+  });
+
   it("resumes a saved assignment without replaying the opening briefing", () => {
     vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => null);
     const view = render(

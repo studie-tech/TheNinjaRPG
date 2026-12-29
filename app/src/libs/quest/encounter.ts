@@ -50,8 +50,11 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
           ),
       );
   if (!step) return;
-  const pickup = postPickupSeconds(
-    quest.content.objectives.find((o) => o.id === step.objectiveId),
+  const objective = quest.content.objectives.find((o) => o.id === step.objectiveId);
+  const pickup = postPickupSeconds(objective);
+  const destination = goal(step.objectiveId);
+  const hasFieldBattles = quest.content.objectives.some(
+    (o) => o.task === "defeat_opponents" && o.sectorType === "from_list",
   );
   return {
     step: pickup ? { ...step, seconds: pickup } : step,
@@ -59,7 +62,14 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
     underway:
       tracker.hasRetriedEncounter || tracker.goals.some((g) => g.done || g.timestamp),
     returning,
-    destination: goal(step.objectiveId),
+    destination,
+    // The hand-in stays in the commissioning village even if the first fight is away.
+    villageSector: hasFieldBattles
+      ? goal(scene.handIn.objectiveId)?.sector
+      : destination?.sector,
+    hasFieldBattles,
+    isFieldBattle:
+      objective?.task === "defeat_opponents" && objective.sectorType === "from_list",
     label: returning ? scene.handIn.label : step.label,
   };
 }

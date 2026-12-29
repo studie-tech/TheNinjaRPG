@@ -10,12 +10,15 @@ import { routeScenery } from "@/libs/quest/encounter";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import {
   briefingAnchor,
   encounterProblem,
   encounterSectorProblem,
+  fieldBattles,
   isVillageStop,
+  missingFieldPost,
   missingPost,
   postPickupSeconds,
   postResident,
@@ -63,11 +66,15 @@ export function VillageEncounterEditor({
   const [preview, showPreview] = useState(false);
   const [tab, setTab] = useState("briefing");
   const [question, setQuestion] = useState<number>();
-  const [villageId, chooseVillage] = useState("");
-  const { data, error } = api.worldMap.encounterPosts.useQuery(undefined, {
-    enabled: !!scene,
-    refetchOnWindowFocus: "always",
-  });
+  const [locationId, chooseLocation] = useState("");
+  const fields = fieldBattles(objectives);
+  const sectors = [...new Set(fields.flatMap((f) => f.sectors))].filter(
+    isValidSectorId,
+  );
+  const { data, error } = api.worldMap.encounterPosts.useQuery(
+    sectors.length ? { sectors } : undefined,
+    { enabled: !!scene, refetchOnWindowFocus: "always" },
+  );
   const select = (next: string) => {
     setTab(next);
     setQuestion(undefined);
@@ -75,8 +82,19 @@ export function VillageEncounterEditor({
   const villages =
     data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
     [];
-  const village = villages.find((v) => v.id === villageId) ?? villages[0];
-  const anchors = village?.anchors ?? [];
+  const village = villages.find((v) => v.id === locationId) ?? villages[0];
+  const patrol = fields.find((f) => f.objectiveId === tab);
+  const fieldMaps = sectors.map((sector) => ({
+    id: String(sector),
+    name: `Sector ${sector}`,
+    sector,
+    anchors: data?.fields.find((f) => f.sector === sector)?.anchors,
+  }));
+  const locations = patrol
+    ? fieldMaps.filter((m) => patrol.sectors.includes(m.sector))
+    : villages;
+  const location = locations.find((v) => v.id === locationId) ?? locations[0];
+  const anchors = location?.anchors ?? [];
   const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
   const sharedErrand = !quest.requiredVillage && quest.questType === "errand";
   const steps = objectives
@@ -86,6 +104,9 @@ export function VillageEncounterEditor({
         scene?.steps.find((s) => s.objectiveId === o.id) ??
         blankStep(o.id, o.task === "dialog" ? "Choose a reply" : ""),
     );
+  const homeSteps = steps.filter(
+    (s) => !fields.some((f) => f.objectiveId === s.objectiveId),
+  );
   const start = () => {
     const first =
       objectives[0] ??
@@ -99,7 +120,11 @@ export function VillageEncounterEditor({
     change({
       briefing: blank,
       steps: steps.length ? steps : [blankStep(first.id)],
-      handIn: { ...blank, objectiveId: first.id, label: "Return for your reward" },
+      handIn: {
+        ...blank,
+        objectiveId: homeSteps[0]?.objectiveId ?? first.id,
+        label: "Return for your reward",
+      },
     });
     select("briefing");
   };
@@ -108,9 +133,10 @@ export function VillageEncounterEditor({
       <ContentBox title="Village encounter" initialBreak>
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <p>
-            Stage this solo {quest.questType} at named posts in one village. Use
-            consecutive travel, collection or battle objectives. Add dialogue choices
-            after the first stop. A defeat can lead to a reset without a separate stop.
+            Stage this solo {quest.questType} at named village posts. With a required
+            village, battles can also draw a sector from a list. Use consecutive travel,
+            collection or battle objectives. Add dialogue choices after the first stop.
+            A defeat can lead to a reset without a separate stop.
           </p>
           <Button
             disabled={
@@ -157,7 +183,7 @@ export function VillageEncounterEditor({
   const target =
     step ??
     (returning
-      ? steps.find((s) => s.objectiveId === scene.handIn.objectiveId)
+      ? homeSteps.find((s) => s.objectiveId === scene.handIn.objectiveId)
       : undefined);
   const officer =
     village?.id === VILLAGE_SYNDICATE_ID ? undefined : officerPost(anchors);
@@ -166,14 +192,16 @@ export function VillageEncounterEditor({
     (!returning ? (briefingAnchor(scene, village?.id) ?? officer?.key) : undefined);
   const anchor = anchors.find((a) => a.key === focus);
   const resident = postResident(anchor?.post, anchors);
-  const pendingProp = routeScenery(objectives, steps, objective).find(
-    (s) => s.anchor === focus,
-  )?.pendingProp;
+  const pendingProp = patrol
+    ? step?.pendingProp
+    : routeScenery(objectives, homeSteps, objective).find((s) => s.anchor === focus)
+        ?.pendingProp;
   const prop =
     step && resident && anchor?.post?.prop
       ? villageScenery[pendingProp ?? anchor.post.prop]
       : undefined;
   const problem = encounterProblem(quest);
+  const hasPosts = steps.every((s) => s.anchor);
   const validation = villageEncounter.safeParse(scene);
   const issue = validation.error?.issues[0];
   const [section, index, part] = issue?.path ?? [];
@@ -181,18 +209,25 @@ export function VillageEncounterEditor({
     section === "steps" && typeof index === "number"
       ? `Stop ${index + 1} · ${String(part)}`
       : `${String(section)} · ${String(index)}`;
+  // A field-only draft needs its first village stop before the route can validate.
+  const canAddStep = fields.length
+    ? quest.requiredVillage && village && (!homeSteps.length || !problem)
+    : !problem;
   const addStep = () => {
     const first = objectives[0];
-    const fixed =
-      first &&
-      isVillageStop(first) &&
-      first.task !== "dialog" &&
-      first.sectorType === "specific";
+    const homeSector = fields.length
+      ? village?.sector
+      : first &&
+          isVillageStop(first) &&
+          first.task !== "dialog" &&
+          first.sectorType === "specific"
+        ? first.sector
+        : undefined;
     const next = MoveToObjective.parse({
       task: "move_to_location",
       id: nanoid(5),
-      sectorType: fixed ? "specific" : "user_village",
-      sector: fixed ? first.sector : undefined,
+      sectorType: homeSector !== undefined ? "specific" : "user_village",
+      sector: homeSector,
       locationType: "specific",
     });
     setObjectives([
@@ -203,7 +238,13 @@ export function VillageEncounterEditor({
       ),
       next,
     ]);
-    change({ ...scene, steps: [...steps, blankStep(next.id)] });
+    change({
+      ...scene,
+      steps: [...steps, blankStep(next.id)],
+      handIn: homeSteps.length
+        ? scene.handIn
+        : { ...scene.handIn, objectiveId: next.id },
+    });
     select(next.id);
   };
   return (
@@ -214,20 +255,23 @@ export function VillageEncounterEditor({
             Rehearse in{" "}
             <select
               className="bg-background rounded border p-1"
-              value={village?.id ?? ""}
-              onChange={(e) => chooseVillage(e.target.value)}
+              value={location?.id ?? ""}
+              onChange={(e) => chooseLocation(e.target.value)}
             >
-              {villages.map((v) => (
+              {patrol && !locations.length && (
+                <option value="">Choose sectors in Quest Flow</option>
+              )}
+              {locations.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
                 </option>
               ))}
             </select>
           </label>
-          {village && (
+          {location && (
             <Link
               className="underline"
-              href={`/manual/world/sector-maps?sector=${village.sector}`}
+              href={`/manual/world/sector-maps?sector=${location.sector}`}
               target="_blank"
             >
               Edit posts ↗
@@ -267,7 +311,7 @@ export function VillageEncounterEditor({
           <Button
             size="sm"
             variant="outline"
-            disabled={!!problem || steps.length >= 50}
+            disabled={!canAddStep || steps.length >= 50}
             onClick={addStep}
           >
             + Stop
@@ -309,7 +353,7 @@ export function VillageEncounterEditor({
                           ...scene,
                           briefing: { ...scene.briefing, boardAnchor },
                         });
-                        chooseVillage(boardAnchor ? VILLAGE_SYNDICATE_ID : "");
+                        chooseLocation(boardAnchor ? VILLAGE_SYNDICATE_ID : "");
                       }}
                     >
                       <option value="">Travel only in the Syndicate</option>
@@ -324,6 +368,12 @@ export function VillageEncounterEditor({
             )}
             {step && (
               <>
+                {patrol && (
+                  <p className="text-muted-foreground mb-2 text-sm">
+                    Each attempt draws one sector. Place a resident at the same post key
+                    on every listed map.
+                  </p>
+                )}
                 <label>
                   Post
                   <select
@@ -470,7 +520,12 @@ export function VillageEncounterEditor({
                       })
                     }
                   >
-                    {steps.map((s) => (
+                    {!target && (
+                      <option value={scene.handIn.objectiveId}>
+                        Choose a village post
+                      </option>
+                    )}
+                    {homeSteps.map((s) => (
                       <option key={s.objectiveId} value={s.objectiveId}>
                         {s.anchor || s.objectiveId}
                       </option>
@@ -569,7 +624,7 @@ export function VillageEncounterEditor({
             </Button>
           </div>
           <div className="min-w-0">
-            {village && (
+            {location?.anchors && (
               <Button
                 size="sm"
                 className="mb-2"
@@ -579,9 +634,9 @@ export function VillageEncounterEditor({
                 {preview ? "Close 3D preview" : "Preview in 3D"}
               </Button>
             )}
-            {preview && village && (
+            {preview && location?.anchors && (
               <PostPreview
-                sector={village.sector}
+                sector={location.sector}
                 focus={focus ?? "officer"}
                 pendingProp={pendingProp}
                 visit={!!step}
@@ -593,8 +648,10 @@ export function VillageEncounterEditor({
             <div className="space-y-2 rounded-xl border border-amber-300/50 bg-slate-950 p-4 text-amber-50">
               <div className="text-xs tracking-wider text-amber-200 uppercase">
                 {anchor
-                  ? `${village?.name} · ${anchor.x}, ${anchor.y}`
-                  : "Mission Hall"}
+                  ? `${location?.name} · ${anchor.x}, ${anchor.y}`
+                  : patrol
+                    ? (location?.name ?? "Field battle")
+                    : "Mission Hall"}
               </div>
               <strong className="font-serif text-xl">
                 {resident?.name ?? target?.label ?? focus ?? dutyOfficer.name}
@@ -647,13 +704,25 @@ export function VillageEncounterEditor({
             {data && !villages.length && (
               <p role="alert">Choose a playable home village.</p>
             )}
-            {steps.every((s) => s.anchor) &&
+            {hasPosts &&
               villages.map((v) => (
                 <p key={v.id}>
                   {v.name} ·{" "}
                   {encounterSectorProblem(objectives, v.sector) ??
-                    missingPost(scene, v.anchors, v.id) ??
+                    missingPost(scene, v.anchors, v.id, fields) ??
                     "✓ Ready"}
+                </p>
+              ))}
+            {data &&
+              fieldMaps.map((m) => (
+                <p key={m.id}>
+                  {m.name} ·{" "}
+                  {!m.anchors
+                    ? "No published map."
+                    : hasPosts
+                      ? (missingFieldPost(scene, m.anchors, m.sector, fields) ??
+                        "✓ Ready")
+                      : "Choose posts to check."}
                 </p>
               ))}
           </div>

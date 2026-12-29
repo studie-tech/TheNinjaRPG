@@ -221,6 +221,112 @@ it("previews live replies from Quest Flow without replacing their targets when a
   expect(setObjectives.mock.calls[0]?.[0][1]).toEqual(dialog);
 });
 
+it("rehearses each field battle map and keeps new stops and the hand-in at home", () => {
+  const map = (sector: number, key: string, name: string) =>
+    sectorMap(4, 3, undefined, {
+      sector,
+      anchors: [
+        { key, x: 1, y: 1, post: { side: 1, resident: { ...dutyOfficer, name } } },
+      ],
+    });
+  const home = {
+    ...map(1, "hall", "Officer"),
+    id: "v",
+    name: "Glacier",
+    type: "VILLAGE",
+  };
+  const fields = [
+    map(2, "ridge", "Scout"),
+    map(3, "ridge", "Raider"),
+    map(4, "camp", "Guard"),
+  ];
+  const posts = vi.fn(() => ({ data: { villages: [home], fields } }));
+  const sectors = [home, ...fields].map((m) => ({
+    sector: m.sector,
+    map: packSectorMap(m),
+  }));
+  const empty = { useQuery: () => ({ data: [] }) };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: {
+      encounterPosts: { useQuery: posts },
+      getPackedSectorWindow: { useQuery: () => ({ data: { sectors } }) },
+    },
+    mapAsset: { getAll: empty },
+    mapTerrain: { getAll: empty },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  vi.spyOn(preview, "default").mockImplementation(({ sector, focusPost }) => (
+    <p>
+      {sector} · {focusPost?.anchor}
+    </p>
+  ));
+  const battle = {
+    id: "battle",
+    task: "defeat_opponents",
+    sectorType: "from_list",
+    sectorList: ["2", "3", "4", "5"],
+    locationType: "specific",
+    opponentAIs: [{ ids: ["ai"], number: 1 }],
+    nextObjectiveId: "report",
+  };
+  const report = {
+    id: "report",
+    task: "move_to_location",
+    sectorType: "specific",
+    sector: 1,
+    locationType: "specific",
+  };
+  const setObjectives = vi.fn();
+  function Editor() {
+    const [encounter, change] = useState<VillageEncounter>();
+    const quest = trackerQuest("patrol", [battle, report], "mission", {
+      requiredVillage: home.id,
+      consecutiveObjectives: true,
+      content: { encounter },
+    }) as unknown as ZodQuestFormType;
+    return (
+      <VillageEncounterEditor
+        quest={quest}
+        change={change}
+        setObjectives={setObjectives}
+        disabled={false}
+      />
+    );
+  }
+  const view = render(<Editor />);
+  const click = (text: string) => fireEvent.click(view.getByText(text));
+  const choose = (name: string, value: string) =>
+    fireEvent.change(view.getByRole("combobox", { name }), { target: { value } });
+  click("Set up live dialogue");
+  expect(posts).toHaveBeenLastCalledWith(
+    { sectors: [2, 3, 4, 5] },
+    expect.objectContaining({ enabled: true }),
+  );
+  click("2 · Post");
+  choose("Post", "hall");
+  click("1 · Post");
+  choose("Post", "ridge");
+  expect(view.getByText("Glacier · ✓ Ready")).toBeTruthy();
+  expect(view.getByText("Sector 3 · ✓ Ready")).toBeTruthy();
+  expect(view.getByText(/Sector 4 · .*ridge.*resident/)).toBeTruthy();
+  expect(view.getByText("Sector 5 · No published map.")).toBeTruthy();
+  click("Preview in 3D");
+  expect(view.getByText("2 · ridge")).toBeTruthy();
+  expect(view.getByText("Scout")).toBeTruthy();
+  choose("Rehearse in", "3");
+  expect(view.getByText("3 · ridge")).toBeTruthy();
+  expect(view.getByText("Raider")).toBeTruthy();
+  expect(view.getByText("Edit posts ↗").getAttribute("href")).toContain("sector=3");
+  click("Hand-in");
+  expect(view.getByText("1 · hall")).toBeTruthy();
+  expect(view.queryByRole("option", { name: "ridge" })).toBeNull();
+  click("+ Stop");
+  expect(setObjectives.mock.calls[0]?.[0].at(-1)).toMatchObject({
+    sectorType: "specific",
+    sector: 1,
+  });
+});
+
 it("rehearses a close-up only for the selected reply at a visiting resident's post", async () => {
   const resident = { ...dutyOfficer, name: "Merchant", onVisit: true as const };
   const post = { side: 1, visitorFrom: "market", prop: "crates" as const };

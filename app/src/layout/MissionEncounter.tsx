@@ -36,6 +36,7 @@ import {
   type VillageEncounter,
 } from "@/validators/encounter";
 import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
+import { getTravelHref } from "@/validators/travel";
 
 /** The map owns the cast. Opening the logbook or changing assignments never moves a resident. */
 export function MissionEncounter(props: Props) {
@@ -134,8 +135,27 @@ function MissionDialogue({
   const scene = user && quest && getVillageEncounter(quest, user);
   const route = scene && quest && encounterJourney(quest, progress);
   const step = route?.step;
-  const destination = tileInSector(route?.destination, sector);
+  const target = route?.destination;
+  const destination = tileInSector(target, sector);
+  const trip =
+    route?.hasFieldBattles && target?.sector !== undefined && target.sector !== sector
+      ? target
+      : undefined;
+  // A stale map or a saved ordinary tile cannot stand in for a live field post.
+  const missingPost =
+    route?.isFieldBattle &&
+    (!target?.locationChecked ||
+      target.checkedPost !== step?.anchor ||
+      (target.sector === sector &&
+        !map?.anchors.some(
+          (a) =>
+            a.key === step?.anchor &&
+            a.x === target.longitude &&
+            a.y === target.latitude &&
+            postResident(a.post, map.anchors),
+        )));
   const arrived =
+    !missingPost &&
     !!destination &&
     user?.longitude === destination.x &&
     user.latitude === destination.y &&
@@ -222,10 +242,11 @@ function MissionDialogue({
   const idle = stage === "greeting";
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
-  const speaker = briefingAnchor(scene, user?.villageId);
-  const contact = !stage && destination && !route?.underway ? speaker : undefined;
+  const inVillage = route?.villageSector === sector;
+  const speaker = inVillage ? briefingAnchor(scene, user?.villageId) : undefined;
+  const contact = !stage && !route?.underway ? speaker : undefined;
   // An explicit commissioning resident takes precedence over the local officer.
-  const officer = offer || (briefing && !speaker);
+  const officer = offer || (briefing && inVillage && !speaker);
   const targetKey =
     briefing || contact
       ? speaker
@@ -258,6 +279,15 @@ function MissionDialogue({
   const pending =
     talking && resident && !showDetail && role !== framed ? role : undefined;
   function go() {
+    if (missingPost) {
+      setError(postUnavailable);
+      return;
+    }
+    if (trip) {
+      setStage(null);
+      void router.push(getTravelHref(trip));
+      return;
+    }
     if (!destination) {
       setError("Return to the assignment’s village to continue.");
       return;
@@ -293,8 +323,8 @@ function MissionDialogue({
   useEffect(() => {
     if (!stage || busy || idle) return;
     if (offer && scene) setStage("briefing");
-    else if (!offer && !scene) setStage(null);
-    else if (stage === "resume" && destination) go();
+    else if ((!offer && !scene) || (briefing && !inVillage)) setStage(null);
+    else if (stage === "resume" && destination && !missingPost) go();
     else if ((working || reward) && (!arrived || reward !== returning))
       setStage("walking");
     else if (stage === "followUp" && !previous) setStage("walking");
@@ -303,6 +333,9 @@ function MissionDialogue({
     busy,
     idle,
     offer,
+    briefing,
+    inVillage,
+    missingPost,
     !!scene,
     destination?.x,
     destination?.y,
@@ -322,14 +355,14 @@ function MissionDialogue({
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
     const stop =
-      stage === "followUp" ? previous?.anchor : destination ? step?.anchor : undefined;
+      stage === "followUp"
+        ? previous?.anchor
+        : destination && !missingPost
+          ? step?.anchor
+          : undefined;
     const stops = stop ? [stop] : [];
     // Keep distinct contacts visible together, but a traveling speaker can only be at one post.
-    if (
-      speaker &&
-      speaker !== stop &&
-      (briefing || (destination && !route?.underway))
-    ) {
+    if (speaker && speaker !== stop && (briefing || !route?.underway)) {
       const source = (key: string) =>
         map?.anchors.find((a) => a.key === key)?.post?.visitorFrom ?? key;
       if (!stop || source(stop) !== source(speaker)) stops.push(speaker);
@@ -353,7 +386,12 @@ function MissionDialogue({
           setStage("briefing");
           return true;
         }
-        if (!step || !destination || id !== storyPlacementId(`post:${step.anchor}`))
+        if (
+          !step ||
+          !destination ||
+          missingPost ||
+          id !== storyPlacementId(`post:${step.anchor}`)
+        )
           return false;
         go();
         return true;
@@ -372,6 +410,7 @@ function MissionDialogue({
     resident,
     contact,
     arrived,
+    missingPost,
     step?.anchor,
     showDetail,
     speaker,
@@ -402,22 +441,29 @@ function MissionDialogue({
     setStage(null);
     if (world && offer) void router.push("/missionhall");
   };
+  const travelLabel = trip
+    ? `Travel to sector ${trip.sector} · ${route?.label}`
+    : route?.label;
   if (!talking) {
-    if (!route || !destination || (stage === "walking" && arrived)) return null;
+    if (!route || (!destination && !trip) || (stage === "walking" && arrived))
+      return null;
+    const canBrief = contact && resident;
+    const prompt = trip || arrived ? travelLabel : `${quest?.name} · ${route.label}`;
     return (
       <button
         type="button"
         data-map-hud=""
+        disabled={missingPost && !canBrief}
         ref={world || stage ? undefined : revealConversation}
         className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
-        onClick={contact && resident ? () => setStage("briefing") : go}
+        onClick={canBrief ? () => setStage("briefing") : go}
       >
         <MapPin size={15} className="shrink-0" />
-        {contact && resident
+        {canBrief
           ? `${quest?.name} · Talk to ${resident.name}`
-          : arrived
-            ? route.label
-            : `${quest?.name} · ${route.label}`}
+          : missingPost
+            ? postUnavailable
+            : prompt}
       </button>
     );
   }
@@ -467,7 +513,7 @@ function MissionDialogue({
           ? "Farewell"
           : working && step
             ? step.action + (step.seconds ? ` · ${step.seconds}s` : "")
-            : (route?.label ?? "Continue");
+            : (travelLabel ?? "Continue");
   const primary = () => {
     setError("");
     if (reading) ask(undefined);
@@ -613,6 +659,8 @@ function MissionDialogue({
     </section>
   );
 }
+
+const postUnavailable = "The battle post is unavailable. Reload the map and try again.";
 
 /** The Travel page can leave the map’s mission prompt and replies below the fold. */
 function revealConversation(control: HTMLElement | null) {

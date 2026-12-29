@@ -24,6 +24,8 @@ import { storyActorKey } from "@/libs/storyActors";
 import {
   encounterProblem,
   encounterSectorProblem,
+  fieldBattles,
+  missingFieldPost,
   missingPost,
   villageEncounter,
   villagePost,
@@ -556,6 +558,108 @@ describe("Village encounters", () => {
         { key: "well", post: { side: 2 } },
       ]),
     ).toBeUndefined();
+  });
+  it("keeps a field roll across travel and reserves the hand-in for the village", () => {
+    const battle = getObjectiveSchema("defeat_opponents").parse({
+      id: SECOND,
+      task: "defeat_opponents",
+      sectorType: "from_list",
+      sectorList: ["4", "5"],
+      locationType: "specific",
+      longitude: 4,
+      latitude: 4,
+      opponentAIs: [{ ids: ["patrol"], number: 1 }],
+      nextObjectiveId: FIRST,
+    });
+    const report = getObjectiveSchema("move_to_location").parse({
+      task: "move_to_location",
+      id: FIRST,
+      sectorType: "specific",
+      ...gate,
+      locationType: "specific",
+    });
+    const objectives = [battle, report];
+    const draft = QuestValidator.parse(
+      QuestFormSchema.parse({
+        ...mission,
+        content: { ...mission.content, objectives },
+      }),
+    );
+    const patrol = trackerQuest(QUEST, objectives, "mission", {
+      consecutiveObjectives: true,
+      requiredVillage: "v1",
+      content: { encounter: scene },
+    });
+    const actor = trackerUser([patrol], [], gate);
+    const { trackers } = getNewTrackers(actor, [{ task: "any" }]);
+    const goal = trackers[0]?.goals.find((g) => g.id === SECOND);
+    if (goal?.sector === undefined) throw new Error("Missing field battle");
+    expect([4, 5]).toContain(goal.sector);
+    const sector = goal.sector;
+    const visitor = trackerUser([patrol], trackers, { ...gate, sector: 9 });
+    const next = getNewTrackers(visitor, [{ task: "any" }]);
+    expect(trackerGoal(next, QUEST, SECOND)?.sector).toBe(sector);
+    expect(trackerGoal(next, QUEST, FIRST)?.sector).toBe(gate.sector);
+    const retried = getNewTrackers(
+      trackerUser([patrol], trackers, { ...gate, sector, longitude: 4, latitude: 4 }),
+      [{ task: "defeat_opponents", contentId: "patrol", text: "Fled" }],
+      {
+        inWarTornSector: false,
+        isWarParticipant: false,
+        questBattleSource: { questId: QUEST, objectiveId: SECOND },
+      },
+    );
+    expect(
+      encounterJourney(visitor.userQuests[0]!.quest, retried.trackers[0]),
+    ).toMatchObject({
+      underway: true,
+      isFieldBattle: true,
+      destination: { sector, done: false },
+    });
+    const atPost = trackerUser([patrol], trackers, { ...gate, sector });
+    const fieldMap = sectorMap(10, 10);
+    fieldMap.anchors.push({
+      key: "well",
+      x: 4,
+      y: 4,
+      post: { side: 1, resident: dutyOfficer },
+    });
+    const maps = new Map([[sector, fieldMap]]);
+    expect(snapQuestTargetsToReachable(atPost, trackers, maps)).toBe(true);
+    expect(goal.checkedPost).toBe("well");
+    fieldMap.anchors.pop();
+    expect(snapQuestTargetsToReachable(atPost, trackers, maps)).toBe(true);
+    expect(goal.checkedPost).toBeUndefined();
+    expect(getQuestTargetSectorsToCheck(atPost, trackers)).toContain(sector);
+    const fields = fieldBattles(draft.content.objectives);
+    const desk = { key: "gate", post: { side: 1, resident: dutyOfficer } };
+    expect(missingPost(scene, [desk], "v1", fields)).toBeUndefined();
+    expect(missingFieldPost(scene, [], gate.sector, fields)).toBeUndefined();
+    for (const field of [4, 5]) {
+      expect(missingFieldPost(scene, [], field, fields)).toContain("well");
+      expect(
+        missingFieldPost(scene, [{ ...desk, key: "well" }], field, fields),
+      ).toBeUndefined();
+    }
+    for (const sectorList of [[], [""], ["-1"], ["4", "bad"], ["1"]])
+      expect(
+        encounterProblem({
+          ...draft,
+          content: {
+            encounter: scene,
+            objectives: [{ ...battle, sectorList }, report],
+          },
+        }),
+      ).toContain("field sectors");
+    expect(
+      encounterProblem({
+        ...draft,
+        content: {
+          encounter: { ...scene, handIn: { ...scene.handIn, objectiveId: SECOND } },
+          objectives,
+        },
+      }),
+    ).toContain("reward");
   });
   it("allows one fixed sector matching the required village and rejects mixed routes", () => {
     const objectives = mission.content.objectives.map((o) => ({
