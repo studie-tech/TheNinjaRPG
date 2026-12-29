@@ -4371,7 +4371,9 @@ export const initiateBattle = async (
     });
     if (!committed.success) return errorResponse(committed.message);
     result = committed.result;
-  } else if (info.tournamentGame || privateWarCampUserId) {
+  } else if (info.tournamentGame || privateWarCampUserId || info.cypherBoss) {
+    // A failed Cypher start reopens its queue. The group UPDATE cannot also insert
+    // the battle, history and replay, so roll back the claims and fight counts together.
     // A private camp's opening replay must never become readable without its history
     // restriction. A single UPDATE cannot publish both inserts and the participant claims.
     // For tournaments, compensating a partial claim cannot undo the training and

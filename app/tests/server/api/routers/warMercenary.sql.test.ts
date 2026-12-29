@@ -10,6 +10,7 @@ import {
 import {
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
   clan,
   jutsuLoadout,
@@ -65,7 +66,12 @@ import {
   insertUsers,
 } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { aroundStatements, beforeStatements } from "../../../setup/statements";
+import {
+  aroundStatements,
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -165,7 +171,7 @@ const queueCypherMercenary = async (db: DrizzleClient) => {
   return result.teamId;
 };
 const prepareCypherGroup = async (db: DrizzleClient) => {
-  await resetTables(aiProfile, battle, battleHistory);
+  await resetTables(aiProfile, battle, battleAction, battleHistory);
   await insertDefaultAiProfile();
   await insertUsers([
     { userId: "boss", username: "CypherBoss", isAi: true, isSummon: false },
@@ -177,6 +183,12 @@ const prepareCypherGroup = async (db: DrizzleClient) => {
   expect((await kage.joinCypherQueue({ huntId: "hunt", teamId })).success).toBe(true);
   return { contract, teamId, kage, trigger };
 };
+const beforeCypherClaim = (db: DrizzleClient, hook: () => Promise<unknown>) =>
+  inTransactions(db, (tx) =>
+    beforeStatements(tx, userData, [hook], {
+      when: (values) => values.status === "BATTLE",
+    }),
+  );
 const insertEspionageQuest = async (db: DrizzleClient) => {
   await db.insert(quest).values({
     id: "espionage",
@@ -603,20 +615,14 @@ describeWithDatabase("war mercenary contracts", () => {
     async (reason) => {
       const db = await getTestDatabase();
       const { teamId } = await prepareCypherGroup(db);
-      const raced = beforeStatements(
-        db,
-        userData,
-        [
-          () =>
-            db
-              .update(warCypherHunt)
-              .set(
-                reason === "resolved"
-                  ? { resolvedAt: new Date() }
-                  : { endsAt: new Date(Date.now() - 1000) },
-              ),
-        ],
-        { when: (values) => values.status === "BATTLE" },
+      const raced = beforeCypherClaim(db, () =>
+        db
+          .update(warCypherHunt)
+          .set(
+            reason === "resolved"
+              ? { resolvedAt: new Date() }
+              : { endsAt: new Date(Date.now() - 1000) },
+          ),
       );
       const result = await callerForDatabase(
         warRouter,
@@ -635,6 +641,50 @@ describeWithDatabase("war mercenary contracts", () => {
         expect(
           await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
         ).toMatchObject({ status: "AWAKE", battleId: null });
+      }
+    },
+  );
+
+  it.each(["history", "opening replay"])(
+    "keeps the Cypher group queued without counting a fight if the %s insert fails",
+    async (write) => {
+      const db = await getTestDatabase();
+      const { teamId, kage } = await prepareCypherGroup(db);
+      const table = write === "history" ? battleHistory : battleAction;
+      const failing = inTransactions(db, (tx) =>
+        failStatements(tx, table, 1, { operations: ["insert"] }),
+      );
+      const player = (id: string) =>
+        db.query.userData.findFirst({
+          where: eq(userData.userId, id),
+          columns: { status: true, battleId: true, pveFights: true },
+        });
+      await expect(
+        callerForDatabase(warRouter, "kage", failing).startCypherBattle({ teamId }),
+      ).rejects.toThrow("Statement failed on purpose");
+
+      expect(await db.query.battle.findMany()).toEqual([]);
+      expect(await db.query.battleHistory.findMany()).toEqual([]);
+      expect(await db.query.battleAction.findMany()).toEqual([]);
+      for (const id of ["kage", "merc"]) {
+        expect(await player(id)).toEqual({
+          status: "QUEUED",
+          battleId: null,
+          pveFights: 0,
+        });
+        expect(await callerForDatabase(warRouter, id, db).getCypherQueue()).toBe(
+          teamId,
+        );
+      }
+
+      const retry = await kage.startCypherBattle({ teamId });
+      expect(retry.success, retry.message).toBe(true);
+      for (const id of ["kage", "merc"]) {
+        expect(await player(id)).toEqual({
+          status: "BATTLE",
+          battleId: retry.battleId,
+          pveFights: 1,
+        });
       }
     },
   );
@@ -765,25 +815,18 @@ describeWithDatabase("war mercenary contracts", () => {
       const { contract, teamId, kage } = await prepareCypherGroup(db);
       const merc = callerForDatabase(warRouter, "merc", db);
       const switchesGroups = change === "a player switches groups";
-      const raced = beforeStatements(
-        db,
-        userData,
-        [
-          async () => {
-            const result =
-              change === "a contract ends"
-                ? await kage.leaveMercenary({ contractId: contract.id })
-                : await merc.leaveCypherQueue();
-            expect(result.success, result.message).toBe(true);
-            if (switchesGroups) {
-              const joined = await merc.joinCypherQueue({ huntId: "hunt" });
-              expect(joined.success, joined.message).toBe(true);
-              expect(joined.teamId).not.toBe(teamId);
-            }
-          },
-        ],
-        { when: (values) => values.status === "BATTLE" },
-      );
+      const raced = beforeCypherClaim(db, async () => {
+        const result =
+          change === "a contract ends"
+            ? await kage.leaveMercenary({ contractId: contract.id })
+            : await merc.leaveCypherQueue();
+        expect(result.success, result.message).toBe(true);
+        if (switchesGroups) {
+          const joined = await merc.joinCypherQueue({ huntId: "hunt" });
+          expect(joined.success, joined.message).toBe(true);
+          expect(joined.teamId).not.toBe(teamId);
+        }
+      });
       const rejected = await callerForDatabase(
         warRouter,
         "kage",
