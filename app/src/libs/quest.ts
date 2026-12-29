@@ -1420,7 +1420,7 @@ export const getNewTrackers = (
  */
 const instantiateGoalLocation = (
   user: TrackerUser,
-  quest: Pick<Quest, "content" | "publicLocations" | "requiredVillage">,
+  quest: Pick<Quest, "content" | "publicLocations" | "requiredVillage" | "questType">,
   questTracker: QuestTrackerType,
   objective: AllObjectivesType,
   status: ObjectiveTrackerType,
