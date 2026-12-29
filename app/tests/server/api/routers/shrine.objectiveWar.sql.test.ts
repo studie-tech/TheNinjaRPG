@@ -169,16 +169,27 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     ["hidden during notice", false, 0],
     ["revealed during notice", false, WAR_ESPIONAGE_TARGET],
     ["hidden during active combat", true, 0],
+    ["destroyed before launch", true, WAR_ESPIONAGE_TARGET],
   ] as const)(
     "rejects an existing lobby when its objective is %s",
-    async (_name, active, espionage) => {
+    async (condition, active, espionage) => {
       const db = await getTestDatabase();
       const declared = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
+      const destroyed = condition === "destroyed before launch";
+      const state = declared.objectiveState!;
       await db
         .update(war)
         .set({
           combatStartedAt: new Date(Date.now() + (active ? -3600000 : 3600000)),
-          objectiveState: { ...declared.objectiveState!, attackerEspionage: espionage },
+          objectiveState: {
+            ...state,
+            attackerEspionage: espionage,
+            objectives: state.objectives.map((objective) =>
+              destroyed && objective.sector === 101
+                ? { ...objective, destroyed: true, hp: 0 }
+                : objective,
+            ),
+          },
         })
         .where(eq(war.id, warId));
 
@@ -191,7 +202,9 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
       });
       expect(result.success).toBe(false);
       expect(result.message).toContain(
-        "unavailable until active combat and completed espionage",
+        destroyed
+          ? "destroyed"
+          : "unavailable until active combat and completed espionage",
       );
       expect(await db.query.battle.findMany()).toHaveLength(0);
       expect(await db.query.battleHistory.findMany()).toHaveLength(0);
@@ -250,35 +263,6 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
       ).toMatchObject({ status: "AWAKE" });
     },
   );
-
-  it("rejects a queued attack if its objective was destroyed before launch", async () => {
-    const db = await getTestDatabase();
-    const declared = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
-    const state = declared.objectiveState!;
-    await db
-      .update(war)
-      .set({
-        combatStartedAt: new Date(Date.now() - 3600000),
-        objectiveState: {
-          ...state,
-          attackerEspionage: WAR_ESPIONAGE_TARGET,
-          objectives: state.objectives.map((objective) =>
-            objective.sector === 101
-              ? { ...objective, destroyed: true, hp: 0 }
-              : objective,
-          ),
-        },
-      })
-      .where(eq(war.id, warId));
-    const result = await callerForDatabase(
-      shrineRouter,
-      "hero",
-      db,
-    ).initiateShrineBattle({ shrineBattleId: lobbyId });
-    expect(result.success).toBe(false);
-    expect(result.message).toContain("destroyed");
-    expect(await db.query.battle.findMany()).toHaveLength(0);
-  });
 
   const seedTemporaryWorldWarShrine = async () => {
     const db = await getTestDatabase();

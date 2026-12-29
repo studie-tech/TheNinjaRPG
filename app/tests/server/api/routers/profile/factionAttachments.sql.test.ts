@@ -158,7 +158,9 @@ describeWithDatabase("profile faction attachments", () => {
       .update(war)
       .set({ status: "DRAW", endedAt: new Date() })
       .where(eq(war.id, "world"));
-    expect((await fetchProfile("member"))?.activeWorldWarId).toBeUndefined();
+    const afterDraw = await fetchProfile("member");
+    expect(afterDraw?.activeWorldWarId).toBeUndefined();
+    expect(afterDraw?.activeWars).toEqual([]);
   });
 
   it("lists open raids plus exclusive raids in owned or shrine-defeated sectors", async () => {
