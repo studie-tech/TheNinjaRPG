@@ -25,6 +25,7 @@ import {
   questTypeConcurrentBlockMessage,
   starterQuestSlot,
 } from "@/libs/quest/missionHall";
+import { residentHome, residentStory } from "@/libs/quest/residentStory";
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
@@ -68,7 +69,9 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   } | null>(null);
   const [localActiveElement, setLocalActiveElement] = useState<string>("");
   const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
-  const { openMeeting, viewport } = useVillageMeeting(props.title);
+  const { openMeeting, openVisit, viewport, isMeetingOpen } = useVillageMeeting(
+    props.title,
+  );
   const [accepted, setAccepted] = useState<string>();
 
   // State management
@@ -160,7 +163,13 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       encounterJourney(run.quest, tracker)?.villageSector === userData.sector
     )
       openMeeting(accepted, "briefing");
-  }, [accepted, userData, openMeeting]);
+    else if (!isMeetingOpen) {
+      const home = residentHome(userData);
+      if (home?.sector !== userData.sector) return;
+      const story = residentStory(home, run.quest, run, tracker);
+      if (story?.letter) openVisit({ post: story.post, selection: story.selection });
+    }
+  }, [accepted, userData, openMeeting, openVisit, isMeetingOpen]);
 
   // Default active tab
   useEffect(() => {

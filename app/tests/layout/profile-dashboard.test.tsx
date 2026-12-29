@@ -107,7 +107,7 @@ for (const guidanceLevel of ["HINTS", "FULL"] as const) {
     const continuation = screen.queryByRole("link", { name: "Continue story" });
     if (guidanceLevel === "FULL") {
       expect(continuation?.getAttribute("href")).toBe("/academy");
-      expect(screen.getByText("Lemu is waiting")).toBeTruthy();
+      expect(screen.getByText("A letter from Lemu")).toBeTruthy();
     } else {
       expect(continuation).toBeNull();
       expect(screen.queryByText("Continue the story")).toBeNull();

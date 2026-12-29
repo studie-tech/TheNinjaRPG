@@ -1000,7 +1000,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
               label="Academy"
               title={
                 storyContinuation.chapter.chapter === 8
-                  ? "Lemu is waiting"
+                  ? "A letter from Lemu"
                   : "Your next chapter is ready"
               }
               detail="Pick up the next chapter at the Academy. Daily activities and events below are optional."

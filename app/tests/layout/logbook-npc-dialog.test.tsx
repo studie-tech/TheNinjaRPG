@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import * as dialog from "@/components/ui/dialog";
 import {
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
+import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_CAPTURE_SECTOR,
@@ -20,6 +23,7 @@ import {
 } from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -79,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  getDefaultStore().set(missionEncounterAtom, null);
   vi.restoreAllMocks();
   mock.module("@/libs/tutorialSteps", () => previousSteps);
 });
@@ -731,6 +736,132 @@ describe("quest scene cast", () => {
 });
 
 describe("quest update travel", () => {
+  const letterEntry = (layout: "default" | "sector") => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("notes") as never,
+    );
+    const quest = letterQuest();
+    const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    const entry = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          showScene
+        />
+      </LayoutContextProvider>
+    );
+    return { entry, quest, user, store: getDefaultStore() };
+  };
+
+  it("releases only the management panel's own letter when leaving the page", () => {
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const { entry, store } = letterEntry("default");
+    const first = render(entry());
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    const visit = store.get(missionEncounterAtom);
+    expect(visit).toMatchObject({ selection: { letter: true } });
+    first.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+
+    const next = render(entry());
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    // Another panel can take over even at the same post on the same quest attempt.
+    act(() => store.set(missionEncounterAtom, visit));
+    expect(screen.queryByText("Village map")).toBeNull();
+    next.unmount();
+    expect(store.get(missionEncounterAtom)).toBe(visit);
+  });
+
+  it("reopens a home letter and keeps its notes and answer available away from home", () => {
+    const checkRewards = vi.fn();
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards,
+      isCheckingRewards: false,
+    } as never);
+    const { entry, quest, user, store } = letterEntry("sector");
+    const view = render(entry());
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("Field notes")).toBeTruthy();
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(store.get(missionEncounterAtom)).toMatchObject({
+      post: "academy.tutor",
+      selection: { questId: quest.id, letter: true },
+    });
+    view.unmount();
+    expect(store.get(missionEncounterAtom)).toBeTruthy();
+    user.sector = 2;
+    store.set(missionEncounterAtom, null);
+    render(entry());
+    expect(screen.queryByText("Read the letter")).toBeNull();
+    expect(screen.queryByText(/Return to/)).toBeNull();
+    expect(screen.getByText("your eyes only")).toBeTruthy();
+    fireEvent.click(screen.getByText("Turn it over"));
+    expect(checkRewards).toHaveBeenCalledWith({
+      questId: quest.id,
+      nextObjectiveId: "read",
+    });
+  });
+
+  it("keeps a timed pickup visible without suggesting a trip home until it ends", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("pickup") as never,
+    );
+    const quest = trackerQuest(
+      "chapter",
+      [{ id: "pick", task: "collect_item", sector: 2, collect_time_minutes: 1 }],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A letter.", questions: [] },
+            topics: [
+              { objectiveId: "pick", label: "Ask", line: "Look.", questions: [] },
+            ],
+            ending: { label: "Report", line: "Signed.", questions: [] },
+          },
+        },
+      },
+    );
+    const start = new Date().toISOString();
+    const entry = (timestamp?: string, done = false) => {
+      const user = trackerUser(
+        [quest],
+        [{ id: quest.id, goals: [{ id: "pick", timestamp, done }] }],
+        {
+          status: "AWAKE",
+          tutorialOn: false,
+          sector: 2,
+          village: { id: "v1", name: "Home", type: "VILLAGE", sector: 1 },
+        },
+      );
+      mockUserContextValue({ data: user, timeDiff: 0 });
+      return (
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          hideTitle
+        />
+      );
+    };
+    const travel = () => screen.queryByRole("link", { name: /Return to Home/ });
+    const view = render(entry(start));
+    expect(screen.getByText("Time left:")).toBeTruthy();
+    expect(travel()).toBeNull();
+    view.rerender(entry());
+    expect(travel()?.textContent).toContain("Ask");
+    view.rerender(entry(start, true));
+    expect(travel()?.textContent).toContain("Report");
+  });
+
   it("closes the dialog when the player follows an objective to the map", () => {
     const quest = {
       id: "errand",

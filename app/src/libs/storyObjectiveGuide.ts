@@ -1,19 +1,16 @@
-import type { StoryNavigationLevel } from "@/drizzle/constants";
+import {
+  ERRANDS_PER_DAY,
+  MISSION_HALL_SOLO_QUEST_TYPES,
+  type StoryNavigationLevel,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
-import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
-import type { StoryDockItem } from "@/libs/storyGuidance";
 import {
-  COLLAPSED_TARGET_ACTIONS,
-  TUTORIAL_OBJECTIVE_MARKER_ID,
-} from "@/libs/tutorial";
-import {
-  assignCombatStatsAction,
-  levelUpTarget,
-  specializationAssignActions,
-  specializationElements,
-} from "@/libs/tutorialSteps";
-import { getTutorialWay } from "@/libs/tutorialWay";
-import type { UserWithRelations } from "@/routers/profile";
+  canCountOutlawCrimes,
+  getActiveObjective,
+  isQuestComplete,
+  requiredJutsuClassification,
+} from "@/libs/objectives";
+import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -28,8 +25,8 @@ export type StoryObjectiveGuide = {
 };
 
 /**
- * Tasks that count quests taken from the Mission Hall. While one of those quests runs,
- * guidance follows it, since its own objectives are what the player does next.
+ * Tasks that count quests taken from the Mission Hall. Any solo assignment occupies
+ * the slot until claimed, even when it will not increment the chapter's counter.
  */
 export const MISSION_HALL_COUNT_TASKS: readonly string[] = [
   "errands_total",
@@ -45,9 +42,15 @@ export const MISSION_HALL_COUNT_TASKS: readonly string[] = [
 export const getStoryObjectiveFocus = (
   user: {
     userQuests?:
-      | { questId: string; endAt?: Date | string | null; quest: Quest }[]
+      | {
+          questId: string;
+          completed?: number;
+          endAt?: Date | string | null;
+          quest: Quest;
+        }[]
       | null;
     questData?: QuestTrackerType[] | null;
+    isOutlaw?: boolean;
   },
   chapterQuestId: string,
 ): StoryObjectiveFocus | undefined => {
@@ -56,21 +59,13 @@ export const getStoryObjectiveFocus = (
   if (MISSION_HALL_COUNT_TASKS.includes(chapter.objective.task)) {
     const running = user.userQuests?.find(
       (entry) =>
-        !entry.endAt && ["errand", "mission", "crime"].includes(entry.quest.questType),
+        !entry.endAt &&
+        !entry.completed &&
+        MISSION_HALL_SOLO_QUEST_TYPES.includes(entry.quest.questType),
     );
     if (running) {
       const assignment = getOpenObjective(user, running.questId);
-      // Every objective done: what is left is claiming it, which its quest entry offers.
-      return assignment
-        ? { ...assignment, countsFor: chapter }
-        : {
-            questId: running.questId,
-            questName: running.quest.name,
-            objective: { id: "claim", task: "claim" },
-            guide: undefined,
-            isClaimable: true,
-            countsFor: chapter,
-          };
+      return assignment && { ...assignment, countsFor: chapter };
     }
   }
   return chapter;
@@ -81,18 +76,37 @@ const getOpenObjective = (
   user: Parameters<typeof getStoryObjectiveFocus>[0],
   questId: string,
 ): StoryObjectiveFocus | undefined => {
-  const entry = user.userQuests?.find((e) => e.questId === questId && !e.endAt);
+  const entry = user.userQuests?.find(
+    (e) => e.questId === questId && !e.endAt && !e.completed,
+  );
   const tracker = user.questData?.find((t) => t.id === questId);
-  if (!entry || !tracker) return undefined;
-  // Quests whose objectives all run at once have no single active one; the first still
-  // open stands for them.
-  const objective =
-    getActiveObjective(entry.quest, tracker) ??
-    entry.quest.content.objectives.find(
-      (o) => !tracker.goals.find((goal) => goal.id === o.id)?.done,
-    );
-  if (!objective) return undefined;
-  const guide = getStoryObjectiveGuide(objective.task);
+  if (!entry || !tracker || tracker.failed) return undefined;
+  // An unchosen branch can stay unfinished even after the player has won the quest.
+  const objective = entry.quest.consecutiveObjectives
+    ? getActiveObjective(entry.quest, tracker)
+    : entry.quest.content.objectives.find(
+        (o) => !tracker.goals.find((goal) => goal.id === o.id)?.done,
+      );
+  if (!objective) {
+    if (!isQuestComplete(entry.quest, tracker)) return undefined;
+    return {
+      questId,
+      questName: entry.quest.name,
+      objective: { id: "claim", task: "claim" },
+      guide: undefined,
+      isClaimable: true,
+    };
+  }
+  const guideTask = canCountOutlawCrimes(objective, user.isOutlaw)
+    ? "d_crimes_total"
+    : objective.task;
+  const blockedReason =
+    user.isOutlaw && guideTask === "d_missions_total"
+      ? "This goal counts village D-rank missions, including earlier ones. The Crimes Board keeps a separate record."
+      : undefined;
+  const guide = blockedReason
+    ? undefined
+    : getStoryObjectiveGuide(guideTask, user.isOutlaw);
   const classification = requiredJutsuClassification(objective);
   const goal = tracker.goals.find((g) => g.id === objective.id);
   // Where its location objectives were placed for this player, else where the quest puts them.
@@ -109,6 +123,7 @@ const getOpenObjective = (
       sector: typeof sector === "number" ? sector : undefined,
     },
     questDescription: entry.quest.description,
+    blockedReason,
     guide:
       guide && classification
         ? {
@@ -129,11 +144,12 @@ export type StoryObjectiveFocus = {
   objective: { id: string; task: string; description?: string | null; sector?: number };
   questDescription?: string | null;
   guide: StoryObjectiveGuide | undefined;
-  /** Counted objectives, such as two missions. */
+  blockedReason?: string;
+  /** Counted objectives, such as three errands. */
   progress?: { value: number; target: number };
-  /** The chapter objective this quest counts towards, when it is a Mission Hall quest. */
+  /** The waiting chapter objective while a solo Mission Hall assignment occupies the slot. */
   countsFor?: StoryObjectiveFocus;
-  /** A Mission Hall quest with every objective done, waiting to be claimed. */
+  /** The selected route is complete and its reward is waiting. */
   isClaimable?: boolean;
 };
 
@@ -237,8 +253,12 @@ const LEVEL_ACTIONS: Partial<Record<string, string>> = {
 };
 
 /** The guide for an objective's task, or undefined for a task done where it is told. */
-export const getStoryObjectiveGuide = (task: string | undefined) =>
-  task ? GUIDES[task] : undefined;
+export const getStoryObjectiveGuide = (task: string | undefined, isOutlaw = false) => {
+  const guide = task ? GUIDES[task] : undefined;
+  return guide && isOutlaw && task === "errands_total"
+    ? { ...guide, action: "Take an errand at the Crimes Board." }
+    : guide;
+};
 
 /**
  * How much of a guide a chapter's navigation level shows: the full lesson, pointing at every
@@ -261,9 +281,15 @@ const missionHallAccept = "tutorial-missionhall-accept";
 const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   errands_total: {
     page: "/missionhall",
-    how: "Errands are short jobs for the village: each pays ryo and a little experience, and you can run ten a day.",
+    how: `Each errand pays ryo and a little experience. You can run ${ERRANDS_PER_DAY} a day.`,
     action: "Take an errand at the Mission Hall.",
     targets: [missionHallAccept, "tutorial-missionhall-errand"],
+  },
+  d_crimes_total: {
+    page: "/missionhall",
+    how: "Claim each D-rank crime. Earlier crimes count separately from village missions.",
+    action: "Choose Missions → D-rank at the Crimes Board.",
+    targets: [missionHallAccept, "tutorial-missionhall-crime-d"],
   },
   d_missions_total: {
     page: "/missionhall",
@@ -285,7 +311,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   send_message: {
     page: "/tavern",
-    how: "The tavern is your village's chat: everyone you meet there fights under the same banner.",
+    how: "Check the channel before you post. A hello is enough. Keep the details of the case to yourself.",
     action: "Post a message in the tavern.",
     targets: ["tutorial-conversation-composer"],
   },

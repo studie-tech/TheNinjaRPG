@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getNewTrackers } from "@/libs/quest";
 import {
+  AllObjectives,
   DialogObjective,
   MoveToObjective,
   SimpleObjective,
@@ -21,7 +22,7 @@ const passive = (
   goal: object = { id: "o1", value: 7, done: false },
 ) => {
   const quest = makeQuest("q1", [
-    SimpleObjective.parse({ id: "o1", task, value: 1_000_000 }),
+    AllObjectives.parse({ id: "o1", task, value: 1_000_000 }),
   ]);
   const tracked = makeUser(
     [quest],
@@ -55,6 +56,65 @@ describe("getNewTrackers passive snapshots", () => {
     ["minutes_training", {}, 7],
   ])("%s from %j reads %d", (task, user, value) => {
     expect(goalOf(passive(task, user).result, "q1", "o1")?.value).toBe(value);
+  });
+
+  it("keeps opted-in D-rank records separate and latches earned outlaw credit", () => {
+    const raw = { id: "orders", task: "d_missions_total", value: 2 };
+    const chapter = makeQuest(
+      "chapter",
+      [
+        AllObjectives.parse({ ...raw, allowOutlawCrimes: true }),
+        AllObjectives.parse({ ...raw, id: "missions" }),
+        AllObjectives.parse({ ...raw, id: "crimes", task: "d_crimes_total" }),
+      ],
+      "starter",
+    );
+    const player = makeUser([chapter], [], {
+      missionsD: 1,
+      crimesD: 1,
+      isOutlaw: true,
+    });
+    const refresh = () => {
+      const result = getNewTrackers(player, [{ task: "any" }]);
+      player.questData = structuredClone(result.trackers);
+      return result;
+    };
+    expect(goalOf(refresh(), "chapter", "orders")).toMatchObject({
+      done: false,
+      value: 1,
+    });
+    player.isOutlaw = false;
+    player.crimesD = 2;
+    expect(goalOf(refresh(), "chapter", "orders")?.done).toBe(false);
+    player.isOutlaw = true;
+    const earned = refresh();
+    expect(goalOf(earned, "chapter", "orders")).toMatchObject({ done: true, value: 2 });
+    expect(goalOf(earned, "chapter", "missions")?.value).toBe(1);
+    expect(goalOf(earned, "chapter", "crimes")?.value).toBe(2);
+    expect(earned.consequences).toEqual([
+      { type: "update_user", ids: ["activity_completion"] },
+    ]);
+    player.isOutlaw = false;
+    const rejoined = refresh();
+    expect(goalOf(rejoined, "chapter", "orders")?.done).toBe(true);
+    expect(rejoined.consequences).toEqual([]);
+  });
+
+  it("keeps earlier village orders valid after leaving", () => {
+    const orders = AllObjectives.parse({
+      id: "orders",
+      task: "d_missions_total",
+      value: 2,
+      allowOutlawCrimes: true,
+    });
+    const player = makeUser([makeQuest("chapter", [orders], "starter")], [], {
+      missionsD: 2,
+      crimesD: 0,
+      isOutlaw: true,
+    });
+    const result = getNewTrackers(player, [{ task: "any" }]);
+    expect(goalOf(result, "chapter", "orders")?.done).toBe(true);
+    expect(result.consequences).toEqual([]);
   });
 
   it("reads minutes since the tracker started", () => {

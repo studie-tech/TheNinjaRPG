@@ -733,6 +733,9 @@ const Sector = (props: SectorProps) => {
   // Do not carry a claimed assignment's open dialogue onto a concurrent lesson.
   const selected = assignments?.find((q) => q.questId === focusId);
   useEffect(() => {
+    // A resident visit can open after the assignment was abandoned off the map.
+    // Wait until the visit ends before clearing the old route and its dialogue.
+    if (encounter && typeof encounter === "object") return;
     if (focusId && userQuests && !selected && encounter !== "offer")
       selectMission(undefined);
   }, [focusId, userQuests, selected, encounter, selectMission]);

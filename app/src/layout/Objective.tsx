@@ -100,7 +100,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
-    role: getContentRole(u),
+    role: u.role,
+    isOutlaw: u.isOutlaw,
     status: u.status,
     minigameRunId: u.minigameRunId,
     minigameProtectionUntil: u.minigameProtectionUntil,
@@ -118,7 +119,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // idle player. Its closing lessons teach no trips, so objectives offer travel again.
   const offersTravel = !userData?.teachesTravel;
   const { image, title: defaultTitle } = getObjectiveImage(objective);
-  const actionGuide = getObjectiveActionGuide(objective);
+  const actionGuide = getObjectiveActionGuide(objective, userData?.isOutlaw);
 
   // Parse objective - fall back to raw objective if validation fails (allows admin to see invalid data)
   const objectiveSchema = getObjectiveSchema(objective.task as string);

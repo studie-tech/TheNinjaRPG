@@ -67,6 +67,8 @@ export const getObjectiveTaskOptions = (
 
 export const getObjectiveImage = (objective: AllObjectivesType) => {
   const badge = objectiveImageMap[objective.task] ?? { image: "", title: "???" };
+  if (objective.task === "d_missions_total" && objective.allowOutlawCrimes)
+    return { ...badge, title: "D-rank assignments" };
   const classification = requiredJutsuClassification(objective);
   return classification
     ? { ...badge, title: `${badge.title} (${classification})` }
@@ -131,7 +133,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   send_message: {
     href: "/tavern",
     label: "Open the tavern",
-    hint: "Say hello to your villagers in the tavern.",
+    hint: "Check the channel before you say hello in the Tavern.",
   },
   cook_meal: {
     href: "/home",
@@ -174,10 +176,29 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   },
 };
 
+type GuidedObjective = Pick<AllObjectivesType, "task"> & {
+  allowOutlawCrimes?: boolean;
+};
+
+/** A separate lifetime crime record can satisfy an opted-in mission goal while outlawed. */
+export const canCountOutlawCrimes = (objective: GuidedObjective, isOutlaw = false) =>
+  isOutlaw &&
+  objective.task === "d_missions_total" &&
+  objective.allowOutlawCrimes === true;
+
 /** The page an objective is progressed on, or null when the objective card needs no pointer. */
 export const getObjectiveActionGuide = (
-  objective: Pick<AllObjectivesType, "task">,
-): ObjectiveActionGuide | null => objectiveActionGuides[objective.task] ?? null;
+  objective: GuidedObjective,
+  isOutlaw = false,
+): ObjectiveActionGuide | null => {
+  if (canCountOutlawCrimes(objective, isOutlaw))
+    return {
+      href: "/missionhall",
+      label: "Open the Crimes Board",
+      hint: "Choose D-rank under Missions and claim each crime. The bar shows the higher of your two totals. Missions and crimes count separately.",
+    };
+  return objectiveActionGuides[objective.task] ?? null;
+};
 
 /**
  * Checks if an objective is complete based on the provided tracker and objective.

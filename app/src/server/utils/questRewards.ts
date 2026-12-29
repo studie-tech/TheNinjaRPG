@@ -104,9 +104,6 @@ export const updateRewards = async (info: {
   // from `questUser`, whose in-memory history row still reads active (the completion CAS only
   // touched the DB), so without this it would rebuild a tracker the caller just dropped.
   dropTrackerForQuestId?: string;
-  // Write `user.questData` back (default). A caller that did not claim the user snapshot passes
-  // false so its possibly stale read cannot overwrite trackers another request committed.
-  persistQuestData?: boolean;
 }) => {
   // Destructure
   const {
@@ -120,8 +117,6 @@ export const updateRewards = async (info: {
     questUser,
     postClaimUserDataPatch,
     dropTrackerForQuestId,
-    persistQuestData = true,
-    itemRewardKind = "REWARD",
     pvpBoostApplied = false,
   } = info;
   // Check if we need to fetch war data
@@ -263,89 +258,10 @@ export const updateRewards = async (info: {
     })),
   ];
 
-  /** Keep audit writes behind successful delivery. Offers and misses need no inventory change. */
-  const grantItems = async () => {
-    if (!itemsToInsert.length && !itemRolls.length && !info.consumptionHistory?.length)
-      return;
-    const { history, referenceId } = getItemHistory();
-    if (itemsToInsert.length > 0) {
-      await grantUserItems(
-        client,
-        user.userId,
-        itemsToInsert.map(({ id, quantity }) => ({
-          itemId: id,
-          quantity,
-          questId: info.questId,
-        })),
-        {
-          inTransaction,
-          referenceId,
-          historyKind: itemRewardKind,
-          deliveryHistory: history.filter(({ kind }) => kind === itemRewardKind),
-        },
-      ).catch(async (error: unknown) => {
-        // Standalone offers and misses survive a failed grant. grantUserItems
-        // records any stack top-ups that already committed.
-        if (!inTransaction) {
-          const rolls = history.filter(
-            ({ kind }) => kind === "OFFER" || kind === "ROLL_MISS",
-          );
-          if (rolls.length) await recordItemHistory(client, rolls);
-        }
-        throw error;
-      });
-    }
-    if (history.length) await recordItemHistory(client, history, inTransaction);
-  };
-
-  /** Build tracked events from the loaded catalogs and rolls for this payout. */
-  const getItemHistory = () => {
-    const tracked = new Set<string>();
-    for (const catalog of [items, hunterItems, gatheringItems]) {
-      for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
-    }
-    if (!tracked.size && !info.consumptionHistory?.length) {
-      return { history: [], referenceId: info.referenceId };
-    }
-    const context = {
-      userId: user.userId,
-      questId: info.questId,
-      referenceId: info.referenceId ?? nanoid(),
-      detail: reason,
-    };
-    const history: ItemHistoryEntry[] = [...(info.consumptionHistory ?? [])];
-    for (const { entry, kind, roll, questId } of itemRolls) {
-      // A choice has one card per distinct ID. Immediate grants repeat duplicate IDs.
-      const ids = kind === "OFFER" ? new Set(entry.ids) : entry.ids;
-      for (const itemId of ids ?? []) {
-        if (!tracked.has(itemId)) continue;
-        history.push({
-          ...context,
-          itemId,
-          kind: kind === "REWARD" ? itemRewardKind : kind,
-          questId: questId ?? context.questId ?? info.getMaterialQuestId?.(itemId),
-          quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
-          roll,
-          chance: roll === null ? null : (entry.number ?? 100),
-        });
-      }
-    }
-    // Direct grants from callers without authored rolls still need history.
-    if (!info.itemRolls?.length) {
-      for (const [itemId, quantity] of itemIdCounts) {
-        if (tracked.has(itemId))
-          history.push({ ...context, itemId, quantity, kind: itemRewardKind });
-      }
-    }
-    return { history, referenceId: context.referenceId };
-  };
-
-  // Fold the herbs-gathered tracker into this single questData write (avoids a second UPDATE in
-  // the caller). Only the gathering-claim path drops gatherer items AND opts in via `questUser`.
-  // Tracker computation starts from `user.questData` (the
-  // authoritative snapshot this function writes) so it stays correct even if `questUser` carries
-  // a staler questData than the row being updated.
-  if (droppedGatheringItems.length > 0 && questUser) {
+  // A later action can already have claimed a newer tracker snapshot by payout time.
+  // Only actual gathering drops add progress here, after the quest's guarded write.
+  const advancesGathering = droppedGatheringItems.length > 0 && !!questUser;
+  if (advancesGathering) {
     const { trackers } = getNewTrackers({ ...questUser, questData: user.questData }, [
       { task: "herbs_gathered", increment: droppedGatheringItems.length },
     ]);
@@ -367,7 +283,7 @@ export const updateRewards = async (info: {
 
   const updatedUserData: Record<string, unknown> = {
     ...userRewardDataUpdate(rewards),
-    ...(persistQuestData ? { questData: user.questData } : {}),
+    ...(advancesGathering ? { questData: user.questData } : {}),
     // Only write membership grants; echoing a snapshot would undo a concurrent village change.
     ...(getNewVillage && villageData
       ? {

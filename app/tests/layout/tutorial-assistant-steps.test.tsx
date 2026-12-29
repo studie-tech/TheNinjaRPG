@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
 import {
+  BLACKSTEEL_CHAPTERS,
   BLACKSTEEL_PROCTOR_AI_ID,
   IMG_URL_ASSISTANT,
   IMG_URL_HANDPOINTER,
@@ -3646,16 +3647,16 @@ describe("quest steps", () => {
       );
       storyDock.card = {
         id: "story-ready-8",
-        title: "Lemu is waiting",
+        title: "A letter from Lemu",
         eyebrow: "Chapter 8 · The Ledger",
-        lead: <p>Someone at the Academy archives wants to see you.</p>,
+        lead: <p>Your Academy instructor has the letter.</p>,
       };
       const view = show(
         TUTORIAL_STEPS_COUNT,
         { rank: "GENIN", userQuests: quest.userQuests, questData: quest.questData },
         "/profile",
       );
-      const region = await waitFor(() => lesson(view, "Lemu is waiting"));
+      const region = await waitFor(() => lesson(view, "A letter from Lemu"));
       expect(region.textContent).toContain("Chapter 8 · The Ledger");
       expect(region.textContent).not.toContain("Say yes to high");
     });
@@ -3672,6 +3673,27 @@ describe("quest steps", () => {
       const region = await waitFor(() => lesson(view, "Chapter 9 at level 7"));
       expect(region.textContent).toContain("1,200 experience to go.");
     });
+
+    it.each(["medical", "pvp"])(
+      "offers the %s claim before the chapter asks for another assignment",
+      (type) => {
+        openLesson();
+        const chapter = dialogQuest(BLACKSTEEL_CHAPTERS[0].questId, "count");
+        const job = dialogQuest("job", "work", type);
+        chapter.userQuests[0]!.quest.content.objectives[0]!.task = "errands_total";
+        const view = show(TUTORIAL_STEPS_COUNT, {
+          rank: "GENIN",
+          level: 5,
+          userQuests: [...chapter.userQuests, ...job.userQuests],
+          questData: [
+            ...chapter.questData,
+            { id: "job", goals: [{ id: "work", done: true }] },
+          ],
+        });
+        fireEvent.click(view.getByRole("button", { name: "Collect Reward" }));
+        expect(state.checkRewards).toHaveBeenCalledWith({ questId: "job" });
+      },
+    );
 
     it("guides the highest-priority active quest and loads its characters", async () => {
       openLesson();

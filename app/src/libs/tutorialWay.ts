@@ -29,6 +29,7 @@ export const getTutorialWay = (info: {
   village: { name: string; sector: number } | null | undefined;
   hasUnassignedExperience: boolean;
   isWorldCentric?: boolean;
+  isOutlaw?: boolean;
 }): TutorialWay | undefined => {
   const { pathname, sector, village, hasUnassignedExperience } = info;
   const path = getTutorialStepPath(info.page);
@@ -58,7 +59,10 @@ export const getTutorialWay = (info: {
         }
       : menuWay("profile", "Profile", "You have earned a level. Let's take it.");
   }
-  const building = BUILDINGS[path];
+  const building: (typeof BUILDINGS)[string] =
+    path === "/missionhall" && info.isOutlaw
+      ? { name: "Crimes Board" }
+      : BUILDINGS[path];
   if (!building && path !== "/village") return undefined;
   // Only the Bondkeepers' sanctuary stands on Wake Island; the rest are in the village.
   const place = (building ?? BUILDINGS[info.arrivesAt ?? ""])?.isOnWakeIsland

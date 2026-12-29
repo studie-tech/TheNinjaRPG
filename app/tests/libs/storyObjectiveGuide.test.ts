@@ -42,7 +42,15 @@ const errand = quest(ERRAND, "errand", [
   { id: "e2", task: "move_to_location" },
 ]);
 
-const tracker = (id: string, goals: { id: string; done?: boolean; value?: number }[]) =>
+const tracker = (
+  id: string,
+  goals: {
+    id: string;
+    done?: boolean;
+    value?: number;
+    selectedNextObjectiveId?: string;
+  }[],
+) =>
   ({
     id,
     goals: goals.map((goal) => ({ done: false, value: 0, collected: false, ...goal })),
@@ -57,6 +65,70 @@ const user = (
 });
 
 describe("getStoryObjectiveFocus", () => {
+  it("offers a claim after skipping an optional Tavern message on the selected route", () => {
+    const story = quest(CHAPTER, "starter", [
+      { id: "d4", task: "dialog" },
+      { id: "c4", task: "send_message" },
+      { id: "d5", task: "dialog" },
+      { id: "win", task: "win_quest" },
+    ]);
+    Object.assign(story.content.objectives[0]!, {
+      nextObjectiveId: [
+        { text: "Send", nextObjectiveId: "c4" },
+        { text: "Skip", nextObjectiveId: "d5" },
+      ],
+    });
+    const saved = tracker(CHAPTER, [
+      { id: "d4", done: true, selectedNextObjectiveId: "d5" },
+      { id: "c4" },
+      { id: "d5", done: true, selectedNextObjectiveId: "win" },
+      { id: "win", done: true },
+    ]);
+    const profile = user([story], [saved]);
+    expect(getStoryObjectiveFocus(structuredClone(profile), CHAPTER)).toMatchObject({
+      isClaimable: true,
+      guide: undefined,
+    });
+    saved.goals[0]!.selectedNextObjectiveId = "c4";
+    expect(getStoryObjectiveFocus(profile, CHAPTER)?.guide).toMatchObject({
+      page: "/tavern",
+      targets: ["tutorial-conversation-composer"],
+    });
+    profile.userQuests![0]!.completed = 1;
+    expect(getStoryObjectiveFocus(profile, CHAPTER)).toBeUndefined();
+  });
+
+  it("teaches outlaws how to find errands without suggesting a crime as a village mission", () => {
+    const profile = {
+      ...user(
+        [chapter],
+        [tracker(CHAPTER, [{ id: "d1", done: true, selectedNextObjectiveId: "c1" }])],
+      ),
+      isOutlaw: true,
+    };
+    const guide = getStoryObjectiveFocus(profile, CHAPTER)?.guide;
+    expect(guide?.action).toContain("Crimes Board");
+    expect(
+      getTutorialWay({
+        page: guide!.page,
+        pathname: "/village",
+        isOutlaw: true,
+        village: { name: "Mei", sector: 1062 },
+        sector: 1062,
+        hasUnassignedExperience: false,
+      })?.action,
+    ).toContain("Crimes Board");
+    const orders = quest(CHAPTER, "starter", [
+      { id: "c2", task: "d_missions_total", value: 2 },
+    ]);
+    const focus = getStoryObjectiveFocus(
+      { ...user([orders], [tracker(CHAPTER, [])]), isOutlaw: true },
+      CHAPTER,
+    );
+    expect(focus?.guide).toBeUndefined();
+    expect(focus?.blockedReason).toContain("village D-rank missions");
+  });
+
   it("names the required offense classification in jutsu guidance", () => {
     const objective = {
       id: "learn",
@@ -88,12 +160,48 @@ describe("getStoryObjectiveFocus", () => {
     ).toMatchObject({ elementIds: ["tutorial-profile"], href: "/profile" });
   });
 
+  it("points only opted-in outlaw orders at the D-rank crime tile", () => {
+    const orders = {
+      id: "c2",
+      task: "d_missions_total" as const,
+      value: 2,
+      allowOutlawCrimes: true,
+    };
+    const profile = user(
+      [quest(CHAPTER, "starter", [orders])],
+      [tracker(CHAPTER, [{ id: "c2", value: 1 }])],
+    );
+    expect(getStoryObjectiveFocus(profile, CHAPTER)?.guide?.targets).toContain(
+      "tutorial-missionhall-mission-d",
+    );
+    expect(getObjectiveActionGuide(orders)).toBeNull();
+    const focus = getStoryObjectiveFocus({ ...profile, isOutlaw: true }, CHAPTER);
+    expect(focus?.blockedReason).toBeUndefined();
+    expect(focus?.progress).toEqual({ value: 1, target: 2 });
+    expect(focus?.guide?.targets).toEqual([
+      "tutorial-missionhall-accept",
+      "tutorial-missionhall-crime-d",
+    ]);
+    expect(getObjectiveActionGuide(orders, true)).toMatchObject({
+      label: "Open the Crimes Board",
+      href: focus?.guide?.page,
+    });
+  });
+
   it("teaches the chapter's current objective with its count", () => {
     const missions = quest(CHAPTER, "starter", [
       { id: "c2", task: "d_missions_total", value: 2, description: "Do 2 missions." },
     ]);
     const focus = getStoryObjectiveFocus(
-      user([missions], [tracker(CHAPTER, [{ id: "c2", value: 1 }])]),
+      user(
+        [chapter],
+        [
+          tracker(CHAPTER, [
+            { id: "d1", selectedNextObjectiveId: "c1", done: true },
+            { id: "c1", value: 1 },
+          ]),
+        ],
+      ),
       CHAPTER,
     );
     expect(focus).toMatchObject({
@@ -110,8 +218,11 @@ describe("getStoryObjectiveFocus", () => {
       user(
         [chapter, errand],
         [
-          tracker(CHAPTER, [{ id: "d1", done: true }]),
-          tracker(ERRAND, [{ id: "e1", done: true }]),
+          tracker(CHAPTER, [
+            { id: "d1", selectedNextObjectiveId: "c1", done: true },
+            { id: "c1", value: 2 },
+          ]),
+          tracker(ERRAND, [{ id: "e1", selectedNextObjectiveId: "e2", done: true }]),
         ],
       ),
       CHAPTER,
@@ -131,9 +242,9 @@ describe("getStoryObjectiveFocus", () => {
       user(
         [chapter, errand],
         [
-          tracker(CHAPTER, [{ id: "d1", done: true }]),
+          tracker(CHAPTER, [{ id: "d1", selectedNextObjectiveId: "c1", done: true }]),
           tracker(ERRAND, [
-            { id: "e1", done: true },
+            { id: "e1", selectedNextObjectiveId: "e2", done: true },
             { id: "e2", done: true },
           ]),
         ],
@@ -147,14 +258,41 @@ describe("getStoryObjectiveFocus", () => {
     });
   });
 
+  it.each(["medical", "pvp"] as const)(
+    "follows a %s assignment occupying the solo slot through its claim",
+    (type) => {
+      const task = quest("job", type, [{ id: "work", task: "move_to_location" }]);
+      const profile = user(
+        [chapter, task],
+        [
+          tracker(CHAPTER, [{ id: "d1", selectedNextObjectiveId: "c1", done: true }]),
+          tracker(task.id, [{ id: "work" }]),
+        ],
+      );
+      expect(getStoryObjectiveFocus(profile, CHAPTER)).toMatchObject({
+        questId: task.id,
+        objective: { id: "work" },
+        countsFor: { questId: CHAPTER },
+      });
+      profile.questData![1]!.goals[0]!.done = true;
+      expect(getStoryObjectiveFocus(profile, CHAPTER)).toMatchObject({
+        questId: task.id,
+        isClaimable: true,
+        countsFor: { questId: CHAPTER },
+      });
+      profile.userQuests![1]!.completed = 1;
+      expect(getStoryObjectiveFocus(profile, CHAPTER)?.questId).toBe(CHAPTER);
+    },
+  );
+
   it("ignores a running errand once the chapter has moved past errands", () => {
     const focus = getStoryObjectiveFocus(
       user(
         [chapter, errand],
         [
           tracker(CHAPTER, [
-            { id: "d1", done: true },
-            { id: "c1", done: true, value: 1 },
+            { id: "d1", selectedNextObjectiveId: "c1", done: true },
+            { id: "c1", selectedNextObjectiveId: "c3", done: true, value: 3 },
           ]),
           tracker(ERRAND, []),
         ],

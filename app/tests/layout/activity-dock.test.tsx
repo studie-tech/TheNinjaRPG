@@ -14,9 +14,11 @@ import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { calcLevelRequirements } from "@/libs/profile";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as storyGuidance from "@/libs/storyGuidance";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as layout from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as context from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -215,6 +217,64 @@ it("sits on the right in a tutorial fight on a small screen, beside the free end
     view.queryByRole("button", { name: "Swap Chat and Activity sides" }),
   ).toBeNull();
 });
+
+it("gives a live letter the only reply and restores the open world dock on exit", () => {
+  user.tutorialOn = false;
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const store = getDefaultStore();
+  try {
+    expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+    act(() =>
+      store.set(missionEncounterAtom, {
+        post: "academy.tutor",
+        selection: { questId: "letter", attempt: "1", letter: true },
+      }),
+    );
+    expect(view.queryByRole("complementary", { name: "Activity" })).toBeNull();
+  } finally {
+    act(() => store.set(missionEncounterAtom, null));
+  }
+  expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+});
+
+it.each(["default", "sector"] as const)(
+  "releases an inline letter only after leaving travel in %s",
+  (mode) => {
+    user.tutorialOn = false;
+    vi.spyOn(layout, "useActiveLayout").mockReturnValue(mode);
+    const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/academy");
+    const store = getDefaultStore();
+    const letter = {
+      post: "academy.tutor",
+      selection: { questId: "letter", attempt: "1", letter: true },
+    };
+    const view = render(<ActivityDock>Log</ActivityDock>);
+    try {
+      act(() => store.set(missionEncounterAtom, letter));
+      expect(store.get(missionEncounterAtom)).toBe(letter);
+      path.mockReturnValue("/travel");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBe(letter);
+      path.mockReturnValue("/academy");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBeNull();
+      expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+
+      // Back can also dismiss the tutor before the player selects the letter.
+      path.mockReturnValue("/travel");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      act(() => store.set(missionEncounterAtom, { post: "academy.tutor" }));
+      path.mockReturnValue("/academy");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBeNull();
+    } finally {
+      act(() => store.set(missionEncounterAtom, null));
+    }
+  },
+);
 
 it("leaves an open quest log behind during an unguided fight and restores it on return", () => {
   user.tutorialOn = false;
@@ -930,4 +990,7 @@ it("reserves room beside the sector chat launcher for a collapsed lesson on phon
     /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher \.sector-tool\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
   );
   expect(block?.[1]).toContain("max-width: min(30rem, calc(100vw - 44px - 3rem));");
+  expect(block?.[0]).toMatch(
+    /:has\([^)]*#tutorial-activity-quests[^)]*\) \.sector-chat-launcher\s*\{\s*z-index: 30;/,
+  );
 });

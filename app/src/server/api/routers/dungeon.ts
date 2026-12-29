@@ -852,7 +852,6 @@ export const dungeonRouter = createTRPCRouter({
             rewards: rolled,
             reason: `Dungeon: ${run.content.name}`,
             inTransaction: true,
-            persistQuestData: false,
             pvpBoostApplied: true,
             ...(run.state.pets
               ? {

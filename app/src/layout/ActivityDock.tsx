@@ -47,6 +47,7 @@ import {
   collapsedLessonWordsAtom,
 } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson";
 import { cn } from "@/libs/shadui";
 import { getDockAttentionKey } from "@/libs/storyGuidance";
@@ -58,6 +59,7 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -92,6 +94,9 @@ export function ActivityDock({
   guidedLesson?: { id: string; awaitsAnswer: boolean };
 }) {
   const { data: user } = useUserDataSelector(selectActivityUser);
+  const world = useActiveLayout() === "sector";
+  const [encounter, setEncounter] = useAtom(missionEncounterAtom);
+  const visit = typeof encounter === "object" ? encounter : null;
   const [chat, setChat] = useAtom(chatPanelAtom);
   const { swapSides, isSideFixed, setSwapSides } = useActivityDock();
   // Students and Genin are still following the story, so the lesson tab leads for them.
@@ -138,6 +143,13 @@ export function ActivityDock({
   const tutorialStep = user?.tutorialStep ?? 0;
   const isTutorialRunning = isTutorialActive(user);
   const pathname = usePublicPathname();
+  // Back can cover the world map without unmounting it. Only release the visit that
+  // actually reached Travel, leaving an incoming handoff or a panel's own visit alone.
+  const travelVisit = pathname === "/travel" ? visit : null;
+  useEffect(() => {
+    if (!travelVisit) return;
+    return () => setEncounter((current) => (current === travelVisit ? null : current));
+  }, [travelVisit, setEncounter]);
   // An open quest log would cover the fighters on entry. Let the player reopen
   // it during combat without changing the state they return to in the world.
   const isFreeFight = pathname === "/combat" && !isTutorialRunning && !guided;
@@ -344,6 +356,8 @@ export function ActivityDock({
     return () => observer.disconnect();
   }, [isOpenLessonRaised]);
   if (!user && !guided) return null;
+  // A live letter owns its replies. Do not mount a second copy in the log or fetch portraits.
+  if (world && visit?.selection?.letter) return null;
 
   return (
     <aside

@@ -3,7 +3,7 @@ import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { residentHome, residentStory } from "@/libs/quest/residentStory";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
-/** Only permanent residents offer stories. Active tiers and dailies already carry their own text. */
+/** Only permanent residents offer stories. Active quests already carry their own text. */
 export function useResidentStories(
   visit: ResidentVisit,
   sector: number,
@@ -48,6 +48,8 @@ export function useResidentStories(
   );
   const stories: ResidentStory[] = [];
   if (home && user) {
+    const replay = visit.replay;
+    const earned = new Map(claimed.map((r) => [r.questId, r]));
     const definitions = new Map(
       [
         ...(needsAchievements ? (achievements.data ?? []) : []),
@@ -55,7 +57,12 @@ export function useResidentStories(
         ...user.active.filter(matches).map((u) => u.quest),
       ].map((q) => [q.id, q]),
     );
-    const earned = new Map(claimed.map((r) => [r.questId, r]));
+    if (
+      replay?.quest.questType === "starter" &&
+      selected === replay.quest.id &&
+      earned.get(selected)?.id === replay.receiptId
+    )
+      definitions.set(selected, replay.quest);
     const active = new Map(
       [...user.active, ...(achievementProgress ?? [])]
         .filter(matches)

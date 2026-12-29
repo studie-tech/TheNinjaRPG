@@ -50,6 +50,7 @@ import { publishedVillagePosts, villageRoutes } from "@/server/utils/villageEnco
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { canChangeContent } from "@/utils/permissions";
 import {
+  homeGreetings,
   missingFieldPost,
   missingPost,
   usesEncounterPosts,
@@ -157,9 +158,11 @@ export const worldMapRouter = createTRPCRouter({
           requiredVillage: r.requiredVillage,
           anchors: [
             ...new Set([
-              ...(r.route.briefing.anchor ? [r.route.briefing.anchor] : []),
-              ...(r.route.briefing.boardAnchor ? [r.route.briefing.boardAnchor] : []),
-              ...("steps" in r.route ? r.route.steps.map((s) => s.anchor) : []),
+              ...(r.route.briefing?.anchor ? [r.route.briefing.anchor] : []),
+              ...(r.route.briefing?.boardAnchor ? [r.route.briefing.boardAnchor] : []),
+              ...("steps" in r.route ? r.route.steps : homeGreetings(r.route)).map(
+                (s) => s.anchor,
+              ),
             ]),
           ],
         })),

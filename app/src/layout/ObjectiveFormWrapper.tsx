@@ -260,6 +260,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
     .filter((value) => value !== "reward_packages")
     .filter(
       (value) =>
+        String(value) !== "allowOutlawCrimes" ||
+        props.quest.questType === "starter" ||
+        watchAll.allowOutlawCrimes,
+    )
+    .filter(
+      (value) =>
         ![
           "structureAssetId",
           "locationName",

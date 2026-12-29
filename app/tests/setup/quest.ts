@@ -47,6 +47,52 @@ export const trackerQuest = (
 
 type TrackerQuest = ReturnType<typeof trackerQuest>;
 
+/** Two pages at a home resident, followed by an errand count away from the conversation. */
+export const letterQuest = () =>
+  trackerQuest(
+    "letter",
+    [
+      {
+        id: "open",
+        task: "dialog",
+        description: "For <b>your eyes only</b>.",
+        nextObjectiveId: [{ text: "Turn it over", nextObjectiveId: "read" }],
+      },
+      {
+        id: "read",
+        task: "dialog",
+        description: "A signature.",
+        nextObjectiveId: [{ text: "Take the case", nextObjectiveId: "work" }],
+      },
+      { id: "work", task: "errands_total", value: 3, nextObjectiveId: "note" },
+      {
+        id: "note",
+        task: "dialog",
+        description: "Three signed slips.",
+        nextObjectiveId: [{ text: "File them", nextObjectiveId: "end" }],
+      },
+      { id: "end", task: "win_quest" },
+    ],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      content: {
+        postDialogue: {
+          topics: ["open", "read"].map((objectiveId) => ({
+            objectiveId,
+            greetings: [
+              {
+                villageId: "v1",
+                anchor: "academy.tutor",
+                line: objectiveId === "open" ? "A sealed letter." : "Check the back.",
+              },
+            ],
+          })),
+        },
+      },
+    },
+  );
+
 /**
  * Fresh tracker state with independent quest rows and optional persisted progress. A
  * `{ quest, ...row }` entry overrides that history row; `overrides` replaces user fields.

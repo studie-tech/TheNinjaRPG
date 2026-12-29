@@ -1,19 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
-import { residentHome, residentStory } from "@/libs/quest/residentStory";
+import {
+  hasFieldNotes,
+  residentGreeting,
+  residentHome,
+  residentStory,
+} from "@/libs/quest/residentStory";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import {
   encounterProblem,
   missingFieldPost,
   missingPost,
-  postDialogue,
+  type PostDialogue,
   usesEncounterPosts,
 } from "@/validators/encounter";
 import { QuestFormSchema, QuestTracker, QuestValidator } from "@/validators/objectives";
-import { trackerQuest, trackerUser } from "../../setup/quest";
+import { letterQuest, trackerQuest, trackerUser } from "../../setup/quest";
 
 const line = { line: "How is training going?", questions: [] };
-const visit = postDialogue.parse({
+const visit = {
   briefing: { ...line, anchor: "hall", boardAnchor: "contact" },
   topics: [
     { ...line, objectiveId: "spar", label: "Practice" },
@@ -21,7 +26,7 @@ const visit = postDialogue.parse({
     { ...line, objectiveId: "fight", label: "Battle" },
   ],
   ending: { line: "You did it.", questions: [], label: "Results" },
-});
+} satisfies PostDialogue;
 const daily = trackerQuest(
   "training",
   [
@@ -65,6 +70,64 @@ const done = QuestTracker.parse({
 const receipt = { ...attempt, id: "paid", completed: 1, endAt: new Date(1) };
 
 describe("Optional resident posts", () => {
+  it("finds the tutor's letter by its place in the story even if the editor reorders the rows", () => {
+    const letter = trackerUser([letterQuest()]).userQuests[0]?.quest;
+    if (!letter) throw new Error("Missing chapter");
+    letter.content.objectives.reverse();
+    expect(hasFieldNotes(letter)).toBe(true);
+  });
+
+  it("binds starter greetings only to selected objectives and each home's permanent post", () => {
+    const hall = { villageId: home.id, anchor: "hall", line: "A signature." };
+    const board = { villageId: VILLAGE_SYNDICATE_ID, anchor: "board", line: "A mark." };
+    const topic = { objectiveId: "spar", greetings: [hall, board] };
+    const draft = {
+      ...daily,
+      questType: "starter",
+      consecutiveObjectives: true,
+      content: { ...daily.content, postDialogue: { topics: [topic] } },
+    };
+    const saved = QuestValidator.parse(QuestFormSchema.parse(draft)).content
+      .postDialogue!;
+    expect(saved).toEqual(draft.content.postDialogue);
+    const post = { key: "hall", post: { side: 1, resident: dutyOfficer } };
+    expect(missingPost(saved, [post], home.id)).toBeUndefined();
+    expect(missingPost(saved, [post], board.villageId)).toContain("board");
+    const visitor = {
+      ...post,
+      post: { side: 1, resident: { ...dutyOfficer, onVisit: true as const } },
+    };
+    expect(missingPost(saved, [visitor], home.id)).toContain("permanent");
+    for (const topics of [
+      [topic, topic],
+      [{ ...topic, objectiveId: "unknown" }],
+      [{ ...topic, greetings: [hall, hall] }],
+    ]) {
+      expect(
+        QuestValidator.safeParse({
+          ...draft,
+          content: { ...draft.content, postDialogue: { topics } },
+        }).success,
+      ).toBe(false);
+    }
+    const player = trackerUser([{ ...draft, questType: "starter" }], [fresh], {
+      status: "AWAKE",
+      tutorialOn: false,
+      village: home,
+    });
+    expect(residentGreeting(player, home.sector, post)).toBe(hall.line);
+    expect(residentGreeting(player, home.sector, visitor)).toBeUndefined();
+    expect(residentGreeting(player, home.sector + 1, post)).toBeUndefined();
+    expect(
+      residentGreeting({ ...player, tutorialOn: true }, home.sector, post),
+    ).toBeUndefined();
+    expect(
+      residentGreeting({ ...player, questData: [midway] }, home.sector, post),
+    ).toBeUndefined();
+    player.userQuests[0]!.endAt = new Date();
+    expect(residentGreeting(player, home.sector, post)).toBeUndefined();
+  });
+
   it.each(["daily", "achievement", "tier"])(
     "preserves %s dialogue through the staff form and server validator",
     (questType) => {
@@ -179,7 +242,7 @@ describe("Resident stories", () => {
     expect(reset?.selection).not.toEqual(ending?.selection);
   });
 
-  it.each(["achievement", "tier"] as const)(
+  it.each(["achievement", "tier", "starter"] as const)(
     "replays a claimed %s without a tracker",
     (questType) => {
       const permanent = { ...quest, questType };

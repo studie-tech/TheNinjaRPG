@@ -287,7 +287,6 @@ export const resourceSilosRouter = createTRPCRouter({
             rewards: payout,
             reason: "Resource Silo",
             inTransaction: true,
-            persistQuestData: false,
           });
           nameGrantedRewards(payout, granted);
           return resourceSiloClaimResponse(

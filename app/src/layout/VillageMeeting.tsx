@@ -3,7 +3,7 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom } from "jotai";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useNavigationRouter } from "@/hooks/navigation";
 import {
@@ -22,18 +22,24 @@ const TravelScreen = dynamic(
 export function useVillageMeeting(title: string) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(selectMissionAtom);
-  const [openedHere, setOpenedHere] = useState(false);
+  const [openedHere, setOpenedHere] = useState<{ letter?: ResidentVisit }>();
+  const letter = openedHere?.letter;
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();
 
-  if (openedHere && !stage) setOpenedHere(false);
-  const showMap = () => {
+  // Back can unmount the panel without dismissing its dialog. Leave any newer visit alone.
+  useEffect(() => {
+    if (!letter) return;
+    return () => setStage((current) => (current === letter ? null : current));
+  }, [letter, setStage]);
+  if (openedHere && (!stage || (letter && letter !== stage))) setOpenedHere(undefined);
+  const showMap = (visit?: ResidentVisit) => {
     if (world) void router.push("/travel");
-    else setOpenedHere(true);
+    else setOpenedHere({ letter: visit?.selection?.letter ? visit : undefined });
   };
   const openVisit = (visit: ResidentVisit) => {
     setStage(visit);
-    showMap();
+    showMap(visit);
   };
   const openMeeting = (
     questId: string | undefined,
@@ -46,7 +52,7 @@ export function useVillageMeeting(title: string) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) setStage(null);
+        if (!open) setStage((current) => (current === stage ? null : current));
       }}
     >
       <DialogContent
@@ -58,5 +64,5 @@ export function useVillageMeeting(title: string) {
       </DialogContent>
     </Dialog>
   );
-  return { openMeeting, openVisit, viewport };
+  return { openMeeting, openVisit, viewport, isMeetingOpen: !!stage };
 }

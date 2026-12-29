@@ -11,8 +11,10 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
+import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
+import { dialogChoiceContentId } from "@/libs/objectives";
 import {
   encounterJourney,
   getVillageEncounter,
@@ -23,6 +25,7 @@ import {
   missionFocusAtom,
   type ResidentVisit,
 } from "@/libs/quest/missionEncounter";
+import { residentGreeting } from "@/libs/quest/residentStory";
 import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type {
@@ -33,6 +36,7 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { useActiveLayout } from "@/utils/LayoutContext";
+import { parseHtml } from "@/utils/parse";
 import { pushToCombat } from "@/utils/routing";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -114,11 +118,21 @@ export function MissionEncounter(props: Props) {
 /** Only a resident conversation reads optional topics. Keep them out of the movement loop. */
 function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisit }) {
   const resident = props.map?.anchors.find((a) => a.key === visit.post)?.post?.resident;
+  const setStage = useSetAtom(missionEncounterAtom);
+  const pulseDock = useSetAtom(storyDockPulseAtom);
   const greeting = useResidentStories(
     visit,
     props.sector,
-    !!resident && !resident.onVisit,
+    props.map?.sector === props.sector && !!resident && !resident.onVisit,
   );
+  // The next page stays at this post only while the same attempt has an answer here.
+  const finished = visit.selection?.letter && !greeting.story?.letter;
+  useEffect(() => {
+    if (!finished) return;
+    setStage((current) => (current === visit ? null : current));
+    pulseDock((count) => count + 1);
+  }, [finished, visit, setStage, pulseDock]);
+  if (finished) return null;
   return <MissionDialogue {...props} greeting={greeting} />;
 }
 
@@ -201,6 +215,7 @@ function MissionDialogue({
   const router = useNavigationRouter();
   const {
     data: user,
+    canReadAccount,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
@@ -212,6 +227,17 @@ function MissionDialogue({
     sector: u.sector,
     longitude: u.longitude,
     latitude: u.latitude,
+    greeting:
+      map?.sector === sector &&
+      ((stage === "offer" && !quest) || (greeting && !greeting.visit.selection))
+        ? residentGreeting(
+            u,
+            sector,
+            stage === "offer"
+              ? officerPost(map?.anchors ?? [])
+              : map?.anchors.find((a) => a.key === greeting?.visit.post),
+          )
+        : undefined,
   }));
   const scene = user && quest && getVillageEncounter(quest, user);
   const route = scene && quest && encounterJourney(quest, progress);
@@ -316,14 +342,17 @@ function MissionDialogue({
   const briefing = stage === "briefing";
   const working = stage === "interact";
   const objective = working && step ? objectiveAt(step.objectiveId) : undefined;
-  const replies = objective?.task === "dialog" ? objective.nextObjectiveId : undefined;
+  const letter = greeting?.story?.letter;
+  const replies =
+    letter?.nextObjectiveId ??
+    (objective?.task === "dialog" ? objective.nextObjectiveId : undefined);
   const inspecting =
     working &&
     questionIndex !== undefined &&
     !!step?.questions[questionIndex]?.showDetail;
   // Return from a question before showing replies that commit the player's choice.
   const reading = inspecting || (!!replies && questionIndex !== undefined);
-  const replyMenu = replies && !reading ? step?.objectiveId : undefined;
+  const replyMenu = replies && !reading ? (letter?.id ?? step?.objectiveId) : undefined;
   const idle = !!greeting;
   const returning = route?.returning;
   // A traveler can reach the commissioning village without reopening its board.
@@ -445,6 +474,7 @@ function MissionDialogue({
     step?.objectiveId,
     greeting?.story?.selection.attempt,
     greeting?.topic?.objectiveId,
+    letter?.id,
   ]);
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
@@ -597,6 +627,7 @@ function MissionDialogue({
   const line = other
     ? quest.name
     : reply?.answer ||
+      (canReadAccount && user.greeting) ||
       dialogue?.line ||
       (idle
         ? (resident?.greeting ??
@@ -647,6 +678,26 @@ function MissionDialogue({
     } else go();
   };
   const chooseReply = (index: number) => {
+    if (letter && greeting?.story) {
+      const answer = letter.nextObjectiveId[index];
+      if (!answer || !choice.claim(index)) return;
+      setError("");
+      checkRewards(
+        {
+          questId: greeting.story.selection.questId,
+          nextObjectiveId: dialogChoiceContentId(answer.nextObjectiveId, letter.id),
+        },
+        {
+          onSuccess: (result) => {
+            if (!result.success) setError(result.message ?? "Please try again.");
+          },
+          onError: () =>
+            setError("Could not confirm your answer. Check your field notes."),
+          onSettled: () => choice.release(),
+        },
+      );
+      return;
+    }
     const nextObjectiveId = replies?.[index]?.nextObjectiveId;
     if (!quest || !step || !nextObjectiveId || !choice.claim(index)) return;
     setError("");
@@ -681,6 +732,14 @@ function MissionDialogue({
           <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
             {timer ? `${step?.action}…` : line}
           </p>
+          {letter?.description && (
+            <div
+              data-reading-text
+              className="mt-3 border-l-2 border-amber-300/70 bg-slate-950/85 p-3 font-serif text-[16px] leading-relaxed text-amber-50"
+            >
+              {parseHtml(letter.description)}
+            </div>
+          )}
           {timer && (
             <div
               role="progressbar"
@@ -700,17 +759,22 @@ function MissionDialogue({
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
-          {greeting && resident && questionIndex === undefined && (
+          {greeting && !letter && resident && questionIndex === undefined && (
             <ResidentTopics greeting={greeting} disabled={busy || !ready} />
           )}
           {replies && !reading ? (
-            <fieldset className="flex min-w-0 flex-col gap-1" aria-label={step?.action}>
+            <fieldset
+              className="flex min-w-0 flex-col gap-1"
+              aria-label={letter ? "Your answer" : step?.action}
+            >
               {replies.map(({ text, nextObjectiveId }, index) => (
                 <button
                   key={`${index}-${text}`}
                   type="button"
                   className="mission-choice wrap-anywhere"
-                  disabled={busy || !ready || !arrived || !nextObjectiveId}
+                  disabled={
+                    busy || !ready || (!letter && (!arrived || !nextObjectiveId))
+                  }
                   aria-busy={choice.pending === index}
                   onClick={() => chooseReply(index)}
                 >
@@ -723,6 +787,7 @@ function MissionDialogue({
             <button
               type="button"
               className="mission-choice"
+              id={offer && !quest ? "tutorial-missionhall-accept" : undefined}
               onClick={primary}
               disabled={busy || (!ready && !reading)}
             >
@@ -751,7 +816,7 @@ function MissionDialogue({
                 {questionIndex === index ? "Back" : q.prompt}
               </button>
             ))}
-          {!timer && !other && !idle && (
+          {!timer && !other && (!idle || letter) && (
             <button
               type="button"
               className="mission-choice"

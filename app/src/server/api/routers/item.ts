@@ -3192,8 +3192,7 @@ export const itemRouter = createTRPCRouter({
         const grantedRewards = processedRewards
           ? structuredClone(processedRewards)
           : null;
-        // Quest assignment updates trackers; sibling item rewards must persist that same
-        // projection rather than overwrite the new quest with the pre-consumption snapshot.
+        // Quest assignment mutates the projection. Keep the original trackers for deadlock retries.
         const consumptionUser = grantedQuest ? structuredClone(user) : user;
         // Claim the account, apply its effects and debit the stack together. A run
         // or battle that wins the account race leaves the item available for retry.
@@ -3236,7 +3235,6 @@ export const itemRouter = createTRPCRouter({
         if (grantedQuest) {
           const assigned = await assignQuestToUser({
             client,
-            // Deadlock retries must start with the original projection and trackers.
             user: consumptionUser,
             quest: grantedQuest,
             source: "item",

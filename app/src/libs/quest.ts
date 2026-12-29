@@ -15,6 +15,7 @@ import { getFarmingLevel } from "@/libs/farming";
 import { isCarriedUserItem } from "@/libs/item";
 import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
 import {
+  canCountOutlawCrimes,
   findCompletedPredecessor,
   findPredecessor,
   getActiveObjective,
@@ -1312,9 +1313,13 @@ export const getNewTrackers = (
         });
       if ("value" in objective && status.value >= objective.value) {
         status.done = true;
-        // Latch an earned completion before its source content can be retired.
+        // Latch an earned completion before content retires or the player rejoins a village.
         // Goals already done return above, so passive reads request this write once.
-        if (isInArray(task, CompletionTasks))
+        if (
+          isInArray(task, CompletionTasks) ||
+          (canCountOutlawCrimes(objective, user.isOutlaw) &&
+            user.missionsD < objective.value)
+        )
           consequences.push({ type: "update_user", ids: ["activity_completion"] });
       }
 
@@ -1707,6 +1712,8 @@ const evaluatePassiveGoalValue = (
     const rank = task.split("_")[0]?.toUpperCase() as LetterRank;
     const field = getQuestCounterFieldName(type, rank);
     if (field) status.value = user[field];
+    if (canCountOutlawCrimes(objective, user.isOutlaw))
+      status.value = Math.max(user.missionsD, user.crimesD);
   } else if (task === "errands_total") {
     const field = getQuestCounterFieldName("errand", "D");
     if (field) status.value = user[field];

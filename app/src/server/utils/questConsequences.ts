@@ -688,13 +688,14 @@ export const commitQuestObjectiveRewards = async (info: {
     postNotifications.push("Active crop growth times reduced by 1 minute.");
   }
 
-  // Restore the full (response) trackers only AFTER the DB write: updateRewards persists
-  // user.questData, so during it user.questData must hold the filtered set, not the
-  // in-memory-only mock achievement trackers that filterQuestTrackersForDbPersist strips.
+  // Gathering drops use the filtered snapshot. Restore in-memory achievements for the response.
   user.questData = trackers;
 
-  // Update rewards for readability
+  // Match the receipt to the memberships used for the group payouts.
   nameGrantedRewards(rewards, rewardResult);
+  if (!user.clanId) rewards.reward_clanpoints = 0;
+  if (!user.anbuId) rewards.reward_anbupoints = 0;
+  if (!user.villageId) rewards.reward_tokens = 0;
 
   return {
     outcome: "claimed",
@@ -1042,7 +1043,6 @@ const executeClaimedQuestConsequences = async ({
             rewards: failedObjectiveRewards,
             itemRolls,
             reason: "QUEST",
-            persistQuestData: false,
           });
           if (granted.titles.length > 0) {
             // Title grants advance userData.updatedAt in SQL; refresh in memory so later

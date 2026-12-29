@@ -29,6 +29,7 @@ import type { QuestType } from "@/drizzle/constants";
 import {
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
+  MISSION_HALL_SOLO_QUEST_TYPES,
   OrderedQuestTypesInTutorial,
   PET_GENERATION_EXPECTED_MS,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
@@ -980,11 +981,9 @@ const PlayerTutorialAssistant: React.FC<
   const isPlaceSettling = settledPlaceKey !== placeKey;
 
   // Once the trials are over the story leads: its chapter and Leads come before other quests.
-  const storyState = useStoryGuidance();
-  const { story, item, user: storyUser } = storyState;
-  const guides = getStoryGuides(userData, item, pathname);
-  // A Mission Hall quest that counts towards the chapter comes first, so its claim shows.
-  const focus = guides.guidance?.focus;
+  const { story, user: storyUser } = useStoryGuidance();
+  // The assignment occupying the solo slot comes first, so its claim stays available.
+  const objectiveGuidance = useStoryObjectiveGuidance();
   const storyQuestIds = [
     ...(focus?.countsFor ? [focus.questId] : []),
     ...(story?.currentQuestId ? [story.currentQuestId] : []),
@@ -3140,7 +3139,12 @@ const getPostTutorialQuest = (
 ): PostTutorialQuest | null => {
   if (userData?.tutorialOn === false || stepNumber < TUTORIAL_STEPS.length) return null;
   const activeUserQuests = userData?.userQuests?.filter(
-    (uq) => OrderedQuestTypesInTutorial.includes(uq.quest.questType) && !uq.endAt,
+    (uq) =>
+      !uq.endAt &&
+      !uq.completed &&
+      (OrderedQuestTypesInTutorial.includes(uq.quest.questType) ||
+        (preferredQuestIds.includes(uq.questId) &&
+          MISSION_HALL_SOLO_QUEST_TYPES.includes(uq.quest.questType))),
   );
   if (!activeUserQuests?.length) return null;
   // Sort by priority order (lower index = higher priority)

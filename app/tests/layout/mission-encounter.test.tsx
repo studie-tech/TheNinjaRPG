@@ -1,20 +1,31 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as combat from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
+import { useResidentStories } from "@/hooks/useResidentStories";
 import * as Logbook from "@/layout/Logbook";
 import { MissionEncounter, type MissionFrame } from "@/layout/MissionEncounter";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { getActiveObjective } from "@/libs/objectives";
+import * as pagination from "@/libs/pagination";
+import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
+import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
-import { trackerQuest, trackerUser } from "../setup/quest";
+import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -23,11 +34,12 @@ afterEach(() => {
   vi.useRealTimers();
   restoreBrowserGlobals();
   getDefaultStore().set(missionEncounterAtom, null);
+  getDefaultStore().set(missionFocusAtom, undefined);
   vi.restoreAllMocks();
 });
 
 const scroll = vi.fn();
-function mockEncounter() {
+function mockEncounter(history: unknown[] = []) {
   scroll.mockClear();
   installBrowserGlobals({ events: [], scrollIntoView: scroll });
   const interact = vi.fn();
@@ -56,14 +68,26 @@ function mockEncounter() {
       onSettled: () => void;
     }) => ({ mutate: interact, isPending: false }),
   );
+  const catalogue = vi.fn((_input: { questType: string }) => ({}));
   Object.assign(vi.spyOn(client, "api" as never), {
     quests: {
       interactAtPost: { useMutation },
-      getAll: { useQuery: () => ({}) },
+      getAll: { useQuery: catalogue },
+      getQuestHistory: {
+        useInfiniteQuery: () => ({ data: { pages: [{ data: history }] } }),
+      },
       getAchievementCatalogue: { useQuery: () => ({}) },
     },
   });
-  return { interact, checkRewards, push, prepareCombatEntry, loadBattle, useMutation };
+  return {
+    interact,
+    checkRewards,
+    push,
+    prepareCombatEntry,
+    loadBattle,
+    useMutation,
+    catalogue,
+  };
 }
 
 it.each(["mission", "errand"] as const)(
@@ -351,6 +375,231 @@ function renderCopiesEncounter(active: "arrival" | "ask") {
     ask,
   };
 }
+
+it.each(["default", "sector"] as const)(
+  "keeps the offer and the resident's own replies available during a starter greeting in %s",
+  (layout) => {
+    vi.useFakeTimers();
+    const { interact, checkRewards } = mockEncounter();
+    const quest = trackerQuest(
+      "chapter",
+      [{ id: "c1", task: "errands_total", value: 3 }],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            topics: [
+              {
+                objectiveId: "c1",
+                greetings: [
+                  { villageId: "v1", anchor: "hall", line: "A signed slip." },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    );
+    const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    const frame: MissionFrame = {};
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "hall",
+      x: 2,
+      y: 3,
+      post: { side: 1, resident: { ...dutyOfficer, isDutyOfficer: true } },
+    });
+    getDefaultStore().set(missionEncounterAtom, "offer");
+    const view = render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={vi.fn()}
+        />
+      </LayoutContextProvider>,
+    );
+    const ready = () => {
+      act(() => frame.dialogue?.speaker?.onFramed?.());
+      act(() => vi.advanceTimersByTime(430));
+    };
+    ready();
+    expect(view.getByText("A signed slip.")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Draw a random errand" }).id).toBe(
+      "tutorial-missionhall-accept",
+    );
+    fireEvent.click(view.getByText("How does it work?"));
+    expect(view.getByText(/One errand at a time/)).toBeTruthy();
+    fireEvent.click(view.getByText("Maybe later"));
+    act(() => {
+      frame.greet?.(storyPlacementId("post:hall"));
+    });
+    ready();
+    expect(view.getByText("A signed slip.")).toBeTruthy();
+    expect(view.getByText("Farewell")).toBeTruthy();
+    expect(view.queryByText("Draw a random errand")).toBeNull();
+    expect(interact).not.toHaveBeenCalled();
+    expect(checkRewards).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["default", 0],
+  ["default", 3],
+  ["sector", 0],
+  ["sector", 3],
+] as const)(
+  "reads a resident's two-page letter in %s with %i earlier errands",
+  (layout, errands) => {
+    vi.useFakeTimers();
+    const { interact, checkRewards } = mockEncounter();
+    const quest = letterQuest();
+    const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
+      errands,
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    const store = getDefaultStore();
+    store.set(missionFocusAtom, "other");
+    const frame: MissionFrame = {};
+    const walk = vi.fn();
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "academy.tutor",
+      x: 2,
+      y: 3,
+      post: { side: 1, resident: { ...dutyOfficer, name: "Emi" } },
+    });
+    const scene = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={walk}
+        />
+      </LayoutContextProvider>
+    );
+    const view = render(scene());
+    const ready = () => {
+      act(() => frame.dialogue?.speaker?.onFramed?.());
+      act(() => vi.advanceTimersByTime(430));
+    };
+    act(() => {
+      frame.greet?.(storyPlacementId("post:academy.tutor"));
+    });
+    ready();
+    fireEvent.click(view.getByText("Read the letter"));
+    ready();
+    expect(view.getByText("Emi")).toBeTruthy();
+    expect(view.getByText("A sealed letter.")).toBeTruthy();
+    expect(view.getByText("your eyes only").tagName).toBe("B");
+    const visit = store.get(missionEncounterAtom);
+    fireEvent.click(view.getByText("Leave conversation"));
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    expect(checkRewards).not.toHaveBeenCalled();
+    act(() => store.set(missionEncounterAtom, visit));
+    ready();
+    const answer = (text: string, target: string, refused = false) => {
+      fireEvent.click(view.getByText(text));
+      const [input, callbacks] = checkRewards.mock.calls.at(-1)!;
+      expect(input).toEqual({ questId: quest.id, nextObjectiveId: target });
+      act(() => {
+        if (!refused) user.questData = getReward(user, quest.id, target).trackers;
+        callbacks.onSuccess({ success: !refused, message: "Try again." });
+        callbacks.onSettled();
+      });
+      view.rerender(scene());
+    };
+    answer("Turn it over", "read", true);
+    expect(view.getByRole("alert").textContent).toBe("Try again.");
+    answer("Turn it over", "read");
+    expect(view.getByText("Check the back.")).toBeTruthy();
+    expect(view.getByText("A signature.")).toBeTruthy();
+    ready();
+    answer("Take the case", "work");
+    expect(getActiveObjective(user.userQuests[0]!.quest, user.questData![0]!)?.id).toBe(
+      errands >= 3 ? "note" : "work",
+    );
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    expect(store.get(missionFocusAtom)).toBe("other");
+    expect(interact).not.toHaveBeenCalled();
+    expect(walk).not.toHaveBeenCalled();
+  },
+);
+
+it("replays a claimed starter ending from History without requesting a starter catalogue", () => {
+  const quest = trackerQuest(
+    "chapter",
+    [{ id: "work", task: "errands_total", value: 1 }],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      content: {
+        postDialogue: {
+          briefing: { anchor: "hall", line: "A letter.", questions: [] },
+          topics: [{ objectiveId: "work", label: "Ask", line: "Look.", questions: [] }],
+          ending: { label: "Read again", line: "Signed.", questions: [] },
+        },
+      },
+    },
+  );
+  const receipt = {
+    id: "receipt",
+    questId: quest.id,
+    questType: quest.questType,
+    completed: 1,
+  };
+  const { catalogue } = mockEncounter([{ ...receipt, quest, startedAt: new Date(0) }]);
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => {});
+  const user = trackerUser(
+    [quest],
+    [{ id: quest.id, goals: [{ id: "work", done: true }] }],
+    {
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    },
+  );
+  mockUserContextValue({ data: user });
+  const direct = renderHook(() => useResidentStories({ post: "hall" }, 1, true));
+  expect(direct.result.current.stories[0]?.dialogue.line).toBe("Signed.");
+  user.userQuests = [];
+  user.completedQuests = [receipt];
+  direct.rerender();
+  expect(direct.result.current.stories).toEqual([]);
+  const view = render(
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <Logbook.LogbookHistory />
+    </LayoutContextProvider>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Read again" }));
+  const visit = getDefaultStore().get(missionEncounterAtom);
+  if (!visit || typeof visit !== "object") throw new Error("Missing History visit");
+  const replay = renderHook(() => useResidentStories(visit, 1, true));
+  expect(replay.result.current.story?.dialogue.line).toBe("Signed.");
+  user.completedQuests = [];
+  replay.rerender();
+  expect(replay.result.current.story).toBeUndefined();
+  expect(catalogue.mock.calls.some(([input]) => input.questType === "starter")).toBe(
+    false,
+  );
+});
 
 it("waits for the resident before enabling replies and allows a greeting if framing fails", () => {
   vi.useFakeTimers();

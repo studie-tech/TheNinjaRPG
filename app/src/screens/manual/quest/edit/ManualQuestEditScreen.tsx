@@ -295,7 +295,8 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
         </div>
       </ContentBox>
       {props.canSave &&
-        (VILLAGE_ENCOUNTER_QUEST_TYPES.includes(currentValues.questType) ||
+        ((!currentValues.content.postDialogue &&
+          VILLAGE_ENCOUNTER_QUEST_TYPES.includes(currentValues.questType)) ||
           currentValues.content.encounter) && (
           <VillageEncounterEditor
             quest={currentValues}
@@ -310,7 +311,8 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           />
         )}
       {props.canSave &&
-        (POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType) ||
+        ((!currentValues.content.encounter &&
+          POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType)) ||
           currentValues.content.postDialogue) && (
           <PostDialogueEditor
             quest={currentValues}

@@ -160,17 +160,30 @@ export const villageEncounter = z.object({
 });
 export type VillageEncounter = z.infer<typeof villageEncounter>;
 
-/** Optional visits use one permanent resident. No position, timer or reply advances a tracker. */
+/** A visit can be a conversation, or a greeting at the resident's own post during a chapter. */
 const topic = conversation.extend({ label });
-export const postDialogue = z.strictObject({
-  briefing: villageEncounter.shape.briefing.extend({ anchor }),
-  topics: z
-    .array(topic.extend({ objectiveId: z.string().min(1).max(191) }).strict())
+const objectiveId = z.string().min(1).max(191);
+const greetingTopic = z.strictObject({
+  objectiveId,
+  greetings: z
+    .array(z.strictObject({ villageId: z.string().min(1).max(191), anchor, line }))
     .min(1)
     .max(50),
-  ending: topic.strict(),
+});
+export const postDialogue = z.strictObject({
+  briefing: villageEncounter.shape.briefing.extend({ anchor }).optional(),
+  topics: z
+    .array(z.union([topic.extend({ objectiveId }).strict(), greetingTopic]))
+    .min(1)
+    .max(50),
+  ending: topic.strict().optional(),
 });
 export type PostDialogue = z.infer<typeof postDialogue>;
+
+/** Match by stable village ID. The published anchor supplies the resident's identity. */
+export function homeGreetings(visit: PostDialogue) {
+  return visit.topics.flatMap((t) => ("greetings" in t ? t.greetings : []));
+}
 
 /** A shared errand can name a Syndicate resident in place of its village speaker. */
 export function briefingAnchor(
@@ -189,10 +202,16 @@ export function usesEncounterPosts(
   scene: VillageEncounter | PostDialogue | undefined,
   village: { id: string; type: string },
 ) {
+  if (scene && "topics" in scene && !scene.briefing)
+    return (
+      (!requiredVillage || requiredVillage === village.id) &&
+      (village.type === "VILLAGE" || village.id === VILLAGE_SYNDICATE_ID) &&
+      homeGreetings(scene).some((g) => g.villageId === village.id)
+    );
   return requiredVillage
     ? requiredVillage === village.id
     : village.type === "VILLAGE" ||
-        (village.id === VILLAGE_SYNDICATE_ID && !!scene?.briefing.boardAnchor);
+        (village.id === VILLAGE_SYNDICATE_ID && !!scene?.briefing?.boardAnchor);
 }
 
 /** Only playable stops have map posts. A failed battle can route through a reset node. */
@@ -277,19 +296,42 @@ export function encounterProblem(quest: {
   const { encounter, objectives, postDialogue: visit } = quest.content;
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
-      return "Optional visits belong to achievements, tiers and dailies without an assigned route.";
-    if (quest.requiredVillage && visit.briefing.boardAnchor)
+      return "Optional visits belong to starters, achievements, tiers and dailies without an assigned route.";
+    const starter = quest.questType === "starter";
+    if (starter && (!quest.consecutiveObjectives || quest.teamEnabled))
+      return "Starter visits require a solo quest with consecutive objectives.";
+    if (quest.requiredVillage && visit.briefing?.boardAnchor)
       return "Choose just the local speaker for a village-specific visit.";
-    const ids = new Set(visit.topics.map((t) => t.objectiveId));
+    const ids = new Set(objectives.map((o) => o.id));
     if (
-      ids.size !== visit.topics.length ||
       ids.size !== objectives.length ||
-      objectives.some((o) => !ids.delete(o.id))
+      visit.topics.some((t) => !ids.delete(t.objectiveId)) ||
+      (!starter && ids.size)
     )
-      return "Each objective needs exactly one conversation topic.";
+      return starter
+        ? "Choose a different quest objective for each topic."
+        : "Each objective needs exactly one conversation topic.";
+    if (!visit.briefing) {
+      if (!starter || visit.ending)
+        return "Only starter greetings can omit the briefing. They have no ending.";
+      for (const t of visit.topics) {
+        if (!("greetings" in t)) return "Choose the residents for each greeting.";
+        const homes = new Set(t.greetings.map((g) => g.villageId));
+        if (
+          homes.size !== t.greetings.length ||
+          (quest.requiredVillage && !homes.has(quest.requiredVillage)) ||
+          (quest.requiredVillage && homes.size > 1)
+        )
+          return "Use one greeting per home village for each objective.";
+      }
+      return;
+    }
+    if (!starter && !visit.ending) return "Add an ending for the visit.";
+    if (visit.topics.some((t) => "greetings" in t))
+      return "Use either local greetings or a conversation with a briefing.";
     if (
-      [visit.briefing, ...visit.topics, visit.ending].some((d) =>
-        d.questions.some((q) => q.showDetail),
+      [visit.briefing, ...visit.topics, visit.ending].some(
+        (d) => d && "questions" in d && d.questions.some((q) => q.showDetail),
       )
     )
       return "Optional visits stay with the speaker. Remove prop close-ups.";
@@ -506,9 +548,16 @@ export function missingPost(
 ) {
   const briefing = briefingAnchor(encounter, villageId);
   if ("topics" in encounter) {
-    const speaker = anchors.find((a) => a.key === briefing)?.post?.resident;
-    if (!speaker || speaker.onVisit)
-      return `Choose a permanent resident at “${briefing}”.`;
+    const posts = briefing
+      ? [briefing]
+      : homeGreetings(encounter)
+          .filter((g) => g.villageId === villageId)
+          .map((g) => g.anchor);
+    for (const key of posts) {
+      const speaker = anchors.find((a) => a.key === key)?.post?.resident;
+      if (!speaker || speaker.onVisit)
+        return `Choose a permanent resident at “${key}”.`;
+    }
     return;
   }
   if (briefing && !postResident(anchors.find((a) => a.key === briefing)?.post, anchors))

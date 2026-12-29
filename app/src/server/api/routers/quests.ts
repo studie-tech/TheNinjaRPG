@@ -260,6 +260,7 @@ import { canAccessStructure } from "@/utils/village";
 import {
   encounterSectorProblem,
   fieldBattles,
+  homeGreetings,
   isVillageStop,
   missingFieldPost,
   missingPost,
@@ -996,10 +997,17 @@ export const questsRouter = createTRPCRouter({
         );
         if (!eligible.length) return errorResponse("Choose a playable home village.");
         if (
-          encounter.briefing.boardAnchor &&
+          encounter.briefing?.boardAnchor &&
           !eligible.some((v) => v.id === VILLAGE_SYNDICATE_ID)
         )
           return errorResponse("The Crimes Board needs a published Syndicate map.");
+        if (
+          "topics" in encounter &&
+          homeGreetings(encounter).some(
+            (g) => !eligible.some((v) => v.id === g.villageId),
+          )
+        )
+          return errorResponse("Choose a playable home village for each greeting.");
         for (const village of eligible) {
           const problem =
             (input.data.content.encounter &&
@@ -1034,7 +1042,8 @@ export const questsRouter = createTRPCRouter({
         !input.data.hidden &&
         input.data.questType !== "village_mission" &&
         !isConcurrentWarMission &&
-        !encounter &&
+        !input.data.content.encounter &&
+        (input.data.questType === "starter" || !input.data.content.postDialogue) &&
         !hasMainSceneCharacters &&
         !allObjectivesHaveSceneCharacters
       ) {
@@ -1955,11 +1964,6 @@ export const questsRouter = createTRPCRouter({
         user,
         rewards,
         reason: "QUEST",
-        itemRolls,
-        itemRewardKind: "GRANT",
-        questId: input.questId,
-        referenceId: offer.data.id,
-        persistQuestData: false,
       });
       nameGrantedRewards(rewards, granted);
       return {

@@ -17,7 +17,9 @@ export const missionFocusAtom = atom<string | undefined>(undefined);
 /** A visit never selects, advances or abandons a route. A daily can reuse a history row. */
 export type ResidentVisit = {
   post: string;
-  selection?: { questId: string; attempt: string };
+  selection?: { questId: string; attempt: string; letter?: boolean };
+  /** History already loaded the quest. Only its owner can reopen this ending. */
+  replay?: { receiptId: string; quest: Quest };
   topic?: string;
 };
 

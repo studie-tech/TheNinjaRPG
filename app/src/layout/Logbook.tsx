@@ -63,7 +63,7 @@ import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
-import { residentHome, residentStory } from "@/libs/quest/residentStory";
+import { hasFieldNotes, residentHome, residentStory } from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import {
   getIsolatedPyramid,
@@ -386,7 +386,7 @@ export const LogbookHistory: React.FC = () => {
             {e.completed === 1 ? (
               <>
                 <p className="text-green-500">Completed</p>
-                {e.quest.content.postDialogue && e.questType !== "daily" && (
+                {e.quest.content.postDialogue?.ending && e.questType !== "daily" && (
                   <ResidentVisitButton userQuest={e} />
                 )}
               </>
@@ -434,14 +434,27 @@ function ResidentVisitButton({
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentHome(u),
     sector: u.sector,
+    // Leaving the tile cancels a timed pickup, even when it belongs to another quest.
+    hasPendingTimer: u.questData?.some(
+      (t) => !t.failed && t.goals.some((g) => g.timestamp && !g.done),
+    ),
   }));
-  const { openVisit, viewport } = useVillageMeeting(userQuest.quest.name);
+  const { openVisit, viewport, isMeetingOpen } = useVillageMeeting(
+    userQuest.quest.name,
+  );
   const onTravel = useContext(ObjectiveTravelContext);
   const story = residentStory(user?.home, userQuest.quest, userQuest, tracker);
-  if (!user?.home || !story) return null;
+  // Keep the map mounted until it sees the next objective and releases its conversation.
+  if (
+    !user?.home ||
+    !story ||
+    (story.letter && (isMeetingOpen || user.sector !== user.home.sector))
+  )
+    return viewport || null;
   const { name, sector } = user.home;
   const style = "h-auto min-h-9 w-full text-balance whitespace-normal";
-  if (user.sector !== sector)
+  if (user.sector !== sector) {
+    if (user.hasPendingTimer) return null;
     return (
       <Button asChild variant="outline" className={style}>
         <Link href={getTravelHref({ sector })} onNavigate={() => onTravel?.()}>
@@ -449,12 +462,22 @@ function ResidentVisitButton({
         </Link>
       </Button>
     );
+  }
   return (
     <>
       <Button
         variant="outline"
         className={style}
-        onClick={() => openVisit({ post: story.post, selection: story.selection })}
+        onClick={() =>
+          openVisit({
+            post: story.post,
+            selection: story.selection,
+            replay:
+              userQuest.completed && userQuest.quest.questType === "starter"
+                ? { receiptId: userQuest.id, quest: userQuest.quest }
+                : undefined,
+          })
+        }
       >
         <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
         {story.label}
@@ -557,8 +580,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
   const { userQuest, tracker, hideTitle } = props;
+  const fieldNotes = hasFieldNotes(userQuest.quest);
   const showScene =
-    props.showScene && !userData?.encounter && !userQuest.quest.content.postDialogue;
+    props.showScene &&
+    !fieldNotes &&
+    !userData?.encounter &&
+    (userQuest.quest.questType === "starter" || !userQuest.quest.content.postDialogue);
   const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
@@ -1067,7 +1094,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
         {focusesTutorialClaim ? objectiveCards(isWaitingClaim) : null}
         {props.compact ? questAction : !focusesTutorialClaim && questSummary}
-        {quest.content.postDialogue && !isPaused && (
+        {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
           <ResidentVisitButton userQuest={userQuest} tracker={tracker} />
         )}
         {showScene && (
@@ -1078,8 +1105,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           />
         )}
         {latestDialogue && (
-          <section aria-label="Quest dialogue">
-            <h3 className="font-bold">Dialogue</h3>
+          <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
+            <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
             <QuestDialogueText entry={latestDialogue} />
           </section>
         )}

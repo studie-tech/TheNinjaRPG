@@ -4,14 +4,12 @@ import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
-import type { StoryDockItem } from "@/libs/storyGuidance";
-import { getStoryGuides } from "@/libs/storyObjectiveGuide";
-import { getScrollBehavior } from "@/utils/dom";
 import {
-  installBrowserGlobals,
-  restoreBrowserGlobals,
-  swapProperty,
-} from "../setup/browserGlobals";
+  TUTORIAL_LAYOUT_EVENT,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+} from "@/libs/tutorial";
+import * as routing from "@/utils/routing";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
@@ -64,46 +62,100 @@ const ringTarget = ({
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
-  target.getBoundingClientRect = () => box;
-  parent.append(target);
-  const guides = getStoryGuides(user, item, pathname);
-  if (!item)
-    guides.guidance = {
-      depth: { points },
-      targets,
-      way: { isInGameMenu },
-    } as NonNullable<typeof guides.guidance>;
-  const spotlight = (nudge?: number) => (
+  target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
+  document.body.append(target);
+  showSpotlight();
+};
+
+const showSpotlight = () =>
+  render(
     <Provider>
       <StorySpotlight {...guides} isHidden={isHidden} nudge={nudge} />
     </Provider>
   );
-  const view = render(spotlight());
-  return {
-    ...view,
-    guides,
-    target,
-    nudge: (count: number) => view.rerender(spotlight(count)),
-  };
+
+/** Village is a page in a non-modal frame, with Activity over its lower rows. */
+const hostedTarget = (inDialog = false) => {
+  const view = render(
+    <>
+      <div role="dialog" className="sector-screen-frame">
+        <div className="sector-screen-dialog">
+          <div role={inDialog ? "dialog" : undefined}>
+            <div id="story-target" />
+          </div>
+        </div>
+      </div>
+      <aside data-activity-dock />
+    </>,
+  );
+  const page = view.container.querySelector<HTMLElement>(".sector-screen-dialog")!;
+  const dock = view.container.querySelector("aside")!;
+  const target = document.getElementById("story-target")!;
+  page.getBoundingClientRect = () => new DOMRect(6, 89, 378, 676);
+  dock.getBoundingClientRect = () => new DOMRect(12, 518, 366, 242);
+  target.getBoundingClientRect = () => new DOMRect(22, 464 - page.scrollTop, 114, 157);
+  const scroll = vi.fn((options?: ScrollToOptions | number) => {
+    if (typeof options === "object") page.scrollTop += options.top ?? 0;
+  });
+  page.scrollBy = scroll;
+  return { page, dock, target, scroll };
 };
 
-describe("story spotlight", () => {
-  const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+/** Let the spotlight follow one frame of the hosted page's layout. */
+const measure = () =>
+  act(async () => {
+    window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
 
-  it("only asks to reveal collapsed controls ahead of the first usable target", () => {
-    const actions = document.createElement("div");
-    actions.setAttribute("data-content-box-actions", "");
-    const collapsed = actions.appendChild(document.createElement("div"));
-    collapsed.setAttribute("inert", "");
-    const revealed: string[] = [];
-    for (const id of ["tutorial-first", "tutorial-last"]) {
-      const button = collapsed.appendChild(document.createElement("button"));
-      button.id = id;
-      button.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, () => revealed.push(id));
-    }
-    document.body.append(actions);
-    ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
-    expect(revealed).toEqual(["tutorial-first"]);
+describe("story spotlight", () => {
+  it("brings a covered target above Activity once, then follows manual scrolling", async () => {
+    const { page, dock, target, scroll } = hostedTarget();
+    const scrollWindow = vi.spyOn(window, "scrollBy");
+    // The opening frame scales in and lazy building rows grow above the target.
+    const settled = target.getBoundingClientRect;
+    target.getBoundingClientRect = () => new DOMRect(30, 382, 108, 149);
+    showSpotlight();
+    target.getBoundingClientRect = settled;
+    await measure();
+    await measure();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const { top, bottom } = target.getBoundingClientRect();
+    expect(bottom + TUTORIAL_MAP_POINTER_CLEARANCE_PX).toBeLessThanOrEqual(
+      dock.getBoundingClientRect().top,
+    );
+    expect(top).toBeGreaterThanOrEqual(page.getBoundingClientRect().top);
+    const ring = document.querySelector<HTMLElement>("[data-spotlight-keep]")!;
+    const original = ring.style.transform;
+    page.scrollTop = 10;
+    page.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(ring.style.transform).not.toBe(original));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scrollWindow).not.toHaveBeenCalled();
+  });
+
+  it("respects a player who scrolls while the page is settling", async () => {
+    const { page, scroll } = hostedTarget();
+    showSpotlight();
+    page.scrollTop = 10;
+    await measure();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("leaves a visible target beside Activity in place", async () => {
+    const { dock, scroll } = hostedTarget();
+    dock.getBoundingClientRect = () => new DOMRect(480, 518, 420, 242);
+    showSpotlight();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll the page behind a dialog's target", async () => {
+    const { scroll } = hostedTarget(true);
+    showSpotlight();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it("rings a map tile as its hex", async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
@@ -9,6 +10,9 @@ import * as Accordion from "@/layout/Accordion";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import QuestPicker from "@/layout/QuestPicker";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { letterQuest, trackerUser } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 const quest = (id: string) => ({
@@ -59,8 +63,51 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  getDefaultStore().set(missionEncounterAtom, null);
   vi.restoreAllMocks();
 });
+
+it.each(["home", "away", "busy"])(
+  "starts a letter on an idle home map only (%s)",
+  async (place) => {
+    const letter = letterQuest();
+    const user = trackerUser([letter], [{ id: letter.id, goals: [] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      sector: place === "away" ? 2 : 1,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    const store = getDefaultStore();
+    const previous = place === "busy" ? "offer" : null;
+    store.set(missionEncounterAtom, previous);
+    const start = vi.fn(
+      (_options: {
+        onSuccess: (
+          result: { success: boolean },
+          input: { questId: string },
+          context: object,
+        ) => Promise<void>;
+      }) => ({ mutate: vi.fn(), isPending: false }),
+    );
+    Object.assign(client.api.quests, { startQuest: { useMutation: start } });
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <QuestPicker questType="starter" title="Academy" />
+      </LayoutContextProvider>,
+    );
+    expect(store.get(missionEncounterAtom)).toBe(previous);
+    await act(() =>
+      start.mock.calls[0]![0].onSuccess({ success: true }, { questId: letter.id }, {}),
+    );
+    if (place === "home")
+      expect(store.get(missionEncounterAtom)).toMatchObject({
+        post: "academy.tutor",
+        selection: { questId: letter.id, letter: true },
+      });
+    else expect(store.get(missionEncounterAtom)).toBe(previous);
+  },
+);
 
 it("opens a shown quest when the active quest of that type is filtered out", () => {
   mockUserContextValue({

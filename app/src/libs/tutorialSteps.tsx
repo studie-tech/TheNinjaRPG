@@ -1249,7 +1249,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     advanceOn: "claimStreak",
     afterAction: {
       description:
-        "Day 1 is yours. Settle in, and when you're ready, come find me at the <b>Academy</b>: the archives have turned up something you should see.",
+        "Day 1 is yours. When you’re ready, ask your instructor at the <b>Academy</b> for the letter I left you.",
       action: "Tap Finish when you're ready.",
       nextLabel: "Finish",
     },

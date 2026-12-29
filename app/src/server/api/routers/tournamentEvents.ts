@@ -1025,7 +1025,6 @@ const payEventRewards = async (client: DrizzleClient, row: EventRow) => {
           user,
           rewards: postProcessRewards(rewards, user),
           reason: `TOURNAMENT_${row.id}`,
-          persistQuestData: false,
         });
         return true;
       }),

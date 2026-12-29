@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { getSeenIntroPatch } from "@/deltas/profile";
 import { academyQuestIdsAtom } from "@/libs/academyLessons";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
   getNewSystemBadges,
   getStoryDockItem,
@@ -71,11 +72,24 @@ export const useStoryObjectiveGuidance = () => {
   const { item } = useStoryGuidance();
   const pathname = usePublicPathname();
   const isWorldCentric = useActiveLayout() === "sector";
+  const stage = useAtomValue(missionEncounterAtom);
   const { data: user } = useUserDataSelector(selectGuidedQuestUser);
   if (!user || item?.kind !== "chapterActive") return undefined;
   const focus = getStoryObjectiveFocus(user, item.questId);
   if (!focus) return undefined;
   const depth = getStoryGuideDepth(item.navigation);
+  // An officer can offer an errand on the foreground map after the Hall closes.
+  if (stage === "offer" && focus.objective.task === "errands_total" && focus.guide)
+    return {
+      chapter: item.chapter,
+      focus: {
+        ...focus,
+        guide: { ...focus.guide, action: "Draw a random errand." },
+      },
+      depth,
+      way: undefined,
+      targets: ["tutorial-missionhall-accept"],
+    };
   // A spot in another sector is reached over the Global map first.
   const destination = focus.objective.sector;
   const isElsewhere =
@@ -94,13 +108,14 @@ export const useStoryObjectiveGuidance = () => {
         }
       : getTutorialWay({
           page: focus.guide.page,
+          isOutlaw: user.isOutlaw,
           isWorldCentric,
           pathname,
           sector: user.sector,
           village: user.village,
           hasUnassignedExperience: false,
         });
-  // A finished Mission Hall quest is claimed from its own entry, wherever the page lists it.
+  // The reward is claimed from the quest's own entry wherever the page lists it.
   const targets = focus.isClaimable
     ? [`logbook-entry-${focus.questId}`]
     : (way?.elementIds ?? focus.guide?.targets ?? []);
@@ -109,6 +124,7 @@ export const useStoryObjectiveGuidance = () => {
 
 /** The profile fields objective guidance reads: quests, their trackers and where the player is. */
 const selectGuidedQuestUser = (user: NonNullable<UserWithRelations>) => ({
+  isOutlaw: user.isOutlaw,
   userQuests: user.userQuests,
   questData: user.questData,
   sector: user.sector,

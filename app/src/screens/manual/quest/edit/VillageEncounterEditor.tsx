@@ -751,7 +751,7 @@ function ConversationQuestions({
   prop,
   setQuestion,
 }: {
-  dialogue: Pick<PostDialogue["briefing"], "questions">;
+  dialogue: Pick<VillageEncounter["briefing"], "questions">;
   update: (patch: typeof dialogue) => void;
   prop?: { closeUp?: boolean; label: string };
   setQuestion?: (index?: number) => void;
@@ -827,7 +827,7 @@ function ConversationQuestions({
   );
 }
 
-/** One resident follows the player's progress. Editing a line never rewires the objective graph. */
+/** Editing a resident's lines never rewires the objective graph. */
 export function PostDialogueEditor({
   quest,
   disabled,
@@ -845,14 +845,11 @@ export function PostDialogueEditor({
     enabled: !!scene,
     refetchOnWindowFocus: "always",
   });
-  const topics = objectives.map(
-    ({ id }) =>
-      scene?.topics.find((t) => t.objectiveId === id) ?? {
-        ...blank,
-        objectiveId: id,
-        label: "",
-      },
-  );
+  const starter = quest.questType === "starter";
+  const topics = objectives.map(({ id }) => {
+    const saved = scene?.topics.find((t) => t.objectiveId === id);
+    return saved && "line" in saved ? saved : { ...blank, objectiveId: id, label: "" };
+  });
   if (!scene)
     return (
       <ContentBox title="Resident dialogue" initialBreak>
@@ -867,56 +864,101 @@ export function PostDialogueEditor({
               select("briefing");
               change({
                 briefing: { ...blank, anchor: "" },
-                topics,
-                ending: { ...blank, label: "" },
+                topics: starter ? [] : topics,
+                ending: starter ? undefined : { ...blank, label: "" },
               });
             }}
           >
             Add conversation
           </Button>
+          {starter && (
+            <Button
+              variant="outline"
+              disabled={disabled || !objectives.length}
+              onClick={() => {
+                select(objectives[0]?.id ?? "");
+                change({ topics: [] });
+              }}
+            >
+              Add local greetings
+            </Button>
+          )}
         </div>
       </ContentBox>
     );
   const villages =
-    data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
-    [];
+    data?.villages.filter((v) =>
+      scene.briefing
+        ? usesEncounterPosts(quest.requiredVillage, scene, v)
+        : !quest.requiredVillage || v.id === quest.requiredVillage,
+    ) ?? [];
   const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
   const village = villages.find((v) => v.id === villageId) ?? villages[0];
-  const anchor = briefingAnchor(scene, village?.id);
-  const topic = topics.find((t) => t.objectiveId === tab);
+  const local = !scene.briefing;
+  const activeTab =
+    local && !topics.some((t) => t.objectiveId === tab)
+      ? (scene.topics[0]?.objectiveId ?? topics[0]?.objectiveId)
+      : tab;
+  const current = scene.topics.find((t) => t.objectiveId === activeTab);
+  const greetings = current && "greetings" in current ? current.greetings : [];
+  const greeting = greetings.find((g) => g.villageId === village?.id);
+  const anchor = local ? greeting?.anchor : briefingAnchor(scene, village?.id);
+  const topic = topics.find((t) => t.objectiveId === activeTab);
   const ending = tab === "ending";
-  const dialogue = topic ?? (ending ? scene.ending : scene.briefing);
-  const update = (patch: Partial<PostDialogue["ending"]>) => {
+  const dialogue =
+    topic ?? (ending ? (scene.ending ?? { ...blank, label: "" }) : scene.briefing);
+  const updateGreeting = (key: string, line: string) => {
+    if (!village || !topic) return;
+    const rows = greetings.filter((g) => g !== greeting);
+    if (key) rows.push({ villageId: village.id, anchor: key, line });
+    const rest = scene.topics.filter((t) => t !== current);
+    if (rows.length) rest.push({ objectiveId: topic.objectiveId, greetings: rows });
+    change({ topics: rest });
+  };
+  const update = (patch: Partial<NonNullable<PostDialogue["ending"]>>) => {
+    const hasText = (t: NonNullable<PostDialogue["ending"]>) =>
+      !starter || !!(t.label || t.line || t.questions.length);
     if (topic)
       change({
         ...scene,
-        topics: topics.map((t) => (t === topic ? { ...t, ...patch } : t)),
+        topics: topics
+          .map((t) => (t === topic ? { ...t, ...patch } : t))
+          .filter(hasText),
       });
-    else if (ending) change({ ...scene, ending: { ...scene.ending, ...patch } });
-    else change({ ...scene, briefing: { ...scene.briefing, ...patch } });
+    else if (ending) {
+      const last = { ...blank, label: "", ...scene.ending, ...patch };
+      change({ ...scene, ending: hasText(last) ? last : undefined });
+    } else if (scene.briefing)
+      change({ ...scene, briefing: { ...scene.briefing, ...patch } });
   };
   const problem =
     encounterProblem(quest) ?? postDialogue.safeParse(scene).error?.issues[0]?.message;
   const speaker = (key: "anchor" | "boardAnchor", location: typeof village) => {
-    const value = scene.briefing[key];
+    const value = local ? greeting?.anchor : scene.briefing?.[key];
     return (
       <label>
         {key === "anchor" ? "Resident post" : "Syndicate post"}
         <select
           className={field}
           value={value ?? ""}
-          onChange={(e) =>
+          onChange={(e) => {
+            if (!scene.briefing)
+              return updateGreeting(e.target.value, greeting?.line ?? "");
             change({
               ...scene,
               briefing: {
                 ...scene.briefing,
                 [key]: e.target.value || (key === "anchor" ? "" : undefined),
               },
-            })
-          }
+            });
+          }}
         >
           <option value="">
-            {key === "anchor" ? "Choose a resident" : "No Syndicate visit"}
+            {local
+              ? "No greeting here"
+              : key === "anchor"
+                ? "Choose a resident"
+                : "No Syndicate visit"}
           </option>
           <ResidentOptions
             value={value}
@@ -934,13 +976,15 @@ export function PostDialogueEditor({
     <ContentBox title="Resident dialogue" initialBreak>
       <fieldset className="@container space-y-3 p-3" disabled={disabled}>
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={!topic && !ending ? "default" : "outline"}
-            onClick={() => select("briefing")}
-          >
-            Briefing
-          </Button>
+          {!local && (
+            <Button
+              size="sm"
+              variant={!topic && !ending ? "default" : "outline"}
+              onClick={() => select("briefing")}
+            >
+              Briefing
+            </Button>
+          )}
           {topics.map((t, i) => (
             <Button
               key={t.objectiveId}
@@ -948,16 +992,18 @@ export function PostDialogueEditor({
               variant={topic === t ? "default" : "outline"}
               onClick={() => select(t.objectiveId)}
             >
-              {i + 1} · {t.label || "Topic"}
+              {i + 1} · {local ? t.objectiveId : t.label || "Topic"}
             </Button>
           ))}
-          <Button
-            size="sm"
-            variant={ending ? "default" : "outline"}
-            onClick={() => select("ending")}
-          >
-            Ending
-          </Button>
+          {!local && (
+            <Button
+              size="sm"
+              variant={ending ? "default" : "outline"}
+              onClick={() => select("ending")}
+            >
+              Ending
+            </Button>
+          )}
           <Button
             className="ml-auto"
             size="sm"
@@ -976,40 +1022,64 @@ export function PostDialogueEditor({
         </div>
         <div className="grid gap-3 @2xl:grid-cols-2">
           <div className="min-w-0">
-            {"label" in dialogue ? (
-              <label>
-                {topic
-                  ? objectives.find((o) => o.id === topic.objectiveId)?.description
-                  : "After completing all objectives"}
-                <input
-                  aria-label="Visit label"
-                  className={field}
-                  value={dialogue.label}
-                  placeholder="Visit label"
-                  onChange={(e) => update({ label: e.target.value })}
-                />
-              </label>
-            ) : (
+            {local ? (
               <>
-                {speaker(
-                  "anchor",
-                  !quest.requiredVillage && village?.id === VILLAGE_SYNDICATE_ID
-                    ? villages[0]
-                    : village,
+                <p>{objectives.find((o) => o.id === activeTab)?.description}</p>
+                {topic && village && speaker("anchor", village)}
+                {greeting && (
+                  <label>
+                    Greeting in {village?.name}
+                    <textarea
+                      rows={3}
+                      className={field}
+                      value={greeting.line}
+                      onChange={(e) => updateGreeting(greeting.anchor, e.target.value)}
+                    />
+                  </label>
                 )}
-                {!quest.requiredVillage && speaker("boardAnchor", board)}
               </>
+            ) : (
+              dialogue && (
+                <>
+                  {starter && <p>Leave a topic or ending blank to omit it.</p>}
+                  {"label" in dialogue ? (
+                    <label>
+                      {topic
+                        ? objectives.find((o) => o.id === topic.objectiveId)
+                            ?.description
+                        : "After completing all objectives"}
+                      <input
+                        aria-label="Visit label"
+                        className={field}
+                        value={dialogue.label}
+                        placeholder="Visit label"
+                        onChange={(e) => update({ label: e.target.value })}
+                      />
+                    </label>
+                  ) : (
+                    <>
+                      {speaker(
+                        "anchor",
+                        !quest.requiredVillage && village?.id === VILLAGE_SYNDICATE_ID
+                          ? villages[0]
+                          : village,
+                      )}
+                      {!quest.requiredVillage && speaker("boardAnchor", board)}
+                    </>
+                  )}
+                  <label>
+                    Spoken line
+                    <textarea
+                      rows={3}
+                      className={field}
+                      value={dialogue.line}
+                      onChange={(e) => update({ line: e.target.value })}
+                    />
+                  </label>
+                  <ConversationQuestions dialogue={dialogue} update={update} />
+                </>
+              )
             )}
-            <label>
-              Spoken line
-              <textarea
-                rows={3}
-                className={field}
-                value={dialogue.line}
-                onChange={(e) => update({ line: e.target.value })}
-              />
-            </label>
-            <ConversationQuestions dialogue={dialogue} update={update} />
           </div>
           <div className="min-w-0 space-y-2">
             <label>

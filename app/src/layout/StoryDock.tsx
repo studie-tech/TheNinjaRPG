@@ -33,7 +33,10 @@ import {
 } from "@/libs/storyGuidance";
 import type { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
-import { getTutorialStepPath } from "@/libs/tutorial";
+import {
+  getTutorialStepPath,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+} from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
@@ -143,6 +146,7 @@ export const StorySpotlight: React.FC<
   useEffect(() => {
     if (!idsKey) return;
     const ids = idsKey.split(",");
+    let pending: { element: Element; rect: DOMRect; scrollTop: number } | undefined;
     const stop = trackLayout(() => {
       const element = getFirstUsableHighlightElement(ids);
       // The Sector layout hosts the page in its own scrollable, non-modal dialog.
@@ -151,21 +155,21 @@ export const StorySpotlight: React.FC<
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
-      if (isFull && element && !isInDialog && key !== scrolledTo.current) {
-        scrolledTo.current = key;
-        const rect = element.getBoundingClientRect();
-        const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
-        if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
-          const top = isTopAligned
-            ? minTop
-            : Math.max(minTop, window.innerHeight * 0.2);
-          (page ?? window).scrollBy({
-            top: rect.top - top,
-            behavior: getScrollBehavior(),
-          });
+      const rect = element?.getBoundingClientRect();
+      if (isFull && element && rect && key !== scrolledTo.current) {
+        // The hosted page scales into view as its rows load. Wait for the target to
+        // hold still across measurements, unless the player has already scrolled.
+        const page = element.closest(HOSTED_PAGE_SELECTOR);
+        const previous = pending?.element === element ? pending : undefined;
+        const hasScrolled = page && previous && page.scrollTop !== previous.scrollTop;
+        if (page && !hasScrolled && (!previous || !isSameBox(previous.rect, rect))) {
+          pending = { element, rect, scrollTop: page.scrollTop };
+        } else {
+          pending = undefined;
+          scrolledTo.current = key;
+          if (!hasScrolled) revealStoryTarget(element, rect, page);
         }
       }
-      const rect = element?.getBoundingClientRect();
       const next = rect
         ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
         : null;
@@ -200,6 +204,32 @@ export const StorySpotlight: React.FC<
       nudge={nudge}
     />
   ) : null;
+};
+
+/** World Centric hosts its scrolling page inside a dialog. Other dialogs stay put. */
+const revealStoryTarget = (element: Element, rect: DOMRect, page: Element | null) => {
+  const dialog = element.closest('[role="dialog"],[role="alertdialog"]');
+  if (dialog && !dialog.contains(page)) return;
+  if (!page) {
+    if (rect.top < 64 || rect.bottom > window.innerHeight * 0.55)
+      window.scrollBy({
+        top: rect.top - window.innerHeight * 0.2,
+        behavior: getScrollBehavior(),
+      });
+    return;
+  }
+  const view = page.getBoundingClientRect();
+  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
+  const top = Math.max(0, view.top);
+  let bottom = Math.min(window.innerHeight, view.bottom);
+  if (dock && rect.left < dock.right && rect.right > dock.left)
+    bottom = Math.min(bottom, dock.top);
+  // Leave room for the hand when possible without pushing the target above the page.
+  const offset = Math.min(
+    rect.top - top,
+    Math.max(0, rect.bottom + TUTORIAL_MAP_POINTER_CLEARANCE_PX - bottom),
+  );
+  if (offset) page.scrollBy({ top: offset, behavior: getScrollBehavior() });
 };
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
@@ -347,12 +377,12 @@ const cardFor = (
       const isAtAcademy = pathname === "/academy";
       return {
         id: `story-ready-${item.chapter.chapter}`,
-        title: item.chapter.chapter === 8 ? "Lemu is waiting" : "A new chapter",
+        title: item.chapter.chapter === 8 ? "A letter from Lemu" : "A new chapter",
         eyebrow,
         lead: (
           <p className="text-base leading-relaxed">
             {item.chapter.chapter === 8
-              ? "Remember the shard the masked courier dropped? Someone at the Academy archives wants to see you about it. "
+              ? "Lemu left a letter at the Academy about the courier’s shard. "
               : `Chapter ${item.chapter.chapter} is ready at the Academy. `}
             {item.navigation === "G3"
               ? isAtAcademy
@@ -464,10 +494,22 @@ const activeChapterCard = (
       id: `${base.id}-claim-${focus.questId}`,
       lead: (
         <p className="text-base leading-relaxed">
-          <b>{focus.questName}</b> is done. Claim its reward under Quests.{count}
+          <b>{focus.questName}</b> is done. Claim its reward under Quests.
+          {count}
         </p>
       ),
       action: "Claim the reward.",
+    };
+  if (depth.explains && focus.blockedReason)
+    return {
+      ...base,
+      leads: true,
+      lead: (
+        <p className="text-base leading-relaxed">
+          {focus.blockedReason}
+          {count}
+        </p>
+      ),
     };
   const guide = depth.explains ? focus.guide : undefined;
   if (!guide)

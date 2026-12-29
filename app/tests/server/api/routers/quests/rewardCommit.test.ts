@@ -16,6 +16,7 @@ import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { commitQuestObjectiveRewards } from "@/server/utils/questConsequences";
 import { updateRewards } from "@/server/utils/questRewards";
 import { IncreaseGatheringYield } from "@/validators/combat";
+import { QuestTracker } from "@/validators/objectives";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import {
   insertQuestHistory,
@@ -23,7 +24,7 @@ import {
   insertUsers,
 } from "../../../../setup/factories";
 import { trackerQuest } from "../../../../setup/quest";
-import { aroundStatements } from "../../../../setup/statements";
+import { aroundStatements, beforeStatements } from "../../../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -246,6 +247,26 @@ describe("quest reward commit", () => {
       Array(3).fill({ id: "herb-1", name: "Herb", quantity: 1 }),
     );
   });
+
+  it("leaves trackers alone when gathering awards no materials", async () => {
+    const { user } = makeUser();
+    const { client, sets } = makeGatheringClient();
+    const gatherer = { ...user, occupation: "GATHERING" };
+    const result = await updateRewards({
+      client,
+      user: gatherer as never,
+      questUser: gatherer as never,
+      reason: "QUEST",
+      rewards: PostProcessedRewardSchema.parse({
+        reward_gathering_items: true,
+        reward_gathering_items_ids: ["other-herb"],
+      }),
+    });
+    expect(result.items).toEqual([]);
+    expect(sets).toHaveLength(1);
+    expect(sets[0]).not.toHaveProperty("questData");
+  });
+
   it.each([
     { captured: 2, current: 0, expected: 3 },
     { captured: 2, current: 7, expected: 3 },
@@ -359,6 +380,25 @@ describe("quest reward commit", () => {
     );
     expect(result.outcome).toBe("state_changed");
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("reports only the group rewards the player can receive", async () => {
+    const { user, missionHistory } = makeUser();
+    const { client } = makeClient(
+      Array.from({ length: 5 }, () => ({ rowsAffected: 1 })),
+    );
+    const result = await commit(client, user, missionHistory, {
+      rewards: {
+        ...rewards(),
+        reward_clanpoints: 100,
+        reward_anbupoints: 50,
+        reward_tokens: 10,
+      },
+    });
+    expect(result).toMatchObject({
+      outcome: "claimed",
+      rewards: { reward_clanpoints: 0, reward_anbupoints: 0, reward_tokens: 10 },
+    });
   });
 
   it("pays the weekly-only PvP boost without reading the population average", async () => {
@@ -517,10 +557,8 @@ describe("quest reward commit", () => {
     expect(result.outcome).toBe("claimed");
     expect(sets[0]).toMatchObject({ completed: 1, endAt: expect.any(Date) });
     expect(sets[1]).toMatchObject({ questData: [] });
-    expect(sets[2]).toMatchObject({
-      questData: [],
-      activeNpcQuestId: expect.anything(),
-    });
+    expect(sets[2]).toMatchObject({ activeNpcQuestId: expect.anything() });
+    expect(sets[2]).not.toHaveProperty("questData");
     expect(sets[3]).toMatchObject({
       finishAt: expect.anything(),
       updatedAt: expect.any(Date),
@@ -604,7 +642,7 @@ describe("quest reward commit", () => {
 
     expect(result.outcome).toBe("claimed");
     expect(sets[1]).toMatchObject({ questData: [] });
-    expect(sets[2]).toMatchObject({ questData: [] });
+    expect(sets[2]).not.toHaveProperty("questData");
   });
 
   it("keeps the resolved tracker dropped when the payout also folds in gathering drops", async () => {
@@ -721,7 +759,6 @@ describe("quest reward commit", () => {
         user: user as never,
         rewards: PostProcessedRewardSchema.parse({ reward_money: 100 }),
         reason: "QUEST",
-        persistQuestData: false,
       });
 
       expect(sets).toHaveLength(1);
@@ -742,7 +779,8 @@ describe("quest reward commit", () => {
         reason: "QUEST",
       });
 
-      expect(sets[0]).toMatchObject({ rank: "JONIN", questData: [] });
+      expect(sets[0]).toMatchObject({ rank: "JONIN" });
+      expect(sets[0]).not.toHaveProperty("questData");
     });
   });
 
@@ -950,6 +988,56 @@ describeWithDatabase("quest reward claims", () => {
       });
       expect(saved?.endAt === null).toBe(reopens);
       expect(saved?.completed).toBe(reopens ? 0 : 1);
+    },
+  );
+
+  it.each([0, 100])(
+    "preserves a newer dialogue choice while paying %i ryo for an objective",
+    async (amount) => {
+      const database = await getTestDatabase();
+      const { user, missionHistory } = makeUser();
+      const { userId, updatedAt, money } = user;
+      const { questId } = missionHistory;
+      await insertUsers([{ userId, updatedAt, money }]);
+      await insertQuests([{ id: questId, questType: "mission" }]);
+      await insertQuestHistory([{ userId, questId, questType: "mission" }]);
+      const choice = (selectedNextObjectiveId: string) =>
+        QuestTracker.parse({
+          id: questId,
+          goals: [{ id: "route", done: true, selectedNextObjectiveId }],
+        });
+      const first = choice("patrol");
+      const second = choice("medical");
+      const read = () =>
+        database.query.userData.findFirst({ where: eq(userData.userId, userId) });
+      const client = beforeStatements(
+        database,
+        userData,
+        [
+          async () => {
+            const saved = await read();
+            expect(saved?.questData).toEqual([first]);
+            const changed = await claimUserSnapshot({
+              client: database,
+              userId,
+              updatedAt: saved!.updatedAt,
+              set: { questData: [second] },
+            });
+            expect(changed.success).toBe(true);
+          },
+        ],
+        { when: (set) => "money" in set },
+      );
+      const result = await commit(client, user, missionHistory, {
+        resolved: false,
+        trackers: [first],
+        rewards: PostProcessedRewardSchema.parse({ reward_money: amount }),
+      });
+      expect(result.outcome).toBe("claimed");
+      expect(await read()).toMatchObject({
+        money: money + amount,
+        questData: [second],
+      });
     },
   );
 

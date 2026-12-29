@@ -1411,6 +1411,7 @@ export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
 ];
 /** These quests can offer conversations without changing their normal completion rules. */
 export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
+  "starter",
   "achievement",
   "tier",
   "daily",

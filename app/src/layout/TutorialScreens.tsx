@@ -156,8 +156,7 @@ const RankUpContent: React.FC<{ onContinue: () => void }> = ({ onContinue }) => 
               : "Your AI profile now fights your non-PvP battles. Tap Auto combat on the battlefield to take over."}
           </ScreenFact>
           <ScreenFact icon={<Landmark className="h-6 w-6" />} title="The case file">
-            The academy archives have turned up something you should see. Find Lemu at
-            the Academy.
+            Your Academy instructor has a letter from Lemu about the courier’s shard.
           </ScreenFact>
         </ul>
         <ContinueButton onContinue={onContinue} />

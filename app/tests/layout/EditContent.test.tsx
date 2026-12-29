@@ -3478,6 +3478,32 @@ describe("schema-derived field visibility", () => {
     expect(labels(view.container)).toEqual([...expected]);
   });
 
+  it("opts a D-rank mission goal into a separate outlaw crime target", async () => {
+    const task = "d_missions_total";
+    const objective = getObjectiveSchema(task).parse({ id: "orders", task, value: 2 });
+    const Form = () => {
+      const [objectives, setObjectives] = useState<AllObjectivesType[]>([objective]);
+      return (
+        <ObjectiveFormWrapper
+          idx={0}
+          quest={{ questType: "starter", consecutiveObjectives: true }}
+          availableTags={[task]}
+          objective={objectives[0]!}
+          objectives={objectives}
+          setObjectives={setObjectives}
+        />
+      );
+    };
+    const view = render(<Form />);
+    const toggle = view.getByRole("switch", { name: /Let outlaws/ });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect("allowOutlawCrimes" in getObjectiveSchema("c_missions_total").shape).toBe(
+      false,
+    );
+  });
+
   it("starts a protection draft with empty rosters that still block saving", async () => {
     const objective = getObjectiveSchema("start_battle").parse({
       id: "fight",

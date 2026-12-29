@@ -667,7 +667,7 @@ export const baseObjectiveFields = {
 export const SimpleObjective = z
   .object({
     ...baseObjectiveFields,
-    task: z.enum(SimpleTasks).exclude(["jutsus_mastered"]),
+    task: z.enum(SimpleTasks).exclude(["d_missions_total", "jutsus_mastered"]),
     durationSeconds: z.coerce.number().int().min(1).max(86400).prefault(60),
     value: z.coerce.number().min(0).prefault(3),
     ...questRewardFields,
@@ -684,6 +684,12 @@ export const SimpleObjective = z
         message: "War mission points and damage must be positive whole numbers",
       });
   });
+
+const DMissionsTotal = z.object({
+  ...SimpleObjective.shape,
+  task: z.literal("d_missions_total"),
+  allowOutlawCrimes: z.boolean().prefault(false),
+});
 
 export const JutsusMastered = z.object({
   ...SimpleObjective.shape,
@@ -1085,6 +1091,7 @@ export const BloodlineCollection = z.strictObject(
 
 export const AllObjectives = z.discriminatedUnion("task", [
   SimpleObjective,
+  DMissionsTotal,
   JutsusMastered,
   InstantWinLoseObjective,
   ResetQuestObjective,
@@ -1271,6 +1278,16 @@ const questSuperRefine = (
       path: ["content", val.content.postDialogue ? "postDialogue" : "encounter"],
     });
   val.content.objectives.forEach((objective, index) => {
+    if (
+      objective.task === "d_missions_total" &&
+      objective.allowOutlawCrimes &&
+      val.questType !== "starter"
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "allowOutlawCrimes"],
+        message: "Only starter quests can accept D-rank crimes in place of missions.",
+      });
     if (
       objective.task === "protect_ally" &&
       (val.teamEnabled || isSharedRunQuestType(val.questType))

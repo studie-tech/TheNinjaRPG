@@ -436,7 +436,6 @@ describeWithDatabase("resource silo reward payouts", () => {
           reason: "comparison",
           pvpBoostApplied: true,
           inTransaction: true,
-          persistQuestData: false,
         });
       });
       const actual = await player();
