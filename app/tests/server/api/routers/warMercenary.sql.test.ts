@@ -31,6 +31,7 @@ import {
   warMercenary,
 } from "@/drizzle/schema";
 import { updateBattle, updateWars } from "@/libs/combat/database";
+import { maskBattle } from "@/libs/combat/masking";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import { calcBattleResult, getBattleTeamWars } from "@/libs/combat/settlement";
 import type {
@@ -642,9 +643,13 @@ describeWithDatabase("war mercenary contracts", () => {
     const db = await getTestDatabase();
     const { teamId, kage, trigger } = await prepareCypherGroup(db);
     trigger.mockClear();
-    const started = await kage.startCypherBattle({ teamId });
+    const started = await kage.startCypherBattle({ teamId, originSocketId: "1.2" });
     expect(started.success, started.message).toBe(true);
-    const { usersState } = (await storedBattle(db, started.battleId))!;
+    const raid = (await storedBattle(db, started.battleId))!;
+    expect(started.battle).toEqual(maskBattle(raid, "kage"));
+    expect(started.userPatch).toMatchObject({ status: "BATTLE", battleId: raid.id });
+    expect(started.userDelta).toEqual({ pveFights: 1 });
+    const { usersState } = raid;
     expect(usersState.find((user) => user.userId === "merc")).toMatchObject({
       isMasked: true,
       username: "Mercenary",
@@ -653,14 +658,32 @@ describeWithDatabase("war mercenary contracts", () => {
     });
     expect(usersState.find((user) => user.userId === "kage")!.isMasked).toBeFalsy();
     for (const id of ["kage", "merc"]) {
-      expect(trigger.mock.calls.filter(([channel]) => channel === id)).toMatchObject([
+      const events = trigger.mock.calls.filter(([channel]) => channel === id);
+      expect(events).toMatchObject([
         [id, "event", { type: "battle", battleId: started.battleId }],
       ]);
+      if (id === "kage")
+        expect(events[0]?.[2]).toMatchObject({ originSocketId: "1.2" });
+      else expect(events[0]?.[2]).not.toHaveProperty("originSocketId");
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
       ).toMatchObject({ status: "BATTLE", battleId: started.battleId, pveFights: 1 });
       expect(await callerForDatabase(warRouter, id, db).getCypherQueue()).toBeNull();
     }
+  });
+
+  it("returns the Cypher battle even when immunity changes prevent a profile update", async () => {
+    const db = await getTestDatabase();
+    const { teamId, kage } = await prepareCypherGroup(db);
+    await db
+      .update(userData)
+      .set({ bracketImmunityLiftedUntil: new Date(Date.now() + 60_000) })
+      .where(eq(userData.userId, "kage"));
+    const started = await kage.startCypherBattle({ teamId });
+    expect(started.success, started.message).toBe(true);
+    expect(started.battle?.id).toBe(started.battleId);
+    expect(started.userPatch).toBeUndefined();
+    expect(started.userDelta).toBeUndefined();
   });
 
   it.each(["published", "failed", "replaced"])(

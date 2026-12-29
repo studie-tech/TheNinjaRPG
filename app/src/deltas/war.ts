@@ -1,6 +1,5 @@
 import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserData } from "@/drizzle/schema";
-import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Replace only the displayed war's attempt after a confirmed start or cancellation. */
 export const getWarMissionPanelUpdate = (
@@ -55,8 +54,3 @@ export const getLeaveCypherQueueUserUpdate = ({
 }) => ({
   userPatch: wokeRowsAffected ? { status: "AWAKE" as const } : undefined,
 });
-
-/** Forward the battle-initiation userPatch when launching a Cypher Boss fight. */
-export const getStartCypherBattleUserUpdate = (result: {
-  userPatch?: UserDeltaResponse["userPatch"];
-}) => (result.userPatch ? { userPatch: result.userPatch } : {});

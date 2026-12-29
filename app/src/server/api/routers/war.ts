@@ -8,7 +8,6 @@ import {
   getInviteMercenaryUserUpdate,
   getJoinCypherQueueUserUpdate,
   getLeaveCypherQueueUserUpdate,
-  getStartCypherBattleUserUpdate,
   getStartWarMissionUserUpdate,
 } from "@/deltas/war";
 import {
@@ -242,7 +241,10 @@ import {
   secondsFromDate,
   secondsFromNow,
 } from "@/utils/time";
-import { userDeltaResponseSchema } from "@/validators/userCache";
+import {
+  battleStartResponseSchema,
+  userDeltaResponseSchema,
+} from "@/validators/userCache";
 import { resolveWarRules, warRulesSchema, worldWarRulesSchema } from "@/validators/war";
 
 const declareVillageWarSchema = z.object({
@@ -1214,7 +1216,7 @@ export const warRouter = createTRPCRouter({
   /** Launch the queued group's persistent-HP Cypher Boss RAID battle once ready or full. */
   startCypherBattle: protectedProcedure
     .input(startCypherBattleSchema)
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [user, team] = await Promise.all([
         findCypherBattleActor(ctx.drizzle, ctx.userId),
@@ -1339,7 +1341,8 @@ export const warRouter = createTRPCRouter({
         result = await initiateBattle(
           {
             userIds: memberIds,
-            cacheUserId: ctx.userId,
+            actionUserId: ctx.userId,
+            returnBattle: true,
             originSocketId: input.originSocketId,
             client: ctx.drizzle,
             targetIds: [huntSide.bossId],
@@ -1382,12 +1385,7 @@ export const warRouter = createTRPCRouter({
         memberIds.filter((id) => id !== ctx.userId),
         raidBattleStarted(result.battleId),
       );
-      return {
-        success: true,
-        message: "Cypher Boss battle started",
-        battleId: result.battleId,
-        ...getStartCypherBattleUserUpdate(result),
-      };
+      return { ...result, message: "Cypher Boss battle started" };
     }),
   /** Expose only damage balances still eligible for their single postwar conversion. */
   getWarPointClaims: protectedProcedure.query(({ ctx }) =>
