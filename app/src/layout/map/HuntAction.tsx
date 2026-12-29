@@ -67,17 +67,20 @@ export function HuntAction({
         ? "It guards its ground"
         : "Follow the tracks";
   return (
-    <div className="world-glass bg-background pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg">
+    <div className="world-glass bg-background pointer-events-auto w-full max-w-60 rounded-lg p-2 text-white shadow-lg any-pointer-coarse:w-60 any-pointer-coarse:max-w-full any-pointer-coarse:text-base">
       <div className="flex items-center gap-1 px-1 pb-1 font-semibold">
-        <PawPrint aria-hidden className="size-5 shrink-0 text-amber-300" />
-        <span className="grow">{name}</span>
+        <PawPrint
+          aria-hidden
+          className="size-5 shrink-0 text-amber-300 max-sm:any-pointer-coarse:hidden"
+        />
+        <span className="min-w-0 grow wrap-anywhere">{name}</span>
         {session ? (
           <Button
             title="Leave trail"
             aria-label="Leave trail"
             size="icon"
             variant="ghost"
-            className="size-9 shrink-0"
+            className="size-9 shrink-0 any-pointer-coarse:size-[44px]"
             disabled={pending}
             onClick={() =>
               action.mutate({
@@ -94,7 +97,7 @@ export function HuntAction({
             aria-label="Next trail"
             size="icon"
             variant="ghost"
-            className="size-9 shrink-0"
+            className="size-9 shrink-0 any-pointer-coarse:size-[44px]"
             disabled={pending}
             onClick={() => select({ id: next.contractId, from: underfoot?.contractId })}
           >
@@ -102,7 +105,7 @@ export function HuntAction({
           </Button>
         ) : null}
       </div>
-      <div className="px-1 pb-2 text-sm text-amber-100">
+      <div className="px-1 pb-2 text-sm wrap-anywhere text-amber-100 any-pointer-coarse:text-base">
         {session?.readyAt && !onSite ? (
           <Countdown
             targetDate={session.readyAt}
@@ -119,7 +122,7 @@ export function HuntAction({
       {!onSite ? (
         <Button
           size="sm"
-          className="min-h-10 w-full"
+          className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           disabled={pending}
           onClick={() => walk(huntDestination(hunt))}
         >
@@ -129,7 +132,7 @@ export function HuntAction({
       ) : !session?.readyAt ? (
         <Button
           size="sm"
-          className="min-h-10 w-full"
+          className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           disabled={pending}
           onClick={track}
         >
@@ -145,7 +148,7 @@ export function HuntAction({
           onEndShow={
             <Button
               size="sm"
-              className="min-h-10 w-full"
+              className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
               disabled={pending}
               onClick={() => {
                 if (!moving())
