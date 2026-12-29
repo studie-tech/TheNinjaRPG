@@ -237,11 +237,9 @@ export function ActivityDock({
     focusRequested.current = request.open;
     if (request.open) {
       setChat((current) => ({ ...current, owner: null, openRequested: false }));
-      // Opened for its news, it shows the news.
-      if (hasStoryNews && attentionKey) {
-        setSeenAttention(attentionKey);
+      if (hasStoryNews && attentionKey) setSeenAttention(attentionKey);
+      if (request.tab === "tutorial" || (hasStoryNews && attentionKey))
         changeTab("tutorial");
-      }
     }
     changeOpen(request.open);
   }, [request, user, changeOpen, setChat, hasStoryNews, attentionKey]);

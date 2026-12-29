@@ -14,6 +14,7 @@ import {
   getActiveObjective,
   getQuestClaim,
   hasUnclaimedPredecessorReward,
+  isQuestObjectiveAvailable,
 } from "@/libs/objectives";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -179,25 +180,30 @@ export const pupHandoverBlockMessage = (
     return "Travel to Wake Island to hand over the pup.";
 };
 
-/** Scenes still belonging to a live Trials attempt. The lesson owns timing while
- * guidance runs. Only the ridge cast also needs the quest's actual destination. */
+type TrialsUser = Pick<
+  UserData,
+  "userId" | "sector" | "status" | "tutorialOn" | "tutorialStep" | "questData"
+> & { userQuests: UserQuest[] };
+type Marker = { x: number; y: number };
+type TrialsMapScene = {
+  key: string;
+  id: string;
+  ridge?: Marker;
+  examMarker?: Marker;
+  report?: { id: string; marker: Marker };
+};
+
+/** Live starter meetings. While guidance runs only the current lesson can stage one. */
 export const getTrialsMapScene = (
-  user: Pick<
-    UserData,
-    "userId" | "sector" | "status" | "tutorialOn" | "tutorialStep" | "questData"
-  > & {
-    userQuests: UserQuest[];
-  },
+  user: TrialsUser,
   sector: number,
   lessonId?: string,
-): { key: string; id: string; ridge?: { x: number; y: number } } | undefined => {
-  if (
-    user.status !== "AWAKE" ||
-    user.sector !== sector ||
-    (sector !== TUTORIAL_HOME_SECTOR && sector !== TUTORIAL_CAPTURE_SECTOR)
-  )
-    return;
+): TrialsMapScene | undefined => {
+  if (user.status !== "AWAKE" || user.sector !== sector) return;
   const guided = isTutorialActive(user);
+  const exam = getExamScene(user, guided, lessonId);
+  if (exam || (sector !== TUTORIAL_HOME_SECTOR && sector !== TUTORIAL_CAPTURE_SECTOR))
+    return exam;
   if (
     guided &&
     lessonId !== TUTORIAL_CAPTURE_STEP_ID &&
@@ -266,6 +272,82 @@ export const GENIN_QUEST_OBJECTIVES = {
 const GENIN_QUEST_IDS: ReadonlySet<string> = new Set(
   Object.values(GENIN_QUEST_OBJECTIVES).flat(),
 );
+
+/** Only the first fight requires Wake. A loss can send the student home to recover. */
+const getExamScene = (
+  user: TrialsUser,
+  guided: boolean,
+  lessonId?: string,
+): TrialsMapScene | undefined => {
+  if (guided && !lessonId?.startsWith("exam-")) return;
+  const attempt = user.userQuests.find(
+    (entry) =>
+      entry.questId === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+      !entry.completed &&
+      !entry.endAt,
+  );
+  if (!attempt?.quest) return;
+  const tracker = user.questData?.find((entry) => entry.id === attempt.questId);
+  if (!tracker || tracker.failed) return;
+  const { quest } = attempt;
+  const ids = GENIN_QUEST_OBJECTIVES;
+  const key = [user.userId, attempt.id, tracker.startAt, user.sector, guided].join(":");
+  const scene = (id: string, extra?: Partial<TrialsMapScene>) =>
+    !guided || lessonId === id ? { key, id, ...extra } : undefined;
+  const active = getActiveObjective(quest, tracker);
+  const goal = tracker.goals.find((entry) => entry.id === active?.id);
+  if (active && goal && !goal.done) {
+    if (
+      active.id === ids.exam &&
+      active.task === "move_to_location" &&
+      user.sector === TUTORIAL_WAKE_SECTOR
+    ) {
+      const x = goal.longitude ?? active.longitude;
+      const y = goal.latitude ?? active.latitude;
+      if (
+        (goal.sector ?? active.sector) === user.sector &&
+        x !== undefined &&
+        y !== undefined
+      )
+        return scene("exam-walk", { examMarker: { x, y } });
+    }
+    if (active.id === ids.proctor && canRetryQuestBattle(goal))
+      return scene("exam-proctor-retry");
+    if (active.task === "dialog" && !active.overworldPlacementId) {
+      if (active.id === ids.tour) return scene("exam-tour");
+      if (active.id === ids.choose) return scene(TUTORIAL_VILLAGE_CHOICE_STEP_ID);
+      if (ids.join.some((id) => id === active.id)) return scene("exam-joined");
+    }
+  }
+
+  // Arrival completes both the selected report and the win. Other branches may
+  // have coordinates too, so require a reached edge into the terminal objective.
+  const ready = !active && getQuestClaim(quest, tracker, ids.win)?.isReady;
+  if (!ready && !ids.report.some((id) => id === active?.id)) return;
+  const report = ready
+    ? quest.content.objectives.find(
+        (objective, index) =>
+          ids.report.some((id) => id === objective.id) &&
+          tracker.goals.some(
+            (entry) =>
+              entry.id === objective.id &&
+              entry.done &&
+              entry.selectedNextObjectiveId === ids.win,
+          ) &&
+          isQuestObjectiveAvailable(quest, tracker, index),
+      )
+    : active;
+  if (report?.task !== "move_to_location") return;
+  const destination = tracker.goals.find((entry) => entry.id === report.id);
+  if (!destination || (destination.sector ?? report.sector) !== user.sector) return;
+  const x = destination.longitude ?? report.longitude;
+  const y = destination.latitude ?? report.latitude;
+  if (x === undefined || y === undefined) return;
+  return scene(ready ? "exam-claim" : "exam-report", {
+    key: `${key}:${report.id}`,
+    report: { id: report.id, marker: { x, y } },
+  });
+};
 
 /** A step's objective: one id, or a group where any one of them counts. */
 export type TutorialObjectiveRef = string | readonly string[];
@@ -398,19 +480,29 @@ export const getTutorialFightClaim = (
     : undefined;
 };
 
-/** Only defeating the courier leaves the starter reward with Lemu on the ridge. */
-export const isTrialsRescue = (
-  battle: {
-    battleType: string;
-    usersState: readonly Pick<ReturnedUserState, "isAi" | "controllerId">[];
-  },
-  outcome?: string,
-) =>
+type PublicBattle = {
+  battleType: string;
+  usersState: readonly Pick<ReturnedUserState, "isAi" | "controllerId">[];
+};
+
+// Battle results omit the private quest source. Identify the opponent by its public controller.
+const wonQuestFight = (battle: PublicBattle, opponent: string, outcome?: string) =>
   outcome === "Won" &&
   battle.battleType === "QUEST" &&
-  battle.usersState.some(
-    (user) => user.isAi && user.controllerId === BLACKSTEEL_COURIER_AI_ID,
-  );
+  battle.usersState.some((user) => user.isAi && user.controllerId === opponent);
+
+/** Only defeating the courier leaves the starter reward with Lemu on the ridge. */
+export const isTrialsRescue = (battle: PublicBattle, outcome?: string) =>
+  wonQuestFight(battle, BLACKSTEEL_COURIER_AI_ID, outcome);
+
+/** The proctor hands the exam slip back on the map when Road to Genin progresses. */
+export const isGeninExamVictory = (
+  battle: PublicBattle,
+  outcome: string | undefined,
+  updatedQuestIds: readonly string[],
+) =>
+  updatedQuestIds.includes(TUTORIAL_GENIN_EXAM_QUEST_ID) &&
+  wonQuestFight(battle, BLACKSTEEL_PROCTOR_AI_ID, outcome);
 
 /**
  * Whether a battle is one the tutorial teaches by hand: the arena dummy, the

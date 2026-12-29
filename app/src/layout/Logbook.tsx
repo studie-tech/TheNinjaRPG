@@ -37,6 +37,7 @@ import Post from "@/layout/Post";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { PendingRewardChoices, useOpenRewardChoice } from "@/layout/RewardChoice";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
+import { ExamVillageButton } from "@/layout/VillageChooser";
 import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -78,7 +79,11 @@ import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
-import { getPupHandover, isDialogAheadOfLesson } from "@/libs/tutorial";
+import {
+  GENIN_QUEST_OBJECTIVES,
+  getPupHandover,
+  isDialogAheadOfLesson,
+} from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
@@ -1119,12 +1124,21 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                 )}
               </h2>
               <div className="pointer-events-auto flex w-full flex-wrap gap-1 px-2 pb-1">
-                {!isCheckingRewards &&
+                {quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+                activeObjective.id === GENIN_QUEST_OBJECTIVES.choose ? (
+                  <ExamVillageButton
+                    key={`${abandonIdentity}:${userData?.tutorialActive}:${userData?.sector}`}
+                    options={activeObjective.nextObjectiveId}
+                    isPending={isCheckingRewards}
+                    checkRewards={checkRewards}
+                  />
+                ) : (
+                  !isCheckingRewards &&
                   activeObjective.nextObjectiveId.map((entry, index) => (
                     <Button
                       key={`${index}-${entry.text}`}
                       type="button"
-                      className="h-auto max-w-full whitespace-normal text-left"
+                      className="h-auto max-w-full text-left whitespace-normal"
                       onClick={() =>
                         checkRewards({
                           questId: quest.id,
@@ -1137,7 +1151,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                     >
                       {entry.text}
                     </Button>
-                  ))}
+                  ))
+                )}
               </div>
             </div>
           )}

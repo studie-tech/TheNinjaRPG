@@ -27,6 +27,7 @@ import {
   STRUCTURE_ADJACENTS,
   type StructureRoute,
   TRAVEL_SFX_URL,
+  TUTORIAL_GENIN_EXAM_QUEST_ID,
   WAR_SHRINE_IMAGE_BY_BIOME,
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
@@ -85,6 +86,7 @@ import {
   useTravelCharacterSelection,
 } from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
+import { ExamVillageChooser } from "@/layout/VillageChooser";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -461,6 +463,19 @@ const Sector = (props: SectorProps) => {
     );
   // Guided lessons frame the speaker and the next required tile together.
   const thirdPerson = !isTutorialActive(profile);
+  const hasForegroundDialog = !!(
+    npcDialog ||
+    arrivalNpc ||
+    (thirdPerson && (logbookModalQuestId || (encounter && encounter !== "walking")))
+  );
+  const trials = useMemo(
+    () =>
+      props.isActive && profile && !hasForegroundDialog && sectorMap?.sector === sector
+        ? getTrialsMapScene(profile, sector, currentStep?.id)
+        : undefined,
+    [props.isActive, profile, hasForegroundDialog, sectorMap, sector, currentStep?.id],
+  );
+  const inExam = trials?.id.startsWith("exam-");
   const shareFooting = useSceneMutation({
     mutationKey: getMutationKey(api.travel.shareFooting),
     mutationFn: (point: SharedFooting) =>
@@ -968,7 +983,9 @@ const Sector = (props: SectorProps) => {
       if (result.questIdsUpdated && !isTutorialActive(userData)) {
         const questId = findConsecutiveQuestId(
           userData?.userQuests,
-          result.questIdsUpdated,
+          inExam
+            ? result.questIdsUpdated.filter((id) => id !== TUTORIAL_GENIN_EXAM_QUEST_ID)
+            : result.questIdsUpdated,
         );
         if (questId && questId !== liveQuestId) setLogbookModalQuestId(questId);
       }
@@ -1305,7 +1322,11 @@ const Sector = (props: SectorProps) => {
       userData,
       data,
     );
-    for (const questId of dialogQuestIds) setLogbookModalQuestId(questId);
+    for (const questId of dialogQuestIds) {
+      // The Wake marker also carries later conversations. Its first arrival starts combat.
+      if (inExam && questId === TUTORIAL_GENIN_EXAM_QUEST_ID) continue;
+      setLogbookModalQuestId(questId);
+    }
     // The global mutation handler reports transport failures. Arrival does not wait on quest UI.
     if (shouldCheckQuest || forceCheck) void checkQuest().catch(() => undefined);
   };
@@ -1865,7 +1886,7 @@ const Sector = (props: SectorProps) => {
   const movementUiPending = useRef(false);
   const autoAttackRef = useRef(() => {});
   const publishMovementStatus = (pending: boolean) => {
-    const next = pending && !!(arrivalNpc || npcDialog);
+    const next = pending && !!(arrivalNpc || npcDialog || trials?.report);
     if (next !== movementUiPending.current) {
       movementUiPending.current = next;
       setMoving(next);
@@ -2856,12 +2877,9 @@ const Sector = (props: SectorProps) => {
 
     // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
     if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
-      if (
-        missionFrame.current.dialogue?.tap(actor.npcPlacementId) ||
-        missionFrame.current.greet?.(actor.npcPlacementId)
-      )
-        return;
+      if (missionFrame.current.dialogue?.tap(actor.npcPlacementId)) return;
       const tap = onStoryTapRef.current(actor.npcPlacementId);
+      if (!tap && missionFrame.current.greet?.(actor.npcPlacementId)) return;
       if (tap?.attacked) setTargetUser(tap.attacked);
       if (tap?.walkTo) selectTravelTile(sectorRef.current, tap.walkTo.x, tap.walkTo.y);
       if (tap) return;
@@ -3122,11 +3140,18 @@ const Sector = (props: SectorProps) => {
   }, [fetchedUsers, arrivalRevision, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
-    step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
-    trials:
-      props.isActive && profile
-        ? getTrialsMapScene(profile, sector, currentStep?.id)
+    userId: profile?.userId,
+    step:
+      props.isActive && profile?.status === "AWAKE" && !hasForegroundDialog
+        ? currentStep
         : undefined,
+    trials,
+    atReport:
+      !!trials?.report &&
+      !isMoving &&
+      !walkAnimatingRef.current &&
+      userData?.longitude === trials.report.marker.x &&
+      userData.latitude === trials.report.marker.y,
     sector,
     map: sectorMap,
     getPosition: () =>
@@ -3145,9 +3170,10 @@ const Sector = (props: SectorProps) => {
   // conversation or an actor already occupying the objective tile.
   // The travel scene reconciles its actors when this set's identity changes.
   // Joined, so the set below keeps its identity while the ids stay the same.
-  const lessonDialogIds = getMapConversationObjectiveIds(
-    props.isActive ? currentStep : undefined,
-  ).join();
+  const lessonDialogIds =
+    currentStep?.chapter === "exam" || thirdPerson
+      ? storyScene.dialogId
+      : getMapConversationObjectiveIds(props.isActive ? currentStep : undefined).join();
   const ridge = storyScene.ridge;
   const showsPup = !!ridge;
   const unmarkedObjectiveIds = useMemo(
@@ -3189,16 +3215,18 @@ const Sector = (props: SectorProps) => {
   // A tutorial player's first battle downloads while its lesson waits for their tap.
   useFirstBattlePreload(!!storyScene.target);
   // Speech leaves the player's character and the ground to tap in view.
+  const speechTarget =
+    storyScene.target ?? (trials?.examMarker ? OBJECTIVE_ANCHOR : null);
   const storyTargetBox =
-    storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : TILE_HEX_BOX;
+    speechTarget?.kind === "actor" ? STORY_FIGURE_BOX : TILE_HEX_BOX;
   const speechAvoids: SpeechAvoid[] = [
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
       : []),
-    ...(storyScene.target
+    ...(speechTarget
       ? [
           {
-            anchor: storyScene.target,
+            anchor: speechTarget,
             box: storyTargetBox,
             clearanceBelow: TUTORIAL_MAP_POINTER_CLEARANCE_PX,
           },
@@ -3848,6 +3876,9 @@ const Sector = (props: SectorProps) => {
             },
           }))}
         />
+      )}
+      {props.isActive && storyScene.villageChooser && (
+        <ExamVillageChooser key={trials?.key} {...storyScene.villageChooser} />
       )}
       {props.isActive && storyScene.conversation && (
         <NpcDialogModal {...storyScene.conversation} />

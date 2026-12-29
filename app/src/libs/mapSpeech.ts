@@ -25,9 +25,11 @@ export type SpeechRect = { left: number; top: number; width: number; height: num
 /**
  * What a bubble should not cover, by how much it matters: a `subject` is a character or a
  * target the player needs to see, `speech` another bubble or a panel over the map that
- * would hide the words, and a `panel` one of the map's own, which can be spared for a moment.
+ * would hide the words, a `panel` one of the map's own, and `hud` the controls drawn over its edges.
  */
-export type SpeechObstacle = SpeechRect & { kind: "subject" | "speech" | "panel" };
+export type SpeechObstacle = SpeechRect & {
+  kind: "subject" | "speech" | "panel" | "hud";
+};
 
 /** Where a bubble goes, with its tail's distance along the edge that faces the speaker. */
 export type SpeechPlacement = {
@@ -45,7 +47,7 @@ const CORNER_PX = 16;
 /** Order of preference when several sides are equally free. */
 const SIDES: readonly SpeechSide[] = ["above", "right", "left", "below"];
 /** What a covered pixel of each costs; covering the speaker defeats the bubble. */
-const COVER_COST = { speaker: 8, subject: 8, speech: 3, panel: 0.5 } as const;
+const COVER_COST = { hud: 10, speaker: 8, subject: 8, speech: 3, panel: 0.5 } as const;
 /** Cost a less preferred side has to save before it is taken. */
 const SIDE_STEP_COST = 250;
 /** Cost that keeps a bubble on the side it already has, so it does not jump. */
@@ -90,9 +92,19 @@ export const placeSpeech = ({
           };
     const left = clamp(raw.left, EDGE_PX, maxLeft);
     const preferred = clamp(raw.top, EDGE_PX, maxTop);
-    // In a narrow viewport a wide bubble can span both the speaker and the
-    // highlighted hex. Allow a short gap to keep the tap target visible.
     const positions = [preferred];
+    // A close-up can fill a phone screen. Only shift a bubble to the edge of
+    // a world control when that control would otherwise hide the words.
+    const bubble = { left, top: preferred, ...size };
+    for (const hud of obstacles) {
+      if (hud.kind !== "hud" || !overlap(bubble, hud)) continue;
+      const edge =
+        hud.top < point.height / 2
+          ? hud.top + hud.height + 4
+          : hud.top - size.height - 4;
+      positions.push(clamp(edge, EDGE_PX, maxTop));
+    }
+    // Leave room between the speaker and a highlighted hex on a narrow map.
     if (side === "above" || side === "below") {
       for (const obstacle of obstacles) {
         if (obstacle.kind !== "subject") continue;

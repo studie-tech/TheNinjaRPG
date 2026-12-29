@@ -214,7 +214,7 @@ export interface TutorialStepConfig {
  */
 export type TutorialMapScene = {
   cast: readonly StoryRole[];
-  offers: "answer" | "claim" | "fight";
+  offers: "answer" | "claim" | "fight" | "walk";
   /**
    * What the speaker says: their own words, or the lesson's or the quest objective's, which
    * the lesson then leaves out.
@@ -1051,19 +1051,20 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "exam-walk",
     chapter: "exam",
     title: "The exam hall",
-    wayLead:
-      "Level 5! Your <b>Road to Genin</b> has begun, and the exam is held right here on Wake Island. Your map marks the hall.",
+    wayLead: `Level ${GENIN_EXAM_LEVEL}! The proctor’s waiting on Wake Island. Your map marks the exam hall.`,
+    scenePage: "/travel",
+    mapScene: {
+      cast: ["proctor"],
+      offers: "walk",
+      says: "Ready? Step up to face my clone.",
+    },
     description: (
       <>
-        The exam is held in the Administration Building, at the{" "}
-        <MapPin className="inline-block h-4 w-4 text-red-500" /> marker. It opens with a
-        fight the moment you arrive. Once its portrait is ready, your active companion
-        joins quest battles like this one and acts on its own. Manage it in{" "}
-        <b>Profile → Pet</b>; its <b>Battle</b> tab has the <b>Join me in battle</b>{" "}
-        switch. Ready?
+        The fight starts at the <MapPin className="inline-block h-4 w-4 text-red-500" />{" "}
+        marker.
       </>
     ),
-    action: "Tap the marker on the Administration Building to walk there.",
+    action: "Tap the exam marker.",
     elementIds: sectorTargetElements,
     teachOnPage: true,
     page: "/travel",
@@ -1076,7 +1077,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "exam",
     title: "The practical test",
     description:
-      "Beat the proctor's clone to pass. No pointers from me now: use every action your bar offers, and take all the time you need. I know you can do this.",
+      "Take your time. You can use anything on your action bar. I know you can do this.",
     action: "Defeat the proctor's clone.",
     page: "/combat",
     relatedValue: TUTORIAL_GENIN_EXAM_QUEST_ID,
@@ -1096,7 +1097,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     mapScene: {
       cast: ["proctor", "clone"],
       offers: "fight",
-      says: "Catch your breath. My clone is waiting whenever you are.",
+      says: "I’ll keep your slip here. Face my clone when you’re ready.",
     },
     page: "/travel",
     relatedValue: TUTORIAL_GENIN_EXAM_QUEST_ID,
@@ -1108,7 +1109,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "exam-tour",
     chapter: "exam",
     title: "Exam passed",
-    description: "You passed! The proctor has one last question for you.",
+    description: "You passed. The proctor’s handing you the pen.",
     action: "Answer the proctor.",
     ...sceneAnswers,
     scenePage: "/travel",
@@ -1128,7 +1129,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "exam",
     title: "Choose your village",
     description:
-      "Every village is a good start. Choose by friends, setting or the elements its bloodline boosts.",
+      "Think about who you’d like beside you on a mission. You can also choose by the setting or the elements a village bloodline boosts.",
     action: "Talk to the proctor to choose your village.",
     ...sceneAnswers,
     scenePage: "/travel",
@@ -1146,7 +1147,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "exam-joined",
     chapter: "exam",
     title: "A new home",
-    description: "Answer <b>Travel home</b>, and I'll show you the way.",
+    description: "Take your slip from the proctor and I’ll show you the way.",
     action: "Answer the proctor.",
     ...sceneAnswers,
     scenePage: "/travel",
@@ -1168,8 +1169,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     description: (
       <>
         Every new Genin reports to their village&apos;s mission hall, at the{" "}
-        <MapPin className="inline-block h-4 w-4 text-red-500" /> marker. Home is a short
-        trip from Wake Island.
+        <MapPin className="inline-block h-4 w-4 text-red-500" /> marker.
       </>
     ),
     action: "Tap Travel home.",
@@ -1184,8 +1184,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     onArrival: {
       description: (
         <>
-          Welcome home. Every new Genin reports to their village&apos;s mission hall, at
-          the <MapPin className="inline-block h-4 w-4 text-red-500" /> marker.
+          Welcome home! Your captain’s by the mission hall. Walk to the{" "}
+          <MapPin className="inline-block h-4 w-4 text-red-500" /> marker to report for
+          duty.
         </>
       ),
       action: "Walk to the marker: tap it on the map.",
@@ -1197,7 +1198,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "exam",
     teaches: ["the Genin exam"],
     title: "Your headband",
-    description: "You made it, Genin. Claim your reward: the rank, and your headband.",
+    description:
+      "The captain has your headband. Claim your Genin rank and I’ll tie it for you.",
     action: "Claim your reward.",
     ...sceneAnswers,
     scenePage: "/travel",

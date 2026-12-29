@@ -88,13 +88,22 @@ export const MapSpeech = ({
       };
     };
     const panels =
+      // The world status, menu and dock are siblings of the sector viewport.
       (
-        layer?.closest("[data-map-root]") ?? layer?.parentElement
+        layer?.closest(".sector-game-map") ??
+        layer?.closest("[data-map-root]") ??
+        layer?.parentElement
       )?.querySelectorAll<HTMLElement>(`[${MAP_HUD_ATTRIBUTE}]`) ?? [];
     // The Activity dock floats over the map on a short screen and would hide the words.
     const dock = document.querySelector("[data-activity-dock]");
     return [
-      ...Array.from(panels, (panel) => ({ ...onLayer(panel), kind: "panel" as const })),
+      ...Array.from(
+        panels,
+        (panel): SpeechObstacle => ({
+          ...onLayer(panel),
+          kind: panel.closest("[data-map-root]") ? "panel" : "hud",
+        }),
+      ),
       ...(dock ? [{ ...onLayer(dock), kind: "speech" as const }] : []),
       ...[...avoided.current.values()].map((rect) => ({
         ...rect,

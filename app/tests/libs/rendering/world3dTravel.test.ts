@@ -28,6 +28,7 @@ import { renderingFrames } from "@/libs/rendering/frameLoop";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import { clearMapSightLine } from "@/libs/rendering/world3d/mapControls";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as roads from "@/libs/rendering/world3d/roads";
 import * as scenes from "@/libs/rendering/world3d/scene";
@@ -202,6 +203,25 @@ const fixture = () => {
   };
   return { state, game, controller, options, advance };
 };
+
+it("turns a lesson past a roof without hiding the speaker or changing the tilt", () => {
+  const camera = new OrthographicCamera();
+  const controls = { object: camera, target: new Vector3() };
+  const player = new Vector3(1, 0, 0);
+  const speaker = new Vector3(-1, 0, 0);
+  camera.position.set(0, 12, 10);
+  clearMapSightLine(controls, player, speaker, (from, eye) =>
+    (from.x > 0 ? eye.z > 8 : eye.x > 0) ? 0.5 : 1,
+  );
+  expect(camera.position.x).toBeLessThan(0);
+  expect(camera.position.z).toBeCloseTo(5);
+  expect(camera.position.y).toBe(12);
+  const adjusted = camera.position.clone();
+  for (const limit of [0, 1]) {
+    clearMapSightLine(controls, player, speaker, () => limit);
+    expect(camera.position).toEqual(adjusted);
+  }
+});
 
 it("resolves quest and dungeon scenery from the travel asset registry", async () => {
   const f = fixture();

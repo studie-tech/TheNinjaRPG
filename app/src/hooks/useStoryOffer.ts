@@ -1,5 +1,6 @@
-import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
+import { TUTORIAL_GENIN_EXAM_QUEST_ID } from "@/drizzle/constants";
 import { useCheckRewards } from "@/layout/Logbook";
+import type { VillageChoiceOption } from "@/layout/VillageChooser";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   dialogChoiceContentId,
@@ -7,7 +8,7 @@ import {
   getQuestClaim,
   hasUnclaimedPredecessorReward,
 } from "@/libs/objectives";
-import { toObjectiveIds } from "@/libs/tutorial";
+import { GENIN_QUEST_OBJECTIVES, toObjectiveIds } from "@/libs/tutorial";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -23,6 +24,10 @@ export type StoryOffer = {
     id: string;
     description: string;
     answers: StoryAnswer[];
+    villageChoice?: {
+      options: readonly VillageChoiceOption[];
+      checkRewards: ReturnType<typeof useCheckRewards>["checkRewards"];
+    };
   };
 };
 
@@ -65,28 +70,35 @@ export const useStoryOffer = (
     objective?.task !== "dialog" ||
     objective.overworldPlacementId ||
     !objectiveIds.includes(objective.id) ||
-    (questId === TUTORIAL_STARTER_QUEST_ID &&
-      hasUnclaimedPredecessorReward(quest, tracker, objective.id))
+    hasUnclaimedPredecessorReward(quest, tracker, objective.id)
   )
     return undefined;
+  const villageChoice =
+    questId === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+    objective.id === GENIN_QUEST_OBJECTIVES.choose
+      ? { options: objective.nextObjectiveId, checkRewards }
+      : undefined;
   return {
     ...base,
     dialog: {
       id: objective.id,
       description: objective.description,
-      answers: objective.nextObjectiveId.map(
-        (entry): StoryAnswer => ({
-          text: entry.text,
-          choose: () =>
-            checkRewards({
-              questId,
-              nextObjectiveId: dialogChoiceContentId(
-                entry.nextObjectiveId,
-                objective.id,
-              ),
+      villageChoice,
+      answers: villageChoice
+        ? []
+        : objective.nextObjectiveId.map(
+            (entry): StoryAnswer => ({
+              text: entry.text,
+              choose: () =>
+                checkRewards({
+                  questId,
+                  nextObjectiveId: dialogChoiceContentId(
+                    entry.nextObjectiveId,
+                    objective.id,
+                  ),
+                }),
             }),
-        }),
-      ),
+          ),
     },
   };
 };

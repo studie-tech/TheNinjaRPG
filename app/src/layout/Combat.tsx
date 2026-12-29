@@ -13,7 +13,11 @@ import { createPortal } from "react-dom";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
-import { AutoBattleTypes, TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
+import {
+  AutoBattleTypes,
+  TUTORIAL_GENIN_EXAM_QUEST_ID,
+  TUTORIAL_STARTER_QUEST_ID,
+} from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type CombatPreferences,
@@ -80,6 +84,7 @@ import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { showMutationToast } from "@/libs/toast";
 import {
   announceTutorialLayout,
+  isGeninExamVictory,
   isTrialsRescue,
   TUTORIAL_COMBAT_TILE_ID,
 } from "@/libs/tutorial";
@@ -584,11 +589,17 @@ const Combat: React.FC<CombatProps> = (props) => {
         // Lemu hands out the ridge reward on the map. Opening the next
         // dialog here would cover the result and skip the rescue scene.
         const rescuedPup = isTrialsRescue(data.battleUpdate, data.result?.outcome);
+        const passedExam = isGeninExamVictory(
+          data.battleUpdate,
+          data.result?.outcome,
+          data.updatedQuestIds,
+        );
         const questId = findConsecutiveQuestId(
           userData?.userQuests.filter(
             ({ quest }) =>
               !isVillageAssignment(quest, userData) &&
-              !(rescuedPup && quest.id === TUTORIAL_STARTER_QUEST_ID),
+              !(rescuedPup && quest.id === TUTORIAL_STARTER_QUEST_ID) &&
+              !(passedExam && quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID),
           ),
           data.updatedQuestIds,
         );

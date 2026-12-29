@@ -1,3 +1,4 @@
+import type { Vector3Like } from "three";
 import {
   Box3,
   BufferGeometry,
@@ -39,6 +40,7 @@ import {
   travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
 import {
+  clearMapSightLine,
   configureMapControls,
   isMapPanKey,
   mapPointerStart,
@@ -189,6 +191,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     dirty = true;
   let viewerId: string | undefined;
   let previewSector: number | undefined;
+  let framedActor: Vector3Like | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -1022,6 +1025,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ? actors.records.get(snapshot.speaker.key)
           : undefined;
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
+      // Test a new lesson actor once. Leave the player's subsequent orbit alone.
+      const actor = snapshot.cameraFocus?.kind === "actor" ? focus?.foot : undefined;
+      if (actor && actor !== framedActor && own && !chase && !manualCamera)
+        clearMapSightLine(game.controls, own, actor, cameraLimit);
+      framedActor = actor;
       let cameraMoving = switchedView;
       if (own && chase) {
         if (!initialBase)

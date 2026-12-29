@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
 import {
+  BLACKSTEEL_PROCTOR_AI_ID,
   IMG_URL_ASSISTANT,
   IMG_URL_HANDPOINTER,
   OrderedQuestTypesInTutorial,
@@ -37,6 +38,7 @@ import {
   GENIN_QUEST_OBJECTIVES,
   getTutorialChapterProgress,
   TUTORIAL_FIGHT_CLAIM_ID,
+  TUTORIAL_HOME_SECTOR,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   TUTORIAL_WAKE_SECTOR,
@@ -53,6 +55,7 @@ import {
 } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
+import { sectorMap } from "../setup/sectorMap";
 
 // Another assistant suite replaces these modules with one synthetic step, and Bun keeps
 // module mocks across files. Query-suffixed imports load the real definitions again.
@@ -77,7 +80,7 @@ const {
 } = steps;
 const { default: LevelUpBtn } = await import("@/layout/LevelUpBtn");
 const { default: TutorialAssistant } = await import("@/layout/TutorialAssistant");
-const { spokenStepAtom } = await import("@/hooks/useStoryScene");
+const { spokenStepAtom, useStoryScene } = await import("@/hooks/useStoryScene");
 
 type Profile = {
   userId: string;
@@ -94,6 +97,7 @@ type Profile = {
   maxStamina: number;
   curChakra: number;
   maxChakra: number;
+  activePetId?: string;
   petAcquisitions: number;
   items?: readonly { itemId: string }[];
   playedBefore?: boolean;
@@ -282,6 +286,14 @@ beforeEach(() => {
     quests: {
       retryBattle: {
         useMutation: () => ({ mutate: state.retryBattle, isPending: false }),
+      },
+    },
+    travel: {
+      getStoryCast: {
+        useQuery: () => ({
+          data: { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } },
+          isPending: false,
+        }),
       },
     },
     village: {
@@ -1391,19 +1403,21 @@ describe("fight placement", () => {
     }
   });
 
-  it.each([0, 1])(
-    "explains companion combat before the exam with %i existing bonds",
-    (petAcquisitions) => {
-      const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
-      const view = show(walk, { petAcquisitions }, "/travel");
-      const text = lesson(view, "The exam hall").textContent;
-      expect(text).toContain("portrait is ready");
-      expect(text).toContain("acts on its own");
-      expect(text).toContain("Profile → Pet");
-      expect(text).toContain("Join me in battle");
-      expect(state.saveStep).not.toHaveBeenCalled();
-    },
-  );
+  it("explains companion combat before the exam only with an active companion", () => {
+    const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
+    const without = show(walk, { playedBefore: true, petAcquisitions: 0 }, "/travel");
+    expect(lesson(without, "The exam hall").textContent).not.toContain(
+      "Join me in battle",
+    );
+    without.unmount();
+    const view = show(walk, { petAcquisitions: 1, activePetId: "pup" }, "/travel");
+    const text = lesson(view, "The exam hall").textContent;
+    expect(text).toContain("portrait is ready");
+    expect(text).toContain("acts on its own");
+    expect(text).toContain("Profile → Pet");
+    expect(text).toContain("Join me in battle");
+    expect(state.saveStep).not.toHaveBeenCalled();
+  });
 
   it("says where it is going while a battle starts, never an empty dock", () => {
     vi.useFakeTimers();
@@ -2776,25 +2790,70 @@ describe("quest steps", () => {
     });
   });
 
-  it("returns focus to the reopen button when the village chooser hides", () => {
+  it("reopens the village chooser through the proctor after collapsing Activity or switching to Quests", async () => {
     const index = TUTORIAL_STEPS.findIndex(
       (step) => step.id === TUTORIAL_VILLAGE_CHOICE_STEP_ID,
     );
     const step = TUTORIAL_STEPS[index]!;
+    const map = sectorMap(30, 30, undefined, { sector: TUTORIAL_HOME_SECTOR });
+    const scenery = { sceneryReady: async () => undefined, isTileCovered: () => false };
+    spies.push(vi.spyOn(logbook, "LogbookEntry").mockImplementation(() => null));
+    const Proctor = () => {
+      const scene = useStoryScene({
+        userId: state.profile.userId,
+        step,
+        trials: { key: "exam", id: step.id },
+        sector: map.sector,
+        map,
+        scenery,
+        getPosition: () => ({ x: 13, y: 8 }),
+        getNow: () => 0,
+        onCastChange: () => undefined,
+      });
+      const proctor = scene.withCast([])[0];
+      return (
+        <>
+          {proctor && (
+            <button type="button" onClick={() => scene.onStoryTap(proctor.userId)}>
+              Proctor
+            </button>
+          )}
+          {scene.lines[0]?.footer}
+        </>
+      );
+    };
     const view = show(
       index,
-      dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      {
+        ...dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+        sector: map.sector,
+      },
+      "/travel",
+      <Proctor />,
     );
-    // The proctor waits on the map, and the lesson's own button only helps a stuck player.
-    const onMap = document.createElement("div");
-    onMap.id = "tutorial-story-answers";
-    const talk = document.createElement("button");
-    onMap.append(talk);
-    document.body.append(onMap);
-    fireEvent.click(view.getByRole("button", { name: "Not yet, let me look around" }));
-    expect(document.activeElement).toBe(talk);
+    await act(async () => undefined);
+    const hide = () =>
+      fireEvent.click(
+        view.getByRole("button", { name: "Not yet, let me look around" }),
+      );
+    hide();
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Choose my village" }),
+    );
     expect(view.queryByRole("button", { name: "Choose your village" })).toBeNull();
-    onMap.remove();
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    fireEvent.click(view.getByRole("button", { name: "Proctor" }));
+    await view.findByRole("button", { name: "Not yet, let me look around" });
+    hide();
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), { button: 0 });
+    expect(
+      view.getByRole("tab", { name: "Quests" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Choose my village" }));
+    expect(
+      view.getByRole("button", { name: "Not yet, let me look around" }),
+    ).toBeTruthy();
+    expect(state.checkRewards).not.toHaveBeenCalled();
   });
 
   it("claims a finished objective's reward from the lesson", () => {
@@ -3225,6 +3284,7 @@ describe("quest steps", () => {
     const steps = TUTORIAL_STEPS.filter((step) => step.mapScene);
     expect(steps.map((step) => step.id)).toEqual([
       "mission-claim-pup",
+      "exam-walk",
       "exam-proctor-retry",
       "exam-tour",
       "exam-choose",

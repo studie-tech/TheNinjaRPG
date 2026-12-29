@@ -1,5 +1,6 @@
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import { isWanderTile } from "@/libs/overworldWander";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import type { StoryLandmark } from "@/libs/rendering/travelPlacements";
@@ -8,6 +9,7 @@ import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/ty
 import {
   getNeighborCoordinates,
   getSectorTile,
+  isWalkableCoordinate,
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -120,3 +122,60 @@ export function villageCast(
   }
   return { actors, visitors, landmarks };
 }
+
+/** The captain already stationed beside the selected hall. Only lessons lack the village cast. */
+export function examOfficer(
+  map: NormalizedSectorMap,
+  report: { id: string; marker: SectorCoordinate },
+  guided: boolean,
+) {
+  const post = officerPost(map.anchors);
+  const resident = post?.post?.resident;
+  const word = EXAM_GREETING[report.id];
+  if (
+    !word ||
+    post?.key !== "hall.dispatch" ||
+    !resident ||
+    resident.name !== word.speaker ||
+    resident.onVisit
+  )
+    return;
+  const at = postCells(post)[1];
+  if (
+    !at ||
+    !isWalkableCoordinate(map, at) ||
+    oddQHexDistance(at.x, at.y, report.marker.x, report.marker.y) !== 1
+  )
+    return;
+  const role = `post:${post.key}`;
+  return {
+    key: storyActorKey(role),
+    role,
+    name: resident.name,
+    line: word.line,
+    actor: guided ? villageCast({ ...map, anchors: [post] }).actors[0] : undefined,
+  };
+}
+
+const EXAM_GREETING: Record<string, { speaker: string; line: string }> = {
+  pBq1F: {
+    speaker: "Captain Kaede",
+    line: "You held on to your slip all the way here? I lost mine twice between the gate and this desk.",
+  },
+  k3Joa: {
+    speaker: "Captain Fuyu",
+    line: "Just a moment. I’m warming the plate between my hands. I still remember the jolt I got from mine.",
+  },
+  lhFP_: {
+    speaker: "Captain Daigo",
+    line: "I can read every stroke. Must be my oilcloth. Here’s what I wrapped in the other half.",
+  },
+  dHuAY: {
+    speaker: "Captain Saburo",
+    line: "You left the sand outside, did you? Good. Now tell me how it got in here.",
+  },
+  IhGF0: {
+    speaker: "Captain Shino",
+    line: "I promised the night patrol I’d keep it down. Come closer. I only get to say this once.",
+  },
+};

@@ -12,6 +12,7 @@ import {
   TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
+import { maskBattle } from "@/libs/combat/masking";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import {
   canPositionTutorialHighlight,
@@ -40,6 +41,7 @@ import {
   hasOutgrownTutorial,
   hasStruckThisRound,
   isDialogAheadOfLesson,
+  isGeninExamVictory,
   isJutsuAheadOfLesson,
   isStarterObjectiveSatisfied,
   isTrialsRescue,
@@ -67,6 +69,7 @@ import {
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 
 /**
  * Read the step source and slice it to the array, so `id:` keys elsewhere in
@@ -1903,5 +1906,154 @@ describe("getTutorialFightNudge", () => {
 
   it("ignores an action the fight does not offer", () => {
     expect(nudge({ kind: "action", actionId: "unknown" }, basicAttack)).toBeUndefined();
+  });
+});
+
+describe("Road to Genin map scenes", () => {
+  const { choose, report, win, proctor } = GENIN_QUEST_OBJECTIVES;
+  const questId = TUTORIAL_GENIN_EXAM_QUEST_ID;
+  const student = (sector: number, objectives: object[], goals: object[]) =>
+    ({
+      userId: "student",
+      tutorialOn: false,
+      status: "AWAKE",
+      sector,
+      userQuests: [
+        {
+          id: "exam",
+          questId,
+          completed: 0,
+          quest: {
+            consecutiveObjectives: true,
+            content: { objectives, reward: { reward_rank: "GENIN" } },
+          },
+        },
+      ],
+      questData: [{ id: questId, goals }],
+    }) as unknown as Parameters<typeof getTrialsMapScene>[0];
+
+  it("recognizes the proctor victory in a masked quest result without exposing its source", () => {
+    const battle = makeCompleteBattle({
+      battleType: "QUEST",
+      usersState: [
+        makeBattleUser("student"),
+        makeBattleUser("clone", { isAi: true, controllerId: BLACKSTEEL_PROCTOR_AI_ID }),
+      ],
+      extraState: { questBattleSource: { questId, objectiveId: proctor } },
+    });
+    const result = maskBattle(battle, "student");
+    expect(result.extraState).not.toHaveProperty("questBattleSource");
+    expect(isGeninExamVictory(result, "Won", [questId])).toBe(true);
+    expect(isGeninExamVictory(result, "Won", [TUTORIAL_STARTER_QUEST_ID])).toBe(false);
+    expect(isGeninExamVictory(result, "Lost", [questId])).toBe(false);
+    expect(
+      isGeninExamVictory({ ...result, battleType: "ARENA" }, "Won", [questId]),
+    ).toBe(false);
+    for (const foe of [
+      { isAi: true, controllerId: BLACKSTEEL_DOUBLE_AI_ID },
+      { isAi: false, controllerId: BLACKSTEEL_PROCTOR_AI_ID },
+    ])
+      expect(
+        isGeninExamVictory({ ...result, usersState: [foe] }, "Won", [questId]),
+      ).toBe(false);
+  });
+
+  it("offers a rematch only after a loss and recovery", () => {
+    const awake = (recentlyDied: boolean) =>
+      student(
+        222,
+        [{ id: proctor, task: "start_battle" }],
+        [{ id: proctor, done: false, recentlyDied }],
+      );
+    expect(getTrialsMapScene(awake(false), 222)).toBeUndefined();
+    const retry = awake(true);
+    expect(getTrialsMapScene(retry, 222)?.id).toBe("exam-proctor-retry");
+    expect(
+      getTrialsMapScene({ ...retry, status: "HOSPITALIZED" }, 222),
+    ).toBeUndefined();
+    expect(
+      getTrialsMapScene({ ...retry, tutorialOn: true }, 222, "exam-proctor"),
+    ).toBeUndefined();
+    expect(getTrialsMapScene({ ...retry, userQuests: [] }, 222)).toBeUndefined();
+    expect(getTrialsMapScene({ ...retry, questData: [] }, 222)).toBeUndefined();
+  });
+
+  it("keeps the first test on Wake but lets a recovered student finish the interview at home", () => {
+    const { exam, tour, join } = GENIN_QUEST_OBJECTIVES;
+    for (const tutorialOn of [true, false]) {
+      const sector = TUTORIAL_HOME_SECTOR;
+      const home = student(
+        sector,
+        [
+          {
+            id: exam,
+            task: "move_to_location",
+            sector: 222,
+            longitude: 13,
+            latitude: 8,
+          },
+        ],
+        [{ id: exam, done: false }],
+      );
+      expect(
+        getTrialsMapScene({ ...home, tutorialOn }, sector, "exam-walk"),
+      ).toBeUndefined();
+      for (const [id, lesson] of [
+        [proctor, "exam-proctor-retry"],
+        [tour, "exam-tour"],
+        [choose, "exam-choose"],
+        [join[0], "exam-joined"],
+      ] as const) {
+        const recovered = student(
+          sector,
+          [{ id, task: id === proctor ? "start_battle" : "dialog" }],
+          [{ id, done: false, recentlyDied: id === proctor }],
+        );
+        expect(
+          getTrialsMapScene({ ...recovered, tutorialOn }, sector, lesson)?.id,
+        ).toBe(lesson);
+      }
+    }
+  });
+
+  it("uses only the selected home even when every report has a saved location", () => {
+    const hall = { longitude: 16, latitude: 12 };
+    const villages = [724, 177, 1335, 1538, 1490];
+    const objectives = [
+      {
+        id: choose,
+        task: "dialog",
+        nextObjectiveId: report.map((id) => ({ text: id, nextObjectiveId: id })),
+      },
+      ...report.map((id) => ({ id, task: "move_to_location", nextObjectiveId: win })),
+      { id: win, task: "win_quest" },
+    ];
+    for (const [i, sector] of villages.entries()) {
+      const selected = report[i];
+      const arrived = student(sector, objectives, [
+        { id: choose, done: true, selectedNextObjectiveId: selected },
+        ...report.map((id, index) => ({
+          id,
+          sector: villages[index],
+          ...hall,
+          done: id === selected,
+          selectedNextObjectiveId: id === selected ? win : undefined,
+        })),
+        { id: win, done: true },
+      ]);
+      expect(getTrialsMapScene(arrived, sector)).toMatchObject({
+        id: "exam-claim",
+        report: { id: selected, marker: { x: 16, y: 12 } },
+      });
+      const other = sector === 724 ? 177 : 724;
+      expect(getTrialsMapScene({ ...arrived, sector: other }, other)).toBeUndefined();
+      expect(
+        getTrialsMapScene({ ...arrived, tutorialOn: true }, sector, "exam-report"),
+      ).toBeUndefined();
+      const completed = arrived.userQuests.map((row) => ({ ...row, completed: 1 }));
+      expect(
+        getTrialsMapScene({ ...arrived, userQuests: completed }, sector),
+      ).toBeUndefined();
+    }
   });
 });

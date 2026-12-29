@@ -102,7 +102,11 @@ export function SectorPlayerStatus({
 
   return (
     <>
-      <section className="sector-player-status" aria-label="Character status">
+      <section
+        className="sector-player-status"
+        aria-label="Character status"
+        data-map-hud
+      >
         <Link
           href="/profile"
           className="player-status-avatar"

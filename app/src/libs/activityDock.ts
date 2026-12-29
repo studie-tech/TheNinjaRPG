@@ -10,8 +10,13 @@ export const activityDockStateAtom = atom<{
 }>({ userId: null, panelId: null, open: false, hasNews: false });
 
 /** Navigation requests are scoped to the character that owns the mounted dock. */
-export const activityDockRequestAtom = atom({
-  userId: null as string | null,
+export const activityDockRequestAtom = atom<{
+  userId: string | null;
+  sequence: number;
+  open: boolean;
+  tab?: "tutorial";
+}>({
+  userId: null,
   sequence: 0,
   open: false,
 });

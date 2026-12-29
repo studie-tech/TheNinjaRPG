@@ -307,21 +307,26 @@ export const planStoryScene = (info: {
 export const planStoryMeeting = (info: {
   cast: readonly StoryRole[];
   player: Tile;
+  /** Keep a walk destination clear while its greeter stands beside it. */
+  beside?: Tile;
   isOpen: (tile: Tile) => boolean;
   isCovered: (tile: Tile) => boolean;
   startAt: number;
 }): StoryScene | undefined => {
   const { cast, player, isOpen, isCovered, startAt } = info;
   const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
-  const reach = walkFrom(player, isOpen, 3);
+  const candidates = info.beside
+    ? getNeighborCoordinates(info.beside).filter(
+        (tile) => isOpen(tile) && !isCovered(tile),
+      )
+    : [...walkFrom(player, isOpen, 3).values()].map((entry) => entry.tile);
   const taken = new Set([key(player)]);
   const standing: Tile[] = [];
   for (const _ of cast) {
     const speaker = standing[0];
     const from = speaker ?? player;
     const wanted = speaker ? 1 : 2;
-    const tile = [...reach.values()]
-      .map((entry) => entry.tile)
+    const tile = candidates
       .filter((entry) => !taken.has(key(entry)))
       .map((entry) => ({
         entry,

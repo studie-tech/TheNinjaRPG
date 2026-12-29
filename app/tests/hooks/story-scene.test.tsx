@@ -6,6 +6,8 @@ import {
   ARRIVAL_PUP_AI_ID,
   BLACKSTEEL_COURIER_AI_ID,
   BLACKSTEEL_DOUBLE_AI_ID,
+  BLACKSTEEL_PROCTOR_AI_ID,
+  TUTORIAL_GENIN_EXAM_QUEST_ID,
 } from "@/drizzle/constants";
 import * as questFight from "@/hooks/useQuestFight";
 import * as storyOffer from "@/hooks/useStoryOffer";
@@ -15,9 +17,19 @@ import {
   useStoryScene,
 } from "@/hooks/useStoryScene";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { type StoryActorArt, storyPlacementId } from "@/libs/storyActors";
-import { TUTORIAL_AMBUSH_STEP_ID, TUTORIAL_CAPTURE_STEP_ID } from "@/libs/tutorial";
+import {
+  type StoryActorArt,
+  storyActorKey,
+  storyPlacementId,
+} from "@/libs/storyActors";
+import {
+  GENIN_QUEST_OBJECTIVES,
+  TUTORIAL_AMBUSH_STEP_ID,
+  TUTORIAL_CAPTURE_STEP_ID,
+  TUTORIAL_WAKE_SECTOR,
+} from "@/libs/tutorial";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { sectorMap } from "../setup/sectorMap";
 
@@ -225,4 +237,178 @@ it("marks the live pup and directs both ridge taps to the walk", async () => {
   expect(view.result.current.closeUp).toBeUndefined();
   expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
   expect(start).not.toHaveBeenCalled();
+});
+
+const exam = { questId: TUTORIAL_GENIN_EXAM_QUEST_ID, isPending: false };
+const proctor = storyPlacementId("proctor");
+const wake = { ...map, sector: TUTORIAL_WAKE_SECTOR };
+const atWake = {
+  step: undefined,
+  sector: wake.sector,
+  map: wake,
+  scenery,
+  getPosition: () => ({ x: 13, y: 7 }),
+  getNow: () => now,
+  onCastChange: () => undefined,
+};
+
+it("keeps the first test automatic and only lets the clone take a rematch", async () => {
+  const marker = { x: 13, y: 8 };
+  let retry = false;
+  const view = renderHook(() =>
+    useStoryScene({
+      ...atWake,
+      trials: retry
+        ? { key: "wake", id: "exam-proctor-retry" }
+        : { key: "wake", id: "exam-walk", examMarker: marker },
+    }),
+  );
+  await act(async () => undefined);
+  expect(castOf(view)).toEqual([]);
+  expect(view.result.current.lines).toEqual([]);
+  castArt = { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } };
+  view.rerender();
+  expect(castOf(view)[0]?.npcWalk?.tiles[0]).not.toEqual(marker);
+  expect(view.result.current.onStoryTap(proctor)).toEqual({ walkTo: marker });
+  expect(view.result.current.closeUp).toBeUndefined();
+  retry = true;
+  view.rerender();
+  expect(questFight.useQuestFight).toHaveBeenLastCalledWith({
+    questId: exam.questId,
+    battleId: GENIN_QUEST_OBJECTIVES.proctor,
+  });
+  const clone = storyPlacementId("clone");
+  expect(
+    castOf(view)
+      .filter((a) => a.npcInteractionType === "HOSTILE")
+      .map((a) => a.userId),
+  ).toEqual([clone]);
+  expect(view.result.current.onStoryTap(proctor)).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+  expect(view.result.current.onStoryTap(clone)?.attacked?.userId).toBe(clone);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the proctor through a free choice and cancels taps when the conversation changes", async () => {
+  castArt = { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } };
+  const checkRewards = vi.fn();
+  const villageChoice = {
+    options: [{ text: "Akikaze", nextObjectiveId: GENIN_QUEST_OBJECTIVES.join[0] }],
+    checkRewards,
+  };
+  const question = vi.spyOn(storyOffer, "useStoryOffer");
+  const talk = (id: string) =>
+    question.mockReturnValue({
+      ...exam,
+      dialog: {
+        id,
+        description: "Welcome.",
+        answers: [],
+        villageChoice: id === GENIN_QUEST_OBJECTIVES.choose ? villageChoice : undefined,
+      },
+    });
+  let id = "exam-tour";
+  talk(GENIN_QUEST_OBJECTIVES.tour);
+  const view = renderHook(() =>
+    useStoryScene({ ...atWake, trials: { key: "wake", id } }),
+  );
+  await act(async () => undefined);
+  const walk = castOf(view)[0]?.npcWalk;
+  expect(view.result.current.dialogId).toBe(GENIN_QUEST_OBJECTIVES.tour);
+  id = "exam-choose";
+  talk(GENIN_QUEST_OBJECTIVES.choose);
+  view.rerender();
+  expect(castOf(view)[0]?.npcWalk).toBe(walk);
+  expect(view.result.current.villageChooser?.options).toBe(villageChoice.options);
+  act(() => view.result.current.villageChooser?.onHide());
+  expect(view.result.current.villageChooser).toBeUndefined();
+  view.result.current.onStoryTap(proctor);
+  pass(110);
+  expect(view.result.current.villageChooser?.options).toBe(villageChoice.options);
+  expect(view.result.current.conversation).toBeNull();
+  view.result.current.onStoryTap(proctor);
+  id = "exam-joined";
+  talk(GENIN_QUEST_OBJECTIVES.join[0]);
+  view.rerender();
+  pass(110);
+  expect(castOf(view)[0]?.npcWalk).toBe(walk);
+  expect(view.result.current.villageChooser).toBeUndefined();
+  expect(checkRewards).not.toHaveBeenCalled();
+  expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
+});
+
+it("projects only the guided officer, then reuses the village resident for the same claim", async () => {
+  const report = { id: GENIN_QUEST_OBJECTIVES.report[0], marker: { x: 16, y: 12 } };
+  const home = sectorMap(26, 26, undefined, {
+    sector: 724,
+    anchors: [
+      {
+        key: "hall.dispatch",
+        x: 17,
+        y: 13,
+        post: {
+          side: 1,
+          resident: { ...dutyOfficer, name: "Captain Kaede", isDutyOfficer: true },
+        },
+      },
+    ],
+  });
+  const claim = vi.fn();
+  let id = "exam-report";
+  let guided = true;
+  const visit = renderHook(() =>
+    useStoryScene({
+      ...atWake,
+      map: home,
+      sector: home.sector,
+      getPosition: () => report.marker,
+      trials: id ? { key: "home", id, report } : undefined,
+      atReport: id === "exam-claim",
+      step: guided ? TUTORIAL_STEPS.find((step) => step.id === id) : undefined,
+    }),
+  );
+  const role = "post:hall.dispatch";
+  const placement = storyPlacementId(role);
+  expect(castOf(visit).map((actor) => actor.userId)).toEqual([placement]);
+  expect(visit.result.current.onStoryTap(placement)).toEqual({ walkTo: report.marker });
+  expect(visit.result.current.lines).toEqual([]);
+  id = "exam-claim";
+  vi.spyOn(storyOffer, "useStoryOffer").mockReturnValue({
+    ...exam,
+    claim: { claim, label: "Claim Genin rank" },
+  });
+  visit.rerender();
+  await act(async () => undefined);
+  expect(visit.result.current.lines).toHaveLength(1);
+  expect(visit.result.current.lines[0]).toMatchObject({
+    speaker: "Captain Kaede",
+    anchor: { kind: "actor", key: storyActorKey(role) },
+  });
+  expect(visit.result.current.lines[0]?.footer).toBeTruthy();
+  expect(castOf(visit).map((actor) => actor.userId)).toEqual([
+    storyPlacementId("lemu"),
+    placement,
+  ]);
+  expect(getDefaultStore().get(spokenStepAtom)).toEqual({
+    stepId: id,
+    words: "lesson",
+  });
+  guided = false;
+  visit.rerender();
+  expect(castOf(visit).map((actor) => actor.userId)).toEqual([
+    storyPlacementId("lemu"),
+  ]);
+  expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
+  pass(4000);
+  expect(visit.result.current.closeUp).toBeUndefined();
+  act(() => {
+    visit.result.current.onStoryTap(placement);
+  });
+  expect(visit.result.current.closeUp?.key).toBe(storyActorKey(role));
+  expect(claim).not.toHaveBeenCalled();
+  id = "";
+  visit.rerender();
+  expect(visit.result.current.onStoryTap(placement)).toBeNull();
+  expect(visit.result.current.lines).toEqual([]);
+  expect(visit.result.current.closeUp).toBeUndefined();
 });

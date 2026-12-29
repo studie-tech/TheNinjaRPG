@@ -30,6 +30,18 @@ const overlaps = (a: SpeechRect, b: SpeechRect) =>
   b.top < a.top + a.height;
 
 describe("placeSpeech", () => {
+  it("keeps a close-up reply between the status bar and dock on a phone", () => {
+    const status = { left: 0, top: 6, width: 230, height: 55, kind: "hud" as const };
+    const dock = { ...status, top: 525 };
+    const bubble = place({ x: 115, width: 230, top: 110, foot: 600, tile: 340 }, [
+      status,
+      dock,
+    ]);
+    expect(bubble.side).toBe("above");
+    for (const panel of [status, dock])
+      expect(overlaps({ ...bubble, ...size }, panel)).toBe(false);
+  });
+
   it("stands over its speaker, its tail on them", () => {
     expect(place()).toEqual({
       side: "above",

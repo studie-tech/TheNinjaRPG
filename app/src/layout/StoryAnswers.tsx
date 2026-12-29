@@ -22,7 +22,10 @@ export const StoryAnswers = ({
     <Loader2 className="mr-2 size-4 shrink-0 animate-spin" aria-hidden="true" />
   ) : null;
   const controls =
-    offer.claim || (onTalk && offer.dialog && offer.dialog.answers.length > 1)
+    offer.claim ||
+    (onTalk &&
+      offer.dialog &&
+      (offer.dialog.villageChoice || offer.dialog.answers.length > 1))
       ? [
           offer.claim
             ? { text: offer.claim.label, choose: offer.claim.claim }

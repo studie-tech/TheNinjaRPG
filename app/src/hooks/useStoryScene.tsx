@@ -1,15 +1,17 @@
 import { atom, useSetAtom } from "jotai";
 import type { ComponentProps } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { IMG_URL_ASSISTANT, TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { useQuestFight } from "@/hooks/useQuestFight";
 import { type StoryOffer, useStoryOffer } from "@/hooks/useStoryOffer";
 import type { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { StoryAnswers } from "@/layout/StoryAnswers";
+import { activityDockRequestAtom } from "@/libs/activityDock";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
 import { isWanderTile } from "@/libs/overworldWander";
+import { examOfficer } from "@/libs/quest/villageCast";
 import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTile, postCells } from "@/libs/sector-map/validation";
@@ -92,9 +94,12 @@ const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
  * and the scene as it ends.
  */
 export const useStoryScene = (info: {
+  userId?: string;
   step: TutorialStepConfig | undefined;
   /** A Trials scene follows the attempt even when lessons are off. */
   trials?: ReturnType<typeof getTrialsMapScene>;
+  /** The selected hall marker has been reached and the visible walk has stopped. */
+  atReport?: boolean;
   /** The viewer's sector and where they stand in it, once the map shows it. */
   sector: number;
   map: NormalizedSectorMap | undefined;
@@ -112,14 +117,35 @@ export const useStoryScene = (info: {
     info.step ?? (trials && TUTORIAL_STEPS.find((entry) => entry.id === trials.id));
   const guided = !!info.step;
   const stepId = step?.id;
-  const mapScene = step?.mapScene;
+  const offer = useStoryOffer(step?.mapScene && step);
+  const { map, sector, userId } = info;
+  const report = trials?.report;
+  const officer = useMemo(
+    () =>
+      report && map?.sector === sector ? examOfficer(map, report, guided) : undefined,
+    [map, report, sector, guided],
+  );
+  const captain = stepId === "exam-claim" && info.atReport ? officer : undefined;
+  const mapScene =
+    (step?.chapter === "exam" && !trials && stepId !== "exam-claim") ||
+    (stepId === "exam-claim" && (!offer?.claim || (!guided && !captain)))
+      ? undefined
+      : step?.mapScene;
   const opening = stepId ? OPENING_KINDS[stepId] : undefined;
   const kind: StorySceneKind | undefined = trials?.ridge
     ? "ridge"
     : (opening ?? (mapScene && "meeting"));
   // One scene lasts through the lessons that share its figures and place.
   const sceneKey = trials
-    ? [trials.key, trials.id, trials.ridge?.x, trials.ridge?.y].join(":")
+    ? [
+        trials.key,
+        trials.examMarker ? trials.id : (mapScene?.cast.join() ?? trials.id),
+        trials.ridge?.x,
+        trials.ridge?.y,
+        trials.examMarker?.x,
+        trials.examMarker?.y,
+        captain?.key,
+      ].join(":")
     : mapScene
       ? mapScene.cast.join()
       : kind;
@@ -130,11 +156,12 @@ export const useStoryScene = (info: {
   });
   const [staged, setScene] = useState<{
     key: string;
+    map: NormalizedSectorMap;
     plan: StoryScene;
     startAt: number;
     missedChase: boolean;
   }>();
-  const scene = staged?.key === sceneKey ? staged : undefined;
+  const scene = staged?.key === sceneKey && staged?.map === map ? staged : undefined;
   const [flash, setFlash] = useState(0);
   const [smoke, setSmoke] = useState(0);
   const [spoken, setSpoken] = useState<StoryLineId[]>([]);
@@ -162,14 +189,24 @@ export const useStoryScene = (info: {
       clearTimeout(timer);
     };
   }, [kind, scenery]);
+  const proctorArt = art?.[CAST_AI_IDS.proctor];
   const isStageable =
-    !!kind && !!scenery && settled === scenery && !!info.map && !isPending;
+    !!kind &&
+    !!scenery &&
+    settled === scenery &&
+    !!map &&
+    !isPending &&
+    (mapScene?.cast[0] !== "proctor" ||
+      !!proctorArt?.avatar ||
+      (!!proctorArt &&
+        "spriteAppearance" in proctorArt &&
+        !!proctorArt.spriteAppearance));
   useEffect(() => {
     if (!isStageable || !kind || !scenery || !sceneKey) {
       setScene(undefined);
       return;
     }
-    const { map, sector, getPosition, getNow } = infoRef.current;
+    const { getPosition, getNow } = infoRef.current;
     const player = getPosition();
     const { trials, mapScene } = infoRef.current;
     if (!map || !player) return;
@@ -180,7 +217,9 @@ export const useStoryScene = (info: {
     const ground = {
       player,
       isOpen: (tile: { x: number; y: number }) =>
-        isWanderTile(getSectorTile(map, tile), false),
+        isWanderTile(getSectorTile(map, tile), false) &&
+        (!trials?.report ||
+          !posts.some((post) => post.x === tile.x && post.y === tile.y)),
       isCovered: (tile: { x: number; y: number }) =>
         posts.some((post) => post.x === tile.x && post.y === tile.y) ||
         scenery.isTileCovered(sector, tile),
@@ -190,7 +229,12 @@ export const useStoryScene = (info: {
       kind === "ambush" && !infoRef.current.step && seenAmbush.current === sceneKey;
     let plan =
       kind === "meeting"
-        ? mapScene && planStoryMeeting({ ...ground, cast: mapScene.cast })
+        ? mapScene &&
+          planStoryMeeting({
+            ...ground,
+            cast: mapScene.cast,
+            beside: trials?.examMarker,
+          })
         : planStoryScene({
             ...ground,
             kind: repeat ? "standoff" : kind,
@@ -209,6 +253,7 @@ export const useStoryScene = (info: {
     if (kind === "ambush") seenAmbush.current = sceneKey;
     setScene({
       key: sceneKey,
+      map,
       plan,
       startAt,
       missedChase: kind === "ambush" && (isReduced || plan.kind !== "ambush"),
@@ -224,7 +269,7 @@ export const useStoryScene = (info: {
       timers.forEach(clearTimeout);
       setPlaying(false);
     };
-  }, [kind, sceneKey, isStageable, scenery, setPlaying]);
+  }, [kind, sceneKey, isStageable, map, sector, scenery, setPlaying]);
 
   // Each line stands for its own stretch of the scene.
   const setSpokenStep = useSetAtom(spokenStepAtom);
@@ -258,12 +303,10 @@ export const useStoryScene = (info: {
   // A figure takes the map's attack control once its fight is the player's to start.
   const isRematch = mapScene?.offers === "fight";
   const fight = useQuestFight(
-    isRematch && typeof info.step?.relatedValue === "string"
+    isRematch && typeof step?.relatedValue === "string"
       ? {
-          questId: info.step.relatedValue,
-          battleId: info.step.objectiveId
-            ? toObjectiveIds(info.step.objectiveId)[0]
-            : "",
+          questId: step.relatedValue,
+          battleId: step.objectiveId ? toObjectiveIds(step.objectiveId)[0] : "",
         }
       : {
           questId: TUTORIAL_STARTER_QUEST_ID,
@@ -275,15 +318,37 @@ export const useStoryScene = (info: {
   const canAttack =
     !!fight && !!foe && spoken.includes(isRematch ? "meeting" : "challenge");
   // A speaker takes the talk control while they wait for an answer.
-  const offer = useStoryOffer(mapScene && step);
   const speaker = mapScene?.cast[0];
   const isVillageChoice = stepId === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
   const setVillageChoiceHidden = useSetAtom(villageChoiceHiddenAtom);
+  const requestActivity = useSetAtom(activityDockRequestAtom);
   const [talkingId, setTalkingId] = useState<string>();
+  const [choiceHidden, setChoiceHidden] = useState(false);
+  const delayedTalk = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLayoutEffect(() => {
+    setChoiceHidden(false);
+    setTalkingId(undefined);
+    return () => clearTimeout(delayedTalk.current);
+  }, [scene, stepId, offer?.dialog?.id]);
   const canTalk =
-    !!offer?.dialog && mapScene?.offers === "answer" && spoken.includes("meeting");
-  const talk = () =>
-    isVillageChoice ? setVillageChoiceHidden(false) : setTalkingId(offer?.dialog?.id);
+    !!scene &&
+    !!offer?.dialog &&
+    mapScene?.offers === "answer" &&
+    spoken.includes("meeting");
+  const talk = () => {
+    if (!isVillageChoice) setTalkingId(offer?.dialog?.id);
+    else if (guided) {
+      // The chooser lives in the tutorial tab, unmounted while Activity is closed or on Quests.
+      setVillageChoiceHidden(false);
+      if (userId)
+        requestActivity((current) => ({
+          userId,
+          sequence: current.sequence + 1,
+          open: true,
+          tab: "tutorial",
+        }));
+    } else setChoiceHidden(false);
+  };
   const missedChase =
     stepId === TUTORIAL_AMBUSH_STEP_ID &&
     (scene?.missedChase || !art?.[CAST_AI_IDS.pup] || !art?.[CAST_AI_IDS.courier]);
@@ -293,7 +358,7 @@ export const useStoryScene = (info: {
       const text =
         step &&
         (line.id === "meeting"
-          ? says && spokenTextOf(says, step, offer)
+          ? (captain?.line ?? (says && spokenTextOf(says, step, offer)))
           : line.id === "challenge" && missedChase
             ? "First that violet flash, then two little yelps. A masked hunter’s after the pup. Break the smoke double and we can follow."
             : lineText(line.id, step));
@@ -302,8 +367,13 @@ export const useStoryScene = (info: {
             {
               // The bubble of an answered question is replaced by the next one's.
               id: `${step.id}:${line.id}:${offer?.dialog?.id ?? ""}`,
-              anchor: { kind: "actor" as const, key: storyRoleKey(line.role) },
-              speaker: line.role === "pup" ? undefined : CAST_NAMES[line.role],
+              anchor: {
+                kind: "actor" as const,
+                key: captain?.key ?? storyRoleKey(line.role),
+              },
+              speaker:
+                captain?.name ??
+                (line.role === "pup" ? undefined : CAST_NAMES[line.role]),
               tone: line.id === "yelp" ? ("shout" as const) : ("say" as const),
               text: typeof text === "string" ? parseHtml(text) : text,
               footer:
@@ -324,10 +394,12 @@ export const useStoryScene = (info: {
   const speaking = lines.at(-1)?.anchor;
   const speakerKey =
     !guided &&
+    !trials?.examMarker &&
     speaking?.kind === "actor" &&
     (spoken.includes("challenge") || spoken.includes("meeting"))
       ? speaking.key
       : undefined;
+  const [refocus, turnToSpeaker] = useState(0);
   const [closeUp, setCloseUp] = useState<{
     key: string;
     since: number;
@@ -336,46 +408,60 @@ export const useStoryScene = (info: {
   useEffect(() => {
     if (!speakerKey) return;
     setCloseUp({ key: speakerKey, since: performance.now(), silent: false });
-    const timer = setTimeout(() => setCloseUp(undefined), 3500);
+    const timer = talkingId ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
     return () => {
       clearTimeout(timer);
       setCloseUp(undefined);
     };
-  }, [speakerKey]);
+  }, [speakerKey, scene, stepId, talkingId, refocus]);
 
-  // The frame loop asks for the merged list every frame; it is rebuilt only when the
-  // players or the figures on the map change.
+  // Prepare stationary meetings once. Only the opening chase has a moving cast.
+  const walkMarker = trials?.examMarker;
+  const stationary = useMemo(() => {
+    const actors =
+      scene?.plan.kind === "meeting"
+        ? storySceneActors(scene.plan, 0, art ?? {}, sector, {
+            ...(canAttack && foe ? { [foe]: "HOSTILE" as const } : {}),
+            ...(speaker && (canTalk || walkMarker)
+              ? { [speaker]: "FRIENDLY" as const }
+              : {}),
+          })
+        : undefined;
+    return officer?.actor ? [...(actors ?? []), officer.actor] : actors;
+  }, [scene, art, sector, canAttack, foe, speaker, canTalk, walkMarker, officer]);
   const merged = useRef<{
     users: SectorUser[];
-    key: string;
+    key: string | SectorUser[];
     art: typeof art;
     result: SectorUser[];
   }>(undefined);
   const withCast = (users: SectorUser[]): SectorUser[] => {
-    if (!scene) {
+    if (!scene && !stationary) {
       if (merged.current) {
         merged.current = undefined;
         infoRef.current.onCastChange();
       }
       return users;
     }
-    const elapsed = infoRef.current.getNow() - scene.startAt;
-    const cast = storySceneActors(
-      scene.plan,
-      elapsed,
-      art ?? {},
-      infoRef.current.sector,
-      {
-        ...(canAttack && foe ? { [foe]: "HOSTILE" as const } : {}),
-        ...(canTalk && speaker ? { [speaker]: "FRIENDLY" as const } : {}),
-      },
-    );
-    const key = `${scene.key}:${scene.startAt}:${cast
-      .map(
-        (actor) =>
-          `${actor.userId}@${actor.npcWalk?.startAt}:${actor.npcInteractionType}`,
-      )
-      .join("|")}`;
+    const cast =
+      stationary ??
+      (scene &&
+        storySceneActors(
+          scene.plan,
+          infoRef.current.getNow() - scene.startAt,
+          art ?? {},
+          sector,
+          canAttack && foe ? { [foe]: "HOSTILE" } : {},
+        ));
+    if (!cast) return users;
+    const key =
+      stationary ??
+      `${scene?.key}:${scene?.startAt}:${cast
+        .map(
+          (actor) =>
+            `${actor.userId}@${actor.npcWalk?.startAt}:${actor.npcInteractionType}`,
+        )
+        .join("|")}`;
     const previous = merged.current;
     const castChanged = previous?.key !== key || previous.art !== art;
     if (!castChanged && previous.users === users) return previous.result;
@@ -404,7 +490,15 @@ export const useStoryScene = (info: {
     lines,
     closeUp: speakerKey && speakerKey === closeUp?.key ? closeUp : undefined,
     onStoryTap: ((placementId) => {
+      if (report && officer && placementId === storyPlacementId(officer.role)) {
+        if (!captain) return { walkTo: report.marker };
+        // Talking can restore the close-up, but never spends the reward.
+        turnToSpeaker((n) => n + 1);
+        return {};
+      }
       if (!scene) return null;
+      if (walkMarker && placementId === storyPlacementId("proctor"))
+        return { walkTo: walkMarker };
       const actor = merged.current?.result.find(
         (user) => user.npcPlacementId === placementId,
       );
@@ -417,15 +511,33 @@ export const useStoryScene = (info: {
         return { walkTo: scene.plan.marker };
       if (canTalk && speaker && placementId === storyPlacementId(speaker)) {
         // A touch ends with a click where it was, which must not reach the dialog.
-        setTimeout(talk, TAP_SETTLE_MS);
+        clearTimeout(delayedTalk.current);
+        delayedTalk.current = setTimeout(talk, TAP_SETTLE_MS);
         return {};
       }
       if (!canAttack || !foe || placementId !== storyPlacementId(foe)) return null;
       fight.start();
       return { attacked: actor };
     }) satisfies StorySceneTap,
+    dialogId: canTalk ? offer?.dialog?.id : undefined,
+    villageChooser:
+      !guided &&
+      canTalk &&
+      isVillageChoice &&
+      !choiceHidden &&
+      offer?.dialog?.villageChoice
+        ? {
+            ...offer.dialog.villageChoice,
+            isPending: offer.isPending,
+            onHide: () => setChoiceHidden(true),
+          }
+        : undefined,
     conversation:
-      offer?.dialog && talkingId === offer.dialog.id && speaker
+      !isVillageChoice &&
+      canTalk &&
+      offer?.dialog &&
+      talkingId === offer.dialog.id &&
+      speaker
         ? ({
             title: CAST_NAMES[speaker],
             dialog: offer.dialog,
@@ -441,7 +553,7 @@ export const useStoryScene = (info: {
     marker,
     target,
     // Holding the camera also disables building doors. Unguided speech gets only the close-up.
-    cameraFocus: guided ? (target ?? speaking) : undefined,
+    cameraFocus: guided && !walkMarker ? (target ?? speaking) : undefined,
     flash: scene?.plan.kind === "ambush" && !scene.missedChase ? flash : 0,
     smoke: scene?.plan.kind === "ambush" && !scene.missedChase ? smoke : 0,
   };

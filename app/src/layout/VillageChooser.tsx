@@ -3,11 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TUTORIAL_GENIN_EXAM_QUEST_ID } from "@/drizzle/constants";
 import { useVillageChoices, villageArtSrc } from "@/hooks/villageChoice";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import type { useCheckRewards } from "@/layout/Logbook";
 import { WideDialog, WideDialogTitle } from "@/layout/TutorialScreens";
+import { dialogChoiceContentId } from "@/libs/objectives";
 import { cn } from "@/libs/shadui";
+import { GENIN_QUEST_OBJECTIVES } from "@/libs/tutorial";
 
 /** One answer of the proctor's village question: the village name and where it leads. */
 export type VillageChoiceOption = { text: string; nextObjectiveId?: string | null };
@@ -17,7 +21,7 @@ export type VillageChoiceOption = { text: string; nextObjectiveId?: string | nul
  * bloodline's combat focus, and a "Needs shinobi" tag on the quietest one. Villages too
  * busy to take new Genin are left out and named below the cards, so new players fill
  * the quieter villages.
- * Tapping a village picks it and a second tap on Join confirms, since it is for good;
+ * Tapping a village picks it and a second tap on Join confirms it for this exam;
  * tapping another village changes the pick. The footer holding Join stays in view at the
  * bottom of the dialog, so the confirmation never needs a scroll. It stacks above the
  * Activity dock, so the lesson's words are shown here instead.
@@ -31,7 +35,7 @@ export const VillageChooser: React.FC<{
   /** Lemu's words on the choice, which the covered dock cannot show. */
   guide?: React.ReactNode;
 }> = ({ options, isPending, onChoose, onHide, guide }) => {
-  const [selected, setSelected] = useState<VillageChoiceOption>();
+  const [pick, setSelected] = useState<VillageChoiceOption>();
   const cardList = useRef<HTMLUListElement>(null);
   const { data: villages, isPending: isLoading, refetch } = useVillageChoices();
   // While the villages load, "Not yet" is the dialog's only control and takes its opening
@@ -48,6 +52,13 @@ export const VillageChooser: React.FC<{
     lore: VILLAGE_LORE[option.text],
   }));
   const choices = allChoices.filter(({ village }) => !village?.isFull);
+  // A capacity refresh can withdraw the selected card while the chooser is open.
+  const selected = choices.find(
+    ({ option }) =>
+      !!pick &&
+      option.text === pick.text &&
+      option.nextObjectiveId === pick.nextObjectiveId,
+  )?.option;
   const fullNames = allChoices
     .filter(({ village }) => village?.isFull)
     .map(({ option }) => option.text);
@@ -66,10 +77,10 @@ export const VillageChooser: React.FC<{
             Choose your village
           </WideDialogTitle>
           <p className="text-muted-foreground mx-auto max-w-4xl text-base">
-            Your village is your home for good: it decides who fights beside you, the
-            missions you are given and the village bloodline you can earn. Joining does
-            not grant a bloodline: roll for one at the Science Building on Wake Island
-            (chance) or buy it with reputation points.
+            Your village shapes who fights beside you, the missions you receive and the
+            village bloodline you can earn. Joining doesn’t grant a bloodline. You can
+            roll for one at the Science Building on Wake Island or buy one with
+            reputation points.
           </p>
           {guide && (
             <p className="border-primary/40 bg-primary/5 mx-auto mt-1 max-w-2xl rounded-lg border px-4 py-2 text-base">
@@ -162,8 +173,8 @@ export const VillageChooser: React.FC<{
           <p id="village-confirm-title" className="text-base" aria-live="polite">
             {selected ? (
               <>
-                Join <b>{selected.text}</b>? This choice is permanent: your village
-                stays your home for the rest of your career.
+                Join <b>{selected.text}</b>? Once you confirm, you can’t change your
+                choice during the exam.
               </>
             ) : (
               "Tap a village to pick it, then join. You can change your pick until you join."
@@ -189,6 +200,44 @@ export const VillageChooser: React.FC<{
         </div>
       </footer>
     </WideDialog>
+  );
+};
+
+/** The lesson, the proctor and the logbook confirm the same branch on the server. */
+export const ExamVillageChooser = ({
+  checkRewards,
+  ...props
+}: Omit<React.ComponentProps<typeof VillageChooser>, "onChoose"> &
+  Pick<ReturnType<typeof useCheckRewards>, "checkRewards">) => (
+  <VillageChooser
+    {...props}
+    onChoose={(option, onRejected) =>
+      checkRewards(
+        {
+          questId: TUTORIAL_GENIN_EXAM_QUEST_ID,
+          nextObjectiveId: dialogChoiceContentId(
+            option.nextObjectiveId ?? undefined,
+            GENIN_QUEST_OBJECTIVES.choose,
+          ),
+        },
+        { onSuccess: (data) => data.success || onRejected() },
+      )
+    }
+  />
+);
+
+/** Explicit recovery when the proctor or the guided chooser is out of view. */
+export const ExamVillageButton = (
+  props: Omit<React.ComponentProps<typeof ExamVillageChooser>, "onHide">,
+) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" disabled={props.isPending} onClick={() => setOpen(true)}>
+        Choose my village
+      </Button>
+      {open && <ExamVillageChooser {...props} onHide={() => setOpen(false)} />}
+    </>
   );
 };
 
