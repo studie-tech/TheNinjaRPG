@@ -67,10 +67,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each(["home", "away", "busy"])(
-  "starts a letter on an idle home map only (%s)",
-  async (place) => {
-    const letter = letterQuest();
+it.each([
+  ["starter", "home"],
+  ["starter", "away"],
+  ["starter", "busy"],
+  ["story", "home"],
+  ["story", "away"],
+  ["story", "busy"],
+  ["story", "no letter"],
+] as const)(
+  "opens a %s letter on an idle home map only (%s)",
+  async (questType, place) => {
+    const letter = { ...letterQuest(), questType };
+    if (place === "no letter")
+      Object.assign(letter.content, { postDialogue: undefined });
     const user = trackerUser([letter], [{ id: letter.id, goals: [] }], {
       status: "AWAKE",
       tutorialOn: false,
@@ -93,7 +103,7 @@ it.each(["home", "away", "busy"])(
     Object.assign(client.api.quests, { startQuest: { useMutation: start } });
     render(
       <LayoutContextProvider value="sector" isPixelLanding={false}>
-        <QuestPicker questType="starter" title="Academy" />
+        <QuestPicker questType={questType} title="Academy" />
       </LayoutContextProvider>,
     );
     expect(store.get(missionEncounterAtom)).toBe(previous);

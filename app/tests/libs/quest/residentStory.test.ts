@@ -149,6 +149,29 @@ describe("Optional resident posts", () => {
     expect(hasFieldNotes(letter)).toBe(true);
   });
 
+  it("allows local story letters on solo routes without introducing separate receipts", () => {
+    const letter = { ...letterQuest(), questType: "story" as const };
+    const run = trackerUser([letter]).userQuests[0]!;
+    const tracker = QuestTracker.parse({ ...fresh, id: letter.id });
+    expect(encounterProblem(run.quest)).toBeUndefined();
+    expect(hasFieldNotes(run.quest)).toBe(true);
+    expect(residentStory(home, run.quest, attempt, tracker)?.letter?.id).toBe("open");
+    expect(residentStory(home, run.quest, receipt, tracker)).toBeUndefined();
+    for (const patch of [{ teamEnabled: true }, { consecutiveObjectives: false }]) {
+      const invalid = { ...run.quest, ...patch };
+      expect(encounterProblem(invalid)).toBeDefined();
+      expect(hasFieldNotes(invalid)).toBe(false);
+    }
+    for (const postDialogue of [visit, { topics: [] }]) {
+      expect(
+        encounterProblem({
+          ...run.quest,
+          content: { ...run.quest.content, postDialogue },
+        }),
+      ).toBeDefined();
+    }
+  });
+
   it("binds starter greetings only to selected objectives and each home's permanent post", () => {
     const hall = { villageId: home.id, anchor: "hall", line: "A signature." };
     const board = { villageId: VILLAGE_SYNDICATE_ID, anchor: "board", line: "A mark." };

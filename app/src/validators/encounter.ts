@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  LOCAL_GREETING_QUEST_TYPES,
   PET_TASK_QUEST_TYPES,
   POST_DIALOGUE_QUEST_TYPES,
   QUEST_MAX_ATTACKERS,
@@ -393,16 +394,21 @@ export function encounterProblem(quest: {
   }
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
-      return "Optional visits belong to starters, achievements, tiers and dailies without an assigned route.";
-    const starter = quest.questType === "starter";
-    if (starter && (!quest.consecutiveObjectives || quest.teamEnabled))
-      return "Starter visits require a solo quest with consecutive objectives.";
+      return "Optional visits belong to starters, stories, achievements, tiers and dailies without an assigned route.";
+    const allowsGreetings = LOCAL_GREETING_QUEST_TYPES.includes(quest.questType);
+    if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
+      return "Starter and story visits require a solo quest with consecutive objectives.";
+    if (
+      quest.questType === "story" &&
+      (visit.briefing || visit.ending || !visit.topics.length)
+    )
+      return "Choose local greetings for a story quest, without a separate briefing or ending.";
     if (quest.requiredVillage && visit.briefing?.boardAnchor)
       return "Choose just the local speaker for a village-specific visit.";
     if (visit.field) {
       const arrival = objectives.find((o) => o.id === visit.field?.after);
       if (
-        !starter ||
+        quest.questType !== "starter" ||
         visit.briefing ||
         visit.field.resident.onVisit ||
         visit.field.resident.isDutyOfficer ||
@@ -420,14 +426,14 @@ export function encounterProblem(quest: {
     if (
       ids.size !== objectives.length ||
       visit.topics.some((t) => !ids.delete(t.objectiveId)) ||
-      (!starter && ids.size)
+      (!allowsGreetings && ids.size)
     )
-      return starter
+      return allowsGreetings
         ? "Choose a different quest objective for each topic."
         : "Each objective needs exactly one conversation topic.";
     if (!visit.briefing) {
-      if (!starter || visit.ending)
-        return "Only starter greetings can omit the briefing. They have no ending.";
+      if (!allowsGreetings || visit.ending)
+        return "Only local greetings can omit the briefing. They have no ending.";
       for (const t of visit.topics) {
         if (!("greetings" in t)) return "Choose the residents for each greeting.";
         const homes = new Set(t.greetings.map((g) => g.villageId));
@@ -440,7 +446,7 @@ export function encounterProblem(quest: {
       }
       return;
     }
-    if (!starter && !visit.ending) return "Add an ending for the visit.";
+    if (!allowsGreetings && !visit.ending) return "Add an ending for the visit.";
     if (visit.topics.some((t) => "greetings" in t))
       return "Use either local greetings or a conversation with a briefing.";
     if (

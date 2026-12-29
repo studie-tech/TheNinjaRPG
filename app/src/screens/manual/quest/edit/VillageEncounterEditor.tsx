@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import { LOCAL_GREETING_QUEST_TYPES, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
@@ -920,20 +920,22 @@ export function PostDialogueEditor({
             Let players visit a resident for optional conversations. Progress and
             rewards stay on the quest card.
           </p>
-          <Button
-            disabled={disabled || !topics.length}
-            onClick={() => {
-              select("briefing");
-              change({
-                briefing: { ...blank, anchor: "" },
-                topics: starter ? [] : topics,
-                ending: starter ? undefined : { ...blank, label: "" },
-              });
-            }}
-          >
-            Add conversation
-          </Button>
-          {starter && (
+          {quest.questType !== "story" && (
+            <Button
+              disabled={disabled || !topics.length}
+              onClick={() => {
+                select("briefing");
+                change({
+                  briefing: { ...blank, anchor: "" },
+                  topics: starter ? [] : topics,
+                  ending: starter ? undefined : { ...blank, label: "" },
+                });
+              }}
+            >
+              Add conversation
+            </Button>
+          )}
+          {LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && (
             <Button
               variant="outline"
               disabled={disabled || !objectives.length}

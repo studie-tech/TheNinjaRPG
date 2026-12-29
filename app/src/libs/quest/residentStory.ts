@@ -1,3 +1,4 @@
+import { LOCAL_GREETING_QUEST_TYPES } from "@/drizzle/constants";
 import type { Quest, QuestHistory } from "@/drizzle/schema";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
@@ -49,7 +50,7 @@ export function hasBriefingNotes(
 export function hasFieldNotes(quest: Quest) {
   const visit = quest.content.postDialogue;
   if (
-    quest.questType !== "starter" ||
+    !LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) ||
     !quest.consecutiveObjectives ||
     quest.teamEnabled ||
     quest.content.encounter ||
@@ -89,7 +90,7 @@ export function residentGreeting(
     if (
       !visit ||
       visit.briefing ||
-      quest.questType !== "starter" ||
+      !LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) ||
       quest.id !== questId ||
       quest.hidden ||
       completed ||

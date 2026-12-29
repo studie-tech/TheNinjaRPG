@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { QuestType } from "@/drizzle/constants";
+import { LOCAL_GREETING_QUEST_TYPES, type QuestType } from "@/drizzle/constants";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
 import Accordion from "@/layout/Accordion";
@@ -146,12 +146,16 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
         revision: context?.userRevision,
       });
       await updateQuestStart(data, context.quests, profileApplied);
-      if (data.success && !variables.replayLesson && props.questType === "starter")
+      if (
+        data.success &&
+        !variables.replayLesson &&
+        LOCAL_GREETING_QUEST_TYPES.includes(props.questType)
+      )
         setAccepted(variables.questId);
     },
   });
 
-  // Wait for the accepted attempt and its published village destination before framing the tutor.
+  // Wait for the accepted attempt and its published village destination before framing the speaker.
   useEffect(() => {
     if (!accepted || !userData) return;
     const run = userData.userQuests.find((u) => u.questId === accepted && !u.endAt);

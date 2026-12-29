@@ -471,6 +471,23 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   expect(checkbox()).toBeNull();
 });
 
+it("offers only local greetings for story quests", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const quest = trackerQuest("lead", [{ id: "open", task: "dialog" }], "story", {
+    consecutiveObjectives: true,
+  }) as unknown as ZodQuestFormType;
+  const change = vi.fn();
+  const view = render(
+    <PostDialogueEditor quest={quest} disabled={false} change={change} />,
+  );
+  expect(view.queryByText("Add conversation")).toBeNull();
+  fireEvent.click(view.getByText("Add local greetings"));
+  expect(change).toHaveBeenCalledWith({ topics: [] });
+});
+
 it("preserves the examiner when editing a home greeting and can retarget, edit and remove the reader", () => {
   const resident = {
     ...dutyOfficer,
