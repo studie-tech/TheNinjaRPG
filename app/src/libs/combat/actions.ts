@@ -655,7 +655,7 @@ export const getDefaultBasicActions = (
       id: "basicHeal",
       name: "Basic Heal",
       image: IMG_BASIC_HEAL,
-      battleDescription: "%user perform basic healing of %target",
+      battleDescription: "%user uses Basic Heal",
       type: "basic" as const,
       target: "SELF" as const,
       method: "SINGLE" as const,

@@ -333,7 +333,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "renew",
-        "You have some breathing room. Add Regeneration so your health can keep recovering while you spend AP on movement.",
+        "Use Regeneration on yourself even if your health bar is full. It can heal you after my next hit.",
       ],
       [
         "move",
@@ -341,11 +341,11 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Watch the gap and your health bar. Ending the turn gives your healing time to work while I chase you.",
+        "Choose End Turn. Watch how much AP I spend closing the gap. Check your health after my hit, then again after your counter.",
       ],
       [
         "wave",
-        "You survived the chase. Chakra Wave reaches several hexes, so you can counter from here without paying for another move.",
+        "You survived my attack. Chakra Wave reaches several hexes, so you can counter from here without paying for another move.",
       ],
     ],
     { startingHealthInHits: 0.7 },
@@ -735,7 +735,7 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Defense:
     "You stripped your rival’s damage boost before taking a defensive stance. Removing a large threat can save more health than stacking another defense.",
   Recovery:
-    "Healing gave you room to retreat. Regeneration kept working while your rival spent AP catching up.",
+    "Healing gave you room to retreat. Regeneration can restore health while you counter with Chakra Wave.",
   Control:
     "Bind took away your rival’s AP. That gave you an opening to attack without taking an immediate hit in return.",
   Removal:

@@ -1624,7 +1624,7 @@ export const heal = (
       heal_cp: poolHeal("Chakra"),
     });
   }
-  return getInfo(target, effect, "will heal");
+  return getInfo(target, effect, "can heal");
 };
 
 export const pooladjust = (effect: UserEffect, target: BattleUserState) => {
