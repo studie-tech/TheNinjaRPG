@@ -116,7 +116,14 @@ describeWithDatabase("personal gathering", () => {
               collect_time_minutes: 0.2,
               collectItemIds: [itemId],
               reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
-              reward_gathering_experience: 100,
+              reward_gathering_experience: 75,
+              reward_packages: [
+                {
+                  id: "ore-pack",
+                  name: "Extra gathering XP",
+                  rewards: { reward_gathering_experience: 25 },
+                },
+              ],
             }),
           ],
           reward: QuestReward.parse({
@@ -152,14 +159,20 @@ describeWithDatabase("personal gathering", () => {
       .update(userData)
       .set({ tutorialOn: false })
       .where(eq(userData.userId, userId));
-    expect((await jobs()).find((q) => q.id === questId)?.fieldDestination).toBe(sector);
+    const listed = (await jobs()).find((q) => q.id === questId);
+    expect(listed).toMatchObject({
+      fieldDestination: sector,
+      fieldGatheringExperience: 100,
+      content: { reward: { reward_gathering_experience: 400 } },
+    });
+    expect(listed?.content).not.toHaveProperty("objectives");
     await db
       .update(sectorMap)
       .set({ status: "DRAFT" })
       .where(eq(sectorMap.id, "map-a"));
-    expect(
-      (await jobs()).find((q) => q.id === questId)?.fieldDestination,
-    ).toBeUndefined();
+    const unpublished = (await jobs()).find((q) => q.id === questId);
+    expect(unpublished?.fieldDestination).toBeUndefined();
+    expect(unpublished?.fieldGatheringExperience).toBeUndefined();
     await db.update(quest).set({ hidden: true }).where(eq(quest.id, questId));
     await expect(caller.gathering.pinOptions({ sector })).rejects.toThrow(
       "Not allowed",
@@ -260,14 +273,12 @@ describeWithDatabase("personal gathering", () => {
       .update(userData)
       .set({ gatheringExperience: threshold - 500, tutorialOn: false })
       .where(eq(userData.userId, userId));
-    await db
-      .insert(badge)
-      .values({
-        id: achievement,
-        name: "Gatherer",
-        description: "C rank",
-        image: "https://example.com/gatherer.webp",
-      });
+    await db.insert(badge).values({
+      id: achievement,
+      name: "Gatherer",
+      description: "C rank",
+      image: "https://example.com/gatherer.webp",
+    });
     await insertQuests([
       {
         id: achievement,

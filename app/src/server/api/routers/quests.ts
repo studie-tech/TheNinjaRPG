@@ -519,7 +519,16 @@ export const questsRouter = createTRPCRouter({
       ]);
       return available.map((entry) => ({
         ...(destinations?.has(entry.id)
-          ? { fieldDestination: destinations.get(entry.id) }
+          ? {
+              fieldDestination: destinations.get(entry.id),
+              // The listing omits objectives. Only a personal pickup earns this XP.
+              fieldGatheringExperience:
+                entry.content.objectives[0] &&
+                rewardPayloads(entry.content.objectives[0]).reduce(
+                  (xp, reward) => xp + (reward.reward_gathering_experience ?? 0),
+                  0,
+                ),
+            }
           : {}),
         ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),

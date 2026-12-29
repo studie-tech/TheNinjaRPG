@@ -381,6 +381,15 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               completion or abandonment.
                             </p>
                           )}
+                          {quest.fieldGatheringExperience !== undefined &&
+                            quest.fieldGatheringExperience > 0 &&
+                            quest.content.reward.reward_gathering_experience > 0 && (
+                              <p className="text-sm">
+                                Collect in person for an extra{" "}
+                                {quest.fieldGatheringExperience.toLocaleString()} base
+                                Gathering XP. Companions earn the listed XP.
+                              </p>
+                            )}
                           <div className="flex flex-wrap items-center gap-2">
                             {quest.fieldDestination !== undefined && (
                               <Button asChild className="min-h-[44px] sm:min-h-9">
