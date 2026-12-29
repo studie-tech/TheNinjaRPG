@@ -49,7 +49,7 @@ export function FieldAction({
       {!at ? (
         <Button
           size="sm"
-          className="min-h-10 w-full"
+          className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           onClick={() => walk({ x: site.x, y: site.y })}
         >
           <Footprints className="size-4" aria-hidden /> Approach
@@ -58,7 +58,7 @@ export function FieldAction({
         <Button
           size="sm"
           disabled={pending}
-          className="min-h-10 w-full"
+          className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           onClick={() => action("start")}
         >
           {mine ? "Mine" : "Gather"} · {formatSecondsToTimeDisplay(site.seconds)}
@@ -77,7 +77,7 @@ export function FieldAction({
                 <Button
                   size="sm"
                   disabled={pending}
-                  className="min-h-10 w-full"
+                  className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
                   onClick={() => action("finish")}
                 >
                   Collect
@@ -91,7 +91,7 @@ export function FieldAction({
             aria-label="Stop gathering"
             title="Stop gathering"
             disabled={pending}
-            className="size-10"
+            className="size-10 any-pointer-coarse:size-[44px]"
             onClick={() => action("cancel")}
           >
             <X aria-hidden className="size-5" />
@@ -125,8 +125,8 @@ function LocalResources({
           type="button"
           className={
             nearby
-              ? "flex min-h-11 w-full items-center gap-2 rounded-sm px-1 hover:bg-amber-100/10"
-              : "world-glass bg-background pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow"
+              ? "flex min-h-11 w-full items-center gap-2 rounded-sm px-1 hover:bg-amber-100/10 any-pointer-coarse:min-h-[44px]"
+              : "world-glass bg-background pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow any-pointer-coarse:min-h-[44px]"
           }
           aria-label="Find resources in this sector"
         >
@@ -150,7 +150,7 @@ function LocalResources({
           <h2 className="text-primary font-serif text-lg font-bold">In this sector</h2>
           <PopoverClose
             aria-label="Close resources"
-            className="grid size-10 place-items-center rounded-full"
+            className="grid size-10 place-items-center rounded-full any-pointer-coarse:size-[44px]"
           >
             <X className="size-5" />
           </PopoverClose>
