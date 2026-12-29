@@ -1314,10 +1314,24 @@ export const finishWorldWarSettlement = async (
       );
     }
 
+    // The first committed range certifies that active-war admissions closed,
+    // events and missions were cleared and the feed entry was published.
+    const announcementStarted =
+      receipt.boostsDelivered &&
+      receipt.structuresDelivered &&
+      (receipt.notificationCursor !== undefined || receipt.notified);
     const writes = await Promise.allSettled([
-      resolveWarCampsForCancelledWars(client, [endedWar.id], endedAt),
-      resolveWarCypherHuntsForCancelledWars(client, [endedWar.id], endedAt),
-      retryOnDeadlock(() => clearWarMissionsForWars(client, [endedWar.id])),
+      ...(announcementStarted
+        ? []
+        : [
+            resolveWarCampsForCancelledWars(client, [endedWar.id], endedAt),
+            resolveWarCypherHuntsForCancelledWars(client, [endedWar.id], endedAt),
+            retryOnDeadlock(() => clearWarMissionsForWars(client, [endedWar.id])),
+            retryOnDeadlock(() =>
+              insertNotificationForFinishWarSettlement(client, endedWar, receipt),
+            ),
+          ]),
+      // Mission Hall stamps attempts before writing them without a war lock.
       retryOnDeadlock(() => deleteUnfinishedWarQuests(client, receipt, cutoff)),
       !receipt.boostsDelivered && winnerId
         ? retryOnDeadlock(() =>
@@ -1346,9 +1360,6 @@ export const finishWorldWarSettlement = async (
             ),
           )
         : Promise.resolve(),
-      retryOnDeadlock(() =>
-        insertNotificationForFinishWarSettlement(client, endedWar, receipt),
-      ),
     ]);
     const failed = writes.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;

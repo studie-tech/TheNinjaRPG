@@ -824,18 +824,23 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const initial = await snapshot();
     const interrupted = interceptExecute(db, async (query, run) => {
       const result = await run();
-      if (sqlText(query).includes("unreadNotificationIds"))
+      if (result.rowsAffected && sqlText(query).includes("unreadNotificationIds"))
         throw new Error("Lost response");
       return result;
     });
-    const report = spyOn(sentry, "logError").mockImplementation(() => {});
-    try {
-      await finishWorldWarSettlement(interrupted, initial);
-      expect(report).toHaveBeenCalledTimes(1);
-    } finally {
-      report.mockRestore();
-    }
+    const loseResponse = async (...workers: (typeof initial)[]) => {
+      const report = spyOn(sentry, "logError").mockImplementation(() => {});
+      try {
+        await Promise.all(
+          workers.map((row) => finishWorldWarSettlement(interrupted, row)),
+        );
+        expect(report).toHaveBeenCalledTimes(1);
+      } finally {
+        report.mockRestore();
+      }
+    };
 
+    await loseResponse(initial);
     await finishWorldWarSettlement(db, initial);
     const pending = await snapshot();
     expect(pending.settlementPending).toBe(true);
@@ -854,10 +859,26 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       .update(userData)
       .set({ villageId: "v-horizon" })
       .where(gt(userData.userId, cursor));
-    await Promise.all([
-      finishWorldWarSettlement(db, pending),
-      finishWorldWarSettlement(db, structuredClone(pending)),
+    const resumed = await recordQueries(() =>
+      loseResponse(pending, structuredClone(pending)),
+    );
+    const notified = await snapshot();
+    expect(notified).toMatchObject({
+      settlementPending: true,
+      settlement: { notified: true },
+    });
+    expect(notified.settlement).not.toHaveProperty("notificationCursor");
+
+    // A Mission Hall start can reach storage after the original cleanup.
+    await insertQuestHistory([
+      { userId: "kage-konoki", questType: "war", startedAt: initial.endedAt! },
     ]);
+    const cleanup = await recordQueries(() => finishWorldWarSettlement(db, notified));
+    expect(await db.query.questHistory.findMany()).toEqual([]);
+    // Each contender retries the quest cutoff, range lookup and delivery. The
+    // final retry only checks quests, expires participation, checks queues and closes.
+    expect(resumed.statements).toHaveLength(6);
+    expect(cleanup.statements).toHaveLength(4);
     const finished = await snapshot();
     expect(finished).toMatchObject({
       settlementPending: false,
