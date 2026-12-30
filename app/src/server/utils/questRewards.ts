@@ -47,7 +47,7 @@ import { grantUserItems } from "@/server/utils/itemGrants";
 import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import { grantTitles } from "@/server/utils/titleGrants";
-import { getRandomElement } from "@/utils/array";
+import { countNames, getRandomElement } from "@/utils/array";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -419,7 +419,10 @@ export const nameGrantedRewards = (
     "items" | "jutsus" | "bloodlines" | "sageModes" | "badges" | "titles"
   >,
 ) => {
-  rewards.reward_items = granted.items.map((i) => i.name);
+  // A grant can span several stacks. Keep the receipt compact even for large quantities.
+  rewards.reward_items = granted.items.some((i) => i.quantity > 1)
+    ? countNames(granted.items)
+    : granted.items.map((i) => i.name);
   rewards.reward_jutsus = granted.jutsus.map((i) => i.name);
   rewards.reward_bloodlines = granted.bloodlines.map((i) => i.name);
   rewards.reward_sage_modes = granted.sageModes.map((i) => i.name);

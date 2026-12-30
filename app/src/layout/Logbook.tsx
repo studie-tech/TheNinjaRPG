@@ -1228,6 +1228,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                         )
                       : []),
                   ]),
+                  { countItemUnits: quest.questType === "battlepyramid" },
                 )
               : "Claim reward"}
         </Button>

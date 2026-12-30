@@ -438,21 +438,42 @@ export const hasUnclaimedPredecessorReward = (
   return !!goal?.done && !goal.collected && hasReward(predecessor);
 };
 
+/** Each successful roll pays the configured quantity for every item in its group. */
+const countRewardUnits = (items: ObjectiveRewardType["reward_items"]) => {
+  let guaranteed = 0;
+  let possible = 0;
+  for (const { ids, quantity, number } of items) {
+    const units = (ids?.length ?? 0) * Math.max(1, Math.floor(quantity ?? 1));
+    if ((number ?? 100) >= 100) guaranteed += units;
+    else if (number > 0) possible += units;
+  }
+  return { guaranteed, possible };
+};
+
 /** Pet XP depends on the active companion's readiness when the player claims. */
 export const getRewardClaimLabel = (
   reward: Partial<
     Pick<
       ObjectiveRewardType,
-      "reward_rank" | "reward_exp" | "reward_money" | "reward_pet_experience"
+      | "reward_rank"
+      | "reward_exp"
+      | "reward_money"
+      | "reward_pet_experience"
+      | "reward_items"
     >
   >,
+  options?: { countItemUnits: boolean },
 ) => {
+  const guaranteed = options?.countItemUnits
+    ? countRewardUnits(reward.reward_items ?? []).guaranteed
+    : 0;
   const parts = [
     reward.reward_rank && reward.reward_rank !== "NONE"
       ? `${capitalizeFirstLetter(reward.reward_rank.toLowerCase())} rank`
       : "",
     reward.reward_exp ? `${reward.reward_exp.toLocaleString()} XP` : "",
     reward.reward_money ? `${reward.reward_money.toLocaleString()} ryo` : "",
+    guaranteed > 1 ? `${guaranteed.toLocaleString()} items` : "",
     reward.reward_pet_experience
       ? `${reward.reward_pet_experience.toLocaleString()} pet XP if your active companion is ready for battle`
       : "",
@@ -674,14 +695,7 @@ export const getRewardArray = (
     if (count) rewards.push(`${count} ${name}${count === 1 ? "" : "s"}`);
   };
   if (options?.countItemUnits) {
-    // Each successful roll grants the configured stack for every id in the group.
-    let guaranteed = 0;
-    let possible = 0;
-    for (const { ids, quantity, number } of questReward.reward_items) {
-      const units = (ids?.length ?? 0) * Math.max(1, Math.floor(quantity ?? 1));
-      if ((number ?? 100) >= 100) guaranteed += units;
-      else if (number > 0) possible += units;
-    }
+    const { guaranteed, possible } = countRewardUnits(questReward.reward_items);
     addCount(guaranteed, "item");
     if (possible)
       rewards.push(

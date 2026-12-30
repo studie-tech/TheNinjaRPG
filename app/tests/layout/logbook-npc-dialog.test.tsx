@@ -623,6 +623,26 @@ describe("claims in the dock", () => {
     expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
   });
 
+  it("counts guaranteed units only on the fixed tower claim", () => {
+    const steps = [{ id: "last", task: "win_quest" }];
+    const goals = [{ id: "last", done: true }];
+    const reward = {
+      reward_money: 100000,
+      reward_items: [
+        { ids: ["heart"], number: 100, quantity: 10 },
+        { ids: ["optional"], number: 40, quantity: 20 },
+      ],
+    };
+    renderCompactEntry(steps, goals, reward, "battlepyramid");
+    expect(
+      screen.getByRole("button", { name: "Claim 100,000 ryo + 10 items" }),
+    ).toBeTruthy();
+    cleanup();
+    renderCompactEntry(steps, goals, reward, "battlepyramid", 100, "choose");
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
+  });
+
   it("offers one tier claim for the final reward and only the unpaid steps", () => {
     renderCompactEntry(
       [

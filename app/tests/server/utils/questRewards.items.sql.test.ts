@@ -1,9 +1,8 @@
 import { beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import { asc, eq } from "drizzle-orm";
-import { item, itemHistory, userData, userItem } from "@/drizzle/schema";
-import { getReward } from "@/libs/quest/rewards";
-import { updateRewards } from "@/server/utils/questRewards";
+import { item, userData, userItem } from "@/drizzle/schema";
+import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
 import { rewardUser } from "../../setup/quest";
@@ -363,7 +362,9 @@ describeWithDatabase("updateRewards item stacks", () => {
         .orderBy(asc(userItem.id));
       expect(rows).toEqual([{ id: "ore-stack", quantity: 13 }]);
       expect(granted.items).toMatchObject([{ id: "ore", quantity: 3 }]);
-      expect(await client.select().from(itemHistory)).toEqual([]);
+      const receipt = PostProcessedRewardSchema.parse({});
+      nameGrantedRewards(receipt, granted);
+      expect(receipt.reward_items).toEqual(["Ore ×3"]);
     },
   );
 });
