@@ -63,7 +63,7 @@ describe("Facebook login removal", () => {
   const execute = vi.fn();
   beforeEach(() => {
     execute.mockReset();
-    stubDatabase({ execute });
+    stubDatabase({ execute, query: { gameSetting: { findFirst: vi.fn() } } });
   });
   it("matches the exact provider ID, clears only imported fields and unlinks by external account ID last", async () => {
     const facebook = {
@@ -191,7 +191,7 @@ describe("Facebook login removal", () => {
     expect(calls.mock.calls.every(([, options]) => options?.method === "GET")).toBe(
       true,
     );
-    expect(execute).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledTimes(5);
   });
   it("stops on ambiguous results or a mismatched identity", async () => {
     const calls = mockClerkFetch();
@@ -287,7 +287,7 @@ describeWithDatabase("Facebook reminder cleanup", () => {
     expect(await findUserEmailReminder(db, reminder, "signup")).toMatchObject(scrubbed);
   });
 
-  it.each(["email_code", "from_oauth_facebook"])(
+  it.each(["email_code", "email_link"])(
     "clears a matching partial profile copy and keeps the address verified by %s",
     async (strategy) => {
       const db = await getTestDatabase();
@@ -303,9 +303,7 @@ describeWithDatabase("Facebook reminder cleanup", () => {
         Response.json({}),
         Response.json([]),
       );
-      expect(await removeFacebookLogin(id, issued)).toBe(
-        strategy === "email_code" ? undefined : "review",
-      );
+      expect(await removeFacebookLogin(id, issued)).toBeUndefined();
       const [row] = await db.select().from(emailReminder);
       expect(row).toMatchObject({
         ...reminder,

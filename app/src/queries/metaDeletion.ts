@@ -22,6 +22,13 @@ export const lookupMetaReceipt = (db: DrizzleClient, code: string) =>
     where: eq(metaDeletion.code, code),
   });
 
+/** Only unfinished requests can still have a Facebook login awaiting review. */
+export const listPendingMetaIdentifiers = (db: DrizzleClient) =>
+  db.query.metaDeletion.findMany({
+    columns: { code: true, encryptedId: true },
+    where: isNull(metaDeletion.completedAt),
+  });
+
 const due = (now: Date) =>
   and(isNull(metaDeletion.completedAt), lte(metaDeletion.nextAttemptAt, now));
 
@@ -88,10 +95,13 @@ export const clearMetaReminderData = (
   db: DrizzleClient,
   userId: string,
   callNames: string[],
-  obsoleteEmail: string | null,
+  obsoleteEmails: string[],
 ) => {
   const copiedName = inArray(sql`BINARY ${emailReminder.callName}`, callNames);
-  const staleAddress = sql`BINARY LOWER(${emailReminder.email}) = ${obsoleteEmail}`;
+  const staleAddress = inArray(
+    sql`BINARY LOWER(${emailReminder.email})`,
+    obsoleteEmails,
+  );
   // MySQL evaluates assignments left to right. Drizzle orders them by schema,
   // but validated must check the old address before email is blanked.
   return db.execute(sql`

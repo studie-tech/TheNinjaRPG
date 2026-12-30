@@ -300,6 +300,61 @@ describeWithDatabase("durable Meta requests", () => {
     expect(remove).toHaveBeenCalledTimes(2);
     expect(sentry.captureException).toHaveBeenCalledTimes(2);
   });
+  it("stops delivery before the owner can replace their email and disconnect during review", async () => {
+    const db = await getTestDatabase();
+    await resetTables(emailReminder, gameSetting);
+    const email = "facebook@example.com";
+    const user = {
+      id: "user_test",
+      created_at: 1000,
+      updated_at: 2000,
+      first_name: null,
+      last_name: null,
+      has_image: false,
+      image_url: "",
+      email_addresses: [
+        {
+          email_address: email,
+          linked_to: [],
+          verification: { strategy: "from_oauth_facebook", status: "verified" },
+        },
+      ],
+      external_accounts: [
+        {
+          id: "eac_fb",
+          provider: "oauth_facebook",
+          provider_user_id: id,
+          created_at: now * 1000 - 1,
+          email_address: email,
+        },
+      ],
+    };
+    await db
+      .insert(emailReminder)
+      .values({ userId: user.id, email: email.toUpperCase(), secret: "test" });
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk request"))
+      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json([]));
+    const a = await accept();
+    await a.run();
+    expect(calls).toHaveBeenCalledTimes(1);
+    const [row] = await db.select().from(emailReminder);
+    expect(row).toMatchObject({
+      userId: user.id,
+      email: "",
+      validated: false,
+      disabled: false,
+    });
+    expect(await (await GET(a.link)).text()).toContain("Received");
+
+    setSystemTime(secondsFromNow(DAY_S + MINUTE_S));
+    await processMetaDeletions();
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(await (await GET(a.link)).text()).toContain("Complete.");
+    expect(await db.select().from(emailReminder)).toEqual([row]);
+  });
   it("scrubs a late daily sync insert before unlinking and completing the receipt", async () => {
     const db = await getTestDatabase();
     await resetTables(emailReminder, gameSetting);

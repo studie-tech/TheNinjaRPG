@@ -9,6 +9,7 @@ import {
 import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
 import { authenticateCronRequest } from "@/server/utils/cron";
+import { facebookReminderDecisions } from "@/server/utils/metaDeletion/clerk";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { MONTH_S, secondsFromNow } from "@/utils/time";
 
@@ -50,15 +51,19 @@ export async function GET(request: Request) {
       }
     }
 
-    // Insert the clerk users & their emails into the database
+    // A blank reminder preserves signup eligibility without restoring a pending address.
+    const decisions = await facebookReminderDecisions(allClerkUsers);
     const newReminders = allClerkUsers.flatMap((user) => {
       const mail = user.primaryEmailAddress;
-      if (!mail) return [];
+      const decision = decisions.get(user.id);
+      if (!mail || decision === "defer") return [];
       return [
         {
           userId: user.id,
           callName: reminderName(user),
-          email: mail.emailAddress,
+          ...(decision === "scrub"
+            ? { email: "", validated: false }
+            : { email: mail.emailAddress }),
           secret: nanoid(21),
           lastActivity: new Date(user.lastActiveAt ?? 0),
         },

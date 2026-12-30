@@ -4,6 +4,7 @@ import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { GET } from "@/app/api/daily-emails-sync/route";
 import * as gamesettings from "@/libs/gamesettings";
+import { prepareMetaDeletion } from "@/server/utils/metaDeletion/request";
 import { timerClaimFixture } from "../../../setup/gameTimers";
 import {
   resetServerModuleStubs,
@@ -24,14 +25,17 @@ const clerkUsers = (data: object[]) =>
 describe("daily-emails-sync cron", () => {
   const execute = vi.fn();
   const insert = vi.fn();
+  const pending = vi.fn();
   const release = vi.fn();
   const handleError = vi.fn();
 
   beforeEach(() => {
     for (const mock of [execute, insert, release, handleError]) mock.mockReset();
+    pending.mockReset().mockResolvedValue([]);
     stubCronAuth(() => null);
     stubDatabase({
       query: {
+        metaDeletion: { findMany: pending },
         emailReminder: { findMany: vi.fn().mockResolvedValue([{ userId: "known" }]) },
       },
       insert,
@@ -133,6 +137,7 @@ describe("daily-emails-sync cron", () => {
 
     expect((await GET(cronRequest())).status).toBe(200);
 
+    expect(pending).not.toHaveBeenCalled();
     expect(values).toHaveBeenCalledTimes(1);
     expect(values.mock.calls[0]?.[0]).toEqual([
       {
@@ -156,6 +161,65 @@ describe("daily-emails-sync cron", () => {
         secret: expect.any(String),
         lastActivity: new Date(3500),
       },
+    ]);
+  });
+
+  it("preserves signup eligibility without copying a Facebook address under review", async () => {
+    const values = vi.fn().mockResolvedValue(undefined);
+    insert.mockReturnValue({ values });
+    execute.mockResolvedValue({ rowsAffected: 0 });
+    const signup = (id: string, strategy: string) => ({
+      id,
+      externalAccounts: [
+        { provider: "oauth_facebook", providerUserId: id, externalAccountId: "eac_fb" },
+      ],
+      primaryEmailAddress: {
+        emailAddress: `${id}@example.com`,
+        linkedTo: strategy === "from_oauth_facebook" ? [] : [{ id: "eac_fb" }],
+        verification: { strategy, status: "verified" },
+      },
+    });
+    clerkUsers([
+      signup("123", "from_oauth_facebook"),
+      signup("124", "from_oauth_facebook"),
+      signup("125", "email_link"),
+      signup("126", "unknown"),
+    ]);
+    pending.mockResolvedValue(
+      ["123", "125", "126"].map((user_id) =>
+        prepareMetaDeletion({ user_id, issued_at: 1000, algorithm: "HMAC-SHA256" }),
+      ),
+    );
+
+    expect((await GET(cronRequest())).status).toBe(200);
+    expect(pending).toHaveBeenCalledTimes(1);
+    expect(values.mock.calls[0]?.[0]).toMatchObject([
+      { userId: "123", email: "", validated: false },
+      { userId: "124", email: "124@example.com" },
+      { userId: "125", email: "125@example.com" },
+      { userId: "126", email: "", validated: false },
+    ]);
+  });
+
+  it("defers only uncertain Facebook signups when a pending ID is unreadable", async () => {
+    const values = vi.fn().mockResolvedValue(undefined);
+    insert.mockReturnValue({ values });
+    execute.mockResolvedValue({ rowsAffected: 0 });
+    const accounts = [{ provider: "facebook", providerUserId: "123" }];
+    const mail = { emailAddress: "new@example.com", linkedTo: [] };
+    clerkUsers([
+      {
+        id: "uncertain",
+        externalAccounts: accounts,
+        primaryEmailAddress: { ...mail, verification: { strategy: "oauth_facebook" } },
+      },
+      { id: "unrelated", externalAccounts: [], primaryEmailAddress: mail },
+    ]);
+    pending.mockResolvedValue([{ code: "test", encryptedId: "corrupt" }]);
+
+    expect((await GET(cronRequest())).status).toBe(200);
+    expect(values.mock.calls[0]?.[0]).toMatchObject([
+      { userId: "unrelated", email: mail.emailAddress },
     ]);
   });
 

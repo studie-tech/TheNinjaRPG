@@ -26,6 +26,7 @@ export const insertEmailReminderForGET = (
     callName: string | null;
     email: string;
     secret: string;
+    validated?: boolean;
     lastActivity: Date;
   }[],
 ) => client.insert(emailReminder).values(newReminders);

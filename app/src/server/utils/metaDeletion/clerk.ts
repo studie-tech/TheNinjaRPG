@@ -1,9 +1,15 @@
+import type { User } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { env } from "@/env/server.mjs";
 import { findGameSettingByName } from "@/queries/gamesettings";
-import { clearMetaReminderData } from "@/queries/metaDeletion";
+import {
+  clearMetaReminderData,
+  listPendingMetaIdentifiers,
+} from "@/queries/metaDeletion";
 import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
+import { metaQueueKey } from "@/server/utils/metaDeletion/request";
+import { decryptToken } from "@/server/utils/tokenEncryption";
 import { MINUTE_S, secondsFromNow } from "@/utils/time";
 
 // The SDK's user list lacks provider_user_id filtering. The raw account also
@@ -91,6 +97,63 @@ const lookup = async (id: string, issuedAt: Date) => {
   return { user, account };
 };
 
+/** Clerk can retain provider links after a separate email verification. */
+const dependsOnFacebook = (
+  verification: { strategy?: string | null; status?: string | null } | null | undefined,
+  links: { id: string }[],
+  accountIds: (string | null | undefined)[],
+) => {
+  const strategy = verification?.strategy;
+  if (strategy === "oauth_facebook" || strategy === "from_oauth_facebook") return true;
+  if (
+    verification?.status === "verified" &&
+    (strategy === "email_code" || strategy === "email_link")
+  )
+    return false;
+  return links.some(({ id }) => accountIds.includes(id));
+};
+
+/** First sync can occur during review, before a reminder exists to scrub. */
+export const facebookReminderDecisions = async (users: User[]) => {
+  const candidates = new Map<string, string>();
+  for (const user of users) {
+    const mail = user.primaryEmailAddress;
+    if (!mail) continue;
+    for (const account of user.externalAccounts) {
+      if (
+        normalizeClerkProvider(account.provider) === "facebook" &&
+        dependsOnFacebook(mail.verification, mail.linkedTo ?? [], [
+          account.identificationId,
+          account.id,
+          account.externalAccountId,
+        ])
+      )
+        candidates.set(account.providerUserId, user.id);
+    }
+  }
+
+  const decisions = new Map<string, "scrub" | "defer">();
+  let unreadable = false;
+  if (candidates.size) {
+    for (const { code, encryptedId } of await listPendingMetaIdentifiers(drizzleDB)) {
+      try {
+        if (!encryptedId) throw new Error("Missing pending ID");
+        const userId = candidates.get(decryptToken(encryptedId, metaQueueKey(code)));
+        if (userId) decisions.set(userId, "scrub");
+      } catch {
+        // The worker reports unreadable jobs. Retry only uncertain signups
+        // next sync instead of permanently suppressing unrelated addresses.
+        unreadable = true;
+      }
+    }
+    if (unreadable) {
+      for (const userId of candidates.values())
+        if (!decisions.has(userId)) decisions.set(userId, "defer");
+    }
+  }
+  return decisions;
+};
+
 /** A daily sync can still insert a removed address from an earlier Clerk page.
  * Read its claim before scrubbing because a failed sync can release it after inserting.
  * Allow twice the route's five-minute execution limit for clock skew and writes in flight.
@@ -98,14 +161,14 @@ const lookup = async (id: string, issuedAt: Date) => {
 const scrubReminders = async (
   userId: string,
   copiedNames: string[],
-  obsoleteEmail: string | null,
+  obsoleteEmails: string[],
 ) => {
-  const sync = obsoleteEmail
+  const sync = obsoleteEmails.length
     ? await findGameSettingByName(drizzleDB, "daily-emails-sync")
     : undefined;
   const needsRetry = sync && sync.time >= secondsFromNow(-10 * MINUTE_S);
-  if (copiedNames.length || obsoleteEmail)
-    await clearMetaReminderData(drizzleDB, userId, copiedNames, obsoleteEmail);
+  if (copiedNames.length || obsoleteEmails.length)
+    await clearMetaReminderData(drizzleDB, userId, copiedNames, obsoleteEmails);
   return needsRetry;
 };
 
@@ -143,43 +206,36 @@ export const removeFacebookLogin = async (id: string, issuedAt: Date) => {
   if (account.first_name || account.last_name)
     callNames.push(`${account.first_name ?? null} ${account.last_name ?? null}`);
   if (Object.keys(names).length) callNames.push(`${user.first_name} ${user.last_name}`);
+  // A disconnect during review loses the Clerk match, so scrub dependent
+  // addresses while their source is still known, including linked aliases.
+  const dependent = user.email_addresses.filter(({ verification, linked_to }) =>
+    dependsOnFacebook(verification, linked_to, [
+      account.identification_id,
+      account.id,
+      externalId,
+    ]),
+  );
+  const obsoleteEmails = dependent.map(({ email_address }) =>
+    email_address.toLowerCase(),
+  );
   const email = account.email_address?.toLowerCase();
-  const obsoleteEmail =
+  if (
     email &&
     !user.email_addresses.some(
       (address) => address.email_address.toLowerCase() === email,
     )
-      ? email
-      : null;
+  )
+    obsoleteEmails.push(email);
   const copiedNames = callNames.filter((name) => name !== user.username);
   // Preserve the name and link for a retry if either cleanup fails.
   const [retryAfterSync] = await Promise.all([
-    scrubReminders(user.id, copiedNames, obsoleteEmail),
+    scrubReminders(user.id, copiedNames, obsoleteEmails),
     removePhoto ? clerkRequest(`${path}/profile_image`, "DELETE") : undefined,
   ]);
   if (Object.keys(names).length) await clerkRequest(path, "PATCH", names);
   if (retryAfterSync) return "retry" as const;
 
-  // Defer only unlinking when the primary login may depend on Facebook.
-  // If the owner disconnects during review, the next lookup loses the match.
-  if (
-    user.email_addresses.some(({ verification, linked_to }) => {
-      const strategy = verification?.strategy;
-      if (strategy === "oauth_facebook" || strategy === "from_oauth_facebook")
-        return true;
-      if (
-        verification?.status === "verified" &&
-        (strategy === "email_code" || strategy === "email_link")
-      )
-        return false;
-      return linked_to.some(
-        ({ id }) =>
-          id === account.identification_id || id === account.id || id === externalId,
-      );
-    })
-  ) {
-    return "review" as const;
-  }
+  if (dependent.length) return "review" as const;
 
   await clerkRequest(`${path}/external_accounts/${externalId}`, "DELETE");
   if (await lookup(id, issuedAt)) {
