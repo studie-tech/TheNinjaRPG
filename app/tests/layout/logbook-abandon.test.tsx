@@ -184,6 +184,38 @@ describe("logbook abandon control", () => {
     expect(lockedReason()).toBeNull();
   });
 
+  it("keeps a below-level climb paused with its abandon control", () => {
+    renderEntry("battlepyramid", "USER", {
+      userQuest: {
+        id: "paused",
+        questId: "tower",
+        questType: "battlepyramid",
+        startedAt: new Date(),
+        completed: 0,
+        quest: {
+          id: "tower",
+          name: "Contract",
+          questType: "battlepyramid",
+          requiredLevel: 70,
+          consecutiveObjectives: true,
+          content: {
+            objectives: [
+              {
+                id: "start",
+                task: "dialog",
+                nextObjectiveId: [{ text: "Climb", nextObjectiveId: "floor" }],
+              },
+            ],
+            reward: {},
+          },
+        },
+      } as never,
+    });
+    expect(screen.getByText(/Reach level 70 to continue/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Climb" })).toBeNull();
+    expect(abandonButton()).toBeDefined();
+  });
+
   it("omits a daily penalty on an unlimited tower", () => {
     renderEntry("battlepyramid", "USER", {
       userQuest: {

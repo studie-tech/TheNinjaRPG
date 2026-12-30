@@ -165,6 +165,24 @@ it("renders the logbook entry of a climb without a saved tracker", () => {
   expect(entry.mock.calls[0]?.[0].tracker).toMatchObject({ id: "t-capped", goals: [] });
 });
 
+it("keeps a final climb accessible without advertising a spent start", () => {
+  const limits = { retryDelay: "none", maxAttempts: 100, previousAttempts: 100 };
+  towers = [
+    tower("spent", "Closed", limits),
+    tower("active", "Last run", limits),
+    tower("available", "One left", { ...limits, previousAttempts: 99 }),
+    tower("daily", "Daily", { ...limits, retryDelay: "daily" }),
+  ];
+  userQuests = [
+    { questId: "active", endAt: null, startedAt: new Date(), quest: towers[1] },
+  ];
+  render(<PyramidMode />);
+  expect(screen.queryByRole("article", { name: "Closed" })).toBeNull();
+  expect(within(card("Last run")).getByText("Current objective")).toBeDefined();
+  expect(card("One left")).toBeDefined();
+  expect(card("Daily")).toBeDefined();
+});
+
 it("lists the tower being climbed first", () => {
   userQuests = [
     {

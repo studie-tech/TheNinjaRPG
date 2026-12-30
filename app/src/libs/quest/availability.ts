@@ -98,6 +98,19 @@ export const promotionExam = (id: string | undefined) => {
     } as const;
 };
 
+/** A new attempt consumes a lifetime slot only on quests without a period reset. */
+export const hasQuestAttemptsLeft = (entry: {
+  retryDelay: RetryQuestDelay;
+  maxAttempts: number;
+  questType: QuestType;
+  previousAttempts?: number | null;
+}) =>
+  entry.retryDelay !== "none" ||
+  entry.maxAttempts === QUEST_LIMIT_UNLIMITED ||
+  !QuestTypesWithMaxAttempts.includes(entry.questType) ||
+  !entry.previousAttempts ||
+  entry.previousAttempts < entry.maxAttempts;
+
 /**
  * Checks whether a quest is currently available to a user, including sage mode
  * (`requiredSageModeId`) and minimum sage mastery rank (`requiredSageRank`).
@@ -177,7 +190,6 @@ export const isAvailableUserQuests = (
       message: "Start this concurrent war mission from the townhall war objectives",
     };
   // Derived Data
-  const maxAttempts = questAndUserQuestInfo.maxAttempts;
   const maxCompletes = questAndUserQuestInfo.maxCompletes;
   const questMedRank = questAndUserQuestInfo.medicalRank;
   const questHuntRank = questAndUserQuestInfo.huntingRank;
@@ -299,16 +311,8 @@ export const isAvailableUserQuests = (
     maxCompletes === QUEST_LIMIT_UNLIMITED ||
     !questAndUserQuestInfo.previousCompletes ||
     questAndUserQuestInfo.previousCompletes < maxCompletes;
-  // Lifetime attempt cap. Like the completion cap above, it only applies to one-shot quests:
-  // previousAttempts is never reset, so on a period-capped quest it would lock the quest for good
-  // once it reached maxAttempts, even after the period resets.
   const eventAttemptsCheck =
-    ignorePreviousAttempts ||
-    questAndUserQuestInfo.retryDelay !== "none" ||
-    maxAttempts === QUEST_LIMIT_UNLIMITED ||
-    !QuestTypesWithMaxAttempts.includes(questAndUserQuestInfo.questType) ||
-    !questAndUserQuestInfo.previousAttempts ||
-    questAndUserQuestInfo.previousAttempts < maxAttempts;
+    ignorePreviousAttempts || hasQuestAttemptsLeft(questAndUserQuestInfo);
 
   // Per-period completion cap (only meaningful when retryDelay != none). Special
   // quests consume another item for each attempt, so completion caps do not apply.

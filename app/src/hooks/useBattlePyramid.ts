@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { hasQuestAttemptsLeft } from "@/libs/quest/availability";
 import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserData } from "@/utils/UserContext";
@@ -21,7 +22,16 @@ export function useBattlePyramid() {
     // Owned counts gate the button, and inventory changes elsewhere leave this list cached.
     { enabled: !!userData, refetchOnMount: "always" },
   );
-  const towers = listing.data;
+  const activeQuest = userData?.userQuests?.find(
+    (uq) => !uq.endAt && uq.quest?.questType === "battlepyramid",
+  );
+  const activeTower = activeQuest
+    ? { id: activeQuest.quest.id, name: activeQuest.quest.name }
+    : null;
+  // The final slot is spent on entry. Keep that climb visible until it ends.
+  const towers = listing.data?.filter(
+    (tower) => tower.id === activeTower?.id || hasQuestAttemptsLeft(tower),
+  );
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
     onMutate: () => {
       setStartError(null);
@@ -54,12 +64,6 @@ export function useBattlePyramid() {
     },
   });
 
-  const activeQuest = userData?.userQuests?.find(
-    (uq) => !uq.endAt && uq.quest?.questType === "battlepyramid",
-  );
-  const activeTower = activeQuest
-    ? { id: activeQuest.quest.id, name: activeQuest.quest.name }
-    : null;
   return {
     userData,
     towers,

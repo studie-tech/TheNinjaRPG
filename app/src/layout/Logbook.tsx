@@ -690,9 +690,12 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? ADDITIONAL_MISSION_REWARD_MULTIPLIER
       : 1;
   const allDone = isQuestComplete(quest, tracker);
-  const isPaused =
+  const contentPaused =
     quest.questType === "battlepyramid" &&
     isQuestAttemptPaused(userQuest, userData ? getContentRole(userData) : "USER");
+  const belowEntryLevel =
+    userData?.pyramidLevel !== undefined && userData.pyramidLevel < quest.requiredLevel;
+  const isPaused = contentPaused || belowEntryLevel;
   const climb =
     !isPaused && quest.questType === "battlepyramid" && (!hideTitle || allDone)
       ? getPyramidClimb(quest, tracker)
@@ -1306,7 +1309,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         id={`logbook-entry-${quest.id}`}
         data-spotlight-panel=""
       >
-        {isPaused && (
+        {belowEntryLevel && !contentPaused && (
+          <p role="status" className="p-3 text-orange-500">
+            This climb is paused. Reach level {quest.requiredLevel} to continue, or
+            abandon the run.
+          </p>
+        )}
+        {contentPaused && (
           <p role="status" className="p-3 text-orange-500">
             {hasQuestContentChanged(userQuest)
               ? aboveEntryLevel
