@@ -3387,7 +3387,8 @@ const useIsModalDialogOpen = () =>
  * call to action instead of the control it names.
  */
 const revealTutorialTarget = (elementId: string) => {
-  const element = document.getElementById(elementId);
+  // The phone menu and the hidden desktop sidebar can share a target id.
+  const element = getUsableHighlightElement(elementId);
   if (!element) return;
   element.scrollIntoView({
     block: "center",

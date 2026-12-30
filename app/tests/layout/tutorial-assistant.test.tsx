@@ -342,33 +342,39 @@ describe("TutorialAssistant highlight activation", () => {
     }
   });
 
-  it("asks for the Notifications list to be opened while it hides the target", () => {
+  it("points to and focuses the visible Notifications toggle while its list hides the target", () => {
     localStorage.setItem("notificationsCollapsed", "true");
     mocks.step = {
       ...mocks.step,
       action: "Tap Assign XP.",
       elementIds: ["tutorial-unassigned-stats"],
     };
-    // Every element has a size, as a list clipped shut keeps its rows'.
+    // The desktop sidebar is hidden on phones. The clipped list in the menu
+    // still gives its rows a size.
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
+      if (this.closest("[hidden]")) return new DOMRect();
       return this.id === "tutorial-open-notifications"
         ? new DOMRect(1115, 267, 178, 30)
         : new DOMRect(1115, 297, 178, 24);
     });
+    const notifications = (
+      <CollapsibleNotifications
+        notifications={[
+          {
+            id: "tutorial-unassigned-stats",
+            href: "/profile/experience",
+            name: "Assign XP",
+            color: "blue",
+          },
+        ]}
+      />
+    );
     const view = render(
       <>
-        <CollapsibleNotifications
-          notifications={[
-            {
-              id: "tutorial-unassigned-stats",
-              href: "/profile/experience",
-              name: "Assign XP",
-              color: "blue",
-            },
-          ]}
-        />
+        <aside hidden>{notifications}</aside>
+        {notifications}
         {assistantElement()}
       </>,
     );
@@ -376,8 +382,17 @@ describe("TutorialAssistant highlight activation", () => {
       "div[data-battle-focus-layer] .absolute.rounded-lg",
     );
     expect(hole?.style.transform).toBe("translate(1107px, 259px)");
-    expect(view.getByText("Open Notifications.")).toBeTruthy();
     expect(view.queryByText("Tap Assign XP.")).toBeNull();
+    const [desktop, phone] = view.getAllByRole("button", {
+      name: "Show 1 notifications",
+      hidden: true,
+    });
+    desktop!.scrollIntoView = vi.fn();
+    phone!.scrollIntoView = vi.fn();
+    fireEvent.click(view.getByText("Open Notifications."));
+    expect(phone!.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(desktop!.scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(phone);
   });
 
   it.each(["main", "guided"])(
