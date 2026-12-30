@@ -146,6 +146,60 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("keeps each stop on a solo survey available without requiring a visit", () => {
+    const location = {
+      sector: 51,
+      longitude: 6,
+      latitude: 7,
+      sectorType: "specific",
+      locationType: "specific",
+    } as const;
+    const route = trackerQuest(
+      quest.id,
+      [
+        {
+          ...location,
+          id: "spar",
+          task: "collect_item",
+          collectItemIds: ["map"],
+          nextObjectiveId: "train",
+        },
+        {
+          ...location,
+          id: "train",
+          task: "defeat_opponents",
+          sectorType: "from_list",
+          sectorList: ["51"],
+          completionOutcome: "Win",
+          nextObjectiveId: "fight",
+        },
+        { ...location, id: "fight", task: "move_to_location" },
+      ],
+      "event",
+      { consecutiveObjectives: true, content: { postDialogue: visit } },
+    );
+    const run = trackerUser([route]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(hasBriefingNotes(run)).toBe(true);
+    expect(residentStory(home, run, attempt, fresh)?.label).toBe("Practice");
+    expect(residentStory(home, run, attempt, midway)?.label).toBe("Battle");
+    expect(residentStory(home, run, receipt)?.label).toBe("Results");
+    expect(residentStory(home, { ...run, hidden: true }, receipt)).toBeUndefined();
+    expect(encounterProblem({ ...run, teamEnabled: true })).toBeDefined();
+    for (const override of [
+      { sectorList: ["51", "52"] },
+      { sectorList: ["52"] },
+      { completionOutcome: "Lose" },
+      { failObjectiveId: "fight" },
+      { nextObjectiveId: "spar" },
+      { hideLocation: true },
+    ]) {
+      const changed = structuredClone(run);
+      Object.assign(changed.content.objectives[1]!, override);
+      expect(encounterProblem(changed)).toBeDefined();
+    }
+  });
+
   it("keeps a team’s public fight at its mark while each member can visit home", () => {
     const route = trackerQuest(
       quest.id,

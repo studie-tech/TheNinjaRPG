@@ -509,6 +509,44 @@ export function isFixedBattleRoute(
   return objectives.length > 0 && objectives.every(isFixedBattle);
 }
 
+/** A survey follows one marked path. Legacy single-sector lists fix a battle just as a named sector does. */
+function isSurveyRoute(objectives: EncounterQuest["content"]["objectives"]) {
+  return (
+    objectives.some((o) => o.task === "collect_item") &&
+    objectives.some((o) => o.task === "move_to_location") &&
+    objectives.some((o) => o.task === "defeat_opponents") &&
+    objectives.every((o, index) => {
+      if (
+        o.nextObjectiveId !== objectives[index + 1]?.id ||
+        o.overworldPlacementId ||
+        o.failObjectiveId ||
+        o.resetObjectiveId ||
+        o.hideLocation ||
+        o.combatLesson ||
+        o.attackers?.length ||
+        o.locationType !== "specific"
+      )
+        return false;
+      if (o.task === "defeat_opponents") {
+        return (
+          o.completionOutcome === "Win" &&
+          (o.sectorType === "specific" ||
+            (o.sectorType === "from_list" &&
+              o.sectorList?.length === 1 &&
+              o.sectorList[0] === String(o.sector)))
+        );
+      }
+      return (
+        o.sectorType === "specific" &&
+        (o.task === "move_to_location" ||
+          (o.task === "collect_item" &&
+            o.collectItemIds?.length === 1 &&
+            !o.collect_time_minutes))
+      );
+    })
+  );
+}
+
 /** Solo events and stories can track victories in parallel, even with editor links. */
 export function isParallelRecord(quest: EncounterQuest) {
   const { objectives } = quest.content;
@@ -555,6 +593,7 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
       quest.consecutiveObjectives &&
       !quest.content.encounter &&
       (isFixedBattleRoute(objectives) ||
+        isSurveyRoute(objectives) ||
         (objectives.length === 1 && objectives[0]?.task === "pvp_kills")))
   );
 }
