@@ -687,6 +687,61 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     expect(nextClaim.success).toBe(true);
   });
 
+  it.each([false, true])(
+    "removes a closed attempt from the first profile and keeps the other story active (paid: %p)",
+    async (paid) => {
+      const id = "lost-at-sea";
+      await insertFailStoryQuest(id, "Rescue", {
+        id: "fail-obj",
+        task: "fail_quest",
+        description: "The team takes over.",
+        reward_money: paid ? 150 : 0,
+      } as AllObjectivesType);
+      await openStoryAttempt("failure", id, "fail-obj");
+      await openStoryAttempt("active", "story-fail");
+      const api = await callerFor(profileRouter, playerId);
+      const first = await api.getUser();
+      expect(first.notifications.map((n) => n.name)).toContain("The team takes over.");
+      for (const { userData: profile } of [first, await api.getUser()]) {
+        expect(profile?.money).toBe(paid ? 250 : 100);
+        const active = profile?.userQuests
+          .filter((q) => !q.endAt)
+          .map((q) => q.questId);
+        expect(active).not.toContain(id);
+        expect(active).toContain("story-fail");
+        const tracked = profile?.questData?.map((q) => q.id);
+        expect(tracked).not.toContain(id);
+        expect(tracked).toContain("story-fail");
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "keeps the active story but drops a full reset from the first profile (checkpoint: %p)",
+    async (checkpoint) => {
+      const id = "reset-at-sea";
+      await insertFailStoryQuest(id, "Rescue", {
+        id: "fail-obj",
+        task: "reset_quest",
+        resetObjectiveId: checkpoint ? "choice-obj" : undefined,
+      } as AllObjectivesType);
+      await openStoryAttempt("reset", id, "fail-obj");
+      await openStoryAttempt("active", "story-fail");
+      const api = await callerFor(profileRouter, playerId);
+      const { userData: first } = await api.getUser();
+      expect(first?.userQuests.some((q) => !q.endAt && q.questId === id)).toBe(true);
+      const tracker = first?.questData?.find((q) => q.id === id);
+      if (checkpoint) expect(tracker?.goals).toEqual([]);
+      else expect(tracker).toBeUndefined();
+      expect(first?.questData?.some((q) => q.id === "story-fail")).toBe(true);
+      const { userData: next } = await api.getUser();
+      const choice = next?.questData
+        ?.find((q) => q.id === id)
+        ?.goals.find((g) => g.id === "choice-obj");
+      expect(choice?.done).toBe(false);
+    },
+  );
+
   it("refreshes profile.getUser after a fail_quest payout and includes stacked items and scalar rewards in its toast", async () => {
     const db = await getTestDatabase();
     const titleId = "fail-title-profile";

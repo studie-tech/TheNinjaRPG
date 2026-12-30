@@ -4057,6 +4057,20 @@ const fetchUpdatedUserOnce = async (
 
     // Mask response copies only: trackerResults is reused by server-side quest updates.
     const responseUser = hideInformation ? getPublicQuestUser(user) : user;
+    // The full projection includes in-memory progress that the saved tracker
+    // omits. Keep it, except for attempts just closed or reset by this claim.
+    if (hideInformation && consequenceResult.claimed) {
+      for (const { type, ids, info } of consequences) {
+        if (type !== "fail_quest" && !(type === "reset_quest" && !info)) continue;
+        if (type === "fail_quest") {
+          responseUser.userQuests = responseUser.userQuests.filter(
+            (entry) => !ids.includes(entry.questId),
+          );
+        }
+        responseUser.questData =
+          responseUser.questData?.filter((tracker) => !ids.includes(tracker.id)) ?? [];
+      }
+    }
     return {
       user: {
         ...responseUser,
