@@ -63,7 +63,7 @@ import {
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { applyBrush, brushCells, moveAnchor } from "@/libs/sector-map/editing";
 import { generateSectorMap } from "@/libs/sector-map/generate";
-import { resourcePin } from "@/libs/sector-map/resources";
+import { resourcePin, resourcePinProblem } from "@/libs/sector-map/resources";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import {
@@ -276,7 +276,8 @@ function Workspace({
   const live = versions.find((row) => row.status === "PUBLISHED");
   const validation = useMemo(() => {
     const result = validateNormalizedSectorMap(map, registry);
-    const problem = result.success && huntingSignProblem(map);
+    const problem =
+      result.success && (resourcePinProblem(map) ?? huntingSignProblem(map));
     return problem ? { success: false, errors: [problem] } : result;
   }, [map, registry]);
 

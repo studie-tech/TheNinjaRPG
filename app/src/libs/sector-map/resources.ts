@@ -109,6 +109,25 @@ export const resourceGround = (map: NormalizedSectorMap) => {
     .sort((a, b) => a.clearance - b.clearance || a.y - b.y || a.x - b.x);
 };
 
+/** Painting, moving anchors or adding scenery can invalidate a previously usable pin. */
+export function resourcePinProblem(map: NormalizedSectorMap) {
+  const pins = map.anchors.filter((a) => /^resource\..+\.[0-3]$/.test(a.key));
+  if (!pins.length) return;
+  const counts = new Map<string, number>();
+  for (const cell of map.anchors) {
+    const id = key(cell);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const ground = new Set(resourceGround(map).map((cell) => cell.id));
+  for (const pin of pins) {
+    const site = `Gathering site at ${pin.x}, ${pin.y}`;
+    if (counts.get(key(pin)) !== 1)
+      return `${site} overlaps another anchor. Move one to a different hex.`;
+    if (!ground.has(key(pin)))
+      return `${site} needs open, reachable dry ground away from buildings and exits.`;
+  }
+}
+
 /** Select the next free rotation only when a pin could be used by the published map. */
 export const resourcePin = (
   map: NormalizedSectorMap,

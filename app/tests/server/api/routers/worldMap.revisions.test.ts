@@ -61,6 +61,38 @@ describeWithDatabase("sector editor revisions", () => {
     expect(await rows()).toEqual(["PUBLISHED", "ARCHIVED", "ARCHIVED"]);
     expect((await api.getSectorMapById({ id: live.id })).normalizedJson).toEqual(map);
   });
+  it("rejects stranded gathering pins but keeps the older map readable for repair", async () => {
+    const db = await getTestDatabase();
+    const api = callerForDatabase(worldMapRouter, "editor", db);
+    const bare = makeMap(10, 10, (x, y) =>
+      x === 5 && y === 5 ? { zone: "water" } : {},
+    );
+    const site = (x: number) => {
+      const anchors = [...bare.anchors, { key: "resource.copper.0", x, y: 5 }];
+      return { ...bare, formatVersion: SECTOR_MAP_VERSION, anchors } as const;
+    };
+    const saved = await api.saveSectorMap({
+      map: site(4),
+      latestVersion: 0,
+      publish: true,
+    });
+    if (!("id" in saved)) throw Error(saved.message);
+    for (const publish of [false, true]) {
+      expect(
+        await api.saveSectorMap({ map: site(5), latestVersion: 1, publish }),
+      ).toMatchObject({
+        success: false,
+        message: expect.stringContaining("Gathering site at 5, 5"),
+      });
+    }
+    await db.update(sectorMap).set({ normalizedJson: site(5) });
+    expect((await api.getSectorMapById({ id: saved.id })).normalizedJson).toEqual(
+      site(5),
+    );
+    expect(
+      await api.saveSectorMap({ map: site(6), latestVersion: 1, publish: true }),
+    ).toMatchObject({ success: true, version: 2 });
+  });
   it("reloads an authored sign draft and refuses to publish a blocked trail", async () => {
     const db = await getTestDatabase();
     const api = callerForDatabase(worldMapRouter, "editor", db);

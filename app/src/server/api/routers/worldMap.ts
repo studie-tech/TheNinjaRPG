@@ -16,6 +16,7 @@ import {
 } from "@/libs/hunting/trails";
 import { buildingProblem, villageBuildings } from "@/libs/sector-map/buildings";
 import { packSectorMap } from "@/libs/sector-map/packing";
+import { resourcePinProblem } from "@/libs/sector-map/resources";
 import { SECTOR_MAP_OBJECT_TYPES, SECTOR_MAP_ZONES } from "@/libs/sector-map/types";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
 import { findHuntUsingRemovedTrail, listHuntingHabitats } from "@/queries/hunting";
@@ -346,8 +347,8 @@ export const worldMapRouter = createTRPCRouter({
       const validation = validateNormalizedSectorMap(map, registry);
       if (!validation.success)
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
-      const signProblem = huntingSignProblem(map);
-      if (signProblem) return errorResponse(signProblem);
+      const pinProblem = resourcePinProblem(map) ?? huntingSignProblem(map);
+      if (pinProblem) return errorResponse(pinProblem);
       for (const { content } of habitats) {
         const lost = missingHuntTrail(map, content, live?.map);
         if (lost)
