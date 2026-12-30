@@ -1596,7 +1596,7 @@ describe("mobile game menu", () => {
       assign,
       { earnedExperience: 100 },
       "/profile/experience",
-      null,
+      <Target id="tutorial-specialization-options" />,
       4000,
     );
     const region = await waitFor(() => lesson(page, step.title));
@@ -1608,6 +1608,9 @@ describe("mobile game menu", () => {
     // The page is already open, so the lesson asks only for the spending.
     expect(region.textContent).toContain(step.onEntryPage!.action);
     expect(region.textContent).not.toContain(step.action!);
+    // The grid comes into view without marking a particular choice.
+    expect(overlay()).toBeNull();
+    expect(page.queryByRole("button", { name: /^Show me where:/ })).toBeNull();
   });
 
   describe("on the experience page's form", () => {

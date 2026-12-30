@@ -1707,11 +1707,8 @@ const PlayerTutorialAssistant: React.FC<
         nextButtonRef.current?.focus({ preventScroll: true });
       };
     }
-    // The implicit battlefield fallback keeps the fight in view during unmarked advice.
-    if (
-      highlight?.stepId === currentTutorialStep.id &&
-      (!highlight.isRevealed || currentTutorialStep.revealId)
-    )
+    // A fallback keeps the scene in view without marking a control.
+    if (highlight?.stepId === currentTutorialStep.id && !highlight.isRevealed)
       return () => showTarget(highlight.element);
     if (!canBringBackPointers || isHospitalized) return;
     return () => {
