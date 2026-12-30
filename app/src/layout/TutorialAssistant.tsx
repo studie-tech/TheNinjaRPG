@@ -761,8 +761,7 @@ const PlayerTutorialAssistant: React.FC<
           rightSideBarRef,
           rightSideBarOpen,
           // A fight's field and action tiles stay in view also while nothing is pointed at.
-          step.revealId ??
-            (pathname === "/combat" ? "tutorial-combat-field" : undefined),
+          pathname === "/combat" ? "tutorial-combat-field" : step.revealId,
         ),
       // In a fight the field and the action bar must stay in view together.
       revealOnly: pathname === "/combat",
@@ -3656,8 +3655,12 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
-  let element: HTMLElement | null =
-    step.elementIds?.map((id) => getUsableHighlightElement(id)).find(Boolean) || null;
+  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
+  let element: HTMLElement | null = null;
+  for (const id of step.elementIds ?? []) {
+    element = getUsableHighlightElement(id);
+    if (element) break;
+  }
 
   // Check within the rightSideBarRef if available and open
   const sidebarElement = rightSideBarRef.current;

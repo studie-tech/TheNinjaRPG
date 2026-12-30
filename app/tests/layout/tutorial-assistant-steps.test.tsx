@@ -18,6 +18,7 @@ import {
 } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
+import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import type { StoryDockCard } from "@/layout/StoryDock";
@@ -1111,11 +1112,12 @@ describe("fight placement", () => {
     }
   });
 
-  it("keeps its own width beside the field and gives the width up after", async () => {
+  const fightSteps = ["combat-battlefield", "mission-level-up", "genin-level-up"];
+  it.each(fightSteps)("sizes the dock beside the field during %s", async (id) => {
     const root = document.documentElement;
     const view = show(
-      fight,
-      {},
+      TUTORIAL_STEPS.findIndex((step) => step.id === id),
+      { status: "BATTLE", battleId: "fight" },
       "/combat",
       <Target id="tutorial-combat-field" box={new DOMRect(40, 92, 500, 300)} />,
     );
@@ -1646,16 +1648,28 @@ describe("mobile game menu", () => {
       },
     );
 
-    it("asks for the level while one is ready and experience is left", async () => {
+    it("asks for the ready level without opening other controls", async () => {
+      const reveal = vi.fn();
       const { region } = showForm(
         "genin-level-up",
         <>
           <Target id="tutorial-level-up-experience" />
+          <div data-content-box-actions>
+            <div
+              inert
+              ref={(node) =>
+                node?.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, reveal)
+              }
+            >
+              <Target id="tutorial-level-up-btn" />
+            </div>
+          </div>
           <Target id={options} box={new DOMRect(40, 400, 320, 120)} />
         </>,
         express,
       );
       await waitFor(() => expect(region().textContent).toContain("Tap Level up."));
+      expect(reveal).not.toHaveBeenCalled();
     });
 
     it("keeps gliding to the form when the profile updates on the way", async () => {
