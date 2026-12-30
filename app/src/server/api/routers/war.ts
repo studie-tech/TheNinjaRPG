@@ -46,10 +46,10 @@ import {
 import { castElderVoteEntry, fetchElderVotes } from "@/libs/elder";
 import {
   areWarObjectivesRevealed,
+  findEnemyObjectiveIndex,
   getCypherHuntNotice,
   getCypherHuntSideState,
   getLivingWorldWarParticipants,
-  getWarObjectives,
   getWarSide,
   getWorldWarShrinePool,
   isObjectiveWarActive,
@@ -714,53 +714,33 @@ export const warRouter = createTRPCRouter({
       if (!eligibility.check) return errorResponse(eligibility.message);
       if (user.isBanned || user.status !== "AWAKE" || user.warMission)
         return errorResponse("You must be awake with no pending war mission");
-      if (isWorldWar(activeWar)) {
-        const livingEnemies = getLivingWorldWarParticipants(activeWar).filter(
-          (p) => p.villageId !== side && !!p.village,
+      if (objective.task === "espionage") {
+        if (isWorldWar(activeWar)) {
+          if (
+            !getLivingWorldWarParticipants(activeWar).some(
+              (p) => p.villageId !== side && p.village?.sector === user.sector,
+            )
+          )
+            return errorResponse(
+              "Travel to a living enemy village, faction, or Syndicate sector to conduct espionage",
+            );
+        } else {
+          const target =
+            side === activeWar.attackerVillageId
+              ? activeWar.defenderVillage
+              : activeWar.attackerVillage;
+          if (user.sector !== target?.sector)
+            return errorResponse("Travel to the enemy village to conduct espionage");
+        }
+        if (areWarObjectivesRevealed(activeWar, side))
+          return errorResponse("Your espionage counter is already full");
+      } else if (
+        !areWarObjectivesRevealed(activeWar, side) ||
+        findEnemyObjectiveIndex(activeWar, side, user.sector) < 0
+      )
+        return errorResponse(
+          "Travel to a revealed enemy objective shrine to sabotage it",
         );
-        const [shrine] = activeWar.warObjectives;
-        if (
-          objective.task === "espionage" &&
-          !livingEnemies.some((p) => p.village.sector === user.sector)
-        )
-          return errorResponse(
-            "Travel to a living enemy village, faction, or Syndicate sector to conduct espionage",
-          );
-        if (
-          objective.task === "sabotage" &&
-          (!areWarObjectivesRevealed(activeWar, side) ||
-            shrine?.sector !== user.sector ||
-            shrine.destroyed ||
-            !livingEnemies.some((p) => p.villageId === shrine.villageId))
-        )
-          return errorResponse(
-            "Travel to a revealed enemy objective shrine to sabotage it",
-          );
-      } else {
-        const enemyId =
-          side === activeWar.attackerVillageId
-            ? activeWar.defenderVillageId
-            : activeWar.attackerVillageId;
-        const target =
-          side === activeWar.attackerVillageId
-            ? activeWar.defenderVillage
-            : activeWar.attackerVillage;
-        if (objective.task === "espionage" && user.sector !== target?.sector)
-          return errorResponse("Travel to the enemy village to conduct espionage");
-        if (
-          objective.task === "sabotage" &&
-          (!areWarObjectivesRevealed(activeWar, side) ||
-            !activeWar.objectiveState?.objectives.some(
-              (o) =>
-                o.sector === user.sector && o.villageId === enemyId && !o.destroyed,
-            ))
-        )
-          return errorResponse(
-            "Travel to a revealed enemy objective shrine to sabotage it",
-          );
-      }
-      if (objective.task === "espionage" && areWarObjectivesRevealed(activeWar, side))
-        return errorResponse("Your espionage counter is already full");
       const attempt = {
         id: nanoid(),
         warId: activeWar.id,
@@ -838,11 +818,10 @@ export const warRouter = createTRPCRouter({
         );
       if (new Date(attempt.endsAt) > new Date())
         return errorResponse("The mission timer has not finished");
-      const objectiveIndex = getWarObjectives(activeWar).findIndex(
-        (o) =>
-          o.sector === attempt.sector &&
-          o.villageId !== attempt.sideVillageId &&
-          !o.destroyed,
+      const objectiveIndex = findEnemyObjectiveIndex(
+        activeWar,
+        attempt.sideVillageId,
+        attempt.sector,
       );
       if (
         attempt.task === "sabotage" &&

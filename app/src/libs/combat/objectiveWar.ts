@@ -9,8 +9,8 @@ import type {
   CompleteBattle,
 } from "@/libs/combat/types";
 import {
+  findEnemyObjectiveIndex,
   getCypherHuntEffectsForRole,
-  getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
   isObjectiveWarOpen,
@@ -103,11 +103,7 @@ export const settleObjectiveWarCombat = async (
         await applyObjectiveWarAction(client, w, { ...claim, camp });
         return;
       }
-      const objectives = getWarObjectives(w);
-      const objectiveIndex = objectives.findIndex(
-        (o) =>
-          o.sector === user.sector && o.villageId !== sideVillageId && !o.destroyed,
-      );
+      const objectiveIndex = findEnemyObjectiveIndex(w, sideVillageId, user.sector);
       const shrine =
         objectiveIndex >= 0
           ? {

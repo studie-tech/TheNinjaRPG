@@ -162,6 +162,23 @@ export const getWarObjectives = (
     : (activeWar.objectiveState?.objectives ?? []);
 };
 
+/** Locate an intact enemy shrine. Village wars settle by objective index, World Wars by sector. */
+export const findEnemyObjectiveIndex = (
+  activeWar: ShrineWar,
+  sideVillageId: string,
+  sector: number,
+) => {
+  const { attackerVillageId, defenderVillageId } = activeWar;
+  const enemyId =
+    sideVillageId === attackerVillageId ? defenderVillageId : attackerVillageId;
+  return getWarObjectives(activeWar).findIndex(
+    (o) =>
+      o.sector === sector &&
+      !o.destroyed &&
+      (isWorldWar(activeWar) ? o.villageId !== sideVillageId : o.villageId === enemyId),
+  );
+};
+
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
   wars: { warMercenaries?: { userId: string }[] }[],
@@ -361,9 +378,7 @@ export const findShrineAttackWar = <T extends ShrineWar>(
         !!side &&
         isObjectiveWarActive(w) &&
         areWarObjectivesRevealed(w, side) &&
-        getWarObjectives(w).some(
-          (o) => o.sector === sector && o.villageId !== side && !o.destroyed,
-        )
+        findEnemyObjectiveIndex(w, side, sector) >= 0
       );
     }
 
