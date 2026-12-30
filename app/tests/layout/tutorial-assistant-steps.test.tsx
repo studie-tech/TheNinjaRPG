@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { createHash } from "node:crypto";
+import * as gtm from "@next/third-parties/google";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
@@ -64,6 +65,7 @@ const {
   TUTORIAL_STEPS,
   lessonReadingSeconds,
 } = steps;
+const { default: LevelUpBtn } = await import("@/layout/LevelUpBtn");
 const { default: TutorialAssistant } = await import("@/layout/TutorialAssistant");
 const { spokenStepAtom } = await import("@/hooks/useStoryScene");
 
@@ -76,6 +78,7 @@ type Profile = {
   level: number;
   rank: string;
   sector: number;
+  experience?: number;
   earnedExperience: number;
   curStamina: number;
   maxStamina: number;
@@ -225,6 +228,7 @@ beforeEach(() => {
   const invalidate = { invalidate: async () => {} };
   const api = Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
+      profile: { getDashboard: invalidate },
       jutsu: { getUserJutsus: invalidate, getLoadouts: invalidate },
       item: { getUserItems: invalidate },
     }),
@@ -1926,6 +1930,47 @@ describe("mobile game menu", () => {
         "Tap a specialization, then its Assign button.",
       );
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    });
+
+    it("waits for level 5 when the player assigns experience in parts", async () => {
+      spies.push(
+        vi.spyOn(gtm, "sendGTMEvent").mockImplementation(() => undefined),
+        vi
+          .spyOn(UserContext, "useRequiredUserDataSelector")
+          .mockImplementation(UserContext.useUserDataSelector),
+      );
+      let finishLevelUp: (result: UserDeltaResponse) => Promise<void>;
+      Object.assign(client.api.profile, {
+        levelUp: {
+          useMutation: (options: { onSuccess: typeof finishLevelUp }) => {
+            finishLevelUp = options.onSuccess;
+            return { mutate: vi.fn(), isPending: false };
+          },
+        },
+      });
+      const takeLevel = async (level: number, experience: number) => {
+        state.profile = makeProfile(index, {
+          ...returning,
+          level: level - 1,
+          experience,
+          earnedExperience: 5000 - experience,
+        });
+        const view = render(<LevelUpBtn />);
+        expect(view.getByRole("button", { name: "Level up!" })).toBeTruthy();
+        await finishLevelUp({
+          success: true,
+          message: "Leveled up",
+          userPatch: { level },
+        });
+        view.unmount();
+      };
+      await takeLevel(2, 500);
+      expect(state.saveStep).not.toHaveBeenCalled();
+      await takeLevel(5, 5000);
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
     });
 
     it("counts down the levels left once the experience is spent", async () => {
