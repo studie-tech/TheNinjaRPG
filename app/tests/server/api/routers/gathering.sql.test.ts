@@ -325,6 +325,7 @@ describeWithDatabase("personal gathering", () => {
     async (hit) => {
       const db = await getTestDatabase();
       const achievement = "gather-bonuses";
+      const levelAward = "reached-level";
       const source = await db.query.quest.findFirst({ where: eq(quest.id, questId) });
       if (!source) throw new Error("Missing contract");
       await db
@@ -364,12 +365,23 @@ describeWithDatabase("personal gathering", () => {
             reward: QuestReward.parse({ reward_money: 200 }),
           },
         },
+        {
+          id: levelAward,
+          questType: "achievement",
+          hidden: false,
+          content: {
+            objectives: [
+              SimpleObjective.parse({ id: "level", task: "user_level", value: 30 }),
+            ],
+            reward: QuestReward.parse({ reward_money: 100 }),
+          },
+        },
       ]);
       const { caller, timer, finish } = await setup();
       setSystemTime(timer.deadline);
       vi.spyOn(Math, "random").mockReturnValue(hit ? 0.1 : 0.9);
       const paid = await caller.gathering.work(finish);
-      expect(paid.success).toBe(true);
+      expect(paid).toMatchObject({ success: true, bonusUnits: hit ? 1 : 0 });
       expect(paid.message).toBe(`${hit ? 5 : 4} × Native copper`);
       expect((await caller.gathering.work(finish)).success).toBe(false);
       const saved = async () =>
@@ -377,6 +389,12 @@ describeWithDatabase("personal gathering", () => {
           ?.find((t) => t.id === achievement)
           ?.goals.map((goal) => goal.value);
       expect(await saved()).toEqual(hit ? [1, 1, 1] : undefined);
+      await caller.quests.checkRewards({ questId: levelAward });
+      expect(
+        await db.query.questHistory.findFirst({
+          where: eq(questHistory.questId, levelAward),
+        }),
+      ).toMatchObject({ completed: 1 });
       await fetchUpdatedUser({ client: db, userId });
       expect(await saved()).toEqual(hit ? [1, 1, 1] : undefined);
     },

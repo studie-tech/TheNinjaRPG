@@ -66,6 +66,7 @@ type FieldWorkResult =
       success: true;
       message: string;
       timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
+      bonusUnits?: number;
       experience?: number;
       money?: number;
       promotedTo?: ReturnType<typeof getGatheringRank>;
@@ -466,6 +467,7 @@ export const gatheringRouter = createTRPCRouter({
       return {
         success: true as const,
         message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
+        bonusUnits: drops.length,
         experience: rewards.reward_gathering_experience,
         promotedTo:
           rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,

@@ -46,7 +46,8 @@ export const useGathering = (sector: number, sites: Sites) => {
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
       if (result?.success && paid) {
-        const collection = `${result.message} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`;
+        const bonus = result.bonusUnits ? ` (includes ${result.bonusUnits} bonus)` : "";
+        const collection = `${result.message}${bonus} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`;
         showMutationToast({
           success: true,
           // On phones only the description is visible.
