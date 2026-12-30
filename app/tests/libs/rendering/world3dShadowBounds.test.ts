@@ -38,10 +38,13 @@ it("fits the same shadow volume as all eight corners through reflected and shear
       .makeShear(-1.5, 0.1, 2, -0.75, 0.45, 0.09)
       .scale(new Vector3(sign, 1.5, -0.3))
       .setPosition(14, -4, 8);
-    mesh.updateMatrixWorld(true);
-    expect(measure(mesh)).toEqual(
-      shape.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
-    );
+    for (const w of [1, 1 - Number.EPSILON, 2, -1]) {
+      mesh.matrix.elements[15] = w;
+      mesh.updateMatrixWorld(true);
+      expect(measure(mesh)).toEqual(
+        shape.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
+      );
+    }
   }
   shape.dispose();
   mesh.material.dispose();
@@ -468,14 +471,16 @@ it("decodes interleaved joints and normalized weights when fitting skin bounds",
     "position",
     new BufferAttribute(new Float32Array([1, 1, 1]), 3),
   );
-  const skin = new InterleavedBuffer(new Uint8Array([0, 1, 0, 0, 102, 153, 0, 0]), 8);
+  const skin = new InterleavedBuffer(new Uint8Array([0, 2, 0, 0, 102, 153, 0, 0]), 8);
   geometry.setAttribute("skinIndex", new InterleavedBufferAttribute(skin, 4, 0));
   geometry.setAttribute("skinWeight", new InterleavedBufferAttribute(skin, 4, 4, true));
   const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
   const left = new Bone(),
     right = new Bone();
-  mesh.add(left, right);
-  mesh.bind(new Skeleton([left, right]));
+  const unused = new Bone();
+  mesh.add(left, unused, right);
+  mesh.bind(new Skeleton([left, unused, right]));
+  unused.position.x = 100;
   right.position.x = 4;
   mesh.updateMatrixWorld(true);
   try {

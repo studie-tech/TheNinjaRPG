@@ -107,9 +107,7 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
           held = retainedBounds.get(object) ?? skinBounds(object);
           skins.set(object, held);
         }
-        for (let index = 0; index < held.bones.length; index++) {
-          const box = held.bones[index];
-          if (!box || box.isEmpty()) continue;
+        for (const { index, box } of held.bones) {
           const bone = object.skeleton.bones[index];
           if (!bone) continue;
           matrix.multiplyMatrices(object.bindMatrixInverse, bone.matrixWorld);
@@ -174,7 +172,8 @@ export const retainSectorShadowBounds = (sector: Object3D) => {
 /** Evaluate affine box extrema directly instead of transforming all eight corners per part or bone. */
 export const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
   const e = matrix.elements;
-  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1)
+  const w = e[15];
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || !(w > 0) || !Number.isFinite(w))
     return target.copy(box).applyMatrix4(matrix);
   if (box.isEmpty()) return target.copy(box);
   const x0 = box.min.x,
@@ -211,6 +210,12 @@ export const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
       e[10] * (e[10] >= 0 ? z1 : z0) +
       e[14],
   );
+  // Inverse bind transforms can round w away from one. A constant positive
+  // divisor preserves both extrema, even for reflected or sheared bones.
+  if (w !== 1) {
+    target.min.multiplyScalar(1 / w);
+    target.max.multiplyScalar(1 / w);
+  }
   return target;
 };
 
@@ -311,7 +316,8 @@ const skinBounds = (mesh: SkinnedMesh) => {
   }
   return {
     geometryId: characterContactGeometry(mesh.geometry).id,
-    bones,
+    // Outfits share a rig, but each piece follows only its weighted joints.
+    bones: bones.flatMap((box, index) => (box.isEmpty() ? [] : [{ index, box }])),
     weightScale,
     weightError,
   };
