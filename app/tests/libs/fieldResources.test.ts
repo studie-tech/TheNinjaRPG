@@ -83,6 +83,17 @@ it("keeps gathering pins on usable ground through terrain, scenery and anchor ed
   ).toContain("exits");
 });
 
+it("checks named rotations without treating unrelated anchors as gathering sites", () => {
+  const id = "etRS8lEAPgfAf7wl8iyl_";
+  const map = sectorMap(10, 10);
+  const marker = { key: "resource.landmark", x: 0, y: 1 };
+  const site = { key: `resource.${id}.west`, x: 5, y: 5 };
+  map.anchors.push(marker, site);
+  expect(resourcePinProblem(map)).toBeUndefined();
+  expect(resourcePockets(map).get(id)).toEqual([{ x: 5, y: 5 }]);
+  expect(resourcePinProblem(moveAnchor(map, site.key, marker))).toContain("overlaps");
+});
+
 it("uses the last open cells of a coastal village without occupying post or approach tiles", () => {
   const post = { key: "port", x: 4, y: 4, post: { side: 1, prop: "cat" } } as const;
   const map = sectorMap(

@@ -111,7 +111,8 @@ export const resourceGround = (map: NormalizedSectorMap) => {
 
 /** Painting, moving anchors or adding scenery can invalidate a previously usable pin. */
 export function resourcePinProblem(map: NormalizedSectorMap) {
-  const pins = map.anchors.filter((a) => /^resource\..+\.[0-3]$/.test(a.key));
+  // Play matches the resource.<questId>. prefix, including named rotations.
+  const pins = map.anchors.filter((a) => /^resource\..+\./.test(a.key));
   if (!pins.length) return;
   const counts = new Map<string, number>();
   for (const cell of map.anchors) {
