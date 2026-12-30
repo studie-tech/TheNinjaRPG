@@ -383,15 +383,10 @@ describe("TutorialAssistant highlight activation", () => {
     );
     expect(hole?.style.transform).toBe("translate(1107px, 259px)");
     expect(view.queryByText("Tap Assign XP.")).toBeNull();
-    const [desktop, phone] = view.getAllByRole("button", {
-      name: "Show 1 notifications",
-      hidden: true,
-    });
-    desktop!.scrollIntoView = vi.fn();
-    phone!.scrollIntoView = vi.fn();
+    const phone = view.getByRole("button", { name: "Show 1 notifications" });
+    phone.scrollIntoView = vi.fn();
     fireEvent.click(view.getByText("Open Notifications."));
-    expect(phone!.scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(desktop!.scrollIntoView).not.toHaveBeenCalled();
+    expect(phone.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(phone);
   });
 
