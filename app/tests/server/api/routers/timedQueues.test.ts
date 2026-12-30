@@ -1148,15 +1148,26 @@ describeWithDatabase("queued meal quest progress", () => {
     expect(questDataWrites(statements)).toEqual([]);
   });
 
-  it.each([false, true])(
-    "credits a queued meal to each lifetime tier once (assigned %s)",
-    async (assigned) => {
-      await insertUser(CRAFTER);
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ] as const)(
+    "credits a queued meal to each lifetime tier once (assigned %s, first tier paid %s)",
+    async (assigned, paid) => {
       const questId = "cook-milestones";
       const questType = "achievement";
       const objectives = [2, 4].map((value) =>
         SimpleObjective.parse({ id: `meal-${value}`, task: "cook_meal", value }),
       );
+      const goals = objectives.map((o, i) => ({
+        id: o.id,
+        done: i === 0,
+        collected: i === 0,
+        value: 2,
+      }));
+      await insertUser({ ...CRAFTER, questData: paid ? [{ id: questId, goals }] : [] });
       await insertQuests([
         {
           id: questId,
@@ -1176,11 +1187,47 @@ describeWithDatabase("queued meal quest progress", () => {
         settleCraftingQueue(database, USER_ID),
       ]);
       expect(counts[0] + counts[1]).toBe(1);
-      expect(
-        (await readUser()).questData
-          ?.find((t) => t.id === questId)
-          ?.goals.map((g) => g.value),
-      ).toEqual([1, 1]);
+      const saved = (await readUser()).questData?.find((t) => t.id === questId)?.goals;
+      expect(saved?.map((g) => g.value)).toEqual(paid ? [2, 3] : [1, 1]);
+      expect(saved?.[0]?.collected).toBe(paid);
+    },
+  );
+
+  it.each([false, true])(
+    "skips a claimed cooking achievement without blocking an overlapping task (open %s)",
+    async (open) => {
+      await insertUser(CRAFTER);
+      const content = {
+        objectives: [
+          SimpleObjective.parse({ id: "cook", task: "cook_meal", value: 2 }),
+        ],
+      };
+      await insertQuests([
+        { id: "claimed", questType: "achievement", hidden: false, content },
+        { id: "lesson", content },
+      ]);
+      await insertQuestHistory([
+        {
+          id: "paid",
+          userId: USER_ID,
+          questId: "claimed",
+          questType: "achievement",
+          completed: 1,
+          previousCompletes: 1,
+          endAt: minutesFromNow(-10),
+        },
+      ]);
+      if (open) await insertQuestHistory([{ userId: USER_ID, questId: "lesson" }]);
+      const database = await queueDueMeal();
+      const { result, statements } = await recordQueries(() =>
+        settleCraftingQueue(database, USER_ID),
+      );
+      expect(result).toBe(1);
+      expect(questDataWrites(statements)).toHaveLength(open ? 1 : 0);
+      if (open)
+        expect(
+          (await readUser()).questData?.find((t) => t.id === "lesson")?.goals[0]?.value,
+        ).toBe(1);
     },
   );
 

@@ -104,14 +104,17 @@ export const hasOpenTask = (
   user: Parameters<typeof getUserQuests>[0] & Pick<UserData, "questData">,
   task: AllObjectivesType["task"],
 ) =>
-  getUserQuests(user).some((quest) =>
-    quest.content.objectives.some(
-      (objective) =>
-        objective.task === task &&
-        !user.questData
-          ?.find((tracker) => tracker.id === quest.id)
-          ?.goals.find((goal) => goal.id === objective.id)?.done,
-    ),
+  getUserQuests(user).some(
+    (quest) =>
+      // Completed achievements are loaded for History even after their tracker is gone.
+      !(quest.questType === "achievement" && quest.completed) &&
+      quest.content.objectives.some(
+        (objective) =>
+          objective.task === task &&
+          !user.questData
+            ?.find((tracker) => tracker.id === quest.id)
+            ?.goals.find((goal) => goal.id === objective.id)?.done,
+      ),
   );
 
 /**
