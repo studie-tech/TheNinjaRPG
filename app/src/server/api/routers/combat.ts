@@ -240,6 +240,7 @@ import { getPvpBoost } from "@/libs/pvpExperience";
 import type { QuestConsequence } from "@/libs/quest";
 import {
   controlShownQuestLocationInformation,
+  includeTrainingAchievements,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
 import { hasPendingRouteChoice } from "@/libs/quest/routeChoice";
@@ -3230,6 +3231,16 @@ export const initiateBattle = async (
       { sector, longitude, latitude },
     );
     if (failure) return errorResponse(failure);
+  }
+
+  // Auto-wake and admission can both settle training before battle quests are projected.
+  for (const participant of fetchedUsers) {
+    if (
+      !participant.isAi &&
+      (participant.currentlyTrainingMastery || participant.currentlyTrainingElement)
+    ) {
+      includeTrainingAchievements(participant, achievements);
+    }
   }
 
   // Recovery is explicit to the requesting actor; opponents and scheduled participants retain strict status checks.

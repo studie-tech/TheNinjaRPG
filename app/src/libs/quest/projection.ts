@@ -110,6 +110,17 @@ export const mockAchievementHistoryEntries = (
     }));
 };
 
+/** Include the timed counter before sparse reads settle a mastery or element session. */
+export const includeTrainingAchievements = (
+  user: Parameters<typeof mockAchievementHistoryEntries>[1],
+  achievements: Quest[],
+) => {
+  const relevant = achievements.filter((q) =>
+    q.content.objectives.some((o) => o.task === "minutes_training"),
+  );
+  user.userQuests.push(...mockAchievementHistoryEntries(relevant, user));
+};
+
 /**
  * The achievements whose definitions `quests.getAchievementCatalogue` publishes for the client to
  * cache, and therefore exactly the ones `profile.getUser` may send as progress alone.

@@ -258,6 +258,7 @@ export const prepareActionReadiness = <T extends UserData>(
         getNewTrackers(user as unknown as NonNullable<UserWithRelations>, tasks)
           .trackers,
         user as unknown as NonNullable<UserWithRelations>,
+        true,
       );
       set.questData = user.questData;
     }

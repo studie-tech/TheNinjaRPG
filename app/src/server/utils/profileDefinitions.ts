@@ -1,9 +1,12 @@
+import { includeTrainingAchievements } from "@/libs/quest/projection";
+import { masteryTrainingEndsAt } from "@/libs/train";
 import {
   findProfileUserWithDefinitions,
   findUserDataForQueryUpdatedUser,
   type ProfileReads,
 } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
+import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { itemDefinitions } from "@/server/utils/caches/itemDefinitions";
 import { questDefinitions } from "@/server/utils/caches/questDefinitions";
 import { structureDefinitions } from "@/server/utils/caches/structureDefinitions";
@@ -35,6 +38,17 @@ export const fetchProfileUser = async (
 export const fetchActionUser = async (client: DrizzleClient, userId: string) => {
   const user = await fetchProfileUser(client, userId);
   if (!user) throw new Error("User not found");
+  // Only an automatic wake can settle a timed queue from this sparse snapshot.
+  if (
+    user.status === "ASLEEP" &&
+    user.autoWakeUp &&
+    !user.battleId &&
+    [masteryTrainingEndsAt(user), masteryTrainingEndsAt(user, "ELEMENT")].some(
+      (end) => end && end.getTime() <= Date.now(),
+    )
+  ) {
+    includeTrainingAchievements(user, await fetchAchievementCatalogue(client));
+  }
   return user;
 };
 

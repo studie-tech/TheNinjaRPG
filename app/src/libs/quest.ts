@@ -220,8 +220,9 @@ export const filterQuestTrackersForDbPersist = (
             objective.task === "days_as_kage" ||
             isInArray(objective.task, CompletionTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
-          // Lifetime output and combat totals cannot be recovered from inventory or XP.
-          ((objective.task === "herbs_gathered" ||
+          // Completed practice, production and combat counters cannot be derived from current stats.
+          ((objective.task === "minutes_training" ||
+            objective.task === "herbs_gathered" ||
             objective.task === "plants_harvested" ||
             objective.task === "cook_meal" ||
             objective.task === "items_crafted" ||

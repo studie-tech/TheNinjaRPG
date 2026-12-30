@@ -32,6 +32,7 @@ import {
   QuestTracker,
   QuestValidatorRawSchema,
 } from "@/validators/objectives";
+import { withAfterTasks } from "../../setup/after";
 import { storedBattle } from "../../setup/battles";
 import {
   insertDefaultAiProfile,
@@ -316,6 +317,28 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
     "retains unclaimed counters and earned completions through %s updates",
     async (action, goalId, expectedProgress) => {
       const db = await getTestDatabase();
+      if (action === "mastery" || action === "element") {
+        await insertQuests([
+          {
+            id: "training-achievement",
+            questType: "achievement",
+            hidden: false,
+            consecutiveObjectives: false,
+            content: QuestValidatorRawSchema.shape.content.parse({
+              objectives: [
+                getObjectiveSchema("minutes_training").parse({
+                  id: "minutes",
+                  task: "minutes_training",
+                  value: 1000,
+                }),
+              ],
+              reward: {},
+              sceneBackground: "",
+              sceneCharacters: [],
+            }),
+          },
+        ]);
+      }
       const before = await db.query.userData.findFirst({
         where: eq(userData.userId, userId),
       });
@@ -363,6 +386,8 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             regenAt: new Date(now.getTime() - 195000),
             ...(action === "mastery"
               ? {
+                  status: "ASLEEP" as const,
+                  autoWakeUp: true,
                   currentlyTrainingMastery: "ninjutsuMastery" as const,
                   masteryTrainingStartedAt: new Date(now.getTime() - 20 * 60000),
                   trainingSpeed: "15min" as const,
@@ -394,8 +419,13 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
           .spyOn(getServerPusher(), "trigger")
           .mockResolvedValue({} as never);
         try {
-          const result = await initiateBattle(
-            { client: db, userIds: [userId], targetIds: ["enemy"] },
+          const result = await withAfterTasks(initiateBattle)(
+            {
+              client: db,
+              userIds: [userId],
+              targetIds: ["enemy"],
+              actionUserId: userId,
+            },
             "ARENA",
           );
           expect(result.success).toBe(true);
@@ -406,6 +436,13 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
               (tracker) => tracker.id === achievementId,
             ),
           ).toEqual(before?.questData?.[0]);
+          if (action === "mastery" || action === "element") {
+            expect(
+              state?.extraState.questData[userId]?.find(
+                (t) => t.id === "training-achievement",
+              )?.goals[0]?.value,
+            ).toBe(15);
+          }
         } finally {
           trigger.mockRestore();
         }
@@ -422,6 +459,12 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
           ?.find((tracker) => tracker.id === "active-quest")
           ?.goals.find((goal) => goal.id === goalId)?.value,
       ).toBe(expectedProgress);
+      if (action === "mastery" || action === "element") {
+        expect(
+          after?.questData?.find((t) => t.id === "training-achievement")?.goals[0]
+            ?.value,
+        ).toBe(15);
+      }
       if (action !== "none") {
         expect(
           after?.questData?.some((tracker) => tracker.id === "deleted-quest"),
