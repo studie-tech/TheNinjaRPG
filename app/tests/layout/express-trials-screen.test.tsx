@@ -47,6 +47,8 @@ beforeEach(() => {
           data: { userId: "actor" },
           prepareUserUpdate: () => 1,
           updateUser: async () => {
+            // Record completion so navigating without awaiting the profile fails the test.
+            await Promise.resolve();
             state.order.push("updateUser");
           },
         }) as never,
@@ -65,8 +67,7 @@ beforeEach(() => {
           isPending: false,
           mutate: (variables: unknown) => {
             state.start(variables);
-            const context = options.onMutate();
-            void options.onSuccess(state.result, variables, { userRevision: context });
+            void options.onSuccess(state.result, variables, options.onMutate());
           },
         }),
       },
