@@ -98,13 +98,14 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
             : self && areBattleAllies(actor, self)
               ? "Ally"
               : "Opponent";
-        const info = isUntimedTurn
-          ? `${inform}: no time limit`
-          : left > 0
-            ? `${inform}: ${formatSecondsLeft(left)}s`
-            : isAITurn
-              ? "AI turn"
-              : "Finished!";
+        const info =
+          isUntimedTurn && !isAITurn
+            ? `${inform}: no time limit`
+            : left > 0
+              ? `${inform}: ${formatSecondsLeft(left)}s`
+              : isAITurn
+                ? "AI turn"
+                : "Finished!";
         return { label: info, canAct, waiting };
       }
       return { label: "Lobby", canAct, waiting };

@@ -190,6 +190,22 @@ describe("ActionTimer turn label", () => {
     expect(getByText("AI turn")).toBeTruthy();
   });
 
+  it.each(["manual", "auto"] as const)(
+    "shows the guided player's timer across the deadline in %s combat",
+    (mode) => {
+      const isAutoCombat = mode === "auto";
+      const battle = countdownBattle(COMBAT_SECONDS * 1000 - 100);
+      battle.extraState.tutorialGuided = true;
+      battle.usersState[0]!.isAutoCombat = isAutoCombat;
+      const { getByText } = renderTimer(battle);
+      expect(
+        getByText(isAutoCombat ? "Ally: 0.1s" : "You: no time limit"),
+      ).toBeTruthy();
+      act(() => vi.advanceTimersByTime(100));
+      expect(getByText(isAutoCombat ? "AI turn" : "You: no time limit")).toBeTruthy();
+    },
+  );
+
   it("names a teammate's turn as the ally's", () => {
     const { getByText, queryByText } = renderTimer(teamBattle("ally"));
     act(() => vi.advanceTimersByTime(100));
