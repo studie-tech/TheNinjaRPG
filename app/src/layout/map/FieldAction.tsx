@@ -1,4 +1,5 @@
 import { ChevronDown, Footprints, Leaf, Pickaxe, X } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -7,9 +8,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { toast } from "@/components/ui/use-toast";
+import { useActivityBonusRefresh } from "@/hooks/useActivityBonusRefresh";
 import { type FieldSite, useGathering } from "@/hooks/useGathering";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import Countdown from "@/layout/Countdown";
-import { formatSecondsToTimeDisplay } from "@/utils/time";
+import { getActivityBonuses } from "@/libs/activityBonuses";
+import { formatSecondsToTimeDisplay, reduceActivitySeconds } from "@/utils/time";
+import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 
 /** The same control walks to a nearby source and offers work once the character stands on it. */
 export function FieldAction({
@@ -61,7 +66,7 @@ export function FieldAction({
           className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           onClick={() => action("start")}
         >
-          {mine ? "Mine" : "Gather"} · {formatSecondsToTimeDisplay(site.seconds)}
+          {mine ? "Mine" : "Gather"} · <FieldDuration seconds={site.seconds} />
         </Button>
       ) : (
         <div className="flex items-center gap-2">
@@ -105,6 +110,21 @@ export function FieldAction({
       )}
     </div>
   );
+}
+
+/** Only preview reductions when standing on a site. Once started, the saved timer wins. */
+function FieldDuration({ seconds }: { seconds: number }) {
+  const { data: user, timeDiff } = useUserDataSelector(selectUserWithoutPosition);
+  // The profile provider owns fetching. A time boundary can change the preview
+  // even when a refresh returns identical equipment and meal records.
+  const [now, setNow] = useState(Date.now);
+  const refresh = () => setNow(Date.now());
+  useActivityBonusRefresh(user, refresh);
+  const meal = user?.raidBuffs?.find((buff) => buff.itemId);
+  useRefreshAt([meal?.createdAt, meal?.expiresAt], refresh, timeDiff);
+  const time = new Date(Math.max(now, Date.now()) - timeDiff);
+  const reduction = user ? getActivityBonuses(user, time).gatheringReductionPercent : 0;
+  return formatSecondsToTimeDisplay(reduceActivitySeconds(seconds, reduction));
 }
 
 /** A short route list also works on maps with no minimap or a collapsed compass. */
