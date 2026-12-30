@@ -35,13 +35,13 @@ afterEach(() => {
 const ringTarget = (
   shape?: "hex",
   pin?: string,
-  { id = "story-target", isHidden = false } = {},
+  { id = "story-target", isHidden = false, box = new DOMRect(100, 100, 80, 40) } = {},
 ) => {
   const target = document.createElement("div");
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
-  target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
+  target.getBoundingClientRect = () => box;
   document.body.append(target);
   render(
     <Provider>
@@ -108,6 +108,19 @@ describe("story spotlight", () => {
     await waitFor(() =>
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
+  });
+
+  it("leaves room above the dock for both rows of combat choices on a phone", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/profile/experience");
+    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
+      item: { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
+    } as never);
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    ringTarget(undefined, undefined, {
+      id: "tutorial-specialization-options",
+      box: new DOMRect(20, 350, 350, 1500),
+    });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 350 - 64, behavior: "smooth" });
   });
 
   it("keeps the dock readable over a tall target that runs under it", async () => {

@@ -155,13 +155,17 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
     : [...levelUpTarget.elementIds, "tutorial-Character"];
   const actions: Partial<Record<string, string>> = {
     ...levelUpTarget.elementActions,
+    "tutorial-open-notifications": "Open Notifications.",
     "tutorial-Simple": "Open the Simple tab.",
     "tutorial-Character": "Open the Character tab.",
   };
   return {
     way,
     targets:
-      isAssigning && way ? way.elementIds : [...pageIds, ...(way?.elementIds ?? [])],
+      // A collapsed notification keeps its layout box as the list animates shut.
+      isAssigning && way
+        ? ["tutorial-open-notifications", ...way.elementIds]
+        : [...pageIds, ...(way?.elementIds ?? [])],
     /** What to press now, by the control the spotlight found. */
     getAction: (pointedId: string | undefined) =>
       (pointedId && actions[pointedId]) ||

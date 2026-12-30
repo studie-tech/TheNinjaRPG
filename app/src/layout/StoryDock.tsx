@@ -159,11 +159,18 @@ export const StorySpotlight: React.FC<{
       if (isFull && element && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        if (!isInDialog && (rect.top < 64 || rect.bottom > window.innerHeight * 0.55))
-          window.scrollBy({
-            top: rect.top - window.innerHeight * 0.2,
-            behavior: "smooth",
-          });
+        if (
+          !isInDialog &&
+          (rect.top < POINTER_CLEARANCE_PX || rect.bottom > window.innerHeight * 0.55)
+        ) {
+          // On phones the four combat choices fill two rows above the expanded dock.
+          const top =
+            element.id === "tutorial-specialization-options" &&
+            rect.height > window.innerHeight
+              ? POINTER_CLEARANCE_PX
+              : window.innerHeight * 0.2;
+          window.scrollBy({ top: rect.top - top, behavior: "smooth" });
+        }
       }
       const rect = element?.getBoundingClientRect();
       const next = rect
@@ -200,6 +207,9 @@ export const StorySpotlight: React.FC<{
     />
   ) : null;
 };
+
+/** Space above a target for the hand pointing down at it. */
+const POINTER_CLEARANCE_PX = 64;
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
@@ -474,8 +484,7 @@ const activeChapterCard = (
       id: `${base.id}-claim-${focus.questId}`,
       lead: (
         <p className="text-base leading-relaxed">
-          <b>{focus.questName}</b> is done. Claim its reward from its quest, then take
-          the next one.{count}
+          <b>{focus.questName}</b> is done. Claim its reward under Quests.{count}
         </p>
       ),
       action: "Claim the reward.",

@@ -213,7 +213,11 @@ describe("getStoryLevelGuide", () => {
 
   it("points at Assign XP, then at the choices on the experience page", () => {
     const away = getStoryLevelGuide(assign, "/academy");
-    expect(away?.targets).toEqual(["tutorial-unassigned-stats"]);
+    expect(away?.targets).toEqual([
+      "tutorial-open-notifications",
+      "tutorial-unassigned-stats",
+    ]);
+    expect(away?.getAction("tutorial-open-notifications")).toBe("Open Notifications.");
     expect(away?.way?.isInGameMenu).toBe(true);
     expect(away?.getAction("tutorial-unassigned-stats")).toBe("Tap Assign XP.");
     const there = getStoryLevelGuide(assign, "/profile/experience");
