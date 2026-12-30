@@ -48,6 +48,8 @@ const EmailReminderContent: React.FC = () => {
   const {
     data: reminderData,
     isLoading: isReminderLoading,
+    isError,
+    isFetching,
     refetch,
   } = api.misc.getEmailReminder.useQuery(
     { email: email || "", secret: secret || "" },
@@ -65,10 +67,10 @@ const EmailReminderContent: React.FC = () => {
     onSettled: () => {
       document.body.style.cursor = "default";
     },
-    onSuccess: (data: BaseServerResponse) => {
+    onSuccess: async (data: BaseServerResponse) => {
       showMutationToast(data, { hideSuccess: true });
-      // A rejected change can mean the link was revoked while this tab stayed open.
-      void refetch();
+      // Keep settings hidden until the read confirms the link is still valid.
+      await refetch();
     },
   };
   const toggleMutation = api.misc.toggleEmailReminder.useMutation(
@@ -111,7 +113,7 @@ const EmailReminderContent: React.FC = () => {
         <EmailReminderSkeleton />
       ) : deleteMutation.data?.success ? (
         <FeedbackAlert feedback={deleteMutation.data} />
-      ) : !reminderData ? (
+      ) : isError || !reminderData ? (
         <Card className="border-destructive">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -122,7 +124,20 @@ const EmailReminderContent: React.FC = () => {
               There was a problem loading your email reminder settings
             </CardDescription>
           </CardHeader>
-          <CardContent>This email is not registered for email reminders.</CardContent>
+          <CardContent>
+            {isError ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            ) : (
+              "This email is not registered for email reminders."
+            )}
+          </CardContent>
         </Card>
       ) : (
         <Card>

@@ -19,9 +19,11 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { deferred } from "../../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
 const missingReminder = { success: false, message: "Email reminder not found" };
+const readReminder = vi.fn(async () => reminder);
 const remove = vi.fn((_input: unknown) => {
   if (!reminder) return missingReminder;
   if (deleteResult.success) reminder = null;
@@ -37,6 +39,7 @@ let queryClient: QueryClient;
 
 beforeEach(() => {
   installBrowserGlobals();
+  readReminder.mockClear();
   remove.mockClear();
   reminder = { disabled: false, createdAt: new Date(), latestRejoinRequest: null };
   deleteResult = { success: true, message: "Email reminder deleted successfully" };
@@ -67,7 +70,7 @@ const renderPage = () =>
   render(
     <TrpcTestProviders
       client={fakeTrpcClient((path, input) => {
-        if (path === "misc.getEmailReminder") return reminder;
+        if (path === "misc.getEmailReminder") return readReminder();
         if (path === "misc.deleteEmailReminder") return remove(input);
         if (path === "misc.toggleEmailReminder" && !reminder) return missingReminder;
         throw new Error(`Unexpected email reminder operation: ${path}`);
@@ -143,6 +146,27 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
   expect(view.queryByText(/ninja@example.com/)).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
+});
+
+it("keeps stale settings hidden while checking a rejected toggle and retrying a failed read", async () => {
+  const view = renderPage();
+  const toggle = await view.findByRole("switch");
+  reminder = null;
+  const refresh = deferred<null>();
+  readReminder.mockReturnValueOnce(refresh.promise);
+  fireEvent.click(toggle);
+  expect(await view.findByText("Loading email reminder settings")).toBeTruthy();
+  expect(view.queryByText(/ninja@example.com/)).toBeNull();
+
+  refresh.reject(new Error("Reminder lookup failed"));
+  const retry = await view.findByRole("button", { name: "Retry" });
+  expect(view.queryByText(/not registered for email reminders/)).toBeNull();
+  expect(view.queryByText(/ninja@example.com/)).toBeNull();
+  expect(view.queryByRole("switch")).toBeNull();
+  expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+
+  fireEvent.click(retry);
+  expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
 });
 
 it.each(["toggle", "delete"])(
