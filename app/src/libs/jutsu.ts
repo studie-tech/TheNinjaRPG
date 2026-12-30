@@ -56,6 +56,10 @@ export const getJutsuTransferAllowance = (
   };
 };
 
+/** Whether players may give a jutsu a name, texts and picture of their own. */
+export const canReskinJutsu = ({ jutsuType }: Pick<Jutsu, "jutsuType">) =>
+  jutsuType !== "SPECIAL" && jutsuType !== "BLOODLINE";
+
 /** The elements of a jutsu, its classification first and then those of its effects. */
 export const getJutsuElements = (
   jutsu: Pick<Jutsu, "elementClassification" | "effects">,

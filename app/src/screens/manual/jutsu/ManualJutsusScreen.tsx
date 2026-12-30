@@ -27,7 +27,7 @@ export function ManualJutsusScreen() {
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
 
   // Two-level filtering
-  const state = useFiltering(undefined, { persistKey: "manual-jutsu" });
+  const state = useFiltering({ persistKey: "manual-jutsu" });
 
   // Get jutsus
   const {

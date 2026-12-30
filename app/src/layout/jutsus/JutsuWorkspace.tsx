@@ -106,7 +106,7 @@ export function JutsuWorkspace({
     userItems,
     priorities: arePrioritiesKnown
       ? {
-          // The catalogue leaves out owned ones.
+          // The list to learn leaves out owned ones.
           favoriteIds: (favorites.favoriteJutsuIds ?? []).filter(
             (id) => !userJutsus.some((row) => row.jutsuId === id),
           ),

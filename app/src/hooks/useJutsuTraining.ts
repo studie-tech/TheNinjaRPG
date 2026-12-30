@@ -41,6 +41,7 @@ export const useJutsuTraining = ({
   /** The lesson's jutsu is in training. */
   onLessonDone: () => void;
 }) => {
+  const utils = api.useUtils();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareTrainingUpdate, updateTraining, refreshTraining } =
     useJutsuTrainingCacheUpdate();
@@ -71,6 +72,16 @@ export const useJutsuTraining = ({
     queue.data && new Date(Math.min(ownedAt, queue.dataUpdatedAt) - timeDiff),
   );
 
+  // The jutsu read together with the queue may not show a level that this read started.
+  const startedAt = queue.data?.hasStarted ? queue.dataUpdatedAt : 0;
+  useEffect(() => {
+    if (!startedAt) return;
+    // A refresh that is already under way reads them after the queue.
+    const options = { cancelRefetch: false };
+    void utils.jutsu.getUserJutsus.invalidate(undefined, undefined, options);
+    void utils.profile.getSidebarTimers.invalidate(undefined, undefined, options);
+  }, [startedAt, utils]);
+
   const isSuccess = !!outcome?.success;
   useEffect(() => {
     if (!isSuccess) return;
@@ -86,7 +97,9 @@ export const useJutsuTraining = ({
     showMutationToast(result, { hideSuccess: true, hideError: true });
   };
   /** Without an answer the ryo, the queue and the levels are all unknown. */
-  const refreshProfile = () => void updateUser(undefined, { revision: undefined });
+  const recover = async () => {
+    if (await refreshTraining()) void updateUser(undefined, { revision: undefined });
+  };
 
   const { mutateAsync: train } = api.jutsu.startTraining.useMutation({
     ...MUTATION_OPTIONS,
@@ -111,9 +124,7 @@ export const useJutsuTraining = ({
       await updateTraining(result, context.training);
     },
     onSettled: async (_result, error, _variables, context) => {
-      if (!error || !context) return;
-      refreshProfile();
-      await updateTraining(undefined, context.training);
+      if (error && context) await recover();
     },
   });
 
@@ -124,7 +135,7 @@ export const useJutsuTraining = ({
       await refreshTraining();
     },
     onSettled: async (_result, error) => {
-      if (error) await refreshTraining();
+      if (error) await recover();
     },
   });
 
@@ -138,9 +149,7 @@ export const useJutsuTraining = ({
         await updateUser(undefined, { revision, delta: result.userDelta });
     },
     onSettled: async (_result, error) => {
-      if (!error) return;
-      refreshProfile();
-      await refreshTraining();
+      if (error) await recover();
     },
   });
 

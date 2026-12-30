@@ -1,13 +1,14 @@
 "use client";
 
 import { BookOpen, GraduationCap, Plus } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Jutsu, UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
+import { useFocusKeeper } from "@/hooks/useFocusKeeper";
 import { useIsNarrow } from "@/hooks/useIsNarrow";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
 import { useJutsuDragSource } from "@/hooks/useJutsuDrag";
@@ -19,7 +20,7 @@ import { useJutsuSections } from "@/hooks/useJutsuSections";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
-import { findJutsuControl, useOpenedJutsu } from "@/hooks/useOpenedJutsu";
+import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
 import { useUntold } from "@/hooks/useUntold";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
@@ -48,7 +49,7 @@ import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
 import type { JutsuTransferHistory } from "@/layout/jutsus/JutsuTransferDialog";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
-import type { JutsuLocks } from "@/libs/jutsuRequirements";
+import { type JutsuLocks, NO_JUTSU_LOCKS } from "@/libs/jutsuRequirements";
 import { matchesJutsuListFilter } from "@/libs/jutsuSections";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
@@ -184,24 +185,6 @@ export function JutsuWindow({
     onDrop: (change) => void loadout.submit(change),
   });
 
-  // A jutsu equipped or taken out from its menu leaves the place that had the focus, which
-  // follows it to where it stands in the end: the new place, or the old one after a refusal.
-  const [moved, setMoved] = useState<{ jutsuId: string; to: "slot" | "tile" } | null>(
-    null,
-  );
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || !moved) return;
-    const isAt = (place: "slot" | "tile") =>
-      !!root.querySelector(`[data-jutsu-${place}="${CSS.escape(moved.jutsuId)}"]`);
-    // The list to train shows it in both places.
-    if (!isAt(moved.to) && isAt(moved.to === "slot" ? "tile" : "slot")) return;
-    setMoved(null);
-    if (document.activeElement !== document.body) return;
-    const control = findJutsuControl(root, { jutsuId: moved.jutsuId, from: moved.to });
-    (control ?? listRef.current)?.focus({ preventScroll: true });
-  });
-
   // A dialog asked for from a menu opens with the details, which start anew for it.
   const [asked, setAsked] = useState<AskedAction | null>(null);
   const menuOf =
@@ -224,11 +207,7 @@ export function JutsuWindow({
         favorites={favorites}
         canChangePlace={!!userJutsu && choice.canAskFor(userJutsu)}
         onOpen={() => opened.show(jutsu.id, from)}
-        onArrange={async (type) => {
-          const isDone = await loadout.submit({ type, jutsuId: jutsu.id });
-          const isInBar = (type === "place") === isDone;
-          setMoved({ jutsuId: jutsu.id, to: isInBar ? "slot" : "tile" });
-        }}
+        onArrange={(type) => void loadout.submit({ type, jutsuId: jutsu.id })}
         onAskPlace={() => {
           opened.show(jutsu.id, from);
           choice.start(userJutsu);
@@ -268,7 +247,7 @@ export function JutsuWindow({
     !!visibleRows?.some(({ jutsu }) =>
       matchesJutsuListFilter(jutsu, view.listFilter, {
         favoriteJutsuIds,
-        locks: locks ?? NO_LOCKS,
+        locks: locks ?? NO_JUTSU_LOCKS,
       }),
     );
   // What the filters choose from. The catalogue is read page by page, so it is not counted.
@@ -302,6 +281,8 @@ export function JutsuWindow({
     else return false;
     return true;
   });
+
+  useFocusKeeper({ rootRef, listRef, headingRef });
 
   // The loadout menu and the running training share one place in the page's title row, so
   // both are there or here together and the title row shares out its width once.
@@ -449,11 +430,7 @@ export function JutsuWindow({
                   onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
                   menuOf={menuOf("tile")}
                   onLearn={view.canTrain ? () => changeMode("learn") : undefined}
-                  onClear={() => {
-                    view.clearAll();
-                    // This button leaves with the empty list.
-                    listRef.current?.focus({ preventScroll: true });
-                  }}
+                  onClear={view.clearAll}
                 />
                 {openJutsu && userJutsus ? (
                   <JutsuOpenDetails
@@ -575,8 +552,6 @@ export function JutsuWindow({
     </TooltipProvider>
   );
 }
-
-const NO_LOCKS: JutsuLocks = new Map();
 
 const UNFILTERED = { category: "all", group: null, search: "" } as const;
 

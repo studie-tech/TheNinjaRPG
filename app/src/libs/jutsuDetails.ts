@@ -1,6 +1,7 @@
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { EVOLUTION_STAT_FIELDS, isEvolution } from "@/libs/evolution";
+import { isActionRangeLimited } from "@/libs/hexgrid";
 import { roundsText } from "@/libs/itemStats";
 import { getJutsuElements } from "@/libs/jutsu";
 import { compareJutsuEffects, fillJutsuSentence } from "@/libs/jutsuDisplay";
@@ -32,7 +33,16 @@ export const getJutsuKind = (
 
 /** Action cost, cooldown and range of a jutsu, each a number with its unit. */
 export const getJutsuUse = (
-  jutsu: Pick<Jutsu, "actionCostPerc" | "cooldown" | "range" | "target">,
+  jutsu: Pick<
+    Jutsu,
+    | "actionCostPerc"
+    | "cooldown"
+    | "range"
+    | "target"
+    | "method"
+    | "effects"
+    | "coordinateTargeting"
+  >,
 ): (JutsuDetailRow & { key: "action" | "cooldown" | "range" })[] => [
   { key: "action", label: "Action cost", value: `${jutsu.actionCostPerc} AP` },
   { key: "cooldown", label: "Cooldown", value: roundsText(jutsu.cooldown) },
@@ -42,7 +52,9 @@ export const getJutsuUse = (
     value:
       jutsu.target === "SELF"
         ? "Yourself"
-        : `${jutsu.range} ${jutsu.range === 1 ? "tile" : "tiles"}`,
+        : !isActionRangeLimited(jutsu)
+          ? "Whole battlefield"
+          : `${jutsu.range} ${jutsu.range === 1 ? "tile" : "tiles"}`,
   },
 ];
 
@@ -73,6 +85,7 @@ export const getJutsuDetailRows = (
   });
   const rows: { label: string; value: string | null | undefined }[] = [
     { label: "Jutsu type", value: formatEnumLabel(jutsu.jutsuType) },
+    { label: "Jutsu rank", value: jutsu.jutsuRank },
     {
       label: "Class",
       value: jutsu.statClassification && formatEnumLabel(jutsu.statClassification),

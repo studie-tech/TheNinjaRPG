@@ -6,7 +6,6 @@ import {
   ElementNames,
   JutsuTypes,
   StatTypes,
-  type UserRank,
   UserRanks,
 } from "@/drizzle/constants";
 import {
@@ -26,7 +25,7 @@ import { tagTypes } from "@/validators/combat";
 import { rarities, statFilters } from "@/validators/statFilters";
 
 // Single-source schema
-const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
+const makeJutsuFilteringSchema = () =>
   defineFilteringSchema({
     fields: [
       { id: "name", label: "Name", type: "text", defaultValue: "" },
@@ -126,7 +125,7 @@ const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
         id: "rank",
         label: "Required Rank",
         type: "multi-select",
-        defaultValue: defaultRank,
+        defaultValue: [],
         options: UserRanks.map((r) => ({ value: r, label: r })),
       },
       {
@@ -175,17 +174,13 @@ interface JutsuFilteringProps {
   disabled?: boolean;
 }
 
-export const useFiltering = (
-  defaultRank?: UserRank[],
-  options?: ContentFilteringOptions,
-) => {
-  const schema = useMemo(() => makeJutsuFilteringSchema(defaultRank), [defaultRank]);
+export const useFiltering = (options?: ContentFilteringOptions) => {
+  const schema = useMemo(() => makeJutsuFilteringSchema(), []);
   const cf = useContentFiltering(schema, options);
   return {
     ...cf.values,
     cf,
     setEffect: cf.setters.effect,
-    setRank: cf.setters.rank,
   };
 };
 

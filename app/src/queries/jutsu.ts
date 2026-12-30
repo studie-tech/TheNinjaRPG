@@ -1671,7 +1671,8 @@ const selectUserJutsus = <
     .where(
       and(eq(userJutsu.userId, userId), ne(jutsu.jutsuType, "AI"), inventoryFilter),
     )
-    .orderBy(desc(userJutsu.level));
+    // Those of one level keep their order between two reads.
+    .orderBy(desc(userJutsu.level), userJutsu.id);
 
 /** Execute the database statement for `selectJutsuLoadout`. */
 export const executeRowsForSelectJutsuLoadout = (

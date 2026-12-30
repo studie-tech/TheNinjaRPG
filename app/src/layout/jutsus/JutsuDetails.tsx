@@ -141,7 +141,7 @@ export function JutsuDetails({
     outcome && !outcome.success && outcome.jutsuId === jutsuId && outcome.message;
   const hasActions = (!!userJutsu && hasLoadout) || offer.isOffered;
   return (
-    <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
+    <section aria-label={jutsu.name} data-jutsu-details className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
         <div className="flex gap-[12px]">
           <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[12px] shadow-sm @min-[760px]:h-[124px] @min-[760px]:w-[124px]">

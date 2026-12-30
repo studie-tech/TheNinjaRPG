@@ -10,6 +10,7 @@ export const useRenameJutsuLoadout = () => {
     getQueryKey(api.jutsu.getLoadouts, undefined, "query"),
   );
   return api.jutsu.renameLoadout.useMutation({
+    networkMode: "always",
     onMutate: loadoutsCache.prepareUpdate,
     onSuccess: async (data, input, snapshot) => {
       showMutationToast(data, { hideSuccess: true });

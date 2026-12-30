@@ -142,6 +142,8 @@ const targets = [
   ["layout/items/WindowHead.tsx", ["WindowHead"]],
   ["hooks/useFocusAfterPending.ts", ["useFocusAfterPending"]],
   ["hooks/useUntold.ts", ["useUntold"]],
+  ["hooks/useFocusKeeper.ts", ["useFocusKeeper"]],
+  ["hooks/useJutsuRecovery.ts", ["useJutsuRecovery"]],
   ["layout/jutsus/JutsuLimits.tsx", ["JutsuLimits"]],
   ["layout/jutsus/JutsuActionBar.tsx", ["JutsuActionBar"]],
   [

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import {
-  getArrangedLoadoutUserUpdate,
-  getJutsusWithEquipped,
-  getLoadoutEquippedJutsus,
-} from "@/deltas/jutsu";
+import { getArrangedLoadoutUserUpdate, getJutsusWithEquipped } from "@/deltas/jutsu";
 import {
   getClearedItemLoadouts,
   getEquippedJutsuLoadouts,
@@ -35,7 +31,6 @@ it("applies confirmed equip membership against its server baseline without repla
     { id: "two", name: "Spare", jutsuIds: ["c"] },
   ];
   const change = {
-    equipped: true,
     jutsuId: "b",
     loadout: { id: "one", jutsuIds: ["a"] },
   };
@@ -43,10 +38,6 @@ it("applies confirmed equip membership against its server baseline without repla
     { ...rows[0]!, jutsuIds: ["a", "b"] },
     rows[1]!,
   ]);
-  expect(
-    getEquippedJutsuLoadouts(rows, { ...change, equipped: false, jutsuId: "a" })?.[0]
-      ?.jutsuIds,
-  ).toEqual([]);
   expect(
     getEquippedJutsuLoadouts(rows, {
       ...change,
@@ -118,15 +109,4 @@ it("marks exactly the equipped jutsu and keeps unchanged rows", () => {
     { jutsuId: "b", equipped: true },
   ]);
   expect(rows[0]).toBe(owned[0]!);
-});
-
-it("reads only a full list without an equipped jutsu again", () => {
-  const unloaded = ["a", "not-loaded"];
-  for (const input of [{}, { name: "search" }]) {
-    expect(
-      getLoadoutEquippedJutsus(owned, ["b"], input)?.map((row) => row.equipped),
-    ).toEqual([false, true]);
-  }
-  expect(getLoadoutEquippedJutsus(owned, unloaded, {})).toBeUndefined();
-  expect(getLoadoutEquippedJutsus(owned, unloaded, { name: "search" })).toEqual(owned);
 });

@@ -27,7 +27,7 @@ export const getStartedJutsuUserUpdate = ({
   publishedAchievementIds: readonly string[];
   equippedJutsus?: { jutsuId: string }[];
   /** A learned jutsu auto-equipped into the active loadout, whose saved order matched `loadout`. */
-  equip?: { jutsuId: string; equipped: boolean; loadout?: { jutsuIds: string[] } };
+  equip?: { jutsuId: string; loadout?: { jutsuIds: string[] } };
 }) => {
   const projection: Pick<UserDeltaResponse, "userPatch" | "achievementProgress"> =
     getSavedTrainingQueueUserUpdate({
@@ -42,7 +42,7 @@ export const getStartedJutsuUserUpdate = ({
       ? {
           ...projection.userPatch,
           ...(equip?.loadout
-            ? getEquippedJutsuUserPatch(equip.loadout.jutsuIds, equip)
+            ? getEquippedJutsuUserPatch(equip.loadout.jutsuIds, equip.jutsuId)
             : {}),
           ...(equippedJutsus
             ? {
@@ -55,19 +55,16 @@ export const getStartedJutsuUserUpdate = ({
   };
 };
 
-/** Debit reputation when required by a level transfer; queued energy work withholds the delta. */
+/** Debit the price of a level transfer; queued energy work withholds the delta. */
 export const getTransferLevelUserUpdate = ({
   user,
-  needsReputation,
-  transferCost,
+  cost,
 }: {
   user: UserQueueState;
-  needsReputation: boolean;
-  transferCost: number;
+  /** In reputation points, 0 for a free one. */
+  cost: number;
 }) => ({
-  userDelta: hasEnergyQueue(user)
-    ? undefined
-    : { reputationPoints: needsReputation ? -transferCost : 0 },
+  userDelta: hasEnergyQueue(user) ? undefined : { reputationPoints: 0 - cost },
 });
 
 /**
@@ -325,16 +322,9 @@ export const getTransferredJutsus = <T extends { id: string; level: number }>(
   );
 };
 
-/** Keep the active loadout's IDs aligned with the confirmed equipment flag. */
-export const getEquippedJutsuUserPatch = (
-  jutsuIds: string[],
-  change: { jutsuId: string; equipped: boolean },
-) => ({
-  loadout: {
-    jutsuIds: change.equipped
-      ? [...new Set([...jutsuIds, change.jutsuId])]
-      : jutsuIds.filter((id) => id !== change.jutsuId),
-  },
+/** Add a jutsu equipped with its training to the active loadout's IDs. */
+export const getEquippedJutsuUserPatch = (jutsuIds: string[], jutsuId: string) => ({
+  loadout: { jutsuIds: [...new Set([...jutsuIds, jutsuId])] },
 });
 
 /** Confirmed single-level training with no waiting jobs; timestamps also identify its sidebar timer. */
@@ -386,10 +376,13 @@ export const getTrainingJutsus = (
   );
 };
 
-/** A confirmed single-level start leaves an empty waiting queue unchanged; other baselines refetch. */
+/**
+ * A confirmed single-level start leaves an empty waiting queue unchanged; other baselines
+ * refetch. A level the last read started is no news any more.
+ */
 export const getUnchangedJutsuTrainingQueue = (
   current: RouterOutputs["jutsu"]["getTrainingQueue"],
-) => (current.waiting.length === 0 ? current : undefined);
+) => (current.waiting.length === 0 ? { ...current, hasStarted: false } : undefined);
 
 /** Replace only the jutsu timer when no active or waiting training conflicts with the confirmed start. */
 export const getJutsuTrainingTimers = (

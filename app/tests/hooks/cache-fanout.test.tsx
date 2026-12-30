@@ -135,7 +135,7 @@ it("keeps confirmed loadout equipment and ordering local, preserving the saved n
     hook = t.view.result.current.loadouts;
   await act(async () =>
     hook.updateEquippedLoadout(
-      { equipped: true, jutsuId: "b", loadout: { id: "loadout", jutsuIds: ["a"] } },
+      { jutsuId: "b", loadout: { id: "loadout", jutsuIds: ["a"] } },
       hook.prepareLoadoutUpdate(),
     ),
   );
@@ -197,7 +197,6 @@ it.each(["revision", "missing metadata", "server baseline"])(
     await act(async () =>
       hook.updateEquippedLoadout(
         {
-          equipped: true,
           jutsuId: "b",
           loadout:
             reason === "missing metadata"

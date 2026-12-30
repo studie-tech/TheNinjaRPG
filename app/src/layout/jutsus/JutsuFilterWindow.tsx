@@ -1,7 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { ChevronDown, HandFist, Sparkles, Sword, Wind } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type React from "react";
 import { type RefObject, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import {
   type ElementName,
   ElementNames,
   LetterRanks,
-  type StatType,
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import ElementImage from "@/layout/ElementImage";
@@ -32,7 +31,7 @@ import {
   type JutsuFilteringState,
   useJutsuFilterCount,
 } from "@/layout/JutsuFiltering";
-import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
+import { JUTSU_CLASS_ICONS, JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
 import { getJutsuElements } from "@/libs/jutsu";
 import {
   getJutsuEffectGroups,
@@ -113,10 +112,10 @@ export function JutsuFilterWindow({
             ))}
           </Choices>
           <Choices title="Class" className="grid grid-cols-2 gap-[2px]">
-            {CLASSES.map(({ name, icon }) => (
+            {CLASSES.map((name) => (
               <Choice
                 key={name}
-                icon={icon}
+                icon={JUTSU_CLASS_ICONS[name]}
                 label={name}
                 count={count((jutsu) => jutsu.statClassification === name)}
                 isOn={values.classification === name}
@@ -357,12 +356,7 @@ const CHOSEN_ABOVE: readonly JutsuFilterField[] = [
   "battleUsageType",
 ];
 
-const CLASSES: { name: Exclude<StatType, "None">; icon: LucideIcon }[] = [
-  { name: "Ninjutsu", icon: Wind },
-  { name: "Genjutsu", icon: Sparkles },
-  { name: "Taijutsu", icon: HandFist },
-  { name: "Bukijutsu", icon: Sword },
-];
+const CLASSES = ["Ninjutsu", "Genjutsu", "Taijutsu", "Bukijutsu"] as const;
 
 const USAGES = [
   { value: "BOTH", label: "All battles" },

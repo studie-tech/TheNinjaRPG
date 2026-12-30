@@ -17,7 +17,7 @@ import { JutsuLearnList } from "@/layout/jutsus/JutsuLearnList";
 import { JutsuOwnedList } from "@/layout/jutsus/JutsuOwnedList";
 import { JutsuTrainList } from "@/layout/jutsus/JutsuTrainList";
 import Loader from "@/layout/Loader";
-import type { JutsuLocks } from "@/libs/jutsuRequirements";
+import { type JutsuLocks, NO_JUTSU_LOCKS } from "@/libs/jutsuRequirements";
 import type { UserWithRelations } from "@/routers/profile";
 
 /** The list of the open mode, or what stands in its place while there is nothing to list. */
@@ -32,7 +32,7 @@ export function JutsuLists({
   readError,
   learnable,
   favorites,
-  locks = NO_LOCKS,
+  locks = NO_JUTSU_LOCKS,
   training,
   userData,
   lessonJutsuId,
@@ -125,5 +125,3 @@ export function JutsuLists({
     <JutsuLearnList {...trained} sections={sections.learn} learnable={learnable} />
   );
 }
-
-const NO_LOCKS: JutsuLocks = new Map();

@@ -450,10 +450,22 @@ describe("the summary under the mouse", () => {
     await show();
     await waitFor(() => tile("Gale"));
     await openTile("Gale");
-    point(tile("Gale"));
-    point(tile("Mend"), "touch");
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    vi.useFakeTimers();
+    try {
+      for (const [name, pointer] of [
+        ["Gale", "mouse"],
+        ["Mend", "touch"],
+      ] as const) {
+        point(tile(name), pointer);
+        act(() => void vi.advanceTimersByTime(1000));
+        expect(!!screen.queryByRole("tooltip")).toBe(false);
+      }
+      point(tile("Mend"));
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(!!screen.queryByRole("tooltip")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

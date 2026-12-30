@@ -39,12 +39,7 @@ export const JUTSU_EFFECT_GROUPS = [
 export type JutsuEffectGroup = (typeof JUTSU_EFFECT_GROUPS)[number];
 
 /** What stands for an effect in the window: its group, or what it does instead. */
-export const JUTSU_EFFECT_MARKS = [
-  ...JUTSU_EFFECT_GROUPS,
-  "Move",
-  "Ryo",
-  "Drawback",
-] as const;
+const JUTSU_EFFECT_MARKS = [...JUTSU_EFFECT_GROUPS, "Move", "Ryo", "Drawback"] as const;
 export type JutsuEffectMark = (typeof JUTSU_EFFECT_MARKS)[number];
 
 /**

@@ -226,6 +226,13 @@ describeWithDatabase("combat lobby jutsu gates", () => {
 
     await api.updateCombatLoadout({ battleId: BATTLE, jutsuLoadoutId: "ordered" });
     expect(await battleOrder()).toEqual(VALID);
+    // The battle is written with every action, so it holds no more than the order.
+    expect((await storedBattle(db, BATTLE))!.usersState[0]).toMatchObject({
+      loadout: { jutsuIds: VALID },
+    });
+    expect(
+      JSON.stringify((await storedBattle(db, BATTLE))!.usersState[0]),
+    ).not.toContain("customAi");
 
     // An item switch reapplies the jutsu loadout, which must not reorder it either.
     await api.updateCombatLoadout({ battleId: BATTLE, itemLoadoutId: "items-b" });

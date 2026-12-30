@@ -69,7 +69,7 @@ const scenarios = [
     path: "jutsu.getAll",
     saved: { name: "Fire" },
     useSeed: () => {
-      const state = useJutsuFiltering(undefined, { persistKey: "manual-jutsu" });
+      const state = useJutsuFiltering({ persistKey: "manual-jutsu" });
       return () => state.cf.setters.name("Fire");
     },
   },

@@ -29,6 +29,25 @@ export const downloadCsv = (rows: readonly (string | number)[][], filename: stri
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
 };
 
+/**
+ * What a fixed element drawn into the portal container is placed in and may cover, in the
+ * window's coordinates. The Sector layout's layer for screens begins below its header and
+ * ends above its bottom bar, and fixed elements in it count from its own corner.
+ */
+export const getFixedArea = (element: HTMLElement) => {
+  const container = element.parentElement;
+  const { innerWidth: right, innerHeight: bottom } = window;
+  if (!container || container === document.body)
+    return { left: 0, top: 0, right, bottom };
+  const layer = container.getBoundingClientRect();
+  return {
+    left: layer.left,
+    top: layer.top,
+    right: Math.min(right, layer.right),
+    bottom: Math.min(bottom, layer.bottom),
+  };
+};
+
 /** Whether a text field or list of choices has the keyboard. */
 export const isTyping = () => {
   const active = document.activeElement;
