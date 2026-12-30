@@ -79,10 +79,13 @@ const settle = async (
   outcome: { didWin: number; outcome: "Won" | "Lost" } = { didWin: 1, outcome: "Won" },
 ) => {
   const result = { ...calcBattleResult(structuredClone(state), "player")!, ...outcome };
-  const { statements } = await recordQueries(async () =>
+  const {
+    statements,
+    result: { updatedQuestIds },
+  } = await recordQueries(async () =>
     updateUser(await getTestDatabase(), pusher, state, result, "player"),
   );
-  return { result, statements };
+  return { result, statements, updatedQuestIds };
 };
 
 const carried = (battleItem: Parameters<typeof makeBattleUserItem>[0]) =>
@@ -181,6 +184,65 @@ describeWithDatabase("combat player settlement rewards", () => {
             ]
           : [],
       );
+    },
+  );
+
+  it.each([0, 10])(
+    "leaves a closed failure with %i ryo in the results without hiding another quest's progress",
+    async (money) => {
+      const state = scenario("QUEST");
+      const objective = {
+        id: "duel",
+        task: "defeat_opponents",
+        opponentAIs: [{ ids: ["foe"], number: 1, quantity: 1 }],
+        nextObjectiveId: "won",
+        failObjectiveId: "lost",
+      };
+      const source = trackerQuest(
+        "source",
+        [
+          objective,
+          { id: "won", task: "win_quest" },
+          {
+            id: "lost",
+            task: "fail_quest",
+            description: "The beach stays closed.",
+            reward_money: money,
+          },
+        ],
+        "event",
+        { consecutiveObjectives: true },
+      );
+      const practice = trackerQuest(
+        "practice",
+        [
+          { ...objective, completionOutcome: "Any", failObjectiveId: undefined },
+          { id: "won", task: "dialog" },
+        ],
+        "story",
+        { consecutiveObjectives: true },
+      );
+      const quests = [source, practice];
+      const owner = trackerUser(
+        quests,
+        quests.map(({ id }) => ({
+          id,
+          startAt: new Date(),
+          goals: [{ id: objective.id, done: false }],
+        })),
+      );
+      state.extraState.questBattleSource = {
+        questId: source.id,
+        objectiveId: objective.id,
+      };
+      state.extraState.userQuests = { player: owner.userQuests ?? [] };
+      state.extraState.questData = { player: owner.questData ?? [] };
+      const { result, updatedQuestIds } = await settle(state, {
+        outcome: "Lost",
+        didWin: 0,
+      });
+      expect(result.notifications).toContain("The beach stays closed.");
+      expect(updatedQuestIds).toEqual(["practice"]);
     },
   );
 

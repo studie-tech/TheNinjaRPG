@@ -994,7 +994,6 @@ describe("combat result screen", () => {
     expect(state.rewards).toHaveBeenLastCalledWith({
       result: result(),
       isOutlaw: false,
-      isQuest: false,
       countsForPvpKillQuests: true,
       showPvpEnergy: false,
     });
@@ -1311,7 +1310,7 @@ describe("combat result screen", () => {
     expect(buttonTexts(view)).toEqual([...buttons]);
     expect(state.rewards).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        isQuest: battleType === "QUEST",
+        result: expect.objectContaining(values),
         countsForPvpKillQuests: false,
       }),
     );

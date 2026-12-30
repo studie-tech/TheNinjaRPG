@@ -1747,14 +1747,20 @@ export const updateUser = async (
         ),
       },
     );
-    updatedQuestIds.push(...questIdsUpdated);
+    // A failed attempt leaves its notice on the result screen. Only live
+    // objectives may reopen their logbook card while the profile refreshes.
+    for (const id of questIdsUpdated) {
+      if (!consequences.some((c) => c.type === "fail_quest" && c.ids.includes(id))) {
+        updatedQuestIds.push(id);
+      }
+    }
     // Only the quest that started the fight can explain its own completion reward.
     const sourceId = curBattle.extraState.questBattleSource?.questId;
     if (
       curBattle.battleType === "QUEST" &&
       result.outcome === "Won" &&
       sourceId &&
-      questIdsUpdated.includes(sourceId)
+      updatedQuestIds.includes(sourceId)
     ) {
       const source = hydratedUser.userQuests.find(
         (entry) => entry.questId === sourceId,
