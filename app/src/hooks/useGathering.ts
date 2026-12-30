@@ -62,9 +62,10 @@ export const useGathering = (sector: number, sites: Sites) => {
           success: true,
           // On phones only the description is visible.
           title: "Collected",
+          actionNotice: result.actionNotice,
           message: result.promotedTo
             ? `${collection}. You reached ${capitalizeFirstLetter(result.promotedTo)} in Gathering. Check Profile → Achievements.`
-            : collection,
+            : `${collection}.`,
           duration: result.promotedTo ? 10000 : undefined,
         });
       }

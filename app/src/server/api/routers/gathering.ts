@@ -483,20 +483,18 @@ export const gatheringRouter = createTRPCRouter({
       const rank = getGatheringRank(
         user.gatheringExperience + rewards.reward_gathering_experience,
       );
-      return actionReadinessResponse(
-        {
-          success: true as const,
-          message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
-          bonusUnits: drops.length,
-          experience: rewards.reward_gathering_experience,
-          promotedTo:
-            rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
-          money: rewards.reward_money,
-          prestige: rewards.reward_prestige,
-        },
-        readiness,
-        client,
-      );
+      // The collection toast groups the item list with its bonus before adding notices.
+      return {
+        ...actionReadinessResponse({}, readiness, client),
+        success: true as const,
+        message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
+        bonusUnits: drops.length,
+        experience: rewards.reward_gathering_experience,
+        promotedTo:
+          rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
+        money: rewards.reward_money,
+        prestige: rewards.reward_prestige,
+      };
     }),
 });
 

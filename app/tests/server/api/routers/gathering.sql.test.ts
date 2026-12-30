@@ -465,6 +465,7 @@ describeWithDatabase("personal gathering", () => {
     ]);
     expect(claims.filter((c) => c.success)).toHaveLength(1);
     expect(claims.find((c) => c.success)).toMatchObject({
+      message: "4 × Native copper",
       actionNotice: AUTO_WAKE_MESSAGE,
       userRecovery: { activity: { status: "AWAKE" } },
     });

@@ -82,7 +82,8 @@ const harvest = async (
     if (outcome === "lost") throw Error("No response");
     return {
       success: outcome !== "early",
-      message: waking ? `Ore. ${AUTO_WAKE_MESSAGE}` : "Ore",
+      message: "Ore",
+      bonusUnits: 1,
       ...(waking
         ? {
             actionNotice: AUTO_WAKE_MESSAGE,
@@ -127,7 +128,11 @@ const harvest = async (
       expect(updateUser).toHaveBeenLastCalledWith(undefined, { revision: 3 });
     expect(toast.showMutationToast).toHaveBeenCalledTimes(1);
     expect(toast.showMutationToast).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining(AUTO_WAKE_MESSAGE) }),
+      expect.objectContaining(
+        action === "finish"
+          ? { message: "Ore (includes 1 bonus).", actionNotice: AUTO_WAKE_MESSAGE }
+          : { message: AUTO_WAKE_MESSAGE },
+      ),
     );
   }
   return reads;
