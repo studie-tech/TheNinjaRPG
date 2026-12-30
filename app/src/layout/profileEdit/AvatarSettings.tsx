@@ -116,7 +116,7 @@ const NewAiAvatar: React.FC = () => {
           </ul>
           <h3 className="mt-5 font-semibold">Create a new avatar</h3>
           {createAvatar.data?.success === false && (
-            <p role="alert" className="mt-1 text-destructive text-sm">
+            <p role="alert" className="text-warning mt-1 text-sm">
               {createAvatar.data.message}
             </p>
           )}
