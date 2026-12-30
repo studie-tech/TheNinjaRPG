@@ -1014,6 +1014,60 @@ describe("quest update travel", () => {
     return { entry, quest, user, store: getDefaultStore() };
   };
 
+  it.each(["sector", "default"] as const)(
+    "shows the selected ending above a private reader’s claim in %s",
+    (layout) => {
+      const quest = trackerQuest(
+        "letter",
+        [
+          {
+            id: "open",
+            task: "dialog",
+            nextObjectiveId: [
+              { text: "Withdraw", nextObjectiveId: "leave" },
+              { text: "Finish", nextObjectiveId: "fight" },
+            ],
+          },
+          {
+            id: "fight",
+            task: "start_battle",
+            completionOutcome: "Win",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            nextObjectiveId: "win",
+          },
+          { id: "leave", task: "win_quest", description: "An empty room." },
+          { id: "win", task: "win_quest", description: "The last pane moves." },
+        ],
+        "special",
+        {
+          description: "Open the door.",
+          consecutiveObjectives: true,
+          content: { postDialogue: { topics: [], meeting: { reader: {} } } },
+        },
+      );
+      const { entry, user } = letterEntry(layout, quest);
+      user.questData = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              { id: "open", done: true, selectedNextObjectiveId: "fight" },
+              { id: "fight", done: true, selectedNextObjectiveId: "win" },
+              { id: "win", done: true },
+            ],
+          },
+        ],
+      ).questData;
+      const view = render(entry());
+      expect(view.container.querySelector("[data-quest-claim]:enabled")).toBeTruthy();
+      expect(screen.queryByText(/Start Battle/)).toBeNull();
+      expect(screen.getByText("The last pane moves.")).toBeTruthy();
+      expect(screen.queryByText("Open the door.")).toBeNull();
+      expect(screen.queryByText("An empty room.")).toBeNull();
+    },
+  );
+
   const lead = {
     ...letterQuest(),
     id: "blacksteel-lead-arena-whispers",

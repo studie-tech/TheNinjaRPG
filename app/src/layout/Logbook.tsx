@@ -59,6 +59,7 @@ import {
   isQuestComplete,
   isQuestObjectiveAvailable,
   type QuestDialogueEntry,
+  selectedObjectivePath,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, hasPendingQuestTimer, timedPickup } from "@/libs/quest";
@@ -851,24 +852,34 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
   const assetIds: string[] = [];
+  // A reader can have several endings. Keep only the earned one above the claim.
+  const endingId =
+    showScene &&
+    privateReader &&
+    allDone &&
+    quest.consecutiveObjectives &&
+    !tracker.failed
+      ? selectedObjectivePath(quest.content.objectives, tracker).ids.at(-1)
+      : undefined;
+  const ending = endingId
+    ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
+    : undefined;
+  const sceneObjective = activeObjective ?? ending;
   let shownText = victory?.successDescription?.trim() || quest.description;
   if (quest.consecutiveObjectives) {
-    if (activeObjective?.sceneBackground) {
-      assetIds.push(activeObjective.sceneBackground);
+    if (sceneObjective?.sceneBackground) {
+      assetIds.push(sceneObjective.sceneBackground);
     } else if (quest.content.sceneBackground) {
       assetIds.push(quest.content.sceneBackground);
     }
     // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
-    if (
-      activeObjective?.sceneCharacters &&
-      activeObjective.sceneCharacters.length > 0
-    ) {
-      assetIds.push(...activeObjective.sceneCharacters);
+    if (sceneObjective?.sceneCharacters && sceneObjective.sceneCharacters.length > 0) {
+      assetIds.push(...sceneObjective.sceneCharacters);
     } else if (!isTrialsQuest) {
       assetIds.push(...(quest.content.sceneCharacters || []));
     }
-    if (activeObjective?.description && !liveDialog) {
-      shownText = activeObjective.description;
+    if (sceneObjective?.description && !liveDialog) {
+      shownText = sceneObjective.description;
     }
   } else {
     if (quest.content.sceneBackground) {
@@ -1470,7 +1481,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             </p>
           )}
 
-        {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
+        {!ending?.description?.trim() &&
+          objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
         {canProgress && routeChange && (
           <div className={cn("text-center", showScene && "px-3 pb-3")}>
             <Button
