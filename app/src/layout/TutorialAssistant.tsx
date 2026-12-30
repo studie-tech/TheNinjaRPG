@@ -84,6 +84,7 @@ import {
   getDodgedPanelTop,
   getFirstUsableHighlightElement,
   getPanelPlaceOverDialog,
+  getSpotlightAlignment,
   getSpotlightPanel,
   getSpotlightPin,
   getSpotlightScene,
@@ -3469,17 +3470,15 @@ const subscribeToDialogs = (onChange: () => void) => {
 const useIsModalDialogOpen = () =>
   React.useSyncExternalStore(subscribeToDialogs, hasOpenModalDialog, () => false);
 
-/**
- * Focuses a lesson's highlighted control, for a player who taps the call to action instead
- * of the control it names, and brings it into view first unless it already is: scrolling a
- * control the player can see would move it from under their eyes.
- */
+/** Show and focus the named control without moving it while the player can see it. */
 const revealTutorialTarget = (element: HTMLElement | null) => {
   if (!element?.isConnected) return;
-  const { left, top, width, height } = element.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
+  const { left, top, width, height } = rect;
   // Look beneath the spotlight's menu button, but keep any other cover in the way.
   const shown = document
-    .elementsFromPoint(left + width / 2, top + height / 2)
+    .elementsFromPoint(left + width / 2, isTopAligned ? top : top + height / 2)
     .find((hit) => !hit.closest("[data-spotlight-keep]"));
   // A hex is a pointer-transparent marker over the scene's canvas.
   const isTileVisible =
@@ -3487,11 +3486,9 @@ const revealTutorialTarget = (element: HTMLElement | null) => {
     shown?.matches("canvas") &&
     element.closest("[data-spotlight-scene]")?.contains(shown);
   if (!isTileVisible && !element.contains(shown ?? null)) {
-    element.scrollIntoView({
-      block: "center",
-      inline: "nearest",
-      behavior: getScrollBehavior(),
-    });
+    const behavior = getScrollBehavior();
+    if (isTopAligned) (page ?? window).scrollBy({ top: top - minTop, behavior });
+    else element.scrollIntoView({ block: "center", inline: "nearest", behavior });
   }
   focusSpotlightControl(element);
 };

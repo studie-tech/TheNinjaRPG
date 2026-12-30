@@ -2414,7 +2414,7 @@ describe("a tap on the lesson's instruction", () => {
     expectNothingDone();
   });
 
-  it("focuses the story's Simple button without switching away from Advanced", () => {
+  const showStoryAssignment = (id: string, target: ReactNode) => {
     localStorage.setItem("activityDockOpen:actor", "true");
     localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
     storyDock.card = {
@@ -2422,13 +2422,34 @@ describe("a tap on the lesson's instruction", () => {
       title: "Assign XP",
       eyebrow: "Chapter 8",
       lead: <p>Choose your stats.</p>,
-      action: "Open the Simple tab.",
+      action: "Choose your stats.",
     };
-    getDefaultStore().set(storyPointedIdAtom, "tutorial-Simple");
-    const view = show(
-      TUTORIAL_STEPS_COUNT,
-      { rank: "GENIN" },
-      "/profile/experience",
+    getDefaultStore().set(storyPointedIdAtom, id);
+    return show(TUTORIAL_STEPS_COUNT, { rank: "GENIN" }, "/profile/experience", target);
+  };
+
+  it("keeps the combat choices in place and returns to them from the masteries", () => {
+    const id = "tutorial-specialization-options";
+    const box = new DOMRect(20, 64, 350, 1504);
+    const view = showStoryAssignment(id, <Target id={id} box={box} />);
+    const grid = document.getElementById(id)!;
+    const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    spies.push(scroll);
+    document.elementsFromPoint = (_, y) =>
+      y >= Math.max(0, box.top) && y < 600 ? [grid] : [];
+
+    fireEvent.click(instruction(view));
+    expect(scroll).not.toHaveBeenCalled();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    box.y = -330;
+    fireEvent.click(instruction(view));
+    expect(scroll).toHaveBeenCalledWith({ top: -330 - 64, behavior: "auto" });
+    expectNothingDone();
+  });
+
+  it("focuses the story's Simple button without switching away from Advanced", () => {
+    const view = showStoryAssignment(
+      "tutorial-Simple",
       <NavTabs
         current="Advanced"
         options={["Simple", "Advanced"]}

@@ -11,11 +11,12 @@ import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
   getFirstUsableHighlightElement,
+  getSpotlightAlignment,
   getSpotlightPin,
   getSpotlightShape,
+  getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
   isSameBox,
-  POINTER_REACH_PX,
   Spotlight,
   type SpotlightBox,
   type SpotlightShape,
@@ -153,18 +154,12 @@ export const StorySpotlight: React.FC<
       if (isFull && element && !isInDialog && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        const minTop = Math.max(
-          POINTER_REACH_PX,
-          dialog?.getBoundingClientRect().top ?? 0,
-        );
+        const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
         if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
-          // On phones the four combat choices fill two rows above the expanded dock.
-          const top =
-            element.id === "tutorial-specialization-options" &&
-            rect.height > window.innerHeight
-              ? minTop
-              : Math.max(minTop, window.innerHeight * 0.2);
-          (dialog ?? window).scrollBy({
+          const top = isTopAligned
+            ? minTop
+            : Math.max(minTop, window.innerHeight * 0.2);
+          (page ?? window).scrollBy({
             top: rect.top - top,
             behavior: getScrollBehavior(),
           });

@@ -549,6 +549,16 @@ export const getSpotlightPanel = (element: Element): SpotlightBox | null => {
 /** The page the Sector layout hosts over its map, which scrolls on its own. */
 export const HOSTED_PAGE_SELECTOR = ".sector-screen-dialog";
 
+/** On phones the two rows of combat choices sit above a long list of masteries. */
+export const getSpotlightAlignment = (element: Element, rect: DOMRect) => {
+  const page = element.closest(HOSTED_PAGE_SELECTOR);
+  const minTop = Math.max(POINTER_REACH_PX, page?.getBoundingClientRect().top ?? 0);
+  const isTopAligned =
+    element.id === "tutorial-specialization-options" &&
+    rect.height > window.innerHeight;
+  return { page, minTop, isTopAligned };
+};
+
 /** The part of a box its page shows, where the Sector layout hosts the page over its map. */
 export const clipToHostedPage = (element: Element, box: SpotlightBox): SpotlightBox => {
   const page = element.closest(HOSTED_PAGE_SELECTOR);
