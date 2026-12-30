@@ -16,7 +16,7 @@ import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { ItemRarities } from "@/drizzle/constants";
-import { ItemArt, rarityLabel, rarityTextClass } from "@/layout/items/ItemArt";
+import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Modal from "@/layout/Modal";
 import {
@@ -277,12 +277,12 @@ const RewardChoiceCard: React.FC<{
           ? `${card.amount.toLocaleString()} ${card.name}`
           : formatQuantity(card.name, card.amount)}
       </div>
-      <div className="text-warning text-xs sm:text-sm">
+      <div className="text-foreground text-xs sm:text-sm">
         {REWARD_CHOICE_CATEGORY_LABELS[card.field]}
         {card.rarity && (
           <>
             {", "}
-            <span className={cn("font-semibold", rarity && rarityTextClass[rarity])}>
+            <span className="font-semibold">
               {rarity ? rarityLabel[rarity] : `${card.rarity}-rank`}
             </span>
           </>
