@@ -54,7 +54,7 @@ export function GearActions({
     });
 
   // Alias the procedure so its action name is not interpreted as a React hook.
-  const repairAllWithKits = api.item.useRepairAll;
+  const { useRepairAll: repairAllWithKits } = api.item;
   const { mutate: mutateRepairAll, isPending: isRepairingAll } =
     repairAllWithKits.useMutation({
       onMutate: () => ({
