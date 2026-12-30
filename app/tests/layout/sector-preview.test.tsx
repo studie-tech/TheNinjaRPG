@@ -572,7 +572,18 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
           nextObjectiveId: [{ text: "Go back", nextObjectiveId: "home" }],
         },
         { id: "home", task: "move_to_location", nextObjectiveId: "note" },
-        { id: "note", task: "dialog" },
+        {
+          id: "note",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Fight", nextObjectiveId: "duel" }],
+        },
+        {
+          id: "duel",
+          task: "defeat_opponents",
+          completionOutcome: "Win",
+          nextObjectiveId: "ending",
+        },
+        { id: "ending", task: "dialog" },
       ],
       "starter",
       { consecutiveObjectives: true, content: { postDialogue: scene } },
@@ -619,7 +630,12 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
   expect(last?.field?.after).toBe("wake");
   input(/Add another arrival/, "home");
   expect(last?.field?.after).toEqual(["wake", "home"]);
+  input(/Add another arrival/, "duel");
+  expect(last?.field?.after).toEqual(["wake", "home", "duel"]);
   expect(view.queryByLabelText(/Add another arrival/)).toBeNull();
+  fireEvent.change(view.getAllByLabelText(/Reader stop/).at(-1)!, {
+    target: { value: "" },
+  });
   input(/Reader name/, "Guide");
   input(/Reader stop/, "");
   expect(last?.field?.after).toBe("wake");

@@ -242,6 +242,42 @@ export function readerArrivals(field: PostDialogue["field"]) {
   return !field ? [] : Array.isArray(field.after) ? field.after : [field.after];
 }
 
+/** A battle can supply its saved tile only when completion proves a win there. */
+export function isReaderVictory(o: {
+  task: string;
+  completionOutcome?: string;
+  failObjectiveId?: string;
+  overworldPlacementId?: string;
+}) {
+  return (
+    o.task === "defeat_opponents" &&
+    o.completionOutcome === "Win" &&
+    !o.failObjectiveId &&
+    !o.overworldPlacementId
+  );
+}
+
+/** Only an immediate letter without its own placement can use a field reader. */
+export function fieldReaderStops<
+  T extends {
+    id: string;
+    task: string;
+    nextObjectiveId?: unknown;
+    overworldPlacementId?: string;
+  },
+>(objectives: readonly T[]) {
+  return objectives.filter(
+    (o) =>
+      (o.task === "move_to_location" || isReaderVictory(o)) &&
+      objectives.some(
+        (next) =>
+          next.id === o.nextObjectiveId &&
+          next.task === "dialog" &&
+          !next.overworldPlacementId,
+      ),
+  );
+}
+
 /** Match by stable village ID. The published anchor supplies the resident's identity. */
 export function homeGreetings(visit: PostDialogue) {
   return visit.topics.flatMap((t) => ("greetings" in t ? t.greetings : []));
@@ -369,6 +405,7 @@ export function encounterProblem(quest: {
       attackers?: unknown[];
       nextObjectiveId?: string | { text: string; nextObjectiveId?: string }[];
       failObjectiveId?: string;
+      completionOutcome?: string;
       resetObjectiveId?: string;
       opponentAIs?: readonly { ids: readonly string[]; number: number }[];
       collectItemIds?: readonly string[];
@@ -413,6 +450,7 @@ export function encounterProblem(quest: {
       return "Choose just the local speaker for a village-specific visit.";
     if (visit.field) {
       const arrivals = readerArrivals(visit.field);
+      const available = fieldReaderStops(objectives);
       if (
         (quest.questType !== "starter" && quest.questType !== "medical") ||
         visit.briefing ||
@@ -420,18 +458,7 @@ export function encounterProblem(quest: {
         visit.field.resident.isDutyOfficer ||
         !arrivals.length ||
         new Set(arrivals).size !== arrivals.length ||
-        !arrivals.every((id) => {
-          const arrival = objectives.find((o) => o.id === id);
-          return (
-            arrival?.task === "move_to_location" &&
-            objectives.some(
-              (o) =>
-                o.id === arrival.nextObjectiveId &&
-                o.task === "dialog" &&
-                !o.overworldPlacementId,
-            )
-          );
-        })
+        !arrivals.every((id) => available.some((o) => o.id === id))
       )
         return "Choose distinct arrivals followed by letters for a starter or medical field reader.";
     }

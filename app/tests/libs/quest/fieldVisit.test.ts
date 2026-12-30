@@ -145,6 +145,83 @@ describe("private field readers", () => {
     expect(stageFieldVisit(map, attempts, local, clear)).toBeUndefined();
   });
 
+  it("offers an approach but waits for a verified victory at the battle tile", () => {
+    const current = structuredClone(attempt);
+    const row = current[0]!;
+    row.quest.questType = "medical";
+    const content = row.quest.content;
+    content.postDialogue!.field = { after: "boar", resident };
+    const approach = content.objectives[1]!;
+    if (approach.task !== "move_to_location") throw new Error("Missing approach");
+    approach.description = "Check the canyon.";
+    approach.nextObjectiveId = "boar";
+    const encounter = {
+      id: "boar",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      nextObjectiveId: "first",
+    };
+    const validate = (change: object) =>
+      encounterProblem({
+        ...row.quest,
+        content: {
+          ...content,
+          objectives: [...content.objectives, { ...encounter, ...change }],
+        },
+      });
+    expect(validate({})).toBeUndefined();
+    for (const change of [
+      { completionOutcome: "Any" },
+      { completionOutcome: "Lose" },
+      { failObjectiveId: "first" },
+      { overworldPlacementId: "post" },
+      { nextObjectiveId: "missing" },
+      { nextObjectiveId: "find" },
+    ])
+      expect(validate(change)).toContain("arrival");
+    content.objectives.splice(2, 0, encounter as (typeof content.objectives)[number]);
+
+    const visit = {
+      post: "home",
+      selection: {
+        questId: row.questId,
+        attempt: `${row.id}:${row.startedAt?.getTime()}`,
+        letter: true,
+      },
+    };
+    const saved = (scout: boolean, won: boolean, selected = "first") => [
+      QuestTracker.parse({
+        id: quest.id,
+        goals: [
+          goals[0],
+          { ...goals[1], done: scout, selectedNextObjectiveId: "boar" },
+          {
+            id: "boar",
+            done: won,
+            sector: 1,
+            longitude: 3,
+            latitude: 3,
+            selectedNextObjectiveId: selected,
+          },
+        ],
+      }),
+    ];
+    expect(fieldVisitUpdate(visit, current, saved(false, false))).toMatchObject({
+      label: "Show route",
+      message: "Check the canyon.",
+    });
+    for (const progress of [
+      saved(false, false),
+      saved(false, true),
+      saved(true, false),
+      saved(true, true, "last"),
+    ])
+      expect(stageFieldVisit(map, current, progress, clear)).toBeUndefined();
+    const won = stageFieldVisit(map, current, saved(true, true), clear);
+    expect(won?.story.letter.id).toBe("first");
+    expect(won?.map.anchors.at(-1)).toMatchObject({ x: 3, y: 3 });
+  });
+
   it("keeps a crowded arrival beside its speaker when all six neighboring tiles have posts", () => {
     const at = { x: 2, y: 2 };
     const anchors = getNeighborCoordinates(at).map((p, i) => ({

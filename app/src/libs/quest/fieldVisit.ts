@@ -14,7 +14,7 @@ import {
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { readerArrivals } from "@/validators/encounter";
+import { isReaderVictory, readerArrivals } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
@@ -123,6 +123,15 @@ export function stageFieldVisit(
     });
     if (!stop || !readerArrivals(field).includes(stop)) continue;
     const arrival = tracker.goals.find((g) => g.id === stop);
+    const battle = objectives.find(
+      (o) => o.id === stop && o.task === "defeat_opponents",
+    );
+    if (
+      battle &&
+      (!isReaderVictory(battle) ||
+        arrival?.selectedNextObjectiveId !== battle.nextObjectiveId)
+    )
+      continue;
     if (
       !arrival?.done ||
       arrival.sector !== map.sector ||
@@ -208,8 +217,16 @@ export function fieldVisitUpdate(
   const step = getActiveObjective(quest, tracker);
   if (!step || (step.task !== "dialog" && step.task !== "move_to_location")) return;
   if (visit.post !== `field:${selected.questId}`) {
-    // A letter at home can send the player to the reader's first stop.
-    if (step.task !== "move_to_location" || !readerArrivals(field).includes(step.id))
+    // The approach can be a different marker from the battle where the reader appears.
+    if (step.task !== "move_to_location") return;
+    const stops = readerArrivals(field);
+    if (
+      !stops.includes(step.id) &&
+      !quest.content.objectives.some(
+        (o) =>
+          o.id === step.nextObjectiveId && stops.includes(o.id) && isReaderVictory(o),
+      )
+    )
       return;
     const previous = selectedObjectivePath(quest.content.objectives, tracker).ids.at(
       -2,

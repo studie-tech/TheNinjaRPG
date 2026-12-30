@@ -19,6 +19,7 @@ import {
   encounterProblem,
   encounterSectorProblem,
   fieldBattles,
+  fieldReaderStops,
   isFarmLesson,
   isVillageStop,
   missingFieldPost,
@@ -1213,16 +1214,7 @@ function FieldReaderEditor({
   value: PostDialogue["field"];
   update: (reader?: PostDialogue["field"]) => void;
 }) {
-  const arrivals = objectives.filter(
-    (o) =>
-      o.task === "move_to_location" &&
-      objectives.some(
-        (next) =>
-          next.id === o.nextObjectiveId &&
-          next.task === "dialog" &&
-          !next.overworldPlacementId,
-      ),
-  );
+  const arrivals = fieldReaderStops(objectives);
   if (!arrivals.length && !value) return null;
   const stops = readerArrivals(value);
   const setArrival = (index: number, id: string) => {
@@ -1285,7 +1277,7 @@ function FieldReaderEditor({
       {value && (
         <>
           <p className="mb-2">
-            On arrival this reader presents consecutive letters beside the player’s
+            After a move or a required victory, this reader presents letters beside the
             saved tile. Home greetings stay with their residents.
           </p>
           <ReaderDetails resident={value.resident} edit={edit} />
