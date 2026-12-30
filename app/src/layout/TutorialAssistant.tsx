@@ -1675,6 +1675,7 @@ const PlayerTutorialAssistant: React.FC<
         createPortal(
           <ExpressTrialsScreen
             examStep={EXPRESS_TRIALS_EXAM_STEP}
+            landingPage={EXPRESS_TRIALS_LANDING}
             onDecline={() => setHasDeclinedExpress(true)}
           />,
           document.body,
@@ -3778,3 +3779,8 @@ const hasSkippedTrials = (
 const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
   (step) => step.id === "genin-level-up",
 );
+
+/** Where Express Trials land the player: the page holding that lesson's first control. */
+const EXPRESS_TRIALS_LANDING =
+  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.whileUnassigned
+    .gameMenuEntryPage;

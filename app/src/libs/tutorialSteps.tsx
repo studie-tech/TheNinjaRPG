@@ -989,7 +989,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     levelGoal: GENIN_EXAM_LEVEL,
     // Express Trials start here at level 1, with all of it unassigned and none of the
     // rounds before that show where it waits and where the Level up button is, so they
-    // are pointed the way from the start.
+    // are pointed the way from the start, on the experience page they land on.
     fadedPointers: {
       ...assignAndLevelUpPointers,
       whileUnassigned: {
