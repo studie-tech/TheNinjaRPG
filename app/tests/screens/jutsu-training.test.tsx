@@ -186,30 +186,29 @@ describe("the list to train", () => {
 });
 
 describe("where training starts", () => {
-  it("is refused on the jutsu page away from the grounds, unlike leaving the queue", async () => {
+  it("is not offered away from the grounds, unlike leaving the queue", async () => {
     server.grounds = {
       access: false,
       deniedMessage: "The Training Grounds is in Leaf. Travel there first.",
     };
     run("quake");
     server.waiting = [wait("gale", 6)];
-    await showTrain();
+    await show();
     expect(useRequireInVillage).toHaveBeenCalledWith("/traininggrounds", {
       stayWhenDenied: true,
     });
-    await open("Gale");
-    expect(trainButton().disabled).toBe(true);
-    // Time and price still show, with the reason below.
-    expect(trainButton().textContent).toContain("43 min");
-    expect(
-      screen.getByText("The Training Grounds is in Leaf. Travel there first."),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Compare with level 7" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Owned jutsu" })).toBeTruthy();
+    for (const name of ["Train", "To learn"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    const gale = await open("Gale");
+    expect(within(gale).queryByRole("button", { name: /^Train to level/ })).toBeNull();
     press(/^Remove level 6 from the queue/);
-    await waitFor(() => expect(waitingNames()).toEqual([]));
-    fireEvent.click(within(queueRow()).getByRole("button", { name: /^Quake/ }));
+    await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(1));
+    // What trains is still told, and opens its jutsu.
+    press(/^In training: Quake/);
+    await waitFor(() => expect(details("Quake")).toBeTruthy());
     await stop();
-    await waitFor(() => screen.getByText("Nothing in training"));
+    await waitFor(() => expect(screen.queryByText(/^In training/)).toBeNull());
   });
 
   it("waits without a reason while the place is being checked", async () => {

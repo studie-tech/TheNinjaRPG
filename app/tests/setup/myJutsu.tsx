@@ -321,7 +321,9 @@ export const show = async ({
       {page ? await page() : <MyJutsuScreen />}
     </TrpcTestProviders>,
   );
-  if (isLoaded) await waitFor(() => expect(slots()).toHaveLength(equippedCount()));
+  // Another page may show the window without its loadout.
+  if (isLoaded && !page)
+    await waitFor(() => expect(slots()).toHaveLength(equippedCount()));
   return queries;
 };
 

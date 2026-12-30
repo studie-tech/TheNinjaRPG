@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import {
   answers,
@@ -59,6 +59,14 @@ it.each([660, NARROW])(
         .disabled,
     ).toBe(false);
     expect(callsOf("jutsu.getAll")).toEqual([]);
-    expect(screen.queryByText("Battle Hotkeys")).toBeNull();
+    // It is for training alone: nothing about the loadout, in the menu as in the details.
+    for (const name of ["Owned", "Equip"])
+      expect(within(box).queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Equipped jutsu" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Battle hotkeys" })).toBeNull();
+    fireEvent.contextMenu(within(box).getByRole("button", { name: /^Quake, level/ }));
+    const entries = screen.getAllByRole("menuitem").map((entry) => entry.textContent);
+    expect(entries.some((entry) => entry?.startsWith("Train to level"))).toBe(true);
+    expect(entries.some((entry) => /quip|place|key/.test(entry ?? ""))).toBe(false);
   },
 );

@@ -24,6 +24,7 @@ import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { JutsuActionBar } from "@/layout/jutsus/JutsuActionBar";
+import { JutsuTrainingFoot } from "@/layout/jutsus/JutsuBarStatus";
 import {
   type JutsuDetailsAction,
   type JutsuMenu,
@@ -60,6 +61,7 @@ import { canChangeContent, getContentRole } from "@/utils/permissions";
  */
 export function JutsuWindow({
   view,
+  hasLoadout,
   userData,
   userItems,
   userJutsus,
@@ -155,7 +157,7 @@ export function JutsuWindow({
       const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
       // One taken out of the loadout meanwhile has no slot to be dragged from any more.
       const isThere = !!row && (from === "tile" || row.equipped);
-      return loadout.isReady && !isBusy && isThere;
+      return hasLoadout && loadout.isReady && !isBusy && isThere;
     },
     onStart: choice.end,
     onDrop: (change) => void loadout.submit(change),
@@ -172,6 +174,7 @@ export function JutsuWindow({
         jutsu={jutsu}
         userJutsu={userJutsu}
         lock={locks?.get(jutsu.id)}
+        hasLoadout={hasLoadout}
         isOpen={openId === jutsu.id}
         hotkey={hotkeys.byAction[jutsu.id]?.toUpperCase()}
         loadout={loadout}
@@ -250,7 +253,7 @@ export function JutsuWindow({
   // both are there or here together and the title row shares out its width once.
   const isNarrow = useIsNarrow(rootRef);
   const titlePlace = (isNarrow && givenPlace) || null;
-  const loadoutSelector = (
+  const loadoutSelector = hasLoadout && (
     <JutsuLoadoutSelector
       variant="dropdown"
       size="large"
@@ -270,11 +273,17 @@ export function JutsuWindow({
       // In Train the queue itself carries it.
       id={mode === "train" ? undefined : "tutorial-jutsu-queue"}
       training={queue}
+      isNarrow={!!titlePlace}
       hasWords={!!titlePlace || !search.isSearching}
-      onOpen={() => changeMode("train")}
+      onOpen={() => {
+        // Away from the grounds there is no queue to show, only the jutsu itself.
+        const first = queue.running?.jutsuId ?? queue.waiting[0]?.jutsuId;
+        if (view.canTrain) changeMode("train");
+        else if (first) opened.show(first, "queue");
+      }}
     />
   );
-  const modes = MODES.map((entry) =>
+  const modes = MODES.filter(({ value }) => view.modes.includes(value)).map((entry) =>
     entry.value === "learn" && mode !== "learn" && lesson.isLearning
       ? { ...entry, id: "tutorial-jutsu-learn" }
       : entry,
@@ -361,7 +370,7 @@ export function JutsuWindow({
                   openId={openId}
                   onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
                   menuOf={menuOf("tile")}
-                  onLearn={() => changeMode("learn")}
+                  onLearn={view.canTrain ? () => changeMode("learn") : undefined}
                   onClear={() => {
                     view.clearAll();
                     // This button leaves with the empty list.
@@ -386,6 +395,7 @@ export function JutsuWindow({
                     isLoadoutUnavailable={isLoadoutUnavailable}
                     choice={choice}
                     isTraining={mode !== "owned"}
+                    hasLoadout={hasLoadout}
                     startsWith={asked?.action}
                     actions={actions}
                     usedReskins={reskinnedJutsuIds.length}
@@ -404,34 +414,38 @@ export function JutsuWindow({
             {!openId && <JutsuGroupStrip group={group} onChange={view.setGroup} />}
           </div>
 
-          <JutsuActionBar
-            equipped={(loadout.equipped ?? [])
-              .filter(isVisible)
-              .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
-            loadout={loadout}
-            training={training}
-            choice={choice}
-            serverNow={serverNow}
-            locks={locks}
-            openId={openId}
-            onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
-            hotkeys={hotkeys.byAction}
-            menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
-            loadoutSelector={titlePlace ? undefined : loadoutSelector}
-            menu={
-              <JutsuLoadoutMenu
-                userData={userData}
-                equippedCount={loadout.equipped?.length ?? 0}
-                actions={actions}
-                isDisabled={isBusy}
-                canRename={!!titlePlace}
-                onReplace={() => {
-                  loadout.clearRefusal();
-                  queue.clearOutcome();
-                }}
-              />
-            }
-          />
+          {hasLoadout ? (
+            <JutsuActionBar
+              equipped={(loadout.equipped ?? [])
+                .filter(isVisible)
+                .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
+              loadout={loadout}
+              training={training}
+              choice={choice}
+              serverNow={serverNow}
+              locks={locks}
+              openId={openId}
+              onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
+              hotkeys={hotkeys.byAction}
+              menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
+              loadoutSelector={titlePlace ? undefined : loadoutSelector}
+              menu={
+                <JutsuLoadoutMenu
+                  userData={userData}
+                  equippedCount={loadout.equipped?.length ?? 0}
+                  actions={actions}
+                  isDisabled={isBusy}
+                  canRename={!!titlePlace}
+                  onReplace={() => {
+                    loadout.clearRefusal();
+                    queue.clearOutcome();
+                  }}
+                />
+              }
+            />
+          ) : (
+            <JutsuTrainingFoot outcome={queue.outcome} openId={openId} />
+          )}
           <p role="status" className="sr-only">
             {queue.outcome?.success ? queue.outcome.message : loadout.done}
           </p>
@@ -459,9 +473,11 @@ export function JutsuWindow({
         {titlePlace &&
           createPortal(
             <>
-              <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
-                {loadoutSelector}
-              </div>
+              {loadoutSelector && (
+                <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
+                  {loadoutSelector}
+                </div>
+              )}
               {chip}
             </>,
             titlePlace,
@@ -495,6 +511,8 @@ type AskedAction = { jutsuId: string; action: JutsuDetailsAction; count: number 
 interface JutsuWindowProps {
   /** Which list is shown and what narrows it. */
   view: JutsuListView;
+  /** Whether jutsu are equipped here as well; without it there is no bar at the foot. */
+  hasLoadout: boolean;
   userData: NonNullable<UserWithRelations>;
   /** Worn gear counts toward what can be used; undefined until it is read. */
   userItems: UserItemWithItem[] | undefined;

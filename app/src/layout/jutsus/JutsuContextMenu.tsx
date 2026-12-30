@@ -34,6 +34,7 @@ export function JutsuMenuEntries({
   jutsu,
   userJutsu,
   lock,
+  hasLoadout,
   isOpen,
   hotkey,
   loadout,
@@ -59,7 +60,10 @@ export function JutsuMenuEntries({
     trainingAccess,
     isBusy,
   });
-  const equip = userJutsu && getJutsuEquipState({ userJutsu, lock, loadout });
+  // The menu of a window that only trains leaves out everything about the loadout.
+  const equip =
+    hasLoadout && userJutsu && getJutsuEquipState({ userJutsu, lock, loadout });
+  const isEquippedHere = hasLoadout && !!userJutsu?.equipped;
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
   const level = userJutsu && getTrainedJutsuLevel(userJutsu, training.serverNow);
   const { jutsuType } = jutsu;
@@ -96,12 +100,12 @@ export function JutsuMenuEntries({
           <Hint>{equip.detail}</Hint>
         </ContextMenuItem>
       )}
-      {userJutsu?.equipped && canChangePlace && (
+      {isEquippedHere && canChangePlace && (
         <ContextMenuItem disabled={isBusy} onSelect={later(() => onAskPlace())}>
           Change place…
         </ContextMenuItem>
       )}
-      {userJutsu?.equipped && (
+      {isEquippedHere && (
         <ContextMenuItem
           onSelect={later((trigger) => {
             // The key dialog gives the focus back to where it stood.
@@ -176,6 +180,8 @@ interface JutsuMenuProps {
   /** The owned one; undefined while it is not learned. */
   userJutsu: UserJutsuWithRelations | undefined;
   lock: JutsuRequirementFailure | undefined;
+  /** Whether it can be equipped here. */
+  hasLoadout: boolean;
   /** Its details are shown already. */
   isOpen: boolean;
   /** Its battle key as shown. */

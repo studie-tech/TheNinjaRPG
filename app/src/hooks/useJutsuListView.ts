@@ -7,12 +7,20 @@ import type { JutsuCategory } from "@/libs/jutsuSections";
  * What the jutsu window lists: which of its three lists, and the category, group, name and
  * filters that narrow it. They hold for all three, so changing the list keeps them.
  * @param firstMode - the list until the player chooses one
+ * @param modes - the lists offered where the window stands
  */
-export const useJutsuListView = (filter: JutsuFilteringState, firstMode: JutsuMode) => {
+export const useJutsuListView = (
+  filter: JutsuFilteringState,
+  firstMode: JutsuMode,
+  modes: readonly JutsuMode[],
+) => {
   const [chosenMode, setMode] = useState<JutsuMode | null>(null);
   const [category, setCategory] = useState<JutsuCategory>("all");
   const [group, setGroup] = useState<JutsuEffectGroup | null>(null);
-  const mode = chosenMode ?? firstMode;
+  const mode =
+    [chosenMode, firstMode].find((entry) => entry && modes.includes(entry)) ??
+    modes[0] ??
+    "owned";
   const search = filter.cf.values.name;
   const activeCount = useJutsuFilterCount(filter) + (group ? 1 : 0);
   const clearFilters = () => {
@@ -22,6 +30,9 @@ export const useJutsuListView = (filter: JutsuFilteringState, firstMode: JutsuMo
   return {
     mode,
     setMode,
+    /** The lists to choose from. */
+    modes,
+    canTrain: modes.includes("train"),
     category,
     setCategory,
     group,

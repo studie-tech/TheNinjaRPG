@@ -36,7 +36,6 @@ export function MyJutsuScreen() {
       <JutsuWorkspace
         userData={userData}
         timeDiff={timeDiff}
-        startMode="owned"
         trainingAccess={{ isAllowed: access, deniedMessage }}
         defaultBackHref="/profile"
       />

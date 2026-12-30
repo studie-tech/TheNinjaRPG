@@ -84,6 +84,7 @@ export function JutsuDetails({
   isLoadoutUnavailable,
   choice,
   isTraining,
+  hasLoadout,
   startsWith,
   actions,
   usedReskins,
@@ -115,7 +116,9 @@ export function JutsuDetails({
   const refusal =
     loadout.refusal?.change.jutsuId === jutsuId
       ? loadout.refusal.message
-      : isLoadoutUnavailable && "Your loadout could not be read. Reload the page.";
+      : hasLoadout &&
+        isLoadoutUnavailable &&
+        "Your loadout could not be read. Reload the page.";
   return (
     <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
@@ -212,10 +215,10 @@ export function JutsuDetails({
           headingRef={headingRef}
         />
 
-        {(userJutsu || offer.isOffered) && (
+        {((userJutsu && hasLoadout) || offer.isOffered) && (
           <div className="flex flex-col gap-[6px]">
             <div className="flex gap-[8px]">
-              {userJutsu && (
+              {userJutsu && hasLoadout && (
                 <JutsuEquipButton
                   userJutsu={userJutsu}
                   lock={lock}
@@ -304,7 +307,7 @@ export function JutsuDetails({
                 isDisabled={isBusy}
               />
             )}
-            {equipped && choice.canAsk && (
+            {hasLoadout && equipped && choice.canAsk && (
               <CardActionButton
                 icon={ArrowLeftRight}
                 label="Change place"
@@ -315,7 +318,7 @@ export function JutsuDetails({
               />
             )}
             {/* Battle keys belong to the loadout, and need a mouse or keyboard to use. */}
-            {equipped && (
+            {hasLoadout && equipped && (
               <CardActionButton
                 icon={Keyboard}
                 label="Set key"
@@ -517,6 +520,8 @@ interface JutsuDetailsProps {
   choice: JutsuPlaceChoice;
   /** Opened in a list for training, where that is the main thing to do. */
   isTraining: boolean;
+  /** Whether it can be equipped here. */
+  hasLoadout: boolean;
   /** A dialog it opens with. */
   startsWith: JutsuDetailsAction | undefined;
   actions: JutsuActions;

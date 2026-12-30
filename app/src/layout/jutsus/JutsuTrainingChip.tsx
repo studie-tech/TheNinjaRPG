@@ -8,18 +8,22 @@ import { cn } from "@/libs/shadui";
 import { formatMinutes } from "@/utils/time";
 
 /**
- * What is in training, in small: the pictures of the first three, the time left and how
- * many wait. It opens the list with the whole queue; without any training there is none.
+ * What is in training, in small: a picture for each level in the queue, the time left and
+ * how many wait. In narrow windows, where they would not all fit, only the first one has its
+ * picture. Without any training there is none.
  */
 export function JutsuTrainingChip({
   id,
   training: { running, waiting, timeDiff },
+  isNarrow,
   hasWords,
   onOpen,
 }: {
   /** What a lesson points at while the queue itself is not shown. */
   id: string | undefined;
   training: Pick<JutsuTraining, "running" | "waiting" | "timeDiff">;
+  /** It stands in the title row of a narrow window. */
+  isNarrow: boolean;
   /** False where only the pictures fit. */
   hasWords: boolean;
   onOpen: () => void;
@@ -46,16 +50,13 @@ export function JutsuTrainingChip({
             className="z-10 h-[32px] w-[32px] p-[3px]"
           />
         )}
-        {waiting.slice(0, running ? 2 : 3).map((job, index) => (
+        {waiting.map((job, index) => (
           <span
             key={job.id}
             className={cn(
               "bg-muted my-[3px] block h-[26px] w-[26px] shrink-0 overflow-hidden rounded-full shadow-sm",
               (running || index > 0) && "-ml-[12px]",
-              // They leave the title row of a phone to the loadout's name: a 390px one has
-              // room for two pictures beside title and loadout, a 360px one for the first.
-              (running || index > 0) && "max-[379px]:hidden",
-              index === (running ? 1 : 2) && "max-[429px]:hidden",
+              (running || index > 0) && isNarrow && "hidden",
             )}
           >
             {job.image && (

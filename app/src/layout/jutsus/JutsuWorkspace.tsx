@@ -8,7 +8,10 @@ import { useJutsuActions } from "@/hooks/useJutsuActions";
 import { useJutsuLesson } from "@/hooks/useJutsuLesson";
 import { type JutsuMode, useJutsuListView } from "@/hooks/useJutsuListView";
 import { useJutsuTraining } from "@/hooks/useJutsuTraining";
-import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
+import {
+  isTrainingShown,
+  type JutsuTrainingPlace,
+} from "@/hooks/useJutsuTrainingOffer";
 import { useLearnableJutsu } from "@/hooks/useLearnableJutsu";
 import ContentBox from "@/layout/ContentBox";
 import { getFilter, useFiltering } from "@/layout/JutsuFiltering";
@@ -22,18 +25,19 @@ import type { UserWithRelations } from "@/routers/profile";
 /**
  * The jutsu window with everything it reads, in a box of its own: the player's jutsu and
  * loadout, their training and what can be learned. The jutsu page opens it at the owned
- * ones, the Training Grounds at training.
+ * ones; in the Training Grounds it is for training alone, without the loadout.
  */
 export function JutsuWorkspace({
   userData,
   timeDiff,
-  startMode,
+  isTrainingOnly = false,
   trainingAccess,
   ...box
 }: {
   userData: NonNullable<UserWithRelations>;
   timeDiff: number;
-  startMode: JutsuMode;
+  /** Leaves out the loadout and the list of owned jutsu it is chosen from. */
+  isTrainingOnly?: boolean;
   /** Whether training can be started where the player stands. */
   trainingAccess: JutsuTrainingPlace;
 } & Pick<React.ComponentProps<typeof ContentBox>, "defaultBackHref" | "initialBreak">) {
@@ -76,7 +80,15 @@ export function JutsuWorkspace({
     : undefined;
 
   const lesson = useJutsuLesson(userJutsus, access);
-  const view = useJutsuListView(filter, lesson.isLearning ? "learn" : startMode);
+  const view = useJutsuListView(
+    filter,
+    lesson.isLearning ? "learn" : isTrainingOnly ? "train" : "owned",
+    isTrainingOnly
+      ? TRAINING_MODES
+      : isTrainingShown(trainingAccess, lesson)
+        ? ALL_MODES
+        : OWNED_MODES,
+  );
   const training = useJutsuTraining({
     userData,
     timeDiff,
@@ -128,6 +140,7 @@ export function JutsuWorkspace({
     >
       <JutsuWindow
         view={view}
+        hasLoadout={!isTrainingOnly}
         userData={userData}
         userItems={userItems}
         userJutsus={userJutsus}
@@ -163,3 +176,7 @@ export function JutsuWorkspace({
     </ContentBox>
   );
 }
+
+const OWNED_MODES: JutsuMode[] = ["owned"];
+const TRAINING_MODES: JutsuMode[] = ["train", "learn"];
+const ALL_MODES: JutsuMode[] = [...OWNED_MODES, ...TRAINING_MODES];

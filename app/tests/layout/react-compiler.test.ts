@@ -140,7 +140,10 @@ const targets = [
   ["layout/jutsus/JutsuHoverSummary.tsx", ["JutsuHoverSummary"]],
   ["layout/jutsus/JutsuLimits.tsx", ["JutsuLimits"]],
   ["layout/jutsus/JutsuActionBar.tsx", ["JutsuActionBar"]],
-  ["layout/jutsus/JutsuBarStatus.tsx", ["JutsuBarStatus", "StatusText"]],
+  [
+    "layout/jutsus/JutsuBarStatus.tsx",
+    ["JutsuBarStatus", "StatusText", "JutsuTrainingFoot", "TrainingOutcome"],
+  ],
   ["layout/jutsus/JutsuSlot.tsx", ["JutsuSlot", "JutsuFreePlace"]],
   ["layout/jutsus/JutsuDragFollower.tsx", ["JutsuDragFollower", "JutsuListDrop"]],
   ["layout/jutsus/JutsuLoadoutMenu.tsx", ["JutsuLoadoutMenu"]],
