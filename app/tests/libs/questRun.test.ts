@@ -4,6 +4,7 @@ import { getNewTrackers } from "@/libs/quest";
 import {
   findConsecutiveQuestId,
   getIsolatedPyramid,
+  getPyramidClimb,
   getQuestEntryRequirements,
   getQuestEntryStock,
   hasQuestContentChanged,
@@ -16,6 +17,7 @@ import { getTagSchema } from "@/validators/combat";
 import {
   DefeatOpponents,
   InstantStartBattleObjective,
+  QuestTracker,
   questEntryItemsSchema,
 } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../setup/quest";
@@ -220,5 +222,64 @@ describe("findConsecutiveQuestId", () => {
   it("finds nothing for unknown or plain quests", () => {
     expect(findConsecutiveQuestId([entry("b", false)], ["b", "z"])).toBeUndefined();
     expect(findConsecutiveQuestId(undefined, ["a"])).toBeUndefined();
+  });
+});
+
+describe("fixed Pyramid floor summaries", () => {
+  const opening = {
+    id: "opening",
+    task: "dialog",
+    nextObjectiveId: [{ text: "Continue", nextObjectiveId: "first" }],
+  };
+  const fight = {
+    task: "start_battle",
+    completionOutcome: "Win",
+    failObjectiveId: "start-over",
+    id: "first",
+    nextObjectiveId: "second",
+    reward_pet_experience: 250,
+  };
+  const last = { ...fight, id: "second", nextObjectiveId: "finish" };
+  const finish = { id: "finish", task: "win_quest" };
+  const reset = { id: "start-over", task: "reset_quest" };
+  const run = (intro = opening, boss = last, failure = reset) =>
+    trackerQuest("climb", [intro, fight, boss, finish, failure], "battlepyramid", {
+      consecutiveObjectives: true,
+    }) as never;
+  it("counts wins but excludes a battle done on its way to a reset", () => {
+    const tracker = QuestTracker.parse({
+      id: "climb",
+      startAt: new Date().toISOString(),
+      goals: [
+        { id: "first", done: true, selectedNextObjectiveId: "second" },
+        { id: "second", done: true, selectedNextObjectiveId: "start-over" },
+      ],
+    });
+    expect(getPyramidClimb(run(), tracker)).toEqual({
+      total: 2,
+      cleared: 1,
+      restart: true,
+      petXP: 250,
+    });
+  });
+  it("omits unproven counts, variable rewards and checkpoint warnings", () => {
+    expect(
+      getPyramidClimb(
+        run({
+          ...opening,
+          nextObjectiveId: [
+            ...opening.nextObjectiveId,
+            { text: "Skip", nextObjectiveId: "finish" },
+          ],
+        }),
+      ),
+    ).toBeUndefined();
+    const checkpoint = { ...reset, resetObjectiveId: "second" };
+    const summary = getPyramidClimb(
+      run(opening, { ...last, reward_pet_experience: 50 }, checkpoint),
+    );
+    expect(summary?.restart).toBe(false);
+    expect(summary?.petXP).toBeUndefined();
+    expect(summary?.cleared).toBeUndefined();
   });
 });

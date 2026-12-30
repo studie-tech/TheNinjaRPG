@@ -100,6 +100,7 @@ import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
+  getPyramidClimb,
   getQuestEntryStock,
   ISOLATED_PYRAMID_MESSAGE,
   isBetweenPyramidBattles,
@@ -530,6 +531,9 @@ export const questsRouter = createTRPCRouter({
                 ),
             }
           : {}),
+        ...(entry.questType === "battlepyramid" && {
+          climb: getPyramidClimb(entry),
+        }),
         ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),
       }));

@@ -5,18 +5,26 @@ import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
 import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
 import { getRewardArray } from "@/libs/objectives";
 import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
-import { formatQuestEntryCost, getPyramidRunTracker } from "@/libs/questRun";
+import {
+  formatQuestEntryCost,
+  getPyramidClimb,
+  getPyramidRunTracker,
+  isQuestAttemptPaused,
+} from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /**
@@ -95,6 +103,12 @@ export function PyramidMode() {
   const activeTracker = activeQuest
     ? getPyramidRunTracker(activeQuest, userData.questData)
     : undefined;
+  const activeClimb =
+    activeQuest && !isQuestAttemptPaused(activeQuest, getContentRole(userData))
+      ? getPyramidClimb(activeQuest.quest, activeTracker)
+      : undefined;
+  const hasCompanion =
+    !!userData.activePetId && userData.petTask?.petId !== userData.activePetId;
   const ordered = orderTowers(towers, activeTower);
   const itemName = (itemId: string, fallback: string) =>
     itemNames?.find((item) => item.id === itemId)?.name ?? fallback;
@@ -142,6 +156,13 @@ export function PyramidMode() {
                 name={activeQuest.quest.name}
                 state={{ kind: "climbing" }}
               />
+              {activeClimb && (
+                <ClimbRules
+                  climb={activeClimb}
+                  hasCompanion={hasCompanion}
+                  isolated={activeQuest.isolated}
+                />
+              )}
               {activeTracker && (
                 <LogbookEntry
                   userQuest={activeQuest}
@@ -155,6 +176,7 @@ export function PyramidMode() {
         )}
         {ordered.map((tower) => {
           const state = towerState(tower, activeTower);
+          const climb = state.kind === "climbing" ? activeClimb : tower.climb;
           const rewards = getRewardArray(tower.content.reward);
           const requirements = tower.entryRequirements.map((required) => ({
             ...required,
@@ -213,15 +235,23 @@ export function PyramidMode() {
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <TowerHeading name={tower.name} state={state} />
-                  {tower.description && (
-                    <p className="line-clamp-2 text-sm">{tower.description}</p>
-                  )}
+                  {tower.description && <p className="text-sm">{tower.description}</p>}
                   <p className="text-muted-foreground text-xs">
                     Level{" "}
                     <b className="text-foreground">
                       {tower.requiredLevel}–{tower.maxLevel}
                     </b>
+                    {tower.maxAttempts === QUEST_LIMIT_UNLIMITED &&
+                      tower.maxCompletes === QUEST_LIMIT_UNLIMITED &&
+                      " · Unlimited climbs"}
                   </p>
+                  {climb && (
+                    <ClimbRules
+                      climb={climb}
+                      hasCompanion={hasCompanion}
+                      isolated={state.kind === "climbing" && !!tower.content.isolated}
+                    />
+                  )}
                   {state.kind === "climbing" ? (
                     activeQuest &&
                     activeTracker && (
@@ -276,6 +306,7 @@ export function PyramidMode() {
                           key={reward}
                           className="bg-muted rounded-md px-2 py-0.5 text-xs font-semibold"
                         >
+                          {climb?.petXP && "Finish · "}
                           {reward}
                         </li>
                       ))}
@@ -373,6 +404,42 @@ export function PyramidMode() {
             ))}
           </ul>
         </section>
+      )}
+    </div>
+  );
+}
+
+function ClimbRules({
+  climb,
+  hasCompanion,
+  isolated,
+}: {
+  climb: NonNullable<ReturnType<typeof getPyramidClimb>>;
+  hasCompanion: boolean;
+  isolated: boolean;
+}) {
+  return (
+    <div className="space-y-1 text-sm">
+      <p>
+        <strong>
+          {climb.cleared === undefined
+            ? `${climb.total} ${climb.total === 1 ? "fight" : "fights"}`
+            : `${climb.cleared} of ${climb.total} cleared`}
+        </strong>
+        {climb.restart && " · A loss returns you to the entrance."}
+      </p>
+      {climb.petXP && (
+        <p className="bg-muted rounded-md px-2 py-1.5">
+          <strong>{climb.petXP.toLocaleString("en-US")} pet XP per floor.</strong>{" "}
+          {hasCompanion
+            ? "Only a battle-ready active companion earns pet XP."
+            : "No active companion here. You can climb without earning pet XP."}{" "}
+          {!isolated && (
+            <Link href="/profile?tab=pet" className="font-semibold underline">
+              Check companion
+            </Link>
+          )}
+        </p>
       )}
     </div>
   );

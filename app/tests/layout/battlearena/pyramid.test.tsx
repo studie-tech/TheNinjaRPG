@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
 import * as questStart from "@/hooks/useQuestStartCacheUpdate";
 import { climbLabelFontSize, PyramidMode } from "@/layout/battlearena/PyramidMode";
 import * as image from "@/layout/Image";
@@ -285,4 +286,28 @@ it("reconciles tower starts with the profile and inventory revisions captured be
   expect(prepareQuestStartUpdate).toHaveBeenCalledTimes(1);
   expect(updateUser).toHaveBeenCalledWith(response, { revision: 7 });
   expect(updateQuestStart).toHaveBeenCalledWith(response, { inventory: 3 }, true);
+});
+
+it("separates floor XP from the finish and allows entry with no active pet", () => {
+  towers = [
+    tower("climb", "A short climb", {
+      maxAttempts: QUEST_LIMIT_UNLIMITED,
+      maxCompletes: QUEST_LIMIT_UNLIMITED,
+      content: { reward: { reward_pet_experience: 600 }, isolated: false },
+      climb: { total: 3, petXP: 100, restart: true },
+    }),
+  ];
+  render(<PyramidMode />);
+  const climb = within(card("A short climb"));
+  expect(climb.getByText(/Unlimited climbs/)).toBeDefined();
+  expect(climb.getByText(/loss returns you to the entrance/)).toBeDefined();
+  expect(climb.getByText("100 pet XP per floor.")).toBeDefined();
+  expect(climb.getByText(/No active companion/)).toBeDefined();
+  expect(
+    climb.getByRole("link", { name: "Check companion" }).getAttribute("href"),
+  ).toBe("/profile?tab=pet");
+  expect(climb.getByText("Finish · 600 pet experience")).toBeDefined();
+  expect(
+    climb.getByRole("button", { name: "Climb tower" }).hasAttribute("disabled"),
+  ).toBe(false);
 });

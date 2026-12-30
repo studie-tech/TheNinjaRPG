@@ -110,6 +110,6 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   battlepyramid: {
     title: "Battle Pyramids",
-    body: "A pyramid is a climb of floors with a boss at the top. A loss sends you to the hospital, but your progress per floor is kept. Bring a quest team to make it easier.",
+    body: "Climb one tower at a time. Some towers send you back to the entrance if you lose. Only towers with a team option allow group climbs.",
   },
 };

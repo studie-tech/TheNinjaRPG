@@ -20,6 +20,68 @@ export const isOpenPyramidRun = (entry: {
   endAt?: Date | string | null;
 }) => entry.questType === "battlepyramid" && entry.endAt === null && !entry.completed;
 
+/**
+ * A fixed series of fights may advertise its length and shared terms without sending
+ * opponents or dialogue in the listing. Branches and checkpoints keep their own rules.
+ */
+export const getPyramidClimb = (
+  quest: Pick<UserQuest["quest"], "content" | "consecutiveObjectives">,
+  tracker?: QuestTrackerType,
+) => {
+  if (!quest.consecutiveObjectives) return;
+  const { objectives } = quest.content;
+  const steps = objectives.filter((o) => o.task !== "reset_quest");
+  if (steps.at(-1)?.task !== "win_quest") return;
+  const fights = steps.filter((o) => o.task === "start_battle");
+  if (!fights.length) return;
+  for (const [index, step] of steps.slice(0, -1).entries()) {
+    const next = steps[index + 1]?.id;
+    if (step.task === "dialog") {
+      if (
+        step.nextObjectiveId.length !== 1 ||
+        step.nextObjectiveId[0]?.nextObjectiveId !== next
+      )
+        return;
+    } else if (
+      step.task !== "start_battle" ||
+      step.completionOutcome !== "Win" ||
+      step.nextObjectiveId !== next
+    )
+      return;
+  }
+  const restart = fights.every((fight) =>
+    objectives.some(
+      (o) =>
+        o.task === "reset_quest" &&
+        o.id === fight.failObjectiveId &&
+        !o.resetObjectiveId,
+    ),
+  );
+  const petXP = fights[0]?.reward_pet_experience;
+  return {
+    total: fights.length,
+    cleared:
+      tracker &&
+      fights.filter((fight) =>
+        tracker.goals.some(
+          (goal) =>
+            goal.id === fight.id &&
+            goal.done &&
+            goal.selectedNextObjectiveId === fight.nextObjectiveId,
+        ),
+      ).length,
+    restart,
+    petXP:
+      petXP &&
+      fights.every(
+        (fight) =>
+          fight.reward_pet_experience === petXP && !fight.reward_packages?.length,
+      )
+        ? petXP
+        : undefined,
+  };
+};
+
 /** A run's saved tracker; without one it renders from the first objective. */
 export const getPyramidRunTracker = (
   run: Pick<UserQuest, "questId" | "startedAt" | "quest">,
