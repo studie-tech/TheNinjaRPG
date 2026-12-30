@@ -84,7 +84,7 @@ export function JutsuEffects({
   );
 }
 
-/** What using a jutsu takes: actions, cooldown, reach and pools, then whom it hits. */
+/** Actions, cooldown, range and pools a jutsu uses, then whom it is aimed at. */
 export function JutsuUse({
   jutsu,
   from,
@@ -96,9 +96,8 @@ export function JutsuUse({
 }) {
   const costs = compareJutsuCosts(jutsu, from, to);
   return (
-    <section aria-label="What it takes">
-      <h3 className="text-scaled-13/17 font-bold">What it takes</h3>
-      <dl className="mt-[6px] grid grid-cols-6 gap-[6px]">
+    <section aria-label="Costs and reach">
+      <dl className="grid grid-cols-6 gap-[6px]">
         {getJutsuUse(jutsu).map(({ key, label, value }) => (
           <Fact key={key} icon={USE_ICONS[key]} label={label} className="col-span-2">
             {value}

@@ -397,23 +397,37 @@ describe("the loadout", () => {
   });
 });
 
-describe("the summary beside the pointer", () => {
-  it("tells what a jutsu does, except while its details are open", async () => {
-    server.rows.find((row) => row.jutsuId === "gale")!.jutsu.description =
-      "<p>A cutting wind.</p>";
+describe("the summary under the mouse", () => {
+  const point = (target: HTMLElement, pointerType = "mouse") =>
+    fireEvent.pointerOver(target, { pointerType });
+
+  it("tells what the jutsu does once the mouse rests, and goes with it", async () => {
+    const { jutsu } = server.rows.find((row) => row.jutsuId === "gale")!;
+    jutsu.effects = [];
+    jutsu.description = "<p>A cutting wind.</p>";
     await show();
     await waitFor(() => tile("Gale"));
-    const point = () => {
-      fireEvent.pointerLeave(tile("Gale"));
-      fireEvent.pointerMove(tile("Gale"), { pointerType: "mouse" });
-    };
-    point();
+    point(tile("Gale"));
+    // It waits until the mouse rests.
+    expect(screen.queryByRole("tooltip")).toBeNull();
     const summary = await screen.findByRole("tooltip");
     expect(summary.textContent).toContain("A cutting wind.");
-    expect(summary.textContent).toContain("Cooldown");
+    // It is out of the way at once and comes back where the mouse rests again.
+    point(tile("Mend"));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Mend");
+    fireEvent.pointerDown(tile("Mend"));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("leaves the opened jutsu to its details, and touch to them as well", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
     await openTile("Gale");
-    point();
-    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    point(tile("Gale"));
+    point(tile("Mend"), "touch");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });
 

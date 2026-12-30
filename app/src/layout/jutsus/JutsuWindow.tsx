@@ -32,6 +32,7 @@ import {
 import { JutsuDragFollower, JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
 import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
 import { JutsuHeader, useJutsuSearch } from "@/layout/jutsus/JutsuHeader";
+import { JutsuHoverSummary } from "@/layout/jutsus/JutsuHoverSummary";
 import { JutsuLists } from "@/layout/jutsus/JutsuLists";
 import { JutsuLoadoutMenu } from "@/layout/jutsus/JutsuLoadoutMenu";
 import {
@@ -44,7 +45,7 @@ import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
 import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
+import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { isOverlayOpen, isTyping } from "@/utils/dom";
@@ -286,7 +287,6 @@ export function JutsuWindow({
       : getJutsuLock(openJutsu, userData, userItems);
 
   return (
-    // One for the whole window, so the next jutsu tells about itself without a wait.
     <TooltipProvider>
       <div ref={rootRef} data-jutsu-window className="@container">
         <div
@@ -466,6 +466,22 @@ export function JutsuWindow({
             </>,
             titlePlace,
           )}
+        <JutsuHoverSummary
+          frameRef={rootRef}
+          openId={openId}
+          find={(jutsuId) => {
+            const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
+            const jutsu =
+              row?.jutsu ?? learnable.jutsus?.find((entry) => entry.id === jutsuId);
+            return (
+              jutsu && {
+                jutsu,
+                level: row && getTrainedJutsuLevel(row, serverNow),
+                lock: locks?.get(jutsuId),
+              }
+            );
+          }}
+        />
         <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
         {hotkeyDialog}
       </div>
