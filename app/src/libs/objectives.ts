@@ -804,10 +804,10 @@ export const getQuestRewardSummary = (content: {
   reward?: QuestRewardType;
   objectives?: AllObjectivesType[];
 }): { label: string; rewards: string[] } | undefined => {
-  const rewards = getRewardArray(content.reward);
+  const rewards = getRewardArray(content.reward, { showRequirements: true });
   if (rewards.length > 0) return { label: "Reward", rewards };
   const objectiveRewards = (content.objectives ?? []).flatMap((objective) =>
-    getRewardArray(objective),
+    getRewardArray(objective, { showRequirements: true }),
   );
   if (objectiveRewards.length > 0) {
     return { label: "Objective rewards", rewards: objectiveRewards };

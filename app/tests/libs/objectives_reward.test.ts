@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { getQuestRewardSummary, getRewardArray } from "@/libs/objectives";
+import { AllObjectives } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import { hasReward, ObjectiveReward } from "@/validators/rewards";
 
@@ -97,6 +98,33 @@ describe("getQuestRewardSummary", () => {
       label: "Objective rewards",
       rewards: ["50 ryo", "5 exp"],
     });
+  });
+
+  it("labels conditional rewards in both completion and objective previews", () => {
+    const reward = QuestReward.parse({
+      reward_clanpoints: 3000,
+      reward_anbupoints: 20,
+      reward_pet_experience: 12,
+      reward_tokens: 15000,
+      reward_prestige: 3000,
+    });
+    const expected = [
+      "3000 clan points (clan members only)",
+      "20 anbu points (ANBU members only)",
+      "12 pet experience (battle-ready companions only)",
+      "15000 village tokens (village members only)",
+      "3000 prestige",
+    ];
+    expect(getQuestRewardSummary({ reward })?.rewards).toEqual(expected);
+    const objective = AllObjectives.parse({
+      id: "training",
+      task: "stats_trained",
+      value: 10,
+      ...reward,
+    });
+    expect(getQuestRewardSummary({ objectives: [objective] })?.rewards).toEqual(
+      expected,
+    );
   });
 
   it("returns undefined when nothing is granted", () => {
