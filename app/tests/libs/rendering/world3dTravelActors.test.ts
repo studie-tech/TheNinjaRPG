@@ -59,6 +59,7 @@ import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import * as field from "@/libs/rendering/world3d/travelRig";
 import {
   footfallSound,
+  gatheringSound,
   jumpSound,
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
@@ -2439,6 +2440,54 @@ it("faces a rediscovered quarry once and yields to movement inside the same tile
   expect(hunter.yaw).toBeCloseTo(Math.atan2(3.5, -0.52));
   f.actors.dispose();
 });
+
+it.each([
+  ["ore", true, 848, 1390],
+  ["flower", false, 825, 1650],
+] as const)(
+  "sounds each %s stroke once and stops at the deadline",
+  (kind, mining, first, period) => {
+    const f = fixture(true);
+    const scene = {
+      ...f.snapshot,
+      resources: [
+        {
+          sector: f.snapshot.sector,
+          x: 2,
+          y: 2,
+          questId: "source",
+          revision: 1,
+          generation: 1,
+          mapId: "map",
+          seconds: 4,
+          appearance: {
+            kind,
+            name: "Site",
+            habitat: "shore" as const,
+            color: "#333",
+            accent: "#666",
+          },
+          timer: { id: "work", start: 1000, deadline: 5000 },
+        },
+      ],
+    };
+    f.actors.sync(scene);
+    f.visible("near");
+    const frame = (elapsed: number) =>
+      f.actors.update(elapsed, 0.02, false, undefined, 1000 + elapsed);
+    frame(first - 1);
+    expect(f.sound).not.toHaveBeenCalled();
+    frame(first);
+    f.actors.sync(scene);
+    frame(first + 10);
+    expect(f.sound.mock.calls).toEqual([[gatheringSound(mining, 0)]]);
+    frame(first + period);
+    expect(f.sound.mock.calls[1]).toEqual([gatheringSound(mining, 1)]);
+    frame(6000);
+    expect(f.sound).toHaveBeenCalledTimes(2);
+    f.actors.dispose();
+  },
+);
 
 it("sounds nearby quarry breaking cover once and leaves other scripted walks quiet", () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
