@@ -1058,7 +1058,8 @@ export const combatRouter = createTRPCRouter({
           try {
             const aiState = performAIaction(newBattle, grid, actor.userId);
             newBattle = aiState.nextBattle;
-            actionPerformed = true;
+            // An empty rule set leaves the turn idle. Keep any handoff that started its clock.
+            actionPerformed ||= aiState.aiDescriptions.length > 0;
             actionEffects.push(...aiState.nextActionEffects);
             battleDescriptions.push(...aiState.aiDescriptions);
             performedActionId = aiState.nextActionId ?? performedActionId;

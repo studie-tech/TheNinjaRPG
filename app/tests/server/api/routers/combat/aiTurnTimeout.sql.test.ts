@@ -276,20 +276,25 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     // Without a profile there are no rules, and auto combat never gives up for the player.
     const fight = await startFight({
       battleType: "COMBAT",
+      active: "hero",
       foe: { isAutoCombat: true, aiProfileId: null },
     });
+    fight.pass(COMBAT_SECONDS);
+    await fight.caller.performAction({ battleId: fight.battleId });
+    expect(await fight.stored()).toMatchObject({ active: "foe", row: { version: 2 } });
     fight.pass(COMBAT_SECONDS - 1);
     await fight.caller.performAction({ battleId: fight.battleId });
-    expect(await fight.stored()).toMatchObject({ active: "foe", row: { version: 1 } });
+    expect(await fight.stored()).toMatchObject({ active: "foe", row: { version: 2 } });
     fight.pass(1);
     await fight.caller.performAction({ battleId: fight.battleId });
     expect(await fight.stored()).toMatchObject({
       active: "hero",
-      row: { version: 2 },
+      row: { version: 3, round: 2 },
       opponent: { curHealth: 5000 },
     });
     expect((await fight.log()).map((entry) => entry.description)).toEqual([
-      "foe stands and does nothing",
+      "Battlefield advances.",
+      expect.stringContaining("foe stands and does nothing"),
     ]);
   });
 
