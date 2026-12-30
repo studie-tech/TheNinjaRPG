@@ -2305,6 +2305,7 @@ export const VILLAGE_CHOICE_FULL_RATIO = 1.25;
 export const VILLAGE_CHOICE_FULL_MIN_GAP = 20;
 export const VILLAGE_CHOICE_MIN_OPEN = 2;
 export const VILLAGE_SYNDICATE_ID = "ryBk0qD4EgvPPyav2K4OC";
+export const VILLAGE_WAKE_ISLAND_ID = "1nSqxViGqnXp_xXAPeQMC";
 /** Ranks eligible to enroll and provide a village duty defender. */
 export const VILLAGE_DUTY_RANKS = ["CHUNIN", "JONIN", "ELITE JONIN"] as const;
 /** Minimum rank used by the enrollment UI and in-memory eligibility checks. */

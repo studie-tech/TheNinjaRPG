@@ -397,7 +397,7 @@ export const listVillagePosts = (client: DrizzleClient) =>
       sectorMap,
       and(eq(sectorMap.sector, village.sector), eq(sectorMap.status, "PUBLISHED")),
     )
-    .where(inArray(village.type, ["VILLAGE", "OUTLAW"]));
+    .where(inArray(village.type, ["VILLAGE", "OUTLAW", "SAFEZONE"]));
 
 /** Read the live routes whose posts must survive map publication. */
 export const listVillageEncounters = (client: DrizzleClient) =>

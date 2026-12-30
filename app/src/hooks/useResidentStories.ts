@@ -1,7 +1,7 @@
 import { api } from "@/app/_trpc/client";
 import { fieldVisitUpdate } from "@/libs/quest/fieldVisit";
 import type { ResidentVisit } from "@/libs/quest/missionEncounter";
-import { residentHome, residentStory } from "@/libs/quest/residentStory";
+import { residentStory, residentVillage } from "@/libs/quest/residentStory";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Only permanent residents offer stories. Active quests already carry their own text. */
@@ -16,7 +16,7 @@ export function useResidentStories(
     achievementProgress,
     canReadAccount,
   } = useRequiredUserDataSelector((u) => ({
-    home: residentHome(u),
+    home: residentVillage(u),
     sector: u.sector,
     active: u.userQuests,
     receipts: u.completedQuests,
@@ -33,11 +33,12 @@ export function useResidentStories(
   const selected = visit.selection?.questId;
   const matches = (row: { questId: string }) => !selected || row.questId === selected;
   const claimed = user?.receipts?.filter((r) => r.completed && matches(r)) ?? [];
+  const atHome = !!home && home.type !== "SAFEZONE";
   const needsAchievements =
-    !!home &&
+    atHome &&
     (!!achievementProgress?.some(matches) ||
       claimed.some((r) => r.questType === "achievement"));
-  const needsTiers = !!home && claimed.some((r) => r.questType === "tier");
+  const needsTiers = atHome && claimed.some((r) => r.questType === "tier");
   const achievements = api.quests.getAchievementCatalogue.useQuery(undefined, {
     enabled: needsAchievements,
     staleTime: 5 * 60 * 1000,

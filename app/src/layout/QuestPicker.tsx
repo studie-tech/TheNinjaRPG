@@ -25,7 +25,7 @@ import {
   questTypeConcurrentBlockMessage,
   starterQuestSlot,
 } from "@/libs/quest/missionHall";
-import { residentHome, residentStory } from "@/libs/quest/residentStory";
+import { residentStory, residentVillage } from "@/libs/quest/residentStory";
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
@@ -169,7 +169,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     )
       openMeeting(accepted, "briefing");
     else if (!isMeetingOpen) {
-      const home = residentHome(userData);
+      const home = residentVillage(userData, run.quest);
       if (home?.sector !== userData.sector) return;
       const story = residentStory(home, run.quest, run, tracker);
       if (story?.letter) openVisit({ post: story.post, selection: story.selection });

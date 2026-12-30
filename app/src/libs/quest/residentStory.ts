@@ -1,4 +1,8 @@
-import { LOCAL_GREETING_QUEST_TYPES } from "@/drizzle/constants";
+import {
+  LOCAL_GREETING_QUEST_TYPES,
+  MAP_WAKE_ISLAND_SECTOR,
+  VILLAGE_WAKE_ISLAND_ID,
+} from "@/drizzle/constants";
 import type { Quest, QuestHistory } from "@/drizzle/schema";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
@@ -17,8 +21,15 @@ import {
 } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
-/** A visit is an optional conversation at the player's home post, never a new destination or claim gate. */
-export function residentHome(user: NonNullable<UserWithRelations>) {
+const wakeIsland = {
+  id: VILLAGE_WAKE_ISLAND_ID,
+  name: "Wake Island",
+  sector: MAP_WAKE_ISLAND_SECTOR,
+  type: "SAFEZONE",
+} as const;
+
+/** Wake Island hosts visiting players' letters. Home-only visits keep their return destination. */
+export function residentVillage(user: NonNullable<UserWithRelations>, quest?: Quest) {
   if (
     user.village?.id !== user.villageId ||
     user.status !== "AWAKE" ||
@@ -26,6 +37,8 @@ export function residentHome(user: NonNullable<UserWithRelations>) {
     hasLiveMinigameProtection(user)
   )
     return;
+  if (user.sector === wakeIsland.sector && (!quest || hasFieldNotes(quest)))
+    return wakeIsland;
   return user.village;
 }
 
@@ -83,7 +96,7 @@ export function residentGreeting(
 ) {
   const person = anchor?.post?.resident;
   if (!anchor || !person || person.onVisit || user.sector !== sector) return;
-  const home = residentHome(user);
+  const home = residentVillage(user);
   if (!home || home.sector !== sector) return;
   for (const { quest, questId, completed, endAt } of user.userQuests) {
     const visit = quest.content.postDialogue;
@@ -109,7 +122,7 @@ export function residentGreeting(
 
 /** Resolve from the live attempt. A receipt can replay a permanent ending, never a previous daily. */
 export function residentStory(
-  home: ReturnType<typeof residentHome>,
+  home: ReturnType<typeof residentVillage>,
   quest: Quest,
   history: Pick<QuestHistory, "id" | "startedAt" | "endAt" | "completed">,
   tracker?: QuestTrackerType,

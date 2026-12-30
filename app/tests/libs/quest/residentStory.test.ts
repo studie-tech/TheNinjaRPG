@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import {
+  MAP_WAKE_ISLAND_SECTOR,
+  VILLAGE_SYNDICATE_ID,
+  VILLAGE_WAKE_ISLAND_ID,
+} from "@/drizzle/constants";
 import { getNewTrackers } from "@/libs/quest";
 import {
   hasBriefingNotes,
   hasFieldNotes,
   residentGreeting,
-  residentHome,
   residentStory,
+  residentVillage,
 } from "@/libs/quest/residentStory";
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
@@ -51,7 +55,7 @@ const user = trackerUser([daily], [], {
   tutorialOn: false,
   village: { id: "v1", type: "VILLAGE", sector: 1 },
 });
-const home = residentHome(user);
+const home = residentVillage(user);
 const quest = user.userQuests[0]?.quest;
 if (!home || !quest) throw new Error("Missing training quest or village");
 const attempt = { id: "row", startedAt: new Date(0), completed: 0 };
@@ -147,6 +151,27 @@ describe("Optional resident posts", () => {
     if (!letter) throw new Error("Missing chapter");
     letter.content.objectives.reverse();
     expect(hasFieldNotes(letter)).toBe(true);
+  });
+
+  it("offers a letter at Global ANBU HQ without moving home visits to Wake Island", () => {
+    const visitor = { ...user, sector: MAP_WAKE_ISLAND_SECTOR };
+    const letter = { ...letterQuest(), questType: "story" as const };
+    const story = trackerUser([letter]).userQuests[0]!.quest;
+    const tracker = QuestTracker.parse({ ...fresh, id: letter.id });
+    const island = residentVillage(visitor, story);
+    expect(island?.id).toBe(VILLAGE_WAKE_ISLAND_ID);
+    expect(residentVillage(visitor, quest)).toEqual(home);
+    expect(residentStory(island, story, attempt, tracker)).toBeUndefined();
+    const topic = story.content.postDialogue?.topics[0];
+    if (!topic || !("greetings" in topic)) throw new Error("Missing greeting");
+    topic.greetings.push({
+      villageId: VILLAGE_WAKE_ISLAND_ID,
+      anchor: "hq.dispatch",
+      line: "A dispatch from the harbour.",
+    });
+    expect(residentStory(island, story, attempt, tracker)?.post).toBe("hq.dispatch");
+    expect(residentStory(home, story, attempt, tracker)?.post).toBe("academy.tutor");
+    expect(residentVillage({ ...visitor, status: "BATTLE" }, story)).toBeUndefined();
   });
 
   it("allows local story letters on solo routes without introducing separate receipts", () => {
@@ -291,11 +316,11 @@ describe("Optional resident posts", () => {
 
 describe("Resident stories", () => {
   it("keeps the tutorial, protected runs and unavailable players out of visits", () => {
-    expect(residentHome({ ...user, villageId: "other" })).toBeUndefined();
-    expect(residentHome({ ...user, tutorialOn: true })).toBeUndefined();
-    expect(residentHome({ ...user, status: "ASLEEP" })).toBeUndefined();
+    expect(residentVillage({ ...user, villageId: "other" })).toBeUndefined();
+    expect(residentVillage({ ...user, tutorialOn: true })).toBeUndefined();
+    expect(residentVillage({ ...user, status: "ASLEEP" })).toBeUndefined();
     expect(
-      residentHome({
+      residentVillage({
         ...user,
         minigameRunId: "run",
         minigameProtectionUntil: new Date(Date.now() + 60_000),

@@ -8,6 +8,7 @@ import {
   type QuestType,
   VILLAGE_ENCOUNTER_QUEST_TYPES,
   VILLAGE_SYNDICATE_ID,
+  VILLAGE_WAKE_ISLAND_ID,
 } from "@/drizzle/constants";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { objectKeys } from "@/utils/typeutils";
@@ -354,7 +355,9 @@ export function usesEncounterPosts(
   if (scene && "topics" in scene && !scene.briefing)
     return (
       (!requiredVillage || requiredVillage === village.id) &&
-      (village.type === "VILLAGE" || village.id === VILLAGE_SYNDICATE_ID) &&
+      (village.type === "VILLAGE" ||
+        village.id === VILLAGE_SYNDICATE_ID ||
+        village.id === VILLAGE_WAKE_ISLAND_ID) &&
       homeGreetings(scene).some((g) => g.villageId === village.id)
     );
   return requiredVillage

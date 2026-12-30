@@ -70,8 +70,8 @@ import {
 import {
   hasBriefingNotes,
   hasFieldNotes,
-  residentHome,
   residentStory,
+  residentVillage,
 } from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { getQuestRouteChange } from "@/libs/quest/routeChoice";
@@ -502,7 +502,7 @@ function ResidentVisitButton({
   closeUpdate?: () => void;
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
-    home: residentHome(u),
+    home: residentVillage(u, userQuest.quest),
     sector: u.sector,
     hasPendingTimer: hasPendingQuestTimer(u.questData),
   }));
