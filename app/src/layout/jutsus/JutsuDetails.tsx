@@ -254,9 +254,7 @@ export function JutsuDetails({
               {offer.isOffered && (
                 <JutsuTrainButton
                   id={trainButtonId}
-                  jutsuId={jutsuId}
                   offer={offer}
-                  training={training}
                   isMain={isTraining || !userJutsu}
                   headingRef={headingRef}
                 />

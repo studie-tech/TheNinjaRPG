@@ -22,23 +22,18 @@ import { formatAmount } from "@/utils/string";
 /** Trains or learns the opened jutsu: the level it reaches, then time and price or a reason. */
 export function JutsuTrainButton({
   id,
-  jutsuId,
   offer,
-  training: { pending },
   isMain,
   headingRef,
 }: {
   id: string | undefined;
-  jutsuId: string;
   offer: JutsuTrainingOffer;
-  training: Pick<JutsuTraining, "pending">;
   /** The first thing to do with a jutsu in this list. */
   isMain: boolean;
   /** Has the focus when nothing more can be trained. */
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
-  const isStarting = pending?.action === "start" && pending.jutsuId === jutsuId;
-  const { ref, expect } = useFocusAfterPending(isStarting, headingRef);
+  const { ref, expect } = useFocusAfterPending(offer.isStarting, headingRef);
   return (
     <Button
       ref={ref}
@@ -53,7 +48,7 @@ export function JutsuTrainButton({
         offer.isRefused &&
           "border-input bg-muted text-muted-foreground border border-dashed opacity-100!",
       )}
-      loading={isStarting}
+      loading={offer.isStarting}
       disabled={!offer.canStart}
       onClick={() => {
         expect();
