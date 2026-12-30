@@ -37,7 +37,7 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
   const router = useNavigationRouter();
   const store = useStore();
   const navigation = useContext(TravelNavigationContext);
-  const { setActiveTab, globalLink } = session;
+  const { setActiveTab, globalLink, sectorLink } = session;
 
   useEffect(() => {
     if (isInteractive && userData?.status === "BATTLE") {
@@ -68,13 +68,33 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
     // Read once and cleared without subscribing: only the link just followed may skip asking.
     const confirmedHref = store.get(confirmedTravelHrefAtom);
     store.set(confirmedTravelHrefAtom, null);
-    if (parsed.success)
+    // A return to the speaker underfoot needs no trip. A reader pin still targets its actor.
+    if (
+      parsed.success &&
+      !parsed.data.readerQuestId &&
+      userData.status === "AWAKE" &&
+      parsed.data.sector === userData.sector &&
+      parsed.data.longitude === userData.longitude &&
+      parsed.data.latitude === userData.latitude
+    ) {
+      setLocationRequest(null);
+      setActiveTab(sectorLink);
+    } else if (parsed.success)
       setLocationRequest({
         ...parsed.data,
         confirmed: confirmedHref === getTravelHref(parsed.data),
       });
     else showMutationToast({ success: false, message: "Invalid travel location" });
-  }, [pathname, searchParams, userData, router, setLocationRequest, store]);
+  }, [
+    pathname,
+    searchParams,
+    userData,
+    router,
+    setLocationRequest,
+    store,
+    setActiveTab,
+    sectorLink,
+  ]);
 
   useEffect(() => {
     if (

@@ -163,6 +163,21 @@ describe("collection objective countdown", () => {
       goals: [{ id: "train", done: true, collected: false, value: 1 }],
     });
 
+    it("keeps an earlier objective only while it has a reward to collect", () => {
+      const row = (reward_exp: number) => (
+        <Objective
+          objective={{ ...objective, reward_exp }}
+          tracker={done}
+          checkRewards={vi.fn()}
+          hideIfNoRewards
+        />
+      );
+      const view = render(row(0));
+      expect(view.container.textContent).toBe("");
+      view.rerender(row(1000));
+      expect(view.getByRole("button", { name: /Claim/ })).toBeTruthy();
+    });
+
     it("labels the claim with the reward and claims on click", () => {
       const checkRewards = vi.fn();
       const view = render(

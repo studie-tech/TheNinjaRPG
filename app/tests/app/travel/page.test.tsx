@@ -882,8 +882,25 @@ it.each([
   },
 );
 
-it("pauses war discovery in the bottom bar while a building is open", () => {
-  const screen = (isInteractive: boolean) => (
+it.each([10, 11])(
+  "returns to the current tile without asking to travel to it (x=%i)",
+  async (x) => {
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams(`sector=1538&longitude=${x}&latitude=10`) as never,
+    );
+    const view = render(
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>,
+    );
+    await act(async () => {});
+    expect(!!view.queryByRole("dialog", { name: "Auto Travel" })).toBe(x !== 10);
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  },
+);
+
+it("renders travel tools in the bottom bar", () => {
+  const view = render(
     <TravelNavigationHarness>
       <TravelScreen immersive isInteractive={isInteractive} />
     </TravelNavigationHarness>

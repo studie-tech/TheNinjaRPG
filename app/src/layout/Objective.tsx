@@ -255,8 +255,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     </div>
   );
 
-  // If future objectives are hidden, hide future objectives
-  if (props.hideIfNoRewards && !canCollect) return null;
+  // Keep the dock’s one-line recap. A full card needs a claim or a lesson to review.
+  if (
+    props.hideIfNoRewards &&
+    (!canCollect || (!isCompact && !hasRewardWaiting && !lessonText))
+  )
+    return null;
 
   if (isCompact) {
     return (
