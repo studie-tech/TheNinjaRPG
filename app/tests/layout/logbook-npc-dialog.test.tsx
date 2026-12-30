@@ -698,7 +698,15 @@ describe("claims in the dock", () => {
         reward_money: 50,
         nextObjectiveId: "last",
       },
-      { id: "last", task: "win_quest", reward_exp: 4000 },
+      {
+        id: "last",
+        task: "win_quest",
+        reward_exp: 4000,
+        reward_items: [
+          { ids: ["salvage"], quantity: 1, number: 100 },
+          { ids: ["shard"], quantity: 1, number: 50 },
+        ],
+      },
     ];
     const goals = [
       { id: "first", done: true, selectedNextObjectiveId: "last" },
@@ -710,6 +718,9 @@ describe("claims in the dock", () => {
     expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Claim 4,000 XP" })).toBeNull();
+    expect(
+      screen.getByText(/1 item, chance of up to 1 extra item, 4000 exp/),
+    ).toBeTruthy();
     cleanup();
     renderCompactEntry(steps, goals, {}, "special", 110, "choose", {
       tutorialOn: true,

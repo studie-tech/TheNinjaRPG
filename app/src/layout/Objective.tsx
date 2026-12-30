@@ -38,6 +38,7 @@ import {
   canRetryQuestBattle,
   getObjectiveActionGuide,
   getObjectiveImage,
+  getRewardArray,
   getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
@@ -425,6 +426,16 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {!defenseDone && <div>{indicatorIcons}</div>}
             </div>
           )}
+          {props.claimWithQuest &&
+            props.questType === "special" &&
+            hasRewardWaiting && (
+              <p className="text-sm">
+                {getRewardArray(parsed, {
+                  showRequirements: true,
+                  countItemUnits: true,
+                }).join(", ")}
+              </p>
+            )}
           {canClaim && (
             <div className="mt-2 pr-3">
               <Button
