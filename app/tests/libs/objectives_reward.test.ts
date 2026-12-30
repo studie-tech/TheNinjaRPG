@@ -32,6 +32,23 @@ describe("getRewardArray", () => {
     expect(getRewardArray(reward)).toEqual(["5 items", "100000 ryo", "500 exp"]);
   });
 
+  it("does not advertise a drop group without any items", () => {
+    const reward = QuestReward.parse({
+      reward_items: [{ ids: [], number: 1 }],
+      reward_badges: ["rescue"],
+    });
+    expect(getRewardArray(reward)).toEqual(["1 badge"]);
+    expect(
+      getRewardArray({
+        ...reward,
+        reward_items: [
+          ...reward.reward_items,
+          { ids: ["a"], number: 100, quantity: 1 },
+        ],
+      }),
+    ).toEqual(["1 item", "1 badge"]);
+  });
+
   it("uses the combined count for badge labels", () => {
     const single = QuestReward.parse({ reward_badges: ["one"] });
     expect(getRewardArray(single)).toEqual(["1 badge"]);

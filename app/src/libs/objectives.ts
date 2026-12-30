@@ -666,7 +666,11 @@ export const getRewardArray = (
       rewards.push(
         `chance of up to ${possible} ${guaranteed ? "extra " : ""}item${possible === 1 ? "" : "s"}`,
       );
-  } else addCount(questReward.reward_items.length, "item");
+  } else
+    addCount(
+      questReward.reward_items.filter(({ ids }) => ids.length > 0).length,
+      "item",
+    );
   addCount(questReward.reward_jutsus.length, "jutsu");
   addCount(questReward.reward_titles.length, "title");
   addCount(questReward.reward_badges.length, "badge");
