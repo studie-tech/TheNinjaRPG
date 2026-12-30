@@ -523,11 +523,25 @@ export function isEventLog(quest: EncounterQuest) {
   );
 }
 
+/** Victory tallies advance independently even when the editor links them. */
+function isCombatRecord(quest: EncounterQuest) {
+  const { objectives } = quest.content;
+  return (
+    quest.questType === "story" &&
+    !quest.consecutiveObjectives &&
+    !quest.teamEnabled &&
+    !quest.content.encounter &&
+    objectives.length > 0 &&
+    objectives.every((o) => o.task === "arena_kills" || o.task === "pvp_kills")
+  );
+}
+
 /** A home briefing can introduce field assignments without relocating their objectives. */
 export function supportsResidentBriefing(quest: EncounterQuest) {
   return (
     quest.questType === "starter" ||
     quest.questType === "anbu" ||
+    isCombatRecord(quest) ||
     isEventLog(quest) ||
     (quest.questType === "event" &&
       quest.consecutiveObjectives &&
@@ -596,7 +610,9 @@ export function encounterProblem(quest: EncounterQuest) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
       return "Optional visits belong to starters, stories, events, ANBU assignments, medical missions, achievements, tiers and dailies without an assigned route.";
     const allowsGreetings =
-      LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && !isEventLog(quest);
+      LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) &&
+      !isEventLog(quest) &&
+      !isCombatRecord(quest);
     if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
       return "Local greetings require a solo quest with consecutive objectives.";
     if (

@@ -953,21 +953,22 @@ export function PostDialogueEditor({
                 Add private speaker
               </Button>
             )}
-          {quest.questType !== "story" && quest.questType !== "medical" && (
-            <Button
-              disabled={disabled || !topics.length}
-              onClick={() => {
-                select("briefing");
-                change({
-                  briefing: { ...blank, anchor: "" },
-                  topics: starter ? [] : topics,
-                  ending: starter ? undefined : { ...blank, label: "" },
-                });
-              }}
-            >
-              Add conversation
-            </Button>
-          )}
+          {(quest.questType !== "story" || supportsResidentBriefing(quest)) &&
+            quest.questType !== "medical" && (
+              <Button
+                disabled={disabled || !topics.length}
+                onClick={() => {
+                  select("briefing");
+                  change({
+                    briefing: { ...blank, anchor: "" },
+                    topics: starter ? [] : topics,
+                    ending: starter ? undefined : { ...blank, label: "" },
+                  });
+                }}
+              >
+                Add conversation
+              </Button>
+            )}
           {quest.consecutiveObjectives &&
             LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && (
               <Button

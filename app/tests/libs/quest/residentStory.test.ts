@@ -146,6 +146,36 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("keeps both victory tallies available regardless of a story’s editor links", () => {
+    const record = trackerQuest(
+      quest.id,
+      [
+        { id: "spar", task: "pvp_kills", value: 2 },
+        { id: "train", task: "arena_kills", value: 3, nextObjectiveId: "spar" },
+      ],
+      "story",
+      { content: { postDialogue: { ...visit, topics: visit.topics.slice(0, 2) } } },
+    );
+    const run = trackerUser([record]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(residentStory(home, run, attempt, fresh)?.topics).toHaveLength(2);
+    const save = QuestTracker.parse({
+      ...fresh,
+      goals: [
+        { id: "spar", value: 2, done: true },
+        { id: "train", value: 1 },
+      ],
+    });
+    expect(residentStory(home, run, attempt, save)?.topics).toEqual(
+      visit.topics.slice(1, 2),
+    );
+    expect(residentStory(home, run, receipt)?.dialogue).toEqual(visit.ending);
+    for (const patch of [{ teamEnabled: true }, { consecutiveObjectives: true }])
+      expect(encounterProblem({ ...run, ...patch })).toBeDefined();
+    run.content.objectives[0] = { ...quest.content.objectives[1]!, id: "spar" };
+    expect(encounterProblem(run)).toBeDefined();
+  });
+
   it("keeps every open event log topic, victory and payout on an existing save", () => {
     const order = trackerQuest(
       quest.id,
