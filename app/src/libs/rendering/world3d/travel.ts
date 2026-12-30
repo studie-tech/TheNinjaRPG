@@ -1183,6 +1183,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                       ? work
                       : undefined)),
               site?.closeUp ? speaker?.yaw : undefined,
+              snapshot.speaker?.holdAt !== undefined ? speaker?.model?.root : undefined,
             ) || switchedView;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();

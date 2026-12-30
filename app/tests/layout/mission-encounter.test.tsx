@@ -1637,10 +1637,10 @@ it.each([true, false])(
     const frame: MissionFrame = {};
     const key = "npc:guide:1:0";
     const choose = vi.fn();
-    const view = render(
+    const turn = (id: string) => (
       <LayoutContextProvider value="sector" isPixelLanding={false}>
         <PlacedConversation
-          turn="greet"
+          turn={id}
           dialog={{ description: "Which way?" }}
           speaker={{ key, name: "Guide", questName: "Journey", at: 500 }}
           answers={[{ text: "Uphill", choose }]}
@@ -1648,8 +1648,9 @@ it.each([true, false])(
           onClose={vi.fn()}
           updateFrame={(updates) => Object.assign(frame, updates)}
         />
-      </LayoutContextProvider>,
+      </LayoutContextProvider>
     );
+    const view = render(turn("greet"));
     expect(frame.npcSpeaker).toMatchObject({ key, holdAt: 500 });
     expect(fallback).not.toHaveBeenCalled();
     if (framed) act(() => frame.npcSpeaker?.onFramed?.());
@@ -1658,6 +1659,10 @@ it.each([true, false])(
       expect(view.getByRole("heading", { name: "Guide" })).toBeTruthy();
       expect(view.getByText("Which way?")).toBeTruthy();
       expect(fallback).not.toHaveBeenCalled();
+      const panel = () => view.container.querySelector(".overflow-y-auto")!;
+      panel().scrollTop = 320;
+      view.rerender(turn("answer"));
+      expect(panel().scrollTop).toBe(0);
     } else expect(frame.npcSpeaker).toBeUndefined();
     fireEvent.click(
       view.getByRole("button", { name: framed ? "Uphill" : "Illustrated reply" }),

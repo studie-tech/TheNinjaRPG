@@ -1,4 +1,5 @@
 import {
+  Box3,
   type Camera,
   Group,
   Line3,
@@ -529,6 +530,9 @@ export const createChaseCamera = (
   // Compose dialogue on the live camera while leaving the player's orbit intact.
   let framingSpeaker = 0;
   let speakerYaw: number | undefined;
+  let measuredSpeaker: Object3D | undefined;
+  let lowSpeaker: { height: number; length: number } | undefined;
+  let speakerAspect = 0;
   let distantShot = false;
   let propTilt = 0;
   const face = new Vector3(),
@@ -817,6 +821,7 @@ export const createChaseCamera = (
         detailFocus?: number;
       },
       postYaw?: number,
+      heldModel?: Object3D,
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
@@ -906,7 +911,11 @@ export const createChaseCamera = (
       if (rush < 0.001) rush = 0;
       const landmark = site?.root.position;
       const subject = speaker ?? landmark;
-      if (!speaker) speakerYaw = undefined;
+      if (!speaker) {
+        speakerYaw = undefined;
+        measuredSpeaker = undefined;
+        lowSpeaker = undefined;
+      }
       const goal = subject ? 1 : 0;
       // A Mission Hall briefing can open from across the village. Cut both ways
       // beyond street range so the camera never flies through the intervening buildings.
@@ -1054,14 +1063,39 @@ export const createChaseCamera = (
         // A remote listener may be on the other side of a village wall. Find an
         // open shoulder on the listener's side once while both positions hold.
         const yaw = postYaw ?? Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
-        probe.set(speaker.x, speaker.y + 1.37, speaker.z);
-        if (speakerYaw !== yaw || !face.equals(probe)) {
+        // A low creature may sit entirely below a human portrait. Sample its
+        // posed mesh on entry so idle animation never rocks the camera.
+        if (heldModel !== measuredSpeaker) {
+          measuredSpeaker = heldModel;
+          lowSpeaker = undefined;
+          speakerYaw = undefined;
+          if (heldModel) {
+            heldModel.updateWorldMatrix(true, true);
+            const { min, max } = new Box3().setFromObject(heldModel, true);
+            if (max.y > min.y && max.y < speaker.y + 1.3) {
+              lowSpeaker = {
+                height: (min.y + max.y) / 2 - speaker.y,
+                length: Math.max(max.x - min.x, max.z - min.z),
+              };
+            }
+          }
+        }
+        if (lowSpeaker) propTilt = 0.14;
+        probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.37), speaker.z);
+        if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
+          speakerAspect = aspect;
+          const range = lowSpeaker
+            ? Math.max(2.02, (1.18 * lowSpeaker.length) / aspect)
+            : 2.02;
+          const rise = lowSpeaker ? lowSpeaker.height + range * 0.38 : 1.65;
           speakerYaw = yaw;
           face.copy(probe);
-          eye.setFromCylindricalCoords(2.02, yaw + 0.26, 1.65).add(speaker);
+          eye
+            .setFromCylindricalCoords(range, yaw + (lowSpeaker ? 0.56 : 0.26), rise)
+            .add(speaker);
           if (cameraLimit && cameraLimit(face, eye, true) < 1) {
             for (const turn of [-0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
-              probe.setFromCylindricalCoords(2.02, yaw + turn, 1.65).add(speaker);
+              probe.setFromCylindricalCoords(range, yaw + turn, rise).add(speaker);
               if (cameraLimit(face, probe, true) === 1) {
                 eye.copy(probe);
                 break;

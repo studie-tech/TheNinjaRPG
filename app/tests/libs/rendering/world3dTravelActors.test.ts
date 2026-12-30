@@ -1116,6 +1116,44 @@ it("lights the autumn index and leaves a dark passage behind the spilled coal on
   expect(chute.mesh.parent).toBeNull();
 });
 
+it("frames a low speaking creature above the replies, measuring its pose only on entry", () => {
+  const mesh = new Mesh(new BoxGeometry(0.35, 0.44, 1.68), new MeshBasicMaterial());
+  const foot = new Vector3(3, 5, 6);
+  mesh.position.copy(foot).y += 0.28;
+  const read = vi.spyOn(mesh, "getVertexPosition");
+  const canvas = document.createElement("canvas");
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  for (const [width, height] of [
+    [390, 844],
+    [1200, 865],
+  ] as const) {
+    Object.defineProperties(canvas, {
+      clientWidth: { configurable: true, value: width },
+      clientHeight: { configurable: true, value: height },
+    });
+    let count = 0;
+    for (let frame = 1; frame <= 3; frame++) {
+      chase.follow(foot, frame * 100, undefined, true, 0, 0, foot, undefined, 0, mesh);
+      if (frame === 1) count = read.mock.calls.length;
+      expect(read.mock.calls.length).toBe(count);
+    }
+    expect(count).toBe(mesh.geometry.attributes.position!.count);
+    const centre = mesh.position.clone().project(chase.camera);
+    expect(centre.y).toBeGreaterThan(0.29);
+    expect(centre.y).toBeLessThan(0.65);
+    for (const z of [-0.84, 0.84]) {
+      const tip = mesh.position
+        .clone()
+        .add(new Vector3(0, 0, z))
+        .project(chase.camera);
+      expect(Math.abs(tip.x)).toBeLessThan(1);
+    }
+  }
+  chase.dispose();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
 it("faces a remote briefing out of the pass window and a nearby listener directly", () => {
   const f = fixture(true);
   const map = sectorMap(12, 12);
