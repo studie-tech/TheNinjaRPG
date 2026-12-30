@@ -3,6 +3,7 @@
 import { BookOpen, GraduationCap, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Jutsu, UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
@@ -285,194 +286,190 @@ export function JutsuWindow({
       : getJutsuLock(openJutsu, userData, userItems);
 
   return (
-    <div
-      ref={rootRef}
-      data-jutsu-window
-      data-over-pillars
-      // The classic layout's page column is narrow, so there the window lies over most of
-      // the pillars at its sides, which are 3rem wide behind a padding of 0.75rem.
-      className="@container relative lg:in-data-[game-layout=default]:-mx-12"
-    >
-      <div
-        className={cn(
-          // Phones leave some 220px to the game's bars above and below. Wide windows are as
-          // high as the screen, up to where the list shows five rows of tiles. Shorter
-          // screens scroll the page instead of the list alone. The sector layout shows pages
-          // in a dialog, which leaves some 200px less.
-          "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
-          FRAME_SURFACE,
-        )}
-      >
-        <JutsuHeader
-          modes={modes}
-          view={view}
-          search={search}
-          chip={titlePlace ? null : chip}
-          filterToolRef={filterToolRef}
-          onMode={changeMode}
-          onSearch={uncoverList}
-          onFilter={() => {
-            uncoverList();
-            setIsFilterOpen(true);
-          }}
-        />
-
-        {!openId && actions.feedback && (
-          <div className="bg-card text-card-foreground mx-[8px] mb-[6px] shrink-0 rounded-[10px]">
-            <FeedbackAlert feedback={actions.feedback} foreground />
-          </div>
-        )}
-
-        <div className="flex min-h-0 flex-1 flex-col @min-[600px]:flex-row">
-          <JutsuCategoryStrip
-            category={category}
-            onChange={(next) => {
+    // One for the whole window, so the next jutsu tells about itself without a wait.
+    <TooltipProvider>
+      <div ref={rootRef} data-jutsu-window className="@container">
+        <div
+          className={cn(
+            // Phones leave some 220px to the game's bars above and below. Wide windows are as
+            // high as the screen, up to where the list shows five rows of tiles. Shorter
+            // screens scroll the page instead of the list alone. The sector layout shows pages
+            // in a dialog, which leaves some 200px less.
+            "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+            FRAME_SURFACE,
+          )}
+        >
+          <JutsuHeader
+            modes={modes}
+            view={view}
+            search={search}
+            chip={titlePlace ? null : chip}
+            filterToolRef={filterToolRef}
+            onMode={changeMode}
+            onSearch={uncoverList}
+            onFilter={() => {
               uncoverList();
-              view.setCategory(next);
+              setIsFilterOpen(true);
             }}
           />
-          <div
-            data-jutsu-list-area
-            className={cn(
-              "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px]",
-              openId && "@min-[600px]:mr-[8px]",
-            )}
-          >
-            {mode === "train" && (
-              <JutsuQueueRow
-                training={training}
-                openId={openId}
-                onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
-                isBusy={isBusy}
-              />
-            )}
-            {/* Not a containing block, so narrow details cover the queue as well. */}
-            <div className="flex min-h-0 min-w-0 flex-1">
-              <JutsuLists
-                ref={listRef}
-                view={view}
-                sections={sections}
-                rows={visibleRows}
-                isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
-                isUpdating={isUpdatingList}
-                readError={readError}
-                learnable={learnable}
-                favorites={favorites}
-                locks={locks}
-                training={training}
-                userData={userData}
-                lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
-                openId={openId}
-                onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
-                menuOf={menuOf("tile")}
-                onLearn={() => changeMode("learn")}
-                onClear={() => {
-                  view.clearAll();
-                  // This button leaves with the empty list.
-                  listRef.current?.focus({ preventScroll: true });
-                }}
-              />
-              {openJutsu && userJutsus ? (
-                <JutsuOpenDetails
-                  key={`${openJutsu.id}-${asked?.count ?? 0}`}
-                  jutsu={openJutsu}
-                  userJutsu={openRow}
-                  training={training}
-                  trainingAccess={trainingAccess}
-                  access={access}
-                  lesson={lesson}
-                  userJutsus={userJutsus}
-                  userData={userData}
-                  serverNow={serverNow}
-                  lock={openLock}
-                  favorites={favorites}
-                  loadout={loadout}
-                  isLoadoutUnavailable={isLoadoutUnavailable}
-                  choice={choice}
-                  isTraining={mode !== "owned"}
-                  startsWith={asked?.action}
-                  actions={actions}
-                  usedReskins={reskinnedJutsuIds.length}
-                  hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
-                  transferAllowance={transferAllowance}
-                  onSetKey={() => openRow && setKeyOf(openRow)}
-                  onClose={opened.close}
-                  headingRef={headingRef}
-                />
-              ) : (
-                openId && <JutsuUnreadDetails opened={opened} />
-              )}
-            </div>
-            <JutsuListDrop />
-          </div>
-          {!openId && <JutsuGroupStrip group={group} onChange={view.setGroup} />}
-        </div>
 
-        <JutsuActionBar
-          equipped={(loadout.equipped ?? [])
-            .filter(isVisible)
-            .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
-          loadout={loadout}
-          training={training}
-          choice={choice}
-          serverNow={serverNow}
-          locks={locks}
-          openId={openId}
-          onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
-          hotkeys={hotkeys.byAction}
-          menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
-          loadoutSelector={titlePlace ? undefined : loadoutSelector}
-          menu={
-            <JutsuLoadoutMenu
-              userData={userData}
-              equippedCount={loadout.equipped?.length ?? 0}
-              actions={actions}
-              isDisabled={isBusy}
-              canRename={!!titlePlace}
-              onReplace={() => {
-                loadout.clearRefusal();
-                queue.clearOutcome();
+          {!openId && actions.feedback && (
+            <div className="bg-card text-card-foreground mx-[8px] mb-[6px] shrink-0 rounded-[10px]">
+              <FeedbackAlert feedback={actions.feedback} foreground />
+            </div>
+          )}
+
+          <div className="flex min-h-0 flex-1 flex-col @min-[600px]:flex-row">
+            <JutsuCategoryStrip
+              category={category}
+              onChange={(next) => {
+                uncoverList();
+                view.setCategory(next);
               }}
             />
-          }
-        />
-        <p role="status" className="sr-only">
-          {queue.outcome?.success ? queue.outcome.message : loadout.done}
-        </p>
-      </div>
-      {isFilterOpen && (
-        <JutsuFilterWindow
-          state={view.filter}
-          group={group}
-          onGroup={view.setGroup}
-          jutsus={
-            mode === "learn"
-              ? undefined
-              : [...unfiltered.owned, ...unfiltered.train].flatMap(({ rows }) =>
-                  rows.map(({ jutsu }) => jutsu),
-                )
-          }
-          filterCount={view.filterCount}
-          onClear={view.clearFilters}
-          shownCount={sections.count}
-          hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
-          onClose={() => setIsFilterOpen(false)}
-          returnFocusRef={filterToolRef}
-        />
-      )}
-      {titlePlace &&
-        createPortal(
-          <>
-            <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
-              {loadoutSelector}
+            <div
+              data-jutsu-list-area
+              className={cn(
+                "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px]",
+                openId && "@min-[600px]:mr-[8px]",
+              )}
+            >
+              {mode === "train" && (
+                <JutsuQueueRow
+                  training={training}
+                  openId={openId}
+                  onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
+                  isBusy={isBusy}
+                />
+              )}
+              {/* Not a containing block, so narrow details cover the queue as well. */}
+              <div className="flex min-h-0 min-w-0 flex-1">
+                <JutsuLists
+                  ref={listRef}
+                  view={view}
+                  sections={sections}
+                  rows={visibleRows}
+                  isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
+                  isUpdating={isUpdatingList}
+                  readError={readError}
+                  learnable={learnable}
+                  favorites={favorites}
+                  locks={locks}
+                  training={training}
+                  userData={userData}
+                  lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
+                  openId={openId}
+                  onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
+                  menuOf={menuOf("tile")}
+                  onLearn={() => changeMode("learn")}
+                  onClear={() => {
+                    view.clearAll();
+                    // This button leaves with the empty list.
+                    listRef.current?.focus({ preventScroll: true });
+                  }}
+                />
+                {openJutsu && userJutsus ? (
+                  <JutsuOpenDetails
+                    key={`${openJutsu.id}-${asked?.count ?? 0}`}
+                    jutsu={openJutsu}
+                    userJutsu={openRow}
+                    training={training}
+                    trainingAccess={trainingAccess}
+                    access={access}
+                    lesson={lesson}
+                    userJutsus={userJutsus}
+                    userData={userData}
+                    serverNow={serverNow}
+                    lock={openLock}
+                    favorites={favorites}
+                    loadout={loadout}
+                    isLoadoutUnavailable={isLoadoutUnavailable}
+                    choice={choice}
+                    isTraining={mode !== "owned"}
+                    startsWith={asked?.action}
+                    actions={actions}
+                    usedReskins={reskinnedJutsuIds.length}
+                    hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
+                    transferAllowance={transferAllowance}
+                    onSetKey={() => openRow && setKeyOf(openRow)}
+                    onClose={opened.close}
+                    headingRef={headingRef}
+                  />
+                ) : (
+                  openId && <JutsuUnreadDetails opened={opened} />
+                )}
+              </div>
+              <JutsuListDrop />
             </div>
-            {chip}
-          </>,
-          titlePlace,
+            {!openId && <JutsuGroupStrip group={group} onChange={view.setGroup} />}
+          </div>
+
+          <JutsuActionBar
+            equipped={(loadout.equipped ?? [])
+              .filter(isVisible)
+              .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
+            loadout={loadout}
+            training={training}
+            choice={choice}
+            serverNow={serverNow}
+            locks={locks}
+            openId={openId}
+            onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
+            hotkeys={hotkeys.byAction}
+            menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
+            loadoutSelector={titlePlace ? undefined : loadoutSelector}
+            menu={
+              <JutsuLoadoutMenu
+                userData={userData}
+                equippedCount={loadout.equipped?.length ?? 0}
+                actions={actions}
+                isDisabled={isBusy}
+                canRename={!!titlePlace}
+                onReplace={() => {
+                  loadout.clearRefusal();
+                  queue.clearOutcome();
+                }}
+              />
+            }
+          />
+          <p role="status" className="sr-only">
+            {queue.outcome?.success ? queue.outcome.message : loadout.done}
+          </p>
+        </div>
+        {isFilterOpen && (
+          <JutsuFilterWindow
+            state={view.filter}
+            group={group}
+            onGroup={view.setGroup}
+            jutsus={
+              mode === "learn"
+                ? undefined
+                : [...unfiltered.owned, ...unfiltered.train].flatMap(({ rows }) =>
+                    rows.map(({ jutsu }) => jutsu),
+                  )
+            }
+            filterCount={view.filterCount}
+            onClear={view.clearFilters}
+            shownCount={sections.count}
+            hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
+            onClose={() => setIsFilterOpen(false)}
+            returnFocusRef={filterToolRef}
+          />
         )}
-      <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
-      {hotkeyDialog}
-    </div>
+        {titlePlace &&
+          createPortal(
+            <>
+              <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
+                {loadoutSelector}
+              </div>
+              {chip}
+            </>,
+            titlePlace,
+          )}
+        <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
+        {hotkeyDialog}
+      </div>
+    </TooltipProvider>
   );
 }
 

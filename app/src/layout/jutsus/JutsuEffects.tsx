@@ -42,7 +42,7 @@ export function JutsuEffects({
       <div className="flex min-h-[30px] items-center justify-between gap-[8px]">
         <h3 className="text-scaled-13/17 font-bold">
           What it does
-          <span className="text-muted-foreground font-normal"> at level {from}</span>
+          <span className="text-muted-foreground font-normal"> Lv {from}</span>
         </h3>
         {to !== null && (
           <fieldset
@@ -144,7 +144,6 @@ function EffectRow({ row }: { row: JutsuEffectRow }) {
   return (
     <li className="border-input/60 bg-card flex items-start gap-[10px] rounded-[11px] border p-[8px]">
       <span
-        title={row.mark}
         className={cn(
           "grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px]",
           isDrawback

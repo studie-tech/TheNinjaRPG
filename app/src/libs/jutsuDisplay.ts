@@ -53,29 +53,6 @@ export const getJutsuGroupEffectTypes = (group: JutsuEffectGroup): string[] =>
   );
 
 /**
- * What a jutsu does for a tile: the word of its main effect and a mark for each other kind
- * of effect. The main one is the first that belongs to a group; what works against the
- * player comes last. Undefined when the jutsu does nothing in battle.
- */
-export const getJutsuSummary = (jutsu: EffectSource): JutsuSummary | undefined => {
-  const parts = jutsu.effects.flatMap((effect) => {
-    const mark = markOf(effect, jutsu);
-    const word = mark === "Drawback" ? mark : displayOf(effect)?.short;
-    return mark && word ? [{ mark, word }] : [];
-  });
-  const main =
-    parts.find(({ mark }) =>
-      (JUTSU_EFFECT_GROUPS as readonly string[]).includes(mark),
-    ) ??
-    parts.find(({ mark }) => mark !== "Drawback") ??
-    parts[0];
-  if (!main) return undefined;
-  const others = new Set(parts.map(({ mark }) => mark));
-  others.delete(main.mark);
-  return { ...main, others: JUTSU_EFFECT_MARKS.filter((mark) => others.has(mark)) };
-};
-
-/**
  * Every effect of a jutsu as a sentence with its strength at one level or at two, as battles
  * apply it, in the jutsu's own order. Without a second level every `to` is null.
  */
@@ -180,7 +157,7 @@ const markOf = (
   jutsu: EffectSource,
 ): JutsuEffectMark | undefined => {
   const display = displayOf(effect);
-  if (!display?.short) return undefined;
+  if (!display || display.isOutsideBattle) return undefined;
   if (isDrawback(effect, jutsu)) return "Drawback";
   return display.group ?? (effect.type.startsWith("rob") ? "Ryo" : "Move");
 };
@@ -270,30 +247,27 @@ const displayOf = (effect: ZodAllTags): EffectDisplay | undefined =>
 /** An effect for the player and their allies. */
 const friend = (
   group: JutsuEffectGroup,
-  short: string,
   says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "friend", group, short, says });
+): EffectDisplay => ({ side: "friend", group, says });
 
 /** An effect meant for opponents. */
 const opponent = (
   group: JutsuEffectGroup,
-  short: string,
   says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "opponent", group, short, says });
+): EffectDisplay => ({ side: "opponent", group, says });
 
 /** An effect that serves the player wherever it lands. */
 const anywhere = (
   group: JutsuEffectGroup,
-  short: string,
   says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "any", group, short, says });
+): EffectDisplay => ({ side: "any", group, says });
 
 /** An effect that does nothing during a battle. */
 const outsideBattle = (reason: string): EffectDisplay => ({
   side: "any",
   group: null,
   reason,
-  short: null,
+  isOutsideBattle: true,
 });
 
 /**
@@ -304,243 +278,231 @@ export const JUTSU_EFFECTS: Record<
   Exclude<ZodAllTags["type"], "unknown">,
   EffectDisplay
 > = {
-  damage: opponent("Damage", "Damage", {
+  damage: opponent("Damage", {
     you: "Hurts you with {n} power",
     target: "Deals damage with {n} power",
   }),
-  elementaldamage: opponent(
-    "Damage",
-    "Damage",
-    "Deals elemental damage with {n} power",
-  ),
-  onehitkill: opponent(
-    "Damage",
-    "One-hit kill",
-    "{n} chance to defeat the target at once",
-  ),
-  pierce: opponent("Damage", "Pierce", "Deals piercing damage with {n} power"),
+  elementaldamage: opponent("Damage", "Deals elemental damage with {n} power"),
+  onehitkill: opponent("Damage", "{n} chance to defeat the target at once"),
+  pierce: opponent("Damage", "Deals piercing damage with {n} power"),
 
-  absorb: friend("Guard", "Absorb", {
+  absorb: friend("Guard", {
     you: "You recover {n} of the damage you take",
     target: "The target recovers {n} of the damage they take",
   }),
-  barrier: anywhere("Guard", "Barrier", "Raises a barrier of level {n}"),
-  cleanse: friend("Guard", "Cleanse", {
+  barrier: anywhere("Guard", "Raises a barrier of level {n}"),
+  cleanse: friend("Guard", {
     you: "{n} chance to remove negative effects from you",
     target: "{n} chance to remove negative effects from the target",
   }),
-  clearprevent: friend("Guard", "Keeps buffs", {
+  clearprevent: friend("Guard", {
     you: "{n} chance that your buffs cannot be cleared",
     target: "{n} chance that the target's buffs cannot be cleared",
   }),
-  consume: friend("Guard", "Shield", {
+  consume: friend("Guard", {
     you: "Turns {n} of the damage you deal into a shield",
     target: "Turns {n} of the damage the target deals into a shield",
   }),
-  debuffprevent: friend("Guard", "Stops debuffs", {
+  debuffprevent: friend("Guard", {
     you: "{n} chance to block debuffs on you",
     target: "{n} chance to block debuffs on the target",
   }),
-  decreaseaggro: friend("Guard", "Enmity down"),
-  decreasedamagetaken: friend("Guard", "Protects", {
+  decreaseaggro: friend("Guard"),
+  decreasedamagetaken: friend("Guard", {
     you: "You take {n} less damage",
     target: "The target takes {n} less damage",
   }),
-  diffuse: friend("Guard", "Delays damage", {
+  diffuse: friend("Guard", {
     you: "Puts off {n} of the damage you take",
     target: "Puts off {n} of the damage the target takes",
   }),
-  finalstand: friend("Guard", "Final stand", {
+  finalstand: friend("Guard", {
     you: "{n} chance that you cannot fall below 1 health",
     target: "{n} chance that the target cannot fall below 1 health",
   }),
-  heal: friend("Guard", "Heal", {
+  heal: friend("Guard", {
     you: "Heals you for {n} health",
     target: "Heals the target for {n} health",
   }),
-  immunity: friend("Guard", "Immunity"),
-  increaseaggro: friend("Guard", "Enmity up"),
-  increaseheal: friend("Guard", "More healing", {
+  immunity: friend("Guard"),
+  increaseaggro: friend("Guard"),
+  increaseheal: friend("Guard", {
     you: "You heal for {n} more",
     target: "The target heals for {n} more",
   }),
-  onehitkillprevent: friend("Guard", "Protects", {
+  onehitkillprevent: friend("Guard", {
     you: "{n} chance to survive a one-hit kill",
     target: "{n} chance that the target survives a one-hit kill",
   }),
-  parry: friend("Guard", "Parry"),
-  reflect: friend("Guard", "Reflect", {
+  parry: friend("Guard"),
+  reflect: friend("Guard", {
     you: "Sends back {n} of the damage you take",
     target: "Sends back {n} of the damage the target takes",
   }),
-  sealprevent: friend("Guard", "Stops seals", {
+  sealprevent: friend("Guard", {
     you: "{n} chance that your bloodline cannot be sealed",
     target: "{n} chance that the target's bloodline cannot be sealed",
   }),
-  shield: friend("Guard", "Shield", {
+  shield: friend("Guard", {
     you: "{n} chance to give you a shield",
     target: "{n} chance to give the target a shield",
   }),
-  siphon: friend("Guard", "Shield", {
+  siphon: friend("Guard", {
     you: "Turns {n} of the damage you take into a shield",
     target: "Turns {n} of the damage the target takes into a shield",
   }),
-  stealth: friend("Guard", "Stealth", {
+  stealth: friend("Guard", {
     you: "{n} chance to hide you",
     target: "{n} chance to hide the target",
   }),
-  stunprevent: friend("Guard", "Stops stuns", {
+  stunprevent: friend("Guard", {
     you: "{n} chance to resist being stunned",
     target: "{n} chance that the target resists being stunned",
   }),
 
-  activatesagemode: friend("Boost", "Sage mode"),
-  copy: anywhere("Boost", "Copies buffs"),
-  curse: friend("Boost", "Curse"),
-  decreasecooldown: friend("Boost", "Cooldown down"),
-  decreasepoolcost: friend("Boost", "Lower costs", {
+  activatesagemode: friend("Boost"),
+  copy: anywhere("Boost"),
+  curse: friend("Boost"),
+  decreasecooldown: friend("Boost"),
+  decreasepoolcost: friend("Boost", {
     you: "Your actions cost {n} less",
     target: "The target's actions cost {n} less",
   }),
-  increasedamagegiven: friend("Boost", "Power up", {
+  increasedamagegiven: friend("Boost", {
     you: "You deal {n} more damage",
     target: "The target deals {n} more damage",
   }),
-  increasemastery: friend("Boost", "Mastery up"),
-  increasemaxpools: friend("Boost", "Bigger pools", {
+  increasemastery: friend("Boost"),
+  increasemaxpools: friend("Boost", {
     you: "Your pools are {n} bigger",
     target: "The target's pools are {n} bigger",
   }),
-  increasepotency: friend("Boost", "Potency up"),
-  increaserange: friend("Boost", "Range up"),
-  increasestat: friend("Boost", "Stats up"),
-  injectjutsus: friend("Boost", "Grants jutsu"),
-  lifesteal: friend("Boost", "Lifesteal", {
+  increasepotency: friend("Boost"),
+  increaserange: friend("Boost"),
+  increasestat: friend("Boost"),
+  injectjutsus: friend("Boost"),
+  lifesteal: friend("Boost", {
     you: "You heal for {n} of the damage you deal",
     target: "The target heals for {n} of the damage they deal",
   }),
-  timedilation: friend("Boost", "Time dilation"),
-  vamp: anywhere("Boost", "Vamp", "Heals you for {n} of the damage it deals"),
+  timedilation: friend("Boost"),
+  vamp: anywhere("Boost", "Heals you for {n} of the damage it deals"),
 
-  afterburn: opponent("Weaken", "Afterburn", {
+  afterburn: opponent("Weaken", {
     you: "You take {n} of incoming damage again as afterburn",
     target: "The target takes {n} of incoming damage again as afterburn",
   }),
-  buffprevent: opponent("Weaken", "Stops buffs", {
+  buffprevent: opponent("Weaken", {
     you: "{n} chance to block buffs on you",
     target: "{n} chance to block buffs on the target",
   }),
-  cleanseprevent: opponent("Weaken", "Stops cleanse", {
+  cleanseprevent: opponent("Weaken", {
     you: "{n} chance that you cannot be cleansed",
     target: "{n} chance that the target cannot be cleansed",
   }),
-  clear: opponent("Weaken", "Clears buffs", {
+  clear: opponent("Weaken", {
     you: "{n} chance to clear your buffs",
     target: "{n} chance to clear the target's buffs",
   }),
-  decreasedamagegiven: opponent("Weaken", "Weaker enemy", {
+  decreasedamagegiven: opponent("Weaken", {
     you: "You deal {n} less damage",
     target: "The target deals {n} less damage",
   }),
-  decreaseheal: opponent("Weaken", "Less healing", {
+  decreaseheal: opponent("Weaken", {
     you: "You heal for {n} less",
     target: "The target heals for {n} less",
   }),
-  decreasemastery: opponent("Weaken", "Mastery down"),
-  decreasemaxpools: opponent("Weaken", "Smaller pools", {
+  decreasemastery: opponent("Weaken"),
+  decreasemaxpools: opponent("Weaken", {
     you: "Your pools are {n} smaller",
     target: "The target's pools are {n} smaller",
   }),
-  decreasepotency: opponent("Weaken", "Potency down"),
-  decreasestat: opponent("Weaken", "Stats down"),
-  drain: opponent("Weaken", "Drain"),
-  healprevent: opponent("Weaken", "Stops healing", {
+  decreasepotency: opponent("Weaken"),
+  decreasestat: opponent("Weaken"),
+  drain: opponent("Weaken"),
+  healprevent: opponent("Weaken", {
     you: "{n} chance to block healing on you",
     target: "{n} chance to block healing on the target",
   }),
-  increasecooldown: opponent("Weaken", "Cooldown up"),
-  increasedamagetaken: opponent("Weaken", "Weakens", {
+  increasecooldown: opponent("Weaken"),
+  increasedamagetaken: opponent("Weaken", {
     you: "You take {n} more damage",
     target: "The target takes {n} more damage",
   }),
-  increasepoolcost: opponent("Weaken", "Higher costs", {
+  increasepoolcost: opponent("Weaken", {
     you: "Your actions cost {n} more",
     target: "The target's actions cost {n} more",
   }),
-  mirror: anywhere("Weaken", "Mirror"),
-  poison: opponent("Weaken", "Poison", {
+  mirror: anywhere("Weaken"),
+  poison: opponent("Weaken", {
     you: "You take {n} of the chakra and stamina you spend as damage",
     target: "The target takes {n} of the chakra and stamina they spend as damage",
   }),
-  recoil: opponent("Weaken", "Recoil", {
+  recoil: opponent("Weaken", {
     you: "You are hurt by {n} of the damage you deal",
     target: "The target is hurt by {n} of the damage they deal",
   }),
-  seal: opponent("Weaken", "Seal", {
+  seal: opponent("Weaken", {
     you: "{n} chance to seal your bloodline",
     target: "{n} chance to seal the target's bloodline",
   }),
-  weakness: opponent("Weaken", "Weakness"),
-  wound: opponent("Weaken", "Wound"),
+  weakness: opponent("Weaken"),
+  wound: opponent("Weaken"),
 
-  disarm: opponent("Control", "Disarm", {
+  disarm: opponent("Control", {
     you: "{n} chance to disarm you",
     target: "{n} chance to disarm the target",
   }),
-  elementalseal: opponent("Control", "Element seal"),
-  fleeprevent: opponent("Control", "Stops fleeing", {
+  elementalseal: opponent("Control"),
+  fleeprevent: opponent("Control", {
     you: "{n} chance that you cannot flee",
     target: "{n} chance that the target cannot flee",
   }),
-  moveprevent: opponent("Control", "Holds", {
+  moveprevent: opponent("Control", {
     you: "{n} chance to hold you in place",
     target: "{n} chance to hold the target in place",
   }),
-  puppet: opponent("Control", "Puppet", {
+  puppet: opponent("Control", {
     you: "{n} chance to take control of you",
     target: "{n} chance to take control of the target",
   }),
-  redirection: opponent("Control", "Moves target", "Moves the target by {n} tiles"),
-  stun: opponent("Control", "Stun", {
+  redirection: opponent("Control", "Moves the target by {n} tiles"),
+  stun: opponent("Control", {
     you: "{n} chance to stun you",
     target: "{n} chance to stun the target",
   }),
-  summonprevent: opponent("Control", "Stops summons", {
+  summonprevent: opponent("Control", {
     you: "{n} chance that you cannot summon",
     target: "{n} chance that the target cannot summon",
   }),
-  swap: anywhere("Control", "Swaps places"),
-  timecompression: opponent("Control", "Slows"),
+  swap: anywhere("Control"),
+  timecompression: opponent("Control"),
 
-  clone: anywhere("Summon", "Clone"),
-  summon: anywhere("Summon", "Summon", "Summons an ally with {n} of your stats"),
+  clone: anywhere("Summon"),
+  summon: anywhere("Summon", "Summons an ally with {n} of your stats"),
 
   flee: {
     side: "friend",
     group: null,
     reason: "Leaves the battle instead of changing it",
-    short: "Flee",
     says: "{n} chance to leave the battle",
   },
   move: {
     side: "any",
     group: null,
     reason: "Only changes where the player stands",
-    short: "Move",
     says: "Moves you across the battlefield",
   },
   rob: {
     side: "opponent",
     group: null,
     reason: "Takes ryo, not strength",
-    short: "Robs ryo",
     says: "{n} chance to rob the target's ryo",
   },
   robprevent: {
     side: "friend",
     group: null,
     reason: "Keeps ryo, not strength",
-    short: "Guards ryo",
   },
 
   decreasecookingtime: outsideBattle("Shortens cooking"),
@@ -601,17 +563,10 @@ export type JutsuCostRow = JutsuLevelChange & {
   label: string;
 };
 
-/** A tile's few words; see getJutsuSummary. */
-export type JutsuSummary = {
-  mark: JutsuEffectMark;
-  word: string;
-  others: JutsuEffectMark[];
-};
-
 type EffectDisplay = {
   side: "friend" | "opponent" | "any";
-  /** A few characters for a tile; null for effects that do nothing in battle. */
-  short: string | null;
+  /** It does nothing in battle. */
+  isOutsideBattle?: true;
   /**
    * The effect as a sentence with `STRENGTH_PLACE` for its strength, by whom it touches if
    * that differs. Without one its explanation is shown.

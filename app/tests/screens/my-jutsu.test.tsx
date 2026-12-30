@@ -397,6 +397,26 @@ describe("the loadout", () => {
   });
 });
 
+describe("the summary beside the pointer", () => {
+  it("tells what a jutsu does, except while its details are open", async () => {
+    server.rows.find((row) => row.jutsuId === "gale")!.jutsu.description =
+      "<p>A cutting wind.</p>";
+    await show();
+    await waitFor(() => tile("Gale"));
+    const point = () => {
+      fireEvent.pointerLeave(tile("Gale"));
+      fireEvent.pointerMove(tile("Gale"), { pointerType: "mouse" });
+    };
+    point();
+    const summary = await screen.findByRole("tooltip");
+    expect(summary.textContent).toContain("A cutting wind.");
+    expect(summary.textContent).toContain("Cooldown");
+    await openTile("Gale");
+    point();
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+});
+
 describe("the right-click menu", () => {
   const openMenu = (control: HTMLElement) => {
     fireEvent.contextMenu(control);

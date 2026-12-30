@@ -46,7 +46,7 @@ export function JutsuList<T extends { jutsuId: string }>({
     >
       {sections.map(({ key, title, rows }, index) => (
         <section key={key} aria-label={title}>
-          <h2 className="bg-card text-foreground text-scaled-15/20 sticky top-0 z-10 -mx-[12px] flex items-baseline gap-[8px] px-[12px] pt-[10px] pb-[6px] font-bold">
+          <h2 className="bg-card text-foreground text-scaled-15/20 sticky top-0 z-10 -mx-[12px] flex items-baseline gap-[8px] px-[12px] pt-[10px] pb-[2px] font-bold">
             {title}
             <span className="text-muted-foreground text-scaled-12 font-normal tabular-nums">
               {rows.length}
@@ -57,7 +57,8 @@ export function JutsuList<T extends { jutsuId: string }>({
             className={cn(
               // Tiles stay about 85px wide: the classic column's list is some 510px beside
               // the strips, 270px beside the details, and 365px on a phone.
-              "mb-[6px] grid grid-cols-4 gap-x-[9px] gap-y-[10px]",
+              // The edge around a tile pointed at or opened needs the room at the top.
+              "mb-[6px] grid grid-cols-4 gap-x-[9px] gap-y-[10px] pt-[5px]",
               isBesideDetails ? "@min-[600px]:grid-cols-3" : "@min-[600px]:grid-cols-6",
             )}
           >

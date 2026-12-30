@@ -120,7 +120,7 @@ export function JutsuDetails({
     <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
         <div className="flex gap-[12px]">
-          <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[12px] shadow-sm @min-[720px]:h-[124px] @min-[720px]:w-[124px]">
+          <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[12px] shadow-sm @min-[760px]:h-[124px] @min-[760px]:w-[124px]">
             <Image
               src={jutsu.image}
               alt=""
@@ -242,12 +242,7 @@ export function JutsuDetails({
                 {refusal}
               </p>
             )}
-            <JutsuTrainingNotes
-              jutsu={jutsu}
-              offer={offer}
-              training={training}
-              money={userData.money}
-            />
+            <JutsuTrainingNotes jutsu={jutsu} offer={offer} training={training} />
           </div>
         )}
 
@@ -492,7 +487,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 /** Beside the list; in narrow windows over it, and so opaque. */
 export const JUTSU_DETAILS_PANE = cn(
-  "bg-card border-input absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[306px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[720px]:w-[348px] @min-[900px]:w-[400px]",
+  "bg-card border-input absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[318px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[760px]:w-[348px] @min-[900px]:w-[400px]",
   THIN_SCROLL,
 );
 

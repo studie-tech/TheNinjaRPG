@@ -330,7 +330,12 @@ const equippedCount = () =>
 export const list = () => screen.getByRole("region", { name: "Jutsu list" });
 export const bar = () => screen.getByRole("region", { name: "Equipped jutsu" });
 export const slots = () => within(bar()).queryAllByRole("button", { name: /^Place / });
-export const slotNames = () => slots().map((slot) => slot.title);
+export const slotNames = () =>
+  slots().map((slot) =>
+    (slot.getAttribute("aria-label") ?? "")
+      .replace(/^(Place \d+: |Replace |Change places with )/, "")
+      .replace(/,.*$/, ""),
+  );
 export const tile = (name: string) =>
   within(list()).getByRole("button", { name: new RegExp(`^${name}, level`) });
 /** The list as headings with the jutsu under them. */

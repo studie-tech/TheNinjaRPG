@@ -27,9 +27,9 @@ export function JutsuLimits({
   return (
     <section
       aria-label="Limits of this loadout"
-      className="flex items-center gap-[8px] @max-[600px]:-mx-[8px] @max-[600px]:px-[8px]"
+      className="flex items-center gap-[6px] @max-[600px]:-mx-[8px] @max-[600px]:px-[8px]"
     >
-      <span aria-hidden className="text-scaled-11.5/16 shrink-0 text-current/80">
+      <span aria-hidden className="text-scaled-11/16 shrink-0 text-current/80">
         Limits
       </span>
       <ul
@@ -58,7 +58,7 @@ export function JutsuLimits({
                   if (pointerType === "mouse") onMark(null);
                 }}
                 className={cn(
-                  "text-scaled-11.5/16 flex cursor-pointer items-center gap-[4px] rounded-[8px] border border-transparent bg-current/8 px-[6px] py-[3px] whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-current pointer-coarse:min-h-[34px] pointer-coarse:px-[10px]",
+                  "text-scaled-11/16 flex cursor-pointer items-center gap-[3px] rounded-[8px] border border-transparent bg-current/8 px-[5px] py-[3px] whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-current pointer-coarse:min-h-[34px] pointer-coarse:px-[10px]",
                   marked === key && "border-current/60",
                   next?.isTouched && "border-current/60",
                   count >= max && "text-warning border-warning/50 font-bold",
