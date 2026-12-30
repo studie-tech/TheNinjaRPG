@@ -37,6 +37,7 @@ import {
 import { getStoryLevelGuide } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialStepPath } from "@/libs/tutorial";
+import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
@@ -152,7 +153,12 @@ export const StorySpotlight: React.FC<{
     if (!isPointing) return;
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
-      const element = ids.map((id) => getUsableHighlightElement(id)).find(Boolean);
+      // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
+      let element: HTMLElement | null = null;
+      for (const id of ids) {
+        element = getUsableHighlightElement(id);
+        if (element) break;
+      }
       // The Sector layout hosts the page in its own scrollable, non-modal dialog.
       const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
       const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);
@@ -173,7 +179,10 @@ export const StorySpotlight: React.FC<{
             rect.height > window.innerHeight
               ? minTop
               : Math.max(minTop, window.innerHeight * 0.2);
-          (dialog ?? window).scrollBy({ top: rect.top - top, behavior: "smooth" });
+          (dialog ?? window).scrollBy({
+            top: rect.top - top,
+            behavior: getScrollBehavior(),
+          });
         }
       }
       const rect = element?.getBoundingClientRect();
@@ -185,7 +194,7 @@ export const StorySpotlight: React.FC<{
       setPin(element ? getSpotlightPin(element) : undefined);
       setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
       setPointedId(element?.id);
-      return element ?? null;
+      return element;
     });
     const timer = isFull
       ? undefined

@@ -242,7 +242,13 @@ describe("getStoryLevelGuide", () => {
       "Tap Awesome! to level up.",
     );
     const onProfile = getStoryLevelGuide(level, "/profile");
-    expect(onProfile?.targets).toContain("tutorial-level-up-dashboard");
+    expect(onProfile?.targets).toEqual([
+      "tutorial-level-up-modal-proceed",
+      "tutorial-level-up-experience",
+      "tutorial-level-up-btn",
+      "tutorial-level-up-dashboard",
+      "tutorial-Character",
+    ]);
     expect(onProfile?.getAction("tutorial-Character")).toBe("Open the Character tab.");
     const away = getStoryLevelGuide(level, "/village");
     expect(away?.targets).toContain("tutorial-profile");

@@ -3,9 +3,15 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import * as guidance from "@/hooks/useStoryGuidance";
+import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
+import { getScrollBehavior } from "@/utils/dom";
 import * as routing from "@/utils/routing";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
@@ -56,6 +62,30 @@ const ringTarget = (
 };
 
 describe("story spotlight", () => {
+  it("only asks to reveal collapsed controls ahead of the first usable target", () => {
+    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue({
+      depth: { points: "full" },
+      targets: ["tutorial-first", "story-target", "tutorial-last"],
+    } as never);
+    const actions = document.createElement("div");
+    actions.setAttribute("data-content-box-actions", "");
+    const collapsed = actions.appendChild(document.createElement("div"));
+    collapsed.setAttribute("inert", "");
+    const revealed: string[] = [];
+    for (const id of ["tutorial-first", "tutorial-last"]) {
+      const button = collapsed.appendChild(document.createElement("button"));
+      button.id = id;
+      button.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, () => revealed.push(id));
+    }
+    document.body.append(actions);
+    try {
+      ringTarget();
+      expect(revealed).toEqual(["tutorial-first"]);
+    } finally {
+      actions.remove();
+    }
+  });
+
   it("rings a map tile as its hex", async () => {
     ringTarget("hex");
     await waitFor(() =>
@@ -125,7 +155,10 @@ describe("story spotlight", () => {
       id: "tutorial-specialization-options",
       box: new DOMRect(20, 350, 350, 1500),
     });
-    expect(scrollBy).toHaveBeenCalledWith({ top: 350 - 64, behavior: "smooth" });
+    expect(scrollBy).toHaveBeenCalledWith({
+      top: 350 - 64,
+      behavior: getScrollBehavior(),
+    });
   });
 
   it("scrolls the sector page under the dock but leaves nested dialogs alone", async () => {
@@ -139,11 +172,12 @@ describe("story spotlight", () => {
     document.body.append(page, dock);
     const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
     const box = new DOMRect(100, 480, 120, 40);
+    const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
     try {
       ringTarget(undefined, undefined, { parent: page, box });
       expect(page.scrollBy).toHaveBeenCalledWith({
         top: box.top - window.innerHeight * 0.2,
-        behavior: "smooth",
+        behavior: "auto",
       });
       await waitFor(() => expect(layer()?.className).toContain("z-[39]"));
       cleanup();
@@ -154,6 +188,7 @@ describe("story spotlight", () => {
       await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
       expect(page.scrollBy).toHaveBeenCalledTimes(1);
     } finally {
+      restoreMedia();
       page.remove();
       dock.remove();
     }
