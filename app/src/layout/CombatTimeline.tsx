@@ -5,8 +5,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Hourglass,
   Loader2,
   type LucideIcon,
+  Swords,
   User,
   Users,
   UserX,
@@ -69,6 +71,35 @@ const placeholderObj: GenericObject = {
   description: "No details available for this action.",
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+/** Entries the battle writes itself (no fighter acted), shown with an icon instead of an avatar. */
+const systemEntries: Record<
+  "start" | "advance",
+  { icon: LucideIcon; label: string; name: string; description: string }
+> = {
+  start: {
+    icon: Swords,
+    label: "Start",
+    name: "Battle begins",
+    description: "The fight starts here.",
+  },
+  advance: {
+    icon: Hourglass,
+    label: "Advance",
+    name: "Battlefield advances",
+    description:
+      "The battle moved on without anyone acting, for example because a turn timer ran out or effects ticked.",
+  },
+};
+
+/** The battle's own log entries carry no fighter: its start and "Battlefield advances" settlements. */
+const systemEntryKind = (
+  entry: Pick<BattleLogEntry, "userId" | "actionId">,
+  hasUser: boolean,
+): keyof typeof systemEntries | undefined => {
+  if (hasUser || (entry.userId && entry.userId !== "unknown")) return undefined;
+  return entry.actionId === "start" ? "start" : "advance";
 };
 
 const filterOptions: { value: UserFilter; icon: LucideIcon; label: string }[] = [
@@ -153,6 +184,19 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
       .reverse() // Oldest on left, newest on right
       .map((entry) => {
         const user = battle.usersState.find((u) => u.userId === entry.userId);
+        const systemKind = systemEntryKind(entry, !!user);
+        if (systemKind) {
+          const { name, description } = systemEntries[systemKind];
+          return {
+            entry,
+            user,
+            systemKind,
+            actionItem: { ...placeholderObj, id: systemKind, name, description },
+            actionImage: undefined,
+            remainingRounds: 0,
+            isNewEffect: false,
+          };
+        }
         const actions = entry.userId
           ? availableUserActions(battle, entry.userId, true, false)
           : [];
@@ -213,7 +257,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
         return {
           entry,
           user,
-          action,
+          systemKind,
           actionItem,
           actionImage,
           remainingRounds,
@@ -315,7 +359,15 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
               every round). Positional slots stay put and take their new entry in place. */}
           {resolvedEntries.map(
             (
-              { entry, user, actionImage, actionItem, remainingRounds, isNewEffect },
+              {
+                entry,
+                user,
+                systemKind,
+                actionImage,
+                actionItem,
+                remainingRounds,
+                isNewEffect,
+              },
               idx,
             ) => (
               <React.Fragment key={idx}>
@@ -339,7 +391,9 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                         <div className="flex flex-col items-center">
                           <div className="relative">
                             <div className="rounded-full border bg-background shadow-sm group-hover:border-gray-400">
-                              {actionImage ? (
+                              {systemKind ? (
+                                <SystemEntryIcon kind={systemKind} />
+                              ) : actionImage ? (
                                 <ContentImage
                                   image={actionImage}
                                   alt="Action"
@@ -373,18 +427,20 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                                 </Tooltip>
                               </TooltipProvider>
                             )}
-                            {/* User avatar - bottom right */}
-                            <div className="absolute -right-1 -bottom-1 rounded-full bg-background shadow-sm group-hover:border-gray-400">
-                              {user?.avatar ? (
-                                <ContentImage
-                                  image={user.avatar}
-                                  alt={user.username}
-                                  className="h-8 w-8 rounded-full"
-                                />
-                              ) : (
-                                <div className="h-8 w-8 rounded-full bg-muted" />
-                              )}
-                            </div>
+                            {/* User avatar - bottom right; the battle's own entries have none */}
+                            {!systemKind && (
+                              <div className="absolute -right-1 -bottom-1 rounded-full bg-background shadow-sm group-hover:border-gray-400">
+                                {user?.avatar ? (
+                                  <ContentImage
+                                    image={user.avatar}
+                                    alt={user.username}
+                                    className="h-8 w-8 rounded-full"
+                                  />
+                                ) : (
+                                  <div className="h-8 w-8 rounded-full bg-muted" />
+                                )}
+                              </div>
+                            )}
                           </div>
                           <div className="mt-4 font-medium text-[10px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -464,6 +520,17 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+/** Marks the battle's own log entries (start, advances) so they don't read as a missing avatar. */
+const SystemEntryIcon: React.FC<{ kind: keyof typeof systemEntries }> = ({ kind }) => {
+  const { icon: Icon, label } = systemEntries[kind];
+  return (
+    <div className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-full bg-muted text-muted-foreground">
+      <Icon className="h-6 w-6" aria-hidden />
+      <span className="font-semibold text-[9px] leading-none">{label}</span>
     </div>
   );
 };
