@@ -86,8 +86,9 @@ const receiptMessages = {
 // Keep this page independent of sign-in and analytics. Only a validated hex code
 // may enter the markup, and support needs just the prefix to locate a request.
 function receiptPage(state: keyof typeof receiptMessages, code?: string) {
-  const status =
-    state === "Request not found" ? 404 : state === "Status unavailable" ? 503 : 200;
+  let status = 200;
+  if (state === "Request not found") status = 404;
+  else if (state === "Status unavailable") status = 503;
   const refresh = state !== "Complete" && status !== 404;
   const prefix = code ? `%20${code.slice(0, 12)}` : "";
   const html = `<!doctype html>

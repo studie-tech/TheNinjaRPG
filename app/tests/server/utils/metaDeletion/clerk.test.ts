@@ -98,6 +98,19 @@ describe("Facebook login removal", () => {
       ],
     ]);
   });
+  it("requires a retry when Clerk still returns the original connection after unlinking", async () => {
+    const linked = { ...user, has_image: false, first_name: null };
+    const calls = mockClerkFetch(
+      Response.json([linked]),
+      Response.json({}),
+      Response.json([linked]),
+    );
+    await expect(removeFacebookLogin(id, issued)).rejects.toThrow(
+      "Facebook connection still present",
+    );
+    expect(calls.mock.calls[1]?.[0]).toEndWith("/external_accounts/eac_fb");
+    expect(calls.mock.calls[1]?.[1]?.method).toBe("DELETE");
+  });
   it("preserves edited fields, a custom photo and other providers", async () => {
     const calls = mockClerkFetch(
       Response.json([

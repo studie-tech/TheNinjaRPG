@@ -244,6 +244,7 @@ it("hides the cached email address and settings link when a reminder recheck fai
   });
   vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
   const view = render(<ProfileEdit />);
+  expect(view.getByText(reminder.data.email)).toBeTruthy();
   expect(view.getByRole("link", { name: "Manage Email Settings" })).toBeTruthy();
 
   reminder.isError = true;
