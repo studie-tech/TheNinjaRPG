@@ -584,7 +584,7 @@ function ResidentVisitButton({
         }
       >
         <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
-        {userQuest.quest.questType === "daily" && story.topics.length > 1
+        {story.topics.length > 1
           ? "Ask about these tasks"
           : withQuestName
             ? `${story.label} · ${story.name}`
