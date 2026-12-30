@@ -49,7 +49,7 @@ import {
 } from "@/hooks/tutorial";
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
-import { useStoryGuidance, useStoryObjectiveGuidance } from "@/hooks/useStoryGuidance";
+import { useStoryGuidance } from "@/hooks/useStoryGuidance";
 import {
   spokenStepAtom,
   storyScenePlayingAtom,
@@ -112,6 +112,7 @@ import { getEnergyQueue } from "@/libs/queue";
 import { glideScrollBy, type ScrollGlide } from "@/libs/scrollGlide";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
   canPositionTutorialHighlight,
   getHighlightScrollDirection,
@@ -939,15 +940,17 @@ const PlayerTutorialAssistant: React.FC<
   const isPlaceSettling = settledPlaceKey !== placeKey;
 
   // Once the trials are over the story leads: its chapter and Leads come before other quests.
-  const { story, user: storyUser } = useStoryGuidance();
+  const storyState = useStoryGuidance();
+  const { story, item, user: storyUser } = storyState;
+  const guides = getStoryGuides(userData, item, pathname);
   // A Mission Hall quest that counts towards the chapter comes first, so its claim shows.
-  const objectiveGuidance = useStoryObjectiveGuidance();
+  const focus = guides.guidance?.focus;
   const storyQuestIds = [
-    ...(objectiveGuidance?.focus.countsFor ? [objectiveGuidance.focus.questId] : []),
+    ...(focus?.countsFor ? [focus.questId] : []),
     ...(story?.currentQuestId ? [story.currentQuestId] : []),
     ...(story?.activeLeadIds ?? []),
   ];
-  const storyCard = useStoryDockCard();
+  const storyCard = useStoryDockCard(storyState, guides);
 
   // Dialog state for quest type ordering
   const [showOrderingDialog, setShowOrderingDialog] = useState(false);
@@ -1370,7 +1373,7 @@ const PlayerTutorialAssistant: React.FC<
   ) {
     return (
       <>
-        <StorySpotlight isHidden={isModalDialogOpen} />
+        <StorySpotlight {...guides} isHidden={isModalDialogOpen} />
         <AssistantDialog
           title={storyCard.title}
           eyebrow={storyCard.eyebrow}

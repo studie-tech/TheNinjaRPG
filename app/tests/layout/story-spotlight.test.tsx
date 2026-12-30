@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
-import * as guidance from "@/hooks/useStoryGuidance";
+import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
+import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
-import * as routing from "@/utils/routing";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import type { StoryDockItem } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
+import { getScrollBehavior } from "@/utils/dom";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
@@ -13,46 +20,83 @@ const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: true });
-  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
-  vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
-  vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue({
-    depth: { points: "full" },
-    targets: ["story-target"],
-  } as never);
 });
 
 afterEach(() => {
-  document.getElementById("story-target")?.remove();
   cleanup();
+  document.body.replaceChildren();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
 
 /** Render the story ring over one target that marks its outline as `shape`. */
-const ringTarget = (shape?: "hex", pin?: string) => {
+const ringTarget = ({
+  shape,
+  pin,
+  id = "story-target",
+  isHidden = false,
+  box = new DOMRect(100, 100, 80, 40),
+  parent = document.body,
+  pathname = "/travel",
+  item = null,
+  targets = ["story-target"],
+}: {
+  shape?: "hex";
+  pin?: string;
+  id?: string;
+  isHidden?: boolean;
+  box?: DOMRect;
+  parent?: HTMLElement;
+  pathname?: string;
+  item?: StoryDockItem | null;
+  targets?: string[];
+} = {}) => {
   const target = document.createElement("div");
-  target.id = "story-target";
+  target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
-  target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
-  document.body.append(target);
-  render(
+  target.getBoundingClientRect = () => box;
+  parent.append(target);
+  const guides = getStoryGuides(undefined, item, pathname);
+  if (!item)
+    guides.guidance = { depth: { points: "full" }, targets } as NonNullable<
+      typeof guides.guidance
+    >;
+  return render(
     <Provider>
-      <StorySpotlight isHidden={false} />
+      <StorySpotlight {...guides} isHidden={isHidden} />
     </Provider>,
   );
 };
 
 describe("story spotlight", () => {
+  const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+
+  it("only asks to reveal collapsed controls ahead of the first usable target", () => {
+    const actions = document.createElement("div");
+    actions.setAttribute("data-content-box-actions", "");
+    const collapsed = actions.appendChild(document.createElement("div"));
+    collapsed.setAttribute("inert", "");
+    const revealed: string[] = [];
+    for (const id of ["tutorial-first", "tutorial-last"]) {
+      const button = collapsed.appendChild(document.createElement("button"));
+      button.id = id;
+      button.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, () => revealed.push(id));
+    }
+    document.body.append(actions);
+    ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
+    expect(revealed).toEqual(["tutorial-first"]);
+  });
+
   it("rings a map tile as its hex", async () => {
-    ringTarget("hex");
+    ringTarget({ shape: "hex" });
     await waitFor(() =>
       expect(document.querySelector("[data-spotlight-keep] polygon")).not.toBeNull(),
     );
   });
 
   it("keeps a pin standing on the tile in front of its ring", async () => {
-    ringTarget("hex", "0.25,-0.5,0.5,1");
+    ringTarget({ shape: "hex", pin: "0.25,-0.5,0.5,1" });
     await waitFor(() =>
       expect(
         document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
@@ -66,7 +110,7 @@ describe("story spotlight", () => {
   });
 
   it("keeps a figure standing on the tile in front of its ring", async () => {
-    ringTarget("hex", "0.35,-0.45,0.3,1.45,figure");
+    ringTarget({ shape: "hex", pin: "0.35,-0.45,0.3,1.45,figure" });
     await waitFor(() =>
       expect(
         document.querySelector("[data-spotlight-keep] mask polygon[fill='black']"),
@@ -76,6 +120,120 @@ describe("story spotlight", () => {
       "[data-spotlight-keep] mask polygon[fill='black']",
     );
     expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
+  });
+
+  it("waits for the dialog to close before ringing the Academy", async () => {
+    const chapter = BLACKSTEEL_CHAPTERS[0];
+    const item = {
+      kind: "chapterReady",
+      chapter,
+      questId: chapter.questId,
+      navigation: "G3",
+    } as const;
+    const { rerender } = ringTarget({
+      item,
+      id: "tutorial-academy",
+      isHidden: true,
+    });
+    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    rerender(
+      <Provider>
+        <StorySpotlight
+          {...getStoryGuides(undefined, item, "/travel")}
+          isHidden={false}
+        />
+      </Provider>,
+    );
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+  });
+
+  it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
+    const chapter = BLACKSTEEL_CHAPTERS[0];
+    ringTarget({
+      item: { kind: "assignXp", chapter, experience: 17_500 },
+      id: "tutorial-unassigned-stats",
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+    cleanup();
+    document.getElementById("tutorial-unassigned-stats")?.remove();
+    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    // The confirmation stands in a dialog over the page.
+    ringTarget({
+      item: { kind: "levelUp", chapter, level: 6 },
+      id: "tutorial-level-up-modal-proceed",
+      isHidden: true,
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+  });
+
+  it("leaves room above the dock for both rows of combat choices on a phone", () => {
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    ringTarget({
+      pathname: "/profile/experience",
+      item: { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
+      id: "tutorial-specialization-options",
+      box: new DOMRect(20, 350, 350, 1500),
+    });
+    expect(scrollBy).toHaveBeenCalledWith({
+      top: 350 - 64,
+      behavior: getScrollBehavior(),
+    });
+  });
+
+  it("scrolls the sector page under the dock but leaves nested dialogs alone", async () => {
+    const page = document.createElement("div");
+    page.className = "sector-screen-dialog";
+    page.setAttribute("role", "dialog");
+    page.scrollBy = vi.fn();
+    const dock = document.createElement("aside");
+    dock.setAttribute("data-activity-dock", "");
+    dock.getBoundingClientRect = () => new DOMRect(0, 500, 390, 220);
+    document.body.append(page, dock);
+    const box = new DOMRect(100, 480, 120, 40);
+    const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
+    try {
+      ringTarget({ parent: page, box });
+      expect(page.scrollBy).toHaveBeenCalledWith({
+        top: box.top - window.innerHeight * 0.2,
+        behavior: "auto",
+      });
+      await waitFor(() => expect(layer()?.className).toContain("z-[39]"));
+      cleanup();
+      const confirmation = document.createElement("div");
+      confirmation.setAttribute("role", "alertdialog");
+      page.replaceChildren(confirmation);
+      ringTarget({ parent: confirmation, box, isHidden: true });
+      await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
+      expect(page.scrollBy).toHaveBeenCalledTimes(1);
+    } finally {
+      restoreMedia();
+    }
+  });
+
+  it.each([
+    [
+      "behind the dock for a partially covered target",
+      new DOMRect(90, 120, 40, 100),
+      "z-[39]",
+    ],
+    [
+      "above the dock for a fully covered target",
+      new DOMRect(50, 50, 300, 300),
+      "z-[60]",
+    ],
+  ])("draws the ring %s", async (_, box, expectedClass) => {
+    const dock = document.createElement("aside");
+    dock.setAttribute("data-activity-dock", "");
+    dock.getBoundingClientRect = () => box;
+    document.body.append(dock);
+    ringTarget();
+    await waitFor(() => expect(layer()?.className).toContain(expectedClass));
   });
 
   it("rings a control as a box", async () => {

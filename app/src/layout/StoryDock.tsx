@@ -6,18 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import {
-  storyPointedIdAtom,
-  useStoryGuidance,
-  useStoryObjectiveGuidance,
-} from "@/hooks/useStoryGuidance";
+import { storyPointedIdAtom, type useStoryGuidance } from "@/hooks/useStoryGuidance";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
   getSpotlightPin,
   getSpotlightShape,
   getUsableHighlightElement,
+  HOSTED_PAGE_SELECTOR,
   isSameBox,
+  POINTER_REACH_PX,
   Spotlight,
   type SpotlightBox,
   type SpotlightShape,
@@ -32,10 +30,11 @@ import {
   type StoryDockItem,
   type StoryXpSource,
 } from "@/libs/storyGuidance";
+import type { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialStepPath } from "@/libs/tutorial";
+import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
-import { usePublicPathname } from "@/utils/routing";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 
 /** Story card for the dock: title, Lemu's line and the controls answering it. */
@@ -58,11 +57,11 @@ export type StoryDockCard = {
  * next chapter's level, the Chunin Exams milestone, or the best experience today.
  * Story pointers fade with the chapter's navigation level and the guidance setting.
  */
-export const useStoryDockCard = (): StoryDockCard | null => {
-  const { user, item, story } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance();
+export const useStoryDockCard = (
+  { user, story }: ReturnType<typeof useStoryGuidance>,
+  { item, guidance, levelGuide, pathname }: StoryGuides,
+): StoryDockCard | null => {
   const pointedId = useAtomValue(storyPointedIdAtom);
-  const pathname = usePublicPathname();
   const recap = useLapsedRecap(user?.userId, user?.lastActiveAt);
   useChapterUnlockToast(item);
   if (!user || !item || !story) return null;
@@ -89,24 +88,26 @@ export const useStoryDockCard = (): StoryDockCard | null => {
   }
   if (item.kind === "chapterActive" && guidance)
     return activeChapterCard(item, guidance, pathname, pointedId);
-  return cardFor(item, pathname, user, story.openLeadIds.length);
+  const levelAction =
+    levelGuide &&
+    (pointedId === GAME_MENU_BUTTON_ID
+      ? OPEN_GAME_MENU_ACTION
+      : levelGuide.getAction(pointedId));
+  return cardFor(item, pathname, user, story.openLeadIds.length, levelAction);
 };
 
 /**
- * Points at the Academy and its Take quest button while the dock does, on a page left lit
- * since the player may go elsewhere. A full story pointer (G3) keeps the hand there; a
- * lighter one (G2) only rings the Academy for a moment.
+ * Highlights the next control for accepting a chapter, levelling up or doing an objective.
+ * Full guidance keeps a pointing hand on the control. Light guidance briefly rings it.
  */
-export const StorySpotlight: React.FC<{
-  /** A dialog is open over the page; the Academy's ring waits, a dialog's own control is pointed at. */
-  isHidden: boolean;
-}> = ({ isHidden }) => {
-  const { item } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance();
-  const pathname = usePublicPathname();
-  // A chapter waiting at the Academy rings the Academy, and at full guidance its Take
-  // quest button; a chapter under way points at the next control towards its objective.
+export const StorySpotlight: React.FC<
+  StoryGuides & {
+    /** A dialog pauses the Academy ring but can contain the next objective or level control. */
+    isHidden: boolean;
+  }
+> = ({ isHidden, item, guidance, pathname, levelGuide }) => {
   const pointing =
+    !isHidden &&
     item?.kind === "chapterReady" &&
     (item.navigation === "G3" || item.navigation === "G2")
       ? {
@@ -118,45 +119,58 @@ export const StorySpotlight: React.FC<{
               : []),
           ],
         }
-      : guidance?.depth.points && guidance.targets.length > 0
-        ? {
-            isFull: guidance.depth.points === "full",
-            // On a phone the menus wait in the game menu, whose button leads to them.
-            ids: [
-              ...guidance.targets,
-              ...(guidance.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : []),
-            ],
-          }
-        : undefined;
-  // Objective guidance points into an open dialog: what it covers is not a usable target.
-  const isPointing = !!pointing && (!isHidden || item?.kind === "chapterActive");
+      : levelGuide
+        ? { isFull: true, ids: withGameMenu(levelGuide) }
+        : guidance?.depth.points && guidance.targets.length > 0
+          ? {
+              isFull: guidance.depth.points === "full",
+              ids: withGameMenu(guidance),
+            }
+          : undefined;
   const isFull = !!pointing?.isFull;
   const idsKey = pointing?.ids.join(",") ?? "";
   const [box, setBox] = useState<SpotlightBox | null>(null);
   // A map tile is ringed as its hex, like the tutorial's own spotlight.
   const [shape, setShape] = useState<SpotlightShape>("rect");
   const [pin, setPin] = useState<string>();
+  const [isUnderDock, setIsUnderDock] = useState(false);
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
   useEffect(() => {
-    if (!isPointing) return;
+    if (!idsKey) return;
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
-      const element = ids.map((id) => getUsableHighlightElement(id)).find(Boolean);
+      // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
+      let element: HTMLElement | null = null;
+      for (const id of ids) {
+        element = getUsableHighlightElement(id);
+        if (element) break;
+      }
+      // The Sector layout hosts the page in its own scrollable, non-modal dialog.
+      const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
+      const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
-      if (isFull && element && key !== scrolledTo.current) {
+      if (isFull && element && !isInDialog && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        if (
-          !element.closest('[role="dialog"],[role="alertdialog"]') &&
-          (rect.top < 64 || rect.bottom > window.innerHeight * 0.55)
-        )
-          window.scrollBy({
-            top: rect.top - window.innerHeight * 0.2,
-            behavior: "smooth",
+        const minTop = Math.max(
+          POINTER_REACH_PX,
+          dialog?.getBoundingClientRect().top ?? 0,
+        );
+        if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
+          // On phones the four combat choices fill two rows above the expanded dock.
+          const top =
+            element.id === "tutorial-specialization-options" &&
+            rect.height > window.innerHeight
+              ? minTop
+              : Math.max(minTop, window.innerHeight * 0.2);
+          (dialog ?? window).scrollBy({
+            top: rect.top - top,
+            behavior: getScrollBehavior(),
           });
+        }
       }
       const rect = element?.getBoundingClientRect();
       const next = rect
@@ -165,8 +179,9 @@ export const StorySpotlight: React.FC<{
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
       setShape(element ? getSpotlightShape(element) : "rect");
       setPin(element ? getSpotlightPin(element) : undefined);
+      setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
       setPointedId(element?.id);
-      return element ?? null;
+      return element;
     });
     const timer = isFull
       ? undefined
@@ -180,14 +195,45 @@ export const StorySpotlight: React.FC<{
       setBox(null);
       setPointedId(undefined);
     };
-  }, [isPointing, isFull, idsKey, pathname, setPointedId]);
+  }, [isFull, idsKey, pathname, setPointedId]);
   return box ? (
-    <Spotlight box={box} dim={false} pointer={isFull} shape={shape} pin={pin} />
+    <Spotlight
+      box={box}
+      dim={false}
+      pointer={isFull}
+      shape={shape}
+      pin={pin}
+      isUnderDock={isUnderDock}
+    />
   ) : null;
 };
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
+const OPEN_GAME_MENU_ACTION = "Open the game menu in the top right corner.";
+
+/** Fall back to the game menu button when a phone hides the target inside that menu. */
+const withGameMenu = (guide: {
+  targets: string[];
+  way?: { isInGameMenu: boolean };
+}) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
+
+/** Draw a partially covered target behind the dock. A fully hidden target needs its ring on top. */
+const reachesUnderDock = (rect: DOMRect) => {
+  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
+  if (!dock) return false;
+  const isOverlapping =
+    rect.left < dock.right &&
+    rect.right > dock.left &&
+    rect.top < dock.bottom &&
+    rect.bottom > dock.top;
+  const isCovered =
+    rect.left >= dock.left &&
+    rect.right <= dock.right &&
+    rect.top >= dock.top &&
+    rect.bottom <= dock.bottom;
+  return isOverlapping && !isCovered;
+};
 
 /** How long a light story pointer rings its control. */
 const LIGHT_POINTER_MS = 4000;
@@ -197,6 +243,7 @@ const cardFor = (
   pathname: string,
   user: NonNullable<ReturnType<typeof useStoryGuidance>["user"]>,
   openLeads: number,
+  levelAction: string | undefined,
 ): StoryDockCard | null => {
   switch (item.kind) {
     case "levelUp":
@@ -206,11 +253,18 @@ const cardFor = (
         eyebrow: "Level up",
         lead: (
           <p className="text-base leading-relaxed">
-            Your experience covers the next level. Levelling up raises your health,
-            chakra and stamina, and opens new chapters.
+            {item.chapter ? (
+              <>
+                Your experience covers the next level, and with it more health, chakra
+                and stamina. Take it, then <b>{item.chapter.title}</b> goes on.
+              </>
+            ) : (
+              "Your experience covers the next level. Levelling up raises your health, chakra and stamina, and opens new chapters."
+            )}
           </p>
         ),
-        footer: (
+        action: levelAction,
+        footer: item.chapter ? undefined : (
           <div className="flex justify-end">
             <LevelUpBtn className="" />
           </div>
@@ -219,15 +273,25 @@ const cardFor = (
     case "assignXp":
       return {
         id: "story-assign-xp",
-        title: "Experience to spend",
+        title: item.chapter ? "XP to spend" : "Experience to spend",
         eyebrow: "Level up",
         lead: (
           <p className="text-base leading-relaxed">
-            You have {item.experience.toLocaleString()} unassigned experience, enough to
-            level up. Choose the stats it goes into, then take the level.
+            {item.chapter ? (
+              <>
+                You have <b>{item.experience.toLocaleString()}</b> unassigned
+                experience, enough to level up. Spend it on the stats you want, then{" "}
+                <b>{item.chapter.title}</b> goes on.
+              </>
+            ) : (
+              `You have ${item.experience.toLocaleString()} unassigned experience, enough to level up. Choose the stats it goes into, then take the level.`
+            )}
           </p>
         ),
-        footer: <LinkFooter href="/profile/experience">Assign XP</LinkFooter>,
+        action: levelAction,
+        footer: item.chapter ? undefined : (
+          <LinkFooter href="/profile/experience">Assign XP</LinkFooter>
+        ),
       };
     case "exam":
     case "examActive":
@@ -364,7 +428,6 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
   </ul>
 );
 
-/** A card footer holding one button that links to where the card's step is done. */
 /**
  * The chapter under way, as its navigation level teaches it: the objective and its count,
  * what Lemu says of how it is done, and a way to its page. A Mission Hall quest that counts
@@ -372,7 +435,7 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
  */
 const activeChapterCard = (
   item: Extract<StoryDockItem, { questId: string }>,
-  guidance: NonNullable<ReturnType<typeof useStoryObjectiveGuidance>>,
+  guidance: NonNullable<StoryGuides["guidance"]>,
   pathname: string,
   /** The control the spotlight found: the game menu's button while that menu is closed. */
   pointedId: string | undefined,
@@ -396,8 +459,7 @@ const activeChapterCard = (
       id: `${base.id}-claim-${focus.questId}`,
       lead: (
         <p className="text-base leading-relaxed">
-          <b>{focus.questName}</b> is done. Claim its reward from its quest, then take
-          the next one.{count}
+          <b>{focus.questName}</b> is done. Claim its reward under Quests.{count}
         </p>
       ),
       action: "Claim the reward.",
@@ -437,7 +499,7 @@ const activeChapterCard = (
     ),
     action:
       pointedId === GAME_MENU_BUTTON_ID
-        ? "Open the game menu in the top right corner."
+        ? OPEN_GAME_MENU_ACTION
         : (way?.action ?? guide.action),
     footer:
       depth.linksPage && !isOnPage ? (
@@ -446,6 +508,7 @@ const activeChapterCard = (
   };
 };
 
+/** A card footer holding one button that links to where the card's step is done. */
 const LinkFooter: React.FC<{ href: string; children: React.ReactNode }> = ({
   href,
   children,
@@ -491,3 +554,5 @@ const useChapterUnlockToast = (item: StoryDockItem | null) => {
     });
   }, [chapter]);
 };
+
+type StoryGuides = ReturnType<typeof getStoryGuides>;

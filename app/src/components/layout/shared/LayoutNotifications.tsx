@@ -206,6 +206,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
         type="button"
         data-sidebar-keep-open="true"
         data-reading-heading
+        id={isCollapsed ? "tutorial-open-notifications" : undefined}
         onClick={() => setIsCollapsed(!isCollapsed)}
         className="flex w-full cursor-pointer items-center justify-between px-1 pt-2 text-xl font-bold text-inherit transition-opacity duration-200 hover:opacity-80"
         aria-label={isCollapsed ? `Show ${count} notifications` : "Hide notifications"}
@@ -237,7 +238,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
           gridTemplateRows: isCollapsed ? "0fr" : "1fr",
         }}
       >
-        <div className="overflow-hidden">
+        <div className="overflow-hidden" inert={isCollapsed}>
           <NotificationList notifications={notifications} layout="desktop" />
         </div>
       </div>

@@ -20,6 +20,7 @@ import {
   MAX_NEW_BADGES,
   type StoryUser,
 } from "@/libs/storyGuidance";
+import { QuestTracker } from "@/validators/objectives";
 
 const chapter = (number: number) => {
   const found = BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter === number);
@@ -120,15 +121,87 @@ describe("getStoryDockItem", () => {
     }
   });
 
-  it("keeps an ongoing chapter ahead of unassigned XP", () => {
+  it("leads the first chapter with the levels graduation's experience covers", () => {
+    const graduate = (overrides: Partial<StoryUser> = {}) =>
+      genin({
+        experience: calcLevelRequirements(4),
+        userQuests: [{ questId: chapter(8).questId, completed: 0 }],
+        ...overrides,
+      });
+    expect(getStoryDockItem(graduate({ earnedExperience: 17_500 }))).toEqual({
+      kind: "assignXp",
+      experience: 17_500,
+      chapter: chapter(8),
+    });
+    const assigned = calcLevelRequirements(4) + 17_500;
+    for (const level of [5, 6])
+      expect(getStoryDockItem(graduate({ level, experience: assigned }))).toEqual({
+        kind: "levelUp",
+        level: level + 1,
+        chapter: chapter(8),
+      });
+    // The next chapter's level is reached: the rest is the player's to spend when they like.
     expect(
+      getStoryDockItem(graduate({ level: 7, experience: assigned + 5_000 })),
+    ).toMatchObject({ kind: "chapterActive", chapter: chapter(8) });
+    // Experience short of the next level never interrupts the chapter.
+    expect(getStoryDockItem(graduate({ earnedExperience: 10 }))).toMatchObject({
+      kind: "chapterActive",
+    });
+  });
+
+  it("lets the chapter's conversation finish before the level it leads with", () => {
+    const { questId } = chapter(8);
+    const objectives = [
+      { id: "d0", task: "dialog", nextObjectiveId: [{ nextObjectiveId: "c1" }] },
+      { id: "c1", task: "errands_total", value: 1 },
+    ];
+    const kindWith = (goals: object[]) =>
       getStoryDockItem(
         genin({
-          earnedExperience: 5_000,
-          userQuests: [{ questId: chapter(8).questId, completed: 0 }],
+          earnedExperience: 17_500,
+          userQuests: [
+            {
+              questId,
+              completed: 0,
+              quest: { consecutiveObjectives: true, content: { objectives } } as never,
+            },
+          ],
+          questData: [QuestTracker.parse({ id: questId, goals })],
         }),
-      ),
-    ).toMatchObject({ kind: "chapterActive" });
+      )?.kind;
+    expect(kindWith([])).toBe("chapterActive");
+    expect(kindWith([{ id: "d0", done: true, selectedNextObjectiveId: "c1" }])).toBe(
+      "assignXp",
+    );
+  });
+
+  it("keeps an ongoing chapter ahead of experience on lighter guidance", () => {
+    for (const guidanceLevel of ["HINTS", "OFF"] as const)
+      expect(
+        getStoryDockItem(
+          genin({
+            earnedExperience: 17_500,
+            guidanceLevel,
+            userQuests: [{ questId: chapter(8).questId, completed: 0 }],
+          }),
+        ),
+      ).toMatchObject({ kind: "chapterActive" });
+  });
+
+  it("keeps an ongoing chapter ahead of experience saved at higher levels", () => {
+    const active = (number: number, level: number, finished: number[] = []) =>
+      getStoryDockItem(
+        genin({
+          level,
+          earnedExperience: 500_000,
+          userQuests: [{ questId: chapter(number).questId, completed: 0 }],
+          completedQuests: done(...finished.map((entry) => chapter(entry).questId)),
+        }),
+      );
+    // The first chapter taken up late, then a later chapter.
+    expect(active(8, 15)).toMatchObject({ kind: "chapterActive" });
+    expect(active(9, 7, [8])).toMatchObject({ kind: "chapterActive" });
   });
 
   it("reports the active chapter while its quest runs", () => {
@@ -318,7 +391,24 @@ describe("getDockAttentionKey", () => {
     expect(getDockAttentionKey(ready("G0"))).toBeUndefined();
   });
 
-  it("opens the dock for the Chunin Exams and nothing else", () => {
+  it("opens the dock once for the levels that come before the chapter under way", () => {
+    const keys = [
+      { kind: "assignXp" as const, experience: 17_500, chapter: chapter(8) },
+      { kind: "levelUp" as const, level: 6, chapter: chapter(8) },
+      { kind: "levelUp" as const, level: 7, chapter: chapter(8) },
+    ].map(getDockAttentionKey);
+    expect(keys).toEqual(["chapter-8-level", "chapter-8-level", "chapter-8-level"]);
+    expect(
+      getDockAttentionKey({
+        kind: "chapterActive",
+        chapter: chapter(8),
+        questId: chapter(8).questId,
+        navigation: "G3",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("opens the dock for the Chunin Exams and for no other level or daily goal", () => {
     expect(getDockAttentionKey({ kind: "exam" })).toBe("exam");
     expect(getDockAttentionKey({ kind: "levelUp", level: 12 })).toBeUndefined();
     expect(getDockAttentionKey({ kind: "daily", sources: [] })).toBeUndefined();

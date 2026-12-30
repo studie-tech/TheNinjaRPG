@@ -1,7 +1,16 @@
 import type { StoryNavigationLevel } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
+import type { StoryDockItem } from "@/libs/storyGuidance";
 import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
+import {
+  assignCombatStatsAction,
+  levelUpTarget,
+  specializationAssignActions,
+  specializationElements,
+} from "@/libs/tutorialSteps";
+import { getTutorialWay } from "@/libs/tutorialWay";
+import type { UserWithRelations } from "@/routers/profile";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -117,12 +126,108 @@ export type StoryObjectiveFocus = {
   objective: { id: string; task: string; description?: string | null; sector?: number };
   questDescription?: string | null;
   guide: StoryObjectiveGuide | undefined;
-  /** Counted objectives, such as three errands. */
+  /** Counted objectives, such as two missions. */
   progress?: { value: number; target: number };
   /** The chapter objective this quest counts towards, when it is a Mission Hall quest. */
   countsFor?: StoryObjectiveFocus;
   /** A Mission Hall quest with every objective done, waiting to be claimed. */
   isClaimable?: boolean;
+};
+
+/** The card and spotlight share the next control on the way to a level or chapter objective. */
+export const getStoryGuides = (
+  user:
+    | Pick<
+        NonNullable<UserWithRelations>,
+        "userQuests" | "questData" | "sector" | "village"
+      >
+    | undefined,
+  item: StoryDockItem | null,
+  pathname: string,
+) => {
+  const guides = {
+    item,
+    pathname,
+    levelGuide: getStoryLevelGuide(item, pathname),
+    guidance: undefined,
+  };
+  if (!user || item?.kind !== "chapterActive") return guides;
+  const focus = getStoryObjectiveFocus(user, item.questId);
+  if (!focus) return guides;
+  const depth = getStoryGuideDepth(item.navigation);
+  // A spot in another sector is reached over the Global map first.
+  const destination = focus.objective.sector;
+  const isElsewhere =
+    focus.guide?.page === "/travel" &&
+    destination !== undefined &&
+    destination !== user.sector;
+  const way = !(focus.guide && depth.points)
+    ? undefined
+    : isElsewhere && pathname === "/travel"
+      ? {
+          elementIds: ["tutorial-Global"],
+          action: `Travel to sector ${destination} on the Global map.`,
+          lead: `Its spot is in sector <b>${destination}</b>. The <b>Global</b> map takes you there.`,
+          isInGameMenu: false,
+          href: `/travel?sector=${destination}`,
+        }
+      : getTutorialWay({
+          page: focus.guide.page,
+          pathname,
+          sector: user.sector,
+          village: user.village,
+          hasUnassignedExperience: false,
+        });
+  // A finished Mission Hall quest is claimed from its own entry, wherever the page lists it.
+  const targets = focus.isClaimable
+    ? [`logbook-entry-${focus.questId}`]
+    : (way?.elementIds ?? focus.guide?.targets ?? []);
+  return { ...guides, guidance: { focus, depth, way, targets } };
+};
+
+/**
+ * Guide the player through Assign XP or Level up when it takes priority over a chapter.
+ * Other dock items use their own controls.
+ */
+export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string) => {
+  if ((item?.kind !== "levelUp" && item?.kind !== "assignXp") || !item.chapter)
+    return undefined;
+  const isAssigning = item.kind === "assignXp";
+  const way = getTutorialWay({
+    page: EXPERIENCE_PAGE,
+    pathname,
+    // The way to the experience page runs through menus alone, wherever the player stands.
+    sector: undefined,
+    village: undefined,
+    hasUnassignedExperience: isAssigning,
+  });
+  // When the player switches tabs, point back to the one holding the control.
+  const pageIds = isAssigning
+    ? [...specializationElements, "tutorial-Simple"]
+    : [...levelUpTarget.elementIds, "tutorial-Character"];
+  return {
+    way,
+    targets:
+      // A collapsed notification keeps its layout box as the list animates shut.
+      isAssigning && way
+        ? ["tutorial-open-notifications", ...way.elementIds]
+        : [...new Set([...pageIds, ...(way?.elementIds ?? [])])],
+    /** What to press now, by the control the spotlight found. */
+    getAction: (pointedId: string | undefined) =>
+      (pointedId && LEVEL_ACTIONS[pointedId]) ||
+      way?.action ||
+      (isAssigning ? assignCombatStatsAction : "Tap Level up!"),
+  };
+};
+
+const EXPERIENCE_PAGE = "/profile/experience";
+
+const LEVEL_ACTIONS: Partial<Record<string, string>> = {
+  ...levelUpTarget.elementActions,
+  ...specializationAssignActions,
+  "tutorial-open-notifications": "Open Notifications.",
+  "tutorial-Simple": "Open the Simple tab.",
+  "tutorial-Character": "Open the Character tab.",
 };
 
 /** The guide for an objective's task, or undefined for a task done where it is told. */

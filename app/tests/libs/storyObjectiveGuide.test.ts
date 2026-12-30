@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getObjectiveActionGuide } from "@/libs/objectives";
 import {
   getStoryGuideDepth,
+  getStoryLevelGuide,
   getStoryObjectiveFocus,
   getStoryObjectiveGuide,
 } from "@/libs/storyObjectiveGuide";
@@ -32,7 +34,7 @@ const quest = (
 
 const chapter = quest(CHAPTER, "starter", [
   { id: "d1", task: "dialog" },
-  { id: "c1", task: "errands_total", value: 3, description: "Do 3 errands." },
+  { id: "c1", task: "errands_total", value: 1 },
   { id: "c3", task: "bank_deposit", value: 1 },
 ]);
 const errand = quest(ERRAND, "errand", [
@@ -87,22 +89,17 @@ describe("getStoryObjectiveFocus", () => {
   });
 
   it("teaches the chapter's current objective with its count", () => {
+    const missions = quest(CHAPTER, "starter", [
+      { id: "c2", task: "d_missions_total", value: 2, description: "Do 2 missions." },
+    ]);
     const focus = getStoryObjectiveFocus(
-      user(
-        [chapter],
-        [
-          tracker(CHAPTER, [
-            { id: "d1", done: true },
-            { id: "c1", value: 1 },
-          ]),
-        ],
-      ),
+      user([missions], [tracker(CHAPTER, [{ id: "c2", value: 1 }])]),
       CHAPTER,
     );
     expect(focus).toMatchObject({
       questId: CHAPTER,
-      objective: { id: "c1", task: "errands_total", description: "Do 3 errands." },
-      progress: { value: 1, target: 3 },
+      objective: { id: "c2", task: "d_missions_total", description: "Do 2 missions." },
+      progress: { value: 1, target: 2 },
       guide: { page: "/missionhall" },
     });
     expect(focus?.countsFor).toBeUndefined();
@@ -113,10 +110,7 @@ describe("getStoryObjectiveFocus", () => {
       user(
         [chapter, errand],
         [
-          tracker(CHAPTER, [
-            { id: "d1", done: true },
-            { id: "c1", value: 2 },
-          ]),
+          tracker(CHAPTER, [{ id: "d1", done: true }]),
           tracker(ERRAND, [{ id: "e1", done: true }]),
         ],
       ),
@@ -127,8 +121,9 @@ describe("getStoryObjectiveFocus", () => {
       questName: "The Broken Gate",
       objective: { id: "e2", task: "move_to_location" },
       guide: { page: "/travel", targets: ["tutorial-objective-marker"] },
-      countsFor: { objective: { id: "c1" }, progress: { value: 2, target: 3 } },
+      countsFor: { objective: { id: "c1", task: "errands_total" } },
     });
+    expect(focus?.countsFor?.progress).toBeUndefined();
   });
 
   it("leaves a finished errand to its claim", () => {
@@ -159,7 +154,7 @@ describe("getStoryObjectiveFocus", () => {
         [
           tracker(CHAPTER, [
             { id: "d1", done: true },
-            { id: "c1", done: true, value: 3 },
+            { id: "c1", done: true, value: 1 },
           ]),
           tracker(ERRAND, []),
         ],
@@ -201,5 +196,63 @@ describe("getStoryGuideDepth", () => {
       linksPage: false,
       points: undefined,
     });
+  });
+});
+
+describe("getStoryLevelGuide", () => {
+  const [ledger] = BLACKSTEEL_CHAPTERS;
+  const assign = { kind: "assignXp" as const, experience: 17_500, chapter: ledger };
+  const level = { kind: "levelUp" as const, level: 6, chapter: ledger };
+
+  it("points at Assign XP, then at the choices on the experience page", () => {
+    const away = getStoryLevelGuide(assign, "/academy");
+    expect(away?.targets).toEqual([
+      "tutorial-open-notifications",
+      "tutorial-unassigned-stats",
+    ]);
+    expect(away?.getAction("tutorial-open-notifications")).toBe("Open Notifications.");
+    expect(away?.way?.isInGameMenu).toBe(true);
+    expect(away?.getAction("tutorial-unassigned-stats")).toBe("Tap Assign XP.");
+    const there = getStoryLevelGuide(assign, "/profile/experience");
+    expect(there?.way).toBeUndefined();
+    expect(there?.targets).toContain("tutorial-specialization-options");
+    expect(there?.getAction(undefined)).toBe(
+      "Tap Mind, Body, Resolve or Tactics, then Assign.",
+    );
+    expect(there?.getAction("tutorial-specialization-assign-tactics")).toBe(
+      "Tap Assign, or tap another path to compare.",
+    );
+  });
+
+  it("points at the page's own Level up and its confirmation, or the way to the profile", () => {
+    const there = getStoryLevelGuide(level, "/profile/experience");
+    expect(there?.targets.slice(0, 2)).toEqual([
+      "tutorial-level-up-modal-proceed",
+      "tutorial-level-up-experience",
+    ]);
+    expect(there?.getAction("tutorial-level-up-experience")).toBe("Tap Level up!");
+    expect(there?.getAction("tutorial-level-up-modal-proceed")).toBe(
+      "Tap Awesome! to level up.",
+    );
+    const onProfile = getStoryLevelGuide(level, "/profile");
+    expect(onProfile?.targets).toEqual([
+      "tutorial-level-up-modal-proceed",
+      "tutorial-level-up-experience",
+      "tutorial-level-up-btn",
+      "tutorial-level-up-dashboard",
+      "tutorial-Character",
+    ]);
+    expect(onProfile?.getAction("tutorial-Character")).toBe("Open the Character tab.");
+    const away = getStoryLevelGuide(level, "/village");
+    expect(away?.targets).toContain("tutorial-profile");
+    expect(away?.getAction("tutorial-profile")).toBe("Tap Profile in the main menu.");
+  });
+
+  it("leaves every other dock item, and a level with no chapter behind it, alone", () => {
+    expect(getStoryLevelGuide(null, "/village")).toBeUndefined();
+    expect(getStoryLevelGuide({ kind: "exam" }, "/village")).toBeUndefined();
+    expect(
+      getStoryLevelGuide({ kind: "levelUp", level: 9 }, "/village"),
+    ).toBeUndefined();
   });
 });
