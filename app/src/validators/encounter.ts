@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   FIELD_READER_QUEST_TYPES,
+  isPetTaskQuestType,
   LOCAL_GREETING_QUEST_TYPES,
   PET_TASK_QUEST_TYPES,
   POST_DIALOGUE_QUEST_TYPES,
@@ -518,18 +519,22 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
   );
 }
 
+/** Local speakers can present only choices that are already playable in the Logbook. */
+export function isReaderChoice(o: EncounterQuest["content"]["objectives"][number]) {
+  return (
+    o.task === "dialog" &&
+    !o.liveSpeaker &&
+    !o.overworldPlacementId &&
+    Array.isArray(o.nextObjectiveId) &&
+    o.nextObjectiveId.length > 0
+  );
+}
+
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: EncounterQuest) {
   const { encounter, objectives, postDialogue: visit } = quest.content;
   if (visit?.meeting) {
-    const choices = objectives.filter(
-      (o) =>
-        o.task === "dialog" &&
-        !o.liveSpeaker &&
-        !o.overworldPlacementId &&
-        Array.isArray(o.nextObjectiveId) &&
-        o.nextObjectiveId.length,
-    );
+    const choices = objectives.filter(isReaderChoice);
     if (
       encounter ||
       visit.field ||
@@ -538,7 +543,8 @@ export function encounterProblem(quest: EncounterQuest) {
       visit.topics.length ||
       (quest.questType !== "event" &&
         !(
-          (quest.questType === "special" ||
+          (isPetTaskQuestType(quest.questType) ||
+            quest.questType === "special" ||
             quest.questType === "story" ||
             quest.questType === "overworld") &&
           visit.meeting.reader
@@ -547,7 +553,7 @@ export function encounterProblem(quest: EncounterQuest) {
       !quest.consecutiveObjectives ||
       !choices.length
     )
-      return "A map conversation needs a solo, consecutive story, event, overworld or Special quest with a choice in the Logbook.";
+      return "A map conversation needs a solo, consecutive story, event, overworld, Special, hunting or gathering quest with a choice in the Logbook.";
     const available = new Set(choices.map((o) => o.id));
     for (const speaker of visit.meeting.speakers ?? []) {
       if (speaker.reader.resident.isDutyOfficer || speaker.reader.resident.onVisit)

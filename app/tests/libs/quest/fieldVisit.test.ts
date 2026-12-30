@@ -699,6 +699,42 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
+  it.each(["hunting", "gathering"] as const)(
+    "offers a private reader for an authored %s route only during its season",
+    (questType) => {
+      const history = trackerUser([{ ...intro, questType }]).userQuests;
+      const current = history[0]!.quest;
+      expect(encounterProblem(current)).toBeUndefined();
+      expect(stageFieldVisit(shore, history, trackers, clear)?.story.letter.id).toBe(
+        "terms",
+      );
+      for (const change of [
+        { teamEnabled: true },
+        { consecutiveObjectives: false },
+        {
+          content: {
+            ...current.content,
+            objectives: [{ id: "catch", task: "collect_item" }],
+          },
+        },
+      ]) {
+        expect(encounterProblem({ ...current, ...change })).toContain(
+          "map conversation",
+        );
+      }
+      for (const change of [
+        { hidden: true },
+        { endsAt: "2001-01-01" },
+        { content: { ...current.content, postDialogue: undefined } },
+      ]) {
+        const other = history.map((row) => ({
+          ...row,
+          quest: { ...current, ...change },
+        }));
+        expect(stageFieldVisit(shore, other, trackers, clear)).toBeUndefined();
+      }
+    },
+  );
   it("reserves the opening for a roaming giver and never doubles that actor at a later private stop", () => {
     const portrait = "https://example.com/guide.png";
     const story = trackerQuest(

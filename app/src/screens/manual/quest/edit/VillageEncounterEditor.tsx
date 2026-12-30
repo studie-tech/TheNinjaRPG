@@ -4,6 +4,7 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
   FIELD_READER_QUEST_TYPES,
+  isPetTaskQuestType,
   LOCAL_GREETING_QUEST_TYPES,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
@@ -25,6 +26,7 @@ import {
   fieldBattles,
   fieldReaderStops,
   isFarmLesson,
+  isReaderChoice,
   isVillageStop,
   missingFieldPost,
   missingPost,
@@ -912,6 +914,7 @@ export function PostDialogueEditor({
     refetchOnWindowFocus: "always",
   });
   if (
+    isPetTaskQuestType(quest.questType) ||
     quest.questType === "special" ||
     quest.questType === "overworld" ||
     scene?.meeting?.reader
@@ -1460,15 +1463,6 @@ function ReaderDetails({
         onChange={(npcPortrait) => edit({ npcPortrait })}
       />
     </>
-  );
-}
-
-function isReaderChoice(o: AllObjectivesType) {
-  return (
-    o.task === "dialog" &&
-    !o.liveSpeaker &&
-    !o.overworldPlacementId &&
-    !!o.nextObjectiveId?.length
   );
 }
 

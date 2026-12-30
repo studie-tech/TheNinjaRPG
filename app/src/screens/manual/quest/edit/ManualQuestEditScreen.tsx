@@ -36,6 +36,7 @@ import { verifyQuestObjectiveFlow } from "@/libs/quest/validation";
 import { getQuestFlowPositions, restoreQuestFlowPositions } from "@/libs/questFlow";
 import { showUndoToast } from "@/libs/toast";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
+import { isReaderChoice } from "@/validators/encounter";
 import type {
   AllObjectivesType,
   QuestNodePositions,
@@ -314,6 +315,10 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
         ((!currentValues.content.encounter &&
           (currentValues.questType === "special" ||
             currentValues.questType === "overworld" ||
+            (isPetTaskQuestType(currentValues.questType) &&
+              currentValues.consecutiveObjectives &&
+              !currentValues.teamEnabled &&
+              currentValues.content.objectives.some(isReaderChoice)) ||
             POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType))) ||
           currentValues.content.postDialogue) && (
           <PostDialogueEditor

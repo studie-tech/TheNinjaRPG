@@ -509,6 +509,51 @@ it("assigns a second story speaker without changing the original post", () => {
   expect(change.mock.calls.at(-1)?.[0]).toEqual(first);
 });
 
+it.each(["hunting", "gathering"] as const)(
+  "adds a private speaker to an authored %s contract without rewriting the task",
+  (questType) => {
+    Object.assign(vi.spyOn(client, "api" as never), {
+      worldMap: { encounterPosts: { useQuery: () => ({}) } },
+      profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
+    });
+    vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
+      <>{children}</>
+    ));
+    const change = vi.fn();
+    const entry = (postDialogue?: PostDialogue) => {
+      const quest = trackerQuest(
+        "ship",
+        [
+          {
+            id: "board",
+            task: "dialog",
+            nextObjectiveId: [{ text: "Climb", nextObjectiveId: "deck" }],
+          },
+          { id: "deck", task: "win_quest" },
+        ],
+        questType,
+        { consecutiveObjectives: true, content: { postDialogue } },
+      ) as unknown as ZodQuestFormType;
+      return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
+    };
+    const view = render(entry());
+    expect(view.queryByLabelText("Stationary character")).toBeNull();
+    fireEvent.click(view.getByText("Add speaker"));
+    const scene = change.mock.calls[0]?.[0];
+    expect(scene).toEqual({
+      topics: [],
+      meeting: expect.objectContaining({ reader: expect.anything() }),
+    });
+    view.rerender(entry(scene));
+    fireEvent.change(view.getByLabelText(/Reader name/), {
+      target: { value: "Lookout" },
+    });
+    expect(change.mock.calls.at(-1)?.[0].meeting.reader.resident.name).toBe("Lookout");
+    fireEvent.click(view.getByText("Remove speaker"));
+    expect(change).toHaveBeenLastCalledWith();
+  },
+);
+
 it("offers an event's private speaker as an alternative to an existing character", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },
