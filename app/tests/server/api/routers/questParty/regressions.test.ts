@@ -2601,6 +2601,7 @@ describeWithDatabase(
             sector: 50,
             longitude: 10,
             latitude: 10,
+            wanderRadius: 0,
             positionVersion: 0,
           });
         }
@@ -2665,6 +2666,7 @@ describeWithDatabase(
         sector: 50,
         longitude: 10,
         latitude: 10,
+        wanderRadius: 0,
         positionVersion: 0,
       });
       await insertTeamQuest([
@@ -2702,13 +2704,21 @@ describeWithDatabase(
         expect(result.message).toBe("The quest team leader chooses dialog branches");
         expect(result.dialog).toBeUndefined();
       }
+      const leader = await callerFor(overworldAiRouter, "leader");
       expect(
-        (
-          await (
-            await callerFor(overworldAiRouter, "leader")
-          ).interactWithOverworldAi(input)
-        ).dialog?.branches,
+        (await leader.interactWithOverworldAi(input)).dialog?.branches,
       ).toHaveLength(1);
+      await client
+        .update(userData)
+        .set({ longitude: 11 })
+        .where(eq(userData.userId, "leader"));
+      const away = await leader.interactWithOverworldAi({
+        ...input,
+        dialogContentId: "goal",
+      });
+      expect(away.success).toBe(false);
+      expect(away.message).toBe("You are not standing on the NPC's tile");
+      expect(away.dialog).toBeUndefined();
     });
 
     for (const failure of ["CAS misses", "database error"] as const) {
