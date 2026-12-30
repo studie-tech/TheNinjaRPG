@@ -1,9 +1,9 @@
 import { COST_GENERATE_AVATAR } from "@/drizzle/constants";
 import type { UserCachePatch } from "@/validators/userCache";
 
-/** Confirm that an avatar operation incurred no profile currency charge. */
+/** Keep the net charge explicit so a profile read during the reservation triggers reconciliation. */
 export const getUnchargedAvatarUserUpdate = () => ({
-  userDelta: {},
+  userDelta: { reputationPoints: 0 },
 });
 
 /** Combine the saved avatar fields with the reputation debit for a charged generation. */

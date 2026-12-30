@@ -222,7 +222,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       success: false,
       message:
         "Your portrait could not be finished, and you were not charged. Please try again.",
-      userDelta: {},
+      userDelta: { reputationPoints: 0 },
     });
     expect(counted.getReads()).toBe(1);
     expect(counted.getUserWrites()).toBe(2);
@@ -343,7 +343,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       success: false,
       message:
         "Your portrait could not be finished, and you were not charged. Please try again.",
-      userDelta: {},
+      userDelta: { reputationPoints: 0 },
     });
     expect(avatarImages.publishAvatarWithThumbnail).not.toHaveBeenCalled();
     expect(

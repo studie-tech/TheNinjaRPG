@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { getUnchargedAvatarUserUpdate } from "@/deltas/avatar";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
 import { activeDungeonNotification } from "@/libs/dungeon";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -394,21 +395,44 @@ describe.each(flows)(
 );
 
 describe("generated avatar profile recovery", () => {
-  it("keeps a confirmed file-generation rejection local", async () => {
+  const refund = {
+    success: false,
+    message: "Failed to create avatar",
+    ...getUnchargedAvatarUserUpdate(),
+  };
+
+  it("keeps a refunded generation local when the profile is unchanged", async () => {
     const test = setup("layout/profileEdit/AvatarSettings.tsx", "avatar.createAvatar");
     try {
-      const response = {
-        success: false,
-        message: "Failed to create avatar",
-        userDelta: {},
-      };
-      await test.options.onSuccess(response, undefined, test.options.onMutate());
-      expect(test.updateUser).toHaveBeenCalledWith(response, {
+      await test.options.onSuccess(refund, undefined, test.options.onMutate());
+      expect(test.updateUser).toHaveBeenCalledWith(refund, {
         revision: expect.any(Number),
       });
       expect(test.getUser).not.toHaveBeenCalled();
       expect(test.value()).toEqual(test.profile);
       expect(test.invalidate).toHaveBeenCalledTimes(1);
+    } finally {
+      test.close();
+    }
+  });
+
+  it("restores the last point when a profile read saw the temporary debit", async () => {
+    const test = setup("layout/profileEdit/AvatarSettings.tsx", "avatar.createAvatar");
+    try {
+      const refunded = {
+        ...test.profile,
+        userData: { ...test.profile.userData, reputationPoints: 1 },
+      };
+      test.client.setQueryData(key, refunded);
+      test.getUser.mockResolvedValue(refunded);
+      const revision = test.options.onMutate();
+      test.client.setQueryData(key, {
+        ...test.profile,
+        userData: { ...test.profile.userData, reputationPoints: 0 },
+      });
+      await test.options.onSuccess(refund, undefined, revision);
+      expect(test.value()?.userData.reputationPoints).toBe(1);
+      expect(test.getUser).toHaveBeenCalledTimes(1);
     } finally {
       test.close();
     }
