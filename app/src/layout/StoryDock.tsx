@@ -64,7 +64,7 @@ export type StoryDockCard = {
  */
 export const useStoryDockCard = (): StoryDockCard | null => {
   const { user, item, story } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance();
+  const guidance = useStoryObjectiveGuidance(item);
   const pointedId = useAtomValue(storyPointedIdAtom);
   const pathname = usePublicPathname();
   const recap = useLapsedRecap(user?.userId, user?.lastActiveAt);
@@ -107,7 +107,7 @@ export const StorySpotlight: React.FC<{
   isHidden: boolean;
 }> = ({ isHidden }) => {
   const { item } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance();
+  const guidance = useStoryObjectiveGuidance(item);
   const pathname = usePublicPathname();
   const levelGuide = getStoryLevelGuide(item, pathname);
   const pointing =

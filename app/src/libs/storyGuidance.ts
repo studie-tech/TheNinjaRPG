@@ -79,7 +79,7 @@ export const getStoryProgress = (user: StoryUser) => {
       .filter((entry) => !entry.endAt && !entry.completed)
       .map((entry) => entry.questId),
   );
-  const isStudent = !user.rank || user.rank === "STUDENT";
+  const isStudent = user.rank === "STUDENT";
   const isDone = (chapter: BlacksteelChapter) =>
     completedIds.has(getChapterClosingQuestId(chapter));
   const isStarted = (chapter: BlacksteelChapter) =>
@@ -129,7 +129,7 @@ export const getStoryProgress = (user: StoryUser) => {
 /** Whether a story system is open to the player: its chapter started, or its level reached. */
 export const isSystemUnlocked = (user: StoryUser, id: StorySystemId) => {
   if (isPromoted(user.rank)) return true;
-  if (!user.rank || user.rank === "STUDENT") return false;
+  if (user.rank === "STUDENT") return false;
   const system = STORY_SYSTEMS.find((entry) => entry.id === id);
   const chapter = BLACKSTEEL_CHAPTERS.find(
     (entry) => entry.chapter === system?.chapter,
@@ -175,8 +175,7 @@ export const getStoryDockItem = (
   user: StoryUser,
   academyQuestIds?: readonly string[] | null,
 ): StoryDockItem | null => {
-  if (!user.rank || user.rank === "STUDENT") return null;
-  if (isPromoted(user.rank)) return null;
+  if (user.rank !== "GENIN") return null;
   const story = getStoryProgress(user);
   const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
   const level = getWaitingLevel(user);
@@ -264,7 +263,7 @@ const isInConversation = (user: StoryUser, questId: string) => {
 
 /** The next story chapter when only its level holds it back, for the Academy to name. */
 export const getLevelLockedChapter = (user: StoryUser) => {
-  if (!user.rank || user.rank === "STUDENT" || isPromoted(user.rank)) return undefined;
+  if (user.rank !== "GENIN") return undefined;
   const { current, isCurrentActive } = getStoryProgress(user);
   return current && !isCurrentActive && user.level < current.level
     ? current
@@ -407,8 +406,7 @@ export const isLeadQuest = (questId: string) =>
 export const hasLeadsToShow = (story: ReturnType<typeof getStoryProgress>) =>
   story.openLeadIds.length > 0 || story.activeLeadIds.length > 0;
 
-const isPromoted = (rank: string | null | undefined) =>
-  !!rank && rank !== "STUDENT" && rank !== "GENIN";
+const isPromoted = (rank: UserRank) => rank !== "STUDENT" && rank !== "GENIN";
 
 /** Optional chapters never reach players already past the next mainline chapter. */
 const isRetired = (chapter: BlacksteelChapter, user: StoryUser) =>

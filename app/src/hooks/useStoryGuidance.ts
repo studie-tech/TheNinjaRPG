@@ -10,6 +10,7 @@ import {
   getStoryDockItem,
   getStoryProgress,
   isSystemUnlocked,
+  type StoryDockItem,
   type StorySystemId,
   type StoryUser,
 } from "@/libs/storyGuidance";
@@ -68,8 +69,7 @@ export const useStoryGuidance = () => {
  * done, how much the chapter's navigation level shows of that, and the controls to point
  * at, on the way to its page or on the page itself. Undefined while no chapter is under way.
  */
-export const useStoryObjectiveGuidance = () => {
-  const { item } = useStoryGuidance();
+export const useStoryObjectiveGuidance = (item: StoryDockItem | null) => {
   const pathname = usePublicPathname();
   const { data: user } = useUserDataSelector(selectGuidedQuestUser);
   if (!user || item?.kind !== "chapterActive") return undefined;

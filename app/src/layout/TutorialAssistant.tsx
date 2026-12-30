@@ -939,9 +939,9 @@ const PlayerTutorialAssistant: React.FC<
   const isPlaceSettling = settledPlaceKey !== placeKey;
 
   // Once the trials are over the story leads: its chapter and Leads come before other quests.
-  const { story, user: storyUser } = useStoryGuidance();
+  const { story, item, user: storyUser } = useStoryGuidance();
   // A Mission Hall quest that counts towards the chapter comes first, so its claim shows.
-  const objectiveGuidance = useStoryObjectiveGuidance();
+  const objectiveGuidance = useStoryObjectiveGuidance(item);
   const storyQuestIds = [
     ...(objectiveGuidance?.focus.countsFor ? [objectiveGuidance.focus.questId] : []),
     ...(story?.currentQuestId ? [story.currentQuestId] : []),

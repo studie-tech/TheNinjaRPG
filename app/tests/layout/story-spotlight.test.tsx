@@ -38,16 +38,21 @@ afterEach(() => {
 });
 
 /** Render the story ring over one target that marks its outline as `shape`. */
-const ringTarget = (
-  shape?: "hex",
-  pin?: string,
-  {
-    id = "story-target",
-    isHidden = false,
-    box = new DOMRect(100, 100, 80, 40),
-    parent = document.body,
-  } = {},
-) => {
+const ringTarget = ({
+  shape,
+  pin,
+  id = "story-target",
+  isHidden = false,
+  box = new DOMRect(100, 100, 80, 40),
+  parent = document.body,
+}: {
+  shape?: "hex";
+  pin?: string;
+  id?: string;
+  isHidden?: boolean;
+  box?: DOMRect;
+  parent?: HTMLElement;
+} = {}) => {
   const target = document.createElement("div");
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
@@ -87,14 +92,14 @@ describe("story spotlight", () => {
   });
 
   it("rings a map tile as its hex", async () => {
-    ringTarget("hex");
+    ringTarget({ shape: "hex" });
     await waitFor(() =>
       expect(document.querySelector("[data-spotlight-keep] polygon")).not.toBeNull(),
     );
   });
 
   it("keeps a pin standing on the tile in front of its ring", async () => {
-    ringTarget("hex", "0.25,-0.5,0.5,1");
+    ringTarget({ shape: "hex", pin: "0.25,-0.5,0.5,1" });
     await waitFor(() =>
       expect(
         document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
@@ -108,7 +113,7 @@ describe("story spotlight", () => {
   });
 
   it("keeps a figure standing on the tile in front of its ring", async () => {
-    ringTarget("hex", "0.35,-0.45,0.3,1.45,figure");
+    ringTarget({ shape: "hex", pin: "0.35,-0.45,0.3,1.45,figure" });
     await waitFor(() =>
       expect(
         document.querySelector("[data-spotlight-keep] mask polygon[fill='black']"),
@@ -125,7 +130,7 @@ describe("story spotlight", () => {
       item: { kind: "chapterReady", navigation: "G3" },
     } as never);
     vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
-    const { rerender } = ringTarget(undefined, undefined, {
+    const { rerender } = ringTarget({
       id: "tutorial-academy",
       isHidden: true,
     });
@@ -147,7 +152,7 @@ describe("story spotlight", () => {
       } as never);
     vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
     mockItem({ kind: "assignXp", experience: 17_500 });
-    ringTarget(undefined, undefined, { id: "tutorial-unassigned-stats" });
+    ringTarget({ id: "tutorial-unassigned-stats" });
     await waitFor(() =>
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
@@ -156,7 +161,7 @@ describe("story spotlight", () => {
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
     // The confirmation stands in a dialog over the page.
     mockItem({ kind: "levelUp", level: 6 });
-    ringTarget(undefined, undefined, {
+    ringTarget({
       id: "tutorial-level-up-modal-proceed",
       isHidden: true,
     });
@@ -171,7 +176,7 @@ describe("story spotlight", () => {
       item: { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
     } as never);
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
-    ringTarget(undefined, undefined, {
+    ringTarget({
       id: "tutorial-specialization-options",
       box: new DOMRect(20, 350, 350, 1500),
     });
@@ -194,7 +199,7 @@ describe("story spotlight", () => {
     const box = new DOMRect(100, 480, 120, 40);
     const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
     try {
-      ringTarget(undefined, undefined, { parent: page, box });
+      ringTarget({ parent: page, box });
       expect(page.scrollBy).toHaveBeenCalledWith({
         top: box.top - window.innerHeight * 0.2,
         behavior: "auto",
@@ -207,7 +212,7 @@ describe("story spotlight", () => {
       vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
         item: { kind: "chapterActive" },
       } as never);
-      ringTarget(undefined, undefined, { parent: confirmation, box, isHidden: true });
+      ringTarget({ parent: confirmation, box, isHidden: true });
       await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
       expect(page.scrollBy).toHaveBeenCalledTimes(1);
     } finally {
