@@ -4,7 +4,6 @@ import { format } from "date-fns";
 import { AlertCircle, Mail, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,12 +16,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useEmailReminder } from "@/hooks/useEmailReminder";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
-import { showMutationToast } from "@/libs/toast";
-import type { BaseServerResponse } from "@/validators/base";
 
 /** Render the emailsettings screen independently of its route adapter. */
 export function EmailReminderScreen() {
@@ -44,41 +42,22 @@ const EmailReminderContent: React.FC = () => {
   const email = searchParams.get("email");
   const secret = searchParams.get("secret");
 
-  // Get email reminder data
+  const { query, toggleMutation, deleteMutation } = useEmailReminder({
+    email: email ?? "",
+    secret: secret ?? "",
+  });
   const {
     data: reminderData,
     isLoading: isReminderLoading,
     isError,
     isFetching,
     refetch,
-  } = api.misc.getEmailReminder.useQuery(
-    { email: email || "", secret: secret || "" },
-    {
-      enabled: !!email && !!secret,
-      // External cleanup can revoke a live link. A missing link stays invalid.
-      staleTime: (query) => (query.state.data ? 0 : Infinity),
-    },
-  );
-
-  const reminderMutationOptions = {
-    onMutate: () => {
-      document.body.style.cursor = "wait";
-    },
-    onSettled: () => {
-      document.body.style.cursor = "default";
-    },
-    onSuccess: async (data: BaseServerResponse) => {
-      showMutationToast(data, { hideSuccess: true });
-      // Keep settings hidden until the read confirms the link is still valid.
-      await refetch();
-    },
-  };
-  const toggleMutation = api.misc.toggleEmailReminder.useMutation(
-    reminderMutationOptions,
-  );
-  const deleteMutation = api.misc.deleteEmailReminder.useMutation(
-    reminderMutationOptions,
-  );
+  } = query;
+  const deletion =
+    deleteMutation.variables?.email === email &&
+    deleteMutation.variables?.secret === secret
+      ? deleteMutation.data
+      : undefined;
 
   // Handle toggle
   const handleToggle = (disabled: boolean) => {
@@ -111,8 +90,8 @@ const EmailReminderContent: React.FC = () => {
     <>
       {isReminderLoading || toggleMutation.isPending || deleteMutation.isPending ? (
         <EmailReminderSkeleton />
-      ) : deleteMutation.data?.success ? (
-        <FeedbackAlert feedback={deleteMutation.data} />
+      ) : deletion?.success ? (
+        <FeedbackAlert feedback={deletion} />
       ) : isError || !reminderData ? (
         <Card className="border-destructive">
           <CardHeader>

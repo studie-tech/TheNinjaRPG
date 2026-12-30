@@ -788,6 +788,7 @@ export const emailReminder = mysqlTable(
   (table) => {
     return {
       userIdIdx: index("EmailReminder_userId_idx").on(table.userId),
+      secretIdx: index("EmailReminder_secret_idx").on(table.secret),
     };
   },
 );

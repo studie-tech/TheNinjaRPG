@@ -22,10 +22,12 @@ import {
 import { deferred } from "../../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
+const link = { email: "ninja@example.com", secret: "s3cret" };
+const reminderKey = getQueryKey(testApi.misc.getEmailReminder, link, "query");
 const missingReminderMessage = "This email is not registered for email reminders.";
 const missingReminder = { success: false, message: "Email reminder not found" };
 const readReminder = vi.fn(async () => reminder);
-const remove = vi.fn((_input: unknown) => {
+const remove = vi.fn(async (_input: unknown) => {
   if (!reminder) return missingReminder;
   if (deleteResult.success) reminder = null;
   return deleteResult;
@@ -49,7 +51,7 @@ beforeEach(() => {
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
   vi.spyOn(navigation, "useSearchParams").mockReturnValue(
-    new URLSearchParams({ email: "ninja@example.com", secret: "s3cret" }) as never,
+    new URLSearchParams(link) as never,
   );
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
@@ -67,20 +69,21 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
-const renderPage = () =>
-  render(
-    <TrpcTestProviders
-      client={fakeTrpcClient((path, input) => {
-        if (path === "misc.getEmailReminder") return readReminder();
-        if (path === "misc.deleteEmailReminder") return remove(input);
-        if (path === "misc.toggleEmailReminder" && !reminder) return missingReminder;
-        throw new Error(`Unexpected email reminder operation: ${path}`);
-      })}
-      queryClient={queryClient}
-    >
-      <EmailReminderPage />
-    </TrpcTestProviders>,
-  );
+const page = () => (
+  <TrpcTestProviders
+    client={fakeTrpcClient((path, input) => {
+      if (path === "misc.getEmailReminder") return readReminder();
+      if (path === "misc.deleteEmailReminder") return remove(input);
+      if (path === "misc.toggleEmailReminder" && !reminder) return missingReminder;
+      throw new Error(`Unexpected email reminder operation: ${path}`);
+    })}
+    queryClient={queryClient}
+  >
+    <EmailReminderPage />
+  </TrpcTestProviders>
+);
+
+const renderPage = () => render(page());
 
 const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
   fireEvent.click(await view.findByRole("button", { name: "Delete" }));
@@ -99,24 +102,48 @@ it("deletes the reminder only after the deletion is confirmed", async () => {
   const view = renderPage();
   await confirmDelete(view);
   await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
-  expect(remove).toHaveBeenCalledWith({ email: "ninja@example.com", secret: "s3cret" });
+  expect(remove).toHaveBeenCalledWith(link);
   expect((await view.findByRole("status")).textContent).toBe(deleteResult.message);
-  await waitFor(() =>
-    expect(
-      queryClient.getQueryData(
-        getQueryKey(
-          testApi.misc.getEmailReminder,
-          {
-            email: "ninja@example.com",
-            secret: "s3cret",
-          },
-          "query",
-        ),
-      ),
-    ).toBeNull(),
-  );
+  expect(queryClient.getQueryData(reminderKey)).toBeNull();
+  expect(readReminder).toHaveBeenCalledTimes(1);
   expect(view.queryByText(/There was a problem loading/)).toBeNull();
   expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+it("rechecks the link if its cached revision changes during deletion", async () => {
+  const pending = deferred<typeof deleteResult>();
+  remove.mockReturnValueOnce(pending.promise);
+  const view = renderPage();
+  await confirmDelete(view);
+  queryClient.setQueryData(reminderKey, { ...reminder, disabled: true });
+  reminder = null;
+  pending.resolve(deleteResult);
+  expect((await view.findByRole("status")).textContent).toBe(deleteResult.message);
+  expect(readReminder).toHaveBeenCalledTimes(2);
+  expect(queryClient.getQueryData(reminderKey)).toBeNull();
+});
+
+it("applies a delayed deletion only to the original link", async () => {
+  const pending = deferred<typeof deleteResult>();
+  remove.mockReturnValueOnce(pending.promise);
+  const view = renderPage();
+  await confirmDelete(view);
+  const other = { ...link, secret: "another" };
+  vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+    new URLSearchParams(other) as never,
+  );
+  view.rerender(page());
+  await waitFor(() => expect(readReminder).toHaveBeenCalledTimes(2));
+  pending.resolve(deleteResult);
+  expect(await view.findByRole("switch")).toBeTruthy();
+  expect(view.queryByRole("status")).toBeNull();
+  expect(queryClient.getQueryData(reminderKey)).toBeNull();
+  expect(
+    queryClient.getQueryData(
+      getQueryKey(testApi.misc.getEmailReminder, other, "query"),
+    ),
+  ).toEqual(reminder);
+  expect(readReminder).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the reminder controls available after a rejected deletion", async () => {
