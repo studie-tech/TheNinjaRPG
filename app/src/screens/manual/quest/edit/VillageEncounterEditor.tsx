@@ -945,7 +945,7 @@ export function PostDialogueEditor({
             Let players visit a resident for optional conversations. Progress and
             rewards stay on the quest card.
           </p>
-          {quest.questType === "story" &&
+          {(quest.questType === "story" || quest.questType === "pvp") &&
             quest.consecutiveObjectives &&
             !quest.teamEnabled &&
             objectives.some(isReaderChoice) && (

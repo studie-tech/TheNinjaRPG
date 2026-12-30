@@ -699,7 +699,7 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
-  it.each(["hunting", "gathering"] as const)(
+  it.each(["hunting", "gathering", "pvp"] as const)(
     "offers a private reader for an authored %s route only during its season",
     (questType) => {
       const history = trackerUser([{ ...intro, questType }]).userQuests;

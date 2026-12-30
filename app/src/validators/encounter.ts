@@ -669,6 +669,7 @@ export function encounterProblem(quest: EncounterQuest) {
           (isPetTaskQuestType(quest.questType) ||
             quest.questType === "special" ||
             quest.questType === "story" ||
+            quest.questType === "pvp" ||
             quest.questType === "overworld") &&
           visit.meeting.reader
         )) ||
@@ -676,7 +677,7 @@ export function encounterProblem(quest: EncounterQuest) {
       !quest.consecutiveObjectives ||
       !choices.length
     )
-      return "A map conversation needs a solo, consecutive story, event, overworld, Special, hunting or gathering quest with a choice in the Logbook.";
+      return "A map conversation needs a solo, consecutive story, event, overworld, PvP, Special, hunting or gathering quest with a choice in the Logbook.";
     const available = new Set(choices.map((o) => o.id));
     for (const speaker of visit.meeting.speakers ?? []) {
       if (speaker.reader.resident.isDutyOfficer || speaker.reader.resident.onVisit)
