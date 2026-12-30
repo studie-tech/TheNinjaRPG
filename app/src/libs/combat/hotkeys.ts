@@ -1,3 +1,17 @@
+import {
+  IMG_BASIC_ATTACK,
+  IMG_BASIC_CLEANSE,
+  IMG_BASIC_CLEAR,
+  IMG_BASIC_DEFENSIVE_STANCE,
+  IMG_BASIC_FLEE,
+  IMG_BASIC_HEAL,
+  IMG_BASIC_MEDITATE,
+  IMG_BASIC_MOVE,
+  IMG_BASIC_OFFENSIVE_STANCE,
+  IMG_BASIC_REPLACEMENT_TECHNIQUE,
+  IMG_BASIC_WAIT,
+} from "@/drizzle/constants";
+
 /**
  * Battle hotkeys bind a key to an action id, never to a slot: the action list
  * changes mid-fight (stealth, disarm, summon prevention), so a slot-based key
@@ -23,19 +37,31 @@ export const HOTKEY_KEYS = [
   "/",
 ] as const;
 
-/** Basic action ids that can carry a key, in the order players see them. */
+/** Basic actions that can carry a key, in the order players see them. */
 export const BASIC_HOTKEY_ACTIONS = [
-  { id: "basicAttack", name: "Basic Attack" },
-  { id: "move", name: "Move" },
-  { id: "basicHeal", name: "Basic Heal" },
-  { id: "meditate", name: "Meditate" },
-  { id: "clear", name: "Clear" },
-  { id: "cleanse", name: "Cleanse" },
-  { id: "offensiveStance", name: "Offensive Stance" },
-  { id: "defensiveStance", name: "Defensive Stance" },
-  { id: "replacementTechnique", name: "Replacement Technique" },
-  { id: "flee", name: "Flee" },
-  { id: "wait", name: "End Turn" },
+  { id: "basicAttack", name: "Basic Attack", image: IMG_BASIC_ATTACK },
+  { id: "move", name: "Move", image: IMG_BASIC_MOVE },
+  { id: "basicHeal", name: "Basic Heal", image: IMG_BASIC_HEAL },
+  { id: "meditate", name: "Meditate", image: IMG_BASIC_MEDITATE },
+  { id: "clear", name: "Clear", image: IMG_BASIC_CLEAR },
+  { id: "cleanse", name: "Cleanse", image: IMG_BASIC_CLEANSE },
+  {
+    id: "offensiveStance",
+    name: "Offensive Stance",
+    image: IMG_BASIC_OFFENSIVE_STANCE,
+  },
+  {
+    id: "defensiveStance",
+    name: "Defensive Stance",
+    image: IMG_BASIC_DEFENSIVE_STANCE,
+  },
+  {
+    id: "replacementTechnique",
+    name: "Replacement Technique",
+    image: IMG_BASIC_REPLACEMENT_TECHNIQUE,
+  },
+  { id: "flee", name: "Flee", image: IMG_BASIC_FLEE },
+  { id: "wait", name: "End Turn", image: IMG_BASIC_WAIT },
 ] as const;
 
 /** Keys the basics start with; a loadout's own entries override them. */

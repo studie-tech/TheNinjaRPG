@@ -29,6 +29,8 @@ interface ConfirmProps {
   /** Ignore the second half of a double tap, or a held Enter, on the trigger. */
   guardsSecondPress?: boolean;
   disabled?: boolean;
+  /** It was asked for before its trigger was there, such as from a menu. */
+  startsOpen?: boolean;
   /** Classes for the trigger; `className` styles the dialog. */
   triggerClassName?: string;
   /** Accessible name for a trigger without visible text (required for icon triggers). */
@@ -59,7 +61,7 @@ interface ConfirmProps {
  */
 export const Confirm: React.FC<ConfirmProps> = (props) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [showModal, setShowModal] = useState<boolean>(false);
+  const [showModal, setShowModal] = useState<boolean>(!!props.startsOpen);
   const { onAccept } = props;
   const close = () => setShowModal(false);
   const footerExtra =
@@ -89,7 +91,7 @@ export const Confirm: React.FC<ConfirmProps> = (props) => {
         }}
         className={cn(
           !isButtonTrigger &&
-            "inline-flex items-center rounded-md text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+            "focus-visible:ring-ring inline-flex items-center rounded-md text-left focus-visible:ring-2 focus-visible:outline-hidden",
           props.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           props.triggerClassName,
         )}

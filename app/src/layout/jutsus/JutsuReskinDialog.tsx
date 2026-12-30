@@ -27,7 +27,7 @@ import { jutsuReskinCreateSchema } from "@/validators/jutsu";
  * form with its rules, then the question what it costs. Closing either forgets the draft.
  */
 export function JutsuReskinDialog(props: JutsuReskinProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(!!props.startsOpen);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const { jutsuType } = props.userJutsu.jutsu;
   return (
@@ -323,6 +323,8 @@ const ReskinRestrictions = () => (
 );
 
 interface JutsuReskinProps {
+  /** It was asked for before its button was there. */
+  startsOpen?: boolean;
   userJutsu: UserJutsuWithRelations;
   userData: NonNullable<UserWithRelations>;
   usedReskins: number;

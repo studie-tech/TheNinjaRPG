@@ -171,6 +171,7 @@ export const effectRows = (
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
       amount: amountText(power, unit, amounts, use?.locale),
+      amounts,
       value: valueText(scope, power, unit, rounds, amounts, false, use?.locale),
       fullValue: valueText(scope, power, unit, rounds, amounts, true, use?.locale),
       counted: countedText(tag),
@@ -235,7 +236,10 @@ export const effectText = (row: EffectRow, element?: string) => {
 };
 
 /** "scales with your highest general", "for Fire": what an effect follows. */
-const scalesWithText = ({ type, scalesWith }: EffectRow) => {
+export const scalesWithText = ({
+  type,
+  scalesWith,
+}: Pick<EffectRow, "type" | "scalesWith">) => {
   const names = scalesWith.map(scopeName);
   if (names.length === 0) return "";
   // Damage grows with these; other effects are limited to them.
@@ -1242,6 +1246,8 @@ export type EffectRow = {
   stat: string;
   /** Its strength alone, without sign, reach or duration: "27", "60%", "100%, 500 health". */
   amount: string;
+  /** The amounts it carries beside its power: "500 health", "−40 AP". */
+  amounts: string[];
   /** Its amount and duration in plain words: "27 Fire", "+60%, 2 rounds". */
   value: string;
   /** The same with every name it applies to, where `value` only counts them. */

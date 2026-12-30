@@ -77,7 +77,7 @@ export function JutsuLoadoutMenu({
             type="button"
             aria-label="Jutsu options"
             title="Jutsu options"
-            className="flex h-[36px] w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-current pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+            className="flex h-[36px] w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-current/10 focus-visible:ring-2 focus-visible:ring-current pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
           >
             <Ellipsis className="h-[18px] w-[18px]" aria-hidden />
           </button>

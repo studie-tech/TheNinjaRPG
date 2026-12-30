@@ -76,7 +76,7 @@ export function JutsuDragFollower({
         alt=""
         width={96}
         height={96}
-        className="bg-card ml-[4px] h-[64px] w-[64px] -rotate-4 rounded-[12px] object-contain shadow-[0_10px_22px_rgb(0_0_0/0.45)] motion-reduce:rotate-0"
+        className="bg-card ml-[4px] h-[64px] w-[64px] -rotate-4 rounded-[12px] object-cover shadow-[0_10px_22px_rgb(0_0_0/0.45)] motion-reduce:rotate-0"
       />
     </DragFollower>
   );

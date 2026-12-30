@@ -1,8 +1,10 @@
+import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { EVOLUTION_STAT_FIELDS, isEvolution } from "@/libs/evolution";
-import { effectText, roundsText } from "@/libs/itemStats";
+import { roundsText } from "@/libs/itemStats";
 import { getJutsuElements } from "@/libs/jutsu";
-import { compareJutsuLevels } from "@/libs/jutsuDisplay";
+import { compareJutsuEffects, fillJutsuSentence } from "@/libs/jutsuDisplay";
+import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { showUserRank } from "@/libs/profile";
 import {
   formatAttackMethod,
@@ -11,7 +13,7 @@ import {
   formatEnumLabel,
 } from "@/utils/string";
 
-/** A jutsu's elements and class in a few words: "Lightning Ninjutsu", "Bloodline". */
+/** A jutsu's elements and class in a few words: "Lightning Ninjutsu", "Bloodline jutsu". */
 export const getJutsuKind = (
   jutsu: Pick<
     Jutsu,
@@ -20,23 +22,34 @@ export const getJutsuKind = (
 ) => {
   const { statClassification } = jutsu;
   const isClassed = !!statClassification && statClassification !== "None";
-  const kind = isClassed
-    ? statClassification
-    : jutsu.jutsuType === "BLOODLINE"
-      ? "Bloodline"
-      : "General";
-  return [getJutsuElements(jutsu).join(", "), kind].filter(Boolean).join(" ");
+  const elements = getJutsuElements(jutsu).join(", ");
+  if (isClassed) return [elements, statClassification].filter(Boolean).join(" ");
+  if (jutsu.jutsuType === "BLOODLINE")
+    return elements ? `${elements} bloodline jutsu` : "Bloodline jutsu";
+  return `${elements || "General"} jutsu`;
 };
 
-/** What decides when and where a jutsu can be used, always shown with it. */
-export const getJutsuFacts = (
+/** What using a jutsu takes and how far it reaches, each a number with its unit. */
+export const getJutsuUse = (
   jutsu: Pick<Jutsu, "actionCostPerc" | "cooldown" | "range" | "target">,
-): JutsuDetailRow[] => [
-  { label: "Action cost", value: `${jutsu.actionCostPerc} AP` },
-  { label: "Cooldown", value: roundsText(jutsu.cooldown) },
-  { label: "Range", value: jutsu.target === "SELF" ? "Self" : `${jutsu.range}` },
-  { label: "Target", value: formatAttackTarget(jutsu.target) },
+): (JutsuDetailRow & { key: "action" | "cooldown" | "range" })[] => [
+  { key: "action", label: "Action cost", value: `${jutsu.actionCostPerc} AP` },
+  { key: "cooldown", label: "Cooldown", value: roundsText(jutsu.cooldown) },
+  {
+    key: "range",
+    label: "Range",
+    value:
+      jutsu.target === "SELF"
+        ? "Yourself"
+        : `${jutsu.range} ${jutsu.range === 1 ? "tile" : "tiles"}`,
+  },
 ];
+
+/** Whom a jutsu is aimed at and what it hits: "Other player, area: circle around target". */
+export const getJutsuAim = (jutsu: Pick<Jutsu, "target" | "method">) =>
+  jutsu.target === "SELF" && jutsu.method === "SINGLE"
+    ? "Yourself"
+    : `${formatAttackTarget(jutsu.target)}, ${lowerFirst(formatAttackMethod(jutsu.method))}`;
 
 /**
  * Everything else about a jutsu in plain words: how it is classed, where and with what it
@@ -69,7 +82,10 @@ export const getJutsuDetailRows = (
       value: jutsu.jutsuWeapon === "NONE" ? null : formatEnumLabel(jutsu.jutsuWeapon),
     },
     { label: "Battle type", value: formatBattleUsageType(jutsu.battleUsageType) },
-    { label: "Method", value: formatAttackMethod(jutsu.method) },
+    {
+      label: "Highest level",
+      value: `${getJutsuMaxLevel(jutsu)}, by training ${JUTSU_LEVEL_CAP}`,
+    },
     {
       label: "Needs rank",
       value: showUserRank({ rank: jutsu.requiredRank, isOutlaw: names.isOutlaw }),
@@ -99,11 +115,11 @@ export const getJutsuDetailRows = (
 };
 
 /**
- * Each effect of a jutsu at one level as a heading and what it means: whom it touches, what
- * it scales with, how it grows and whether it acts in the round of the cast.
+ * What the sentences of a jutsu's effects leave out: how each grows, whether it acts in the
+ * round of the cast and what else sets it apart. Effects without more to say are left out.
  * @param element - the viewer's own element, which elemental damage takes
  */
-export const getJutsuEffectTexts = (
+export const getJutsuEffectFacts = (
   jutsu: Jutsu,
   level: number,
   element?: string,
@@ -113,12 +129,21 @@ export const getJutsuEffectTexts = (
       "instant" in effect && effect.instant ? [`${effect.type}-${index}`] : [],
     ),
   );
-  return compareJutsuLevels(jutsu, level, null).flatMap(({ key, effect }) => {
-    if (!effect) return [];
-    const facts = instant.has(key) ? [...effect.facts, "Acts at once"] : effect.facts;
-    return [{ key, ...effectText({ ...effect, facts }, element) }];
+  return compareJutsuEffects(jutsu, level, null).flatMap((row) => {
+    const { key, effect } = row;
+    const facts = [
+      effect.type === "elementaldamage" && element && `Yours is ${element}`,
+      ...effect.facts.filter((fact) => fact !== "Affects yourself"),
+      effect.counted,
+      instant.has(key) && "Acts at once",
+    ].filter(Boolean);
+    return facts.length > 0
+      ? [{ key, title: fillJutsuSentence(row), text: facts.join(". ") }]
+      : [];
   });
 };
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** For a skill or bloodline the viewer cannot look up. */
 const UNKNOWN = "Not known";

@@ -59,6 +59,14 @@ export const SHEET_HEAD =
 export const DARK_SURFACE =
   "border-white/10 bg-[color-mix(in_oklab,black_70%,hsl(var(--primary)))] text-[#f6ead6]";
 
+/**
+ * A window's frame in the tone of the styling: light ones tint their card with the primary
+ * colour, dark ones take the dark surface. Quieter text and fills on it are shares of the
+ * current colour, so they follow both.
+ */
+export const FRAME_SURFACE =
+  "border-primary/30 bg-muted supports-[color:color-mix(in_oklab,red,red)]:bg-[color-mix(in_oklab,hsl(var(--primary))_20%,hsl(var(--card)))] text-foreground dark:border-white/10 dark:supports-[color:color-mix(in_oklab,red,red)]:bg-[color-mix(in_oklab,black_70%,hsl(var(--primary)))] dark:text-[#f6ead6]";
+
 /** The name of a window's group of choices. */
 export const GROUP_TITLE =
   "mt-[14px] mb-[8px] font-bold text-scaled-13/16 text-muted-foreground";

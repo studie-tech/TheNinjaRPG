@@ -42,22 +42,17 @@ export function MyJutsuScreen() {
       />
       {userJutsus && (
         // Keep hotkey setup out of the way without a mouse or trackpad.
-        <div className="not-any-pointer-fine:hidden">
-          <ContentBox
-            title="Battle Hotkeys"
-            subtitle="Keys for your equipped jutsu and basic actions"
-            initialBreak={true}
-          >
-            <LoadoutHotkeysPanel
-              actions={userJutsus
-                .filter((row) => row.equipped)
-                .map((row) => ({
-                  id: row.jutsuId,
-                  name: row.jutsu.name,
-                  hidden: row.jutsu.hidden,
-                }))}
-            />
-          </ContentBox>
+        <div className="mt-3 not-any-pointer-fine:hidden">
+          <LoadoutHotkeysPanel
+            actions={userJutsus
+              .filter((row) => row.equipped)
+              .map(({ jutsuId, jutsu }) => ({
+                id: jutsuId,
+                name: jutsu.name,
+                image: jutsu.image,
+                hidden: jutsu.hidden,
+              }))}
+          />
         </div>
       )}
       {returnsAt && returnsAt > new Date() && (

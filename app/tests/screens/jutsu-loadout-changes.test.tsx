@@ -143,9 +143,25 @@ describe("choosing a place", () => {
     );
     press("Equip", await openTile("Mend"));
     expect(focused()).toBe("worn3");
-    press("Equip", await openTile("Titan"));
+    // Missing requirements stay missing whatever leaves the loadout.
+    const titan = within(await openTile("Titan"));
     expect(
-      within(bar()).getByText("Titan cannot replace any of these. Needs level 90"),
+      titan.getByRole<HTMLButtonElement>("button", {
+        name: "Cannot equip: Needs level 90",
+      }).disabled,
+    ).toBe(true);
+  });
+
+  it("says when a jutsu can replace none of them", async () => {
+    fillBar();
+    server.limits = [
+      { category: "heal", unrankedMaxEquipped: 0, rankedMaxEquipped: 0 },
+    ];
+    const queries = await show();
+    await waitFor(() => expect(queries.isFetching()).toBe(0));
+    press("Equip", await openTile("Mend"));
+    expect(
+      within(bar()).getByText("Mend cannot replace any of these. Heal: 0 of 0"),
     ).toBeTruthy();
     expect(focused()).toBe("Cancel");
   });
@@ -248,7 +264,7 @@ describe("choosing a place", () => {
     expect(choices()).toEqual([]);
   });
 
-  it("names a reached limit while places are free, without asking the server", async () => {
+  it("offers to replace one while places are free but a limit is reached", async () => {
     server.rows[0] = owned("fireball", {
       equipped: true,
       effects: [makeTag("heal", { power: 10 })],
@@ -256,12 +272,14 @@ describe("choosing a place", () => {
     const queries = await show();
     await waitFor(() => expect(queries.isFetching()).toBe(0));
     const panel = await openTile("Mend");
-    press("Equip", panel);
-    expect((await within(panel).findByRole("alert")).textContent).toBe(
-      "You cannot equip more than 1 heal jutsu",
-    );
+    const button = within(panel).getByRole("button", { name: "Replace one" });
+    expect(button.textContent).toContain("Heal: 1 of 1");
+    fireEvent.click(button);
+    expect(focused()).toBe("fireball");
     expect(changes()).toEqual([]);
-    expect(choices()).toEqual([]);
+    fireEvent.click(slot("fireball"));
+    await waitFor(() => expect(slotNames()).toContain("Mend"));
+    expect(slotNames()).not.toContain("Fireball");
   });
 
   it("leaves the decision to the server while the limits cannot be read", async () => {
@@ -428,7 +446,7 @@ describe("dragging", () => {
   it("marks the target, dims the source and frames the list", async () => {
     await show();
     await dragOver(slot("quake"), slot("fireball"));
-    expect(slot("fireball").className).toContain("ring-green-400");
+    expect(slot("fireball").className).toContain("ring-success");
     expect(slot("quake").className).toContain("opacity-35");
     const frame = () => document.querySelector<HTMLElement>("[data-jutsu-list-drop]");
     expect(frame()?.dataset.jutsuListDrop).toBe("");
@@ -436,7 +454,7 @@ describe("dragging", () => {
     pointer("move", document.body, { x: 80 });
     await nextFrame();
     expect(frame()?.dataset.jutsuListDrop).toBe("over");
-    expect(slot("fireball").className).not.toContain("ring-green-400");
+    expect(slot("fireball").className).not.toContain("ring-success");
     expect(pressEscape()).toBe(false);
     expect(frame()).toBeNull();
     expect(slot("quake").className).not.toContain("opacity-35");
@@ -461,13 +479,13 @@ describe("dragging", () => {
       );
     pointer("down", tile("Mend"));
     pointer("move", tile("Mend"), { x: 30 });
-    expect(limits()).toEqual(["Heal 1 of 1", "Damage 1 of 5"]);
+    expect(limits()).toEqual(["Heal1/1", "Damage1/5"]);
     under = slot("quake");
     pointer("move", document.body, { x: 60 });
     await nextFrame();
     expect(label()).toEqual(["Mend", "Heal: 1 of 1"]);
-    expect(slot("quake").className).toContain("ring-red-400");
-    expect(limits()).toEqual(["Heal 2 of 1", "Damage 0 of 5"]);
+    expect(slot("quake").className).toContain("ring-destructive");
+    expect(limits()).toEqual(["Heal2/1", "Damage0/5"]);
     drop();
     expect(changes()).toEqual([]);
     expect(within(bar()).getByRole("alert").textContent).toBe(

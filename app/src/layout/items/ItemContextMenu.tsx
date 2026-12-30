@@ -44,11 +44,19 @@ export type CardAction = "sell" | "meal" | "consume" | "split" | "variants" | "r
  */
 export function TileMenu({
   entries,
+  isMouseOnly = false,
   children,
 }: {
-  entries: (later: Later) => React.ReactNode;
+  entries: (later: TileMenuLater) => React.ReactNode;
+  /** Where a long press means something else, such as a drag. */
+  isMouseOnly?: boolean;
   children: React.ReactNode;
 }) {
+  // The menu leaves alone what is prevented here.
+  const ignoreTouch = (event: React.PointerEvent | React.MouseEvent) => {
+    if (isMouseOnly && (event.nativeEvent as PointerEvent).pointerType === "touch")
+      event.preventDefault();
+  };
   const openedAt = useRef(0);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const pending = useRef<((trigger: HTMLButtonElement | null) => void) | null>(null);
@@ -61,6 +69,8 @@ export function TileMenu({
       <ContextMenuTrigger
         ref={triggerRef}
         className="contents"
+        onPointerDown={ignoreTouch}
+        onContextMenu={ignoreTouch}
         onClickCapture={(event) => {
           if (Date.now() - openedAt.current < LONG_PRESS_CLICK_MS) {
             event.preventDefault();
@@ -116,7 +126,7 @@ function ItemMenuEntries({
   onSetHotkey,
   storage,
   onFavorite,
-}: Omit<ItemContextMenuProps, "children"> & { later: Later }) {
+}: Omit<ItemContextMenuProps, "children"> & { later: TileMenuLater }) {
   const { item } = userItem;
   const itemSlots = useItemSlots();
   const look = applyActiveVariant(userItem);
@@ -333,7 +343,9 @@ const MENU =
 /** A click right after the menu opened is the end of a long press, not a selection. */
 const LONG_PRESS_CLICK_MS = 700;
 
-type Later = (action: (trigger: HTMLButtonElement | null) => void) => () => void;
+export type TileMenuLater = (
+  action: (trigger: HTMLButtonElement | null) => void,
+) => () => void;
 
 interface ItemContextMenuProps {
   userItem: UserItemWithRelations;

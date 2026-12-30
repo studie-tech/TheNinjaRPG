@@ -41,7 +41,7 @@ export function JutsuTrainingRing({
         width={96}
         height={96}
         draggable={false}
-        className="h-full w-full rounded-full object-contain"
+        className="h-full w-full rounded-full object-cover"
       />
       <svg
         viewBox="0 0 100 100"

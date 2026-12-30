@@ -138,7 +138,7 @@ export function JutsuQueueRow({
                     width={96}
                     height={96}
                     draggable={false}
-                    className="h-full w-full object-contain"
+                    className="h-full w-full object-cover"
                   />
                 )}
               </span>

@@ -11,10 +11,13 @@ export function JutsuForgetDialog({
   userJutsu: { id, level, jutsu },
   forget,
   isDisabled,
+  startsOpen,
 }: {
   userJutsu: UserJutsuWithRelations;
   forget: JutsuActions["forget"];
   isDisabled: boolean;
+  /** It was asked for before its button was there. */
+  startsOpen: boolean;
 }) {
   return (
     <Confirm
@@ -22,6 +25,7 @@ export function JutsuForgetDialog({
       triggerLabel={`Forget ${jutsu.name}`}
       triggerAsChild
       disabled={isDisabled}
+      startsOpen={startsOpen}
       button={<CardActionButton icon={Trash2} label="Forget" />}
       tone="destructive"
       proceed_label="Forget jutsu"

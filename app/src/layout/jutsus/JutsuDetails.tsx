@@ -13,7 +13,6 @@ import type React from "react";
 import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { canFavoriteJutsu, type useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
@@ -25,8 +24,10 @@ import ElementImage from "@/layout/ElementImage";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import { CardActionButton } from "@/layout/items/CardAction";
-import { MAIN_ACTION, THIN_SCROLL } from "@/layout/items/controls";
-import { StatTone } from "@/layout/items/StatTone";
+import { THIN_SCROLL } from "@/layout/items/controls";
+import type { JutsuDetailsAction } from "@/layout/jutsus/JutsuContextMenu";
+import { JutsuEffects, JutsuUse } from "@/layout/jutsus/JutsuEffects";
+import { JutsuEquipButton } from "@/layout/jutsus/JutsuEquipButton";
 import { JutsuEvolveDialog } from "@/layout/jutsus/JutsuEvolveDialog";
 import { JutsuForgetDialog } from "@/layout/jutsus/JutsuForgetDialog";
 import {
@@ -34,7 +35,6 @@ import {
   JutsuReskinDialog,
 } from "@/layout/jutsus/JutsuReskinDialog";
 import {
-  JutsuLevelPicker,
   JutsuTrainButton,
   JutsuTrainingJobs,
   JutsuTrainingNotes,
@@ -48,11 +48,9 @@ import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { getJutsuElements, type getJutsuTransferAllowance } from "@/libs/jutsu";
 import {
   getJutsuDetailRows,
-  getJutsuEffectTexts,
-  getJutsuFacts,
+  getJutsuEffectFacts,
   getJutsuKind,
 } from "@/libs/jutsuDetails";
-import { compareJutsuLevels } from "@/libs/jutsuDisplay";
 import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
@@ -85,6 +83,8 @@ export function JutsuDetails({
   loadout,
   isLoadoutUnavailable,
   choice,
+  isTraining,
+  startsWith,
   actions,
   usedReskins,
   hasReskinRecord,
@@ -101,11 +101,17 @@ export function JutsuDetails({
     level,
     compared: { from, to },
   } = offer;
+  const maxLevel = getJutsuMaxLevel(jutsu);
+  const [isMaxShown, setIsMaxShown] = useState(false);
+  // Learning ends at the first level, so only the highest one is above it.
+  const comparableLevels = [...new Set([to ?? maxLevel, maxLevel])].filter(
+    (entry) => entry > from,
+  );
+  const shownLevel =
+    (isMaxShown ? comparableLevels.at(-1) : comparableLevels[0]) ?? null;
   const [element] = getJutsuElements(jutsu);
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
   const { isBusy } = loadout;
-  const mustReplace = !equipped && loadout.room === "full";
-  const isOverfull = !equipped && loadout.room === "over";
   const refusal =
     loadout.refusal?.change.jutsuId === jutsuId
       ? loadout.refusal.message
@@ -114,13 +120,13 @@ export function JutsuDetails({
     <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
         <div className="flex gap-[12px]">
-          <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[10px] shadow-sm">
+          <span className="relative block h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[12px] shadow-sm @min-[720px]:h-[124px] @min-[720px]:w-[124px]">
             <Image
               src={jutsu.image}
               alt=""
               width={128}
               height={128}
-              className={cn("h-full w-full object-contain", lock && "grayscale")}
+              className={cn("h-full w-full object-cover", lock && "grayscale")}
             />
             {element && (
               <span className="absolute top-[4px] left-[4px] drop-shadow">
@@ -132,7 +138,7 @@ export function JutsuDetails({
               </span>
             )}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
             <div className="-mt-[8px] -mr-[8px] flex justify-end">
               {canFavoriteJutsu(jutsu) && (
                 <Button
@@ -143,7 +149,7 @@ export function JutsuDetails({
                   aria-busy={favorites.isSaving}
                   disabled={!favorites.favoriteJutsuIds}
                   onClick={() => favorites.toggleFavorite(jutsuId)}
-                  className="text-foreground h-[36px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+                  className="text-foreground h-[32px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
                 >
                   <Star
                     className={cn(
@@ -159,7 +165,7 @@ export function JutsuDetails({
                 size="icon"
                 aria-label="Close"
                 onClick={onClose}
-                className="text-foreground h-[36px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+                className="text-foreground h-[32px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
               >
                 <X className="h-[20px] w-[20px]" aria-hidden />
               </Button>
@@ -171,26 +177,31 @@ export function JutsuDetails({
             >
               {jutsu.name}
             </h2>
-            <p className="text-muted-foreground text-scaled-13/17 mt-[4px]">
+            <p className="text-muted-foreground text-scaled-13/17 mt-[2px]">
               {getJutsuKind(jutsu)}
               {activeReskin && ", reskinned"}
             </p>
+            {userJutsu && (
+              <LevelBar
+                level={level}
+                maxLevel={maxLevel}
+                experience={userJutsu.experience}
+                neededExperience={getJutsuXpToLevel(jutsu, level)}
+              />
+            )}
           </div>
         </div>
 
-        {userJutsu && (
-          <LevelBar
-            level={level}
-            maxLevel={getJutsuMaxLevel(jutsu)}
-            experience={userJutsu.experience}
-            neededExperience={getJutsuXpToLevel(jutsu, level)}
-          />
-        )}
-
         {lock && (
-          <p className="text-warning text-scaled-13/17 flex items-start gap-[6px] font-semibold">
-            <Lock className="mt-[1px] h-[14px] w-[14px] shrink-0" aria-hidden />
-            {lock.warning}
+          <p className="border-warning/50 bg-warning/10 text-scaled-13/17 flex items-start gap-[8px] rounded-[11px] border px-[10px] py-[8px]">
+            <Lock
+              className="text-warning mt-[1px] h-[15px] w-[15px] shrink-0"
+              aria-hidden
+            />
+            <span>
+              <b className="text-warning block">You cannot use it now</b>
+              {lock.warning}
+            </span>
           </p>
         )}
 
@@ -205,29 +216,13 @@ export function JutsuDetails({
           <div className="flex flex-col gap-[6px]">
             <div className="flex gap-[8px]">
               {userJutsu && (
-                <Button
-                  variant={equipped || offer.isOffered ? "outline" : "default"}
-                  className={cn(
-                    MAIN_ACTION,
-                    "h-auto min-h-[48px] flex-1 whitespace-normal pointer-coarse:h-auto",
-                    (equipped || offer.isOffered) && "bg-card",
-                  )}
-                  loading={loadout.isPending}
-                  disabled={!loadout.isReady || isBusy || isOverfull}
-                  data-jutsu-choice-start={mustReplace ? "" : undefined}
-                  aria-pressed={mustReplace ? !!choice.row : undefined}
-                  onClick={() => {
-                    if (choice.row && mustReplace) choice.cancel();
-                    else if (mustReplace) choice.start();
-                    else
-                      void loadout.submit({
-                        type: equipped ? "remove" : "place",
-                        jutsuId,
-                      });
-                  }}
-                >
-                  {equipped ? "Unequip" : isOverfull ? "Unequip other first" : "Equip"}
-                </Button>
+                <JutsuEquipButton
+                  userJutsu={userJutsu}
+                  lock={lock}
+                  loadout={loadout}
+                  choice={choice}
+                  isMain={!isTraining}
+                />
               )}
               {offer.isOffered && (
                 <JutsuTrainButton
@@ -235,6 +230,7 @@ export function JutsuDetails({
                   jutsuId={jutsuId}
                   offer={offer}
                   training={training}
+                  isMain={isTraining || !userJutsu}
                 />
               )}
             </div>
@@ -254,16 +250,22 @@ export function JutsuDetails({
             />
           </div>
         )}
-        {offer.isOffered && offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
 
-        <LevelTable rows={compareJutsuLevels(jutsu, from, to)} from={from} to={to} />
+        <JutsuEffects
+          jutsu={jutsu}
+          from={from}
+          to={shownLevel}
+          levels={comparableLevels}
+          onCompare={(next) => setIsMaxShown(next === maxLevel)}
+        />
+        <JutsuUse jutsu={jutsu} from={from} to={shownLevel} />
 
-        {/* Two in a row, with large text one. */}
-        <dl className="text-scaled-13/17 grid grid-cols-[repeat(auto-fit,minmax(calc(124px*var(--font-scale,1)),1fr))] gap-x-[16px]">
-          {getJutsuFacts(jutsu).map((fact) => (
-            <DetailRow key={fact.label} {...fact} />
-          ))}
-        </dl>
+        <div
+          data-reading-text
+          className="border-input/60 text-muted-foreground text-scaled-13/18 border-l-[3px] pl-[10px] italic"
+        >
+          {parseHtml(jutsu.description)}
+        </div>
 
         {actions.feedback && <FeedbackAlert feedback={actions.feedback} foreground />}
         {userJutsu && hasReskinRecord && !activeReskin && (
@@ -286,6 +288,7 @@ export function JutsuDetails({
                 allowance={transferAllowance}
                 isFree={canTransferJutsu(userData)}
                 transferLevel={actions.transferLevel}
+                startsOpen={startsWith === "transfer"}
                 isDisabled={isBusy}
               />
             )}
@@ -302,6 +305,7 @@ export function JutsuDetails({
                 usedReskins={usedReskins}
                 hasRecord={hasReskinRecord}
                 reskin={actions.reskin}
+                startsOpen={startsWith === "reskin"}
                 isDisabled={isBusy}
               />
             )}
@@ -312,7 +316,7 @@ export function JutsuDetails({
                 data-jutsu-choice-start=""
                 aria-pressed={!!choice.row}
                 disabled={!loadout.isReady || loadout.isChanging}
-                onClick={choice.row ? choice.cancel : choice.start}
+                onClick={() => (choice.row ? choice.cancel() : choice.start())}
               />
             )}
             {/* Battle keys belong to the loadout, and need a mouse or keyboard to use. */}
@@ -327,6 +331,7 @@ export function JutsuDetails({
             <JutsuForgetDialog
               userJutsu={userJutsu}
               forget={actions.forget}
+              startsOpen={startsWith === "forget"}
               isDisabled={isBusy}
             />
             {evolutions?.map((evolution) => (
@@ -343,9 +348,6 @@ export function JutsuDetails({
           </fieldset>
         )}
 
-        <div data-reading-text className="text-scaled-13/18">
-          {parseHtml(jutsu.description)}
-        </div>
         <MoreAboutJutsu
           jutsu={jutsu}
           level={from}
@@ -357,7 +359,7 @@ export function JutsuDetails({
   );
 }
 
-/** How far the jutsu is of all its levels, with a mark where the Training Grounds end. */
+/** The level reached and how far the next one is. */
 function LevelBar({
   level,
   maxLevel,
@@ -369,84 +371,38 @@ function LevelBar({
   experience: number;
   neededExperience: number;
 }) {
+  const isMaxed = level >= maxLevel;
+  const reached = Math.min(experience, neededExperience);
   return (
-    <div className="text-scaled-13/17">
-      <div className="bg-muted-foreground/25 relative h-[8px] rounded-full" aria-hidden>
-        <span
-          className="bg-primary dark:bg-link block h-full rounded-full"
-          style={{ width: `${Math.min(1, level / maxLevel) * 100}%` }}
-        />
-        <span
-          className="bg-foreground absolute -top-[2px] h-[12px] w-[2px]"
-          style={{ left: `${(JUTSU_LEVEL_CAP / maxLevel) * 100}%` }}
-        />
-      </div>
-      <p className="mt-[5px] flex justify-between gap-[8px]">
-        <b>Level {level}</b>
-        <span className="text-muted-foreground tabular-nums">
-          {level >= maxLevel
+    <div className="text-scaled-12/16 mt-auto pt-[6px]">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] tabular-nums">
+        <span>
+          <b className="text-scaled-14/18">Level {level}</b>
+          <span className="text-muted-foreground"> of {maxLevel}</span>
+        </span>
+        <span className="text-muted-foreground">
+          {isMaxed
             ? "Highest level"
-            : `${formatAmount(Math.min(experience, neededExperience))} of ${formatAmount(neededExperience)} XP`}
+            : `${formatAmount(reached)} of ${formatAmount(neededExperience)} XP`}
         </span>
       </p>
-      <p className="text-muted-foreground mt-[2px]">
-        Train to {JUTSU_LEVEL_CAP}, battle to {maxLevel}
-      </p>
+      <div
+        className="bg-muted-foreground/25 mt-[4px] h-[7px] overflow-hidden rounded-full"
+        aria-hidden
+      >
+        <span
+          className={cn(
+            "block h-full rounded-full",
+            isMaxed ? "bg-success" : "bg-link",
+          )}
+          style={{ width: `${isMaxed ? 100 : (reached / neededExperience) * 100}%` }}
+        />
+      </div>
     </div>
   );
 }
 
-/** What the jutsu does and costs now and at the compared level, changes in their tone. */
-function LevelTable({
-  rows,
-  from,
-  to,
-}: {
-  rows: ReturnType<typeof compareJutsuLevels>;
-  from: number;
-  to: number | null;
-}) {
-  const cell = "border-input/60 border-t py-[4px] text-right pl-[12px] tabular-nums";
-  return (
-    <table className="text-scaled-13/17 w-full border-collapse">
-      <thead>
-        <tr>
-          <th scope="col" className="py-[4px] text-left font-bold">
-            What it does
-          </th>
-          <th scope="col" className="py-[4px] pl-[12px] text-right font-bold">
-            Lv {from}
-          </th>
-          {to !== null && (
-            <th scope="col" className="py-[4px] pl-[12px] text-right font-bold">
-              Lv {to}
-            </th>
-          )}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.key}>
-            <th
-              scope="row"
-              className="border-input/60 border-t py-[4px] text-left font-normal"
-            >
-              {row.label}
-            </th>
-            <td className={cn(cell, "font-bold")}>{row.from}</td>
-            {to !== null && (
-              <td className={cn(cell, row.tone && "font-bold")}>
-                <StatTone tone={row.tone}>{row.to}</StatTone>
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-/** Folded: each effect explained, then how the jutsu is classed and what it asks for. */
+/** Folded: the finer points of its effects, how the jutsu is classed and what it asks for. */
 function MoreAboutJutsu({
   jutsu,
   level,
@@ -499,7 +455,7 @@ function MoreAboutJutsu({
       {isOpen && (
         <div id={contentId} className="text-scaled-13/17 flex flex-col gap-[10px]">
           <ul className="flex flex-col gap-[8px]">
-            {getJutsuEffectTexts(jutsu, level, getPreferredDamageElement(userData)).map(
+            {getJutsuEffectFacts(jutsu, level, getPreferredDamageElement(userData)).map(
               ({ key, title, text }) => (
                 <li key={key}>
                   <b className="block">{title}</b>
@@ -536,7 +492,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 /** Beside the list; in narrow windows over it, and so opaque. */
 export const JUTSU_DETAILS_PANE = cn(
-  "bg-card border-input absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[306px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[900px]:w-[380px]",
+  "bg-card border-input absolute inset-0 z-20 overflow-y-auto @min-[600px]:static @min-[600px]:w-[306px] @min-[600px]:shrink-0 @min-[600px]:border-l @min-[720px]:w-[348px] @min-[900px]:w-[400px]",
   THIN_SCROLL,
 );
 
@@ -564,6 +520,10 @@ interface JutsuDetailsProps {
   isLoadoutUnavailable: boolean;
   /** Which place the jutsu takes, asked in the action bar. */
   choice: JutsuPlaceChoice;
+  /** Opened in a list for training, where that is the main thing to do. */
+  isTraining: boolean;
+  /** A dialog it opens with. */
+  startsWith: JutsuDetailsAction | undefined;
   actions: JutsuActions;
   usedReskins: number;
   hasReskinRecord: boolean;

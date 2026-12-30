@@ -2,16 +2,13 @@
 
 import type React from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
-import { useJutsuDrag, useJutsuDropChange } from "@/hooks/useJutsuDrag";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
-import { effectLabel } from "@/libs/itemStats";
-import type { JutsuEquipLimitCount } from "@/libs/jutsuLoadout";
 import { cn } from "@/libs/shadui";
 
 /**
  * The words in the action bar's first row: how many places are taken, the question while a
- * place is chosen, what became of a change or a training, or the limits a drag would fill.
+ * place is chosen, or what became of a change or a training.
  */
 export function JutsuBarStatus({
   loadout,
@@ -29,16 +26,13 @@ export function JutsuBarStatus({
   /** The opened jutsu, whose details explain its refusals themselves. */
   openId: string | null;
 }) {
-  const isDragging = useJutsuDrag((drag) => !!drag.jutsuId);
-  const change = useJutsuDropChange();
-  if (isDragging) {
-    const limits = (change && loadout.preview(change)?.limits) ?? loadout.limits;
-    if (limits.length > 0) return <LimitChips limits={limits} />;
-  }
   const { refusal, equipped, maxEquip } = loadout;
   if (refusal && !chosen && refusal.change.jutsuId !== openId)
     return (
-      <p role="alert" className="text-scaled-13/16 font-semibold text-red-300">
+      <p
+        role="alert"
+        className="text-scaled-13/16 text-destructive font-semibold dark:text-red-300"
+      >
         {refusal.message}
       </p>
     );
@@ -52,7 +46,7 @@ export function JutsuBarStatus({
     ) : (
       <p
         role="alert"
-        className="text-scaled-13/16 line-clamp-2 font-semibold text-red-300"
+        className="text-scaled-13/16 text-destructive line-clamp-2 font-semibold dark:text-red-300"
       >
         {outcome.message}
       </p>
@@ -80,37 +74,11 @@ function StatusText({
       aria-live="polite"
       className={cn(
         "text-scaled-13/16 line-clamp-2 tabular-nums",
-        isQuestion ? "font-semibold text-green-300" : "text-white/75",
+        isQuestion ? "text-success font-semibold" : "text-current/80",
       )}
     >
       {children}
     </p>
-  );
-}
-
-/** One line of limits, those the drag touches first; what does not fit wraps out of sight. */
-function LimitChips({ limits }: { limits: JutsuEquipLimitCount[] }) {
-  const sorted = [...limits].sort((a, b) => Number(b.isTouched) - Number(a.isTouched));
-  return (
-    // The label at the pointer names a broken limit, and only a pointer drags.
-    <ul
-      aria-hidden
-      data-jutsu-limits
-      className="flex h-[calc(24px*var(--font-scale,1))] flex-wrap gap-x-[6px] gap-y-[8px] overflow-hidden"
-    >
-      {sorted.map(({ key, count, max, isExceeded }) => (
-        <li
-          key={key}
-          className={cn(
-            "text-scaled-12/24 rounded-[7px] bg-white/10 px-[8px] whitespace-nowrap tabular-nums",
-            count >= max && "font-bold text-amber-300",
-            isExceeded && "bg-red-400/20 text-red-300",
-          )}
-        >
-          {effectLabel(key)} {count} of {max}
-        </li>
-      ))}
-    </ul>
   );
 }
 

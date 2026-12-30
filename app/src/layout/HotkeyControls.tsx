@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { type HotkeyKind, useBattleHotkeys } from "@/hooks/useBattleHotkeys";
+import Image from "@/layout/Image";
 import { BASIC_HOTKEY_ACTIONS, toHotkey } from "@/libs/combat/hotkeys";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -142,17 +143,20 @@ export function HotkeyChip({
       {hotkey ? (
         hotkey.toUpperCase()
       ) : (
-        <Plus className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+        <Plus className="text-muted-foreground h-3.5 w-3.5" aria-hidden />
       )}
     </button>
   );
 }
 
-/** Battle keys for the active jutsu loadout: the given equipped jutsu, then basic actions. */
+/**
+ * Battle keys for the active jutsu loadout: the given equipped jutsu, then basic actions,
+ * each with its key and picture as on the Items page.
+ */
 export function LoadoutHotkeysPanel({
   actions,
 }: {
-  actions: { id: string; name: string; hidden?: boolean }[];
+  actions: { id: string; name: string; image: string; hidden?: boolean }[];
 }) {
   const { data: userData } = useUserDataSelector((u) => ({
     role: u.role,
@@ -160,42 +164,61 @@ export function LoadoutHotkeysPanel({
   }));
   // Match the battle and jutsu grids, which hide hidden content from players.
   const canSeeHidden = !!userData && canChangeContent(getContentRole(userData));
-  const rows: HotkeyTarget[] = [
-    ...actions
-      .filter((action) => !action.hidden || canSeeHidden)
-      .map(({ id, name }) => ({ id, name, kind: "jutsu" as const })),
-    ...BASIC_HOTKEY_ACTIONS.map(({ id, name }) => ({
-      id,
-      name,
-      kind: "jutsu" as const,
-    })),
-  ];
-  const names = Object.fromEntries(rows.map((row) => [row.id, row.name]));
+  const jutsus = actions.filter((action) => !action.hidden || canSeeHidden);
+  const names = Object.fromEntries(
+    [...jutsus, ...BASIC_HOTKEY_ACTIONS].map(({ id, name }) => [id, name]),
+  );
   const { hotkeys, assign, dialog } = useHotkeyAssignment(names);
+  const groups = [
+    { title: "Your jutsu", rows: jutsus },
+    { title: "Basic actions", rows: BASIC_HOTKEY_ACTIONS },
+  ].filter(({ rows }) => rows.length > 0);
 
   return (
-    <section aria-label="Battle hotkeys" className="space-y-2">
-      <p className="text-muted-foreground text-sm">
-        Keys are saved with the selected jutsu loadout. You can also right-click an
-        equipped jutsu above, or an action in battle. A key used by any item loadout is
-        reserved across jutsu loadouts, and vice versa.
-      </p>
-      {!hotkeys.hasJutsuLoadout ? (
-        <p className="text-sm">Select a loadout to set its hotkeys.</p>
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3">
-          {rows.map((row) => (
-            <li key={row.id} className="flex min-w-0 items-center gap-2 text-sm">
-              <HotkeyChip
-                label={row.name}
-                hotkey={hotkeys.byAction[row.id]}
-                onClick={() => assign(row)}
-              />
-              <span className="min-w-0 break-words">{row.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section
+      aria-label="Battle hotkeys"
+      className="border-input bg-card text-card-foreground flex flex-col gap-[10px] rounded-[16px] border px-[12px] pt-[10px] pb-[12px]"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
+        <h2 className="text-foreground text-scaled-13/16 font-bold">Battle hotkeys</h2>
+        <p className="text-muted-foreground text-scaled-12">
+          {hotkeys.hasJutsuLoadout
+            ? "Click a key to change it. Keys belong to the selected loadout, and item loadouts can't use the same ones."
+            : "Select a loadout to set its hotkeys."}
+        </p>
+      </div>
+      {hotkeys.hasJutsuLoadout &&
+        groups.map(({ title, rows }) => (
+          <section key={title} aria-label={title}>
+            <h3 className="text-muted-foreground text-scaled-12/16 mb-[6px] font-semibold">
+              {title}
+            </h3>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-[10px] gap-y-[8px]">
+              {rows.map(({ id, name, image }) => (
+                <li key={id} className="flex min-w-0 items-center gap-[7px]">
+                  <HotkeyChip
+                    label={name}
+                    hotkey={hotkeys.byAction[id]}
+                    onClick={() => assign({ id, name, kind: "jutsu" })}
+                  />
+                  <Image
+                    src={image}
+                    alt=""
+                    width={64}
+                    height={64}
+                    className="h-[30px] w-[30px] shrink-0 rounded-[8px] object-cover"
+                  />
+                  <span
+                    title={name}
+                    className="text-scaled-12/14 line-clamp-2 min-w-0 flex-1 font-semibold tracking-[-0.2px]"
+                  >
+                    {name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       {dialog}
     </section>
   );

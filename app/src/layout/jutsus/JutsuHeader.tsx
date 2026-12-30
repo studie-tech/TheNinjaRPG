@@ -37,7 +37,7 @@ export function JutsuHeader({
   const { isSearching, fieldRef, toolRef } = search;
   return (
     <div className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-[4px] px-[6px] @min-[600px]:min-h-[56px] @min-[600px]:flex-nowrap @min-[600px]:px-[10px]">
-      <ModeSwitch modes={modes} mode={view.mode} onChange={onMode} isShort isOnDark />
+      <ModeSwitch modes={modes} mode={view.mode} onChange={onMode} isShort isOnFrame />
       <span className="flex min-w-0 flex-1 justify-end">{chip}</span>
       {isSearching && (
         <input
@@ -47,7 +47,7 @@ export function JutsuHeader({
           placeholder="Name"
           value={view.filter.cf.values.name}
           onChange={(event) => view.filter.cf.setters.name(event.target.value)}
-          className="text-scaled-13 order-last mb-[6px] h-[36px] w-full min-w-0 rounded-[10px] border border-white/25 bg-black/30 px-[10px] text-current outline-none! placeholder:text-white/60 focus-visible:ring-2 focus-visible:ring-current @min-[600px]:order-none @min-[600px]:mb-0 @min-[600px]:w-[180px] @min-[600px]:shrink pointer-coarse:h-[44px] pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))] [&::-webkit-search-cancel-button]:hidden"
+          className="text-scaled-13 border-input bg-card text-card-foreground placeholder:text-muted-foreground order-last mb-[6px] h-[36px] w-full min-w-0 rounded-[10px] border px-[10px] outline-none! focus-visible:ring-2 focus-visible:ring-current @min-[600px]:order-none @min-[600px]:mb-0 @min-[600px]:w-[180px] @min-[600px]:shrink pointer-coarse:h-[44px] pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))] [&::-webkit-search-cancel-button]:hidden"
         />
       )}
       <HeaderTool
@@ -114,8 +114,8 @@ function HeaderTool({
       aria-label={label}
       title={label}
       className={cn(
-        "relative flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-current",
-        count > 0 && "bg-white/15",
+        "relative flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none hover:bg-current/10 focus-visible:ring-2 focus-visible:ring-current",
+        count > 0 && "bg-current/15",
       )}
       {...props}
     >

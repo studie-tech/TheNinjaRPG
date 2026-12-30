@@ -24,19 +24,24 @@ export function JutsuTrainButton({
   jutsuId,
   offer,
   training: { pending },
+  isMain,
 }: {
   id: string | undefined;
   jutsuId: string;
   offer: JutsuTrainingOffer;
   training: Pick<JutsuTraining, "pending">;
+  /** The first thing to do with a jutsu in this list. */
+  isMain: boolean;
 }) {
   return (
     <Button
       id={id}
+      variant={isMain ? "default" : "outline"}
       aria-label={[offer.label, offer.spokenDetail].filter(Boolean).join(", ")}
       className={cn(
         MAIN_ACTION,
         "h-auto min-h-[48px] flex-1 px-[6px] whitespace-normal pointer-coarse:h-auto",
+        !isMain && "bg-card",
       )}
       loading={pending?.action === "start" && pending.jutsuId === jutsuId}
       disabled={!offer.canStart}
@@ -82,7 +87,10 @@ export function JutsuTrainingNotes({
           {offer.note && (
             <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
           )}
-          <p>You have {formatAmount(money)} ryo</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-[8px]">
+            <p>You have {formatAmount(money)} ryo</p>
+            {offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
+          </div>
           {jutsu.requiredRank === "ELITE JONIN" && (
             <p>
               Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
@@ -97,7 +105,7 @@ export function JutsuTrainingNotes({
 }
 
 /** How many successive levels one press buys. */
-export function JutsuLevelPicker({
+function JutsuLevelPicker({
   offer: { levels, maxLevels, setLevels },
 }: {
   offer: Pick<JutsuTrainingOffer, "levels" | "maxLevels" | "setLevels">;
@@ -107,19 +115,22 @@ export function JutsuLevelPicker({
     "aria-disabled": by === 1 ? levels >= maxLevels : levels <= 1,
     onClick: () => setLevels(Math.min(maxLevels, Math.max(1, levels + by))),
     className:
-      "text-foreground h-[36px] w-[36px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
+      "text-foreground h-[32px] w-[32px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
   });
   return (
     <fieldset
       aria-label="Levels at once"
-      className="text-scaled-13/17 flex items-center justify-between"
+      className="text-foreground text-scaled-12/16 flex items-center gap-[2px]"
     >
       <span aria-hidden>Levels at once</span>
       <span className="flex items-center gap-[4px]">
         <Button variant="ghost" size="icon" aria-label="One level less" {...step(-1)}>
           <Minus className="h-[17px] w-[17px]" aria-hidden />
         </Button>
-        <b aria-live="polite" className="min-w-[24px] text-center tabular-nums">
+        <b
+          aria-live="polite"
+          className="text-scaled-14/18 min-w-[20px] text-center tabular-nums"
+        >
           {levels}
         </b>
         <Button variant="ghost" size="icon" aria-label="One level more" {...step(1)}>

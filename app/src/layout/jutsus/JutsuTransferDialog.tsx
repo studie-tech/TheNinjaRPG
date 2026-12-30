@@ -28,7 +28,7 @@ export const canGiveJutsuLevels = ({ level, jutsu }: UserJutsuWithRelations) =>
  * receives them, then how many. Closing forgets both.
  */
 export function JutsuTransferDialog(props: JutsuTransferProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(!!props.startsOpen);
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -208,6 +208,8 @@ const TRANSFER_TRAINING_REASON =
   "Finish or cancel training in the Training Grounds first.";
 
 interface JutsuTransferProps {
+  /** It was asked for before its button was there. */
+  startsOpen?: boolean;
   /** The jutsu that gives its levels. */
   userJutsu: UserJutsuWithRelations;
   /** Every owned jutsu, among them those that can receive. */

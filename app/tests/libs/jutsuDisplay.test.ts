@@ -5,12 +5,15 @@ import { userJutsuToAction } from "@/libs/combat/actions";
 import { getEffectPower } from "@/libs/combat/power";
 import type { BattleUserJutsu, UserEffect } from "@/libs/combat/types";
 import {
-  compareJutsuLevels,
+  compareJutsuCosts,
+  compareJutsuEffects,
+  fillJutsuSentence,
   getJutsuEffectGroups,
   getJutsuGroupEffectTypes,
-  getJutsuShortLine,
+  getJutsuSummary,
   JUTSU_EFFECT_GROUPS,
   JUTSU_EFFECTS,
+  type JutsuEffectRow,
 } from "@/libs/jutsuDisplay";
 import { tagTypes, type ZodAllTags } from "@/validators/combat";
 import { makeCompleteBattle, makeJutsu, makeTag } from "../setup/combat";
@@ -21,13 +24,8 @@ const jutsuWith = (
   overrides: Partial<Jutsu> = {},
 ) => makeJutsu({ effects, target, ...overrides });
 
-const rowsOf = (jutsu: Jutsu, from: number, to: number | null) =>
-  compareJutsuLevels(jutsu, from, to).map(({ label, from: a, to: b, tone }) => [
-    label,
-    a,
-    b,
-    tone,
-  ]);
+const valuesOf = (rows: Pick<JutsuEffectRow, "from" | "to" | "tone">[]) =>
+  rows.map(({ from, to, tone }) => [from, to, tone]);
 
 describe("the groups of an effect", () => {
   it("covers every effect type, with a reason where none of the groups fits", () => {
@@ -84,8 +82,8 @@ describe("the groups of an effect", () => {
     const unknown = { type: "gone" } as unknown as ZodAllTags;
     const jutsu = jutsuWith([unknown, makeTag("damage")]);
     expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage"]);
-    expect(getJutsuShortLine(jutsu)).toBe("Damage");
-    expect(compareJutsuLevels(jutsu, 1, 2)).toHaveLength(1);
+    expect(getJutsuSummary(jutsu)).toMatchObject({ word: "Damage", others: [] });
+    expect(compareJutsuEffects(jutsu, 1, 2)).toHaveLength(1);
   });
 
   it("names the effect types of a group for the server's effect filter", () => {
@@ -99,41 +97,42 @@ describe("the groups of an effect", () => {
   });
 });
 
-describe("the short line of a tile", () => {
-  const line = (...types: ZodAllTags["type"][]) =>
-    getJutsuShortLine(
+describe("the summary on a tile", () => {
+  const summary = (...types: ZodAllTags["type"][]) =>
+    getJutsuSummary(
       jutsuWith(
         types.map((type) => makeTag(type)),
         "OTHER_USER",
       ),
     );
 
-  it("names as many different effects as fit, then counts the rest", () => {
-    expect(line("damage")).toBe("Damage");
-    expect(line("damage", "heal")).toBe("Damage, Heal");
-    expect(line("damage", "increasedamagetaken", "stun")).toBe("Damage +2");
-    expect(line("pierce", "reflect")).toBe("Pierce +1");
-  });
-
-  it("says the same word once", () => {
-    expect(line("damage", "damage")).toBe("Damage");
-    expect(line("damage", "elementaldamage", "heal")).toBe("Damage, Heal");
+  it("names the first effect of a group and marks each other kind once", () => {
+    expect(summary("damage")).toEqual({ mark: "Damage", word: "Damage", others: [] });
+    expect(summary("pierce", "reflect", "shield", "stun")).toEqual({
+      mark: "Damage",
+      word: "Pierce",
+      others: ["Guard", "Control"],
+    });
+    expect(summary("move", "damage")).toMatchObject({
+      word: "Damage",
+      others: ["Move"],
+    });
+    expect(summary("rob")).toMatchObject({ mark: "Ryo" });
   });
 
   it("puts what works against the player last", () => {
-    const jutsu = jutsuWith([
-      makeTag("recoil", { target: "SELF" }),
-      makeTag("damage"),
-      makeTag("stun"),
-    ]);
-    expect(getJutsuShortLine(jutsu)).toBe("Damage, Stun +1");
-    const drawback = jutsuWith([makeTag("recoil", { target: "SELF" })]);
-    expect(getJutsuShortLine(drawback)).toBe("Drawback");
+    const recoil = makeTag("recoil", { target: "SELF" });
+    expect(getJutsuSummary(jutsuWith([recoil, makeTag("damage")]))).toEqual({
+      mark: "Damage",
+      word: "Damage",
+      others: ["Drawback"],
+    });
+    expect(getJutsuSummary(jutsuWith([recoil]))?.word).toBe("Drawback");
   });
 
-  it("is empty when the jutsu does nothing", () => {
-    expect(line()).toBe("");
-    expect(line("visual")).toBe("");
+  it("is missing when the jutsu does nothing", () => {
+    expect(summary()).toBeUndefined();
+    expect(summary("visual")).toBeUndefined();
   });
 
   it("has a readable word that fits for every effect that shows in battle", () => {
@@ -145,6 +144,81 @@ describe("the short line of a tile", () => {
       if (/^(increase|decrease)|.prevent$/.test(type))
         expect(short.toLowerCase()).not.toBe(type);
     }
+  });
+});
+
+describe("the sentences of the effects", () => {
+  it("make a whole sentence for every effect, on the player as on a target", () => {
+    for (const type of tagTypes) {
+      if (type === "unknown" || JUTSU_EFFECTS[type].short === null) continue;
+      for (const target of ["SELF", "INHERIT"] as const) {
+        const [row] = compareJutsuEffects(jutsuWith([makeTag(type, { target })]), 1, 2);
+        const text = row ? fillJutsuSentence(row) : "";
+        expect(text, type).toMatch(/^[A-Z0-9].* .*[^.]$/);
+        expect(text, type).not.toContain("{");
+      }
+    }
+  });
+
+  it("say whom an effect touches and set its strength in", () => {
+    const effects = [
+      makeTag("decreasedamagetaken", { target: "SELF", power: 20 }),
+      makeTag("increasedamagetaken", { power: 20, rounds: 2 }),
+      makeTag("recoil", { target: "SELF", power: 10 }),
+      makeTag("increasestat", {
+        target: "SELF",
+        power: 25,
+        direction: "offence",
+        generalTypes: ["Strength"],
+      }),
+      makeTag("damage", { calculation: "static", power: 50, powerPerLevel: 0 }),
+    ];
+    const rows = compareJutsuEffects(jutsuWith(effects), 1, null);
+    expect(
+      rows.map(fillJutsuSentence).map((text) => text.replace(/[\d.]+/, "N")),
+    ).toEqual([
+      "You take N% less damage",
+      "The target takes N% more damage",
+      "You are hurt by N% of the damage you deal",
+      "You have N% higher offence and Strength",
+      "Deals N damage",
+    ]);
+    expect(rows[1]?.notes).toEqual(["For 2 rounds"]);
+  });
+
+  it("note the element, what damage follows and what is held beside the strength", () => {
+    const [damage] = compareJutsuEffects(
+      jutsuWith([
+        makeTag("damage", {
+          calculation: "formula",
+          elements: ["Water", "None"],
+          generalTypes: ["Strength", "Speed"],
+          rounds: 1,
+        }),
+      ]),
+      1,
+      null,
+    );
+    expect(damage?.notes).toEqual(["Water", "Scales with Strength and Speed"]);
+    const [stun] = compareJutsuEffects(
+      jutsuWith([
+        makeTag("stun", {
+          power: 99.5,
+          powerPerLevel: 0.5,
+          apReduction: 20,
+          rounds: 1,
+        }),
+      ]),
+      10,
+      11,
+    );
+    // Battles cap a chance at 100%.
+    expect(stun).toMatchObject({
+      from: "100%",
+      to: "100%",
+      changed: false,
+      notes: ["\u221220 AP", "For 1 round"],
+    });
   });
 });
 
@@ -164,19 +238,21 @@ describe("comparing two levels", () => {
   );
 
   it("lists effects and costs with the value at both levels", () => {
-    expect(rowsOf(thunderboltSpear, 2, 4)).toEqual([
-      ["Piercing damage", "38.8", "39.6", "better"],
-      ["Reflect damage, 2 rounds", "25.8%", "26.6%", "better"],
-      ["Chakra cost", "330", "310", "better"],
-      ["Stamina cost", "80", "80", undefined],
+    expect(valuesOf(compareJutsuEffects(thunderboltSpear, 2, 4))).toEqual([
+      ["38.8", "39.6", "better"],
+      ["25.8%", "26.6%", "better"],
     ]);
-    expect(
-      compareJutsuLevels(thunderboltSpear, 2, 4).map(({ changed }) => changed),
-    ).toEqual([true, true, true, false]);
+    expect(compareJutsuCosts(thunderboltSpear, 2, 4)).toMatchObject([
+      { label: "Chakra", from: "330", to: "310", changed: true, tone: "better" },
+      { label: "Stamina", from: "80", to: "80", changed: false, tone: undefined },
+    ]);
   });
 
   it("shows one level alone when there is nothing to compare with", () => {
-    const rows = compareJutsuLevels(thunderboltSpear, 25, null);
+    const rows = [
+      ...compareJutsuEffects(thunderboltSpear, 25, null),
+      ...compareJutsuCosts(thunderboltSpear, 25, null),
+    ];
     expect(rows.map(({ from, to, changed }) => [from, to, changed])).toEqual([
       ["48", null, false],
       ["35%", null, false],
@@ -187,9 +263,9 @@ describe("comparing two levels", () => {
 
   it("gives every row its own key and the full effect at the first level", () => {
     const twice = jutsuWith([makeTag("damage"), makeTag("damage")]);
-    const rows = compareJutsuLevels(twice, 3, 4);
+    const rows = compareJutsuEffects(twice, 3, 4);
     expect(new Set(rows.map(({ key }) => key)).size).toBe(2);
-    const [pierce] = compareJutsuLevels(thunderboltSpear, 2, 4);
+    const [pierce] = compareJutsuEffects(thunderboltSpear, 2, 4);
     expect(pierce?.effect?.power).toBe(38.8);
     expect(pierce?.effect?.description).toBe("Deals piercing damage to target");
   });
@@ -199,9 +275,9 @@ describe("comparing two levels", () => {
       makeTag("recoil", { power: 10, powerPerLevel: 0.5, target: "SELF", rounds: 2 }),
       makeTag("buffprevent", { power: 70, powerPerLevel: 1, target: "SELF" }),
     ]);
-    expect(rowsOf(jutsu, 1, 3)).toEqual([
-      ["Recoil on you, 2 rounds", "10.5%", "11.5%", "worse"],
-      ["Stops buffs on you", "71%", "73%", "worse"],
+    expect(valuesOf(compareJutsuEffects(jutsu, 1, 3))).toEqual([
+      ["10.5%", "11.5%", "worse"],
+      ["71%", "73%", "worse"],
     ]);
   });
 
@@ -216,10 +292,12 @@ describe("comparing two levels", () => {
         "SELF",
         { chakraCost: 1200, chakraCostReducePerLvl: 0 },
       );
-      const texts = compareJutsuLevels(jutsu, 1, 2).flatMap(({ from, to }) => [
-        from,
-        to,
-      ]);
+      const [shield] = compareJutsuEffects(jutsu, 1, 2);
+      const texts = [
+        shield?.from,
+        ...(shield?.notes ?? []),
+        ...compareJutsuCosts(jutsu, 1, 2).flatMap(({ from, to }) => [from, to]),
+      ];
       expect(texts.join(" ")).toContain("1,500 health");
       expect(texts).toContain("1,200");
       expect(texts.join(" ")).not.toMatch(/1\.[25]00|20,5/);
@@ -228,58 +306,19 @@ describe("comparing two levels", () => {
     }
   });
 
-  it("names whose damage changes", () => {
-    const effects = [
-      makeTag("increasedamagegiven", { target: "SELF", power: 20 }),
-      makeTag("decreasedamagetaken", { target: "SELF", power: 20 }),
-      makeTag("increasedamagetaken", { power: 20 }),
-      makeTag("decreasedamagegiven", { power: 20 }),
-    ];
-    expect(rowsOf(jutsuWith(effects), 1, null).map(([label]) => label)).toEqual([
-      "Your damage up",
-      "You take less",
-      "Target takes more",
-      "Target deals less",
-    ]);
-    const [forAlly] = compareJutsuLevels(
-      jutsuWith([effects[3] as ZodAllTags], "SELF"),
-      1,
-      null,
-    );
-    expect(forAlly?.label).toBe("Your damage down");
-  });
-
-  it("stops where battles cap a percentage or a chance", () => {
-    const jutsu = jutsuWith([
-      makeTag("stun", { power: 99.5, powerPerLevel: 0.5, apReduction: 20, rounds: 1 }),
-      makeTag("increasedamagetaken", { power: 90, powerPerLevel: 1, rounds: 1 }),
-    ]);
-    expect(rowsOf(jutsu, 10, 11)).toEqual([
-      ["Stun, 1 round", "100%, \u221220 AP", "100%, \u221220 AP", undefined],
-      ["Target takes more, 1 round", "100%", "100%", undefined],
-    ]);
-  });
-
-  it("shows what a shield or summon holds beside its chance", () => {
-    const jutsu = jutsuWith([
-      makeTag("shield", { power: 100, health: 1500, target: "SELF", rounds: 3 }),
-    ]);
-    expect(rowsOf(jutsu, 1, null)).toEqual([
-      ["Shield, 3 rounds", "100%, 1,500 health", null, undefined],
-    ]);
-  });
-
   it("leaves out costs of zero and names a cost its level has used up", () => {
     const jutsu = jutsuWith([], "OPPONENT", {
       chakraCost: 20,
       chakraCostReducePerLvl: 10,
       healthCost: 1200,
     });
-    expect(rowsOf(jutsu, 1, 2)).toEqual([
-      ["Chakra cost", "10", "None", "better"],
-      ["Health cost", "1,200", "1,200", undefined],
+    expect(valuesOf(compareJutsuCosts(jutsu, 1, 2))).toEqual([
+      ["10", "None", "better"],
+      ["1,200", "1,200", undefined],
     ]);
-    expect(rowsOf(jutsu, 2, 3)).toEqual([["Health cost", "1,200", "1,200", undefined]]);
+    expect(compareJutsuCosts(jutsu, 2, 3).map(({ label }) => label)).toEqual([
+      "Health",
+    ]);
   });
 
   it("agrees with the power and pool costs of a battle at each level", () => {
@@ -303,9 +342,10 @@ describe("comparing two levels", () => {
       const powers = jutsu.effects.map((effect) =>
         getEffectPower({ ...effect, level } as unknown as UserEffect),
       );
-      const shown = compareJutsuLevels(jutsu, level, null).map(({ from }) =>
-        from === "None" ? 0 : Number.parseFloat(from),
-      );
+      const shown = [
+        ...compareJutsuEffects(jutsu, level, null),
+        ...compareJutsuCosts(jutsu, level, null),
+      ].map(({ from }) => (from === "None" ? 0 : Number.parseFloat(from)));
       const costs = [action.chakraCost, action.staminaCost, action.healthCost];
       const expected = [...powers, ...costs.filter((cost) => cost > 0)];
       expect(shown).toHaveLength(expected.length);

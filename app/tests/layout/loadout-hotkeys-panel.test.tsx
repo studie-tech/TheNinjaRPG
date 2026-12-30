@@ -55,7 +55,11 @@ it("starts a new capture without the previous session's assignment error", async
       clearAssignmentError: () => setAssignmentError(undefined),
     } as never;
   });
-  render(<LoadoutHotkeysPanel actions={[{ id: "fireball", name: "Fireball" }]} />);
+  render(
+    <LoadoutHotkeysPanel
+      actions={[{ id: "fireball", name: "Fireball", image: "/fireball.webp" }]}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Set hotkey for Fireball" }));
   fireEvent.keyDown(window, { key: "k" });
   expect(screen.getByRole("alert").textContent).toContain("Loadouts are not ready");
@@ -71,8 +75,8 @@ it("puts each key directly before its action's name", () => {
   render(
     <LoadoutHotkeysPanel
       actions={[
-        { id: "fireball", name: "Fireball" },
-        { id: "gale", name: "Gale Palm" },
+        { id: "fireball", name: "Fireball", image: "/fireball.webp" },
+        { id: "gale", name: "Gale Palm", image: "/gale.webp" },
       ]}
     />,
   );

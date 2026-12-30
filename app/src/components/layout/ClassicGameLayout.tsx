@@ -248,7 +248,8 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
               ></div>
               <div
                 data-reading-surface
-                className="flex min-h-[200px] w-full grow flex-col overflow-x-auto bg-background"
+                // A window that lies over the pillars must not be cut off at the page.
+                className="flex min-h-[200px] w-full grow flex-col overflow-x-auto bg-background lg:has-data-over-pillars:overflow-visible"
               >
                 {/* From md the footer bar below is in flow rather than fixed; one viewport
                     of minimum height keeps it below the fold (see PixelGameLayout.tsx).
