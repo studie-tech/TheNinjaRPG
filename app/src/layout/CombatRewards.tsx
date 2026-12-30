@@ -258,7 +258,8 @@ function ReceivedItemTile({ item }: { item: ReceivedItem }) {
         image={data?.image}
         // The name stands right below.
         alt=""
-        rarity={data?.rarity}
+        // Rarity alone would show a creation loader for settled loot without art.
+        rarity={data?.image ? data.rarity : undefined}
         isShaded={false}
         className={cn(
           "isolate mx-auto h-[76px] w-[76px] rounded-[12px]",

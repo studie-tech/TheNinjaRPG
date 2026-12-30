@@ -350,10 +350,10 @@ it("shows a drop's picture on its rarity edge without repeating its name", () =>
 });
 
 it("keeps name and tile size while a picture loads or cannot be loaded", () => {
-  catalog = { gone: null };
-  const view = renderLoot(["loading", "gone"]);
-  const [loading, gone] = view.getAllByRole("listitem");
-  for (const tile of [loading, gone]) {
+  catalog = { gone: null, blank: { image: "", rarity: "EPIC" } };
+  const view = renderLoot(["loading", "gone", "blank"]);
+  const [loading, gone, blank] = view.getAllByRole("listitem");
+  for (const tile of [loading, gone, blank]) {
     expect(tile?.querySelector("img")).toBeNull();
     expect(tile?.querySelector("svg")).toBeTruthy();
     expect(tile?.querySelector(".border-border")).toBeTruthy();
@@ -362,6 +362,8 @@ it("keeps name and tile size while a picture loads or cannot be loaded", () => {
   expect(loading?.querySelector(".animate-pulse")).toBeTruthy();
   expect(gone?.querySelector(".animate-pulse")).toBeNull();
   expect(gone?.textContent).toContain("gone name");
+  expect(blank?.querySelector(".animate-pulse")).toBeNull();
+  expect(blank?.textContent?.trim()).toBe("blank name");
 });
 
 it("adds up equal materials but keeps a bonus find apart from the guaranteed ones", () => {
