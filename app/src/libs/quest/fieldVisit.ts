@@ -157,10 +157,7 @@ export function stageFieldVisit(
     // skip questions or retain completed goals from a different branch.
     const { objectives } = quest.content;
     const { ids } = selectedObjectivePath(objectives, tracker);
-    const stop = ids.reverse().find((id) => {
-      const o = objectives.find((entry) => entry.id === id);
-      return o?.task !== "dialog" || !!o.overworldPlacementId;
-    });
+    const stop = previousStop(objectives, ids);
     if (!stop || !readerArrivals(field).includes(stop)) continue;
     const arrival = tracker.goals.find((g) => g.id === stop);
     const battle = objectives.find(
@@ -246,39 +243,60 @@ export function fieldVisitUpdate(
   const tracker = trackers?.find((t) => t.id === selected.questId);
   if (
     !entry ||
+    entry.pendingRewardChoice ||
     !tracker ||
     tracker.failed ||
     selected.attempt !== `${entry.id}:${entry.startedAt?.getTime()}`
   )
     return;
   const { quest } = entry;
-  const field = quest.content.postDialogue?.field;
   if (quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
-  if (!field) {
-    if (!step || hasUnclaimedPredecessorReward(quest, tracker, step.id)) return;
-    if (quest.questType === "overworld" && step.task === "move_to_location") {
-      // Routes may converge. Only the reader whose answer started this leg can offer it.
-      const { objectives } = quest.content;
-      const { ids } = selectedObjectivePath(objectives, tracker);
-      const previous = objectives.find((o) => o.id === ids.at(-2));
-      if (
-        ids.at(-1) !== step.id ||
-        previous?.task !== "dialog" ||
-        previous.overworldPlacementId ||
-        !step.description
-      )
-        return;
-      const source = dialogueMeeting(quest, previous.id);
-      if (source?.readerQuestId && visit.post === `field:${source.readerQuestId}`)
-        return {
-          questId: quest.id,
-          title: quest.name,
-          message: step.description,
-          label: "Show route",
-        };
+  if (!step || hasUnclaimedPredecessorReward(quest, tracker, step.id)) return;
+  const { objectives, postDialogue } = quest.content;
+  const field = postDialogue?.field;
+  const assignment = quest.questType === "event" || quest.questType === "anbu";
+  const greetedAt = (id: string) => {
+    const topic = postDialogue?.topics.find((t) => t.objectiveId === id);
+    return (
+      topic &&
+      "greetings" in topic &&
+      topic.greetings.some((g) => g.anchor === visit.post)
+    );
+  };
+  if (
+    ((assignment || quest.questType === "overworld") &&
+      step.task === "move_to_location") ||
+    (assignment && isReaderVictory(step, objectives))
+  ) {
+    // Routes may converge. Only the reader whose answer started this leg can offer it.
+    const { ids } = selectedObjectivePath(objectives, tracker);
+    const previous = objectives.find((o) => o.id === ids.at(-2));
+    if (
+      ids.at(-1) !== step.id ||
+      previous?.task !== "dialog" ||
+      previous.overworldPlacementId ||
+      !step.description
+    )
       return;
+    const source = dialogueMeeting(quest, previous.id);
+    if (source) {
+      if (visit.post !== `field:${source.readerQuestId ?? quest.id}`) return;
+    } else {
+      if (!assignment || !hasFieldNotes(quest)) return;
+      if (field && visit.post === `field:${quest.id}`) {
+        const stop = previousStop(objectives, ids);
+        if (!stop || !readerArrivals(field).includes(stop)) return;
+      } else if (!greetedAt(previous.id)) return;
     }
+    return {
+      questId: quest.id,
+      title: quest.name,
+      message: step.description,
+      label: "Show route",
+    };
+  }
+  if (!field) {
     if (
       step.task !== "dialog" ||
       step.overworldPlacementId ||
@@ -295,13 +313,11 @@ export function fieldVisitUpdate(
       };
     return;
   }
-  const { objectives } = quest.content;
   const stops = readerArrivals(field);
   if (
-    !step ||
-    (step.task !== "dialog" &&
-      step.task !== "move_to_location" &&
-      !(stops.includes(step.id) && isReaderVictory(step, objectives)))
+    step.task !== "dialog" &&
+    step.task !== "move_to_location" &&
+    !(stops.includes(step.id) && isReaderVictory(step, objectives))
   )
     return;
   if (visit.post !== `field:${selected.questId}`) {
@@ -317,22 +333,13 @@ export function fieldVisitUpdate(
       )
     )
       return;
-    const previous = selectedObjectivePath(quest.content.objectives, tracker).ids.at(
-      -2,
-    );
-    const topic = quest.content.postDialogue?.topics.find(
-      (t) => t.objectiveId === previous,
-    );
-    if (
-      !topic ||
-      !("greetings" in topic) ||
-      !topic.greetings.some((g) => g.anchor === visit.post)
-    )
-      return;
+    const previous = selectedObjectivePath(objectives, tracker).ids.at(-2);
+    if (!previous || !greetedAt(previous)) return;
   }
+
   const reset =
     step.task === "dialog"
-      ? quest.content.objectives.find(
+      ? objectives.find(
           (o) => o.task === "reset_quest" && o.resetObjectiveId === step.id,
         )
       : undefined;
@@ -345,4 +352,18 @@ export function fieldVisitUpdate(
       message,
       label: reset ? "Read letter" : "Show route",
     };
+}
+
+/** Follow only the selected branch back from the active step to the last field stop. */
+function previousStop(
+  objectives: UserQuest["quest"]["content"]["objectives"],
+  ids: string[],
+) {
+  return ids
+    .slice(0, -1)
+    .reverse()
+    .find((id) => {
+      const o = objectives.find((entry) => entry.id === id);
+      return o?.task !== "dialog" || !!o.overworldPlacementId;
+    });
 }

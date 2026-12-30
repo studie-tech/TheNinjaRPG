@@ -149,6 +149,103 @@ describe("private field readers", () => {
     expect(stageFieldVisit(map, attempts, local, clear)).toBeUndefined();
   });
 
+  it.each(["event", "anbu"] as const)(
+    "offers the next route from a local %s letter only after claims settle",
+    (kind) => {
+      for (const task of ["move_to_location", "defeat_opponents"]) {
+        const current = structuredClone(attempt);
+        const row = current[0]!;
+        row.quest.questType = kind;
+        const content = row.quest.content;
+        delete content.postDialogue!.field;
+        const leg = {
+          id: "arrive",
+          task,
+          description: "Check the north gate.",
+          completionOutcome: "Win",
+          nextObjectiveId: "first",
+        };
+        content.objectives[1] = leg as (typeof content.objectives)[number];
+        expect(encounterProblem(row.quest)).toBeUndefined();
+        const source = {
+          post: "home",
+          selection: {
+            questId: row.questId,
+            attempt: `${row.id}:${row.startedAt?.getTime()}`,
+            letter: true,
+          },
+        };
+        const saved = [QuestTracker.parse({ id: row.questId, goals: [goals[0]] })];
+        const hint = () => fieldVisitUpdate(source, current, saved);
+        expect(hint()).toMatchObject({ label: "Show route", message: leg.description });
+        expect(
+          fieldVisitUpdate({ ...source, post: "other" }, current, saved),
+        ).toBeUndefined();
+        expect(
+          fieldVisitUpdate(source, current, [{ ...saved[0]!, failed: true }]),
+        ).toBeUndefined();
+        row.pendingRewardChoice = {
+          id: "offer",
+          pickCount: 1,
+          cards: [{ id: "cash", field: "reward_money", amount: 5 }],
+        };
+        expect(hint()).toBeUndefined();
+        row.pendingRewardChoice = null;
+        content.objectives[0]!.reward_money = 5;
+        expect(hint()).toBeUndefined();
+        saved[0]!.goals[0]!.collected = true;
+        expect(hint()?.message).toBe(leg.description);
+        content.postDialogue!.field = field;
+        expect(hint()?.message).toBe(leg.description);
+        expect(
+          fieldVisitUpdate({ ...source, post: "field:paper" }, current, saved),
+        ).toBeUndefined();
+        row.completed = 1;
+        expect(hint()).toBeUndefined();
+      }
+    },
+  );
+
+  it("offers the field scout’s next ANBU battle only after a saved arrival", () => {
+    const current = structuredClone(attempt);
+    const row = current[0]!;
+    row.quest.questType = "anbu";
+    const content = row.quest.content;
+    const battle = {
+      id: "duel",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      description: "Stop the couriers.",
+      nextObjectiveId: "win",
+    };
+    content.objectives.splice(
+      2,
+      5,
+      ...([question("first", "duel"), battle] as typeof content.objectives),
+    );
+    expect(encounterProblem(row.quest)).toBeUndefined();
+    const source = stageFieldVisit(
+      map,
+      current,
+      [QuestTracker.parse({ id: quest.id, goals: goals.slice(0, 2) })],
+      clear,
+    )!.story;
+    const saved = [
+      QuestTracker.parse({
+        id: quest.id,
+        goals: [
+          goals[0],
+          goals[1],
+          { id: "first", done: true, selectedNextObjectiveId: "duel" },
+        ],
+      }),
+    ];
+    expect(fieldVisitUpdate(source, current, saved)?.message).toBe(battle.description);
+    expect(
+      fieldVisitUpdate({ ...source, post: "home" }, current, saved),
+    ).toBeUndefined();
+  });
+
   it("offers an approach but waits for a verified victory at the battle tile", () => {
     const current = structuredClone(attempt);
     const row = current[0]!;
@@ -675,6 +772,42 @@ describe("private readers for item-started quests and events", () => {
         .letter.id,
     ).toBe("sail");
   });
+  it("offers the selected event reader’s fight without treating a loss as a victory", () => {
+    const battle = {
+      id: "watch",
+      task: "defeat_opponents",
+      description: "Protect the watch.",
+      completionOutcome: "Win",
+      nextObjectiveId: "end",
+      failObjectiveId: "loss",
+    };
+    const story = trackerQuest(
+      "chart",
+      [
+        question("orders", "watch"),
+        battle,
+        { id: "loss", task: "fail_quest" },
+        { id: "end", task: "win_quest" },
+      ],
+      "event",
+      { consecutiveObjectives: true, content: { postDialogue: visit } },
+    );
+    const history = trackerUser([story]).userQuests;
+    const source = stageFieldVisit(shore, history, trackers, clear)!.story;
+    const order = { id: "orders", done: true, selectedNextObjectiveId: "watch" };
+    const saved = [QuestTracker.parse({ id: "chart", goals: [order] })];
+    expect(fieldVisitUpdate(source, history, saved)?.message).toBe(battle.description);
+    const lost = [
+      QuestTracker.parse({
+        id: "chart",
+        goals: [order, { id: "watch", done: true, selectedNextObjectiveId: "loss" }],
+      }),
+    ];
+    expect(fieldVisitUpdate(source, history, lost)).toBeUndefined();
+    battle.completionOutcome = "Lose";
+    expect(fieldVisitUpdate(source, history, saved)).toBeUndefined();
+  });
+
   it("offers a new overworld route only from the reader who sent the player", () => {
     const speaker = { ...visit.meeting, objectives: ["depart"] };
     const scene = { ...visit, meeting: { ...visit.meeting, speakers: [speaker] } };
@@ -710,6 +843,12 @@ describe("private readers for item-started quests and events", () => {
       message: "Follow the cook through the gate.",
       label: "Show route",
     });
+    const event = structuredClone(history);
+    event[0]!.quest.questType = "event";
+    expect(fieldVisitUpdate(second, event, saved)?.message).toBe(
+      "Follow the cook through the gate.",
+    );
+    expect(fieldVisitUpdate(first, event, saved)).toBeUndefined();
     expect(fieldVisitUpdate(first, history, saved)).toBeUndefined();
     expect(
       fieldVisitUpdate({ ...second, returnToCard: true }, history, saved),

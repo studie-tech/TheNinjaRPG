@@ -803,9 +803,12 @@ describe("logbook earlier dialogue", () => {
       words.closest("[data-reading-text]")?.classList.contains("overflow-y-auto"),
     ).toBe(false);
     expect(screen.getByText("After fourth")).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: /Visit the officer/ }).getAttribute("href"),
-    ).toBe("/travel?sector=42&longitude=5&latitude=2&reader=saga");
+    const visit = screen.getByRole("link", { name: /Visit the officer/ });
+    expect(visit.getAttribute("href")).toBe(
+      "/travel?sector=42&longitude=5&latitude=2&reader=saga",
+    );
+    expect(visit.classList.contains("whitespace-normal")).toBe(true);
+    expect(visit.classList.contains("h-auto")).toBe(true);
   });
 
   it("keeps medical case illustrations and their choices on one scroll with a visiting reader", () => {
