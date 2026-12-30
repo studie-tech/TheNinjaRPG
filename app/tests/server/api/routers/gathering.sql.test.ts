@@ -567,6 +567,11 @@ describeWithDatabase("personal gathering", () => {
       caller.gathering.work(finish),
     ]);
     expect(claims.filter((c) => c.success)).toHaveLength(1);
+    // A delayed abandonment after pickup must not describe a paid run as abandoned.
+    expect(await caller.quests.abandon({ id: questId })).toMatchObject({
+      success: true,
+      message: "This quest is no longer active.",
+    });
     expect(await db.query.questHistory.findFirst()).toMatchObject({
       completed: 1,
       previousCompletes: 1,

@@ -877,7 +877,7 @@ export const questsRouter = createTRPCRouter({
       if (!current) {
         return {
           success: true,
-          message: `Quest already abandoned`,
+          message: "This quest is no longer active.",
           ...(snapshot.requiresProgressionRefresh === false
             ? getUserProgressionUpdate(user, snapshot.publishedAchievementIds)
             : {}),
