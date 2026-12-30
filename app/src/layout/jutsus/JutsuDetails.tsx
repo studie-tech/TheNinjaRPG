@@ -39,10 +39,7 @@ import {
   JutsuTrainingJobs,
   JutsuTrainingNotes,
 } from "@/layout/jutsus/JutsuTrainingPanel";
-import {
-  canGiveJutsuLevels,
-  JutsuTransferDialog,
-} from "@/layout/jutsus/JutsuTransferDialog";
+import { JutsuTransferDialog } from "@/layout/jutsus/JutsuTransferDialog";
 import Link from "@/layout/Link";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { getJutsuElements, type getJutsuTransferAllowance } from "@/libs/jutsu";
@@ -53,6 +50,7 @@ import {
 } from "@/libs/jutsuDetails";
 import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
+import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
@@ -283,7 +281,9 @@ export function JutsuDetails({
                 userJutsu={userJutsu}
                 userJutsus={userJutsus}
                 serverNow={serverNow}
+                queuedJutsuIds={new Set(training.waiting.map((job) => job.jutsuId))}
                 allowance={transferAllowance}
+                reputation={userData.reputationPoints}
                 isFree={canTransferJutsu(userData)}
                 transferLevel={actions.transferLevel}
                 startsOpen={startsWith === "transfer"}

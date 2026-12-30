@@ -17,9 +17,9 @@ import {
 } from "@/hooks/useJutsuTrainingOffer";
 import type { TileMenuLater } from "@/layout/items/ItemContextMenu";
 import { getJutsuEquipState } from "@/layout/jutsus/JutsuEquipButton";
-import { canGiveJutsuLevels } from "@/layout/jutsus/JutsuTransferDialog";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
+import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
 
 /** What the details open with: one of their dialogs, asked for from a menu. */
 export type JutsuDetailsAction = "transfer" | "reskin" | "forget";
@@ -139,7 +139,7 @@ export function JutsuMenuEntries({
               disabled={isBusy}
               onSelect={later(() => onAction("transfer"))}
             >
-              Transfer level…
+              Transfer levels…
             </ContextMenuItem>
           )}
           {canReskin && (

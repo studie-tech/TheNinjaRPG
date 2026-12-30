@@ -32,7 +32,11 @@ const mount = () => {
   });
   return renderHook(
     ({ rank, favoriteIds }) => {
-      const view = useJutsuListView(useFiltering(), "learn");
+      const view = useJutsuListView(useFiltering(), "learn", [
+        "owned",
+        "train",
+        "learn",
+      ]);
       useLearnableJutsu({
         view,
         userData: { ...server.user, rank } as never,
