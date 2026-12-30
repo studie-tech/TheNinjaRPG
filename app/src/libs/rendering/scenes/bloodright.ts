@@ -12,6 +12,7 @@ import {
 import type { BloodrightArt } from "@/libs/bloodrightArt";
 import {
   BLOODRIGHT_EMBLEM_EDGE,
+  BLOODRIGHT_LIGHT_TRAVEL_MS,
   type BloodrightFrame,
   bloodrightRing,
 } from "@/libs/bloodrightLayout";
@@ -131,7 +132,7 @@ export const createBloodrightScene = async (options: {
         ]);
         quad.mesh.position.set(centerX, centerY);
         quad.mesh.rotation = angle - Math.PI / 2;
-        const branch: BranchState = {
+        const branch = {
           angle,
           uniforms,
           quad,
@@ -239,7 +240,7 @@ export const createBloodrightScene = async (options: {
         isBurstDue = false;
       }
       active = next;
-      quietFrom = time + (isInstant ? 0 : 6);
+      quietFrom = time + (isInstant ? 0 : active.size ? 6 : REFUND_FADE_SECONDS);
       lightDrawnAt = Number.NEGATIVE_INFINITY;
     };
 
@@ -355,7 +356,8 @@ export const createBloodrightScene = async (options: {
         for (let index = 0; index < 120; index++)
           sparks.add(Math.random() * Math.PI * 2, "flare");
       }
-      sparks.update(isStill ? Number.POSITIVE_INFINITY : frame.delta);
+      // The runtime caps delta on slow frames. Retire lingering sparks before pausing.
+      sparks.update(isAnimating ? frame.delta : Number.POSITIVE_INFINITY);
       game.setAnimating(isAnimating, isBusy ? MAX_FRAME_RATE : AMBIENT_FRAME_RATE);
     });
     game.invalidate();
@@ -578,24 +580,6 @@ const vec4Array = (size: number) => ({
 });
 
 type Channels = [number, number, number];
-type BranchState = {
-  /** Clockwise from the top. */
-  angle: number;
-  uniforms: UniformGroup<{
-    uHue: ReturnType<typeof vec3>;
-    uLevel: ReturnType<typeof float>;
-    uRun: ReturnType<typeof float>;
-    uAge: ReturnType<typeof float>;
-    uStart: ReturnType<typeof float>;
-  }>;
-  quad: ReturnType<typeof createQuad>;
-  /** How far the branch itself and the light aimed at its circle have lit up. */
-  line: Level;
-  beam: Level;
-  preview: Level;
-  litAt: number;
-  isArriving: boolean;
-};
 type SparkState = {
   sprite: Sprite;
   age: number;
@@ -609,8 +593,8 @@ type SparkState = {
 
 /** Added to a share of the accent for the picture's darkest color. */
 const GROUND = [0.042, 0.011, 0.035];
-/** From activation until the light reaches the emblem, and how long its part then burns in. */
-const RUN_SECONDS = 0.42;
+const RUN_SECONDS = BLOODRIGHT_LIGHT_TRAVEL_MS / 1000;
+/** How long each part burns in after the branch light arrives. */
 const BURN_SECONDS = 0.9;
 const COOL_SECONDS = 0.75;
 /** From the last activation until the complete emblem flares. */
@@ -663,5 +647,11 @@ const SPARKS = {
     curve: number;
   }
 >;
+
+/** An empty ring can rest once the light and any sparks from the last burst fade. */
+const REFUND_FADE_SECONDS = Math.max(
+  COOL_SECONDS,
+  ...Object.values(SPARKS).map(({ life }) => life[1]),
+);
 
 export type BloodrightScene = Awaited<ReturnType<typeof createBloodrightScene>>;

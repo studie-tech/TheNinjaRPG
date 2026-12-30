@@ -96,6 +96,25 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     expect(render).toHaveBeenCalledTimes(1);
     frame(11220, false);
     expect(levels[0]).toBe(1);
+
+    // The final refund can interrupt a burst. A throttled frame advances little
+    // particle time even when the entire fade has elapsed on the scene clock.
+    scene.setActive(["a", "b", "c", "d", "e"]);
+    frame(12000, false);
+    frame(13200, false);
+    const sparks = stage.children[0]?.children.find(
+      (child) => child.label === "bloodright-sparks",
+    );
+    expect(sparks?.children.some((sprite) => sprite.visible)).toBe(true);
+    scene.setActive([]);
+    frame(13300, false);
+    frame(13600, false);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    expect(levels[0]).toBeGreaterThan(0);
+    frame(14700, false);
+    expect(setAnimating.mock.calls.at(-1)?.[0]).toBe(false);
+    expect(levels[0]).toBe(0);
+    expect(sparks?.children.some((sprite) => sprite.visible)).toBe(false);
   } finally {
     scene.dispose();
     stage.destroy({ children: true });

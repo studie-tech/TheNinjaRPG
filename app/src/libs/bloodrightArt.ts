@@ -34,6 +34,12 @@ export const bloodrightArt = (
 
 const CDN = "https://uploadthing.b-cdn.net/f/";
 
+/** Crystal Essence's neutral outline, recolored for bloodlines without their own artwork. */
+const SHARED_ART = {
+  crest: `${CDN}Hzww9EQvYURJwnkmN9T2j854CWbaITZyegfXimvd7s16cO0h`,
+  star: `${CDN}Hzww9EQvYURJI1cM0ZxfOewksxBoS1HQCihpL7c42Ky9uUFv`,
+};
+
 const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
   // Aerathiel
   "1C34syOOEKp6k3UKweYT6": {
@@ -73,8 +79,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
   },
   // Crystal Essence
   ssevlOGQ4JjPn2sHZtq0c: {
-    crest: `${CDN}Hzww9EQvYURJwnkmN9T2j854CWbaITZyegfXimvd7s16cO0h`,
-    star: `${CDN}Hzww9EQvYURJI1cM0ZxfOewksxBoS1HQCihpL7c42Ky9uUFv`,
+    ...SHARED_ART,
     color: "#4be6da",
   },
   // Ethereal Monarch
@@ -186,12 +191,6 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
     star: `${CDN}LTgq-Pqc7Y9ZaQCuVV4um.webp`,
     color: "#3a8cf0",
   },
-};
-
-/** Crystal Essence's neutral outline, recolored for bloodlines without their own artwork. */
-const SHARED_ART = {
-  crest: `${CDN}Hzww9EQvYURJwnkmN9T2j854CWbaITZyegfXimvd7s16cO0h`,
-  star: `${CDN}Hzww9EQvYURJI1cM0ZxfOewksxBoS1HQCihpL7c42Ky9uUFv`,
 };
 
 /** Accents of bloodlines that show the shared shape. */

@@ -15,13 +15,16 @@ import { bloodrightArt } from "@/libs/bloodrightArt";
 import { bloodrightGains, isBloodrightCurrent } from "@/libs/bloodrightEffects";
 import {
   BLOODRIGHT_EMBLEM_EDGE,
+  BLOODRIGHT_LIGHT_TRAVEL_MS,
   BLOODRIGHT_PICTURES,
   type BloodrightFrame,
+  type BloodrightRing,
   bloodrightFrame,
   bloodrightRing,
 } from "@/libs/bloodrightLayout";
 import type { BloodrightScene } from "@/libs/rendering/scenes/bloodright";
 import { cn } from "@/libs/shadui";
+import { groupBy } from "@/utils/grouping";
 
 type BloodrightOption = RouterOutputs["bloodright"]["get"]["options"][number];
 
@@ -78,12 +81,10 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Options of one jutsu sit side by side.
-  const options = useMemo(() => {
-    const jutsuIds = [...new Set(props.options.map(({ jutsuId }) => jutsuId))];
-    return [...props.options].sort(
-      (a, b) => jutsuIds.indexOf(a.jutsuId) - jutsuIds.indexOf(b.jutsuId),
-    );
-  }, [props.options]);
+  const options = useMemo(
+    () => [...groupBy(props.options, "jutsuId").values()].flat(),
+    [props.options],
+  );
   const ring = useMemo(
     () => bloodrightRing(options.length, frame),
     [options.length, frame],
@@ -527,7 +528,7 @@ const ActiveList: React.FC<{
 const StillEmblem: React.FC<{
   image: string;
   frame: BloodrightFrame;
-  ring: ReturnType<typeof bloodrightRing>;
+  ring: BloodrightRing;
   active: number;
 }> = ({ image, frame, ring, active }) => {
   const { width, height, centerX, centerY } = frame;
@@ -600,7 +601,10 @@ const useLitCount = (count: number) => {
   const isInstant = reducedMotion || !visualEffects.spriteAnimations || lit > count;
   useEffect(() => {
     if (lit === count) return;
-    const timer = setTimeout(() => setLit(count), isInstant ? 0 : LIGHT_TRAVEL_MS);
+    const timer = setTimeout(
+      () => setLit(count),
+      isInstant ? 0 : BLOODRIGHT_LIGHT_TRAVEL_MS,
+    );
     return () => clearTimeout(timer);
   }, [count, lit, isInstant]);
   return isInstant ? count : lit;
@@ -613,6 +617,5 @@ const fitText = (text: string, size: number, width: number, minimum?: number) =>
   return { fontSize: minimum ? `max(12px, ${scaled})` : scaled };
 };
 
-const LIGHT_TRAVEL_MS = 420;
 const CARD_BAR =
   "absolute inset-x-8 bottom-4 flex h-28 items-center justify-center gap-6 rounded-[calc(6*var(--spacing))] text-[calc(14.7*var(--spacing))] font-bold";

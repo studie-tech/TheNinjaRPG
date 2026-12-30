@@ -20,6 +20,7 @@ import NavTabs from "@/layout/NavTabs";
 import { QueryError } from "@/layout/QueryError";
 import { isBloodrightCurrent } from "@/libs/bloodrightEffects";
 import { freeResetNote } from "@/libs/skillReset";
+import { groupBy } from "@/utils/grouping";
 import { isStaffMember } from "@/utils/permissions";
 import { safeLocalStorageSetItem } from "@/utils/storage";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
@@ -46,13 +47,7 @@ export const Bloodright = () => {
   const isOwned = purchased.some((entry) => entry.optionId === selectedId);
   const current =
     !!selected?.jutsu && isBloodrightCurrent(selected.changes, selected.jutsu.effects);
-  const jutsus = [
-    ...new Map(
-      options.flatMap((option) =>
-        option.jutsu ? [[option.jutsu.id, option.jutsu] as const] : [],
-      ),
-    ).values(),
-  ];
+  const jutsuGroups = view === "List" ? [...groupBy(options, "jutsuId").values()] : [];
   const activateOption = (optionId: string) => {
     refund.reset();
     purchase.mutate({ optionId });
@@ -108,25 +103,26 @@ export const Bloodright = () => {
       {!options.length && (
         <p>No Bloodright options are available for this bloodline.</p>
       )}
-      {(view === "List" ? jutsus : []).map((jutsu) => (
-        <section
-          key={jutsu.id}
-          className="space-y-3 rounded-lg border p-4 wrap-anywhere"
-        >
-          <div className="flex items-center gap-3">
-            <Image
-              src={jutsu.image}
-              alt={jutsu.name}
-              width={48}
-              height={48}
-              className="h-12 w-12 rounded object-cover"
-            />
-            <h4 className="font-bold">{jutsu.name}</h4>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {options
-              .filter((option) => option.jutsuId === jutsu.id)
-              .map((option) => {
+      {jutsuGroups.map((group) => {
+        const jutsu = group.find((option) => option.jutsu)?.jutsu;
+        if (!jutsu) return null;
+        return (
+          <section
+            key={jutsu.id}
+            className="space-y-3 rounded-lg border p-4 wrap-anywhere"
+          >
+            <div className="flex items-center gap-3">
+              <Image
+                src={jutsu.image}
+                alt={jutsu.name}
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded object-cover"
+              />
+              <h4 className="font-bold">{jutsu.name}</h4>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {group.map((option) => {
                 const isCurrent = isBloodrightCurrent(option.changes, jutsu.effects);
                 return (
                   <button
@@ -166,9 +162,10 @@ export const Bloodright = () => {
                   </button>
                 );
               })}
-          </div>
-        </section>
-      ))}
+            </div>
+          </section>
+        );
+      })}
     </>
   );
   const viewKey = "bloodrightView";
