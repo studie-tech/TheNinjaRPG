@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { placementToSectorUser } from "@/libs/overworldAi";
-import { fieldVisitUpdate, stageFieldVisit } from "@/libs/quest/fieldVisit";
+import { fieldVisitUpdate, giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
@@ -993,4 +993,41 @@ describe("private readers for item-started quests and events", () => {
     );
     expect(encounterProblem({ ...event, questType: "starter" })).toContain("solo");
   });
+});
+
+it("continues a roaming giver’s accepted answer in the illustrated journal", () => {
+  const first = { ...question("open", "harbour"), liveSpeaker: true };
+  const page = { ...question("harbour", "end"), sceneBackground: "dock" };
+  const ready = QuestTracker.parse({
+    id: "sea",
+    goals: [
+      { id: "open", done: true, collected: true, selectedNextObjectiveId: "harbour" },
+    ],
+  });
+  const entries = (step: object, opener = first) =>
+    trackerUser([
+      trackerQuest(
+        "sea",
+        [opener, step, { id: "end", task: "win_quest" }],
+        "overworld",
+        { consecutiveObjectives: true },
+      ),
+    ]).userQuests;
+  const read = (step: object) => giverPage("sea", "harbour", entries(step), [ready]);
+  expect(read(page)).toBe(true);
+  expect(read({ ...page, overworldPlacementId: "other" })).toBeFalsy();
+  expect(read({ ...page, sceneBackground: "" })).toBeFalsy();
+  expect(
+    read({ id: "harbour", task: "move_to_location", nextObjectiveId: "end" }),
+  ).toBeFalsy();
+  expect(giverPage("sea", "end", entries(page), [ready])).toBeFalsy();
+  expect(giverPage("sea", "harbour", entries(page), [])).toBeFalsy();
+  expect(
+    giverPage("sea", "harbour", entries(page), [{ ...ready, failed: true }]),
+  ).toBeFalsy();
+  expect(
+    giverPage("sea", "harbour", entries(page, { ...first, liveSpeaker: false }), [
+      ready,
+    ]),
+  ).toBeFalsy();
 });

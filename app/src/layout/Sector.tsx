@@ -137,7 +137,7 @@ import {
 } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
 import { encounterJourney } from "@/libs/quest/encounter";
-import { stageFieldVisit } from "@/libs/quest/fieldVisit";
+import { giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   isVillageAssignment,
   missionEncounterAtom,
@@ -4185,6 +4185,11 @@ const Sector = (props: SectorProps) => {
               current?.branches === npcDialog.branches ? null : current,
             );
           }}
+          onContinue={(questId, next) => {
+            const user = userRef.current;
+            if (user && giverPage(questId, next, user.userQuests, user.questData))
+              setLogbookModalQuestId((open) => open ?? questId);
+          }}
           onReply={(dialogContentId) => {
             const ctx = pendingNpcInteractRef.current;
             if (!ctx || isInteracting) return;
@@ -4213,6 +4218,7 @@ export default Sector;
 /** The giver's unbound opener is a Logbook reply even when the actor has walked away. */
 function NpcConversation({
   dialog,
+  onContinue,
   onReply,
   ...props
 }: Omit<
@@ -4220,19 +4226,36 @@ function NpcConversation({
   "dialog" | "turn" | "answers"
 > & {
   dialog: NpcDialog;
+  onContinue: (questId: string, next: string) => void;
   onReply: (contentId: string) => void;
 }) {
   const { checkRewards } = useCheckRewards();
   const choice = useSingleFlight();
+  const current = useRef(dialog.branches);
+  useLayoutEffect(() => {
+    current.current = dialog.branches;
+    return () => {
+      current.current = [];
+    };
+  }, [dialog.branches]);
   const choose = (next?: string) => {
     const nextObjectiveId = dialogChoiceContentId(next, dialog.objectiveId);
-    if (!dialog.logbookQuestId) return onReply(nextObjectiveId);
+    const questId = dialog.logbookQuestId;
+    if (!questId) return onReply(nextObjectiveId);
     if (!choice.claim()) return;
     checkRewards(
-      { questId: dialog.logbookQuestId, nextObjectiveId },
+      { questId, nextObjectiveId },
       {
         onSuccess: (result) => {
-          if (result.success) props.onClose();
+          if (!result.success || current.current !== dialog.branches) return;
+          props.onClose();
+          if (
+            !result.resolved &&
+            !result.failed &&
+            !result.rewardChoicePending &&
+            result.userQuest?.questId === questId
+          )
+            onContinue(questId, nextObjectiveId);
         },
         onSettled: () => choice.release(),
       },

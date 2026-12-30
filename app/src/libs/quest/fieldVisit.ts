@@ -393,3 +393,36 @@ function previousStop(
       return o?.task !== "dialog" || !!o.overworldPlacementId;
     });
 }
+
+/** After a giver's reply, open the illustrated continuation only if the saved page agrees. */
+export function giverPage(
+  questId: string,
+  next: string,
+  attempts: readonly UserQuest[],
+  trackers?: readonly QuestTrackerType[] | null,
+) {
+  const entry = attempts.find((e) => e.questId === questId);
+  const tracker = trackers?.find((t) => t.id === questId);
+  if (!entry || entry.completed || entry.endAt || !tracker || tracker.failed) return;
+  const { quest } = entry;
+  const first = quest.content.objectives[0];
+  if (
+    quest.questType !== "overworld" ||
+    quest.hidden ||
+    hasEndDatePassed(quest.endsAt) ||
+    first?.task !== "dialog" ||
+    !first.liveSpeaker ||
+    first.overworldPlacementId ||
+    !first.nextObjectiveId.some((reply) => reply.nextObjectiveId === next)
+  )
+    return;
+  const page = getActiveObjective(quest, tracker);
+  return (
+    page?.id === next &&
+    page.task === "dialog" &&
+    !!page.sceneBackground &&
+    !page.overworldPlacementId &&
+    !dialogueMeeting(quest, next) &&
+    !hasUnclaimedPredecessorReward(quest, tracker, next)
+  );
+}
