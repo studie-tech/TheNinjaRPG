@@ -204,3 +204,29 @@ it("keeps tracks on projected tiles and only formats corners for a spotlight", (
   frame(anchors, { tile });
   expect(sign.dataset.spotlightPolygon).toBeUndefined();
 });
+
+it("leaves the raised objective pin and the walk tile clear of its speaker", () => {
+  const anchors = createMapAnchors();
+  const view = render(
+    <MapSpeech
+      anchors={anchors}
+      lines={[line("walk", "proctor")]}
+      avoid={[{ anchor: { kind: "objective" }, box: TILE_HEX_BOX, clearanceBelow: 48 }]}
+    />,
+  );
+  const bubble = view.container.querySelector<HTMLElement>(
+    "[data-map-speech-line=walk]",
+  )!;
+  Object.defineProperties(bubble, {
+    offsetWidth: { value: 210 },
+    offsetHeight: { value: 50 },
+  });
+  frame(anchors, {
+    proctor: point({ x: 300, foot: 340, top: 320 }),
+    objective: point({ x: 350, foot: 330, top: 252 }),
+  });
+  const [left, top] = bubble.style.transform.match(/-?\d+(?=px)/g)?.map(Number) ?? [];
+  if (left === undefined || top === undefined)
+    throw new Error("Missing speech position");
+  expect(left + 210 <= 310 || left >= 390 || top + 50 <= 252 || top >= 378).toBe(true);
+});

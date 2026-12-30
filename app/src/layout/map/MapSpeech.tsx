@@ -56,9 +56,15 @@ export const MapSpeech = ({
           const rect = subject.box
             ? anchoredRect(point, subject.box)
             : speakerRect(point);
+          // A quest's walk tile and the image above it are both tap targets.
+          const top =
+            subject.anchor.kind === "objective" && subject.box?.isOnTile
+              ? Math.min(rect.top, point.top)
+              : rect.top;
           rects.set(id, {
             ...rect,
-            height: rect.height + (subject.clearanceBelow ?? 0),
+            top,
+            height: rect.height + (rect.top - top) + (subject.clearanceBelow ?? 0),
           });
         } else rects.delete(id);
         // A bubble at rest makes way for what comes to stand under it.
