@@ -20,6 +20,7 @@ import {
   MAX_NEW_BADGES,
   type StoryUser,
 } from "@/libs/storyGuidance";
+import { QuestTracker } from "@/validators/objectives";
 
 const chapter = (number: number) => {
   const found = BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter === number);
@@ -166,7 +167,7 @@ describe("getStoryDockItem", () => {
               quest: { consecutiveObjectives: true, content: { objectives } } as never,
             },
           ],
-          questData: [{ id: questId, goals }] as never,
+          questData: [QuestTracker.parse({ id: questId, goals })],
         }),
       )?.kind;
     expect(kindWith([])).toBe("chapterActive");

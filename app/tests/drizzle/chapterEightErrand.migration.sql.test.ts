@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { quest } from "@/drizzle/schema";
 import { getActiveObjective } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
+import { QuestTracker } from "@/validators/objectives";
 import { readMigration } from "../setup/migrations";
 import { trackerGoal, trackerQuest, trackerUser } from "../setup/quest";
 import {
@@ -41,34 +42,19 @@ const saveContent = async (row: Chapter) =>
     .where(eq(quest.id, CHAPTER));
 
 /** A Genin in the middle of the chapter, as their next request evaluates it. */
-const visitWithErrands = (
-  row: Chapter,
-  errands: number,
-  goals: { id: string; done?: boolean; value?: number; next?: string }[],
-) => {
+const visitWithErrands = (row: Chapter, errands: number, goals: object[]) => {
   const definition = trackerQuest(row.id, row.content.objectives, row.questType, {
     name: row.name,
     consecutiveObjectives: row.consecutiveObjectives,
     content: structuredClone(row.content),
   });
   const result = getNewTrackers(
-    trackerUser(
-      [definition],
-      [
-        {
-          id: row.id,
-          startAt: "2026-12-20T10:00:00.000Z",
-          goals: goals.map(({ next, ...goal }) => ({
-            done: false,
-            value: 0,
-            collected: false,
-            ...goal,
-            ...(next ? { selectedNextObjectiveId: next } : {}),
-          })),
-        },
-      ],
-      { rank: "GENIN", level: 5, errands, missionsD: 0 },
-    ),
+    trackerUser([definition], [QuestTracker.parse({ id: row.id, goals })], {
+      rank: "GENIN",
+      level: 5,
+      errands,
+      missionsD: 0,
+    }),
     [{ task: "any" }],
   );
   const tracker = result.trackers.find((entry) => entry.id === row.id);
@@ -76,8 +62,8 @@ const visitWithErrands = (
   return { result, active: getActiveObjective(row, tracker)?.id };
 };
 const TOLD = [
-  { id: "d0", done: true, next: "d1" },
-  { id: "d1", done: true, next: "c1" },
+  { id: "d0", done: true, selectedNextObjectiveId: "d1" },
+  { id: "d1", done: true, selectedNextObjectiveId: "c1" },
 ];
 
 describeWithDatabase("Chapter 8's errand", () => {
@@ -172,8 +158,8 @@ describeWithDatabase("Chapter 8's errand", () => {
     // Past the errands: the attempt stays where it was.
     const later = [
       ...TOLD,
-      { id: "c1", done: true, value: 3, next: "d2" },
-      { id: "d2", done: true, next: "c2" },
+      { id: "c1", done: true, value: 3, selectedNextObjectiveId: "d2" },
+      { id: "d2", done: true, selectedNextObjectiveId: "c2" },
     ];
     expect(visitWithErrands(after, 3, later).active).toBe("c2");
   });
