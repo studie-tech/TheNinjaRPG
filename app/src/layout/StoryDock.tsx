@@ -219,7 +219,7 @@ export const getStoryInstructionHandler = (
   showTarget: (target: HTMLElement | null) => void,
 ) => {
   if (guidance?.depth.points === "light" && guidance.targets.length > 0)
-    return () => showTarget(getUsableHighlightElement(...withGameMenu(guidance)));
+    return () => showTarget(getFirstUsableHighlightElement(withGameMenu(guidance)));
   if (pointedId) return () => showTarget(getUsableHighlightElement(pointedId));
 };
 

@@ -392,6 +392,9 @@ const lesson = (view: ReturnType<typeof render>, title: string) =>
 const overlay = () =>
   document.body.querySelector<HTMLElement>("div[data-battle-focus-layer].inset-0");
 
+const swell = () =>
+  overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
+
 describe("each tutorial step", () => {
   it("covers every defined step", () => {
     expect(TUTORIAL_STEPS).toHaveLength(TUTORIAL_STEPS_COUNT);
@@ -1596,7 +1599,10 @@ describe("mobile game menu", () => {
       assign,
       { earnedExperience: 100 },
       "/profile/experience",
-      <Target id="tutorial-specialization-options" />,
+      <>
+        <Target id="tutorial-open-notifications" />
+        <Target id="tutorial-specialization-options" />
+      </>,
       4000,
     );
     const region = await waitFor(() => lesson(page, step.title));
@@ -1608,9 +1614,11 @@ describe("mobile game menu", () => {
     // The page is already open, so the lesson asks only for the spending.
     expect(region.textContent).toContain(step.onEntryPage!.action);
     expect(region.textContent).not.toContain(step.action!);
-    // The grid comes into view without marking a particular choice.
-    expect(overlay()).toBeNull();
-    expect(page.queryByRole("button", { name: /^Show me where:/ })).toBeNull();
+    // The open form takes priority over a collapsed Notifications section.
+    expect(overlay()).toBeTruthy();
+    expect(page.getByRole("button", { name: /^Show me where:/ }).textContent).toContain(
+      step.onEntryPage!.action,
+    );
   });
 
   describe("on the experience page's form", () => {
@@ -1935,7 +1943,10 @@ describe("mobile game menu", () => {
         index,
         { ...returning, earnedExperience: 5000 },
         "/profile/experience",
-        <Target id="tutorial-specialization-options" />,
+        <>
+          <Target id="tutorial-open-notifications" />
+          <Target id="tutorial-specialization-options" />
+        </>,
         4000,
       );
       const region = await waitFor(() => lesson(view, step.title));
@@ -2218,8 +2229,6 @@ describe("a round without pointers", () => {
 describe("a lesson pointing into the game menu", () => {
   const index = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-assign-notice");
   const dockNudge = () => document.body.querySelector("[data-tutorial-dock-highlight]");
-  const swell = () =>
-    overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
 
   it("swells the menu button's ring for a phone left idle", () => {
     vi.useFakeTimers();
@@ -2268,8 +2277,6 @@ describe("a lesson pointing into the game menu", () => {
 
 describe("a tap on the lesson's instruction", () => {
   const indexOf = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
-  const swell = () =>
-    overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
   const instruction = (view: ReturnType<typeof render>) =>
     view.getByRole("button", { name: /^Show me where:/ });
   const measureButton = (element: HTMLButtonElement | null) => {
@@ -2482,6 +2489,49 @@ describe("a tap on the lesson's instruction", () => {
     instruction(view).focus();
     fireEvent.click(instruction(view));
     expect(document.activeElement).toBe(simple);
+    expectNothingDone();
+  });
+
+  it.each([
+    "combat-assign-notice",
+    "tools-assign",
+    "mission-level-up",
+    "genin-level-up",
+  ])("points %s at collapsed Notifications, then Assign XP once opened", async (id) => {
+    const view = show(
+      indexOf(id),
+      { earnedExperience: 2000 },
+      "/profile",
+      <>
+        <button
+          type="button"
+          id="tutorial-open-notifications"
+          aria-controls="notifications"
+          aria-expanded="false"
+          ref={measureButton}
+        >
+          Notifications
+        </button>
+        <div id="notifications" inert>
+          <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+            Assign XP
+          </button>
+        </div>
+      </>,
+    );
+    fireEvent.click(instruction(view));
+    const toggle = view.getByRole("button", { name: "Notifications" });
+    await waitFor(() => expect(document.activeElement?.id).toBe(toggle.id));
+    expect(instruction(view).textContent).toContain("Open Notifications.");
+    const assign = view.getByRole("button", { name: "Assign XP" });
+    toggle.removeAttribute("id");
+    toggle.setAttribute("aria-expanded", "true");
+    assign.parentElement!.removeAttribute("inert");
+    await waitFor(() =>
+      expect(instruction(view).textContent).not.toContain("Open Notifications."),
+    );
+    fireEvent.click(instruction(view));
+    expect(document.activeElement).toBe(assign);
     expectNothingDone();
   });
 
