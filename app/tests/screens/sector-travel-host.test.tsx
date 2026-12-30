@@ -63,9 +63,12 @@ function MapSession({ isInteractive }: { isInteractive: boolean }) {
     </>
   );
 }
-const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue(MapSession as never);
 const travelHost = await import("@/components/layout/SectorTravelHost");
-const { SectorTravelHost } = travelHost;
+// Bun may have loaded the shared host with the real dynamic travel screen. Only this
+// suite's copy should bind MapSession, leaving the shared export available for spies.
+const testHostPath = "../../src/components/layout/SectorTravelHost.tsx?map-session";
+const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue(MapSession as never);
+const { SectorTravelHost } = (await import(testHostPath)) as typeof travelHost;
 dynamicSpy.mockRestore();
 const { SectorGameLayout } = await import("@/components/layout/SectorGameLayout");
 let pathname = "/travel";

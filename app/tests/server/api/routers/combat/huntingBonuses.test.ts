@@ -6,6 +6,7 @@ import {
   item,
   jutsu,
   jutsuEquipLimit,
+  quest,
   userData,
   userItem,
 } from "@/drizzle/schema";
@@ -135,8 +136,8 @@ it.each([true, false])(
               Promise.resolve(
                 table === userData
                   ? [{ average: 0 }]
-                  : // No jutsu is injectable in these battles.
-                    table === jutsu
+                  : // No injected jutsu or training achievements in these battles.
+                    table === jutsu || table === quest
                     ? []
                     : [{ count: 0 }],
               ).then(resolve),
