@@ -52,6 +52,7 @@ import {
   getActiveObjective,
   getRewardClaimLabel,
   getSeenQuestDialogue,
+  getTerminalVictory,
   hasUnclaimedPredecessorReward,
   isObjectiveComplete,
   isQuestComplete,
@@ -494,12 +495,14 @@ function ResidentVisitButton({
   withQuestName,
   alternative,
   closeUpdate,
+  besideAbandon,
 }: {
   userQuest: UserQuest;
   tracker?: QuestTrackerType;
   withQuestName?: boolean;
   alternative?: React.ReactNode;
   closeUpdate?: () => void;
+  besideAbandon?: boolean;
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentVillage(u, userQuest.quest),
@@ -519,7 +522,11 @@ function ResidentVisitButton({
   )
     return viewport || alternative || null;
   const { name, sector } = user.home;
-  const style = "h-auto min-h-9 w-full text-balance whitespace-normal";
+  // In a headerless illustration the visit shares its row with the floating close button.
+  const style = cn(
+    "h-auto min-h-9 text-balance whitespace-normal",
+    besideAbandon ? "mr-12" : "w-full",
+  );
   if (user.sector !== sector) {
     if (user.hasPendingTimer) return null;
     return (
@@ -823,14 +830,19 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
           .reverse();
   const latest = dialogue[0];
+  const illustratedPatrol =
+    showScene && quest.questType === "event" && !!quest.content.postDialogue?.briefing;
   const victory =
-    allDone && latest ? terminalVictory(quest, tracker, latest.objectiveId) : undefined;
-  const latestDialogue = victory
-    ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
-    : latest;
+    allDone && (latest || illustratedPatrol)
+      ? getTerminalVictory(quest, tracker, latest?.objectiveId)
+      : undefined;
+  const latestDialogue =
+    victory && !showScene
+      ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
+      : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
   const assetIds: string[] = [];
-  let shownText = quest.description;
+  let shownText = victory?.successDescription?.trim() || quest.description;
   if (quest.consecutiveObjectives) {
     if (activeObjective?.sceneBackground) {
       assetIds.push(activeObjective.sceneBackground);
@@ -1369,6 +1381,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             userQuest={userQuest}
             tracker={tracker}
             alternative={illustratedLetter}
+            besideAbandon={showScene && hideTitle && showAbandonControl}
             closeUpdate={props.showScene ? onTravel : undefined}
           />
         )}
@@ -1482,28 +1495,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     </Post>
   );
 };
-
-// A won fight belongs in history at claim time. Only its outcome is current,
-// and only when victory ends the route directly or via an explicit win step.
-function terminalVictory(
-  quest: UserQuest["quest"],
-  tracker: QuestTrackerType,
-  id: string,
-) {
-  if (tracker.failed || !quest.consecutiveObjectives) return;
-  const { objectives } = quest.content;
-  const battle = objectives.find((o) => o.id === id);
-  if (battle?.task !== "defeat_opponents" || battle.completionOutcome !== "Win") return;
-  const goal = tracker.goals.find((g) => g.id === id);
-  if (!goal?.done || goal.recentlyDied) return;
-  const next = battle.nextObjectiveId;
-  if (!next)
-    return !goal.selectedNextObjectiveId && !battle.failObjectiveId
-      ? battle
-      : undefined;
-  if (goal.selectedNextObjectiveId !== next || battle.failObjectiveId === next) return;
-  if (objectives.find((o) => o.id === next)?.task === "win_quest") return battle;
-}
 
 /**
  * The quest's briefing and the dialogue before the latest one, each folded behind a link

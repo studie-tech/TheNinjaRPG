@@ -583,6 +583,27 @@ export const getSeenQuestDialogue = (
   });
 };
 
+/** The confirmed victory displayed above a completed quest's claim, if its final order is a fight. */
+export function getTerminalVictory(
+  quest: Pick<Quest, "content" | "consecutiveObjectives">,
+  tracker: QuestTrackerType,
+  id = getSeenQuestDialogue(quest, tracker).at(-1)?.objectiveId,
+) {
+  if (!id || tracker.failed || !quest.consecutiveObjectives) return;
+  const { objectives } = quest.content;
+  const battle = objectives.find((o) => o.id === id);
+  if (battle?.task !== "defeat_opponents" || battle.completionOutcome !== "Win") return;
+  const goal = tracker.goals.find((g) => g.id === id);
+  if (!goal?.done || goal.recentlyDied) return;
+  const next = battle.nextObjectiveId;
+  if (!next)
+    return !goal.selectedNextObjectiveId && !battle.failObjectiveId
+      ? battle
+      : undefined;
+  if (goal.selectedNextObjectiveId !== next || battle.failObjectiveId === next) return;
+  if (objectives.find((o) => o.id === next)?.task === "win_quest") return battle;
+}
+
 /**
  * Builds Cytoscape edge definitions for a list of quest objectives.
  *

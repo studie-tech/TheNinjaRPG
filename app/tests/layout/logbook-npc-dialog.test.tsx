@@ -1248,6 +1248,65 @@ describe("quest update travel", () => {
     },
   );
 
+  it("keeps the illustration at claim with the earned final victory in its caption", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("patrol") as never,
+    );
+    const quest = trackerQuest(
+      "patrol",
+      [
+        {
+          id: "last",
+          task: "defeat_opponents",
+          completionOutcome: "Win",
+          sectorType: "specific",
+          locationType: "specific",
+          description: "Win the fight.",
+          successDescription: "She drops the rope.",
+        },
+      ],
+      "event",
+      {
+        description: "Find the missing crew.",
+        consecutiveObjectives: true,
+        content: {
+          sceneBackground: "forest",
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "last", label: "Ask", line: "A name.", questions: [] },
+            ],
+            ending: { label: "Visit", line: "Thanks.", questions: [] },
+          },
+        },
+      },
+    );
+    const user = trackerUser(
+      [quest],
+      [{ id: quest.id, goals: [{ id: "last", done: true }] }],
+      {
+        status: "AWAKE",
+        tutorialOn: false,
+        sector: 2,
+        village: { id: "v1", name: "Home", type: "VILLAGE", sector: 1 },
+      },
+    );
+    mockUserContextValue({ data: user });
+    render(
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={user.questData![0]!}
+        hideTitle
+        showScene
+      />,
+    );
+    expect(screen.getByAltText("SceneBackground")).toBeTruthy();
+    expect(screen.getByText("She drops the rope.")).toBeTruthy();
+    expect(screen.queryByText("Win the fight.")).toBeNull();
+    expect(screen.queryByText("Find the missing crew.")).toBeNull();
+    expect(screen.getByText("Return to Home · Visit")).toBeTruthy();
+  });
+
   it.each(["notes", "quest", "stop"])(
     "uses a field briefing or its authored %s scene",
     (art) => {

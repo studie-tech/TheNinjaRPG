@@ -195,6 +195,87 @@ describe("Optional resident posts", () => {
       rewards: { reward_money: 5 },
     });
   });
+  it.each(["field", "illustrated", "medical", "hidden", "unbound"] as const)(
+    "retains unreported notices in a %s victory payout",
+    (mode) => {
+      const illustrated = mode === "illustrated";
+      const battle = (id: string, nextObjectiveId?: string) => ({
+        id,
+        task: "defeat_opponents",
+        completionOutcome: "Win",
+        sectorType: "specific",
+        locationType: "specific",
+        sector: 5,
+        longitude: id === "spar" ? 6 : 7,
+        latitude: 2,
+        description: "Stand guard.",
+        successDescription:
+          id === "spar" ? "The first gate opens." : "The last guard nods.",
+        reward_money: 3,
+        nextObjectiveId,
+        opponentAIs: [{ ids: ["guard"], number: 1 }],
+      });
+      const steps = illustrated
+        ? [battle("spar", "fight"), battle("fight")]
+        : [
+            {
+              id: "open",
+              task: "dialog",
+              nextObjectiveId: [{ text: "Yes", nextObjectiveId: "spar" }],
+            },
+            battle("spar", "fight"),
+            battle("fight", "win"),
+            { id: "win", task: "win_quest" },
+          ];
+      const type = illustrated ? "event" : mode === "medical" ? "medical" : "story";
+      const order = trackerQuest("report", steps, type, {
+        consecutiveObjectives: true,
+        hidden: mode === "hidden",
+        successDescription: "Both gates are open.",
+        content: {
+          sceneBackground: illustrated ? "wood" : undefined,
+          postDialogue: illustrated
+            ? visit
+            : mode === "unbound"
+              ? undefined
+              : {
+                  topics: [
+                    {
+                      objectiveId: "open",
+                      greetings: [
+                        { villageId: "v1", anchor: "hall", line: "A sealed letter." },
+                      ],
+                    },
+                  ],
+                },
+        },
+      });
+      const goals = steps.map(({ id }, index) => ({
+        id,
+        done: true,
+        selectedNextObjectiveId: steps[index + 1]?.id,
+      }));
+      const player = trackerUser(
+        [order],
+        [QuestTracker.parse({ id: order.id, goals })],
+      );
+      if (mode === "hidden") {
+        expect(getReward(structuredClone(player), order.id).resolved).toBe(false);
+        player.role = "CONTENT";
+      }
+      const claim = getReward(player, order.id);
+      expect(claim.resolved).toBe(true);
+      expect(claim.rewards.reward_money).toBe(6);
+      expect(claim.userQuest?.quest.successDescription).toBe("Both gates are open.");
+      expect(claim.notifications).toEqual(
+        illustrated
+          ? []
+          : mode === "field"
+            ? ["The first gate opens."]
+            : ["The first gate opens.", "The last guard nods."],
+      );
+    },
+  );
   it("finds the tutor's letter by its place in the story even if the editor reorders the rows", () => {
     const letter = trackerUser([letterQuest()]).userQuests[0]?.quest;
     if (!letter) throw new Error("Missing chapter");

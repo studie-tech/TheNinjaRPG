@@ -10,6 +10,7 @@ import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
 import {
   getRewardArray,
+  getTerminalVictory,
   isQuestComplete,
   isQuestObjectiveAvailable,
 } from "@/libs/objectives";
@@ -21,7 +22,7 @@ import {
 } from "@/libs/quest";
 import { promotionExam } from "@/libs/quest/availability";
 import { getVillageEncounter } from "@/libs/quest/encounter";
-import { hasBriefingNotes } from "@/libs/quest/residentStory";
+import { hasBriefingNotes, hasFieldNotes } from "@/libs/quest/residentStory";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -42,7 +43,7 @@ import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import { getVillageLoyaltyBonuses } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
-import { isFarmLesson } from "@/validators/encounter";
+import { isFarmLesson, supportsResidentBriefing } from "@/validators/encounter";
 import { QuestCompletionTasks } from "@/validators/objectives";
 import {
   QuestReward,
@@ -161,7 +162,24 @@ export const getReward = (
     // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
     const encounter = getVillageEncounter(userQuest.quest, user);
     const isLiveHandIn = resolved && !!encounter;
-    const finishedBriefing = resolved && hasBriefingNotes(userQuest.quest);
+    const { quest } = userQuest;
+    const finishedBriefing =
+      resolved &&
+      (hasBriefingNotes(quest) ||
+        (!quest.hidden &&
+          quest.questType === "event" &&
+          !!quest.content.postDialogue?.briefing &&
+          supportsResidentBriefing(quest)));
+    // A letter can have other successes not yet read. Only the victory above
+    // the final claim has already been shown in its field notes.
+    const reportedVictory =
+      resolved &&
+      tracker &&
+      !quest.hidden &&
+      quest.questType !== "medical" &&
+      hasFieldNotes(quest)
+        ? getTerminalVictory(quest, tracker)
+        : undefined;
     const farm = encounter && isFarmLesson(userQuest.quest);
     const objectives = completionOnly ? [] : userQuest.quest.content.objectives;
     objectives.forEach((objective, index) => {
@@ -186,6 +204,7 @@ export const getReward = (
         // Combat reports the actual outcome. A loss can complete a goal
         // without earning its victory line, even when it pays a reward.
         const battleResultReported =
+          objective.id === reportedVictory?.id ||
           tookFailurePath ||
           (objective.task === "start_battle" && status.recentlyDied) ||
           (finishedBriefing &&
