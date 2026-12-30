@@ -16,6 +16,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -187,12 +188,18 @@ export function ItemsWorkspace({
   if (isPlaceOver) setKeptPlace(null);
   const { wardrobe } = useCosmetics();
   const cosmeticSlots = wardrobe.data?.slots ?? userData.cosmeticSlots;
-  const itemSlots = itemSlotLayout(
-    userItems,
-    isPlaceOver ? undefined : keptPlace?.slot,
-    cosmeticSlots
-      ?.filter(({ item }) => item?.itemType === "ACCESSORY")
-      .map(({ slot }) => slot),
+  const keptSlot = isPlaceOver ? undefined : keptPlace?.slot;
+  // Keep the slot context stable while the player hovers or drags items.
+  const itemSlots = useMemo(
+    () =>
+      itemSlotLayout(
+        userItems,
+        keptSlot,
+        cosmeticSlots
+          ?.filter(({ item }) => item?.itemType === "ACCESSORY")
+          .map(({ slot }) => slot),
+      ),
+    [userItems, keptSlot, cosmeticSlots],
   );
   // What the list of an ITEM slot was opened as; null closes it, leaving a card beside it
   // and the focus alone. It closes with a loadout switch and before it would turn into the
