@@ -139,10 +139,11 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   // The Simple/Advanced choice opens the form beside a line on what each mode does. In the
   // box header a long title would fold it into an unlabelled overflow menu on phones.
   // Redistribution always uses the advanced form, so it has no choice to show.
+  const isSimple = tab === "Simple" && !isRedistribution;
   const modeTabs = !isRedistribution ? (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 border-b">
       <p className="text-muted-foreground min-w-0 flex-1 basis-48 pb-2 text-sm">
-        {tab === "Simple"
+        {isSimple
           ? includeMasteries
             ? "Tap a specialization to see its split, then Assign. Or open Advanced to split your points across stats, masteries and elements."
             : "Tap a specialization to see its split, then Assign. Or open Advanced to place each point yourself."
@@ -188,8 +189,11 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
         </p>
       )}
       {/* What the open tab offers, which a lesson keeps clear of its panel on either tab. */}
-      <div id={isPlayerXp ? "tutorial-stats-distribution" : undefined}>
-        {tab === "Simple" && !isRedistribution ? (
+      <div
+        id={isPlayerXp ? "tutorial-stats-distribution" : undefined}
+        className={isSimple ? "@container" : undefined}
+      >
+        {isSimple ? (
           <SimpleDistribution
             isPlayerXp={isPlayerXp}
             includeMasteries={includeMasteries}
@@ -402,143 +406,141 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   // four cards stand side by side with their art on top. In rows of two, show the art
   // beside the name only from 22rem so "Intelligence" fits even with larger text.
   return (
-    <div className="@container">
-      <div
-        id={isPlayerXp ? "tutorial-specialization-options" : undefined}
-        className="grid grid-cols-2 items-start gap-2 @xl:grid-cols-4"
-        aria-busy={isPending}
-      >
-        {specializationOptions.map((option) => {
-          const cappedStats = option.stats.filter(isCapped);
-          // Disabled only when every stat is capped: all combat presets share offence/defence.
-          const isDisabled =
-            (isInArray(option.id, BasicElementName) &&
-              !canAttemptAwakeAction(userData)) ||
-            cappedStats.length === option.stats.length;
-          const isLocked = isDisabled || isPending || pendingSpecialization !== null;
-          const isSelected = selectedId === option.id && !isDisabled;
-          const isAssigning = pendingSpecialization === option.id;
-          const split = getSpecializationSplit(option);
-          const placed = round(Object.values(split).reduce((a, b) => a + b, 0));
-          const isCapLimited = placed < round(availableStats);
+    <div
+      id={isPlayerXp ? "tutorial-specialization-options" : undefined}
+      className="grid grid-cols-2 items-start gap-2 @xl:grid-cols-4"
+      aria-busy={isPending}
+    >
+      {specializationOptions.map((option) => {
+        const cappedStats = option.stats.filter(isCapped);
+        // Disabled only when every stat is capped: all combat presets share offence/defence.
+        const isDisabled =
+          (isInArray(option.id, BasicElementName) &&
+            !canAttemptAwakeAction(userData)) ||
+          cappedStats.length === option.stats.length;
+        const isLocked = isDisabled || isPending || pendingSpecialization !== null;
+        const isSelected = selectedId === option.id && !isDisabled;
+        const isAssigning = pendingSpecialization === option.id;
+        const split = getSpecializationSplit(option);
+        const placed = round(Object.values(split).reduce((a, b) => a + b, 0));
+        const isCapLimited = placed < round(availableStats);
 
-          return (
-            <div
-              key={option.id}
+        return (
+          <div
+            key={option.id}
+            className={cn(
+              "flex min-w-0 flex-col items-center rounded-lg border p-1 shadow-xs transition-colors",
+              isSelected
+                ? "border-primary bg-primary/5 ring-primary ring-1"
+                : cn(
+                    "border-border",
+                    !isLocked && "hover:border-primary hover:bg-accent",
+                  ),
+            )}
+          >
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              aria-disabled={isLocked}
               className={cn(
-                "flex min-w-0 flex-col items-center rounded-lg border p-1 shadow-xs transition-colors",
-                isSelected
-                  ? "border-primary bg-primary/5 ring-primary ring-1"
-                  : cn(
-                      "border-border",
-                      !isLocked && "hover:border-primary hover:bg-accent",
-                    ),
+                "focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md text-center focus-visible:ring-2 focus-visible:outline-hidden @[22rem]:justify-start @[22rem]:text-left @xl:flex-col @xl:gap-0 @xl:text-center",
+                isDisabled
+                  ? "cursor-not-allowed"
+                  : isLocked
+                    ? "cursor-default"
+                    : "cursor-pointer",
               )}
+              onClick={() => {
+                if (!isLocked) setSelectedId(option.id);
+              }}
             >
-              <button
-                type="button"
-                aria-pressed={isSelected}
-                aria-disabled={isLocked}
+              <Image
+                src={option.image}
+                alt=""
+                width={128}
+                height={128}
                 className={cn(
-                  "focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md text-center focus-visible:ring-2 focus-visible:outline-hidden @[22rem]:justify-start @[22rem]:text-left @xl:flex-col @xl:gap-0 @xl:text-center",
-                  isDisabled
-                    ? "cursor-not-allowed"
-                    : isLocked
-                      ? "cursor-default"
-                      : "cursor-pointer",
+                  "hidden w-16 shrink-0 rounded-lg @[22rem]:block @xl:w-full",
+                  isDisabled && "opacity-50",
                 )}
-                onClick={() => {
-                  if (!isLocked) setSelectedId(option.id);
-                }}
-              >
-                <Image
-                  src={option.image}
-                  alt=""
-                  width={128}
-                  height={128}
-                  className={cn(
-                    "hidden w-16 shrink-0 rounded-lg @[22rem]:block @xl:w-full",
-                    isDisabled && "opacity-50",
-                  )}
-                />
-                <div className="min-w-0">
-                  {/* The reason below stays outside the fade, so it can be read. */}
-                  <div className={isDisabled ? "opacity-50" : undefined}>
-                    <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
-                    {!isSelected && (
-                      <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
-                        {option.description}
-                      </p>
-                    )}
-                  </div>
-                  {isDisabled && (
-                    <p className="mt-1 text-sm font-semibold text-red-500 @xl:text-xs">
-                      {isInArray(option.id, BasicElementName)
-                        ? !canAttemptAwakeAction(userData)
-                          ? "Must be awake"
-                          : providedElements(userData).includes(option.id)
-                            ? "Already provided"
-                            : "Fully mastered"
-                        : "Stats maxed"}
+              />
+              <div className="min-w-0">
+                {/* The reason below stays outside the fade, so it can be read. */}
+                <div className={isDisabled ? "opacity-50" : undefined}>
+                  <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
+                  {!isSelected && (
+                    <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
+                      {option.description}
                     </p>
                   )}
                 </div>
-              </button>
-              {isSelected && (
-                <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
-                  <ul aria-label={`${option.name} split`}>
-                    {option.stats.map((stat) => {
-                      const isStatCapped = cappedStats.includes(stat);
-                      return (
-                        <li
-                          key={stat}
-                          className={isStatCapped ? "font-semibold text-red-500" : ""}
-                        >
-                          {capitalizeFirstLetter(noCase(stat))} +
-                          {(split[stat] ?? 0).toLocaleString()}
-                          {isStatCapped && " (maxed)"}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {isCapLimited && (
-                    <p className="text-muted-foreground mt-1">
-                      Caps leave {round(availableStats - placed).toLocaleString()}{" "}
-                      points unassigned.
-                    </p>
-                  )}
-                  <Button
-                    id={
-                      isPlayerXp
-                        ? `tutorial-specialization-assign-${option.id}`
-                        : undefined
-                    }
-                    className="mt-4 w-full"
-                    disabled={isPending || pendingSpecialization !== null}
-                    onClick={() => void handleAssign(option)}
-                  >
-                    {isAssigning ? (
-                      <span
-                        role="status"
-                        aria-live="polite"
-                        className="inline-flex items-center"
+                {isDisabled && (
+                  <p className="mt-1 text-sm font-semibold text-red-500 @xl:text-xs">
+                    {isInArray(option.id, BasicElementName)
+                      ? !canAttemptAwakeAction(userData)
+                        ? "Must be awake"
+                        : providedElements(userData).includes(option.id)
+                          ? "Already provided"
+                          : "Fully mastered"
+                      : "Stats maxed"}
+                  </p>
+                )}
+              </div>
+            </button>
+            {isSelected && (
+              <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
+                <ul aria-label={`${option.name} split`}>
+                  {option.stats.map((stat) => {
+                    const isStatCapped = cappedStats.includes(stat);
+                    return (
+                      <li
+                        key={stat}
+                        className={isStatCapped ? "font-semibold text-red-500" : ""}
                       >
-                        <Loader2
-                          className="mr-1 h-3.5 w-3.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                        {pendingLabel}
-                      </span>
-                    ) : (
-                      "Assign"
-                    )}
-                  </Button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                        {capitalizeFirstLetter(noCase(stat))} +
+                        {(split[stat] ?? 0).toLocaleString()}
+                        {isStatCapped && " (maxed)"}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {isCapLimited && (
+                  <p className="text-muted-foreground mt-1">
+                    Caps leave {round(availableStats - placed).toLocaleString()} points
+                    unassigned.
+                  </p>
+                )}
+                <Button
+                  id={
+                    isPlayerXp
+                      ? `tutorial-specialization-assign-${option.id}`
+                      : undefined
+                  }
+                  className="mt-4 w-full"
+                  disabled={isPending || pendingSpecialization !== null}
+                  onClick={() => void handleAssign(option)}
+                >
+                  {isAssigning ? (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className="inline-flex items-center"
+                    >
+                      <Loader2
+                        className="mr-1 h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      {pendingLabel}
+                    </span>
+                  ) : (
+                    "Assign"
+                  )}
+                </Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 };

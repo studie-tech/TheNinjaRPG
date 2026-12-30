@@ -1736,7 +1736,8 @@ describe("mobile game menu", () => {
 
     it.each(["mission-level-up", "genin-level-up"])(
       "clears the form of the lesson in %s, a round without pointers",
-      async (id) => {
+      (id) => {
+        vi.useFakeTimers();
         const box = new DOMRect(20, 100, 320, 420);
         const page = (isAdvanced: boolean) => (
           <>
@@ -1748,7 +1749,8 @@ describe("mobile game menu", () => {
         const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
         dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
         const folded = () => dock.querySelector("[data-lead-folded]");
-        await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
+        act(() => vi.advanceTimersByTime(250));
+        expect(folded()).toBeTruthy();
         expect(ring()).toBeFalsy();
         // Advanced takes the choices off the page.
         view.rerender(
@@ -1758,7 +1760,7 @@ describe("mobile game menu", () => {
           </>,
         );
         expect(document.getElementById(options)).toBeNull();
-        await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+        act(() => vi.advanceTimersByTime(1_000));
         expect(folded()).toBeTruthy();
         expect(ring()).toBeFalsy();
       },
