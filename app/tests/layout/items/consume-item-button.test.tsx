@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { ConsumeItemButton } from "@/layout/items/ConsumeItemButton";
-import { NonCombatQuestTag } from "@/validators/combat";
+import { NonCombatQuestTag, RollRandomBloodline } from "@/validators/combat";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -110,4 +110,88 @@ it("quotes only on intent, keeps stale prices disabled and confirms the current 
   fireEvent.click(button("Spend and start"));
   expect(consume).toHaveBeenCalledTimes(1);
   expect(consume).toHaveBeenCalledWith(revision);
+});
+
+it("requires a fresh confirmation for each guaranteed roll and respects pending item use", () => {
+  const consume = vi.fn();
+  const roll = RollRandomBloodline.parse({ rank: "S", power: 100 });
+  const action = (disabled = false) => (
+    <ConsumeItemButton
+      item={{ name: "Seal", effects: [roll] }}
+      disabled={disabled}
+      onConsume={consume}
+    />
+  );
+  const page = render(action());
+  fireEvent.click(button("Consume"));
+  expect(consume).not.toHaveBeenCalled();
+  expect(screen.getByText(/guaranteed random S-rank bloodline/i)).toBeTruthy();
+  expect(screen.getByText(/replaces your current bloodline/i)).toBeTruthy();
+  expect(screen.queryByText(/even if/i)).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+  expect(consume).not.toHaveBeenCalled();
+  fireEvent.click(button("Consume"));
+  page.rerender(action(true));
+  fireEvent.click(button("Use and roll"));
+  expect(consume).not.toHaveBeenCalled();
+  page.rerender(action());
+  const accept = button("Use and roll");
+  fireEvent.click(accept);
+  fireEvent.click(accept);
+  expect(consume).toHaveBeenCalledTimes(1);
+  fireEvent.click(button("Consume"));
+  expect(consume).toHaveBeenCalledTimes(1);
+  fireEvent.click(button("Use and roll"));
+  expect(consume).toHaveBeenCalledTimes(2);
+});
+
+it("warns about spending a roll item on a miss", () => {
+  const consume = vi.fn();
+  const roll = RollRandomBloodline.parse({ rank: "A", power: 1 });
+  render(
+    <ConsumeItemButton
+      item={{ name: "Ash", effects: [roll] }}
+      disabled={false}
+      variant="info"
+      onConsume={consume}
+    />,
+  );
+  fireEvent.click(button("Consume"));
+  expect(screen.getByText(/1% chance of a random A-rank bloodline/i)).toBeTruthy();
+  expect(screen.getByText(/even if the roll fails/i)).toBeTruthy();
+  expect(consume).not.toHaveBeenCalled();
+});
+
+it("explains the last successful roll inside a combined quest confirmation", () => {
+  const consume = vi.fn();
+  const rolls = [
+    RollRandomBloodline.parse({ rank: "A", power: 100 }),
+    RollRandomBloodline.parse({ rank: "B", power: 75 }),
+  ];
+  const query = vi.fn(() => ({
+    data: single,
+    refetch: vi.fn(),
+    isFetching: false,
+    isError: false,
+  }));
+  Object.assign(vi.spyOn(client, "api" as never), {
+    quests: { specialEntry: { useQuery: query } },
+  });
+  render(
+    <ConsumeItemButton
+      item={{ ...item, effects: [...item.effects, ...rolls] }}
+      disabled={false}
+      onConsume={consume}
+    />,
+  );
+  fireEvent.click(button("Check entry cost"));
+  expect(
+    screen.getByText(
+      /guaranteed random A-rank bloodline. 75% chance of a random B-rank/i,
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText(/last successful roll/i)).toBeTruthy();
+  expect(consume).not.toHaveBeenCalled();
+  fireEvent.click(button("Spend and start"));
+  expect(consume).toHaveBeenCalledWith(single.revision);
 });
