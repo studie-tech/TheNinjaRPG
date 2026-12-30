@@ -1125,6 +1125,7 @@ it("frames a low speaking creature above the replies, measuring its pose only on
   const chase = createChaseCamera(canvas, 0, vi.fn());
   for (const [width, height] of [
     [390, 844],
+    [592, 640],
     [1200, 865],
   ] as const) {
     Object.defineProperties(canvas, {
@@ -1142,6 +1143,7 @@ it("frames a low speaking creature above the replies, measuring its pose only on
     expect(centre.y).toBeGreaterThan(0.29);
     expect(centre.y).toBeLessThan(0.65);
     expect(chase.obscuresSpeaker(foot)).toBe(true);
+    expect(chase.obscuresSpeaker(foot.clone().add(new Vector3(0.82, 0, 0)))).toBe(true);
     expect(chase.obscuresSpeaker(foot.clone().add(new Vector3(3, 0, 0)))).toBe(false);
     for (const z of [-0.84, 0.84]) {
       const tip = mesh.position
@@ -1149,6 +1151,7 @@ it("frames a low speaking creature above the replies, measuring its pose only on
         .add(new Vector3(0, 0, z))
         .project(chase.camera);
       expect(Math.abs(tip.x)).toBeLessThan(1);
+      expect(tip.y).toBeGreaterThan(0.2);
     }
   }
   chase.dispose();

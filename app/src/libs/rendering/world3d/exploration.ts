@@ -644,7 +644,8 @@ export const createChaseCamera = (
       if (framingSpeaker < 0.8) return false;
       chest.copy(foot).y += lowSpeaker?.height ?? 1.45;
       dialogueSightline.closestPointToPoint(chest, true, closest);
-      return chest.distanceToSquared(closest) < 0.55 ** 2;
+      const clearance = lowSpeaker ? 0.35 + lowSpeaker.length / 2 : 0.55;
+      return chest.distanceToSquared(closest) < clearance ** 2;
     },
     // A substantial change in radius can carry the camera through a whole detail tier.
     zoomingOut: () => Math.min(orbit.getDistance(), zoomLimit) > reach * 1.25,
@@ -1080,12 +1081,13 @@ export const createChaseCamera = (
             }
           }
         }
-        if (lowSpeaker) propTilt = 0.14;
+        if (lowSpeaker) propTilt = 0.17;
         probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.37), speaker.z);
         if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
           speakerAspect = aspect;
+          // A long greeting can cover the bottom 60% even on a square map.
           const range = lowSpeaker
-            ? Math.max(2.02, (1.65 * lowSpeaker.length) / aspect)
+            ? Math.max(2.02, (1.65 * lowSpeaker.length) / Math.min(aspect, 0.7))
             : 2.02;
           const rise = lowSpeaker ? lowSpeaker.height + range * 0.38 : 1.65;
           speakerYaw = yaw;
