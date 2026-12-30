@@ -45,7 +45,7 @@ import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
 import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
+import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { isOverlayOpen, isTyping } from "@/utils/dom";
@@ -469,18 +469,10 @@ export function JutsuWindow({
         <JutsuHoverSummary
           frameRef={rootRef}
           openId={openId}
-          find={(jutsuId) => {
-            const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
-            const jutsu =
-              row?.jutsu ?? learnable.jutsus?.find((entry) => entry.id === jutsuId);
-            return (
-              jutsu && {
-                jutsu,
-                level: row && getTrainedJutsuLevel(row, serverNow),
-                lock: locks?.get(jutsuId),
-              }
-            );
-          }}
+          find={(jutsuId) =>
+            userJutsus?.find((row) => row.jutsuId === jutsuId)?.jutsu ??
+            learnable.jutsus?.find(({ id }) => id === jutsuId)
+          }
         />
         <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
         {hotkeyDialog}

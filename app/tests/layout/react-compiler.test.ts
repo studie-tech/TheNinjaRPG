@@ -137,7 +137,7 @@ const targets = [
   ["layout/jutsus/JutsuEffects.tsx", ["JutsuEffects", "JutsuUse", "EffectRow"]],
   ["layout/jutsus/JutsuEquipButton.tsx", ["JutsuEquipButton"]],
   ["layout/jutsus/JutsuContextMenu.tsx", ["JutsuMenuEntries"]],
-  ["layout/jutsus/JutsuHoverSummary.tsx", ["JutsuHoverSummary", "Summary"]],
+  ["layout/jutsus/JutsuHoverSummary.tsx", ["JutsuHoverSummary"]],
   ["layout/jutsus/JutsuLimits.tsx", ["JutsuLimits"]],
   ["layout/jutsus/JutsuActionBar.tsx", ["JutsuActionBar"]],
   ["layout/jutsus/JutsuBarStatus.tsx", ["JutsuBarStatus", "StatusText"]],

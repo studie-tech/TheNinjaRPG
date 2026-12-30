@@ -97,8 +97,9 @@ describe("the groups of an effect", () => {
 
 describe("the sentences of the effects", () => {
   it("make a whole sentence for every effect, on the player as on a target", () => {
-    for (const type of tagTypes) {
-      if (type === "unknown" || JUTSU_EFFECTS[type].isOutsideBattle) continue;
+    const types = Object.keys(JUTSU_EFFECTS) as (keyof typeof JUTSU_EFFECTS)[];
+    for (const type of types) {
+      if (JUTSU_EFFECTS[type].isOutsideBattle) continue;
       for (const target of ["SELF", "INHERIT"] as const) {
         const [row] = compareJutsuEffects(jutsuWith([makeTag(type, { target })]), 1, 2);
         const text = row ? fillJutsuSentence(row) : "";
