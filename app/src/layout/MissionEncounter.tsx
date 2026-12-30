@@ -280,7 +280,6 @@ function TowerConversation({
 }) {
   const { userData, towers, activeQuest, startQuest, startError, isPending, listing } =
     useBattlePyramid();
-  const router = useNavigationRouter();
   const setStage = useSetAtom(missionEncounterAtom);
   const { questId } = contact;
   const tower = towers?.find((row) => row.id === questId);
@@ -305,7 +304,7 @@ function TowerConversation({
             name: tower?.name ?? active?.quest.name ?? "Battle Pyramid",
             label,
             selection: { questId, attempt: part },
-            dialogue: { line, questions: [{ prompt, answer }] },
+            dialogue: { label, line, questions: [{ prompt, answer }] },
             letter: undefined,
             topics: [],
           };
@@ -316,8 +315,18 @@ function TowerConversation({
       story.selection.questId === visit.selection?.questId &&
       story.selection.attempt === visit.selection?.attempt,
   );
-  const href = "/battlearena#Battle%20Pyramid";
   const leave = () => setStage((stage) => (stage === visit ? null : stage));
+  // A visitor can read their quest in the field even when this village's arena is closed to them.
+  const resume = () => {
+    leave();
+    props.openQuest?.(questId);
+  };
+  const freeEntry =
+    tower &&
+    !activeQuest &&
+    !tower.teamEnabled &&
+    !tower.entryRequirements.length &&
+    !tower.content.isolated;
   const action = selected?.selection.attempt === "briefing" && (
     <>
       {startError && <p role="alert">{startError.message}</p>}
@@ -331,36 +340,40 @@ function TowerConversation({
           )}
         </p>
       )}
-      {tower &&
-      !activeQuest &&
-      !tower.teamEnabled &&
-      !tower.entryRequirements.length &&
-      !tower.content.isolated ? (
+      {props.openQuest && (active || freeEntry) ? (
         <button
           type="button"
           className="mission-choice"
           disabled={isPending}
           onClick={() => {
             if (props.moving()) return;
+            if (active) return resume();
             startQuest(
               { questId, userSector: props.sector, supportsAnnouncements: true },
               {
                 onSuccess: (result) => {
-                  if (result.success) {
-                    leave();
-                    void router.push(href);
-                  }
+                  if (result.success) resume();
                 },
               },
             );
           }}
         >
-          <ChevronRight size={16} /> {isPending ? "Please wait…" : "Climb tower"}
+          <ChevronRight size={16} />{" "}
+          {isPending ? "Please wait…" : active ? "Resume climb" : "Climb tower"}
         </button>
       ) : (
-        <Link className="mission-choice" href={href} onNavigate={leave}>
-          <ChevronRight size={16} /> {active ? "Resume climb" : "Battle Pyramid"}
-        </Link>
+        tower &&
+        (userData?.isOutlaw || userData?.village?.sector === props.sector ? (
+          <Link
+            className="mission-choice"
+            href="/battlearena#Battle%20Pyramid"
+            onNavigate={leave}
+          >
+            <ChevronRight size={16} /> Battle Pyramid
+          </Link>
+        ) : (
+          <p>Visit Battle Pyramid in your village to enter this tower.</p>
+        ))
       )}
     </>
   );

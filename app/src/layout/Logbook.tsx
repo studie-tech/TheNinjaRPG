@@ -78,6 +78,7 @@ import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
   getPyramidClimb,
+  getPyramidRunTracker,
   hasQuestContentChanged,
   isBetweenPyramidBattles,
   isManagedQuestRun,
@@ -1528,7 +1529,10 @@ export const QuestUpdateModal: React.FC<{
   const { data: userData } = useRequiredUserDataSelector(selectQuestProgress);
   const pulseDock = useSetAtom(storyDockPulseAtom);
   const userQuest = userData?.userQuests?.find((q) => q.questId === questId);
-  const tracker = userData?.questData?.find((q) => q.id === questId);
+  const tracker =
+    userQuest?.quest.questType === "battlepyramid"
+      ? getPyramidRunTracker(userQuest, userData?.questData)
+      : userData?.questData?.find((q) => q.id === questId);
   // The dock tracks the main chapter. A side case can leave its next letter
   // beside the battle rewards without covering them or interrupting a rematch.
   const isLead = isLeadQuest(questId);

@@ -402,6 +402,7 @@ it.each(["default", "sector"] as const)(
   (layout) => {
     vi.useFakeTimers();
     const { interact, checkRewards, push } = mockEncounter();
+    const openQuest = vi.fn();
     const walk = vi.fn();
     const user = trackerUser([], [], {
       sector: 1,
@@ -467,6 +468,7 @@ it.each(["default", "sector"] as const)(
           moving={() => false}
         />
         <MissionEncounter
+          openQuest={openQuest}
           active
           sector={1}
           map={map}
@@ -504,11 +506,22 @@ it.each(["default", "sector"] as const)(
     fireEvent.click(view.getByText("Back"));
     expect(view.getByText(/Only a battle-ready/)).toBeTruthy();
     expect(startQuest).not.toHaveBeenCalled();
-    Object.assign(tower, { teamEnabled: true });
-    view.rerender(setup());
-    expect(view.queryByText("Climb tower")).toBeNull();
-    expect(view.getByText("Battle Pyramid")).toBeTruthy();
-    Object.assign(tower, { teamEnabled: false });
+    Object.assign(user, { village: { sector: 9 } });
+    for (const blocked of [
+      { teamEnabled: true, entryRequirements: [], content: { isolated: false } },
+      {
+        teamEnabled: false,
+        entryRequirements: [{ quantity: 1, owned: 2 }],
+        content: { isolated: false },
+      },
+      { teamEnabled: false, entryRequirements: [], content: { isolated: true } },
+    ]) {
+      Object.assign(tower, blocked);
+      view.rerender(setup());
+      expect(view.queryByText("Climb tower")).toBeNull();
+      expect(view.getByText(/Visit Battle Pyramid in your village/)).toBeTruthy();
+    }
+    Object.assign(tower, { content: { isolated: false } });
     view.rerender(setup());
     fireEvent.click(view.getByText("Climb tower"));
     expect(startQuest).toHaveBeenCalledWith(
@@ -516,11 +529,17 @@ it.each(["default", "sector"] as const)(
       expect.anything(),
     );
     act(() => startQuest.mock.calls[0]?.[1].onSuccess({ success: true }));
-    expect(push).toHaveBeenCalledWith("/battlearena#Battle%20Pyramid");
+    expect(push).not.toHaveBeenCalled();
+    expect(openQuest).toHaveBeenCalledWith(tower.id);
     Object.assign(info, {
       activeQuest: { questId: tower.id, previousCompletes: 1, quest: tower },
     });
     view.rerender(setup());
+    fireEvent.click(view.getByText("Talk to Keeper"));
+    ready();
+    fireEvent.click(view.getByText(briefing.label));
+    fireEvent.click(view.getByText("Resume climb"));
+    expect(openQuest).toHaveBeenCalledTimes(2);
     fireEvent.click(view.getByText("Talk to Keeper"));
     ready();
     fireEvent.click(view.getByText(ending.label));
