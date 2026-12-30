@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
-import * as guidance from "@/hooks/useStoryGuidance";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
+import type { StoryDockItem } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { getScrollBehavior } from "@/utils/dom";
-import * as routing from "@/utils/routing";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -20,12 +20,6 @@ const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: true });
-  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
-  vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
-  vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue({
-    depth: { points: "full" },
-    targets: ["story-target"],
-  } as never);
 });
 
 afterEach(() => {
@@ -45,6 +39,9 @@ const ringTarget = ({
   isHidden = false,
   box = new DOMRect(100, 100, 80, 40),
   parent = document.body,
+  pathname = "/travel",
+  item = null,
+  targets = ["story-target"],
 }: {
   shape?: "hex";
   pin?: string;
@@ -52,6 +49,9 @@ const ringTarget = ({
   isHidden?: boolean;
   box?: DOMRect;
   parent?: HTMLElement;
+  pathname?: string;
+  item?: StoryDockItem | null;
+  targets?: string[];
 } = {}) => {
   const target = document.createElement("div");
   target.id = id;
@@ -59,19 +59,20 @@ const ringTarget = ({
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => box;
   parent.append(target);
+  const guides = getStoryGuides(undefined, item, pathname);
+  if (!item)
+    guides.guidance = { depth: { points: "full" }, targets } as NonNullable<
+      typeof guides.guidance
+    >;
   return render(
     <Provider>
-      <StorySpotlight isHidden={isHidden} />
+      <StorySpotlight {...guides} isHidden={isHidden} />
     </Provider>,
   );
 };
 
 describe("story spotlight", () => {
   it("only asks to reveal collapsed controls ahead of the first usable target", () => {
-    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue({
-      depth: { points: "full" },
-      targets: ["tutorial-first", "story-target", "tutorial-last"],
-    } as never);
     const actions = document.createElement("div");
     actions.setAttribute("data-content-box-actions", "");
     const collapsed = actions.appendChild(document.createElement("div"));
@@ -84,7 +85,7 @@ describe("story spotlight", () => {
     }
     document.body.append(actions);
     try {
-      ringTarget();
+      ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
       expect(revealed).toEqual(["tutorial-first"]);
     } finally {
       actions.remove();
@@ -126,18 +127,25 @@ describe("story spotlight", () => {
   });
 
   it("waits for the dialog to close before ringing the Academy", async () => {
-    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
-      item: { kind: "chapterReady", navigation: "G3" },
-    } as never);
-    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
+    const chapter = BLACKSTEEL_CHAPTERS[0];
+    const item = {
+      kind: "chapterReady",
+      chapter,
+      questId: chapter.questId,
+      navigation: "G3",
+    } as const;
     const { rerender } = ringTarget({
+      item,
       id: "tutorial-academy",
       isHidden: true,
     });
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
     rerender(
       <Provider>
-        <StorySpotlight isHidden={false} />
+        <StorySpotlight
+          {...getStoryGuides(undefined, item, "/travel")}
+          isHidden={false}
+        />
       </Provider>,
     );
     await waitFor(() =>
@@ -146,13 +154,11 @@ describe("story spotlight", () => {
   });
 
   it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
-    const mockItem = (item: object) =>
-      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
-        item: { ...item, chapter: BLACKSTEEL_CHAPTERS[0] },
-      } as never);
-    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
-    mockItem({ kind: "assignXp", experience: 17_500 });
-    ringTarget({ id: "tutorial-unassigned-stats" });
+    const chapter = BLACKSTEEL_CHAPTERS[0];
+    ringTarget({
+      item: { kind: "assignXp", chapter, experience: 17_500 },
+      id: "tutorial-unassigned-stats",
+    });
     await waitFor(() =>
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
@@ -160,8 +166,8 @@ describe("story spotlight", () => {
     document.getElementById("tutorial-unassigned-stats")?.remove();
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
     // The confirmation stands in a dialog over the page.
-    mockItem({ kind: "levelUp", level: 6 });
     ringTarget({
+      item: { kind: "levelUp", chapter, level: 6 },
       id: "tutorial-level-up-modal-proceed",
       isHidden: true,
     });
@@ -171,12 +177,10 @@ describe("story spotlight", () => {
   });
 
   it("leaves room above the dock for both rows of combat choices on a phone", () => {
-    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/profile/experience");
-    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
-      item: { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
-    } as never);
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     ringTarget({
+      pathname: "/profile/experience",
+      item: { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
       id: "tutorial-specialization-options",
       box: new DOMRect(20, 350, 350, 1500),
     });
@@ -209,9 +213,6 @@ describe("story spotlight", () => {
       const confirmation = document.createElement("div");
       confirmation.setAttribute("role", "alertdialog");
       page.replaceChildren(confirmation);
-      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
-        item: { kind: "chapterActive" },
-      } as never);
       ringTarget({ parent: confirmation, box, isHidden: true });
       await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
       expect(page.scrollBy).toHaveBeenCalledTimes(1);

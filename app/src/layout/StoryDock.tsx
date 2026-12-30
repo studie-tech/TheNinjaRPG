@@ -6,11 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import {
-  storyPointedIdAtom,
-  useStoryGuidance,
-  useStoryObjectiveGuidance,
-} from "@/hooks/useStoryGuidance";
+import { storyPointedIdAtom, type useStoryGuidance } from "@/hooks/useStoryGuidance";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
@@ -34,12 +30,11 @@ import {
   type StoryDockItem,
   type StoryXpSource,
 } from "@/libs/storyGuidance";
-import { getStoryLevelGuide } from "@/libs/storyObjectiveGuide";
+import type { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialStepPath } from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
-import { usePublicPathname } from "@/utils/routing";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 
 /** Story card for the dock: title, Lemu's line and the controls answering it. */
@@ -62,11 +57,11 @@ export type StoryDockCard = {
  * next chapter's level, the Chunin Exams milestone, or the best experience today.
  * Story pointers fade with the chapter's navigation level and the guidance setting.
  */
-export const useStoryDockCard = (): StoryDockCard | null => {
-  const { user, item, story } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance(item);
+export const useStoryDockCard = (
+  { user, story }: ReturnType<typeof useStoryGuidance>,
+  { item, guidance, levelGuide, pathname }: StoryGuides,
+): StoryDockCard | null => {
   const pointedId = useAtomValue(storyPointedIdAtom);
-  const pathname = usePublicPathname();
   const recap = useLapsedRecap(user?.userId, user?.lastActiveAt);
   useChapterUnlockToast(item);
   if (!user || !item || !story) return null;
@@ -93,7 +88,6 @@ export const useStoryDockCard = (): StoryDockCard | null => {
   }
   if (item.kind === "chapterActive" && guidance)
     return activeChapterCard(item, guidance, pathname, pointedId);
-  const levelGuide = getStoryLevelGuide(item, pathname);
   if (levelGuide) return levelBeforeChapterCard(levelGuide, pointedId);
   return cardFor(item, pathname, user, story.openLeadIds.length);
 };
@@ -102,14 +96,12 @@ export const useStoryDockCard = (): StoryDockCard | null => {
  * Highlights the next control for accepting a chapter, levelling up or doing an objective.
  * Full guidance keeps a pointing hand on the control. Light guidance briefly rings it.
  */
-export const StorySpotlight: React.FC<{
-  /** A dialog pauses the Academy ring but can contain the next objective or level control. */
-  isHidden: boolean;
-}> = ({ isHidden }) => {
-  const { item } = useStoryGuidance();
-  const guidance = useStoryObjectiveGuidance(item);
-  const pathname = usePublicPathname();
-  const levelGuide = getStoryLevelGuide(item, pathname);
+export const StorySpotlight: React.FC<
+  StoryGuides & {
+    /** A dialog pauses the Academy ring but can contain the next objective or level control. */
+    isHidden: boolean;
+  }
+> = ({ isHidden, item, guidance, pathname, levelGuide }) => {
   const pointing =
     !isHidden &&
     item?.kind === "chapterReady" &&
@@ -416,7 +408,7 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
 
 /** Tell the player which control to use to assign XP or level up before resuming the chapter. */
 const levelBeforeChapterCard = (
-  { item, chapter, getAction }: NonNullable<ReturnType<typeof getStoryLevelGuide>>,
+  { item, chapter, getAction }: NonNullable<StoryGuides["levelGuide"]>,
   /** The highlighted control, including the menu button when the menu is closed. */
   pointedId: string | undefined,
 ): StoryDockCard => {
@@ -452,7 +444,7 @@ const levelBeforeChapterCard = (
  */
 const activeChapterCard = (
   item: Extract<StoryDockItem, { questId: string }>,
-  guidance: NonNullable<ReturnType<typeof useStoryObjectiveGuidance>>,
+  guidance: NonNullable<StoryGuides["guidance"]>,
   pathname: string,
   /** The control the spotlight found: the game menu's button while that menu is closed. */
   pointedId: string | undefined,
@@ -571,3 +563,5 @@ const useChapterUnlockToast = (item: StoryDockItem | null) => {
     });
   }, [chapter]);
 };
+
+type StoryGuides = ReturnType<typeof getStoryGuides>;

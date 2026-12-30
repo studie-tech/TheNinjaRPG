@@ -10,6 +10,7 @@ import {
   specializationElements,
 } from "@/libs/tutorialSteps";
 import { getTutorialWay } from "@/libs/tutorialWay";
+import type { UserWithRelations } from "@/routers/profile";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -131,6 +132,57 @@ export type StoryObjectiveFocus = {
   countsFor?: StoryObjectiveFocus;
   /** A Mission Hall quest with every objective done, waiting to be claimed. */
   isClaimable?: boolean;
+};
+
+/** The card and spotlight share the next control on the way to a level or chapter objective. */
+export const getStoryGuides = (
+  user:
+    | Pick<
+        NonNullable<UserWithRelations>,
+        "userQuests" | "questData" | "sector" | "village"
+      >
+    | undefined,
+  item: StoryDockItem | null,
+  pathname: string,
+) => {
+  const guides = {
+    item,
+    pathname,
+    levelGuide: getStoryLevelGuide(item, pathname),
+    guidance: undefined,
+  };
+  if (!user || item?.kind !== "chapterActive") return guides;
+  const focus = getStoryObjectiveFocus(user, item.questId);
+  if (!focus) return guides;
+  const depth = getStoryGuideDepth(item.navigation);
+  // A spot in another sector is reached over the Global map first.
+  const destination = focus.objective.sector;
+  const isElsewhere =
+    focus.guide?.page === "/travel" &&
+    destination !== undefined &&
+    destination !== user.sector;
+  const way = !(focus.guide && depth.points)
+    ? undefined
+    : isElsewhere && pathname === "/travel"
+      ? {
+          elementIds: ["tutorial-Global"],
+          action: `Travel to sector ${destination} on the Global map.`,
+          lead: `Its spot is in sector <b>${destination}</b>. The <b>Global</b> map takes you there.`,
+          isInGameMenu: false,
+          href: `/travel?sector=${destination}`,
+        }
+      : getTutorialWay({
+          page: focus.guide.page,
+          pathname,
+          sector: user.sector,
+          village: user.village,
+          hasUnassignedExperience: false,
+        });
+  // A finished Mission Hall quest is claimed from its own entry, wherever the page lists it.
+  const targets = focus.isClaimable
+    ? [`logbook-entry-${focus.questId}`]
+    : (way?.elementIds ?? focus.guide?.targets ?? []);
+  return { ...guides, guidance: { focus, depth, way, targets } };
 };
 
 /**
