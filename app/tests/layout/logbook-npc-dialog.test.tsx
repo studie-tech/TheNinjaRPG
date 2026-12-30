@@ -1019,6 +1019,56 @@ describe("quest update travel", () => {
     expect(store.get(missionEncounterAtom)).toBe(visit);
   });
 
+  it.each(["sector", "default"] as const)(
+    "keeps an illustrated medical reply behind the local visit in %s",
+    (layout) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      const { entry, quest } = letterEntry(layout, {
+        ...letterQuest(),
+        questType: "medical",
+      });
+      render(entry());
+      expect(screen.getByText("Read the letter")).toBeTruthy();
+      const summary = screen.getByText("Read and answer here");
+      const fallback = summary.closest("details");
+      expect(fallback?.open).toBe(false);
+      expect(fallback?.contains(screen.getByText("your eyes only"))).toBe(true);
+      fireEvent.click(summary);
+      expect(fallback?.open).toBe(true);
+      fireEvent.click(screen.getByText("Turn it over"));
+      expect(checkRewards).toHaveBeenCalledTimes(1);
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: quest.id,
+        nextObjectiveId: "read",
+      });
+    },
+  );
+
+  it.each(["hidden", "away", "no home", "missing local greeting"] as const)(
+    "offers the illustrated reply directly for a medical letter with %s",
+    (reason) => {
+      const quest = {
+        ...letterQuest(),
+        questType: "medical" as const,
+        hidden: reason === "hidden",
+      };
+      const { entry, user } = letterEntry("sector", quest);
+      if (reason === "away") user.sector = 2;
+      if (reason === "no home") user.village = null;
+      if (reason === "missing local greeting")
+        user.villageId = user.village!.id = "other";
+      render(entry());
+      expect(screen.queryByText("Read the letter")).toBeNull();
+      expect(screen.queryByText("Read and answer here")).toBeNull();
+      expect(screen.getByText("Turn it over").closest("details")).toBeNull();
+      expect(screen.getByText("your eyes only")).toBeTruthy();
+    },
+  );
+
   it("reopens a home letter and keeps its notes and answer available away from home", () => {
     const checkRewards = vi.fn();
     vi.spyOn(logbook, "useCheckRewards").mockReturnValue({

@@ -453,10 +453,12 @@ function ResidentVisitButton({
   userQuest,
   tracker,
   withQuestName,
+  alternative,
 }: {
   userQuest: UserQuest;
   tracker?: QuestTrackerType;
   withQuestName?: boolean;
+  alternative?: React.ReactNode;
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentHome(u),
@@ -479,7 +481,7 @@ function ResidentVisitButton({
     !story ||
     (story.letter && (isMeetingOpen || user.sector !== user.home.sector))
   )
-    return viewport || null;
+    return viewport || alternative || null;
   const { name, sector } = user.home;
   const style = "h-auto min-h-9 w-full text-balance whitespace-normal";
   if (user.sector !== sector) {
@@ -516,6 +518,14 @@ function ResidentVisitButton({
             : story.label}
       </Button>
       {viewport}
+      {alternative && (
+        <details key={story.selection.attempt}>
+          <summary className="cursor-pointer p-3 font-semibold">
+            Read and answer here
+          </summary>
+          {alternative}
+        </details>
+      )}
     </>
   );
 }
@@ -989,6 +999,81 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       />
     </>
   );
+  const illustration = showScene && (
+    <>
+      <QuestDialogScene
+        background={background}
+        characters={characters}
+        description={privateReader ? undefined : shownText}
+      />
+      {/* Keep a private reader’s terms on the same scroll as the choices. */}
+      {privateReader && shownText && (
+        <div data-reading-text className="px-3">
+          {parseHtml(shownText)}
+        </div>
+      )}
+    </>
+  );
+  const answers = canProgress &&
+    !holdsDialogForClaim &&
+    !isAnsweredInLesson &&
+    isLogbookDialog && (
+      // The tutorial ring frames the heading with the answers it names.
+      <div id="tutorial-dialog-options" className="w-full">
+        <h2 className="flex items-center pl-2 text-lg font-bold">
+          Dialog Options
+          {isCheckingRewards && (
+            <Loader2
+              className="ml-2 inline h-4 w-4 shrink-0 animate-spin"
+              aria-label="Loading"
+            />
+          )}
+        </h2>
+        <div className="pointer-events-auto flex w-full flex-wrap gap-1 px-2 pb-1">
+          {quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+          activeObjective.id === GENIN_QUEST_OBJECTIVES.choose ? (
+            <ExamVillageButton
+              key={`${abandonIdentity}:${userData?.tutorialActive}:${userData?.sector}`}
+              options={activeObjective.nextObjectiveId}
+              isPending={isCheckingRewards}
+              checkRewards={checkRewards}
+            />
+          ) : (
+            !isCheckingRewards &&
+            activeObjective.nextObjectiveId.map((entry, index) => (
+              <Button
+                key={`${index}-${entry.text}`}
+                type="button"
+                className="h-auto max-w-full text-left whitespace-normal"
+                onClick={() =>
+                  checkRewards({
+                    questId: quest.id,
+                    nextObjectiveId: dialogChoiceContentId(
+                      entry.nextObjectiveId,
+                      activeObjective.id,
+                    ),
+                  })
+                }
+              >
+                {entry.text}
+              </Button>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  // Only fold the illustrated alternative while the same reply is available at a home post.
+  const illustratedLetter =
+    fieldNotes &&
+    !isPaused &&
+    quest.questType === "medical" &&
+    illustration &&
+    answers ? (
+      <>
+        {illustration}
+        {answers}
+      </>
+    ) : undefined;
   const journey = userData?.encounter ? encounterJourney(quest, tracker) : undefined;
   const fieldNote = isLogbookDialog && !!userData?.encounter;
   const hasQuestAction =
@@ -1178,23 +1263,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         )}
         {props.compact ? questAction : !focusesTutorialClaim && questSummary}
         {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
-          <ResidentVisitButton userQuest={userQuest} tracker={tracker} />
+          <ResidentVisitButton
+            userQuest={userQuest}
+            tracker={tracker}
+            alternative={illustratedLetter}
+          />
         )}
-        {showScene && (
-          <>
-            <QuestDialogScene
-              background={background}
-              characters={characters}
-              description={privateReader ? undefined : shownText}
-            />
-            {/* Keep a private reader’s terms on the same scroll as the choices. */}
-            {privateReader && shownText && (
-              <div data-reading-text className="px-3">
-                {parseHtml(shownText)}
-              </div>
-            )}
-          </>
-        )}
+        {!illustratedLetter && illustration}
         {latestDialogue && (
           <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
             <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
@@ -1242,55 +1317,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             </Link>
           </Button>
         )}
-        {/* Dialog options */}
-        {canProgress &&
-          !holdsDialogForClaim &&
-          !isAnsweredInLesson &&
-          isLogbookDialog && (
-            // The tutorial ring frames the heading with the answers it names.
-            <div id="tutorial-dialog-options" className="w-full">
-              <h2 className="flex items-center pl-2 font-bold text-lg">
-                Dialog Options
-                {isCheckingRewards && (
-                  <Loader2
-                    className="ml-2 inline h-4 w-4 shrink-0 animate-spin"
-                    aria-label="Loading"
-                  />
-                )}
-              </h2>
-              <div className="pointer-events-auto flex w-full flex-wrap gap-1 px-2 pb-1">
-                {quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID &&
-                activeObjective.id === GENIN_QUEST_OBJECTIVES.choose ? (
-                  <ExamVillageButton
-                    key={`${abandonIdentity}:${userData?.tutorialActive}:${userData?.sector}`}
-                    options={activeObjective.nextObjectiveId}
-                    isPending={isCheckingRewards}
-                    checkRewards={checkRewards}
-                  />
-                ) : (
-                  !isCheckingRewards &&
-                  activeObjective.nextObjectiveId.map((entry, index) => (
-                    <Button
-                      key={`${index}-${entry.text}`}
-                      type="button"
-                      className="h-auto max-w-full text-left whitespace-normal"
-                      onClick={() =>
-                        checkRewards({
-                          questId: quest.id,
-                          nextObjectiveId: dialogChoiceContentId(
-                            entry.nextObjectiveId,
-                            activeObjective.id,
-                          ),
-                        })
-                      }
-                    >
-                      {entry.text}
-                    </Button>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
+        {!illustratedLetter && answers}
         {canProgress &&
           !holdsDialogForClaim &&
           isAnsweredInLesson &&
