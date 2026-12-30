@@ -435,12 +435,19 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
-  questType: "starter" | "tier" | "daily" | "battlepyramid" = "starter",
+  questType: "starter" | "tier" | "daily" | "battlepyramid" | "overworld" = "starter",
   maxLevel = 100,
   rewardMode?: "choose",
+  state?: { tutorialOn?: boolean; pendingChoice?: boolean },
 ) => {
   mockUserContextValue({
-    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    data: {
+      userId: "viewer",
+      role: "USER",
+      status: "AWAKE",
+      dailyMissions: 0,
+      tutorialOn: state?.tutorialOn ?? questType !== "overworld",
+    },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -459,6 +466,7 @@ const renderCompactEntry = (
         {
           id: "road",
           questId: "road",
+          pendingRewardChoice: state?.pendingChoice ? { pickCount: 1 } : null,
           quest,
           startedAt: new Date(0),
           completed: 0,
@@ -622,6 +630,55 @@ describe("claims in the dock", () => {
     );
     expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
+  });
+
+  it("collects an overworld win with its unpaid steps and guaranteed units once", () => {
+    const steps = [
+      {
+        id: "paid",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 10,
+        nextObjectiveId: "next",
+      },
+      {
+        id: "next",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 50,
+        nextObjectiveId: "last",
+      },
+      {
+        id: "last",
+        task: "win_quest",
+        reward_exp: 1000,
+        reward_items: [
+          { ids: ["scrap"], number: 100, quantity: 3 },
+          { ids: ["rare"], number: 3, quantity: 2 },
+        ],
+      },
+    ];
+    const goals = [
+      { id: "paid", done: true, collected: true, selectedNextObjectiveId: "next" },
+      { id: "next", done: true, selectedNextObjectiveId: "last" },
+      { id: "last", done: true },
+    ];
+    renderCompactEntry(steps, goals, { reward_money: 25 }, "overworld");
+    const claims = screen.getAllByRole("button", { name: /^Claim/ });
+    expect(claims).toHaveLength(1);
+    expect(claims[0]?.textContent).toContain("Claim 1,000 XP + 75 ryo + 3 items");
+    cleanup();
+    for (const state of [{ tutorialOn: true }, { pendingChoice: true }]) {
+      renderCompactEntry(steps, goals, {}, "overworld", 100, undefined, state);
+      expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+      cleanup();
+    }
+    renderCompactEntry(steps, goals.slice(0, 2), {}, "overworld");
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+    cleanup();
+    renderCompactEntry(steps, goals, { reward_money: 25 }, "overworld", 100, "choose");
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
   });
 
   it("counts guaranteed units only on the fixed tower claim", () => {
@@ -1042,7 +1099,7 @@ describe("quest update travel", () => {
     ["sector", "unbound", false],
     ["sector", "silent", false],
   ])(
-    "%s with %s dialogue keeps both claims and displays the selected ending when %s",
+    "%s with %s dialogue offers the earned reward and displays its ending when %s",
     (layout, source, showsEnding) => {
       const reader = source === "reader";
       const quest = trackerQuest(
@@ -1100,6 +1157,9 @@ describe("quest update travel", () => {
       const view = render(entry());
       expect(view.container.querySelector("[data-quest-claim]:enabled")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /^Claim/ })).toHaveLength(
+        reader || source === "team" ? 2 : 1,
+      );
       expect(screen.queryByText("An empty room.")).toBeNull();
       if (showsEnding) {
         expect(screen.getByText("The last pane moves.")).toBeTruthy();
