@@ -94,7 +94,10 @@ export function useHuntTrails(
   return {
     trails,
     cast: current,
-    error: enabled && query.error,
-    refetch: query.refetch,
+    // A failed cooldown refresh can retain a successful empty response.
+    retry:
+      enabled && query.isError && !query.isFetching && !trails?.length
+        ? () => void query.refetch()
+        : undefined,
   };
 }

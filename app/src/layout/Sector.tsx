@@ -3976,27 +3976,17 @@ const Sector = (props: SectorProps) => {
             moving={() => movePendingRef.current || walkAnimatingRef.current}
           />
         ) : null}
-        {hunts.error &&
-          !hunts.trails &&
+        {(hunts.retry || retryResources) &&
           !hasForegroundDialog &&
           !props.showSorrounding && (
             <Button
-              className="pointer-events-auto"
+              className="pointer-events-auto h-auto min-h-10 max-w-full whitespace-normal any-pointer-coarse:min-h-[44px]"
               size="sm"
-              onClick={() => void hunts.refetch()}
+              onClick={hunts.retry ?? retryResources}
             >
-              Retry finding tracks
+              {hunts.retry ? "Retry finding tracks" : "Retry finding resources"}
             </Button>
           )}
-        {retryResources && !hasForegroundDialog && !props.showSorrounding && (
-          <Button
-            className="pointer-events-auto h-auto min-h-10 max-w-full whitespace-normal any-pointer-coarse:min-h-[44px]"
-            size="sm"
-            onClick={retryResources}
-          >
-            Retry finding resources
-          </Button>
-        )}
         {fieldSites?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <FieldAction
             key={sector}
