@@ -9,6 +9,7 @@ import {
   SectorMapStatuses,
 } from "@/drizzle/constants";
 import { sectorMap } from "@/drizzle/schema";
+import { huntingSignProblem } from "@/libs/hunting/trails";
 import { buildingProblem, villageBuildings } from "@/libs/sector-map/buildings";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import { SECTOR_MAP_OBJECT_TYPES, SECTOR_MAP_ZONES } from "@/libs/sector-map/types";
@@ -336,6 +337,8 @@ export const worldMapRouter = createTRPCRouter({
       const validation = validateNormalizedSectorMap(map, registry);
       if (!validation.success)
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
+      const signProblem = huntingSignProblem(map);
+      if (signProblem) return errorResponse(signProblem);
       for (const { route, name, requiredVillage, fields } of routes) {
         const problem =
           missingFieldPost(route, map.anchors, map.sector, fields) ??

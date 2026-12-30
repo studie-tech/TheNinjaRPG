@@ -483,12 +483,12 @@ function HuntingTrailEditor({
       ) : (
         <>
           <p className="text-muted-foreground text-sm">
-            {native
-              ? "This creature has a natural range. To place its tracks yourself, add"
-              : "In each hunting sector, publish an open wilderness anchor named"}{" "}
+            {native ? "To override its natural range, " : "In each hunting sector, "}
+            select a hex in the sector editor, open Hunting sign and pin this contract.
+            Preview the approach before publishing. The first pin replaces natural
+            placements. For a manual anchor use{" "}
             <code className="break-all select-all">{huntAnchor(id)}</code>. Use endings
-            .1 to .3 for more locations. Allow at least three clear steps from each
-            sign.
+            .1 to .3 for more locations.
           </p>
           {tracking ? (
             <div className="grid gap-3 sm:grid-cols-2">

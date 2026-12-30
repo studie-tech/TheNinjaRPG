@@ -48,6 +48,11 @@ import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
+import {
+  type HuntTrail,
+  huntingSignProblem,
+  previewHuntingSign,
+} from "@/libs/hunting/trails";
 import type { SectorTool } from "@/libs/rendering/world3d/sectorPreview";
 import {
   buildingProblem,
@@ -262,16 +267,18 @@ function Workspace({
   const [asset, setAsset] = useState("tree.green.round");
 
   const [selected, select] = useState<SectorCoordinate>();
+  const huntingSign = useHuntingSign();
   const [hover, onHover] = useState<SectorCoordinate>();
   const [moving, move] = useState<MoveTarget>();
   const [confirm, setConfirm] = useState<Confirmation>();
   const [error, setError] = useState("");
   const current = versions.find((row) => row.version === base.version);
   const live = versions.find((row) => row.status === "PUBLISHED");
-  const validation = useMemo(
-    () => validateNormalizedSectorMap(map, registry),
-    [map, registry],
-  );
+  const validation = useMemo(() => {
+    const result = validateNormalizedSectorMap(map, registry);
+    const problem = result.success && huntingSignProblem(map);
+    return problem ? { success: false, errors: [problem] } : result;
+  }, [map, registry]);
 
   const terrain = registry.get(ground);
   const refresh = () => utils.worldMap.listSectorMaps.invalidate({ sector });
@@ -734,6 +741,7 @@ function Workspace({
                       structures,
                       villageName: village?.name,
                       facings,
+                      huntingSign,
                       selected,
                       select,
                       choose,
@@ -912,6 +920,7 @@ function SceneryPalette({
 }
 
 function Inspector({
+  huntingSign,
   map,
   registry,
   structures,
@@ -923,6 +932,7 @@ function Inspector({
   commit,
   setGround,
 }: Pick<WorkspaceProps, "registry"> & {
+  huntingSign: ReturnType<typeof useHuntingSign>;
   structures?: NonNullable<WorkspaceProps["village"]>["structures"] | null;
   villageName?: string;
   facings: Map<string, number>;
@@ -1292,6 +1302,9 @@ function Inspector({
             </button>
           </div>
         ))}
+      {tile && (
+        <HuntingSignEditor {...huntingSign} map={map} cell={tile} commit={commit} />
+      )}
       {tile && (
         <AnchorEditor
           key={`${tile.x},${tile.y}`}
@@ -1884,6 +1897,123 @@ function CompanionTaskEditor({ task }: { task?: VillagePost["companion"] }) {
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/** Keep a selected contract while inspecting neighbouring hexes. Only an expanded
+ * staff control needs the habitat catalogue, including unpublished contracts. */
+function useHuntingSign() {
+  const [open, setOpen] = useState(false);
+  const [id, setId] = useState("");
+  const habitats = api.hunting.getAll.useQuery(undefined, { enabled: open });
+  return { open, setOpen, id, setId, habitats };
+}
+
+function HuntingSignEditor({
+  map,
+  cell,
+  commit,
+  open,
+  setOpen,
+  id,
+  setId,
+  habitats,
+}: ReturnType<typeof useHuntingSign> & {
+  map: NormalizedSectorMap;
+  cell: SectorCoordinate;
+  commit: (map: NormalizedSectorMap) => void;
+}) {
+  const choices = habitats.data?.flatMap(({ content }) =>
+    content.contracts
+      .filter((c) => c.sectors.includes(map.sector))
+      .map((contract) => ({
+        contract,
+        disabled: !contract.enabled || !content.enabled,
+      })),
+  );
+  const selected = choices?.find((c) => c.contract.id === id)?.contract;
+  const preview = useMemo(
+    () => (open && selected ? previewHuntingSign(map, cell, selected) : undefined),
+    [open, selected, map, cell],
+  );
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">Hunting sign</summary>
+      <p className="py-2 text-xs text-slate-300">
+        The first pin replaces this creature’s natural trails. Add up to four signs to
+        rotate after wins. Pinning does not enable a contract.
+      </p>
+      {habitats.isError ? (
+        <Button size="sm" onClick={() => void habitats.refetch()}>
+          Retry loading habitats
+        </Button>
+      ) : choices?.length === 0 ? (
+        <p>No hunting contracts in this sector.</p>
+      ) : (
+        <div className="flex items-center gap-1">
+          <select
+            className={field}
+            aria-label="Hunting contract"
+            value={selected?.id ?? ""}
+            onChange={(e) => setId(e.target.value)}
+          >
+            <option value="">
+              {habitats.isLoading ? "Loading contracts…" : "Choose a contract"}
+            </option>
+            {choices?.map(({ contract, disabled }) => (
+              <option key={contract.id} value={contract.id}>
+                {contract.name}
+                {disabled ? " (disabled)" : ""}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={control}
+            disabled={!preview?.anchor}
+            title={preview?.error ?? "Pin hunting sign"}
+            aria-label="Pin hunting sign"
+            onClick={() => {
+              if (preview?.anchor)
+                commit({ ...map, anchors: [...map.anchors, preview.anchor] });
+            }}
+          >
+            <MapPin />
+          </button>
+        </div>
+      )}
+      {preview && (
+        <div className="space-y-1 py-2 text-xs" role="status">
+          {preview.provisional && (
+            <p>
+              Preview assumes flight. After publishing, turn on Customize tracks in the
+              hunting editor and choose a reaction.
+            </p>
+          )}
+          <p>Sign → Approach → Quarry</p>
+          <TrailPositions label="Current" trails={preview.before} />
+          {preview.after && <TrailPositions label="With pin" trails={preview.after} />}
+          {preview.error && <p className="text-amber-300">{preview.error}</p>}
+        </div>
+      )}
+    </details>
+  );
+}
+
+function TrailPositions({ label, trails }: { label: string; trails: HuntTrail[] }) {
+  return (
+    <div>
+      <strong>{label}</strong>
+      {trails.length === 0
+        ? " · No signs"
+        : trails.map((route) => (
+            <p key={`${route.track.x},${route.track.y}`}>
+              {[route.track, route.approach, route.target]
+                .map((p) => `${p.x},${p.y}`)
+                .join(" → ")}
+            </p>
+          ))}
+    </div>
   );
 }
 

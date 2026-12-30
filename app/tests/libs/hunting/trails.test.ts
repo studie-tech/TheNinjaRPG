@@ -1,6 +1,10 @@
 import { expect, it } from "bun:test";
 import { huntAnchor, quarry } from "@/libs/hunting/quarry";
-import { huntTrail } from "@/libs/hunting/trails";
+import {
+  huntingSignProblem,
+  huntTrail,
+  previewHuntingSign,
+} from "@/libs/hunting/trails";
 import { minimapMarkers } from "@/libs/minimapMarkers";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import { huntingRange } from "../../setup/hunting";
@@ -115,4 +119,42 @@ it("requires both a saved tracking rule and a reachable published sign to introd
     track,
     ...tracking,
   });
+});
+
+it("previews the complete replacement rotation and the actual ambush approach", () => {
+  const { map, contract } = huntingRange();
+  const trap = {
+    ...contract,
+    tracking: { sign: "Bent grass", behavior: "ambush" as const },
+  };
+  const current = huntTrail(map, trap, 0)!;
+  const preview = previewHuntingSign(map, current.track, trap);
+  expect(preview.before[0]).toEqual(current);
+  expect(preview.anchor).toEqual({ key: huntAnchor(contract.id), ...current.track });
+  const pinned = { ...map, anchors: [...map.anchors, preview.anchor!] };
+  expect(preview.after).toEqual([huntTrail(pinned, trap, 0)!]);
+  expect(preview.after?.[0]?.motion).toHaveLength(2);
+  expect(huntingSignProblem(pinned)).toBeUndefined();
+  expect(previewHuntingSign(pinned, current.track, trap).error).toBeDefined();
+  const masked = {
+    ...pinned,
+    anchors: [...pinned.anchors, { ...current.track, key: huntAnchor("other") }],
+  };
+  expect(huntingSignProblem(masked)).toContain("reachable");
+  expect(
+    huntingSignProblem({
+      ...pinned,
+      anchors: [
+        ...pinned.anchors,
+        { ...current.track, key: huntAnchor(contract.id, 1) },
+      ],
+    }),
+  ).toContain("reachable");
+  expect(previewHuntingSign(map, { x: 0, y: 1 }, contract).error).toContain(
+    "reachable",
+  );
+  expect(
+    previewHuntingSign(map, current.track, { ...contract, sectors: [340] }).error,
+  ).toContain("sector");
+  expect(map.anchors).toHaveLength(1);
 });

@@ -61,6 +61,76 @@ export function huntTrail(
   };
 }
 
+const signContract = (key: string) => /^hunt\.(.+)\.[0-3]$/.exec(key)?.[1];
+
+/** Validate edited sign cells against the same connected trails and clearance as play.
+ * A custom range replaces its own natural slots, but cannot crowd out its neighbours. */
+export function huntingSignProblem(map: NormalizedSectorMap) {
+  const signs = map.anchors.filter((a) => signContract(a.key));
+  if (!signs.length) return;
+  const planned = planTrails(map);
+  for (const sign of signs) {
+    const id = signContract(sign.key);
+    if (!id) continue;
+    if (
+      sign.post ||
+      signs.some((other) => other !== sign && key(other) === key(sign)) ||
+      map.exits.some((exit) => exit.fromAnchor === sign.key) ||
+      !planned.get(id)?.some((trail) => key(trail.track) === key(sign))
+    )
+      return `Hunting sign at ${sign.x}, ${sign.y} needs a reachable, unoccupied trail with at least three clear steps.`;
+  }
+  const natural = planTrails({
+    ...map,
+    anchors: map.anchors.filter((a) => !signContract(a.key)),
+  });
+  for (const [id, slots] of natural) {
+    if (
+      !signs.some((a) => signContract(a.key) === id) &&
+      (planned.get(id)?.length ?? 0) < slots.length
+    )
+      return "A hunting sign crowds out another creature’s natural trail.";
+  }
+}
+
+/** Preview the true rotation order, including a shorter approach for an ambush.
+ * Custom contracts need their first published sign before tracking can be enabled. */
+export function previewHuntingSign(
+  map: NormalizedSectorMap,
+  cell: SectorCoordinate,
+  contract: HuntingContract,
+): {
+  before: NonNullable<ReturnType<typeof huntTrail>>[];
+  after?: NonNullable<ReturnType<typeof huntTrail>>[];
+  provisional: boolean;
+  anchor?: SectorCoordinate & { key: string };
+  error?: string;
+} {
+  const provisional = !contract.tracking && !nativeTracking(contract);
+  const target = provisional
+    ? { ...contract, tracking: { behavior: "flee" as const, sign: "" } }
+    : contract;
+  const routes = (source: NormalizedSectorMap) =>
+    (planTrails(source).get(contract.id) ?? []).flatMap((_, index) => {
+      const trail = huntTrail(source, target, index);
+      return trail ? [trail] : [];
+    });
+  const before = routes(map);
+  const base = { before, provisional };
+  if (!contract.sectors.includes(map.sector))
+    return { ...base, error: "Select a contract in this sector." };
+  if (map.anchors.some((anchor) => key(anchor) === key(cell)))
+    return { ...base, error: "Choose a hex without an anchor." };
+  const id = Array.from({ length: 4 }, (_, i) => huntAnchor(contract.id, i)).find(
+    (id) => !map.anchors.some((anchor) => anchor.key === id),
+  );
+  if (!id) return { ...base, error: "All four signs are pinned." };
+  const anchor = { key: id, x: cell.x, y: cell.y };
+  const next = { ...map, anchors: [...map.anchors, anchor] };
+  const error = huntingSignProblem(next);
+  return error ? { ...base, error } : { ...base, after: routes(next), anchor };
+}
+
 /** All encounters in one projection use the same immutable map and its clearance scan. */
 const trailsByMap = new WeakMap<NormalizedSectorMap, Map<string, HuntTrail[]>>();
 function planTrails(map: NormalizedSectorMap) {
@@ -78,7 +148,7 @@ function planTrails(map: NormalizedSectorMap) {
   const authored = new Set<string>();
   const exits = new Set(map.exits.map((e) => e.fromAnchor));
   for (const anchor of map.anchors) {
-    const id = /^hunt\.(.+)\.[0-3]$/.exec(anchor.key)?.[1];
+    const id = signContract(anchor.key);
     if (id && !anchor.post && !exits.has(anchor.key)) authored.add(id);
     else for (const point of postCells(anchor)) reserve(point);
   }

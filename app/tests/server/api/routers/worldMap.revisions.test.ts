@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
 import { sectorMap, userData } from "@/drizzle/schema";
+import { huntAnchor } from "@/libs/hunting/quarry";
 import { worldMapRouter } from "@/server/api/routers/worldMap";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { insertUsers } from "../../../setup/factories";
@@ -54,6 +55,31 @@ describeWithDatabase("sector editor revisions", () => {
     expect(await rows()).toEqual(["PUBLISHED", "ARCHIVED", "ARCHIVED"]);
     expect((await api.getSectorMapById({ id: live.id })).normalizedJson).toEqual(map);
   });
+  it("reloads an authored sign draft and refuses to publish a blocked trail", async () => {
+    const db = await getTestDatabase();
+    const api = callerForDatabase(worldMapRouter, "editor", db);
+    const range = makeMap(16, 16);
+    const sign = { key: huntAnchor("forest"), x: 7, y: 8 };
+    const draft = { ...range, anchors: [...range.anchors, sign] };
+    const saved = await api.saveSectorMap({
+      map: draft,
+      latestVersion: 0,
+      publish: false,
+    });
+    if (!("id" in saved)) throw new Error(saved.message);
+    const readback = await api.getSectorMapById({ id: saved.id });
+    expect(readback.normalizedJson.anchors).toContainEqual(sign);
+    const conflict = {
+      ...draft,
+      anchors: [...draft.anchors, { ...sign, key: "resident" }],
+    };
+    expect(
+      (await api.saveSectorMap({ map: conflict, latestVersion: 1, publish: true }))
+        .success,
+    ).toBe(false);
+    expect(await api.listSectorMaps({ sector: range.sector })).toHaveLength(1);
+  });
+
   it("rejects unauthorized and incomplete revisions without consuming a version", async () => {
     const db = await getTestDatabase();
     const api = callerForDatabase(worldMapRouter, "editor", db);
