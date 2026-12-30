@@ -619,6 +619,10 @@ describeWithDatabase("raid join committed queue", () => {
       }),
     ).toMatchObject({ battleId: "confirmed-raid" });
     expect((await api.startRaidBattle({ teamId: "cache-team" })).success).toBe(false);
+    expect(combat.initiateBattle).toHaveBeenCalledWith(
+      expect.objectContaining({ sector: 7 }),
+      "RAID",
+    );
     expect(combat.initiateBattle).toHaveBeenCalledTimes(1);
   });
   it("recovers the actor after expired-raid cleanup without returning the queued snapshot", async () => {

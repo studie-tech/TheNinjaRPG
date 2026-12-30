@@ -1144,6 +1144,7 @@ export const raidsRouter = createTRPCRouter({
             cacheUserId: ctx.userId,
             client: ctx.drizzle,
             targetIds: [raidData.firstAiId],
+            sector: raidData.objective.sector,
             raidQuestId: raid.id,
             raidQueueClaim: { teamId: input.teamId, claimId },
             autoCombatFromDefaults: true,

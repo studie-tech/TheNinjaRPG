@@ -293,6 +293,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
   const defeated = (raidDetails?.raidBossCurrentHealth ?? 1) <= 0;
   const isViewingCompletedRaid =
     defeated || viewMode === "history" || !!selectedCompletedRaid;
+  const showTeams = !viewOnly && (userInSelectedRaidQueue || isReadyToQueue);
   const onSite = raidDetails?.raidSector === userData.sector;
 
   // Hide raid selector when there's only one raid in sector-filtered mode
@@ -523,7 +524,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
             {/* Raid Info */}
             <div className="grid grid-cols-2 gap-4 text-sm">
-              {!isViewingCompletedRaid && (
+              {!isViewingCompletedRaid && !showTeams && (
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4" />
                   <span>
@@ -596,7 +597,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                     This raid requires you to be in a specific sector to join.
                   </p>
                 )
-              ) : userInSelectedRaidQueue || isReadyToQueue ? (
+              ) : showTeams ? (
                 <RaidTeamsDisplay
                   activeTeams={activeTeams}
                   maxTeams={maxTeams}
@@ -620,8 +621,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
               ) : (
                 <div className="rounded-lg border bg-card p-4 text-center">
                   <p className="mb-3 text-muted-foreground text-sm">
-                    Click the button below to prepare for battle. This will clear any
-                    stuck status before joining the queue.
+                    Prepare to create a team or join one in this sector.
                   </p>
                   <Button
                     onClick={() => readyToQueue()}
@@ -871,21 +871,9 @@ const RaidTeamsDisplay: React.FC<RaidTeamsDisplayProps> = ({
 
       {/* Teams List */}
       {activeTeams.length === 0 ? (
-        <div className="rounded-lg border bg-card p-4 text-center">
-          <p className="mb-3 text-muted-foreground text-sm">
-            No active teams. Create a team to start fighting the raid boss!
-          </p>
-          {!userInQueue && (
-            <Button
-              onClick={onCreateTeam}
-              disabled={isJoining || isBanned}
-              title={banTooltip}
-            >
-              <Swords className="mr-2 h-4 w-4" />
-              {isCreating ? "Creating..." : "Create Team"}
-            </Button>
-          )}
-        </div>
+        <p className="text-muted-foreground text-sm">
+          {userInQueue ? "Loading your team…" : "No teams have formed yet."}
+        </p>
       ) : (
         <div className="grid gap-3">
           {activeTeams.map((team) => {
