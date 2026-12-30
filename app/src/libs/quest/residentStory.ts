@@ -139,7 +139,9 @@ export function residentStory(
     return;
   const claimed = !!history.completed;
   if (
-    claimed ? quest.questType === "daily" : history.endAt || !tracker || tracker.failed
+    claimed
+      ? quest.questType === "daily" || quest.questType === "pvp"
+      : history.endAt || !tracker || tracker.failed
   )
     return;
   if (

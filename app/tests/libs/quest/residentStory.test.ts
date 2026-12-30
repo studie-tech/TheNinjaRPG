@@ -146,6 +146,32 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("keeps a PvP report on the current assignment and preserves its win rules", () => {
+    const report = trackerQuest(
+      quest.id,
+      [{ id: "fight", task: "pvp_kills", value: 2 }],
+      "pvp",
+      {
+        consecutiveObjectives: true,
+        content: { postDialogue: { ...visit, topics: visit.topics.slice(2) } },
+      },
+    );
+    const actor = trackerUser([report]);
+    const run = actor.userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    const win = (inWarTornSector: boolean) => {
+      actor.questData = getNewTrackers(actor, [{ task: "pvp_kills", increment: 1 }], {
+        inWarTornSector,
+        isWarParticipant: false,
+      }).trackers;
+      return actor.questData.find((t) => t.id === run.id);
+    };
+    expect(residentStory(home, run, attempt, win(false))?.label).toBe("Battle");
+    expect(residentStory(home, run, attempt, win(true))?.label).toBe("Battle");
+    expect(residentStory(home, run, attempt, win(true))?.label).toBe("Results");
+    expect(residentStory(home, run, { ...attempt, completed: 1 })).toBeUndefined();
+  });
+
   it("keeps both victory tallies available regardless of a story’s editor links", () => {
     const record = trackerQuest(
       quest.id,

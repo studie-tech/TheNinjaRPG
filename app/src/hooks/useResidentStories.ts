@@ -78,8 +78,11 @@ export function useResidentStories(
     );
     for (const quest of definitions.values()) {
       if (!quest.content.postDialogue) continue;
+      // A receipt from an earlier assignment must not replace the current briefing.
       const history =
-        quest.questType === "daily" || quest.questType === "anbu"
+        quest.questType === "daily" ||
+        quest.questType === "anbu" ||
+        quest.questType === "pvp"
           ? active.get(quest.id)
           : (earned.get(quest.id) ?? active.get(quest.id));
       if (!history) continue;

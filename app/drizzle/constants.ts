@@ -1424,6 +1424,7 @@ export const LOCAL_GREETING_QUEST_TYPES: readonly QuestType[] = [
 /** These quests can offer conversations without changing their normal completion rules. */
 export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
   ...LOCAL_GREETING_QUEST_TYPES,
+  "pvp",
   "achievement",
   "tier",
   "daily",
