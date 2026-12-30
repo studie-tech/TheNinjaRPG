@@ -164,8 +164,9 @@ export const hospitalRouter = createTRPCRouter({
       if (chakraCost > u.curChakra) {
         return errorResponse("You don't have enough chakra to heal this much");
       }
-      // Update trackers with medical experience gained
-      const { trackers } = getNewTrackers(u, [
+      // Lifetime goals read the resulting total, while active jobs count just this heal.
+      const medicalExperience = Math.min(u.medicalExperience + expGain, MEDNIN_EXP_CAP);
+      const { trackers } = getNewTrackers({ ...u, medicalExperience }, [
         { task: "medical_experience_gained", increment: expGain },
       ]);
       const questDataForDb = filterQuestTrackersForDbPersist(trackers, u);
@@ -184,7 +185,7 @@ export const hospitalRouter = createTRPCRouter({
           isSelfHeal && pools.includes("Stamina")
             ? Math.min(u.curStamina + toHeal, u.maxStamina)
             : u.curStamina,
-        medicalExperience: Math.min(u.medicalExperience + expGain, MEDNIN_EXP_CAP),
+        medicalExperience,
         curEnergy: isSelfHeal
           ? Math.min(u.maxEnergy, u.curEnergy + getUserRegenerationGain(u, healedAt))
           : u.curEnergy,
@@ -299,7 +300,8 @@ export const hospitalRouter = createTRPCRouter({
           message: `You have healed ${isSelfHeal ? "yourself" : "the target user"}${expGain > 0 ? ` and gained ${expGain} medical experience` : ""}`,
           chakraCost,
           expGain,
-          healer: getHealerUserPatch(u, healer, questDataForDb),
+          // The client replaces its whole tracker list, including unsaved achievements.
+          healer: getHealerUserPatch(u, healer, trackers),
         },
         readiness,
         ctx.drizzle,

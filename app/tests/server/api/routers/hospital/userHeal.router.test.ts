@@ -170,7 +170,7 @@ describeWithDatabase("hospital self-healing", () => {
   let trigger: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
-    await resetTables(userData);
+    await resetTables(userData, quest, questHistory);
     trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
   });
 
@@ -390,7 +390,7 @@ describeWithDatabase("hospital healing another user", () => {
   let trigger: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
-    await resetTables(userData, quest, questHistory, userTitle, title);
+    await resetTables(userData, quest, questHistory, userTitle, title, bloodline);
     trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await insertLegendaryHealer({
       curHealth: 1000,
@@ -623,6 +623,70 @@ describeWithDatabase("hospital healing another user", () => {
       ).toMatchObject([{ id: "heal", value: 0 }]);
       expect(student?.medicalExperience).toBe(0);
       expect(trigger).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([USER_ID, TARGET_ID])(
+    "updates the healer’s achievement projection without saving placeholders when healing %s",
+    async (targetId) => {
+      const db = await getTestDatabase();
+      const gain = targetId === USER_ID ? 45 : 90;
+      if (targetId === USER_ID) {
+        await db
+          .update(userData)
+          .set({ curHealth: 100 })
+          .where(eq(userData.userId, USER_ID));
+      }
+      const total = MEDNIN_REQUIRED_EXP.LEGENDARY + gain;
+      await insertQuests(
+        (["medical_experience", "user_level"] as const).map((task) => ({
+          id: task,
+          questType: "achievement" as const,
+          hidden: false,
+          content: {
+            objectives: [
+              SimpleObjective.parse({
+                id: task,
+                task,
+                value: task === "medical_experience" ? total : 100,
+              }),
+            ],
+            reward: ObjectiveReward.parse({}),
+            sceneBackground: "",
+            sceneCharacters: [],
+          },
+        })),
+      );
+      const { user } = await fetchUpdatedUser({ client: db, userId: USER_ID });
+      const cache = new QueryClient();
+      const key = ["profile", USER_ID];
+      cache.setQueryData(key, { userData: user, notifications: [] });
+      const revision = prepareUserUpdate(cache, key);
+      const api = await callerFor(hospitalRouter, USER_ID);
+      const result = await api.userHeal({ userId: targetId, healPercentage: 100 });
+      expect(result.success).toBe(true);
+      await updateUserCache(cache, key, result.healer, { revision });
+      const goals = cache.getQueryData<UserCache>(key)?.userData?.questData;
+      expect(goals?.find((q) => q.id === "medical_experience")?.goals[0]).toMatchObject(
+        {
+          done: true,
+          value: total,
+        },
+      );
+      expect(goals?.find((q) => q.id === "user_level")).toBeDefined();
+      expect(goals?.find((q) => q.id === "user_level")).toEqual(
+        user?.questData?.find((q) => q.id === "user_level"),
+      );
+      expect(
+        goals?.find((q) => q.id === "hospital-medical-quest")?.goals[0]?.value,
+      ).toBe(gain);
+      const saved = await readHealer();
+      expect(
+        saved?.questData?.some(
+          (q) => q.id === "medical_experience" || q.id === "user_level",
+        ),
+      ).toBe(false);
+      cache.clear();
     },
   );
 
