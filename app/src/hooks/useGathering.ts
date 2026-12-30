@@ -4,6 +4,8 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { showActionReadinessToast } from "@/libs/actionFeedback";
+import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { formatFieldCollection } from "@/libs/gathering";
 import { showMutationToast } from "@/libs/toast";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -32,7 +34,7 @@ export const useGathering = (sector: number, sites: Sites) => {
     prepareUserUpdate,
     updateUser,
   } = useUserDataSelector((u) => {
-    if (u.sector !== sector || u.status !== "AWAKE") return;
+    if (u.sector !== sector || !canAttemptAwakeAction(u)) return;
     const site =
       sites.find((s) => s.x === u.longitude && s.y === u.latitude) ??
       sites.find(
@@ -53,6 +55,7 @@ export const useGathering = (sector: number, sites: Sites) => {
     onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
+      if (result?.success && !paid) showActionReadinessToast(result);
       if (result?.success && paid) {
         const collection = formatFieldCollection(result);
         showMutationToast({
@@ -85,9 +88,16 @@ export const useGathering = (sector: number, sites: Sites) => {
       if (mayHaveChanged) {
         // A completed harvest changes ranks, related balances and achievement progress.
         // Lost responses can have committed those grants as well.
+        const reconcileProfile = async () => {
+          const revision = snapshot?.user;
+          const applied = await updateUser(result, { revision });
+          // A recovery patch only projects activity when rewards or progression are unknown.
+          if (!applied && result?.success && result.userRecovery)
+            await updateUser(undefined, { revision });
+        };
         await Promise.all([
           reconcileSite,
-          updateUser(result, { revision: snapshot?.user }),
+          reconcileProfile(),
           input.action !== "cancel" && utils.quests.specificQuests.invalidate(),
           ...(paid
             ? [

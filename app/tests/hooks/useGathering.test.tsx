@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as appClient from "@/app/_trpc/client";
 import { type FieldSite, useGathering } from "@/hooks/useGathering";
+import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import * as toast from "@/libs/toast";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -39,6 +40,7 @@ afterEach(() => {
 const harvest = async (
   action: "start" | "cancel" | "finish",
   outcome: "paid" | "lost" | "early" | "timer",
+  waking = false,
 ) => {
   Object.assign(vi.spyOn(appClient, "api" as never), {
     gathering: testApi.gathering,
@@ -46,8 +48,17 @@ const harvest = async (
     useUtils: testApi.useUtils,
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
+  const updateUser = vi.fn(async () => outcome === "timer");
   mockUserContextValue({
-    data: { status: "AWAKE", sector: 301, longitude: 2, latitude: 1 },
+    data: {
+      status: waking ? "ASLEEP" : "AWAKE",
+      autoWakeUp: true,
+      sector: 301,
+      longitude: 2,
+      latitude: 1,
+    },
+    prepareUserUpdate: () => 3,
+    updateUser,
   });
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -71,7 +82,13 @@ const harvest = async (
     if (outcome === "lost") throw Error("No response");
     return {
       success: outcome !== "early",
-      message: "Ore",
+      message: waking ? `Ore. ${AUTO_WAKE_MESSAGE}` : "Ore",
+      ...(waking
+        ? {
+            actionNotice: AUTO_WAKE_MESSAGE,
+            userRecovery: { userId: "miner", activity: { status: "AWAKE" } },
+          }
+        : {}),
       timer:
         action === "start" ? { id: "timer", start: 0, deadline: 12000 } : undefined,
     };
@@ -89,6 +106,7 @@ const harvest = async (
       ),
     },
   );
+  expect(result.current.near?.at).toBe(true);
   act(() => result.current.interact(site, action));
   await waitFor(() =>
     expect(cache.getMutationCache().getAll()[0]?.state.status).toBe(
@@ -98,6 +116,20 @@ const harvest = async (
   pending.resolve([site]);
   await late;
   expect(cache.getQueryData(pins)).toEqual(["staff"]);
+  if (waking) {
+    expect(updateUser).toHaveBeenCalledTimes(action === "finish" ? 2 : 1);
+    expect(updateUser).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ actionNotice: AUTO_WAKE_MESSAGE }),
+      { revision: 3 },
+    );
+    if (action === "finish")
+      expect(updateUser).toHaveBeenLastCalledWith(undefined, { revision: 3 });
+    expect(toast.showMutationToast).toHaveBeenCalledTimes(1);
+    expect(toast.showMutationToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining(AUTO_WAKE_MESSAGE) }),
+    );
+  }
   return reads;
 };
 
@@ -120,5 +152,15 @@ it.each(["start", "cancel", "finish"] as const)(
     expect(cache.getQueryData(sitesKey(302))).toEqual([{ ...site, sector: 302 }]);
     expect(cache.getQueryData(sitesKey(303))).toEqual([]);
     expect(cache.getQueryData(sitesKey(304))).toEqual([site]);
+  },
+);
+
+it.each(["start", "finish"] as const)(
+  "shows one wake notice on %s and reconciles the profile only for unknown grants",
+  async (action) => {
+    const paid = action === "finish";
+    expect(await harvest(action, paid ? "paid" : "timer", true)).toEqual(
+      paid ? [301] : [],
+    );
   },
 );

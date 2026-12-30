@@ -41,6 +41,10 @@ import {
   protectedProcedure,
   serverError,
 } from "@/server/api/trpc";
+import {
+  actionReadinessResponse,
+  prepareActionReadiness,
+} from "@/server/utils/actionReadiness";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import {
   canPinResourceInSector,
@@ -53,6 +57,7 @@ import { updateRewards } from "@/server/utils/questRewards";
 import { fetchPublishedMapRevision } from "@/server/utils/sectorMap";
 import { canChangeContent } from "@/utils/permissions";
 import { getNextUserSnapshotAt, reduceActivitySeconds } from "@/utils/time";
+import type { BaseServerResponse } from "@/validators/base";
 import { QuestTracker, type QuestTrackerType } from "@/validators/objectives";
 import {
   sectorIdSchema,
@@ -62,16 +67,16 @@ import {
 
 type FieldWorkResult =
   | ReturnType<typeof errorResponse>
-  | (Partial<ReturnType<typeof getFieldAttemptUpdate>> & {
-      success: true;
-      message: string;
-      timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
-      bonusUnits?: number;
-      experience?: number;
-      money?: number;
-      prestige?: number;
-      promotedTo?: ReturnType<typeof getGatheringRank>;
-    });
+  | (BaseServerResponse &
+      Partial<ReturnType<typeof getFieldAttemptUpdate>> & {
+        success: true;
+        timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
+        bonusUnits?: number;
+        experience?: number;
+        money?: number;
+        prestige?: number;
+        promotedTo?: ReturnType<typeof getGatheringRank>;
+      });
 
 const changed = "This resource has changed. Check the map and try again.";
 
@@ -169,16 +174,18 @@ export const gatheringRouter = createTRPCRouter({
         fetchPublishedMapRevision(client, input.sector),
         input.action === "finish" ? selectItemForUpdateRewards2(client) : [],
       ]);
-      const { user } = snapshot;
+      const { user: initial, settings } = snapshot;
       if (
-        !user ||
+        !initial ||
         snapshot.isPyramidIsolated ||
-        user.status !== "AWAKE" ||
-        user.isAi ||
-        user.isBanned ||
-        user.battleId
+        initial.isAi ||
+        initial.isBanned ||
+        initial.battleId
       )
         return errorResponse("Wake up and finish combat before gathering.");
+      const readiness = prepareActionReadiness(initial, settings);
+      if (readiness.error) return errorResponse(readiness.error);
+      const user = readiness.user;
       const quests = visibleResourceDefinitions(catalog, user);
       const quest = quests.find((q) => q.id === input.questId);
       if (
@@ -280,6 +287,7 @@ export const gatheringRouter = createTRPCRouter({
             client,
             userId,
             updatedAt: user.updatedAt,
+            readiness,
             where: [
               ...guards,
               trackerGuard,
@@ -291,7 +299,7 @@ export const gatheringRouter = createTRPCRouter({
         }
         if (history) {
           const result = await retryOnDeadlock(() =>
-            reopenFieldAttempt(client, user, site, history, trackers, now),
+            reopenFieldAttempt(client, user, site, history, trackers, now, readiness),
           );
           return result.rowsAffected ? confirm(now) : undefined;
         }
@@ -303,6 +311,7 @@ export const gatheringRouter = createTRPCRouter({
               client: tx,
               userId,
               updatedAt: user.updatedAt,
+              readiness,
               where: guards,
               set: { questData: trackers },
             });
@@ -361,12 +370,16 @@ export const gatheringRouter = createTRPCRouter({
         });
         const projection = await hold(tracker);
         if (!projection) return errorResponse(changed);
-        return {
-          success: true as const,
-          message: "Work started",
-          timer,
-          ...projection,
-        };
+        return actionReadinessResponse(
+          {
+            success: true as const,
+            message: "Work started",
+            timer,
+            ...projection,
+          },
+          readiness,
+          client,
+        );
       }
       const timer = field?.timer;
       if (
@@ -383,7 +396,11 @@ export const gatheringRouter = createTRPCRouter({
         const stopped = { ...current, fieldWork: { ...field, timer: undefined } };
         const projection = await hold(stopped);
         if (!projection) return errorResponse(changed);
-        return { success: true as const, message: "Work stopped", ...projection };
+        return actionReadinessResponse(
+          { success: true as const, message: "Work stopped", ...projection },
+          readiness,
+          client,
+        );
       }
       if (Date.now() < timer.deadline)
         return errorResponse("Keep working a little longer.");
@@ -438,6 +455,7 @@ export const gatheringRouter = createTRPCRouter({
             active,
             receipt,
             [...guards, trackerGuard],
+            readiness,
           );
           if (!claimed.rowsAffected) return;
           const granted = await updateRewards({
@@ -465,16 +483,20 @@ export const gatheringRouter = createTRPCRouter({
       const rank = getGatheringRank(
         user.gatheringExperience + rewards.reward_gathering_experience,
       );
-      return {
-        success: true as const,
-        message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
-        bonusUnits: drops.length,
-        experience: rewards.reward_gathering_experience,
-        promotedTo:
-          rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
-        money: rewards.reward_money,
-        prestige: rewards.reward_prestige,
-      };
+      return actionReadinessResponse(
+        {
+          success: true as const,
+          message: [...quantities].map(([name, n]) => `${n} × ${name}`).join(", "),
+          bonusUnits: drops.length,
+          experience: rewards.reward_gathering_experience,
+          promotedTo:
+            rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
+          money: rewards.reward_money,
+          prestige: rewards.reward_prestige,
+        },
+        readiness,
+        client,
+      );
     }),
 });
 

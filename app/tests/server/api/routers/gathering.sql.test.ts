@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
 import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
 import {
@@ -7,12 +8,15 @@ import {
   quest,
   questHistory,
   sectorMap,
+  trainingLog,
   userBadge,
   userData,
   userItem,
+  userQueue,
   userRaidBuff,
   warCamp,
 } from "@/drizzle/schema";
+import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
 import { Pusher } from "@/libs/pusher";
 import { updateUserDataForMoveInSector } from "@/queries/travel";
@@ -27,15 +31,24 @@ import {
   getSectorTileType,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { DecreaseGatheringTime } from "@/validators/combat";
 import { CollectItem, SimpleObjective } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
-import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
+import {
+  insertItems,
+  insertQuestHistory,
+  insertQuests,
+  insertUsers,
+} from "../../../setup/factories";
+import { queueEnergy } from "../../../setup/queues";
 import { sectorMap as makeMap } from "../../../setup/sectorMap";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -55,7 +68,9 @@ const map = makeMap(12, 12, undefined, {
 describeWithDatabase("personal gathering", () => {
   beforeEach(async () => {
     await resetTables(
+      trainingLog,
       userItem,
+      userQueue,
       userRaidBuff,
       item,
       questHistory,
@@ -330,6 +345,196 @@ describeWithDatabase("personal gathering", () => {
     if (!again.success || !again.timer) throw Error(again.message);
     expect(again.timer.deadline - again.timer.start).toBe(12000);
   });
+  it.each(["ASLEEP", "HOSPITALIZED"] as const)(
+    "recovers a player from %s with the first timer and projects both to the same cache revision",
+    async (status) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({
+          status,
+          autoWakeUp: true,
+          curHealth: 1000,
+          maxHealth: 1000,
+          regenAt: new Date(),
+        })
+        .where(eq(userData.userId, userId));
+      const caller = callerForDatabase(appRouter, userId, db);
+      const initial = await caller.profile.getUser();
+      expect(initial.userData?.status).toBe(status);
+      const client = new QueryClient();
+      const key = ["field-profile"];
+      client.setQueryData(key, initial);
+      try {
+        const revision = prepareUserUpdate(client, key);
+        const [site] = await caller.gathering.sources({ sector });
+        if (!site) throw Error("Missing site");
+        const { result, statements } = await recordQueries(() =>
+          caller.gathering.work({ ...site, action: "start" }),
+        );
+        if (!result.success || !result.timer) throw Error(result.message);
+        expect(result.actionNotice).toBe(
+          status === "ASLEEP" ? AUTO_WAKE_MESSAGE : AUTO_CHECKOUT_MESSAGE,
+        );
+        expect(
+          statements.filter((s) => /^update .?UserData.? set/i.test(s)),
+        ).toHaveLength(1);
+        const saved = await db.query.userData.findFirst();
+        expect(saved).toMatchObject({ status: "AWAKE", money: 0 });
+        const timer = saved?.questData?.find((t) => t.id === questId)?.fieldWork?.timer;
+        expect(timer).toEqual(result.timer);
+        expect(await updateUserCache(client, key, result, { revision })).toBe(true);
+        const cached = client.getQueryData<typeof initial>(key)?.userData;
+        expect(cached).toMatchObject({ status: "AWAKE", updatedAt: saved?.updatedAt });
+        expect(
+          cached?.questData?.find((t) => t.id === questId)?.fieldWork?.timer,
+        ).toEqual(timer);
+      } finally {
+        client.clear();
+      }
+    },
+  );
+
+  it("leaves a sleeping collector and timer alone if the wake preference changes at Stop", async () => {
+    const { db, caller, timer, finish } = await setup();
+    const update = (autoWakeUp: boolean) =>
+      db
+        .update(userData)
+        .set({
+          status: "ASLEEP",
+          autoWakeUp,
+          regenAt: new Date(),
+        })
+        .where(eq(userData.userId, userId));
+    await update(true);
+    // Change only the preference, without touching either timestamp in the recovery guard.
+    const interleaved = beforeStatements(
+      db,
+      userData,
+      [
+        () =>
+          db
+            .update(userData)
+            .set({ autoWakeUp: false })
+            .where(eq(userData.userId, userId)),
+      ],
+      { when: (set) => set.status === "AWAKE" },
+    );
+    const guarded = callerForDatabase(appRouter, userId, interleaved);
+    const stop = { ...finish, action: "cancel" as const };
+    const denied = await guarded.gathering.work(stop);
+    expect(denied.success).toBe(false);
+    expect(denied).not.toHaveProperty("actionNotice");
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      status: "ASLEEP",
+      autoWakeUp: false,
+    });
+    expect((await caller.gathering.work(stop)).success).toBe(false);
+    expect((await caller.gathering.sources({ sector }))[0]?.timer).toEqual(timer);
+    await update(true);
+    expect(await caller.gathering.work(stop)).toMatchObject({
+      success: true,
+      actionNotice: AUTO_WAKE_MESSAGE,
+      userPatch: { status: "AWAKE" },
+    });
+    expect((await db.query.userData.findFirst())?.status).toBe("AWAKE");
+    expect((await caller.gathering.sources({ sector }))[0]?.timer).toBeUndefined();
+  });
+
+  it("wakes once on a contested collection and once on the next generation of that receipt", async () => {
+    const { db, caller, timer, finish } = await setup();
+    const sleep = (x: number, y: number) =>
+      db
+        .update(userData)
+        .set({
+          status: "ASLEEP",
+          autoWakeUp: true,
+          longitude: x,
+          latitude: y,
+          regenAt: new Date(),
+        })
+        .where(eq(userData.userId, userId));
+    await sleep(finish.x, finish.y);
+    setSystemTime(new Date(timer.deadline - 1));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    expect((await db.query.userData.findFirst())?.status).toBe("ASLEEP");
+    setSystemTime(new Date(timer.deadline));
+    const claims = await Promise.all([
+      caller.gathering.work(finish),
+      caller.gathering.work(finish),
+    ]);
+    expect(claims.filter((c) => c.success)).toHaveLength(1);
+    expect(claims.find((c) => c.success)).toMatchObject({
+      actionNotice: AUTO_WAKE_MESSAGE,
+      userRecovery: { activity: { status: "AWAKE" } },
+    });
+    expect(claims.find((c) => !c.success)).not.toHaveProperty("actionNotice");
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      status: "AWAKE",
+      money: 1000,
+      gatheringExperience: 500,
+    });
+    const [site] = await caller.gathering.sources({ sector });
+    if (!site) throw Error("Missing next site");
+    await sleep(site.x, site.y);
+    expect(await caller.gathering.work({ ...site, action: "start" })).toMatchObject({
+      success: true,
+      actionNotice: AUTO_WAKE_MESSAGE,
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      status: "AWAKE",
+      money: 1000,
+    });
+    expect(await db.query.questHistory.findMany()).toMatchObject([
+      { previousAttempts: 2, previousCompletes: 1 },
+    ]);
+  });
+
+  it("retains queued training progress when a sleeping collector closes a receipt", async () => {
+    const { db, caller, timer, finish } = await setup();
+    setSystemTime(new Date(timer.deadline));
+    await insertQuests([
+      {
+        id: "training",
+        questType: "event",
+        content: {
+          objectives: [
+            SimpleObjective.parse({
+              id: "train",
+              task: "stats_trained",
+              value: 100000,
+            }),
+          ],
+        },
+      },
+    ]);
+    await insertQuestHistory([{ userId, questId: "training", questType: "event" }]);
+    await db
+      .update(userData)
+      .set({
+        status: "ASLEEP",
+        autoWakeUp: true,
+        curEnergy: 100,
+        regenAt: new Date(),
+      })
+      .where(eq(userData.userId, userId));
+    await queueEnergy(userId, [{ stat: "offence", energy: 40 }]);
+    const result = await caller.gathering.work(finish);
+    expect(result).toMatchObject({ success: true, actionNotice: AUTO_WAKE_MESSAGE });
+    const saved = await db.query.userData.findFirst();
+    expect(saved).toMatchObject({
+      status: "AWAKE",
+      energyQueueHead: 1,
+      curEnergy: 60,
+      gatheringExperience: 500,
+    });
+    expect(saved?.questData?.find((t) => t.id === questId)).toBeUndefined();
+    expect(
+      saved?.questData?.find((t) => t.id === "training")?.goals[0]?.value,
+    ).toBeGreaterThan(0);
+  });
+
   it("projects confirmed work and cancellations with the same receipt and prior job count", async () => {
     const { db, caller, start, timer, finish } = await setup();
     const [active] = await db.query.questHistory.findMany();
@@ -779,6 +984,10 @@ describeWithDatabase("personal gathering", () => {
   it("fails closed after a map publication or an inventory failure", async () => {
     const { db, caller, timer, finish } = await setup();
     setSystemTime(new Date(timer.deadline));
+    await db
+      .update(userData)
+      .set({ status: "ASLEEP", autoWakeUp: true })
+      .where(eq(userData.userId, userId));
     await db.delete(item).where(eq(item.id, itemId));
     await expect(caller.gathering.work(finish)).rejects.toThrow(
       "Missing gathering material",
@@ -788,6 +997,7 @@ describeWithDatabase("personal gathering", () => {
       previousCompletes: 0,
     });
     expect(await db.query.userData.findFirst()).toMatchObject({
+      status: "ASLEEP",
       money: 0,
       gatheringExperience: 0,
     });

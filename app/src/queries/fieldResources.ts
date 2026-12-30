@@ -21,8 +21,10 @@ import {
 } from "@/drizzle/schema";
 import type { ResourceSite } from "@/libs/fieldResources";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
+import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import type { DrizzleClient } from "@/server/db";
 import { completedQuestHistoryRelation } from "@/server/utils/achievementObjectives";
+import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { getUtcDayKey } from "@/utils/time";
 import type { QuestTrackerType } from "@/validators/objectives";
 
@@ -59,7 +61,6 @@ export const listResourceMapSectors = (
 
 /** Require the same published terrain, live economic definition, position and occupation at commit. */
 export const fieldWorkConditions = (user: UserData, site: ResourceSite) => [
-  eq(userData.status, "AWAKE"),
   isNull(userData.battleId),
   eq(userData.isAi, false),
   eq(userData.isBanned, false),
@@ -91,11 +92,12 @@ export const reopenFieldAttempt = (
   history: typeof questHistory.$inferSelect,
   trackers: QuestTrackerType[],
   now: Date,
+  readiness: ActionReadinessWrite,
 ) =>
   client.execute(sql`
     UPDATE ${userData}
     INNER JOIN ${questHistory} ON ${questHistory.userId}=${userData.userId}
-    SET ${userData.updatedAt} = ${now},
+    SET ${actionReadinessSqlSet(readiness, ["questData"])} ${userData.updatedAt} = ${now},
         ${userData.questData} = CAST(${JSON.stringify(trackers)} AS JSON),
         ${questHistory.startedAt} = ${now}, ${questHistory.endAt} = NULL,
         ${questHistory.questVersion} = ${new Date(site.revision)},
@@ -106,7 +108,7 @@ export const reopenFieldAttempt = (
       AND ${questHistory.startedAt} = ${history.startedAt} AND ${questHistory.endAt} IS NOT NULL
       AND ${questHistory.pendingRewardChoice} IS NULL
       AND ${questHistory.previousCompletes} = ${site.generation}
-      AND ${and(...fieldWorkConditions(user, site))}
+      AND ${and(...fieldWorkConditions(user, site), readiness.where)}
   `);
 
 /** Keep the attempt identity through interruptions. A later start must issue its own timer. */

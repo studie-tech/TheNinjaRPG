@@ -1816,7 +1816,7 @@ export const executeResultForCommitQuestObjectiveRewards = (
   client.execute(sql`
             UPDATE ${userData}
             INNER JOIN ${questHistory} ON ${questHistory.userId} = ${userData.userId}
-            SET ${readiness ? actionReadinessSqlSet(readiness, []) : sql``} ${userData.updatedAt} = ${completedAt},
+            SET ${actionReadinessSqlSet(readiness, ["questData"])} ${userData.updatedAt} = ${completedAt},
                 ${userData.questData} = CAST(${JSON.stringify(set?.questData ?? [])} AS JSON),
                 ${petTask ? sql`${userData.petTask} = NULL,` : sql``}
                 ${questHistory.completed} = 1,
