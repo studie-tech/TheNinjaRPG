@@ -1924,13 +1924,17 @@ function HuntingSignEditor({
   cell: SectorCoordinate;
   commit: (map: NormalizedSectorMap) => void;
 }) {
-  const choices = habitats.data?.flatMap(({ content }) =>
-    content.contracts
-      .filter((c) => c.sectors.includes(map.sector))
-      .map((contract) => ({
-        contract,
-        disabled: !contract.enabled || !content.enabled,
-      })),
+  const choices = useMemo(
+    () =>
+      habitats.data?.flatMap(({ content }) =>
+        content.contracts
+          .filter((c) => c.sectors.includes(map.sector))
+          .map((contract) => ({
+            contract,
+            disabled: !contract.enabled || !content.enabled,
+          })),
+      ),
+    [habitats.data, map.sector],
   );
   const selected = choices?.find((c) => c.contract.id === id)?.contract;
   const preview = useMemo(

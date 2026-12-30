@@ -163,7 +163,7 @@ const setup = (file: string, procedure: string) => {
     raids: { getRaidDetails: leaf, getUserRaidQueue: leaf },
     shrine: { getShrineBattles: leaf },
     clan: { getClanBattles: leaf },
-    hunting: { getBoard: leaf, getSession: leaf },
+    hunting: { getBoard: leaf, getSession: leaf, getTrails: leaf },
     combat: { getBattle: leaf },
     avatar: { getHistoricalAvatars: leaf },
     travel: { getSectorData: leaf },
@@ -245,7 +245,8 @@ const setup = (file: string, procedure: string) => {
     "actionFeedback",
     "sector",
     "invalidateInventory",
-    "skillCache",
+    "showOverworldInteractionToast",
+    "handleError",
     `${factory}\nreturn callbackOptions();`,
   )(
     utils,
@@ -292,7 +293,8 @@ const setup = (file: string, procedure: string) => {
     { report: vi.fn() },
     NPC_SECTOR,
     invalidate,
-    { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
+    vi.fn(),
+    vi.fn(),
   ) as {
     onMutate: () => unknown;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
@@ -544,7 +546,7 @@ describe.each(
 });
 
 const admissionFlows = [
-  { file: "layout/HuntingBoard.tsx", procedure: "hunting.start" },
+  { file: "hooks/useHuntingActions.ts", procedure: "hunting.start" },
   { file: "screens/dungeon/DungeonScreen.tsx", procedure: "coop.dungeon.act" },
   { file: "layout/ShrineBattleLobby.tsx", procedure: "shrine.initiateShrineBattle" },
   { file: "hooks/quest.ts", procedure: "quests.retryBattle" },
