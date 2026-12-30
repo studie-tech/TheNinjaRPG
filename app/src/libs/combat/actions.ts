@@ -1919,6 +1919,11 @@ const findNextInBattleUserId = (
   return inBattleUserIds[0];
 };
 
+/** Students can take as long as they need on their own tutorial turns. */
+export const isUntimedTurn = (battle: ReturnedBattle, actor: ReturnedUserState) =>
+  !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
+  !actor.isAi;
+
 /**
  * Calculate (based on current time), which user is currently the one to perform a move
  */
@@ -1941,18 +1946,13 @@ export const calcActiveUser = (
   const inBattleuserIds = usersInBattle.map((u) => u.userId);
   let activeUserId = battle.activeUserId ? battle.activeUserId : userId;
   let progressRound = false;
-  // Check 1: We have an active user, but the round is up. A player learning to fight in
-  // the tutorial takes as long as they need. AI-driven turns need a fighter's client to
-  // run them, so they wait: otherwise staying away would skip the opponent.
-  const isUntimedFor = (actor?: { isAi: boolean }) =>
-    !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
-    !!actor &&
-    !actor.isAi;
+  // Check 1: AI-driven turns wait for a fighter's client to run them, so
+  // staying away cannot skip the opponent.
   const activeUser = battle.usersState.find((u) => u.userId === battle.activeUserId);
   const canTimeOut =
     options?.canAiTimeOut ||
     !activeUser ||
-    (!isUntimedFor(activeUser) &&
+    (!isUntimedTurn(battle, activeUser) &&
       !getTurnControl(activeUser, userId ?? "", battle).isAITurn);
   const check1 = battle.activeUserId && secondsLeft <= 0 && canTimeOut;
   // Check 2: We have an active user, but he/she does not have any more action points
@@ -2015,14 +2015,13 @@ export const calcActiveUser = (
   // Check if we have a new active user
   const changedActor = actor.userId !== battle.activeUserId;
   // Return info; the untimed flag describes the returned actor's turn
-  const isUntimedTurn = isUntimedFor(actor);
   return {
     actor,
     changedActor,
     progressRound,
     mseconds,
     secondsLeft,
-    isUntimedTurn,
+    isUntimedTurn: isUntimedTurn(battle, actor),
     puppetPhaseExpired,
   };
 };

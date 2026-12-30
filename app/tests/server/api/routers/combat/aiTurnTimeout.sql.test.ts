@@ -16,7 +16,7 @@ import type { BattleUserState } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { AiRule } from "@/validators/ai";
-import { makeTag } from "../../../../setup/combat";
+import { makeEffect, makeTag } from "../../../../setup/combat";
 import {
   insertDefaultAiProfile,
   insertJutsus,
@@ -214,6 +214,61 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     fight.pass(1);
     await fight.caller.getBattle({ battleId: fight.battleId });
     expect((await fight.stored()).active).toBe("hero");
+  });
+
+  it.each(["player", "piloted summon", "puppet"])(
+    "cannot revive an expired manual turn by enabling auto combat for a %s",
+    async (actor) => {
+      await insertDefaultAiProfile();
+      const fight = await startFight({ active: "hero" });
+      const { row, opponent } = await fight.stored();
+      if (actor === "piloted summon") {
+        const summon = {
+          ...opponent,
+          userId: "summon",
+          controllerId: HERO,
+          isSummon: true,
+          isPiloted: true,
+          longitude: 3,
+        };
+        row.usersState.push(summon);
+        row.activeUserId = summon.userId;
+      } else if (actor === "puppet") {
+        row.usersEffects.push(
+          makeEffect(
+            "puppet",
+            { power: 100, apControl: 50, rounds: 2 },
+            { creatorId: HERO, targetId: opponent.userId },
+          ),
+        );
+        row.activeUserId = opponent.userId;
+      }
+      await (await getTestDatabase())
+        .update(battle)
+        .set({
+          activeUserId: row.activeUserId,
+          usersState: row.usersState,
+          usersEffects: row.usersEffects,
+        })
+        .where(eq(battle.id, fight.battleId));
+      fight.pass(COMBAT_SECONDS);
+      const input = { battleId: fight.battleId, enabled: true };
+      expect((await fight.caller.toggleAutoCombat(input)).success).toBe(false);
+      expect((await fight.stored()).row.version).toBe(row.version);
+    },
+  );
+
+  it("allows a handover on an untimed tutorial turn", async () => {
+    await insertDefaultAiProfile();
+    const fight = await startFight({ active: "hero" });
+    const { row } = await fight.stored();
+    await (await getTestDatabase())
+      .update(battle)
+      .set({ extraState: { ...row.extraState, tutorialGuided: true } })
+      .where(eq(battle.id, fight.battleId));
+    fight.pass(COMBAT_SECONDS);
+    const input = { battleId: fight.battleId, enabled: true };
+    expect((await fight.caller.toggleAutoCombat(input)).success).toBe(true);
   });
 
   it("passes once its time is up when the rules find nothing to do", async () => {

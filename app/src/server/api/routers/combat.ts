@@ -96,6 +96,7 @@ import {
   availableUserActions,
   getActionPointCost,
   getDefaultBasicActions,
+  isUntimedTurn,
   performBattleAction,
 } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
@@ -2080,6 +2081,25 @@ export const combatRouter = createTRPCRouter({
             ...withPreferenceNotice("", userPatch),
             battle: maskBattle(userBattle, ctx.userId),
           };
+        }
+
+        // A handover cannot turn an expired manual phase into a pending AI turn.
+        if (
+          input.enabled &&
+          secondsPassed(userBattle.roundStartAt, 0, false) >= COMBAT_SECONDS
+        ) {
+          const actor = userBattle.usersState.find(
+            (u) => u.userId === userBattle.activeUserId,
+          );
+          if (
+            actor &&
+            !isUntimedTurn(userBattle, actor) &&
+            getTurnControl(actor, ctx.userId, userBattle).isUserTurn
+          ) {
+            return errorResponse(
+              "Your turn timed out. Try enabling auto combat again after the battle refreshes.",
+            );
+          }
         }
 
         // Pre-Mutate. Piloted summons follow their master: while the master is
