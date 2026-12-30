@@ -151,6 +151,75 @@ describe("collection objective countdown", () => {
     },
   );
 
+  it.each([false, true])(
+    "returns to the field without a passive claim, timer=%s",
+    (running) => {
+      Object.assign(actor, { tutorialOn: false, occupation: "GATHERING" });
+      const field = QuestTracker.parse({
+        id: "copper",
+        fieldWork: {
+          historyId: "attempt",
+          startedAt: 1000,
+          mapId: "coast",
+          revision: 1,
+          timer: running
+            ? { id: "work", start: 1000, deadline: 13000, bonus: 0 }
+            : undefined,
+        },
+        goals: [
+          {
+            id: "collect",
+            sector: 1500,
+            longitude: 1,
+            latitude: 2,
+            locationChecked: true,
+          },
+        ],
+      });
+      const objective = AllObjectives.parse({
+        id: "collect",
+        task: "collect_item",
+        sector: 1,
+        longitude: 3,
+        latitude: 4,
+        collect_time_minutes: 1,
+        collectItemIds: ["ore"],
+        item_name: "Ore",
+      });
+      const control = (tracker: typeof field) => (
+        <Objective
+          objective={objective}
+          tracker={tracker}
+          questType="gathering"
+          checkRewards={vi.fn()}
+        />
+      );
+      const view = render(control(field));
+      expect(view.getByText("Return to site")).toBeTruthy();
+      expect(view.getByText("Collect on map")).toBeTruthy();
+      expect(view.getByText("1500")).toBeTruthy();
+      expect(view.queryByText("In progress")).toBeNull();
+      expect(view.queryByRole("button", { name: /Claim/ })).toBeNull();
+      view.rerender(control({ ...field, fieldWork: undefined }));
+      expect(view.getByText("Take me there")).toBeTruthy();
+      expect(view.getByText("In progress")).toBeTruthy();
+      Object.assign(actor, { occupation: "HUNTER" });
+      view.rerender(control(field));
+      expect(view.getByText("Open Jobs")).toBeTruthy();
+      expect(view.getByText(/Switch back to Gathering/)).toBeTruthy();
+      expect(view.queryByText("Return to site")).toBeNull();
+      Object.assign(actor, { tutorialOn: true, tutorialStep: 0 });
+      view.rerender(control(field));
+      expect(view.queryByText("Open Jobs")).toBeNull();
+      Object.assign(actor, {
+        occupation: "GATHERING",
+        tutorialStep: TUTORIAL_LAST_TRAVEL_LESSON + 1,
+      });
+      view.rerender(control(field));
+      expect(view.queryByText("Return to site")).toBeNull();
+    },
+  );
+
   describe("claim control", () => {
     const objective = AllObjectives.parse({
       id: "train",

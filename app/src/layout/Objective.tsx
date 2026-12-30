@@ -48,6 +48,7 @@ import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
@@ -85,6 +86,8 @@ interface ObjectiveProps {
   compact?: boolean;
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
+  const { objective, tier, tracker, titlePrefix, checkRewards } = props;
+  const fieldPickup = objective.task === "collect_item" && !!tracker.fieldWork;
   const [modalOpen, setModalOpen] = useState(false);
   const leaveDialog = useContext(ObjectiveTravelContext);
   const focus = useSetAtom(selectMissionAtom);
@@ -106,14 +109,21 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       (q) =>
         q.questId === props.tracker.id && q.quest && getVillageEncounter(q.quest, u),
     ),
-    teachesTravel: isTutorialTeachingTravel(u),
+    // Ordinary trips resume in the closing lessons. Field sites need the third-person
+    // map, which is unavailable until the entire tutorial ends.
+    blocksTrip: fieldPickup ? isTutorialActive(u) : isTutorialTeachingTravel(u),
+    needsGathering: fieldPickup && u.occupation !== "GATHERING",
   }));
-  const { objective, tier, tracker, titlePrefix, checkRewards } = props;
-  // The tutorial teaches the way there by hand; its lesson offers a shortcut only to an
-  // idle player. Its closing lessons teach no trips, so objectives offer travel again.
-  const offersTravel = !userData?.teachesTravel;
+  const offersTravel = !userData?.blocksTrip && !userData?.needsGathering;
   const { image, title: defaultTitle } = getObjectiveImage(objective);
-  const actionGuide = getObjectiveActionGuide(objective, userData?.isOutlaw);
+  const actionGuide =
+    userData?.needsGathering && !userData.blocksTrip
+      ? {
+          href: "/occupation",
+          label: "Open Jobs",
+          hint: "Switch back to Gathering when your next job change is available.",
+        }
+      : getObjectiveActionGuide(objective, userData?.isOutlaw);
 
   // Parse objective - fall back to raw objective if validation fails (allows admin to see invalid data)
   const objectiveSchema = getObjectiveSchema(objective.task as string);
@@ -186,8 +196,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       ? parsed.collect_time_minutes
       : 0;
 
+  // Walking can cancel a timer without a profile refresh. Only the map can confirm
+  // whether the player needs to restart work or collect the finished pickup.
   const deadline =
-    !userData?.liveStop && status && getCollectDeadline(status, collectTimeMinutes);
+    !fieldPickup &&
+    !userData?.liveStop &&
+    status &&
+    getCollectDeadline(status, collectTimeMinutes);
   const isTimeEventCountdown = deadline ? (
     <Countdown
       timeDiff={timeDiff}
@@ -322,7 +337,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         <div className="flex flex-row items-center gap-2 pr-3">
           <p className="grow pl-2 font-bold">
             {titlePrefix}
-            {title}
+            {fieldPickup ? "Collect on map" : title}
           </p>
           {!resultOnly && objective.description && (
             <>
@@ -427,7 +442,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           }}
                         >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Take me there
+                          {fieldPickup ? "Return to site" : "Take me there"}
                         </Link>
                       </Button>
                     )}
@@ -445,7 +460,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                   </div>
                 )}
               </div>
-              {!defenseDone && <div>{indicatorIcons}</div>}
+              {!fieldPickup && !defenseDone && <div>{indicatorIcons}</div>}
             </div>
           )}
           {props.claimWithQuest &&
