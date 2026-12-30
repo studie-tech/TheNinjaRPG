@@ -2445,7 +2445,7 @@ const pickQuestDiscoveryListing = (definition: Quest) =>
 /** Build the `quest` selection for `questAttemptWhere`, using predicates on `id`, `updatedAt`, `hidden`. */
 export const selectQuestForQuestAttemptWhere = (
   client: Pick<DrizzleClient, "select">,
-  attempt: { questId: string; questVersion?: undefined | null | Date },
+  attempt: { questId: string; quest: Pick<Quest, "updatedAt"> },
   role: UserRole,
 ) =>
   client
@@ -2454,7 +2454,7 @@ export const selectQuestForQuestAttemptWhere = (
     .where(
       and(
         eq(quest.id, attempt.questId),
-        attempt.questVersion ? eq(quest.updatedAt, attempt.questVersion) : undefined,
+        eq(quest.updatedAt, attempt.quest.updatedAt),
         canPlayHiddenQuests(role) ? undefined : eq(quest.hidden, false),
       ),
     );

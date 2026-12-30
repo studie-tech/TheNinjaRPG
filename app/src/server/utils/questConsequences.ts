@@ -505,11 +505,7 @@ export const commitQuestObjectiveRewards = async (info: {
       ...(!resolved && userQuest && userQuest.quest.questType !== "achievement"
         ? [
             farmLesson
-              ? questAttemptIsActive(
-                  client,
-                  { ...userQuest, questVersion: userQuest.quest.updatedAt },
-                  getContentRole(user),
-                )
+              ? questAttemptIsActive(client, userQuest, getContentRole(user))
               : sql`EXISTS (SELECT 1 FROM ${questHistory} WHERE ${questHistory.questId} = ${userQuest.questId} AND ${questHistory.userId} = ${userId} AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)`,
           ]
         : []),
@@ -1271,11 +1267,11 @@ export const startSoloQuestBattle = (
       givePools: opponent.givePools,
       startingEffects: opponent.startingEffects,
       questPostUpdatedAt: postAttempt ? user.updatedAt : undefined,
-      questAttempt: postAttempt
-        ? { ...postAttempt, questVersion: postAttempt.quest.updatedAt }
-        : opponent.questId
+      questAttempt:
+        postAttempt ??
+        (opponent.questId
           ? findManagedQuestAttempt(user.userQuests, opponent.questId)
-          : undefined,
+          : undefined),
       // Academy lessons require the player to choose each action, including on retry.
       autoCombatUserIds:
         !opponent.combatLesson && user.defaultAutoCombat ? [user.userId] : undefined,

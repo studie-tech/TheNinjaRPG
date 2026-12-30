@@ -84,11 +84,14 @@ describeWithDatabase("quest battle entry item identity", () => {
   afterEach(() => vi.restoreAllMocks());
 
   /** Start a non-isolated run, where evolution remains an allowed inventory action. */
-  const entrySnapshot = async (fragmented: boolean) => {
+  const entrySnapshot = async (
+    fragmented: boolean,
+    questType: "event" | "battlepyramid" = "battlepyramid",
+  ) => {
     await insertQuests([
       {
         id: "pyramid",
-        questType: "battlepyramid",
+        questType,
         hidden: false,
         content: {
           entryItems: [{ ids: ["ticket"], number: fragmented ? 3 : 1 }],
@@ -106,7 +109,7 @@ describeWithDatabase("quest battle entry item identity", () => {
         id: "run",
         userId: "hero",
         questId: "pyramid",
-        questType: "battlepyramid",
+        questType,
         entryPaid: false,
         questVersion: content.updatedAt,
       },
@@ -128,6 +131,42 @@ describeWithDatabase("quest battle entry item identity", () => {
     }))!;
     return { client, attempt };
   };
+
+  for (const questType of ["event", "battlepyramid"] as const) {
+    it(`guards a prepaid ${questType} battle after an authored edit`, async () => {
+      const { client, attempt } = await entrySnapshot(false, questType);
+      await client
+        .update(questHistory)
+        .set({ entryPaid: true })
+        .where(eq(questHistory.id, attempt.id));
+      await client
+        .update(quest)
+        .set({ updatedAt: new Date(attempt.quest.updatedAt.getTime() + 1000) })
+        .where(eq(quest.id, attempt.questId));
+      const paid = (await client.query.questHistory.findFirst({
+        with: { quest: true },
+      }))!;
+      const fight = (questAttempt: typeof paid) =>
+        initiateBattle(
+          {
+            client,
+            userIds: ["hero"],
+            targetIds: ["foe"],
+            biome: "default",
+            questAttempt,
+            questBattleSource: { questId: paid.questId, objectiveId: "floor" },
+          },
+          "QUEST",
+        );
+      // Neither run can start from a stale read. Only an ordinary event follows live edits.
+      expect((await fight({ ...attempt, entryPaid: true })).success).toBe(false);
+      expect((await fight(paid)).success).toBe(questType === "event");
+      expect(await client.query.userItem.findFirst()).toMatchObject({ quantity: 1 });
+      expect(await client.query.battle.findMany()).toHaveLength(
+        questType === "event" ? 1 : 0,
+      );
+    });
+  }
 
   for (const fragmented of [false, true]) {
     it(`rejects an evolved ticket${fragmented ? " and rolls back a prior stack debit" : ""}`, async () => {

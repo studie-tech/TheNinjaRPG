@@ -1868,11 +1868,7 @@ export const questsRouter = createTRPCRouter({
           updatedAt: user.updatedAt,
           readiness,
           where: [
-            questAttemptIsActive(
-              ctx.drizzle,
-              { ...current, questVersion: current.quest.updatedAt },
-              getContentRole(user),
-            ),
+            questAttemptIsActive(ctx.drizzle, current, getContentRole(user)),
             // Rejoining a village need not advance the profile revision.
             choice.medical ? eq(userData.isOutlaw, true) : undefined,
             choice.medical ? eq(userData.missionsC, user.missionsC) : undefined,
@@ -2305,13 +2301,7 @@ export const questsRouter = createTRPCRouter({
           );
           if (villageBlock) return errorResponse(villageBlock);
           // A branch belongs to the definition that offered the choice.
-          where.push(
-            questAttemptIsActive(
-              ctx.drizzle,
-              { ...attempt, questVersion: attempt.quest.updatedAt },
-              getContentRole(user),
-            ),
-          );
+          where.push(questAttemptIsActive(ctx.drizzle, attempt, getContentRole(user)));
         }
         if (objective.task === "collect_item") {
           // The location-quest handler claims progress before granting inventory.
@@ -2325,11 +2315,7 @@ export const questsRouter = createTRPCRouter({
               alwaysClaimUserState: true,
               claimConditions: [
                 ...where,
-                questAttemptIsActive(
-                  ctx.drizzle,
-                  { ...attempt, questVersion: attempt.quest.updatedAt },
-                  getContentRole(user),
-                ),
+                questAttemptIsActive(ctx.drizzle, attempt, getContentRole(user)),
               ],
             },
           );
