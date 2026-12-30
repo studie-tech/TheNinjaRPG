@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import { Reward } from "@/layout/Objective";
+import { QuestReward } from "@/validators/rewardPackages";
 import { ObjectiveReward } from "@/validators/rewards";
 
 afterEach(cleanup);
@@ -26,4 +27,38 @@ it("counts a stack as one card and retains the chance warning", () => {
   const view = render(<Reward info={reward} pickCount={1} />);
   expect(view.container.textContent).toContain("1 item option");
   expect(view.container.textContent).toContain("item drop chances apply");
+});
+
+it("previews a jutsu alongside three item alternatives and a badge", () => {
+  const reward = ObjectiveReward.parse({
+    reward_items: [
+      { ids: ["hoard"], number: 100, quantity: 1 },
+      { ids: ["coffer"], number: 100, quantity: 3 },
+      { ids: ["fragment"], number: 100, quantity: 1 },
+    ],
+    reward_jutsus: ["lastlight", "lastlight"],
+    reward_badges: ["crownbreaker"],
+  });
+  const view = render(<Reward info={reward} pickCount={1} />);
+  expect(
+    view.getByText("3 item options, 1 jutsu option, 1 Badge", { exact: false }),
+  ).toBeDefined();
+  view.rerender(<Reward info={reward} />);
+  expect(view.container.textContent).toContain("1 Badge");
+  expect(view.container.textContent).not.toContain("option");
+});
+
+it("keeps a package's jutsu out of the direct choice count", () => {
+  const reward = QuestReward.parse({
+    reward_jutsus: ["flame", "frost"],
+    reward_packages: [
+      {
+        id: "school",
+        name: "School",
+        rewards: { reward_jutsus: ["wind"] },
+      },
+    ],
+  });
+  const view = render(<Reward info={reward} pickCount={1} />);
+  expect(view.container.textContent).toContain("2 jutsu options");
 });
