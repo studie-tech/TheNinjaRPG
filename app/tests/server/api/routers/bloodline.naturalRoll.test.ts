@@ -78,18 +78,16 @@ describeWithDatabase("natural bloodline roll", () => {
     "shows the swap cooldown with $remaining hours left",
     async ({ remaining, expected }) => {
       const db = await getTestDatabase();
-      await db
-        .insert(actionLog)
-        .values({
-          id: "last-swap",
-          userId,
-          tableName: "user",
-          relatedMsg: "Bloodline Changed",
-          changes: [],
-          createdAt: secondsFromNow(
-            (remaining - BLOODLINE_SWAP_COOLDOWN_HOURS) * HOUR_S + 20,
-          ),
-        });
+      await db.insert(actionLog).values({
+        id: "last-swap",
+        userId,
+        tableName: "user",
+        relatedMsg: "Bloodline Changed",
+        changes: [],
+        createdAt: secondsFromNow(
+          (remaining - BLOODLINE_SWAP_COOLDOWN_HOURS) * HOUR_S + 20,
+        ),
+      });
       expect(
         (await (await callerFor(bloodlineRouter, userId)).compareAccess())?.cooldown,
       ).toBe(expected);
