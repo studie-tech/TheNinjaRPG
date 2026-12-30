@@ -1248,8 +1248,8 @@ const PlayerTutorialAssistant: React.FC<
   };
 
   // A tap on the instruction shows its control and presses nothing.
-  const showTarget = (elementId: string) => {
-    revealTutorialTarget(elementId);
+  const showTarget = (element: HTMLElement | null) => {
+    revealTutorialTarget(element);
     swellRing();
   };
 
@@ -1278,7 +1278,7 @@ const PlayerTutorialAssistant: React.FC<
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
             action={GAME_MENU_ACTION}
-            onAction={() => showTarget(GAME_MENU_BUTTON_ID)}
+            onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -1393,7 +1393,11 @@ const PlayerTutorialAssistant: React.FC<
           stepId={storyCard.id}
           lead={storyCard.lead}
           action={storyCard.action}
-          onAction={storyPointedId ? () => showTarget(storyPointedId) : undefined}
+          onAction={
+            storyPointedId
+              ? () => showTarget(getUsableHighlightElement(storyPointedId))
+              : undefined
+          }
           footer={storyCard.footer}
           onOpenDisableModal={openDisableModal}
           disableLabel={disableLabel}
@@ -1687,7 +1691,7 @@ const PlayerTutorialAssistant: React.FC<
     if (isHighlightNext)
       return nudgesNext && lessonKey ? () => setIdleKey(lessonKey) : undefined;
     if (highlight?.stepId === currentTutorialStep.id)
-      return () => showTarget(highlight.elementId);
+      return () => showTarget(highlight.element);
     if (!canBringBackPointers || isHospitalized) return;
     return () => {
       bringBackPointers();
@@ -1977,7 +1981,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         onAction={
           box
             ? () => {
-                revealTutorialTarget(box.elementId);
+                revealTutorialTarget(box.element);
                 swellRing();
               }
             : undefined
@@ -2569,6 +2573,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
 }) => {
   const [highlight, setHighlight] = useState<{
     stepId: string;
+    /** Guided controls can lack an id, and the drawer can share one with the sidebar. */
+    element: HTMLElement;
     elementId: string;
     isRevealed: boolean;
     top: number;
@@ -2937,6 +2943,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         (highlightInfo.isInPanel ? getSpotlightPanel(highlightInfo.element) : null);
       const next = {
         stepId: currentStepConfig.id,
+        element: highlightInfo.element,
         elementId: highlightInfo.element.id,
         isRevealed: !!highlightInfo.isRevealed,
         top: rect.top,
@@ -2950,6 +2957,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       setHighlight((prev) =>
         prev &&
         prev.stepId === next.stepId &&
+        prev.element === next.element &&
         prev.elementId === next.elementId &&
         prev.isRevealed === next.isRevealed &&
         prev.shape === next.shape &&
@@ -3446,12 +3454,8 @@ const useIsModalDialogOpen = () =>
  * of the control it names, and brings it into view first unless it already is: scrolling a
  * control the player can see would move it from under their eyes.
  */
-const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
-  // Match the ring's menu preference even when a resize exposes the desktop copy.
-  const element =
-    (menu && getUsableHighlightElement(elementId, menu)) ??
-    getUsableHighlightElement(elementId);
-  if (!element) return;
+const revealTutorialTarget = (element: HTMLElement | null) => {
+  if (!element?.isConnected) return;
   const { left, top, width, height } = element.getBoundingClientRect();
   // Look beneath the spotlight's menu button, but keep any other cover in the way.
   const shown = document

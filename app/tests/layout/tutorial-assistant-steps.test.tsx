@@ -25,6 +25,7 @@ import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import NavTabs from "@/layout/NavTabs";
 import type { StoryDockCard } from "@/layout/StoryDock";
+import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
@@ -303,6 +304,7 @@ afterEach(() => {
   storyDock.card = null;
   cleanup();
   getDefaultStore().set(storyPointedIdAtom, undefined);
+  getDefaultStore().set(guidedLessonAtom, null);
   vi.useRealTimers();
   for (const spy of spies.splice(0)) spy.mockRestore();
   restoreDialogs();
@@ -2307,6 +2309,64 @@ describe("a tap on the lesson's instruction", () => {
     expectNothingDone();
   });
 
+  const measureButton = (element: HTMLButtonElement | null) => {
+    if (!element) return;
+    element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
+    element.scrollIntoView = state.scrollIntoView;
+  };
+
+  it("scrolls to and focuses the ringed card without an element id", () => {
+    getDefaultStore().set(guidedLessonAtom, {
+      id: "cards",
+      step: {
+        id: "first-card",
+        title: "First card",
+        action: "Tap the card.",
+        target: '[data-lesson-target="hand-card"][data-lesson-key="first"]',
+      },
+    });
+    const view = show(
+      0,
+      {},
+      "/kessen",
+      <button
+        type="button"
+        data-lesson-target="hand-card"
+        data-lesson-key="first"
+        ref={measureButton}
+      >
+        First card
+      </button>,
+    );
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "First card" }),
+    );
+    expectNothingDone();
+  });
+
+  it("focuses Assign XP in the open drawer past a hidden desktop copy", () => {
+    state.profile = makeProfile(indexOf("combat-assign-notice"), {
+      earnedExperience: 100,
+    });
+    const view = render(
+      <>
+        <Target id="tutorial-unassigned-stats" box={new DOMRect()} />
+        <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+          Assign XP
+        </button>
+        {assistant(4000, true)}
+      </>,
+    );
+    const button = view.getByRole("button", { name: "Assign XP" });
+    shown = [button];
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button);
+    expectNothingDone();
+  });
+
   it("swells the ring around a phone's game menu button without opening the menu", async () => {
     const view = show(
       indexOf("combat-assign-notice"),
@@ -2370,7 +2430,9 @@ describe("a tap on the lesson's instruction", () => {
       />,
     );
     const simple = view.getByRole("button", { name: "Simple" });
-    simple.getClientRects = () => [new DOMRect(40, 300, 60, 40)] as never;
+    const box = new DOMRect(40, 300, 60, 40);
+    simple.parentElement!.getBoundingClientRect = () => box;
+    simple.getClientRects = () => [box] as never;
     shown = [simple];
     instruction(view).focus();
     fireEvent.click(instruction(view));
