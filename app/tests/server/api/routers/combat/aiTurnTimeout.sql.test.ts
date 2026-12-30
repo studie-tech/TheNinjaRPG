@@ -359,6 +359,57 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     expect((await fight.stored()).row.activeUserId).toBe("third");
   });
 
+  it.each(["teammate", HERO])(
+    "saves the AI action when a stunned opponent passes the turn to %s",
+    async (nextPlayer) => {
+      await insertDefaultAiProfile({
+        rules: [AiRule.parse({ conditions: [], action: { type: "end_turn" } })],
+      });
+      const fight = await startFight();
+      const { row, self, opponent } = await fight.stored();
+      const stunned = {
+        ...opponent,
+        userId: "stunned",
+        controllerId: "stunned",
+        longitude: 6,
+      };
+      const teammate = {
+        ...self,
+        userId: "teammate",
+        controllerId: "teammate",
+        longitude: 3,
+      };
+      const players = nextPlayer === HERO ? [self, teammate] : [teammate, self];
+      await (await getTestDatabase())
+        .update(battle)
+        .set({
+          usersState: [opponent, stunned, ...players],
+          usersEffects: [
+            makeEffect(
+              "stun",
+              { rounds: 2, apReduction: 100 },
+              { creatorId: HERO, targetId: stunned.userId },
+            ),
+          ],
+        })
+        .where(eq(battle.id, fight.battleId));
+      fight.pass(COMBAT_SECONDS);
+      await fight.caller.performAction({
+        battleId: fight.battleId,
+        ...(nextPlayer === HERO && {
+          version: row.version,
+          actionId: "basicAttack",
+          longitude: 5,
+          latitude: 4,
+        }),
+      });
+      expect((await fight.stored()).row.activeUserId).toBe(nextPlayer);
+      expect(await fight.log()).toMatchObject([
+        { actionId: "wait", userId: opponent.userId },
+      ]);
+    },
+  );
+
   it("passes once its time is up when the AI fails", async () => {
     await insertDefaultAiProfile();
     const fight = await startFight();

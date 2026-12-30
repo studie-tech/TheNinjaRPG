@@ -956,7 +956,10 @@ export const combatRouter = createTRPCRouter({
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
-        if (!settleProtectionTurn && !isUserTurn && !isAITurn) {
+        // Skipping a stunned AI mid-batch can hand control to any player.
+        // Save the batch and leave that turn for a fresh request.
+        const needsPlayerInput = !actionPerformed && !settleProtectionTurn && !isAITurn;
+        if (needsPlayerInput && !isUserTurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -988,11 +991,8 @@ export const combatRouter = createTRPCRouter({
             idleUserId = skipped.userId;
           }
         } else if (
-          !isAITurn &&
+          needsPlayerInput &&
           isUserTurn &&
-          // Bind can skip Lemu during alignment and hand control straight back.
-          // The same press must not spend the student's newly earned turn.
-          !(actionPerformed && newBattle.extraState.combatLesson) &&
           input.longitude !== undefined &&
           input.latitude !== undefined &&
           input.actionId
