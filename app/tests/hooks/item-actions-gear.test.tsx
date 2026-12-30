@@ -78,8 +78,8 @@ type Actions = ReturnType<typeof useItemActions>;
 
 const unequip = (actions: Actions) =>
   actions.equip({ userItemId: "potion", slot: "ITEM_3" });
-const consume = (actions: Actions) =>
-  actions.consume({ userItemId: "potion", expectedQuantity: 1, requestId: "r" });
+const consume = (actions: Actions, expectedQuantity = 1) =>
+  actions.consume({ userItemId: "potion", expectedQuantity, requestId: "r" });
 // A stack worth nothing is dropped by the same request.
 const sell = (actions: Actions) => actions.sell({ userItemId: "potion" });
 
@@ -92,26 +92,27 @@ const usedUp = {
   ],
 };
 
-it.each([
+const gearChanges = [
   ["an unequip", unequip, unequipped],
   ["the use of the last one", consume, usedUp],
   ["a sale or drop", sell, {}],
-] as const)("notes %s no later than the new gear shows", async (_, start, changes) => {
-  const { view, renders } = renderActions(1, {
-    success: true,
-    message: "",
-    ...changes,
-  });
-  act(() => start(view.result.current));
-  await waitFor(() => expect(renders.at(-1)).toBe("gone, potion noted"));
-  expect(renders).not.toContain("gone, not noted");
-});
+] as const;
 
-it.each([
-  ["an unequip", unequip, unequipped],
-  ["the use of the last one", consume, usedUp],
-  ["a sale", sell, {}],
-] as const)(
+it.each(gearChanges)(
+  "notes %s no later than the new gear shows",
+  async (_, start, changes) => {
+    const { view, renders } = renderActions(1, {
+      success: true,
+      message: "",
+      ...changes,
+    });
+    act(() => start(view.result.current));
+    await waitFor(() => expect(renders.at(-1)).toBe("gone, potion noted"));
+    expect(renders).not.toContain("gone, not noted");
+  },
+);
+
+it.each(gearChanges)(
   "notes what was there when %s was sent, not when it was answered",
   async (_, start, changes) => {
     const answer = deferred<object>();
@@ -125,11 +126,7 @@ it.each([
   },
 );
 
-it.each([
-  ["an unequip", unequip],
-  ["a use", consume],
-  ["a sale", sell],
-] as const)("notes nothing when the server refuses %s", async (_, start) => {
+it.each(gearChanges)("notes nothing when the server refuses %s", async (_, start) => {
   const { view, renders, respond } = renderActions(1, {
     success: false,
     message: "No",
@@ -148,7 +145,7 @@ it("notes nothing for one of several, which leaves the slot filled", async () =>
       { id: "potion", itemId: "item-potion", beforeQuantity: 3, quantity: 2 },
     ],
   });
-  act(() => consume(view.result.current));
+  act(() => consume(view.result.current, 3));
   await waitFor(() => expect(respond).toHaveBeenCalled());
   await waitFor(() => expect(view.result.current.isPending).toBe(false));
   expect(renders.some((render) => render.endsWith("potion noted"))).toBe(false);

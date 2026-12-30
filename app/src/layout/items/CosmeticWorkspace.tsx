@@ -357,7 +357,7 @@ export function CosmeticCollection({
       (tile.variant?.name ?? tile.item.name).toLowerCase().includes(search),
   );
   const counts = rarityCounts(matching);
-  const shown = sortCosmetics(matching.filter(hasRarity(rarities)), sort, itemSlots);
+  const shown = sortCosmetics(matching.filter(hasRarity(rarities)), sort, row);
   const { chips, clearFilters, onRarity } = activeFilters(
     kind,
     counts,
@@ -935,17 +935,15 @@ const sortCosmetics = <
 >(
   tiles: T[],
   sort: CosmeticSort,
-  itemSlots: ItemSlotLayout,
+  row: ItemSlot[],
 ) => {
   const nameOf = (tile: T) => tile.variant?.name ?? tile.item.name;
-  const layout = equipmentLayout(itemSlots);
-  const slotIndex = (tile: T) => layout.findIndex((entry) => entry.slot === tile.slot);
   return [...tiles].sort(
     (a, b) =>
       (sort === "rarity"
         ? ItemRarities.indexOf(b.item.rarity) - ItemRarities.indexOf(a.item.rarity)
         : sort === "slot"
-          ? slotIndex(a) - slotIndex(b)
+          ? row.indexOf(a.slot) - row.indexOf(b.slot)
           : 0) || nameOf(a).localeCompare(nameOf(b)),
   );
 };

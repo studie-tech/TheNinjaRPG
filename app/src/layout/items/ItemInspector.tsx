@@ -331,10 +331,10 @@ export function ItemInspector({
   const fits = isGearView
     ? offeredSlots(useritem.item, itemSlots, useritem.equipped)
     : [];
-  // The server picks a slot by itself; where there are several it is told the shown one.
-  const hasSeveralSlots = fittingSlots(useritem.item, useritem.equipped).length > 1;
   const hands = fits.filter((slot) => slot === "HAND_1" || slot === "HAND_2");
   const isPouchItem = isPouchOnly(fits);
+  // The server sees all ITEM slots even when the card offers only the accessory place.
+  const needsSlot = isPouchItem || fits.length > 1;
   const isAccessory = isPouchItem && useritem.item.itemType === "ACCESSORY";
   // The slot the main button fills.
   const pickedSlot = onPickSlot ? equipSlot : (pickedHand ?? equipSlot);
@@ -1038,7 +1038,7 @@ export function ItemInspector({
                 disabled={isLoading || !!blockedIn(slot)}
                 onClick={() =>
                   onEquip(
-                    { userItemId: useritem.id, ...(hasSeveralSlots && { slot }) },
+                    { userItemId: useritem.id, ...(needsSlot && { slot }) },
                     onClose,
                   )
                 }

@@ -786,18 +786,15 @@ export function ItemsWorkspace({
   /** A tile opens its item's card and, while that is open, closes it again. */
   const toggleItem = (userItemId: string) =>
     inspected?.id === userItemId ? closeView() : openView({ kind: "item", userItemId });
-  /**
-   * Changes the slot the open card is about, and the list beside it along; its opener and
-   * focus stay as they are.
-   */
-  const pickSlot = (userItemId: string, slot: ItemSlot) => {
+  /** Retarget the open card and its slot list while keeping focus on the same item. */
+  const pickSlot = (slot: ItemSlot) => {
+    if (!inspected) return;
     keepsFocus.current = true;
     // A full pouch's item can take the empty accessory place, whose list is not about it.
     const isOtherList =
-      slot === itemSlots.accessorySlot &&
-      userItems.find((ui) => ui.id === userItemId)?.item.itemType !== "ACCESSORY";
+      slot === itemSlots.accessorySlot && inspected.item.itemType !== "ACCESSORY";
     const list = listedSlot && (isOtherList ? listedSlot : slot);
-    openView({ kind: "item", userItemId, slot, list }, null);
+    openView({ kind: "item", userItemId: inspected.id, slot, list }, null);
   };
 
   // However a panel closed; a sheet keeps the focus until it has slid away.
@@ -934,7 +931,7 @@ export function ItemsWorkspace({
           // key replaces what the card's button would.
           equipOnce({
             userItemId: ui.id,
-            ...((isPouchOnly(fittingSlots(ui.item)) ||
+            ...((ui.item.slot === "ITEM" ||
               !findFreeEquipSlot(ui.item.slot, userItems)) && {
               slot: cardTargetSlot(ui.item, itemSlots),
             }),
@@ -1121,7 +1118,7 @@ export function ItemsWorkspace({
           onEquip={(input) => equipOnce(input, closeView)}
           equipSlot={view.kind === "item" ? view.slot : undefined}
           getBlockedReason={(slot) => slotBlockedReason(inspected, slot)}
-          onPickSlot={(slot) => pickSlot(inspected.id, slot)}
+          onPickSlot={pickSlot}
           prepareGearChange={prepareGearChange}
           isEquipping={isEquipping}
           onSetHotkey={setHotkey}
@@ -1446,7 +1443,7 @@ export function ItemsWorkspace({
           !inspected.storedAtHome &&
           dropTargetsFor(inspected, slotBlockedReason, itemSlots).includes(slot)
         )
-          return pickSlot(inspected.id, slot);
+          return pickSlot(slot);
         openView({ kind: "slot", slot });
       }}
       onDropItem={(userItemId, slot) => {
@@ -1969,9 +1966,11 @@ const itemSlotListed = (view: ItemsView) => {
   return slot && isPouchOnly([slot]) ? slot : undefined;
 };
 
+/** Dismiss the slot list while keeping any open item card. */
 const withoutList = (view: ItemsView): ItemsView =>
   view.kind === "item" ? { ...view, list: undefined } : { kind: "backpack" };
 
+/** Whether this stack occupies a pouch slot or the accessory place. */
 const isWornInItemSlot = ({ equipped }: UserItemWithRelations) =>
   isPouchOnly([equipped]);
 

@@ -45,7 +45,7 @@ export const useItemActions = ({
     result: MutationFeedback & { actionNotice?: string; announcements?: string[] },
   ) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
-  prepareGearChange?: (input: { userItemId: string }) => () => void;
+  prepareGearChange?: PrepareGearChange;
 }) => {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
@@ -101,10 +101,7 @@ export const useItemActions = ({
     inventoryQuery: "getUserItemsWithVariants",
     onSettled,
     onPackReveal,
-    prepareGearChange: () =>
-      useritem?.quantity === 1
-        ? prepareGearChange?.({ userItemId: useritem.id })
-        : undefined,
+    prepareGearChange,
   });
 
   const { mutate: sell, isPending: isSelling } = api.item.sellUserItem.useMutation({
@@ -326,7 +323,7 @@ export const useConsumeItem = ({
   onHealingProfile?: (isCurrent: boolean) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
   /** As for `useItemActions`, for a stack's last item. */
-  prepareGearChange?: () => (() => void) | undefined;
+  prepareGearChange?: PrepareGearChange;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
   const {
@@ -343,7 +340,8 @@ export const useConsumeItem = ({
     onMutate: (variables) => ({
       userRevision: prepareUserUpdate(),
       consumption: prepareConsumptionUpdate(variables.userItemId),
-      onAccepted: prepareGearChange?.(),
+      onAccepted:
+        variables.expectedQuantity === 1 ? prepareGearChange?.(variables) : undefined,
     }),
     onSuccess: async (data, variables, context) => {
       finishItemConsumeRequest(userId ?? "", variables.userItemId);
@@ -429,3 +427,5 @@ export const useConsumeItem = ({
 
 /** Subscribe item actions to account identity without observing unrelated profile fields. */
 const selectUserId = (user: NonNullable<UserWithRelations>) => user.userId;
+
+type PrepareGearChange = (input: { userItemId: string }) => () => void;
