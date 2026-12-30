@@ -507,7 +507,7 @@ export function isFixedBattleRoute(
 }
 
 /** An event log records other assignments and victories earned in any order. */
-function isEventLog(quest: EncounterQuest) {
+export function isEventLog(quest: EncounterQuest) {
   const { objectives } = quest.content;
   return (
     quest.questType === "event" &&

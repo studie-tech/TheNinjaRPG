@@ -53,6 +53,7 @@ import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { isEventLog } from "@/validators/encounter";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
@@ -123,7 +124,23 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const { done, value, canCollect, status } = isObjectiveComplete(tracker, parsed);
 
   const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
-  const title = lesson ? (done ? "Lesson complete" : "Combat practice") : defaultTitle;
+  // Event logs may have several goals of the same kind. Keep the resident’s
+  // name for each one beside its progress on the card.
+  const event =
+    props.questType === "event"
+      ? userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest
+      : undefined;
+  const topic =
+    event?.content.postDialogue?.briefing && isEventLog(event)
+      ? event.content.postDialogue.topics.find((t) => t.objectiveId === objective.id)
+      : undefined;
+  const title = lesson
+    ? done
+      ? "Lesson complete"
+      : "Combat practice"
+    : topic && "label" in topic
+      ? topic.label
+      : defaultTitle;
   // The quest update can open before the goal tracker settles. Keep puzzle solutions
   // hidden until the server confirms the win.
   const plan = lesson && curriculum[lesson];
@@ -411,7 +428,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     )}
                   </>
                 )}
-                {"hideLocation" in parsed && parsed.hideLocation && (
+                {!topic && "hideLocation" in parsed && parsed.hideLocation && (
                   <div>
                     <b>Location:</b> hidden
                   </div>

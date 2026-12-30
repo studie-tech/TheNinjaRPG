@@ -65,6 +65,66 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("names independent event goals from their topics and keeps objective details", () => {
+    const duel = AllObjectives.parse({
+      id: "guard",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      hideLocation: true,
+      sectorType: "specific",
+      locationType: "specific",
+      description: "Win against the guard.",
+    });
+    const job = AllObjectives.parse({
+      id: "trade",
+      task: "complete_specific_quest",
+      completeQuestIds: ["supplies"],
+      value: 2,
+    });
+    const quest = {
+      questType: "event",
+      consecutiveObjectives: false,
+      teamEnabled: false,
+      content: {
+        objectives: [duel, job],
+        postDialogue: {
+          briefing: { line: "Work to do." },
+          topics: [
+            { objectiveId: "trade", label: "Bring supplies" },
+            { objectiveId: "guard", label: "Challenge the guard" },
+          ],
+        },
+      },
+    };
+    mockUserContextValue({
+      data: {
+        userId: "watch",
+        role: "USER",
+        status: "AWAKE",
+        autoWakeUp: true,
+        userQuests: [{ questId: "log", quest }],
+      },
+      timeDiff: 0,
+    } as never);
+    const card = (objective: typeof duel, id = "log") => (
+      <Objective
+        questType="event"
+        objective={objective}
+        tracker={QuestTracker.parse({ id, goals: [{ id: objective.id }] })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(card(duel));
+    expect(view.getByText("Challenge the guard")).toBeTruthy();
+    expect(view.queryByText("Location:")).toBeNull();
+    expect(view.getByLabelText("Objective details")).toBeTruthy();
+    view.rerender(card(job));
+    expect(view.getByText("Bring supplies")).toBeTruthy();
+    view.rerender(card(duel, "other"));
+    expect(view.getByText("Location:")).toBeTruthy();
+    expect(view.queryByText("Challenge the guard")).toBeNull();
+  });
+
   it("points timed training to the queues that award minutes", () => {
     const v = renderObjective("minutes_training", 0, false, "daily");
     expect(
@@ -221,7 +281,8 @@ describe("objective action guide", () => {
 
   it("tells cooks that meals need crops from the farm or the Auction House", () => {
     const guide = objectives.getObjectiveActionGuide({ task: "cook_meal" });
-    expect(guide?.href).toBe("/home");
+    expect(guide?.href).toBe("/home?panel=kitchen");
+    expect(guide?.hint).toContain("A queued meal counts when cooking starts.");
     expect(guide?.hint).toContain("press Farm to plant, water and harvest");
     expect(guide?.hint).toContain("farm Market");
     expect(guide?.hint).toContain("Auction House");
