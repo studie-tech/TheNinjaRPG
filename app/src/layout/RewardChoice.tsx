@@ -277,7 +277,7 @@ const RewardChoiceCard: React.FC<{
           ? `${card.amount.toLocaleString()} ${card.name}`
           : formatQuantity(card.name, card.amount)}
       </div>
-      <div className="text-orange-500 text-xs sm:text-sm">
+      <div className="text-warning text-xs sm:text-sm">
         {REWARD_CHOICE_CATEGORY_LABELS[card.field]}
         {card.rarity && (
           <>
