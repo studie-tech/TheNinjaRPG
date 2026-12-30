@@ -2963,6 +2963,7 @@ const resolveRewardChoiceDisplays = async (
     return {
       questId: offer.questId,
       questName: offer.questName,
+      epilogue: offer.epilogue,
       choiceId: offer.id,
       pickCount: offer.pickCount,
       cards: offer.cards.map((card) => {

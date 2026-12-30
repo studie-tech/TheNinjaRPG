@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { getNewTrackers } from "@/libs/quest";
 import {
   getExperienceTrackerTasks,
   getReward,
@@ -28,7 +29,12 @@ import {
   type PendingRewardChoice,
   type RewardChoiceCard,
 } from "@/validators/rewards";
-import { rewardUser as makeUser, rewardOwnership as ownership } from "../setup/quest";
+import {
+  rewardUser as makeUser,
+  rewardOwnership as ownership,
+  trackerQuest,
+  trackerUser,
+} from "../setup/quest";
 
 const reward = (input: Parameters<typeof ObjectiveReward.parse>[0]) =>
   ObjectiveReward.parse(input);
@@ -394,6 +400,45 @@ describe("getReward with a reward choice", () => {
     expect(result.rewardChoice).toBeNull();
     expect(result.rewards.reward_money).toBe(100);
     expect(result.rewards.reward_items).toEqual(["tanto"]);
+  });
+
+  it("keeps the chosen ending with a reader’s offer when the last reply settles it", () => {
+    const quest = trackerQuest(
+      "q1",
+      [
+        {
+          id: "ask",
+          task: "dialog",
+          nextObjectiveId: [
+            { text: "Leave", nextObjectiveId: "out" },
+            { text: "Stay", nextObjectiveId: "in" },
+          ],
+        },
+        { id: "out", task: "win_quest", description: "The door shuts." },
+        { id: "in", task: "win_quest", description: "The lamp stays lit." },
+      ],
+      "special",
+      {
+        consecutiveObjectives: true,
+        successDescription: "Dawn comes.",
+        content: {
+          postDialogue: { topics: [] },
+          reward: questReward,
+          rewardMode: "choose",
+        },
+      },
+    );
+    const user = trackerUser([{ quest, previousAttempts: 1 }]);
+    user.questData = getNewTrackers(user, []).trackers;
+    const result = getReward(user, "q1", "in");
+    expect(result.rewardChoice?.epilogue).toBe(
+      "The lamp stays lit.<br><br>Dawn comes.",
+    );
+    // A delayed reply cannot replace the ending recorded in the tracker.
+    user.questData = result.trackers;
+    expect(getReward(user, "q1", "out").rewardChoice?.epilogue).toBe(
+      result.rewardChoice?.epilogue,
+    );
   });
 
   it("withholds the pickable rewards and freezes them as an offer", () => {

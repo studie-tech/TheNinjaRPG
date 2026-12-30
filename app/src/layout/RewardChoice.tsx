@@ -147,6 +147,11 @@ export const RewardChoiceModal: React.FC = () => {
       <div className="space-y-3">
         <div className="text-center">
           <p className="font-semibold">{current.questName}</p>
+          {current.epilogue && (
+            <div className="mx-auto my-3 max-w-prose text-left leading-relaxed">
+              <LazyParsedHtml html={current.epilogue} />
+            </div>
+          )}
           <p className="text-muted-foreground text-sm">
             {required === 0
               ? "You already have every reward offered here"

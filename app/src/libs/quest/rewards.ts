@@ -357,8 +357,24 @@ export const getReward = (
         scaleRewards(pack.rewards);
       const cards = buildRewardChoiceCards(choiceRewards);
       if (cards.length > 0) {
+        // A final reply can settle a reader's story without a journal claim screen.
+        // Freeze that branch with the offer so reopening it after an edit tells the same story.
+        const ending =
+          dialogNextObjectiveId && quest.content.postDialogue
+            ? objectives.find(
+                (o) =>
+                  o.task === "win_quest" &&
+                  goals.some((goal) => goal.id === o.id && goal.done),
+              )
+            : undefined;
+        const epilogue = quest.content.postDialogue
+          ? [ending?.description, quest.successDescription]
+              .filter(Boolean)
+              .join("<br><br>")
+          : undefined;
         rewardChoice = {
           id: nanoid(),
+          ...(epilogue && { epilogue }),
           pickCount: getRewardPickCount(userQuest.quest.content),
           cards,
         };
