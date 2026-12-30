@@ -59,7 +59,7 @@ export function useVillageMeeting(title: string) {
     >
       <DialogContent
         aria-describedby={undefined}
-        className="mission-viewport block h-[min(82dvh,720px)] overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white md:max-w-[min(94vw,1120px)]"
+        className="mission-viewport block h-dvh overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white sm:h-[min(82dvh,720px)] md:max-w-[min(94vw,1120px)]"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <TravelScreen immersive />

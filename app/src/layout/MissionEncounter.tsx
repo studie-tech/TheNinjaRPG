@@ -903,7 +903,7 @@ function MissionDialogue({
     >
       <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
         <div aria-live="polite" className="text-shadow-black text-shadow-lg">
-          <p className="text-[11px] font-bold tracking-[.2em] text-amber-200 uppercase">
+          <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
             {offer
               ? "Mission Hall"
               : idle
@@ -926,7 +926,7 @@ function MissionDialogue({
           {!spoken && letter?.description && (
             <div
               data-reading-text
-              className="mt-3 border-l-2 border-amber-300/70 bg-slate-950/85 p-3 font-serif text-[16px] leading-relaxed text-amber-50"
+              className="mt-3 border-l-2 border-amber-300/70 bg-slate-950/85 p-3 font-serif text-[16px] leading-snug text-amber-50 sm:leading-relaxed"
             >
               {parseHtml(letter.description)}
             </div>
