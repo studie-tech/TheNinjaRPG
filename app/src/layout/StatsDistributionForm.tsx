@@ -113,12 +113,14 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
 
   const [distributionError, setDistributionError] = useState<string>();
 
-  // Tutorial hook
   const { currentStep, completeTutorialAction } = useTutorialStep();
+
+  // Only spending the player's unused XP belongs to the assignment lessons.
+  const isPlayerXp = advanceTutorial && !isRedistribution;
 
   const handleAcceptWithTutorial = async (data: AssignableUserStats) => {
     setDistributionError(undefined);
-    const shouldAdvance = advanceTutorial && currentStep?.advanceOn === "assignStats";
+    const shouldAdvance = isPlayerXp && currentStep?.advanceOn === "assignStats";
     if (shouldAdvance) {
       const formSum = sumStatValues(data);
 
@@ -153,6 +155,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
       >
         <NavTabs
           id="stats-distribution-tab"
+          itemId={(option) => (isPlayerXp ? `tutorial-${option}` : undefined)}
           current={tab}
           options={["Simple", "Advanced"] as const}
           onChange={(value) => {
@@ -185,9 +188,10 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
         </p>
       )}
       {/* What the open tab offers, which a lesson keeps clear of its panel on either tab. */}
-      <div id="tutorial-stats-distribution">
+      <div id={isPlayerXp ? "tutorial-stats-distribution" : undefined}>
         {tab === "Simple" && !isRedistribution ? (
           <SimpleDistribution
+            isPlayerXp={isPlayerXp}
             includeMasteries={includeMasteries}
             userData={userData}
             statCaps={statCaps}
@@ -235,6 +239,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
  * Simple Distribution Component - Image-based stat selection
  */
 interface SimpleDistributionProps {
+  isPlayerXp: boolean;
   includeMasteries?: boolean;
   userData: NonNullable<UserWithRelations>;
   availableStats: number;
@@ -248,6 +253,7 @@ interface SimpleDistributionProps {
 /** Presets only assign unused experience; redistribution always uses the advanced form. */
 const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   const {
+    isPlayerXp,
     includeMasteries = false,
     userData,
     availableStats,
@@ -398,7 +404,7 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   return (
     <div className="@container">
       <div
-        id="tutorial-specialization-options"
+        id={isPlayerXp ? "tutorial-specialization-options" : undefined}
         className="grid grid-cols-2 items-start gap-2 @xl:grid-cols-4"
         aria-busy={isPending}
       >
@@ -503,7 +509,11 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                     </p>
                   )}
                   <Button
-                    id={`tutorial-specialization-assign-${option.id}`}
+                    id={
+                      isPlayerXp
+                        ? `tutorial-specialization-assign-${option.id}`
+                        : undefined
+                    }
                     className="mt-4 w-full"
                     disabled={isPending || pendingSpecialization !== null}
                     onClick={() => void handleAssign(option)}

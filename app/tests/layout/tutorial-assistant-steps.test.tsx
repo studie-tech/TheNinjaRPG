@@ -1293,6 +1293,30 @@ describe("fight placement", () => {
     expect(dock.querySelector("[data-lead-folded]")).toBeNull();
   });
 
+  it("opens a crowded post-battle lesson again for a clear Claim on /profile", async () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const view = show(
+      claim,
+      {},
+      "/combat",
+      <Target id="return" box={new DOMRect(20, 100, 320, 420)} />,
+    );
+    const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+    dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
+    const folded = () => !!dock.querySelector("[data-lead-folded]");
+    await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
+
+    state.pathname = "/profile";
+    view.rerender(
+      <>
+        <Target id="tutorial-objective-claim" box={new DOMRect(80, 40, 180, 48)} />
+        {assistant()}
+      </>,
+    );
+    expect(view.getByText("Tap Claim to collect your reward.")).toBeTruthy();
+    expect(folded()).toBe(false);
+  });
+
   it("folds the post-battle Continue lesson on a crowded short screen and resets Show all on /profile", async () => {
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
     const originalInnerHeight = window.innerHeight;
@@ -1676,6 +1700,34 @@ describe("mobile game menu", () => {
         expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
       );
       expect(folded()).toBeTruthy();
+    });
+
+    it("opens a crowded lesson when the target moves into a dialog", async () => {
+      const { view } = showForm(
+        "tools-assign",
+        <Target id={options} box={new DOMRect(20, 100, 320, 420)} />,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
+      const folded = () => !!dock.querySelector("[data-lead-folded]");
+      await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
+
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("data-state", "open");
+      const button = document.createElement("button");
+      button.id = assignId;
+      button.getBoundingClientRect = () => new DOMRect(200, 300, 150, 30);
+      dialog.append(button);
+      try {
+        await act(async () => document.body.append(dialog));
+        await waitFor(() =>
+          expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
+        );
+        expect(folded()).toBe(false);
+      } finally {
+        await act(async () => dialog.remove());
+      }
     });
 
     it.each(["mission-level-up", "genin-level-up"])(

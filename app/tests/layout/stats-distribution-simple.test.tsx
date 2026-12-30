@@ -237,6 +237,27 @@ describe("opening mode", () => {
     expect(guide.getAction(target())).toContain("Tap Mind");
   });
 
+  it.each([{ isRedistribution: true }, { advanceTutorial: false }])(
+    "keeps player XP targets off other allocations (%j)",
+    (props) => {
+      const view = render(
+        <DistributeStatsForm
+          {...props}
+          showWrapper={false}
+          userData={trainee}
+          availableStats={trainee.earnedExperience}
+          onAccept={vi.fn()}
+          isPending={false}
+        />,
+      );
+      if ("advanceTutorial" in props) {
+        fireEvent.click(preset(view, "Mind"));
+        expect(view.getByRole("button", { name: "Assign" })).toBeTruthy();
+      }
+      expect(view.container.querySelectorAll('[id^="tutorial-"]').length).toBe(0);
+    },
+  );
+
   it("keeps the assignment lessons' target on the page on either tab", () => {
     const view = open("Simple");
     const target = () => view.container.querySelector("#tutorial-stats-distribution");
