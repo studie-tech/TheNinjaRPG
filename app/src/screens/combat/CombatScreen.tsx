@@ -1059,11 +1059,21 @@ export function CombatScreen() {
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (userData.isBetweenPyramidBattles && !results) return <PyramidRun />;
   if (!results && (!requestedBattleId || isBattleMissing)) {
+    // A teammate can finish the raid fight before this client receives a result.
+    const raidEnded = battle?.battleType === "RAID" && battle.id === requestedBattleId;
     return (
       <ContentBox title="Combat">
-        <p>You are not in an active battle.</p>
+        <p>
+          {raidEnded
+            ? "Your team’s fight has ended. Check your damage and rewards at Global ANBU HQ."
+            : "You are not in an active battle."}
+        </p>
         <Button asChild id="return" className="mt-3">
-          <Link href="/profile">Continue to Profile</Link>
+          {raidEnded ? (
+            <Link href="/globalanbuhq">View raids</Link>
+          ) : (
+            <Link href="/profile">Continue to Profile</Link>
+          )}
         </Button>
       </ContentBox>
     );

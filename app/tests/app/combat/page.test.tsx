@@ -797,6 +797,25 @@ it("keeps the requested battle while a profile refresh overtakes its initial res
   expect(read.mock.calls.every(([id]) => id === battle.id)).toBe(true);
 });
 
+it("offers raid progress when a teammate finishes the fight", async () => {
+  const battle = makeCompleteBattle({
+    id: "shared",
+    battleType: "RAID",
+    usersState: [makeUser({ userId: "player" })],
+  });
+  const { view, queryClient, changeProfile } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+  );
+  await view.findByText(`Active battle ${battle.id}`);
+  changeProfile({ status: "AWAKE", battleId: null });
+  await act(async () => queryClient.setQueryData(["combat", battle.id], empty));
+  expect(
+    (await view.findByRole("link", { name: "View raids" })).getAttribute("href"),
+  ).toBe("/globalanbuhq");
+  expect(view.queryByText("You are not in an active battle.")).toBeNull();
+});
+
 it("preserves a newer shared battle snapshot when the rendered battle disappears", async () => {
   const battle = makeCompleteBattle({
     id: "older",
