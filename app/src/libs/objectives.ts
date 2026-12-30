@@ -11,7 +11,7 @@ import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { isFixedBattleRoute } from "@/validators/encounter";
+import { isFixedBattleRoute, isSurveyRoute } from "@/validators/encounter";
 import {
   type AllObjectivesType,
   type AllObjectiveTask,
@@ -380,14 +380,16 @@ export const selectedObjectivePath = (
     const goal = tracker.goals.find((goal) => goal.id === id);
     if (!goal?.done) break;
     currentId = goal.selectedNextObjectiveId;
-    // Some patrols recorded wins without next links. A missing link cannot finish
-    // the whole route, but we must never infer a choice or a battle outcome.
+    // A saved patrol or survey can lack a next link. Follow only a proven
+    // continuation, never infer a choice, an outcome or credit for another stop.
     if (!currentId) {
       const current = objectives.find((o) => o.id === id);
       if (
-        current?.task === "defeat_opponents" &&
-        current.nextObjectiveId &&
-        isFixedBattleRoute(objectives)
+        current &&
+        "nextObjectiveId" in current &&
+        typeof current.nextObjectiveId === "string" &&
+        ((current.task === "defeat_opponents" && isFixedBattleRoute(objectives)) ||
+          isSurveyRoute(objectives))
       )
         currentId = current.nextObjectiveId;
     }

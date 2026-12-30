@@ -510,7 +510,7 @@ export function isFixedBattleRoute(
 }
 
 /** A survey follows one marked path. Legacy single-sector lists fix a battle just as a named sector does. */
-function isSurveyRoute(objectives: EncounterQuest["content"]["objectives"]) {
+export function isSurveyRoute(objectives: EncounterQuest["content"]["objectives"]) {
   return (
     objectives.some((o) => o.task === "collect_item") &&
     objectives.some((o) => o.task === "move_to_location") &&
