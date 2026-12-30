@@ -65,6 +65,59 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("offers a paused field fight in place and directions away from it", () => {
+    const tile = { sector: 5, longitude: 2, latitude: 8 };
+    const battle = AllObjectives.parse({
+      id: "field",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      sectorType: "specific",
+      locationType: "specific",
+      ...tile,
+    });
+    const card = (goal: object = {}, grayedOut = false) => (
+      <Objective
+        objective={battle}
+        questType="event"
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "field", recentlyDied: true, ...goal }],
+        })}
+        checkRewards={vi.fn()}
+        grayedOut={grayedOut}
+      />
+    );
+    const move = (longitude: number) =>
+      mockUserContextValue({
+        data: {
+          userId: "runner",
+          role: "USER",
+          status: "AWAKE",
+          tutorialOn: false,
+          ...tile,
+          longitude,
+        },
+        timeDiff: 0,
+      } as never);
+    move(1);
+    const view = render(card());
+    const retry = () => view.queryByRole("button", { name: "Retry Battle" });
+    expect(retry()).toBeNull();
+    expect(view.getByRole("link", { name: "Take me there" })).toBeTruthy();
+    move(2);
+    view.rerender(card());
+    expect(retry()).toBeTruthy();
+    expect(view.queryByRole("link")).toBeNull();
+    for (const element of [
+      card({ done: true }),
+      card({ recentlyDied: false }),
+      card({}, true),
+    ]) {
+      view.rerender(element);
+      expect(retry()).toBeNull();
+    }
+  });
+
   it("offers a concealed search tile only during a visit to its sector", () => {
     const player = {
       userId: "scout",

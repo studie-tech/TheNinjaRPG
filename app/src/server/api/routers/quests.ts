@@ -2641,6 +2641,19 @@ export const questsRouter = createTRPCRouter({
       const { trackers, notifications, consequences } = getNewTrackers(user, [
         { task: "retry_battle", questId: input.questId, objectiveId: goal.id },
       ]);
+      if (
+        activeAttempt?.quest?.content.objectives.some(
+          (objective) =>
+            objective.id === goal.id && objective.task === "defeat_opponents",
+        ) &&
+        !consequences.some(
+          (entry) =>
+            entry.type === "combat" &&
+            entry.questId === input.questId &&
+            entry.objectiveId === goal.id,
+        )
+      )
+        return errorResponse("Return to the marked location to retry this fight.");
       user.questData = trackers;
       // Handle consequences
       const {

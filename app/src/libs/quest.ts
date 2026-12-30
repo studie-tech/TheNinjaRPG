@@ -992,6 +992,29 @@ export const getNewTrackers = (
       const matchesBattleSource =
         source?.questId === quest.id && source.objectiveId === objective.id;
       const settlingProtection = task === "protect_ally" && matchesBattleSource;
+      // A retreat can leave the player standing on the same fight. Passive
+      // location checks must not force another battle before they can leave.
+      const fixedFight =
+        task === "defeat_opponents" &&
+        (quest.questType === "event" || quest.questType === "story") &&
+        quest.consecutiveObjectives &&
+        !quest.teamEnabled &&
+        !questTracker.party &&
+        !quest.content.encounter &&
+        !objective.failObjectiveId &&
+        !objective.overworldPlacementId &&
+        !objective.battleResultOnly &&
+        objective.sectorType === "specific" &&
+        objective.locationType === "specific" &&
+        (objective.completionOutcome ?? "Win") === "Win";
+      if (fixedFight && status.recentlyDied && !combatContext) {
+        if (!isLocationObjective(user, objective)) {
+          status.recentlyDied = false;
+          consequences.push({ type: "update_user", ids: [quest.id] });
+        } else if (retry?.questId === quest.id && retry.objectiveId === objective.id) {
+          putInCombat();
+        }
+      }
 
       // Instant objectives
       if (task === "win_quest") {
@@ -1353,7 +1376,10 @@ export const getNewTrackers = (
                 status.partyEffectsApplied = true;
               status.done = true;
             } else if (task === "defeat_opponents" && opponentIds.length > 0) {
-              if (!opponentIds.includes(taskUpdate.contentId || "1337")) {
+              if (
+                !(fixedFight && status.recentlyDied) &&
+                !opponentIds.includes(taskUpdate.contentId || "1337")
+              ) {
                 putInCombat();
               }
             }
@@ -1458,6 +1484,11 @@ export const getNewTrackers = (
             if (objective.fleeDescription)
               notifications.push(objective.fleeDescription);
             if (completionOutcome === "Flee") status.done = true;
+          }
+          if (fixedFight && matchesBattleSource) {
+            status.recentlyDied =
+              !status.done &&
+              (outcome === "Draw" || outcome === "Fled" || outcome === "Lost");
           }
           // A draw or retreat leaves a win-only battle open. Wait for Retry Battle
           // so a profile refresh cannot immediately force the player back into it.

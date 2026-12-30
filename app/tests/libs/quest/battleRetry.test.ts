@@ -300,3 +300,80 @@ describe("reader replies that return to an earlier question", () => {
     expect(getReward(pending, "riddle").retryHint).toBeUndefined();
   });
 });
+
+describe("same-tile field battle retries", () => {
+  const tile = { sector: 122, longitude: 8, latitude: 11 };
+  const source = { questId: "field", objectiveId: "battle" };
+  const retry = { task: "retry_battle" as const, ...source };
+  const run = (
+    text: "Fled" | "Lost" | "Draw" | "Won",
+    change: object = {},
+    questChange: object = {},
+    objectiveId = "battle",
+  ) => {
+    const quest = trackerQuest(
+      "field",
+      [
+        {
+          ...battleObjective(),
+          task: "defeat_opponents",
+          sectorType: "specific",
+          locationType: "specific",
+          ...tile,
+          ...change,
+        },
+        terminalObjective("won", "win_quest") as object,
+        terminalObjective("lost", "fail_quest") as object,
+      ],
+      "event",
+      { consecutiveObjectives: true, ...questChange },
+    );
+    const user = trackerUser([quest], [], {
+      ...tile,
+      status: "AWAKE",
+      tutorialOn: false,
+    });
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    user.questData = getNewTrackers(
+      user,
+      [{ task: "defeat_opponents", text, contentId: AI_ID }],
+      {
+        inWarTornSector: false,
+        isWarParticipant: false,
+        questBattleSource: { ...source, objectiveId },
+      },
+    ).trackers;
+    return user;
+  };
+  it.each(["Fled", "Draw", "Lost"] as const)(
+    "holds %s across passive checks but allows the marked fight",
+    (text) => {
+      const u = run(text);
+      expect(u.questData?.[0]?.goals[0]?.recentlyDied).toBe(true);
+      const combat = (tasks: Parameters<typeof getNewTrackers>[1]) =>
+        getNewTrackers(u, tasks).consequences.filter((c) => c.type === "combat");
+      expect(combat([{ task: "any" }, { task: "defeat_opponents" }])).toHaveLength(0);
+      expect(combat([{ ...retry, objectiveId: "other" }])).toHaveLength(0);
+      expect(
+        combat([retry, { task: "any" }, { task: "defeat_opponents" }]),
+      ).toHaveLength(1);
+      u.latitude++;
+      expect(combat([retry])).toHaveLength(0);
+      u.questData = getNewTrackers(u, [{ task: "any" }]).trackers;
+      u.latitude--;
+      expect(combat([{ task: "defeat_opponents" }])).toHaveLength(1);
+    },
+  );
+  it("never holds a completed, branched, shared, bound or unrelated fight", () => {
+    for (const u of [
+      run("Won"),
+      run("Fled", { failObjectiveId: "lost" }),
+      run("Fled", { completionOutcome: "Flee" }),
+      run("Fled", { battleResultOnly: true }),
+      run("Fled", { overworldPlacementId: "speaker" }),
+      run("Fled", {}, { teamEnabled: true }),
+      run("Fled", {}, {}, "other"),
+    ])
+      expect(u.questData?.[0]?.goals[0]?.recentlyDied).not.toBe(true);
+  });
+});

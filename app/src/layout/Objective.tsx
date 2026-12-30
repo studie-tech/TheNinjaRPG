@@ -102,6 +102,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
+    atFight:
+      objective.task === "defeat_opponents" &&
+      u.sector === objective.sector &&
+      u.longitude === objective.longitude &&
+      u.latitude === objective.latitude &&
+      u.status === "AWAKE",
     searchSector:
       objective.task === "move_to_location" &&
       objective.hideLocation &&
@@ -201,8 +207,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   // Offer a retry only when the loss leaves the battle objective open.
+  const canRetryHere = userData?.atFight && canRetryQuestBattle(status);
   const canRetryBattle =
-    (objective.task === "start_battle" || objective.task === "protect_ally") &&
+    (objective.task === "start_battle" ||
+      objective.task === "protect_ally" ||
+      canRetryHere) &&
     !userData?.liveStop &&
     (canRetryQuestBattle(status) ||
       (!done &&
@@ -435,7 +444,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                   <>
                     <div>
                       <b>Sector: </b>{" "}
-                      {offersTravel ? (
+                      {offersTravel && !canRetryHere ? (
                         <Link
                           className="text-orange-600 underline dark:text-orange-400"
                           href={travelHref}
@@ -456,7 +465,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     <div>
                       <b>Position:</b> [{located.longitude}, {located.latitude}]
                     </div>
-                    {!done && !props.grayedOut && offersTravel && (
+                    {!done && !props.grayedOut && offersTravel && !canRetryHere && (
                       <Button asChild size="sm" className="my-1">
                         <Link
                           href={travelHref}
