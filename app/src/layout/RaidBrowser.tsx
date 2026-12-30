@@ -41,7 +41,7 @@ import { cn } from "@/libs/shadui";
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import { calculatePercent } from "@/utils/math";
-import { stripHtmlPreview } from "@/utils/string";
+import { formatPercent, stripHtmlPreview } from "@/utils/string";
 import { formatHoursMinutes, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { getPotencyTagSelection, type ZodAllTags } from "@/validators/combat";
@@ -410,7 +410,11 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                       <div className="space-y-2">
                         <div className="flex justify-between text-muted-foreground text-sm">
                           <span>Boss HP</span>
-                          <span>{healthPercent.toFixed(1)}%</span>
+                          <span>
+                            {healthPercent > 0 && healthPercent < 0.1
+                              ? "<0.1%"
+                              : formatPercent(healthPercent)}
+                          </span>
                         </div>
                         <Progress value={healthPercent} className="h-2" />
                       </div>
@@ -579,7 +583,8 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                 <p className="text-sm">
                   <strong>Your stats:</strong>{" "}
                   {participation.damageDealt.toLocaleString()} damage dealt in{" "}
-                  {participation.battleCount} battles
+                  {participation.battleCount}{" "}
+                  {participation.battleCount === 1 ? "battle" : "battles"}
                 </p>
               </div>
             )}

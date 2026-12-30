@@ -60,7 +60,18 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ raids: {}, profile: {} }),
     raids: {
-      getAvailableRaids: query({ raids: [{ id: "raid-1", name: "Boss Raid" }] }),
+      getAvailableRaids: query({
+        raids: [
+          {
+            id: "raid-1",
+            name: "Boss Raid",
+            get raidBossCurrentHealth() {
+              return bossHealth;
+            },
+            raidBossMaxHealth: 100_000_000,
+          },
+        ],
+      }),
       getCompletedRaids: query({ raids: [] }),
       getUserRaidQueue: query({ inQueue: false }),
       getRaidDetails: {
@@ -105,6 +116,18 @@ const section = (view: ReturnType<typeof render>, heading: string) =>
   view.getByText(heading).closest("div.rounded-lg") as HTMLElement;
 
 describe("raid details", () => {
+  it("distinguishes a surviving boss from zero health and reports one battle", () => {
+    bossHealth = 180;
+    participation = { damageDealt: 210, battleCount: 1, rewardsClaimed: [] };
+    const view = render(<RaidBrowser />);
+    expect(view.getByText("<0.1%")).toBeTruthy();
+    fireEvent.click(view.getByText("Boss Raid"));
+    expect(view.getByText(/damage dealt in 1 battle$/)).toBeTruthy();
+    bossHealth = 0;
+    view.rerender(<RaidBrowser />);
+    expect(view.getByText("0.0%")).toBeTruthy();
+  });
+
   it("routes an active briefing to the field and keeps the ending for defeated bosses", () => {
     const view = render(<RaidBrowser sectorFilter={5} viewOnly />);
     expect(view.getByText("Watch the pass.")).toBeTruthy();
