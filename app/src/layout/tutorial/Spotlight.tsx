@@ -1020,6 +1020,14 @@ const getLoneControl = (element: Element) => {
   return control.matches("button:not(:disabled), a[href]") ? control : null;
 };
 
+/** Focus the control the spotlight would press, unless focus itself would activate a tab. */
+export const focusSpotlightControl = (element: HTMLElement) => {
+  const control = element.matches(PRESSABLE_SELECTOR)
+    ? element
+    : (getLoneControl(element) ?? element);
+  if (!control.matches('[role="tab"]')) control.focus({ preventScroll: true });
+};
+
 /** Set on the element under the spotlight's hole while it is lit. */
 const SPOTLIT_ATTRIBUTE = "data-tutorial-spotlit";
 /** Marks a shortcut that gives way while the spotlight lights another control. */

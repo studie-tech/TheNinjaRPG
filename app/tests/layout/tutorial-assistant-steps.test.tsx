@@ -19,9 +19,11 @@ import {
 } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
+import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
+import NavTabs from "@/layout/NavTabs";
 import type { StoryDockCard } from "@/layout/StoryDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
@@ -300,6 +302,7 @@ beforeEach(() => {
 afterEach(() => {
   storyDock.card = null;
   cleanup();
+  getDefaultStore().set(storyPointedIdAtom, undefined);
   vi.useRealTimers();
   for (const spy of spies.splice(0)) spy.mockRestore();
   restoreDialogs();
@@ -2256,19 +2259,19 @@ describe("a tap on the lesson's instruction", () => {
   );
   const pressed = vi.fn();
   /** What stands on the screen where the control is; nothing while it is scrolled away. */
-  let shown: Element | null = null;
+  let shown: Element[] = [];
   beforeEach(() => {
     pressed.mockClear();
     state.saveStep.mockClear();
     state.setRightSideBarOpen.mockClear();
     state.scrollIntoView.mockClear();
-    shown = null;
+    shown = [];
     // Missing from the test DOM.
-    document.elementFromPoint = () => shown;
+    document.elementsFromPoint = () => shown;
     document.addEventListener("click", notePress, true);
   });
   afterEach(() => {
-    Reflect.deleteProperty(document, "elementFromPoint");
+    Reflect.deleteProperty(document, "elementsFromPoint");
     document.removeEventListener("click", notePress, true);
   });
   /** Records presses that land on a control of the game rather than on the lesson. */
@@ -2296,7 +2299,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(first).toBeTruthy();
     expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
     // In view, the control keeps its place while its ring swells again.
-    shown = document.getElementById("tutorial-unassigned-stats");
+    shown = [document.getElementById("tutorial-unassigned-stats")!];
     fireEvent.click(instruction(view));
     expect(swell()).toBeTruthy();
     expect(swell()).not.toBe(first);
@@ -2313,8 +2316,65 @@ describe("a tap on the lesson's instruction", () => {
       4000,
     );
     await waitFor(() => expect(overlay()).toBeTruthy());
+    shown = [
+      overlay()!.querySelector("button")!,
+      document.getElementById("tutorial-gameBtn")!,
+    ];
     fireEvent.click(instruction(view));
     expect(swell()).toBeTruthy();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    expectNothingDone();
+  });
+
+  it("leaves a visible map hex in place but scrolls it out from under a panel", () => {
+    const view = show(
+      indexOf("arrival-welcome"),
+      {},
+      "/travel",
+      <div data-spotlight-scene="">
+        <canvas />
+        <Target id="tutorial-map-target" />
+        <aside />
+      </div>,
+    );
+    document.getElementById("tutorial-map-target")!.dataset.spotlightShape = "hex";
+    shown = [view.container.querySelector("canvas")!];
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    shown.unshift(view.container.querySelector("aside")!);
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expectNothingDone();
+  });
+
+  it("focuses the story's Simple button without switching away from Advanced", () => {
+    localStorage.setItem("activityDockOpen:actor", "true");
+    localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
+    storyDock.card = {
+      id: "story-assign-xp",
+      title: "Assign XP",
+      eyebrow: "Chapter 8",
+      lead: <p>Choose your stats.</p>,
+      action: "Open the Simple tab.",
+    };
+    getDefaultStore().set(storyPointedIdAtom, "tutorial-Simple");
+    const view = show(
+      TUTORIAL_STEPS_COUNT,
+      { rank: "GENIN" },
+      "/profile/experience",
+      <NavTabs
+        current="Advanced"
+        options={["Simple", "Advanced"]}
+        onChange={pressed}
+      />,
+    );
+    const simple = view.getByRole("button", { name: "Simple" });
+    simple.getClientRects = () => [new DOMRect(40, 300, 60, 40)] as never;
+    shown = [simple];
+    instruction(view).focus();
+    fireEvent.click(instruction(view));
+    expect(document.activeElement).toBe(simple);
     expectNothingDone();
   });
 

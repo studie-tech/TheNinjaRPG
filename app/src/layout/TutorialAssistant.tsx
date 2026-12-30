@@ -76,6 +76,7 @@ import {
 } from "@/layout/tutorial/guidedLesson";
 import {
   clipToHostedPage,
+  focusSpotlightControl,
   getDodgedPanelTop,
   getFirstUsableHighlightElement,
   getPanelPlaceOverDialog,
@@ -3452,15 +3453,23 @@ const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
     getUsableHighlightElement(elementId);
   if (!element) return;
   const { left, top, width, height } = element.getBoundingClientRect();
-  const shown = document.elementFromPoint(left + width / 2, top + height / 2);
-  if (!shown || !element.contains(shown)) {
+  // Look beneath the spotlight's menu button, but keep any other cover in the way.
+  const shown = document
+    .elementsFromPoint(left + width / 2, top + height / 2)
+    .find((hit) => !hit.closest("[data-spotlight-keep]"));
+  // A hex is a pointer-transparent marker over the scene's canvas.
+  const isTileVisible =
+    getSpotlightShape(element) === "hex" &&
+    shown?.matches("canvas") &&
+    element.closest("[data-spotlight-scene]")?.contains(shown);
+  if (!isTileVisible && !element.contains(shown ?? null)) {
     element.scrollIntoView({
       block: "center",
       inline: "nearest",
       behavior: getScrollBehavior(),
     });
   }
-  element.focus({ preventScroll: true });
+  focusSpotlightControl(element);
 };
 
 /**
