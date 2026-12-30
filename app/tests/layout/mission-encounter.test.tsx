@@ -664,6 +664,77 @@ it.each([
   },
 );
 
+it.each(["default", "sector"] as const)(
+  "names both letters at a shared resident in %s",
+  (layout) => {
+    vi.useFakeTimers();
+    const { checkRewards } = mockEncounter();
+    const quests = [
+      {
+        ...letterQuest(),
+        id: "night",
+        name: "The Night Watch",
+        questType: "story" as const,
+      },
+      {
+        ...letterQuest(),
+        id: "dance",
+        name: "Zombie Outbreak",
+        questType: "medical" as const,
+      },
+    ];
+    const user = trackerUser(
+      quests,
+      quests.map(({ id }) => ({ id, goals: [] })),
+      {
+        status: "AWAKE",
+        tutorialOn: false,
+        village: { id: "v1", type: "VILLAGE", sector: 1 },
+      },
+    );
+    mockUserContextValue({ data: user });
+    const frame: MissionFrame = {};
+    const map = sectorMap(6, 6);
+    map.anchors.push({
+      key: "academy.tutor",
+      x: 2,
+      y: 3,
+      post: { side: 1, resident: dutyOfficer },
+    });
+    const view = render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={vi.fn()}
+        />
+      </LayoutContextProvider>,
+    );
+    const ready = () => {
+      act(() => frame.dialogue?.speaker?.onFramed?.());
+      act(() => vi.advanceTimersByTime(430));
+    };
+    for (const quest of quests) {
+      act(() => {
+        frame.greet?.(storyPlacementId("post:academy.tutor"));
+      });
+      ready();
+      fireEvent.click(view.getByText(`Read the letter · ${quest.name}`));
+      ready();
+      expect(getDefaultStore().get(missionEncounterAtom)).toMatchObject({
+        selection: { questId: quest.id, letter: true },
+      });
+      expect(view.getByText("Turn it over")).toBeTruthy();
+      fireEvent.click(view.getByText("Leave conversation"));
+    }
+    expect(checkRewards).not.toHaveBeenCalled();
+  },
+);
+
 it("replays a claimed starter ending from History without requesting a starter catalogue", () => {
   const quest = trackerQuest(
     "chapter",

@@ -252,13 +252,14 @@ function ResidentTopics({
 }) {
   const setStage = useSetAtom(missionEncounterAtom);
   const { visit, stories, story, topic, pending, retry } = greeting;
+  const sharedLetters = stories.filter((s) => s.letter).length > 1;
   const choices: { label: string; next: ResidentVisit }[] = story
     ? story.topics.map((t) => ({
         label: t.label,
         next: { ...visit, topic: t.objectiveId },
       }))
     : stories.map((s) => ({
-        label: s.label,
+        label: sharedLetters && s.letter ? `${s.label} · ${s.name}` : s.label,
         next: { post: visit.post, selection: s.selection },
       }));
   return (
@@ -268,7 +269,7 @@ function ResidentTopics({
           <button
             key={next.topic ?? next.selection?.questId}
             type="button"
-            className="mission-choice"
+            className="mission-choice min-w-0 wrap-anywhere"
             disabled={disabled}
             onClick={() => setStage(next)}
           >

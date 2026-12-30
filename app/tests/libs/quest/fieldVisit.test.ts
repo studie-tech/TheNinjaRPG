@@ -222,6 +222,79 @@ describe("private field readers", () => {
     expect(won?.map.anchors.at(-1)).toMatchObject({ x: 3, y: 3 });
   });
 
+  it("keeps a retry on the offer letter and stages the victory letter only for a live win", () => {
+    const current = structuredClone(attempt);
+    const row = current[0]!;
+    row.quest.questType = "medical";
+    const content = row.quest.content;
+    content.postDialogue!.field = { after: ["arrive", "duel"], resident };
+    const battle = {
+      id: "duel",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      description: "Win the duel.",
+      nextObjectiveId: "added",
+      failObjectiveId: "reset",
+    };
+    const reset = { id: "reset", task: "reset_quest", resetObjectiveId: "first" };
+    const offer = question("first", "duel");
+    content.objectives.splice(
+      2,
+      1,
+      ...([offer, battle, reset] as typeof content.objectives),
+    );
+    expect(encounterProblem(row.quest)).toBeUndefined();
+    for (const target of ["added", "unknown", "arrive", "last"]) {
+      reset.resetObjectiveId = target;
+      expect(encounterProblem(row.quest)).toContain("arrival");
+    }
+    reset.resetObjectiveId = "first";
+    const visit = {
+      post: "field:paper",
+      selection: {
+        questId: row.questId,
+        attempt: `${row.id}:${row.startedAt?.getTime()}`,
+        letter: true,
+      },
+    };
+    const saved = (done: boolean, selectedNextObjectiveId?: string) => [
+      QuestTracker.parse({
+        id: row.questId,
+        goals: [
+          goals[0],
+          goals[1],
+          { id: "first", done: true, selectedNextObjectiveId: "duel" },
+          {
+            id: "duel",
+            sector: 1,
+            longitude: 3,
+            latitude: 3,
+            done,
+            selectedNextObjectiveId,
+          },
+        ],
+      }),
+    ];
+    expect(fieldVisitUpdate(visit, current, saved(false))).toMatchObject({
+      label: "Show route",
+      message: battle.description,
+    });
+    for (const progress of [
+      saved(false),
+      saved(false, "added"),
+      saved(true),
+      saved(true, "reset"),
+    ])
+      expect(stageFieldVisit(map, current, progress, clear)).toBeUndefined();
+    const won = saved(true, "added");
+    expect(stageFieldVisit(map, current, won, clear)?.story.letter.id).toBe("added");
+    const retry = [QuestTracker.parse({ id: row.questId, goals: goals.slice(0, 2) })];
+    expect(stageFieldVisit(map, current, retry, clear)?.story.letter.id).toBe("first");
+    row.quest.endsAt = "2021-01-01";
+    expect(stageFieldVisit(map, current, won, clear)).toBeUndefined();
+    expect(fieldVisitUpdate(visit, current, saved(false))).toBeUndefined();
+  });
+
   it("keeps a crowded arrival beside its speaker when all six neighboring tiles have posts", () => {
     const at = { x: 2, y: 2 };
     const anchors = getNeighborCoordinates(at).map((p, i) => ({

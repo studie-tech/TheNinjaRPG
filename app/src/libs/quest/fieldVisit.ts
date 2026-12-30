@@ -14,6 +14,7 @@ import {
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+import { hasEndDatePassed } from "@/utils/time";
 import { isReaderVictory, readerArrivals } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
@@ -33,6 +34,7 @@ export function stageFieldVisit(
       history.completed ||
       history.endAt ||
       quest.hidden ||
+      hasEndDatePassed(quest.endsAt) ||
       (meeting ? meeting.sector !== map.sector : !hasFieldNotes(quest))
     )
       continue;
@@ -128,7 +130,7 @@ export function stageFieldVisit(
     );
     if (
       battle &&
-      (!isReaderVictory(battle) ||
+      (!isReaderVictory(battle, objectives) ||
         arrival?.selectedNextObjectiveId !== battle.nextObjectiveId)
     )
       continue;
@@ -213,18 +215,27 @@ export function fieldVisitUpdate(
     return;
   const { quest } = entry;
   const field = quest.content.postDialogue?.field;
-  if (!field) return;
+  if (!field || quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
-  if (!step || (step.task !== "dialog" && step.task !== "move_to_location")) return;
+  const { objectives } = quest.content;
+  const stops = readerArrivals(field);
+  if (
+    !step ||
+    (step.task !== "dialog" &&
+      step.task !== "move_to_location" &&
+      !(stops.includes(step.id) && isReaderVictory(step, objectives)))
+  )
+    return;
   if (visit.post !== `field:${selected.questId}`) {
     // The approach can be a different marker from the battle where the reader appears.
     if (step.task !== "move_to_location") return;
-    const stops = readerArrivals(field);
     if (
       !stops.includes(step.id) &&
-      !quest.content.objectives.some(
+      !objectives.some(
         (o) =>
-          o.id === step.nextObjectiveId && stops.includes(o.id) && isReaderVictory(o),
+          o.id === step.nextObjectiveId &&
+          stops.includes(o.id) &&
+          isReaderVictory(o, objectives),
       )
     )
       return;

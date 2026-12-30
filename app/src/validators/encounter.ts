@@ -242,33 +242,46 @@ export function readerArrivals(field: PostDialogue["field"]) {
   return !field ? [] : Array.isArray(field.after) ? field.after : [field.after];
 }
 
-/** A battle can supply its saved tile only when completion proves a win there. */
-export function isReaderVictory(o: {
+type ReaderStep = {
+  id: string;
   task: string;
+  nextObjectiveId?: unknown;
   completionOutcome?: string;
   failObjectiveId?: string;
+  resetObjectiveId?: string;
   overworldPlacementId?: string;
-}) {
+};
+
+/** A loss may retry the fight from a letter, but must never lead to its victory reader. */
+export function isReaderVictory(o: ReaderStep, objectives: readonly ReaderStep[]) {
+  if (
+    o.task !== "defeat_opponents" ||
+    o.completionOutcome !== "Win" ||
+    o.overworldPlacementId
+  )
+    return false;
+  if (!o.failObjectiveId) return true;
+  const reset = objectives.find((step) => step.id === o.failObjectiveId);
+  if (
+    reset?.task !== "reset_quest" ||
+    reset.nextObjectiveId ||
+    !reset.resetObjectiveId ||
+    reset.resetObjectiveId === o.nextObjectiveId
+  )
+    return false;
+  const retry = objectives.find((step) => step.id === reset.resetObjectiveId);
   return (
-    o.task === "defeat_opponents" &&
-    o.completionOutcome === "Win" &&
-    !o.failObjectiveId &&
-    !o.overworldPlacementId
+    retry?.task === "dialog" &&
+    Array.isArray(retry.nextObjectiveId) &&
+    retry.nextObjectiveId.some((reply) => reply?.nextObjectiveId === o.id)
   );
 }
 
 /** Only an immediate letter without its own placement can use a field reader. */
-export function fieldReaderStops<
-  T extends {
-    id: string;
-    task: string;
-    nextObjectiveId?: unknown;
-    overworldPlacementId?: string;
-  },
->(objectives: readonly T[]) {
+export function fieldReaderStops<T extends ReaderStep>(objectives: readonly T[]) {
   return objectives.filter(
     (o) =>
-      (o.task === "move_to_location" || isReaderVictory(o)) &&
+      (o.task === "move_to_location" || isReaderVictory(o, objectives)) &&
       objectives.some(
         (next) =>
           next.id === o.nextObjectiveId &&
