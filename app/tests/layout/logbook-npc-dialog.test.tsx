@@ -1670,3 +1670,73 @@ it("shows the speaker, scene and dialogue together in World Centric", () => {
   expect(view.getByAltText("SceneBackground")).toBeTruthy();
   expect(view.getByAltText("Character")).toBeTruthy();
 });
+
+it.each([true, false])(
+  "keeps a roaming journal illustrated between replies without a flash of the default room (compact %s)",
+  async (compact) => {
+    const quest = trackerQuest(
+      "journal",
+      [
+        {
+          id: "opening",
+          task: "dialog",
+          liveSpeaker: true,
+          description: "On the road",
+          sceneBackground: "forest",
+          nextObjectiveId: [{ text: "Open the book", nextObjectiveId: "page" }],
+        },
+        {
+          id: "page",
+          task: "dialog",
+          description: "A boat",
+          sceneBackground: "harbour",
+          nextObjectiveId: [{ text: "Read on", nextObjectiveId: "end" }],
+        },
+        { id: "end", task: "win_quest" },
+      ],
+      "overworld",
+      { consecutiveObjectives: true },
+    );
+    const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
+    mockUserContextValue({ data: user });
+    let loading = true;
+    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+      getSceneAssets: {
+        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
+          isLoading: loading,
+          data: loading
+            ? undefined
+            : [
+                {
+                  id: assetIds[0],
+                  type: "SCENE_BACKGROUND",
+                  image: `https://example.test/${assetIds[0]}.webp`,
+                },
+              ],
+        }),
+      },
+    };
+    const entry = (goals: object[]) => (
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={{ id: quest.id, goals } as never}
+        compact={compact}
+        hideTitle
+      />
+    );
+    const view = render(entry([]));
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    fireEvent.click(screen.getByText("View illustrations"));
+    expect(await screen.findByLabelText("Loading illustration")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("Open the book")).toBeTruthy();
+    loading = false;
+    view.rerender(
+      entry([{ id: "opening", done: true, selectedNextObjectiveId: "page" }]),
+    );
+    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
+      "harbour",
+    );
+    expect(screen.getByText("Read on").closest("details")).toBeNull();
+  },
+);

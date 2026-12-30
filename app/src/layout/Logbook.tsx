@@ -603,7 +603,7 @@ function ResidentVisitButton({
 }
 
 interface QuestDialogSceneProps {
-  background: string;
+  background: string | undefined;
   characters: string[];
   description?: string | null;
 }
@@ -626,13 +626,19 @@ export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
   }, [characterKey, setSceneCharacters]);
   return (
     <div className="relative aspect-3/2 w-full overflow-hidden">
-      <Image
-        src={background}
-        alt="SceneBackground"
-        className="relative aspect-3/2 w-full"
-        width={512}
-        height={341}
-      />
+      {background !== undefined ? (
+        <Image
+          src={background}
+          alt="SceneBackground"
+          className="relative aspect-3/2 w-full"
+          width={512}
+          height={341}
+        />
+      ) : (
+        <div className="bg-muted grid h-full place-items-center">
+          <Loader2 className="size-5 animate-spin" aria-label="Loading illustration" />
+        </div>
+      )}
       {characters.map((character, index) => (
         <div
           key={`${character}-${index}`}
@@ -922,28 +928,48 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     }
   }
 
-  // A traveling reader supplies the words, but an illustrated stop can also show the scene.
-  const fieldSceneId =
-    props.showScene &&
-    fieldNotes &&
-    quest.questType === "event" &&
-    quest.content.postDialogue?.field &&
-    (activeObjective?.sceneBackground || activeObjective?.sceneCharacters?.length)
+  // A journal stays open between pages. A field illustration belongs to one stop.
+  const opening = quest.content.objectives[0];
+  const journal =
+    !showScene &&
+    isLogbookDialog &&
+    !!activeObjective.sceneBackground &&
+    quest.questType === "overworld" &&
+    quest.consecutiveObjectives &&
+    !quest.teamEnabled &&
+    !quest.content.postDialogue &&
+    opening?.task === "dialog" &&
+    opening.liveSpeaker &&
+    quest.content.objectives.every(
+      (o) =>
+        (o.task === "dialog" && !o.overworldPlacementId) ||
+        o.task === "win_quest" ||
+        o.task === "fail_quest",
+    );
+  const fieldSceneId = journal
+    ? abandonIdentity
+    : props.showScene &&
+        fieldNotes &&
+        quest.questType === "event" &&
+        quest.content.postDialogue?.field &&
+        (activeObjective?.sceneBackground || activeObjective?.sceneCharacters?.length)
       ? activeObjective.id
       : undefined;
   const [illustratedId, setIllustratedId] = useState<string>();
   const showFieldScene = !!fieldSceneId && illustratedId === fieldSceneId;
 
   // Query to fetch the assets
-  const { data: gameAssets } = api.gameAsset.getSceneAssets.useQuery(
-    { assetIds },
-    { enabled: (!!showScene || showFieldScene) && assetIds.length > 0 },
-  );
+  const { data: gameAssets, isLoading: loadingScene } =
+    api.gameAsset.getSceneAssets.useQuery(
+      { assetIds },
+      { enabled: (!!showScene || showFieldScene) && assetIds.length > 0 },
+    );
 
-  // Defaults for the scene
-  const background =
-    gameAssets?.filter((asset) => asset.type === "SCENE_BACKGROUND")?.[0]?.image ||
-    IMG_SCENE_BACKGROUND;
+  // The default backdrop is a real location. Don't flash it between illustrated pages.
+  const background = loadingScene
+    ? undefined
+    : gameAssets?.find((asset) => asset.type === "SCENE_BACKGROUND")?.image ||
+      IMG_SCENE_BACKGROUND;
   // The cast stands in the order the content names it. Lemu is drawn with her current
   // portrait wherever a scene names her, and leads every Academy Trials scene.
   const cast = (gameAssets ?? [])
@@ -1446,7 +1472,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             }
           >
             <summary className="cursor-pointer font-semibold">
-              View illustration
+              {journal ? "View illustrations" : "View illustration"}
             </summary>
             {showFieldScene && (
               <QuestDialogScene background={background} characters={characters} />
