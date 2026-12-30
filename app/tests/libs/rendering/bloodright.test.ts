@@ -115,6 +115,21 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     expect(setAnimating.mock.calls.at(-1)?.[0]).toBe(false);
     expect(levels[0]).toBe(0);
     expect(sparks?.children.some((sprite) => sprite.visible)).toBe(false);
+
+    // Refunding one settled branch needs only the fade before ambient rendering resumes.
+    scene.setActive(["a", "b", "c", "d"]);
+    frame(15000, true);
+    scene.setActive(["a", "b", "c"]);
+    frame(16000, false);
+    frame(16300, false);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    expect(levels[3 * 4]).toBeGreaterThan(0);
+    frame(17400, false);
+    expect(levels[3 * 4]).toBe(0);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
+    render.mockClear();
+    frame(17450, false);
+    expect(render).not.toHaveBeenCalled();
   } finally {
     scene.dispose();
     stage.destroy({ children: true });

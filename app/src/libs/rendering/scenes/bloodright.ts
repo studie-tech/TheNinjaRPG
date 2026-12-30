@@ -115,36 +115,34 @@ export const createBloodrightScene = async (options: {
     );
     emblemQuad.mesh.position.set(centerX, centerY);
 
-    const branches = new Map(
-      ring.places.map(({ angle }, index) => {
-        const uniforms = new UniformGroup({
-          uHue: vec3(hue),
-          uLevel: float(0),
-          uRun: float(1),
-          uAge: float(0),
-          uStart: float(ring.branchStart),
-        });
-        const quad = createQuad(bloodrightBranchFragment, { branch: uniforms }, [
-          BLOODRIGHT_EMBLEM_EDGE - BRANCH_REACH,
-          -BRANCH_REACH,
-          ring.branchStart + BRANCH_REACH,
-          BRANCH_REACH,
-        ]);
-        quad.mesh.position.set(centerX, centerY);
-        quad.mesh.rotation = angle - Math.PI / 2;
-        const branch = {
-          angle,
-          uniforms,
-          quad,
-          line: createLevel(),
-          beam: createLevel(),
-          preview: createLevel(),
-          litAt: 0,
-          isArriving: false,
-        };
-        return [optionIds[index] ?? "", branch] as const;
-      }),
-    );
+    const branches = ring.places.map(({ angle }, index) => {
+      const uniforms = new UniformGroup({
+        uHue: vec3(hue),
+        uLevel: float(0),
+        uRun: float(1),
+        uAge: float(0),
+        uStart: float(ring.branchStart),
+      });
+      const quad = createQuad(bloodrightBranchFragment, { branch: uniforms }, [
+        BLOODRIGHT_EMBLEM_EDGE - BRANCH_REACH,
+        -BRANCH_REACH,
+        ring.branchStart + BRANCH_REACH,
+        BRANCH_REACH,
+      ]);
+      quad.mesh.position.set(centerX, centerY);
+      quad.mesh.rotation = angle - Math.PI / 2;
+      return {
+        id: optionIds[index] ?? "",
+        angle,
+        uniforms,
+        quad,
+        line: createLevel(),
+        beam: createLevel(),
+        preview: createLevel(),
+        litAt: 0,
+        isArriving: false,
+      };
+    });
 
     const root = new Container({ label: "bloodright-picture" });
     const flare = new Sprite(glow);
@@ -161,7 +159,7 @@ export const createBloodrightScene = async (options: {
     root.addChild(
       new Sprite(lightTexture),
       emblemQuad.mesh,
-      ...[...branches.values()].map(({ quad }) => quad.mesh),
+      ...branches.map(({ quad }) => quad.mesh),
       flare,
       flash,
       sparks.container,
@@ -171,7 +169,7 @@ export const createBloodrightScene = async (options: {
       for (const { dispose } of [
         lightQuad,
         emblemQuad,
-        ...[...branches.values()].map(({ quad }) => quad),
+        ...branches.map(({ quad }) => quad),
       ])
         dispose();
       for (const texture of [lightTexture, noise, glow]) texture.destroy(true);
@@ -194,15 +192,16 @@ export const createBloodrightScene = async (options: {
     const apply = (ids: readonly string[], time: number, isInstant: boolean) => {
       // An active option missing from the ring still counts toward the emblem.
       const next = new Set(ids);
-      if (next.size === active.size && ids.every((id) => active.has(id))) return;
+      const hasActivation = ids.some((id) => !active.has(id));
+      if (!hasActivation && next.size === active.size) return;
       const before = Math.min(active.size, BLOODRIGHT_STAGES);
       const after = Math.min(next.size, BLOODRIGHT_STAGES);
       const arrival = time + (isInstant ? 0 : RUN_SECONDS);
       const burn = isInstant ? 0 : BURN_SECONDS;
       const cool = isInstant ? 0 : COOL_SECONDS;
-      for (const [id, branch] of branches) {
-        const isOn = next.has(id);
-        if (isOn === active.has(id)) continue;
+      for (const branch of branches) {
+        const isOn = next.has(branch.id);
+        if (isOn === active.has(branch.id)) continue;
         if (isOn) {
           moveLevel(branch.line, 1, time, 0);
           moveLevel(branch.beam, 1, arrival, burn, isInstant ? 0 : 0.9);
@@ -240,7 +239,11 @@ export const createBloodrightScene = async (options: {
         isBurstDue = false;
       }
       active = next;
-      quietFrom = time + (isInstant ? 0 : active.size ? 6 : REFUND_FADE_SECONDS);
+      // A partial refund can overlap another branch's activation.
+      if (isInstant) quietFrom = time;
+      else if (hasActivation) quietFrom = time + 6;
+      else
+        quietFrom = Math.max(active.size ? quietFrom : 0, time + REFUND_FADE_SECONDS);
       lightDrawnAt = Number.NEGATIVE_INFINITY;
     };
 
@@ -253,8 +256,8 @@ export const createBloodrightScene = async (options: {
         apply(requested, time, isStill);
         requested = null;
       }
-      for (const [id, branch] of branches) {
-        const isPreviewed = id === previewed && !active.has(id);
+      for (const branch of branches) {
+        const isPreviewed = branch.id === previewed && !active.has(branch.id);
         if (branch.preview.to === Number(isPreviewed)) continue;
         moveLevel(branch.preview, Number(isPreviewed), time, isStill ? 0 : 0.25);
         quietFrom = Math.max(quietFrom, time + 0.4);
@@ -263,7 +266,7 @@ export const createBloodrightScene = async (options: {
         // Motion can stop between activation and arrival, with no change to the active set.
         for (const level of [...stages, full, warmth])
           moveLevel(level, level.to, time, 0);
-        for (const branch of branches.values()) {
+        for (const branch of branches) {
           for (const level of [branch.line, branch.beam, branch.preview])
             moveLevel(level, level.to, time, 0);
           branch.litAt = time - RUN_SECONDS;
@@ -282,7 +285,7 @@ export const createBloodrightScene = async (options: {
 
       let beam = 0;
       light.uniforms.uBeams.fill(0);
-      for (const branch of branches.values()) {
+      for (const branch of branches) {
         const { uniforms } = branch.uniforms;
         const progress = Math.min(1, (time - branch.litAt) / RUN_SECONDS);
         const preview = levelAt(branch.preview, time);
@@ -469,7 +472,7 @@ const createSparks = (texture: Texture, hue: Channels, frame: BloodrightFrame) =
 const between = (low: number, high: number) => low + Math.random() * (high - low);
 
 /**
- * Four octaves of tiling value noise. Every shaft, shimmer and burning edge samples this one
+ * Five octaves of tiling value noise. Every shaft, shimmer and burning edge samples this one
  * texture; a fixed seed keeps the picture the same on every visit.
  */
 const createNoiseTexture = () => {
@@ -648,7 +651,7 @@ const SPARKS = {
   }
 >;
 
-/** An empty ring can rest once the light and any sparks from the last burst fade. */
+/** A refund needs full speed only until the light and any sparks from the last burst fade. */
 const REFUND_FADE_SECONDS = Math.max(
   COOL_SECONDS,
   ...Object.values(SPARKS).map(({ life }) => life[1]),

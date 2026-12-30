@@ -25,6 +25,7 @@ import { isStaffMember } from "@/utils/permissions";
 import { safeLocalStorageSetItem } from "@/utils/storage";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
 
+/** Shares option purchases, refunds and feedback across the picture and list views. */
 export const Bloodright = () => {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     seichiSilver: u.seichiSilver,
@@ -56,16 +57,11 @@ export const Bloodright = () => {
     purchase.reset();
     refund.mutate({ optionId });
   };
-  const errors = (
-    <>
-      {[purchase.data, refund.data].map((result, index) =>
-        result && !result.success ? (
-          <p key={index} role="alert" className="text-destructive">
-            {result.message}
-          </p>
-        ) : null,
-      )}
-    </>
+  const result = purchase.data ?? refund.data;
+  const error = result && !result.success && (
+    <p role="alert" className="text-destructive">
+      {result.message}
+    </p>
   );
   const summary = (
     <>
@@ -258,7 +254,7 @@ export const Bloodright = () => {
               {current ? "Activate option" : "Awaiting content update"}
             </Button>
           )}
-          {errors}
+          {error}
         </Modal>
       )}
       {purchased
@@ -279,7 +275,7 @@ export const Bloodright = () => {
             Refund this option at its original purchase cost?
           </Confirm>
         ))}
-      {(!selected || !isOpen) && errors}
+      {(!selected || !isOpen) && error}
     </div>
   );
 };
