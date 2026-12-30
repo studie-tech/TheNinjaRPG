@@ -69,6 +69,7 @@ import { chunkArray } from "@/utils/array";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { hasEndDatePassed, regenTicksSince, secondsFromDate } from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
+import { isHuntingAdventure } from "@/validators/encounter";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 
 /**
@@ -171,7 +172,11 @@ export const assignQuestToUser = async (args: {
       "Your companion is completing this contract. Return it before restarting.",
     );
 
-  if (questData.questType === "hunting" && source !== "pet_task")
+  if (
+    questData.questType === "hunting" &&
+    source !== "pet_task" &&
+    !(source === "ui" && isHuntingAdventure(questData))
+  )
     return errorResponse(
       "New hunts are available on the Hunter contract board. Existing hunting quests can still be completed.",
     );

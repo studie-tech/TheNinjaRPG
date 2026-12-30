@@ -64,6 +64,7 @@ import {
 } from "@/server/utils/sectorMap";
 import { getRandomElement } from "@/utils/array";
 import { canChangeContent } from "@/utils/permissions";
+import { getUtcDayKey } from "@/utils/time";
 import { huntingHabitatSchema } from "@/validators/hunting";
 import { sectorIdSchema } from "@/validators/travel";
 import {
@@ -223,7 +224,7 @@ export const huntingRouter = createTRPCRouter({
   getBoard: protectedProcedure.query(async ({ ctx }) => {
     const [user, habitats, session, progress, materials, creatures] = await Promise.all(
       [
-        findUserDataForGetBoard(ctx.drizzle, ctx),
+        findUserDataForGetBoard(ctx.drizzle, ctx, getUtcDayKey()),
         listHuntingHabitats(ctx.drizzle),
         findHuntingSessionForUser(ctx.drizzle, ctx),
         listHuntingProgressForGetBoard(ctx.drizzle, ctx),
@@ -259,7 +260,7 @@ export const huntingRouter = createTRPCRouter({
       )?.map((r) => r.itemId),
     );
     return {
-      user,
+      user: user && { ...user, hasAdventure: Number(user.hasAdventure) === 1 },
       habitats: visibleHabitats,
       session,
       progress,

@@ -8,6 +8,7 @@ import * as RewardChoice from "@/layout/RewardChoice";
 import * as toast from "@/libs/toast";
 import { questsRouter } from "@/server/api/routers/quests";
 import { updateUserCache } from "@/utils/userCache";
+import { QuestReward } from "@/validators/rewardPackages";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -88,7 +89,8 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 
-const mount = (dispatch: boolean | string = false) => {
+const mount = (dispatch: boolean | string = false, hasPayout = true) => {
+  const reward = QuestReward.parse({ reward_hunter_items: hasPayout });
   const trpcClient = fakeTrpcClient(async (path, input) => {
     if (path === "quests.getPetTask") return task;
     if (path === "quests.specificQuests")
@@ -99,6 +101,7 @@ const mount = (dispatch: boolean | string = false) => {
           questType: "hunting",
           questRank: "D",
           petTaskMinutes: 30,
+          content: { reward },
           entryRequirements: [],
         },
         {
@@ -154,6 +157,7 @@ const mount = (dispatch: boolean | string = false) => {
           questId="contract"
           questName="Hunt creature"
           minutes={30}
+          reward={reward}
           entryRequirements={[]}
         />
       ) : (
@@ -238,6 +242,21 @@ it("confirms the selected contract duration and final-only rewards before dispat
     expect(start).toHaveBeenCalledWith({ petId: "pet", questId: "contract" }),
   );
 });
+
+it.each([false, true, "contract"])(
+  "warns before completing an empty contract from %s",
+  async (entry) => {
+    const view = mount(entry, false);
+    const [send] = await view.findAllByRole("button", { name: "Send companion" });
+    fireEvent.click(send!);
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain(
+      "completing the quest but pays no quest rewards",
+    );
+    expect(dialog.textContent).not.toContain("associated profession drops");
+    expect(start).not.toHaveBeenCalled();
+  },
+);
 
 it("preserves a rejected dispatch with visible feedback and a usable retry", async () => {
   start.mockReturnValue({

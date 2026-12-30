@@ -49,7 +49,7 @@ interface QuestPickerProps {
   activeQuestId?: string;
   setActiveQuestId?: React.Dispatch<React.SetStateAction<string>>;
   /** Keep only quests this accepts, e.g. the Academy's Leads or ANBU HQ without them. */
-  filterQuest?: (quest: { id: string }) => boolean;
+  filterQuest?: (quest: { id: string; huntingAdventure?: boolean }) => boolean;
   /** Quests listed first, in this order, such as the current story chapter. */
   pinnedQuestIds?: readonly string[];
   /** Render nothing when no quest is available instead of the unavailable text. */
@@ -366,6 +366,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                           questId={quest.id}
                           questName={quest.name}
                           minutes={quest.petTaskMinutes}
+                          reward={quest.content.reward}
                           entryRequirements={quest.entryRequirements}
                         />
                       )}
@@ -450,6 +451,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               questId={quest.id}
                               questName={quest.name}
                               minutes={quest.petTaskMinutes}
+                              reward={quest.content.reward}
                               entryRequirements={quest.entryRequirements}
                             />
                           )}

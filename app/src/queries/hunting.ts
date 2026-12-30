@@ -6,10 +6,13 @@ import {
   and,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNull,
+  lte,
   notExists,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -21,6 +24,7 @@ import {
   huntingReceipt,
   huntingSession,
   item,
+  quest,
   sectorMap,
   type UserData,
   userData,
@@ -49,13 +53,37 @@ export const selectHuntingSessionForGetSession = (
     )
     .where(eq(huntingSession.userId, ctx.userId));
 
-/** Build the `userData` lookup for `getBoard`, using predicates on `userId`. */
+/** Only the board checks for a published story. Trail refreshes never scan quests. */
 export const findUserDataForGetBoard = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   ctx: { userId: string },
+  boardDay?: string,
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
+    extras: {
+      hasAdventure: (boardDay
+        ? exists(
+            client
+              .select({ id: quest.id })
+              .from(quest)
+              .where(
+                and(
+                  eq(quest.questType, "hunting"),
+                  eq(quest.hidden, false),
+                  eq(quest.consecutiveObjectives, true),
+                  eq(quest.teamEnabled, false),
+                  or(isNull(quest.startsAt), lte(quest.startsAt, boardDay)),
+                  or(isNull(quest.endsAt), gt(quest.endsAt, boardDay)),
+                  sql`JSON_EXTRACT(${quest.content}, '$.postDialogue.meeting.reader') IS NOT NULL`,
+                ),
+              ),
+          )
+        : sql`false`
+      )
+        .mapWith(Number)
+        .as("hasAdventure"),
+    },
     columns: {
       occupation: true,
       huntingExperience: true,

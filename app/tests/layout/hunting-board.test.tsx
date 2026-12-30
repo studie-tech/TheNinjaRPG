@@ -50,6 +50,7 @@ let user: {
   sector: number;
   status: string;
   huntingExperience?: number;
+  hasAdventure?: boolean;
 };
 let currentSession: typeof session | null;
 let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
@@ -610,6 +611,20 @@ it.each([0, 12])(
     expect(view.getByRole("dialog")).toBeTruthy();
   },
 );
+
+it("mounts the adventure listing only while the board has a published story", () => {
+  const load = vi.fn(() => <p>Hunting adventures</p>);
+  const Stories = () => load();
+  const board = () => <HuntingBoard adventures={<Stories />} />;
+  const view = render(board());
+  expect(load).not.toHaveBeenCalled();
+  user.hasAdventure = true;
+  view.rerender(board());
+  expect(view.getByText("Hunting adventures")).toBeTruthy();
+  user.hasAdventure = false;
+  view.rerender(board());
+  expect(view.queryByText("Hunting adventures")).toBeNull();
+});
 
 it("keeps a physical encounter on its map without replacing legacy arrival controls", () => {
   user.sector = session.sector;

@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { RouterOutputs } from "@/app/_trpc/client";
+import { type ReactNode, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,10 +33,12 @@ import type { HuntingReceipt } from "@/validators/hunting";
 export function HuntingBoard({
   victory,
   onStarted,
+  adventures,
   sessionOnly = false,
 }: {
   victory?: HuntingReceipt;
   onStarted?: () => void;
+  adventures?: ReactNode;
   sessionOnly?: boolean;
 }) {
   const router = useRouter();
@@ -111,7 +112,7 @@ export function HuntingBoard({
     }))
     .filter((h) => h.content.contracts.length > 0);
   if (board.isLoading) return <Loader explanation="Loading hunting contracts" />;
-  return (
+  const contracts = (
     <ContentBox
       title="Hunting contracts"
       subtitle="Choose a target, travel, prepare and fight"
@@ -463,6 +464,12 @@ export function HuntingBoard({
         )}
       </div>
     </ContentBox>
+  );
+  return (
+    <>
+      {contracts}
+      {user?.occupation === "HUNTER" && user.hasAdventure && adventures}
+    </>
   );
 }
 

@@ -9,7 +9,9 @@ import * as tutorial from "@/hooks/tutorial";
 import * as questStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Accordion from "@/layout/Accordion";
 import * as ContentBox from "@/layout/ContentBox";
+import * as Hunting from "@/layout/HuntingBoard";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
+import OccupationHunter from "@/layout/OccupationHunter";
 import QuestPicker from "@/layout/QuestPicker";
 import * as teams from "@/layout/QuestTeams";
 import { StoryMissionPicker } from "@/layout/StoryMissionPicker";
@@ -191,6 +193,26 @@ it("opens a shown quest when the active quest of that type is filtered out", () 
   );
   expect(screen.getByText("Quest chapter (open)")).toBeDefined();
   expect(screen.queryByText(/Quest lead/)).toBeNull();
+});
+
+it("offers only eligible adventures alongside the wildlife board", () => {
+  mockUserContextValue({
+    data: { occupation: "HUNTER", level: 50, sector: 1, questData: [], userQuests: [] },
+  });
+  vi.spyOn(Hunting, "HuntingBoard").mockImplementation(({ adventures }) => (
+    <>{adventures}</>
+  ));
+  const listings = [quest("habitat"), { ...quest("crossing"), huntingAdventure: true }];
+  Object.assign(client.api.quests.specificQuests, {
+    useQuery: () => ({ data: listings }),
+  });
+  const view = render(<OccupationHunter />);
+  expect(screen.getByText("Quest crossing (open)")).toBeTruthy();
+  expect(screen.queryByText(/Quest habitat/)).toBeNull();
+  listings.pop();
+  view.rerender(<OccupationHunter />);
+  expect(screen.queryByText(/Quest crossing/)).toBeNull();
+  expect(screen.queryByText(/No quests available/)).toBeNull();
 });
 
 it("leaves every quest folded when auto-open is off and none is in progress", () => {

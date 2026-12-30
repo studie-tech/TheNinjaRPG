@@ -493,12 +493,8 @@ const renderWarnings = (warnings: { title: string; msg: string }[]) => {
   );
 };
 
-/**
- * Renders the tips for hunting quests
- * @param quest - The quest to render the tips for
- * @returns The tips for hunting quests
- */
-const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
+/** Distinguish wildlife habitats from authored adventures and unattended tasks. */
+const renderHuntingTips = () => {
   return (
     <div className="space-y-4">
       <Alert>
@@ -510,10 +506,11 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
 
       <div className="space-y-3 text-sm">
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <h4 className="mb-2 font-medium text-blue-900">Availability</h4>
+          <h4 className="mb-2 font-medium text-blue-900">Hunting adventures</h4>
           <p className="text-blue-800">
-            This quest will only be available to hunters with the appropriate hunting
-            rank.
+            Set up ordinary wildlife in hunting habitats. For a solo adventure, use
+            consecutive objectives, a dialogue choice and a private map speaker.
+            Eligible Hunters can start it from Jobs while it is published and open.
           </p>
         </div>
 
@@ -535,14 +532,11 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
         </div>
 
         <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-          <h4 className="mb-2 font-medium text-purple-900">Location Encounters</h4>
+          <h4 className="mb-2 font-medium text-purple-900">Companion tasks</h4>
           <p className="text-purple-800">
-            Use the{" "}
-            <code className="rounded bg-purple-100 px-1">
-              win_encounter_at_location
-            </code>{" "}
-            objective to send off the user to win random encounters at specific
-            locations.
+            When you enable companion tasks, put the unattended payout in the quest
+            reward. Companions skip battles and choices, including rewards attached to
+            individual endings.
           </p>
         </div>
 
@@ -559,12 +553,8 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
   );
 };
 
-/**
- * Renders the tips for gathering quests
- * @param quest - The quest to render the tips for
- * @returns The tips for gathering quests
- */
-const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
+/** Explain which objectives can become physical resources on the map. */
+const renderGatheringTips = () => {
   return (
     <div className="space-y-4">
       <Alert>
@@ -576,10 +566,12 @@ const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
 
       <div className="space-y-3 text-sm">
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <h4 className="mb-2 font-medium text-blue-900">Objective Type</h4>
+          <h4 className="mb-2 font-medium text-blue-900">World sources</h4>
           <p className="text-blue-800">
-            Use the <code className="rounded bg-blue-100 px-1">collect_item</code>{" "}
-            objective to set up gathering requirements.
+            Start with a solo quest and one timed collect_item objective. Pick the
+            items, set a random location and choose a plant, ore or crystal under World
+            source. Preferred ground guides placement. For random sectors, Globe terrain
+            and Source frequency control distribution.
           </p>
         </div>
 
@@ -605,20 +597,19 @@ const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
         </div>
 
         <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-          <h4 className="mb-2 font-medium text-purple-900">Random Drops</h4>
+          <h4 className="mb-2 font-medium text-purple-900">Companion tasks</h4>
           <p className="text-purple-800">
-            Do not set{" "}
-            <code className="rounded bg-purple-100 px-1">collectItemIds</code> if you
-            only want random drops from gathering activities.
+            Put the unattended payout in the quest reward. Companions skip objective
+            rewards, including bonuses for gathering a material in person.
           </p>
         </div>
 
         <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
-          <h4 className="mb-2 font-medium text-orange-900">Collection Time</h4>
+          <h4 className="mb-2 font-medium text-orange-900">Adventures</h4>
           <p className="text-orange-800">
-            Set the{" "}
-            <code className="rounded bg-orange-100 px-1">collect_time_minutes</code> to
-            configure how long each collection action takes.
+            Use a separate adventure for an ambush, a fixed tile or a sequence of
+            objectives. Solo adventures with consecutive objectives and a dialogue
+            choice can include a private map speaker.
           </p>
         </div>
       </div>

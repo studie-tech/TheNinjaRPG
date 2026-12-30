@@ -530,6 +530,16 @@ export function isReaderChoice(o: EncounterQuest["content"]["objectives"][number
   );
 }
 
+/** A published solo adventure with its own speaker can be played alongside habitat hunts. */
+export function isHuntingAdventure(quest: EncounterQuest & { hidden: boolean }) {
+  return (
+    quest.questType === "hunting" &&
+    !quest.hidden &&
+    !!quest.content.postDialogue?.meeting?.reader &&
+    !encounterProblem(quest)
+  );
+}
+
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: EncounterQuest) {
   const { encounter, objectives, postDialogue: visit } = quest.content;

@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as sheet from "@/components/ui/sheet";
-import { BloodlineHelper } from "@/layout/ContentHelp";
-import * as UserContext from "@/utils/UserContext";
+import { BloodlineHelper, QuestHelper } from "@/layout/ContentHelp";
 import { mockUserContextValue } from "../setup/userContext";
 
 beforeEach(() => {
@@ -57,6 +56,16 @@ afterEach(() => {
 
 describe("content helper sheet", () => {
   const helper = <BloodlineHelper bloodline={{ name: "Sharingan", rank: "A" }} />;
+
+  it("explains how field work and companion payouts differ", () => {
+    const view = render(<QuestHelper quest={{ questType: "gathering" }} />);
+    fireEvent.click(view.getByText("open"));
+    expect(view.getByText(/Preferred ground/)).toBeTruthy();
+    expect(view.getByText(/Companions skip objective rewards/)).toBeTruthy();
+    view.rerender(<QuestHelper quest={{ questType: "hunting" }} />);
+    expect(view.getByText(/ordinary wildlife in hunting habitats/)).toBeTruthy();
+    expect(view.getByText(/Companions skip battles and choices/)).toBeTruthy();
+  });
 
   it("starts closed and opens on request", () => {
     const view = render(helper);

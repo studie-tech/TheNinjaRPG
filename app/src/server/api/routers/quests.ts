@@ -276,6 +276,7 @@ import {
   fieldBattles,
   homeGreetings,
   isFarmLesson,
+  isHuntingAdventure,
   isVillageStop,
   missingFieldPost,
   missingPost,
@@ -551,6 +552,9 @@ export const questsRouter = createTRPCRouter({
           : undefined,
       ]);
       return available.map((entry) => ({
+        ...(user.occupation === "HUNTER" &&
+          isHuntingAdventure(entry) &&
+          isQuestRankAllowed(entry, user) && { huntingAdventure: true }),
         ...(destinations?.has(entry.id)
           ? {
               fieldDestination: destinations.get(entry.id),

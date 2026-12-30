@@ -17,6 +17,7 @@ import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
+import { getRewardArray } from "@/libs/objectives";
 import {
   isPetTaskContract,
   PET_TASK_IN_PROGRESS_MESSAGE,
@@ -30,6 +31,7 @@ import { formatSecondsToTimeDisplay } from "@/utils/time";
 import { useRequiredUserDataSelector, useRequiredUserInfo } from "@/utils/UserContext";
 import type { VillagePost } from "@/validators/encounter";
 import type { PetTask } from "@/validators/petTasks";
+import type { QuestRewardType } from "@/validators/rewardPackages";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Compact task management for the selected companion; the accepted task stays visible after job changes. */
@@ -158,9 +160,8 @@ export const PetTasks = ({ petId, visit }: { petId: string; visit?: PetTask }) =
       ) : (
         <>
           <p className="text-muted-foreground text-sm">
-            Send one companion on an enabled profession contract. The final quest reward
-            and usual profession drops are paid on return; objectives and intermediate
-            rewards are not simulated.
+            Send one companion on a profession contract. Companions collect the quest’s
+            completion reward and skip individual objectives.
           </p>
           <p className="text-muted-foreground text-sm">
             {petTaskRequirementsText(user.rank)}
@@ -211,6 +212,7 @@ export const PetTasks = ({ petId, visit }: { petId: string; visit?: PetTask }) =
               >
                 <PetTaskTerms
                   minutes={selected.petTaskMinutes}
+                  reward={selected.content.reward}
                   entryRequirements={selected.entryRequirements}
                 />
               </Confirm>
@@ -279,6 +281,7 @@ export function CompanionPostTask({
       questId={quest.id}
       questName={quest.name}
       minutes={quest.petTaskMinutes}
+      reward={quest.content.reward}
       entryRequirements={quest.entryRequirements}
     />
   );
@@ -289,11 +292,13 @@ export const PetTaskDispatch = ({
   questId,
   questName,
   minutes,
+  reward,
   entryRequirements,
 }: {
   questId: string;
   questName: string;
   minutes: number;
+  reward: QuestRewardType;
   entryRequirements: EntryRequirement[];
 }) => {
   const { data: user } = useRequiredUserDataSelector((u) => ({
@@ -389,7 +394,11 @@ export const PetTaskDispatch = ({
             }
             onAccept={() => start.mutate({ petId: selected.id, questId })}
           >
-            <PetTaskTerms minutes={minutes} entryRequirements={entryRequirements} />
+            <PetTaskTerms
+              minutes={minutes}
+              reward={reward}
+              entryRequirements={entryRequirements}
+            />
           </Confirm>
         </div>
       )}
@@ -400,16 +409,27 @@ export const PetTaskDispatch = ({
 /** Both entry points explain the same unattended reward contract and any normal entry charge. */
 const PetTaskTerms = ({
   minutes,
+  reward,
   entryRequirements,
 }: {
   minutes: number;
+  reward: QuestRewardType;
   entryRequirements: EntryRequirement[];
 }) => (
   <p>
     Your companion will be unavailable for {formatSecondsToTimeDisplay(minutes * 60)}{" "}
-    and until you collect its results or return it without rewards. It receives only the
-    final quest reward and usual profession drops. Objectives and intermediate rewards
-    are not simulated.
+    and until you collect its results or return it without rewards.{" "}
+    {getRewardArray(reward).length ? (
+      <>
+        It receives only the final quest reward and any associated profession drops.
+        Objectives and intermediate rewards are not simulated.
+      </>
+    ) : (
+      <strong>
+        Collecting this task counts as completing the quest but pays no quest rewards.
+        Play it yourself to earn any objective rewards.
+      </strong>
+    )}
     {entryRequirements.length > 0 && (
       <>
         {" "}
