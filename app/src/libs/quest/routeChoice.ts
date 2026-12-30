@@ -222,6 +222,7 @@ function getDeliveryRouteChange(quest: Quest, tracker: QuestTrackerType) {
     answer,
     nextObjectiveId: other.id,
     medical: false,
+    delivery: active,
     label: "Change delivery reply",
     description: `Switch to “${reply.text}” without handing anything over. You can’t switch back.`,
   };

@@ -38,6 +38,7 @@ import {
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
 import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -54,6 +55,7 @@ import { getUnique } from "@/utils/grouping";
 import {
   formatSecondsToTimeDisplay,
   getCollectDeadline,
+  hasEndDatePassed,
   reduceActivitySeconds,
   secondsPassed,
 } from "@/utils/time";
@@ -261,6 +263,32 @@ export const hasPendingQuestTimer = (trackers?: QuestTrackerType[] | null) =>
       !t.failed &&
       (!!t.fieldWork?.timer || t.goals.some((g) => g.timestamp && !g.done)),
   ) ?? false;
+
+/** A reader may reveal the delivery after arrival. Let the player hand it over without taking another step. */
+export function pendingFieldDelivery(user: NonNullable<UserWithRelations>) {
+  if (user.status !== "AWAKE" || hasLiveMinigameProtection(user)) return;
+  for (const entry of user.userQuests) {
+    const { quest } = entry;
+    if (quest?.questType !== "event" || quest.hidden || hasEndDatePassed(quest.endsAt))
+      continue;
+    const tracker = user.questData?.find((t) => t.id === entry.questId);
+    if (!tracker || tracker.fieldWork) continue;
+    const route = getQuestRouteChange(entry, tracker);
+    if (!route || !("delivery" in route)) continue;
+    const { delivery } = route;
+    if (delivery.sectorType !== "specific" || !isLocationObjective(user, delivery))
+      continue;
+    const goal = tracker.goals.find((g) => g.id === delivery.id);
+    if (
+      !goal ||
+      (goal.sector ?? user.sector) !== user.sector ||
+      (goal.longitude ?? user.longitude) !== user.longitude ||
+      (goal.latitude ?? user.latitude) !== user.latitude
+    )
+      continue;
+    return { attempt: entry.id, objectiveId: delivery.id, name: delivery.item_name };
+  }
+}
 
 /** Only unbound scenery on the player's tile can finish while the logbook is closed. */
 export const timedPickup = (user: NonNullable<UserWithRelations>) => {

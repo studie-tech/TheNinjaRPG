@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test";
 import { getActiveObjective } from "@/libs/objectives";
+import { pendingFieldDelivery } from "@/libs/quest";
 import { getQuestRouteChange, hasPendingRouteChoice } from "@/libs/quest/routeChoice";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
@@ -139,4 +140,41 @@ it("leaves closed, team, isolated and failed attempts alone", () => {
     Object.assign(tracker, patch);
     expect(change()).toBeUndefined();
   }
+});
+
+it("offers the promised parcel on the map only at the saved delivery location", () => {
+  const { entry, user, objectives, tracker } = setup();
+  Object.assign(objectives[2]!, {
+    sectorType: "specific",
+    sector: 1,
+    longitude: 0,
+    latitude: 7,
+    item_name: "Parcel",
+  });
+  const here = { ...user, status: "AWAKE" as const, longitude: 0, latitude: 7 };
+  const expected = { attempt: entry.id, objectiveId: "give", name: "Parcel" };
+  expect(pendingFieldDelivery(here)).toEqual(expected);
+  expect(pendingFieldDelivery(structuredClone(here))).toEqual(expected);
+  for (const patch of [
+    { sector: 2 },
+    { longitude: 1 },
+    { latitude: 0 },
+    { status: "BATTLE" },
+  ] as const)
+    expect(pendingFieldDelivery({ ...here, ...patch })).toBeUndefined();
+  Object.assign(tracker.goals[2]!, { sector: 1, longitude: 2, latitude: 7 });
+  expect(pendingFieldDelivery(here)).toBeUndefined();
+  tracker.goals[2]!.longitude = 0;
+  expect(pendingFieldDelivery(here)).toEqual(expected);
+  entry.quest.hidden = true;
+  expect(pendingFieldDelivery(here)).toBeUndefined();
+  entry.quest.hidden = false;
+  entry.quest.endsAt = "1999-01-01";
+  expect(pendingFieldDelivery(here)).toBeUndefined();
+  entry.quest.endsAt = null;
+  tracker.goals[1]!.selectedNextObjectiveId = "lost";
+  expect(pendingFieldDelivery(here)).toBeUndefined();
+  tracker.goals[1]!.selectedNextObjectiveId = "give";
+  tracker.goals[2]!.done = true;
+  expect(pendingFieldDelivery(here)).toBeUndefined();
 });

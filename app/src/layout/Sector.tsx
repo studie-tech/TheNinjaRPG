@@ -134,6 +134,7 @@ import {
   getActiveObjectives,
   getArrivalQuestTriggers,
   getBoundObjectiveCandidates,
+  pendingFieldDelivery,
   timedPickup,
 } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
@@ -3350,6 +3351,35 @@ const Sector = (props: SectorProps) => {
     },
   );
   const pickup = userData && timedPickup(userData);
+  const handoff = useSingleFlight();
+  const delivery =
+    props.isActive && thirdPerson && profile?.sector === sector && userData
+      ? pendingFieldDelivery(userData)
+      : undefined;
+  const deliver = () => {
+    const current = userRef.current;
+    if (
+      !delivery ||
+      !current ||
+      movePendingRef.current ||
+      walkAnimatingRef.current ||
+      current.sector !== sector
+    )
+      return;
+    const active = pendingFieldDelivery(current);
+    if (
+      active?.attempt !== delivery.attempt ||
+      active.objectiveId !== delivery.objectiveId
+    )
+      return;
+    // Use the ordinary arrival check only on request. Rendering this tile must never roll attackers.
+    void handoff
+      .run(true, async () => {
+        const result = await checkQuest();
+        if (!result.success) showMutationToast(result);
+      })
+      .catch(() => undefined);
+  };
   const gathers =
     props.isActive &&
     thirdPerson &&
@@ -3882,6 +3912,23 @@ const Sector = (props: SectorProps) => {
         data-map-hud=""
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
+        {delivery &&
+          travel.isReady &&
+          !isMoving &&
+          !isMapHeldByScene &&
+          !hasForegroundDialog &&
+          !props.showSorrounding &&
+          !pickup &&
+          !encounter && (
+            <Button
+              type="button"
+              className="pointer-events-auto h-auto max-w-full whitespace-normal"
+              disabled={handoff.isPending}
+              onClick={deliver}
+            >
+              {handoff.isPending ? "Delivering…" : `Deliver ${delivery.name}`}
+            </Button>
+          )}
         {pickup && props.isActive && !hasForegroundDialog && !props.showSorrounding && (
           <div className="rounded-lg border border-amber-200/50 bg-slate-950/90 px-3 py-2 text-sm text-amber-50 shadow-lg">
             {pickup.name} ·{" "}
