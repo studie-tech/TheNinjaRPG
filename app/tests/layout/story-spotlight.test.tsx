@@ -42,6 +42,7 @@ const ringTarget = ({
   parent = document.body,
   pathname = "/travel",
   item = null,
+  user,
   targets = ["story-target"],
   points = "full",
   isInGameMenu = false,
@@ -54,6 +55,7 @@ const ringTarget = ({
   parent?: HTMLElement;
   pathname?: string;
   item?: StoryDockItem | null;
+  user?: Parameters<typeof getStoryGuides>[0];
   targets?: string[];
   points?: "full" | "light";
   isInGameMenu?: boolean;
@@ -64,7 +66,7 @@ const ringTarget = ({
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => box;
   parent.append(target);
-  const guides = getStoryGuides(undefined, item, pathname);
+  const guides = getStoryGuides(user, item, pathname);
   if (!item)
     guides.guidance = {
       depth: { points },
@@ -274,6 +276,50 @@ describe("story spotlight", () => {
     view.nudge(2);
     expect(swell()).not.toBeNull();
     expect(swell()).not.toBe(first);
+  });
+
+  it("replays the light ring on the Global map once its tab is open", () => {
+    vi.useFakeTimers();
+    const chapter = BLACKSTEEL_CHAPTERS[1];
+    const { questId } = chapter;
+    const item = {
+      kind: "chapterActive",
+      chapter,
+      questId,
+      navigation: chapter.navigation,
+    } as const;
+    const user = {
+      sector: 42,
+      village: { name: "Horizon", sector: 177 },
+      userQuests: [
+        {
+          questId,
+          quest: { content: { objectives: [{ id: "c1", task: "minutes_training" }] } },
+        },
+      ],
+      questData: [{ id: questId, goals: [] }],
+    } as unknown as Parameters<typeof getStoryGuides>[0];
+    const view = ringTarget({ item, user, id: "tutorial-Global" });
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(layer()).toBeFalsy();
+    const show = vi.fn();
+    const tap = getStoryInstructionHandler(view.guides, view.target.id, show);
+    tap?.();
+    expect(show).toHaveBeenLastCalledWith(view.target);
+    view.target.removeAttribute("id");
+    const map = document.body.appendChild(document.createElement("div"));
+    map.id = "tutorial-global-map";
+    map.getBoundingClientRect = () => new DOMRect(10, 100, 360, 360);
+    tap?.();
+    expect(show).toHaveBeenLastCalledWith(map);
+    view.nudge(1);
+    act(() => vi.advanceTimersByTime(100));
+    expect(layer()).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(layer()).toBeFalsy();
+    expect(
+      getStoryGuides(user, { ...item, navigation: "G3" }, "/travel").guidance?.targets,
+    ).toEqual(["tutorial-Global"]);
   });
 
   it("finds a light pointer's target that loaded after tracking stopped", () => {
