@@ -260,6 +260,12 @@ const openJutsuTab = { "tutorial-Jutsu": "Open the Jutsu tab." };
 const specializationAssignIds = ["mind", "body", "resolve", "tactics"].map(
   (path) => `tutorial-specialization-assign-${path}`,
 );
+export const specializationAssignActions = Object.fromEntries(
+  specializationAssignIds.map((id) => [
+    id,
+    "Tap Assign, or tap another path to compare.",
+  ]),
+);
 // Only combat stats count toward a level, even when the grid also offers masteries.
 export const assignCombatStatsAction =
   "Tap Mind, Body, Resolve or Tactics, then Assign.";
@@ -463,12 +469,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "How do you want to fight? Each path raises <b>Offence</b> (harder hits) and <b>Defence</b> (softer blows), plus two of the stats your techniques draw on. <b>Advanced</b> lets you place each point yourself later.",
     action: assignCombatStatsAction,
     elementIds: assignElements,
-    elementActions: Object.fromEntries(
-      specializationAssignIds.map((id) => [
-        id,
-        "Tap Assign, or tap another path to compare.",
-      ]),
-    ),
+    elementActions: specializationAssignActions,
     // The other paths stay lit beside the chosen one's Assign, to be compared by a tap.
     marks: [{ selector: "#tutorial-specialization-options", label: "" }],
     page: "/profile/experience",

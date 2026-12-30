@@ -6,6 +6,7 @@ import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
 import {
   assignCombatStatsAction,
   levelUpTarget,
+  specializationAssignActions,
   specializationElements,
 } from "@/libs/tutorialSteps";
 import { getTutorialWay } from "@/libs/tutorialWay";
@@ -155,6 +156,7 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
     : [...levelUpTarget.elementIds, "tutorial-Character"];
   const actions: Partial<Record<string, string>> = {
     ...levelUpTarget.elementActions,
+    ...specializationAssignActions,
     "tutorial-open-notifications": "Open Notifications.",
     "tutorial-Simple": "Open the Simple tab.",
     "tutorial-Character": "Open the Character tab.",

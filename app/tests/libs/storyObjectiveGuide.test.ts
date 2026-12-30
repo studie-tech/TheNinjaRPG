@@ -226,6 +226,9 @@ describe("getStoryLevelGuide", () => {
     expect(there?.getAction(undefined)).toBe(
       "Tap Mind, Body, Resolve or Tactics, then Assign.",
     );
+    expect(there?.getAction("tutorial-specialization-assign-tactics")).toBe(
+      "Tap Assign, or tap another path to compare.",
+    );
   });
 
   it("points at the page's own Level up and its confirmation, or the way to the profile", () => {
