@@ -902,7 +902,11 @@ function MissionDialogue({
       className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
     >
       <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
-        <div aria-live="polite" className="text-shadow-black text-shadow-lg">
+        {/* A tall reply list can push a short greeting below the two-column viewport. */}
+        <div
+          aria-live="polite"
+          className="text-shadow-black text-shadow-lg sm:sticky sm:bottom-0"
+        >
           <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
             {offer
               ? "Mission Hall"
