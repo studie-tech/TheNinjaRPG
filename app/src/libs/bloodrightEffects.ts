@@ -108,7 +108,7 @@ export const applyBloodrightChanges = (
  */
 export const bloodrightGains = (changes: BloodrightChange[]): BloodrightGain[] =>
   changes.map((change) => ({
-    label: gainLabel(change.tag.type, change.field),
+    label: gainLabel(change),
     amount: gainAmount(change),
   }));
 
@@ -116,13 +116,15 @@ export const bloodrightGains = (changes: BloodrightChange[]): BloodrightGain[] =
 export type BloodrightGain = { label: string; amount: string };
 
 /** The effect's name; fields other than its strength are named after it. */
-const gainLabel = (type: ZodAllTags["type"], field: string) => {
+const gainLabel = ({ tag, field, mode }: BloodrightChange) => {
   const parts = STRENGTH_FIELDS.includes(field)
     ? []
     : field.split(".").filter((part) => !/^\d+$/.test(part));
   // Field names are camel case: "delayRounds" reads as "Delay Rounds".
   const words = parts.flatMap((part) => part.split(/(?=[A-Z])/));
-  return [...TAG_LABELS[type].split(" "), ...words]
+  // Flat health already carries HP in the amount. A percentage can also mean shield power.
+  if (field === "health" && mode === "PERCENT") words.push("HP");
+  return [...TAG_LABELS[tag.type].split(" "), ...words]
     .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
     .join(" ");
 };

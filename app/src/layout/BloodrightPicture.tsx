@@ -126,7 +126,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
         active: activeIds,
       });
     },
-    `${frame.width}:${optionIds.join()}`,
+    `${frame.width}:${art.color}:${optionIds.join()}`,
   );
   const activeKey = activeIds.join();
   useEffect(() => {
@@ -229,7 +229,13 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
               key={option.id}
               type="button"
               aria-pressed={isSelected}
-              aria-label={`${option.name}, ${option.jutsu?.name}${isActive ? ", active" : ""}`}
+              aria-label={[
+                option.name,
+                option.jutsu?.name,
+                isActive && purchaseStatus(option).toLowerCase(),
+              ]
+                .filter(Boolean)
+                .join(", ")}
               onClick={() => setSelectedId(isSelected ? null : option.id)}
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") setPreviewId(option.id);
@@ -418,7 +424,7 @@ const OptionCard: React.FC<
             strokeWidth={3.5}
             aria-hidden
           />
-          {gains.length ? "Active" : "Owned"}
+          {purchaseStatus(option)}
           {isSelected && (
             <Confirm
               disabled={isMutating}
@@ -602,6 +608,9 @@ const currentGains = (option: BloodrightOption) =>
   option.jutsu && isBloodrightCurrent(option.changes, option.jutsu.effects)
     ? bloodrightGains(option.changes)
     : [];
+
+const purchaseStatus = (option: PictureOption) =>
+  option.gains.length ? "Active" : "Owned";
 
 const loadScene = () => import("@/libs/rendering/scenes/bloodright");
 

@@ -478,7 +478,7 @@ const between = (low: number, high: number) => low + Math.random() * (high - low
  * Five octaves of tiling value noise. Every shaft, shimmer and burning edge samples this one
  * texture; a fixed seed keeps the picture the same on every visit.
  */
-const createNoiseTexture = () => {
+const createNoisePixels = () => {
   const values = new Float32Array(NOISE_SIZE * NOISE_SIZE);
   let seed = 7;
   const random = () => {
@@ -519,9 +519,16 @@ const createNoiseTexture = () => {
     pixels.fill(((value - low) / (high - low)) * 255, index * 4, index * 4 + 3);
     pixels[index * 4 + 3] = 255;
   });
+  return pixels;
+};
+
+// Remounts reuse the fixed noise, while each scene owns and destroys its GPU texture.
+let noisePixels: Uint8Array | undefined;
+const createNoiseTexture = () => {
+  noisePixels ??= createNoisePixels();
   return new Texture({
     source: new BufferImageSource({
-      resource: pixels,
+      resource: noisePixels,
       width: NOISE_SIZE,
       height: NOISE_SIZE,
       format: "rgba8unorm",

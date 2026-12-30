@@ -318,7 +318,10 @@ describe("Bloodright gains shown to players", () => {
     expect(read({ field: "powerPerLevel", value: 0.2 })).toBe("Damage +0.2 per level");
   });
   it("shows chances as percentages even with a static calculation", () => {
-    const shield = ShieldTag.parse({ power: 40 });
+    const shield = ShieldTag.parse({ power: 40, health: 500 });
+    expect(read({ tag: shield, field: "health", mode: "PERCENT" })).toBe(
+      "Shield HP +5%",
+    );
     expect(read({ tag: shield })).toBe("Shield +5%");
     expect(read({ tag: shield, mode: "PERCENT" })).toBe("Shield +5% of its value");
     expect(

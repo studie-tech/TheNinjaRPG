@@ -213,10 +213,11 @@ describe("Bloodright picture", () => {
     });
     expect(view.getByText("Awaiting a content update")).toBeTruthy();
     expect(view.queryByText("+5%")).toBeNull();
-    const circle = view.getByRole("button", { name: /^Option 0,/ });
+    const circle = view.getByRole("button", { name: /^Option 0,.*owned$/ });
     fireEvent.pointerEnter(circle, { pointerType: "mouse" });
     expect(view.queryByRole("button", { name: "Refund" })).toBeNull();
     fireEvent.click(circle);
+    expect(view.getByText("Owned")).toBeTruthy();
     expect(view.getByText("Awaiting a content update")).toBeTruthy();
     expect(view.queryByText("+5%")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Refund" }));
