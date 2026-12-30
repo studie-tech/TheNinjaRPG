@@ -105,6 +105,23 @@ const standardProfiles: Readonly<Record<string, ResourceProfile>> = {
   ),
 };
 
+/** Only replace assignment with a map visit for established public resources.
+ * Authored additions keep their own start until their regions have been checked. */
+export const standardResourceName = (
+  quest: FieldQuest & Pick<Quest, "hidden">,
+  homeSector: number | undefined,
+) => {
+  if (quest.hidden || !Object.hasOwn(standardProfiles, quest.id)) return;
+  const objective = fieldObjective(quest);
+  // An unaffiliated player can be at sea without a home patch.
+  if (
+    !objective ||
+    (objective.sectorType === "user_village" && homeSector === undefined)
+  )
+    return;
+  return standardProfiles[quest.id]?.name;
+};
+
 /** Visibility comes from the live quest and the viewer's content role, never its appearance. */
 const profiles: Readonly<Record<string, ResourceProfile>> = {
   ...standardProfiles,

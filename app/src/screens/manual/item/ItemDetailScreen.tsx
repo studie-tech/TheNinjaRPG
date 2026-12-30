@@ -52,8 +52,9 @@ export async function ItemDetailScreen(props: Props) {
             <Link className="font-bold underline" href="/occupation">
               Jobs
             </Link>{" "}
-            and choose a destination. Follow Resources on the sector map and stay on the
-            tile until you select Collect.
+            and choose a destination. On the sector map, open Resources or tap the
+            nearby resource name. Choose Walk, then Gather or Mine. Stay on the tile
+            until you can select Collect.
           </p>
           {sources.map((source) => (
             <p key={source.id}>
@@ -75,7 +76,7 @@ export async function ItemDetailScreen(props: Props) {
                   .
                 </>
               ) : (
-                <>Collect this material in person on this quest.</>
+                <>Collect this material in person at the site.</>
               )}
             </p>
           ))}

@@ -11,7 +11,9 @@ import * as Accordion from "@/layout/Accordion";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Hunting from "@/layout/HuntingBoard";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
+import * as Logbook from "@/layout/Logbook";
 import OccupationHunter from "@/layout/OccupationHunter";
+import * as PetTasks from "@/layout/PetTasks";
 import QuestPicker from "@/layout/QuestPicker";
 import * as teams from "@/layout/QuestTeams";
 import { StoryMissionPicker } from "@/layout/StoryMissionPicker";
@@ -167,6 +169,80 @@ it("directs visitors to Wake Island only for new Global ANBU assignments", () =>
   mockUserContextValue({ data: { ...player, sector: MAP_WAKE_ISLAND_SECTOR } });
   board.rerender(<StoryMissionPicker />);
   expect(screen.getAllByText("Take Quest")).toHaveLength(2);
+});
+
+it("starts published routine work on the map and keeps dispatch and fallback contracts", () => {
+  vi.spyOn(Accordion, "default").mockImplementation(({ children }) => <>{children}</>);
+  vi.spyOn(ItemWithEffects, "default").mockImplementation(({ footer }) => (
+    <>{footer}</>
+  ));
+  vi.spyOn(teams, "QuestTeams").mockReturnValue(null);
+  vi.spyOn(PetTasks, "PetTaskDispatch").mockReturnValue(<p>Dispatch</p>);
+  const deposit = {
+    ...quest("mine"),
+    questType: "gathering",
+    fieldDestination: 177,
+    fieldResource: "Copper vein",
+    fieldGatheringExperience: 100,
+    petTaskMinutes: 1,
+    content: { reward: { reward_gathering_experience: 400 } },
+  };
+  const player = {
+    occupation: "GATHERING",
+    status: "AWAKE",
+    level: 35,
+    sector: 34,
+    questData: [],
+    userQuests: [],
+  };
+  const contracts = [deposit];
+  Object.assign(client.api.quests.specificQuests, {
+    useQuery: () => ({ data: contracts }),
+  });
+  mockUserContextValue({ data: player });
+  const page = () => <QuestPicker questType="gathering" title="Gathering" />;
+  const board = render(page());
+  expect(
+    screen.getByRole("link", { name: "Find in sector 177" }).getAttribute("href"),
+  ).toBe("/travel?sector=177");
+  expect(screen.getByText("Copper vein")).toBeDefined();
+  expect(screen.getByText("Dispatch")).toBeDefined();
+  expect(screen.queryByText("Take Quest")).toBeNull();
+  mockUserContextValue({ data: { ...player, sector: 177 } });
+  board.rerender(page());
+  expect(
+    screen.getByRole("link", { name: "Find on this map" }).getAttribute("href"),
+  ).toBe("/travel");
+  expect(screen.queryByText("Take Quest")).toBeNull();
+  vi.spyOn(Logbook, "LogbookEntry").mockReturnValue(<p>Open receipt</p>);
+  mockUserContextValue({
+    data: {
+      ...player,
+      userQuests: [{ questId: deposit.id, quest: deposit, endAt: null }],
+      questData: [{ id: deposit.id, goals: [] }],
+    },
+  });
+  board.rerender(page());
+  expect(screen.getByText("Open receipt")).toBeDefined();
+  expect(screen.getByText("Dispatch")).toBeDefined();
+  expect(screen.queryByRole("link")).toBeNull();
+  mockUserContextValue({ data: { ...player, petTask: { questId: deposit.id } } });
+  board.rerender(page());
+  expect(
+    screen.getByRole("link", { name: /Collect results/ }).getAttribute("href"),
+  ).toBe("/profile?tab=pet");
+  expect(screen.queryByText("Dispatch")).toBeNull();
+  mockUserContextValue({ data: { ...player, status: "ASLEEP" } });
+  board.rerender(page());
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Take Quest")).toBeDefined();
+  mockUserContextValue({ data: player });
+  Object.assign(client.api.quests.specificQuests, {
+    useQuery: () => ({ data: [{ ...quest("adventure"), questType: "gathering" }] }),
+  });
+  board.rerender(page());
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Take Quest")).toBeDefined();
 });
 
 it("opens a shown quest when the active quest of that type is filtered out", () => {

@@ -12,7 +12,7 @@ import { HuntingArrival } from "@/layout/HuntingArrival";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import * as Modal from "@/layout/Modal";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
-import { huntingVictoryReceipt } from "@/libs/hunting/contracts";
+import { quarry } from "@/libs/hunting/quarry";
 import * as toast from "@/libs/toast";
 import { optimisticGlobalTravelStart } from "@/libs/travel";
 import { pushToCombat } from "@/utils/routing";
@@ -185,6 +185,64 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("shows native signs and directions without reserving or replacing a hunt", () => {
+  const native = quarry[0];
+  const contract = {
+    ...huntingContract(),
+    id: native.contractId,
+    aiId: native.aiId,
+    sectors: [native.sector],
+  };
+  const habitat = {
+    id: "native",
+    content: {
+      ...huntingHabitatContent(),
+      sectors: [native.sector],
+      contracts: [contract],
+    },
+  };
+  Object.assign(client.api.hunting.getBoard, {
+    useQuery: () => ({
+      data: {
+        user: { ...user, huntingExperience: 123 },
+        session: boardSession,
+        progress: boardProgress,
+        serverTime: now,
+        habitats: [habitat],
+        creatures: [{ userId: native.aiId, username: "Rust Ferret", level: 10 }],
+        materials: [],
+      },
+    }),
+  });
+  const board = render(<HuntingBoard />);
+  expect(board.getByText(native.sign)).toBeDefined();
+  expect(
+    board
+      .getByRole("link", { name: `Go to sector ${native.sector}` })
+      .getAttribute("href"),
+  ).toBe(`/travel?sector=${native.sector}`);
+  expect(board.getByText("Accept contract").closest("details")).not.toBeNull();
+  user.sector = native.sector;
+  board.rerender(<HuntingBoard />);
+  expect(board.getByRole("link", { name: "Find tracks" }).getAttribute("href")).toBe(
+    "/travel",
+  );
+  boardProgress = [
+    {
+      contractId: contract.id,
+      used: contract.hunts,
+      cooldownUntil: new Date(Date.now() + 60000),
+    },
+  ];
+  board.rerender(<HuntingBoard />);
+  expect(board.queryByText(native.sign)).toBeNull();
+  boardProgress = [];
+  boardSession = session;
+  board.rerender(<HuntingBoard />);
+  expect(board.queryByText(native.sign)).toBeNull();
+  expect(board.getByText("Switch contract")).toBeDefined();
 });
 
 it("shows the exact XP still needed even one hunt below a promotion", () => {

@@ -40,6 +40,7 @@ import {
   editedReason,
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
+import { standardResourceName } from "@/libs/fieldResources";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
 import { canRetryQuestBattle, hasUnclaimedPredecessorReward } from "@/libs/objectives";
 import {
@@ -558,6 +559,7 @@ export const questsRouter = createTRPCRouter({
         ...(destinations?.has(entry.id)
           ? {
               fieldDestination: destinations.get(entry.id),
+              fieldResource: standardResourceName(entry, user.village?.sector),
               // The listing omits objectives. Only a personal pickup earns this XP.
               fieldGatheringExperience:
                 entry.content.objectives[0] &&

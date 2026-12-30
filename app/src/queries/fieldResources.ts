@@ -1,4 +1,15 @@
-import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   type QuestHistory,
   quest,
@@ -6,6 +17,7 @@ import {
   sectorMap,
   type UserData,
   userData,
+  warCamp,
 } from "@/drizzle/schema";
 import type { ResourceSite } from "@/libs/fieldResources";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
@@ -13,6 +25,37 @@ import type { DrizzleClient } from "@/server/db";
 import { completedQuestHistoryRelation } from "@/server/utils/achievementObjectives";
 import { getUtcDayKey } from "@/utils/time";
 import type { QuestTrackerType } from "@/validators/objectives";
+
+/** Give Jobs public routes without directing travelers into temporary war camps.
+ * An occupant can still work locally. Travel owns admission for war participants. */
+export const listResourceMapSectors = (
+  client: Pick<DrizzleClient, "select">,
+  sectors: number[],
+  origin: number,
+) => {
+  const now = new Date();
+  const camps = client
+    .select({ sector: warCamp.sector })
+    .from(warCamp)
+    .where(
+      and(
+        isNull(warCamp.resolvedAt),
+        gt(warCamp.endsAt, now),
+        lte(warCamp.startsAt, now),
+        ne(warCamp.sector, origin),
+      ),
+    );
+  return client
+    .select({ sector: sectorMap.sector })
+    .from(sectorMap)
+    .where(
+      and(
+        inArray(sectorMap.sector, sectors),
+        eq(sectorMap.status, "PUBLISHED"),
+        notInArray(sectorMap.sector, camps),
+      ),
+    );
+};
 
 /** Require the same published terrain, live economic definition, position and occupation at commit. */
 export const fieldWorkConditions = (user: UserData, site: ResourceSite) => [

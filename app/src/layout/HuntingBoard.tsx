@@ -21,8 +21,10 @@ import {
   huntingRefetchInterval,
   huntingSessionStage,
 } from "@/libs/hunting/contracts";
+import { nativeTracking } from "@/libs/hunting/quarry";
 import { getScrollBehavior } from "@/utils/dom";
 import type { HuntingReceipt } from "@/validators/hunting";
+import { getTravelHref } from "@/validators/travel";
 
 /**
  * Browse and manage the same personal session from the occupation or combat result.
@@ -300,6 +302,17 @@ export function HuntingBoard({
         {!sessionOnly && (showSelector || !session) && (
           <>
             <div ref={selector} tabIndex={-1} className="space-y-2">
+              {!session &&
+                user?.occupation === "HUNTER" &&
+                data?.habitats.some((h) =>
+                  h.content.contracts.some((c) => nativeTracking(c)),
+                ) && (
+                  <p className="text-sm">
+                    If several trails are nearby, tap the arrow to change targets. Use
+                    Find tracks, then Track. Follow the paw prints with Approach and
+                    choose Hunt.
+                  </p>
+                )}
               <fieldset
                 className="flex flex-wrap items-center gap-2"
                 aria-label="Hunting rank filter"
@@ -377,6 +390,50 @@ export function HuntingBoard({
                           c,
                         );
                         const ai = creatureById.get(c.aiId);
+                        const canStart =
+                          eligible &&
+                          !pending &&
+                          !available.cooling &&
+                          available.remaining > 0;
+                        // Only a free hunter can see unclaimed signs. Existing sessions
+                        // and custom ranges continue through the contract controls.
+                        const native =
+                          !session && !c.tracking && c.sectors.length === 1
+                            ? nativeTracking(c)
+                            : undefined;
+                        const trail =
+                          native &&
+                          native.sector === c.sectors[0] &&
+                          h.content.sectors.includes(native.sector) &&
+                          user?.status === "AWAKE" &&
+                          canStart
+                            ? native
+                            : undefined;
+                        const contractAction = (
+                          <Button
+                            className="min-h-11 w-full sm:min-h-9"
+                            disabled={
+                              !canStart ||
+                              !!session?.battleId ||
+                              !canAttemptAwakeAction(user) ||
+                              session?.contractId === c.id
+                            }
+                            onClick={() =>
+                              accept.mutate({
+                                habitatId: h.id,
+                                contractId: c.id,
+                                version: session?.version ?? null,
+                                sessionId: session?.id,
+                              })
+                            }
+                          >
+                            {session?.contractId === c.id
+                              ? "Active contract"
+                              : session
+                                ? "Switch contract"
+                                : "Accept contract"}
+                          </Button>
+                        );
                         return (
                           <article
                             key={c.id}
@@ -384,6 +441,7 @@ export function HuntingBoard({
                           >
                             <div className="min-w-0 space-y-1">
                               <h4 className="font-semibold">{c.name}</h4>
+                              {trail && <p className="italic">{trail.sign}</p>}
                               <p>
                                 {ai?.username ?? "Creature unavailable"} · Level{" "}
                                 {ai?.level} · {c.rank} · {c.difficulty}
@@ -427,32 +485,33 @@ export function HuntingBoard({
                                 <p>Requires Hunter occupation and {c.rank}.</p>
                               )}
                             </div>
-                            <Button
-                              className="sm:col-start-3 sm:row-span-2 sm:row-start-1"
-                              disabled={
-                                pending ||
-                                !eligible ||
-                                available.cooling ||
-                                !available.remaining ||
-                                !!session?.battleId ||
-                                !canAttemptAwakeAction(user) ||
-                                session?.contractId === c.id
-                              }
-                              onClick={() =>
-                                accept.mutate({
-                                  habitatId: h.id,
-                                  contractId: c.id,
-                                  version: session?.version ?? null,
-                                  sessionId: session?.id,
-                                })
-                              }
-                            >
-                              {session?.contractId === c.id
-                                ? "Active contract"
-                                : session
-                                  ? "Switch contract"
-                                  : "Accept contract"}
-                            </Button>
+                            <div className="grid gap-1 sm:col-start-3 sm:row-span-2 sm:row-start-1">
+                              {trail ? (
+                                <>
+                                  <Button asChild className="min-h-11 sm:min-h-9">
+                                    <Link
+                                      href={
+                                        user?.sector === trail.sector
+                                          ? "/travel"
+                                          : getTravelHref({ sector: trail.sector })
+                                      }
+                                    >
+                                      {user?.sector === trail.sector
+                                        ? "Find tracks"
+                                        : `Go to sector ${trail.sector}`}
+                                    </Link>
+                                  </Button>
+                                  <details>
+                                    <summary className="cursor-pointer py-2 text-center underline any-pointer-coarse:min-h-[44px]">
+                                      Contract options
+                                    </summary>
+                                    {contractAction}
+                                  </details>
+                                </>
+                              ) : (
+                                contractAction
+                              )}
+                            </div>
                           </article>
                         );
                       })}

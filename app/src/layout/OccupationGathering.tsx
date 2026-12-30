@@ -33,9 +33,9 @@ export default function OccupationGathering() {
     <>
       <QuestPicker
         questType="gathering"
-        title="Gathering Quests"
-        subtitle="Gather resources"
-        introduction="Choose a destination or explore on foot. Use Resources on the sector map to walk to a plant or deposit, then gather or mine it. Stay on the tile until you can collect."
+        title="Gathering"
+        subtitle="Plants and deposits"
+        introduction="Choose a sector or explore on foot. On the map, open Resources or tap the nearby resource name. Choose Walk, then Gather or Mine. Stay on the tile until you can select Collect."
         initialBreak={true}
       />
       <ContentBox title="Overview" subtitle="Your experience and rank" initialBreak>
@@ -153,7 +153,9 @@ export default function OccupationGathering() {
                       • Gathering rank improves your chance of finding extra materials.
                     </li>
                     <li>
-                      • Your companion can work eligible contracts while you explore.
+                      • Send a companion on an eligible contract while you gather
+                      elsewhere. It earns the final rewards, without the pickup or extra
+                      XP from the site.
                     </li>
                     <li>• Gathering materials can be used for crafting and trading</li>
                   </ul>

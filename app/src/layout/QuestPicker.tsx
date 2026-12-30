@@ -326,6 +326,10 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             );
             const currentTracker = userData?.questData?.find((q) => q.id === quest.id);
             const active = currentQuest && currentTracker;
+            const isFieldVisit =
+              quest.fieldDestination !== undefined &&
+              !!quest.fieldResource &&
+              userData.status === "AWAKE";
             const replayLesson = !!quest.combatLesson && quest.completed === 1;
             const entryStock = nameQuestEntryStock(quest.entryRequirements, itemNames);
 
@@ -391,28 +395,38 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               <p className="text-sm">
                                 Collect in person for an extra{" "}
                                 {quest.fieldGatheringExperience.toLocaleString()} base
-                                Gathering XP. Companions earn the listed XP.
+                                Gathering XP.
+                                {isPetTaskContract(quest) &&
+                                  " Companions earn the listed XP."}
                               </p>
                             )}
+                          {quest.fieldResource && (
+                            <p className="text-sm">
+                              {isFieldVisit ? "Look for" : "When awake, look for"}{" "}
+                              <strong>{quest.fieldResource}</strong> in sector{" "}
+                              {quest.fieldDestination}.
+                            </p>
+                          )}
                           <div className="flex flex-wrap items-center gap-2">
-                            {quest.fieldDestination !== undefined && (
-                              <Button asChild className="min-h-[44px] sm:min-h-9">
-                                <Link
-                                  href={
-                                    quest.fieldDestination === userData.sector
-                                      ? "/travel"
-                                      : getTravelHref({
-                                          sector: quest.fieldDestination,
-                                        })
-                                  }
-                                >
-                                  <MapPin className="size-4" aria-hidden />
-                                  {quest.fieldDestination === userData.sector
-                                    ? "Find on this map"
-                                    : `Find in sector ${quest.fieldDestination}`}
-                                </Link>
-                              </Button>
-                            )}
+                            {quest.fieldDestination !== undefined &&
+                              userData.status === "AWAKE" && (
+                                <Button asChild className="min-h-[44px] sm:min-h-9">
+                                  <Link
+                                    href={
+                                      quest.fieldDestination === userData.sector
+                                        ? "/travel"
+                                        : getTravelHref({
+                                            sector: quest.fieldDestination,
+                                          })
+                                    }
+                                  >
+                                    <MapPin className="size-4" aria-hidden />
+                                    {quest.fieldDestination === userData.sector
+                                      ? "Find on this map"
+                                      : `Find in sector ${quest.fieldDestination}`}
+                                  </Link>
+                                </Button>
+                              )}
                             {props.startAt &&
                             userData.sector !== props.startAt.sector ? (
                               <Button asChild className="min-h-[44px] sm:min-h-9">
@@ -422,22 +436,24 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                                 </Link>
                               </Button>
                             ) : (
-                              <TakeQuestButton
-                                quest={quest}
-                                replayLesson={replayLesson}
-                                entryCost={entryStock}
-                                disabled={entryStock.some(
-                                  (required) => required.owned < required.quantity,
-                                )}
-                                onStart={() =>
-                                  startQuest({
-                                    questId: quest.id,
-                                    ...(replayLesson ? { replayLesson } : {}),
-                                    userSector: userData.sector,
-                                    supportsAnnouncements: true,
-                                  })
-                                }
-                              />
+                              !isFieldVisit && (
+                                <TakeQuestButton
+                                  quest={quest}
+                                  replayLesson={replayLesson}
+                                  entryCost={entryStock}
+                                  disabled={entryStock.some(
+                                    (required) => required.owned < required.quantity,
+                                  )}
+                                  onStart={() =>
+                                    startQuest({
+                                      questId: quest.id,
+                                      ...(replayLesson ? { replayLesson } : {}),
+                                      userSector: userData.sector,
+                                      supportsAnnouncements: true,
+                                    })
+                                  }
+                                />
+                              )
                             )}
                             <QuestTeams
                               questId={quest.id}

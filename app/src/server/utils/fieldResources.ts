@@ -18,11 +18,13 @@ import { getQuestMaxLevel } from "@/libs/quest/availability";
 import { collapseRewards } from "@/libs/rewards";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { sectorGridPosition } from "@/libs/sector-map/world-grid";
-import { listManualResourceQuests } from "@/queries/fieldResources";
+import {
+  listManualResourceQuests,
+  listResourceMapSectors,
+} from "@/queries/fieldResources";
 import { listManualHuntingHabitats } from "@/queries/hunting";
-import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
-import { habitatSectorPool } from "@/server/utils/sectorMap";
+import { getSectorTileType, habitatSectorPool } from "@/server/utils/sectorMap";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { rewardPayloads } from "@/validators/rewardPackages";
 
@@ -69,8 +71,8 @@ export const resourceSectors = (
   }
 };
 
-/** Give Jobs a nearest published sector per material. Only read publication metadata
- * here. The arrival map resolves the exact personal pocket on its current terrain. */
+/** Give Jobs the nearest open sector per material. The arrival map resolves
+ * the exact personal pocket on its current terrain. */
 export const findResourceDestinations = async (
   client: DrizzleClient,
   user: Parameters<typeof resourceSectors>[1],
@@ -79,6 +81,13 @@ export const findResourceDestinations = async (
   const choices = new Map<string, number[]>();
   const targets = new Set<number>();
   for (const q of quests) {
+    // The fallback sector for a player without a village may be open water.
+    if (
+      !user.village &&
+      getSectorTileType(user.sector) === 0 &&
+      fieldObjective(q)?.sectorType === "user_village"
+    )
+      continue;
     const sectors = resourceSectors(q, user, q.previousCompletes ?? 0);
     if (!sectors.length) continue;
     choices.set(q.id, sectors);
@@ -87,9 +96,7 @@ export const findResourceDestinations = async (
   const destinations = new Map<string, number>();
   const origin = sectorGridPosition(user.sector);
   if (!origin || !targets.size) return destinations;
-  const published = await listSectorMapForFetchPublishedSectorMaps(client, [
-    ...targets,
-  ]);
+  const published = await listResourceMapSectors(client, [...targets], user.sector);
   const distances = new Map<number, number>();
   for (const { sector } of published) {
     const target = sectorGridPosition(sector);

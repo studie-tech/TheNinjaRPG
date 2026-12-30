@@ -10,6 +10,7 @@ import {
   userBadge,
   userData,
   userItem,
+  warCamp,
 } from "@/drizzle/schema";
 import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
 import { Pusher } from "@/libs/pusher";
@@ -60,6 +61,7 @@ describeWithDatabase("personal gathering", () => {
       sectorMap,
       userBadge,
       badge,
+      warCamp,
     );
     invalidatePublishedMapCache();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
@@ -205,6 +207,53 @@ describeWithDatabase("personal gathering", () => {
     await patch({ startsAt: null, endsAt: "2000-01-01" });
     expect(await lookup()).toEqual([]);
   });
+  it("keeps local work and routes around an open camp until it closes", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    const jobs = async () =>
+      (await caller.quests.specificQuests({ questType: "gathering", level: 35 })).find(
+        (q) => q.id === questId,
+      );
+    const choose = (sector: number) =>
+      db
+        .update(userData)
+        .set({ tutorialOn: false, sector })
+        .where(eq(userData.userId, userId));
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing collection");
+    const objective = fieldObjective(definition);
+    if (!objective) throw new Error("Missing ore");
+    objective.sectorType = "specific";
+    objective.sector = sector;
+    await db
+      .update(quest)
+      .set({ content: definition.content })
+      .where(eq(quest.id, questId));
+    await choose(177);
+    expect(await jobs()).toMatchObject({
+      fieldResource: "Copper vein",
+      fieldDestination: sector,
+    });
+    const now = Date.now();
+    await db.insert(warCamp).values({
+      id: "temporary",
+      warId: "war",
+      guardianId: "guard",
+      sector,
+      startsAt: new Date(now - 1000),
+      endsAt: new Date(now + 60000),
+    });
+    expect((await jobs())?.fieldDestination).toBeUndefined();
+    await choose(sector);
+    expect((await jobs())?.fieldDestination).toBe(sector);
+    await choose(177);
+    await db
+      .update(warCamp)
+      .set({ resolvedAt: new Date() })
+      .where(eq(warCamp.id, "temporary"));
+    expect((await jobs())?.fieldDestination).toBe(sector);
+  });
+
   it("gives eligible collectors published directions and keeps hidden pin options with staff", async () => {
     const db = await getTestDatabase();
     const caller = callerForDatabase(appRouter, userId, db);
@@ -221,6 +270,8 @@ describeWithDatabase("personal gathering", () => {
       content: { reward: { reward_gathering_experience: 400 } },
     });
     expect(listed?.content).not.toHaveProperty("objectives");
+    // There is no home village on this fixture, so the legacy contract remains available.
+    expect(listed?.fieldResource).toBeUndefined();
     await db
       .update(sectorMap)
       .set({ status: "DRAFT" })
