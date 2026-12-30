@@ -3527,10 +3527,7 @@ const Sector = (props: SectorProps) => {
   // matcher; the one thing the client can't see is item possession (userData.items holds only
   // equipped items), so deliveries are predicted by reachability alone via `ignoreItemOwnership`.
   const arrivalBound =
-    arrivalNpc &&
-    arrivalNpc.npcInteractionType !== "HOSTILE" &&
-    arrivalNpc.npcPlacementId &&
-    userData
+    arrivalNpc?.npcPlacementId && userData
       ? findActionableBoundObjective({
           activeQuests: getBoundObjectiveCandidates(userData),
           ownedItemIds: [],
@@ -3539,7 +3536,15 @@ const Sector = (props: SectorProps) => {
         })
       : null;
   const arrivalCta = arrivalNpc
-    ? resolveArrivalPromptCta(arrivalNpc, arrivalBound?.objective.task ?? null)
+    ? resolveArrivalPromptCta(
+        arrivalNpc,
+        arrivalBound?.objective.task,
+        arrivalBound
+          ? userQuests?.find(
+              (q) => q.questId === arrivalBound.questId && !q.endAt && !q.completed,
+            )?.quest.name
+          : undefined,
+      )
     : null;
   // The tutorial's map has a sky of its own.
   const clock = !isTutorialActive(profile) && (
@@ -4145,7 +4150,12 @@ const Sector = (props: SectorProps) => {
                 {eventStory.label}
               </Button>
             )}
-            <p className="text-center text-sm">{arrivalCta?.question}</p>
+            <div className="w-full text-center text-sm [overflow-wrap:anywhere]">
+              {arrivalCta?.targetQuest && (
+                <p className="font-semibold">Quest target · {arrivalCta.targetQuest}</p>
+              )}
+              <p>{arrivalCta?.question}</p>
+            </div>
             <div className="flex w-full gap-2">
               <Button
                 type="button"

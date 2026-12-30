@@ -212,6 +212,43 @@ describe("resolveArrivalPromptCta", () => {
     ).toBe(action);
   });
 
+  it("labels only the active placement when multiple hostiles share a name", () => {
+    const npc = { username: "Deckhand", npcInteractionType: "HOSTILE" } as const;
+    const questName = "The Tide That Carried the Last Ship Out of the Harbour";
+    const prompt = (placementId: string, done = false, available = true) => {
+      const match = findActionableBoundObjective({
+        activeQuests: [
+          {
+            questId: "shore",
+            objectives: [
+              {
+                id: "second",
+                task: "defeat_opponents",
+                overworldPlacementId: "p2",
+                done,
+                available,
+              },
+            ],
+          },
+        ],
+        ownedItemIds: [],
+        placementId,
+      });
+      return resolveArrivalPromptCta(npc, match?.objective.task, questName);
+    };
+    const ordinary = {
+      question: "Attack Deckhand?",
+      action: "Attack",
+      dismiss: "Leave",
+    };
+    expect(prompt("p2")).toEqual({ ...ordinary, targetQuest: questName });
+    expect(prompt("p1")).toEqual(ordinary);
+    expect(prompt("p2", true)).toEqual(ordinary);
+    expect(prompt("p2", false, false)).toEqual(ordinary);
+    expect(resolveArrivalPromptCta(npc, null)).toEqual(ordinary);
+    expect(resolveArrivalPromptCta(npc, "dialog", questName)).toEqual(ordinary);
+  });
+
   it("always attacks a hostile NPC even if a friendly task is bound", () => {
     expect(
       resolveArrivalPromptCta(

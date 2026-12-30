@@ -638,6 +638,7 @@ export const earlierBoundObjectivesComplete = (
 };
 
 export interface ArrivalPromptCta {
+  targetQuest?: string;
   question: string;
   action: string;
   dismiss: string;
@@ -653,9 +654,17 @@ export const resolveArrivalPromptCta = (
     npcInteractionType?: OverworldInteractionType | null;
   },
   boundTask: string | null | undefined,
+  questName?: string,
 ): ArrivalPromptCta => {
   if (npc.npcInteractionType === "HOSTILE") {
-    return { question: `Attack ${npc.username}?`, action: "Attack", dismiss: "Leave" };
+    // Several roaming placements can share a name and a portrait. Only the matched
+    // placement counts, even when another enemy stands at the same coordinates.
+    return {
+      ...(boundTask === "defeat_opponents" && questName && { targetQuest: questName }),
+      question: `Attack ${npc.username}?`,
+      action: "Attack",
+      dismiss: "Leave",
+    };
   }
   switch (boundTask) {
     case "defeat_opponents":
