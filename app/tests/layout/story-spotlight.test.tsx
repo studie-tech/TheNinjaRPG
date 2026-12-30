@@ -23,10 +23,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document
-    .querySelectorAll("#story-target,[id^='tutorial-']")
-    .forEach((target) => target.remove());
   cleanup();
+  document.body.replaceChildren();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -72,6 +70,8 @@ const ringTarget = ({
 };
 
 describe("story spotlight", () => {
+  const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+
   it("only asks to reveal collapsed controls ahead of the first usable target", () => {
     const actions = document.createElement("div");
     actions.setAttribute("data-content-box-actions", "");
@@ -84,12 +84,8 @@ describe("story spotlight", () => {
       button.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, () => revealed.push(id));
     }
     document.body.append(actions);
-    try {
-      ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
-      expect(revealed).toEqual(["tutorial-first"]);
-    } finally {
-      actions.remove();
-    }
+    ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
+    expect(revealed).toEqual(["tutorial-first"]);
   });
 
   it("rings a map tile as its hex", async () => {
@@ -199,7 +195,6 @@ describe("story spotlight", () => {
     dock.setAttribute("data-activity-dock", "");
     dock.getBoundingClientRect = () => new DOMRect(0, 500, 390, 220);
     document.body.append(page, dock);
-    const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
     const box = new DOMRect(100, 480, 120, 40);
     const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
     try {
@@ -218,32 +213,27 @@ describe("story spotlight", () => {
       expect(page.scrollBy).toHaveBeenCalledTimes(1);
     } finally {
       restoreMedia();
-      page.remove();
-      dock.remove();
     }
   });
 
-  it("keeps the dock readable over a tall target that runs under it", async () => {
+  it.each([
+    [
+      "behind the dock for a partially covered target",
+      new DOMRect(90, 120, 40, 100),
+      "z-[39]",
+    ],
+    [
+      "above the dock for a fully covered target",
+      new DOMRect(50, 50, 300, 300),
+      "z-[60]",
+    ],
+  ])("draws the ring %s", async (_, box, expectedClass) => {
     const dock = document.createElement("aside");
     dock.setAttribute("data-activity-dock", "");
+    dock.getBoundingClientRect = () => box;
     document.body.append(dock);
-    const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
-    const placeDock = async (box: DOMRect) => {
-      dock.getBoundingClientRect = () => box;
-      ringTarget();
-      await waitFor(() => expect(layer()).toBeTruthy());
-    };
-    try {
-      await placeDock(new DOMRect(90, 120, 40, 100));
-      expect(layer()?.className).toContain("z-[39]");
-      cleanup();
-      document.querySelector("#story-target")?.remove();
-      // Hidden whole, the control has nothing but its ring to show where it is.
-      await placeDock(new DOMRect(50, 50, 300, 300));
-      expect(layer()?.className).toContain("z-[60]");
-    } finally {
-      dock.remove();
-    }
+    ringTarget();
+    await waitFor(() => expect(layer()?.className).toContain(expectedClass));
   });
 
   it("rings a control as a box", async () => {
