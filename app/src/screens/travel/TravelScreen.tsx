@@ -68,10 +68,9 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
     // Read once and cleared without subscribing: only the link just followed may skip asking.
     const confirmedHref = store.get(confirmedTravelHrefAtom);
     store.set(confirmedTravelHrefAtom, null);
-    // A return to the speaker underfoot needs no trip. A reader pin still targets its actor.
+    // The local talk control already targets the reader. Only a walk needs an arrival pin.
     if (
       parsed.success &&
-      !parsed.data.readerQuestId &&
       userData.status === "AWAKE" &&
       parsed.data.sector === userData.sector &&
       parsed.data.longitude === userData.longitude &&

@@ -882,11 +882,16 @@ it.each([
   },
 );
 
-it.each([10, 11])(
-  "returns to the current tile without asking to travel to it (x=%i)",
-  async (x) => {
+it.each([
+  [10, ""],
+  [11, ""],
+  [10, "&reader=chart"],
+  [11, "&reader=chart"],
+] as const)(
+  "asks for travel only when the visit requires a move (x=%i%s)",
+  async (x, reader) => {
     vi.spyOn(navigation, "useSearchParams").mockReturnValue(
-      new URLSearchParams(`sector=1538&longitude=${x}&latitude=10`) as never,
+      new URLSearchParams(`sector=1538&longitude=${x}&latitude=10${reader}`) as never,
     );
     const view = render(
       <TravelNavigationHarness>
