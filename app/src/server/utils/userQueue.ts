@@ -13,6 +13,7 @@ import {
   type Item,
   item,
   type Jutsu,
+  type Quest,
   type UserData,
   type UserQueue,
   userData,
@@ -37,6 +38,7 @@ import {
   getNewTrackers,
   hasOpenTask,
 } from "@/libs/quest";
+import { mockAchievementHistoryEntries } from "@/libs/quest/projection";
 import type { AwayTraining } from "@/libs/queue";
 import {
   getNextQueueSchedule,
@@ -82,6 +84,7 @@ import {
 import type { UserWithRelations } from "@/routers/profile";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
+import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -541,6 +544,7 @@ export const settleCraftingQueue = async (
   userId: string,
   now = new Date(),
   preloaded?: QueuedCraft[],
+  achievements?: Quest[],
 ) => {
   const [waiting, crafting, average] = await Promise.all([
     preloaded ?? fetchCraftingQueue(client, userId),
@@ -549,13 +553,25 @@ export const settleCraftingQueue = async (
     fetchPvpExperienceAverage(client),
   ]);
   if (waiting.length === 0) return 0;
+  const lastFinish = latestDate(crafting.map((row) => row.craftingFinishedAt));
+  // Profile and battle reads already have this catalogue. A manual start needs it
+  // only for a due craft, before taking the queue lock.
+  const milestones =
+    (!lastFinish || lastFinish <= now) &&
+    waiting.some(({ item }) => item && item.itemType !== "MEAL")
+      ? (achievements ?? (await fetchAchievementCatalogue(client))).filter((quest) =>
+          quest.content.objectives.some(
+            (objective) => objective.task === "items_crafted",
+          ),
+        )
+      : [];
   return settleWaitingJobs({
     client,
     userId,
     kind: "CRAFT",
     waiting,
     now,
-    lastFinish: latestDate(crafting.map((row) => row.craftingFinishedAt)),
+    lastFinish,
     createStart: (tx) => {
       // Read ownership only when a gated craft starts, once per locked settlement attempt.
       let learned: { itemId: string }[] | undefined;
@@ -569,7 +585,14 @@ export const settleCraftingQueue = async (
             ),
           );
         }
-        return startQueuedCraft(tx, entry, startsAt, average, learned ?? []);
+        return startQueuedCraft(
+          tx,
+          entry,
+          startsAt,
+          average,
+          learned ?? [],
+          milestones,
+        );
       };
     },
   });
@@ -587,6 +610,7 @@ export const settleTimedQueue = (
   kind: TimedQueueKind,
   now = new Date(),
   preloaded?: QueuedJutsu[] | QueuedCraft[],
+  achievements?: Quest[],
 ) =>
   kind === "JUTSU"
     ? settleJutsuTrainingQueue(
@@ -595,7 +619,13 @@ export const settleTimedQueue = (
         now,
         preloaded as QueuedJutsu[] | undefined,
       )
-    : settleCraftingQueue(client, userId, now, preloaded as QueuedCraft[] | undefined);
+    : settleCraftingQueue(
+        client,
+        userId,
+        now,
+        preloaded as QueuedCraft[] | undefined,
+        achievements,
+      );
 
 /**
  * Settle the timed queues of every user whose loaded rows hold a due job. Users run in
@@ -606,6 +636,7 @@ export const settleDueTimedQueues = async (
   client: DrizzleClient,
   users: readonly { userId: string; queue?: readonly UserQueue[] | null }[],
   now = new Date(),
+  achievements?: Quest[],
 ) => {
   const started = await Promise.all(
     users.map(async (user) => {
@@ -613,7 +644,14 @@ export const settleDueTimedQueues = async (
       for (const kind of TimedQueueKinds) {
         const rows = (user.queue ?? []).filter((row) => row.kind === kind);
         if (hasDueTimedJob(rows, now)) {
-          count += await settleTimedQueue(client, user.userId, kind, now);
+          count += await settleTimedQueue(
+            client,
+            user.userId,
+            kind,
+            now,
+            undefined,
+            achievements,
+          );
         }
       }
       return count;
@@ -846,6 +884,7 @@ const startQueuedCraft = async (
   startsAt: Date,
   average: GameSetting,
   learned: readonly { itemId: string }[],
+  milestones: Quest[],
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
   if (
@@ -919,6 +958,7 @@ const startQueuedCraft = async (
   await updateQueueOwner(client, user, {
     craftingExperience: expGain,
     trackers: getCraftTrackerTasks(expGain, entry.quantity, entry.itemId),
+    milestones,
   });
   return { finishesAt };
 };
@@ -963,6 +1003,7 @@ const updateQueueOwner = async (
     refund?: number;
     craftingExperience?: number;
     trackers?: Parameters<typeof getNewTrackers>[1];
+    milestones?: Quest[];
   },
 ) => {
   const { refund = 0, craftingExperience = 0, trackers } = changes;
@@ -977,6 +1018,11 @@ const updateQueueOwner = async (
   const nextSnapshot = nextSnapshotSql(userData.updatedAt);
   let user = owner;
   for (let attempt = 0; trackers && attempt < QUEST_WRITE_ATTEMPTS; attempt++) {
+    // A queued job reads real history only. Reattach unclaimed milestones on
+    // every retry so a concurrent claim takes precedence over a placeholder.
+    if (changes.milestones?.length) {
+      user.userQuests.push(...mockAchievementHistoryEntries(changes.milestones, user));
+    }
     const questData = filterQuestTrackersForDbPersist(
       getNewTrackers(user, trackers).trackers,
       user,

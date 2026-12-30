@@ -3382,7 +3382,12 @@ const fetchUpdatedUserOnce = async (
       now,
     );
     try {
-      settlement.startedQueuedJobs += await settleDueTimedQueues(client, [user], now);
+      settlement.startedQueuedJobs += await settleDueTimedQueues(
+        client,
+        [user],
+        now,
+        achievements,
+      );
       // Drops refund resources and remove rows too; reconcile every due settlement.
       user = await queryUpdatedUser();
       requiresUserRefresh = true;

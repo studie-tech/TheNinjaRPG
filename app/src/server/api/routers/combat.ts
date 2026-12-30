@@ -3018,7 +3018,7 @@ export const initiateBattle = async (
     !!info.actionReadiness?.userRecovery?.requiresUserRefresh;
   if (queueOwners.length > 0) {
     try {
-      await settleDueTimedQueues(client, queueOwners);
+      await settleDueTimedQueues(client, queueOwners, new Date(), achievements);
       // Dropped jobs also change balances, items and queue rows.
       fetchedUsers = await queryBattleUsers();
     } catch (error) {

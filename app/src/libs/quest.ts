@@ -209,8 +209,9 @@ export const filterQuestTrackersForDbPersist = (
           ((objective.task === "bloodline_collection" ||
             isInArray(objective.task, CompletionTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
-          // A bonus gathering roll cannot be derived from current inventory or XP.
+          // Lifetime output and combat totals cannot be recovered from inventory or XP.
           ((objective.task === "herbs_gathered" ||
+            objective.task === "items_crafted" ||
             isInArray(objective.task, CombatActivityTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.value > 0)) ||
           // A won battle cannot be derived again, so its goal waits here to be claimed.
@@ -491,7 +492,7 @@ export const getArrivalQuestTriggers = (
 export const expandAiCopies = (entries: { ids: string[]; number: number }[]) =>
   entries.flatMap((entry) => Array(entry.number).fill(entry.ids).flat() as string[]);
 
-/** Tracker increments a finished craft earns, whether it ran directly or from the queue. */
+/** Count output units for a craft and the actual XP earned from its batches. */
 export const getCraftTrackerTasks = (
   expGain: number,
   quantity: number,
