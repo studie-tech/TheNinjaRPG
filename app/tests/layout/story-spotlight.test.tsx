@@ -35,14 +35,19 @@ afterEach(() => {
 const ringTarget = (
   shape?: "hex",
   pin?: string,
-  { id = "story-target", isHidden = false, box = new DOMRect(100, 100, 80, 40) } = {},
+  {
+    id = "story-target",
+    isHidden = false,
+    box = new DOMRect(100, 100, 80, 40),
+    parent = document.body,
+  } = {},
 ) => {
   const target = document.createElement("div");
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => box;
-  document.body.append(target);
+  parent.append(target);
   render(
     <Provider>
       <StorySpotlight isHidden={isHidden} />
@@ -121,6 +126,37 @@ describe("story spotlight", () => {
       box: new DOMRect(20, 350, 350, 1500),
     });
     expect(scrollBy).toHaveBeenCalledWith({ top: 350 - 64, behavior: "smooth" });
+  });
+
+  it("scrolls the sector page under the dock but leaves nested dialogs alone", async () => {
+    const page = document.createElement("div");
+    page.className = "sector-screen-dialog";
+    page.setAttribute("role", "dialog");
+    page.scrollBy = vi.fn();
+    const dock = document.createElement("aside");
+    dock.setAttribute("data-activity-dock", "");
+    dock.getBoundingClientRect = () => new DOMRect(0, 500, 390, 220);
+    document.body.append(page, dock);
+    const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+    const box = new DOMRect(100, 480, 120, 40);
+    try {
+      ringTarget(undefined, undefined, { parent: page, box });
+      expect(page.scrollBy).toHaveBeenCalledWith({
+        top: box.top - window.innerHeight * 0.2,
+        behavior: "smooth",
+      });
+      await waitFor(() => expect(layer()?.className).toContain("z-[39]"));
+      cleanup();
+      const confirmation = document.createElement("div");
+      confirmation.setAttribute("role", "alertdialog");
+      page.replaceChildren(confirmation);
+      ringTarget(undefined, undefined, { parent: confirmation, box });
+      await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
+      expect(page.scrollBy).toHaveBeenCalledTimes(1);
+    } finally {
+      page.remove();
+      dock.remove();
+    }
   });
 
   it("keeps the dock readable over a tall target that runs under it", async () => {

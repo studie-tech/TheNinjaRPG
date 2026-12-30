@@ -17,6 +17,7 @@ import {
   getSpotlightPin,
   getSpotlightShape,
   getUsableHighlightElement,
+  HOSTED_PAGE_SELECTOR,
   isSameBox,
   Spotlight,
   type SpotlightBox,
@@ -152,24 +153,27 @@ export const StorySpotlight: React.FC<{
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
       const element = ids.map((id) => getUsableHighlightElement(id)).find(Boolean);
-      const isInDialog = !!element?.closest('[role="dialog"],[role="alertdialog"]');
+      // The Sector layout hosts the page in its own scrollable, non-modal dialog.
+      const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
+      const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
-      if (isFull && element && key !== scrolledTo.current) {
+      if (isFull && element && !isInDialog && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        if (
-          !isInDialog &&
-          (rect.top < POINTER_CLEARANCE_PX || rect.bottom > window.innerHeight * 0.55)
-        ) {
+        const minTop = Math.max(
+          POINTER_CLEARANCE_PX,
+          dialog?.getBoundingClientRect().top ?? 0,
+        );
+        if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
           // On phones the four combat choices fill two rows above the expanded dock.
           const top =
             element.id === "tutorial-specialization-options" &&
             rect.height > window.innerHeight
-              ? POINTER_CLEARANCE_PX
-              : window.innerHeight * 0.2;
-          window.scrollBy({ top: rect.top - top, behavior: "smooth" });
+              ? minTop
+              : Math.max(minTop, window.innerHeight * 0.2);
+          (dialog ?? window).scrollBy({ top: rect.top - top, behavior: "smooth" });
         }
       }
       const rect = element?.getBoundingClientRect();
