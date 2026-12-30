@@ -632,10 +632,43 @@ describe("private readers for item-started quests and events", () => {
     const npc = {
       isNpc: true,
       avatar: portrait,
+      sector: shore.sector,
       longitude: 0,
       latitude: 0,
     } as ReturnType<typeof placementToSectorUser>;
     expect(stageFieldVisit(shore, history, saved, clear, [npc])).toBeUndefined();
+    const giver = {
+      ...npc,
+      npcPlacementId: "guide",
+      npcInteractionType: "FRIENDLY" as const,
+      npcWander: { seed: "route", anchor: { x: 0, y: 0 }, radius: 4, wildOnly: false },
+    };
+    const stop = stageFieldVisit(shore, history, saved, clear, [giver]);
+    expect(stop?.map).toBe(shore);
+    expect(stop?.story.meeting?.npc).toBe(giver);
+    expect(stop?.story.reader).toMatchObject({ x: 2, y: 2 });
+    const moved = stageFieldVisit(shore, history, saved, clear, [
+      { ...giver, sector: 2 },
+    ]);
+    expect(moved?.map.anchors.at(-1)).toEqual(stop?.story.reader);
+    expect(moved?.story.selection).toEqual(stop?.story.selection);
+    expect(moved?.story.meeting).toBeUndefined();
+    for (const roster of [
+      [giver, { ...giver, npcPlacementId: "lookalike" }],
+      [{ ...giver, npcInteractionType: "HOSTILE" as const }],
+      [{ ...giver, npcCopy: 1 }],
+      [{ ...giver, npcMember: 1 }],
+      [{ ...giver, npcWander: undefined }],
+    ])
+      expect(stageFieldVisit(shore, history, saved, clear, roster)).toBeUndefined();
+    const other = structuredClone(history);
+    other[0]!.quest.questType = "special";
+    expect(
+      stageFieldVisit(shore, other, saved, clear, [giver])?.story.meeting,
+    ).toBeUndefined();
+    expect(
+      stageFieldVisit(shore, other, saved, clear, [giver])?.map.anchors.at(-1),
+    ).toEqual(stop?.story.reader);
     expect(
       stageFieldVisit(shore, history, saved, clear, [{ ...npc, avatar: null }])?.story
         .letter.id,

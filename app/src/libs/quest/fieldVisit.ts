@@ -71,15 +71,40 @@ export function stageFieldVisit(
         letter,
       };
       if (meeting.reader) {
-        // Keep the live actor when a roaming giver visits their own story sector.
-        const portrait = meeting.reader.resident.npcPortrait;
-        if (
-          quest.questType === "overworld" &&
-          portrait &&
-          npcs.some((npc) => npc.isNpc && npc.avatar === portrait)
-        )
-          continue;
         const at = { x: meeting.longitude, y: meeting.latitude };
+        const reader = { key, ...at, post: meeting.reader };
+        const portrait = meeting.reader.resident.npcPortrait;
+        if (quest.questType === "overworld" && portrait) {
+          const matches = npcs.filter(
+            (npc) => npc.isNpc && npc.sector === map.sector && npc.avatar === portrait,
+          );
+          const [npc] = matches;
+          if (npc) {
+            // The trail remains the destination, but only the actual giver appears on the map.
+            // Ambiguous lookalikes leave the choices in the Logbook.
+            const opening = quest.content.objectives[0];
+            if (
+              matches.length !== 1 ||
+              meeting.readerQuestId !== quest.id ||
+              opening?.task !== "dialog" ||
+              !opening.liveSpeaker ||
+              !npc.npcPlacementId ||
+              npc.npcInteractionType !== "FRIENDLY" ||
+              !npc.npcWander ||
+              npc.npcCopy ||
+              npc.npcMember
+            )
+              continue;
+            return {
+              map,
+              story: {
+                ...story,
+                reader,
+                meeting: { npc, prop: undefined },
+              },
+            };
+          }
+        }
         const position = getNeighborCoordinates(at)[meeting.reader.side];
         if (!position || map.anchors.some((a) => a.key === key)) continue;
         const cells = map.anchors.flatMap(postCells);
@@ -98,7 +123,6 @@ export function stageFieldVisit(
           covered(position, "footing")
         )
           continue;
-        const reader = { key, ...at, post: meeting.reader };
         return {
           map: { ...map, anchors: [...map.anchors, reader] },
           story: { ...story, reader, meeting: undefined },

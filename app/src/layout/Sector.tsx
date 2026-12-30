@@ -3572,6 +3572,7 @@ const Sector = (props: SectorProps) => {
     ],
   );
   const reader = field?.story.reader;
+  const roamingReader = reader && field?.story.meeting?.npc.npcPlacementId;
   const eventStory =
     arrivalNpc?.npcPlacementId &&
     field?.story.meeting?.npc.npcPlacementId === arrivalNpc.npcPlacementId &&
@@ -3858,6 +3859,9 @@ const Sector = (props: SectorProps) => {
             greet={(id) => missionFrame.current.greet?.(id)}
             sector={sector}
             reader={reader}
+            findReader={
+              roamingReader ? () => handleNpcTileInteraction(roamingReader) : undefined
+            }
             posts={residentPosts ?? []}
             walk={setTarget}
             moving={() => movePendingRef.current || walkAnimatingRef.current}

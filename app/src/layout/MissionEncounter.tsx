@@ -157,6 +157,7 @@ export function MissionEncounter(props: Props) {
 /** Offer a tower contact at the exact post. An active reader still takes priority. */
 export function NearbyMissionPost({
   reader,
+  findReader,
   posts,
   greet,
   sector,
@@ -164,6 +165,7 @@ export function NearbyMissionPost({
   moving,
 }: Pick<Props, "sector" | "walk" | "moving"> & {
   reader?: NormalizedSectorMap["anchors"][number];
+  findReader?: () => void;
   posts: NormalizedSectorMap["anchors"];
   greet: (placement: string) => void;
 }) {
@@ -178,7 +180,9 @@ export function NearbyMissionPost({
   if (!user || user.sector !== sector) return null;
   const distance = (point: { x: number; y: number }) =>
     oddQHexDistance(user.x, user.y, point.x, point.y);
-  const nearbyReader = reader && distance(reader) <= 3 ? reader : undefined;
+  // A wandering speaker may have crossed the sector since the player reached the trail.
+  const nearbyReader =
+    reader && (findReader || distance(reader) <= 3) ? reader : undefined;
   const nearest =
     nearbyReader ??
     posts
@@ -192,15 +196,16 @@ export function NearbyMissionPost({
           : user.occupation === (task.questType === "hunting" ? "HUNTER" : "GATHERING");
       })
       .sort((a, b) => distance(a) - distance(b))[0];
-  if (!nearest || distance(nearest) > 3) return null;
-  const here = distance(nearest) === 0;
+  if (!nearest || (!nearbyReader && distance(nearest) > 3)) return null;
+  const here = !findReader && distance(nearest) === 0;
   return (
     <button
       type="button"
       className="world-glass bg-background pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-full px-3 text-white shadow any-pointer-coarse:min-h-[44px]"
       onClick={() => {
         if (moving()) return;
-        if (here) greet(storyPlacementId(`post:${nearest.key}`));
+        if (nearbyReader && findReader) findReader();
+        else if (here) greet(storyPlacementId(`post:${nearest.key}`));
         else walk({ x: nearest.x, y: nearest.y });
       }}
     >

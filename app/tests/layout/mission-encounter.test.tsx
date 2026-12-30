@@ -565,6 +565,51 @@ it.each(["default", "sector"] as const)(
   },
 );
 
+it("finds a roaming giver by their current tile and resumes the local post after departure", () => {
+  mockEncounter();
+  const user = trackerUser([], [], {
+    status: "AWAKE",
+    sector: 1,
+    longitude: 7,
+    latitude: 3,
+    tutorialOn: false,
+  });
+  mockUserContextValue(() => ({ data: { ...user } }) as never);
+  const greet = vi.fn();
+  const walk = vi.fn();
+  const find = vi.fn();
+  const setup = (moving: boolean, roaming: boolean) => (
+    <NearbyMissionPost
+      reader={{
+        key: "field:trail",
+        x: 2,
+        y: 3,
+        post: { side: 1, resident: { ...dutyOfficer, name: "Guide" } },
+      }}
+      findReader={roaming ? find : undefined}
+      posts={[]}
+      moving={() => moving}
+      walk={walk}
+      sector={1}
+      greet={greet}
+    />
+  );
+  const view = render(setup(true, true));
+  fireEvent.click(view.getByText("Find Guide"));
+  expect(find).not.toHaveBeenCalled();
+  view.rerender(setup(false, true));
+  fireEvent.click(view.getByText("Find Guide"));
+  expect(find).toHaveBeenCalledTimes(1);
+  expect(walk).not.toHaveBeenCalled();
+  expect(greet).not.toHaveBeenCalled();
+  view.rerender(setup(false, false));
+  expect(view.queryByText("Find Guide")).toBeNull();
+  Object.assign(user, { longitude: 2 });
+  view.rerender(setup(false, false));
+  fireEvent.click(view.getByText("Talk to Guide"));
+  expect(greet).toHaveBeenCalledWith(storyPlacementId("post:field:trail"));
+});
+
 it.each(["default", "sector"] as const)(
   "approaches a nearby companion contact before dispatch and reads the return in %s",
   (layout) => {
