@@ -50,6 +50,7 @@ import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
+import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
 import type { SectorWindowData } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
@@ -62,7 +63,7 @@ import HealingPopover from "@/layout/HealingPopover";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
-import { QuestUpdateModal } from "@/layout/Logbook";
+import { QuestUpdateModal, useCheckRewards } from "@/layout/Logbook";
 import {
   MapLocationActions,
   useMapLocationSelection,
@@ -2562,6 +2563,10 @@ const Sector = (props: SectorProps) => {
     const remaining = visitStart + NPC_VISIT_MS - (Date.now() - timeDiffRef.current);
     const timeout = window.setTimeout(
       () => {
+        if (npcDialog?.logbookQuestId) {
+          setNpcDialog({ ...npcDialog, speaker: undefined });
+          return;
+        }
         setNpcDialog(null);
         showMutationToast({
           success: false,
@@ -2571,7 +2576,7 @@ const Sector = (props: SectorProps) => {
       Math.max(remaining, 0),
     );
     return () => window.clearTimeout(timeout);
-  }, [visitStart, isInteracting]);
+  }, [visitStart, isInteracting, npcDialog]);
 
   /** Refresh arrival UI only when the player's actionable surroundings actually change. */
   const updatePositionActions = () => {
@@ -2604,7 +2609,7 @@ const Sector = (props: SectorProps) => {
         setArrivalNpc(null);
       }
     }
-    if (npcDialog) {
+    if (npcDialog && (npcDialog.speaker || !npcDialog.logbookQuestId)) {
       const pending = pendingNpcInteractRef.current;
       if (
         !pending ||
@@ -2628,7 +2633,10 @@ const Sector = (props: SectorProps) => {
               playerLatitude: userData?.latitude,
             }))
       ) {
-        setNpcDialog(null);
+        // A relocated giver leaves the same Logbook answers in the illustrated scene.
+        setNpcDialog(
+          npcDialog.logbookQuestId ? { ...npcDialog, speaker: undefined } : null,
+        );
       }
     }
     const longitude = userData?.longitude;
@@ -4136,9 +4144,8 @@ const Sector = (props: SectorProps) => {
         </Modal>
       )}
       {props.isActive && npcDialog && pendingNpcInteractRef.current && (
-        <PlacedConversation
-          key={npcDialog.speaker?.at}
-          turn={npcDialog.objectiveId}
+        <NpcConversation
+          key={npcDialog.logbookQuestId ?? npcDialog.speaker?.at}
           updateFrame={updateMissionFrame}
           speaker={
             npcDialog.speaker &&
@@ -4156,30 +4163,23 @@ const Sector = (props: SectorProps) => {
           }
           dialog={npcDialog}
           isPending={isInteracting}
-          onClose={() => setNpcDialog(null)}
-          answers={npcDialog.branches.map((branch) => ({
-            text: branch.text,
-            choose: () => {
-              const ctx = pendingNpcInteractRef.current;
-              if (!ctx) {
-                setNpcDialog(null);
-                return;
-              }
-              // Keep the dialog open while the choice is sent: the response either carries
-              // the NPC's next dialog or closes it (see interactNpc onSuccess / onError).
-              if (isInteracting) return;
-              interactNpc({
-                placementId: ctx.placementId,
-                positionVersion: ctx.positionVersion,
-                copy: ctx.copy,
-                visit: npcDialog.speaker?.visit,
-                dialogContentId: dialogChoiceContentId(
-                  branch.nextObjectiveId,
-                  npcDialog.objectiveId,
-                ),
-              });
-            },
-          }))}
+          onClose={() => {
+            // The illustrated fallback keeps the same branches. A newer conversation does not.
+            setNpcDialog((current) =>
+              current?.branches === npcDialog.branches ? null : current,
+            );
+          }}
+          onReply={(dialogContentId) => {
+            const ctx = pendingNpcInteractRef.current;
+            if (!ctx || isInteracting) return;
+            interactNpc({
+              placementId: ctx.placementId,
+              positionVersion: ctx.positionVersion,
+              copy: ctx.copy,
+              visit: npcDialog.speaker?.visit,
+              dialogContentId,
+            });
+          }}
         />
       )}
       {props.isActive && storyScene.villageChooser && (
@@ -4193,6 +4193,48 @@ const Sector = (props: SectorProps) => {
 };
 
 export default Sector;
+
+/** The giver's unbound opener is a Logbook reply even when the actor has walked away. */
+function NpcConversation({
+  dialog,
+  onReply,
+  ...props
+}: Omit<
+  React.ComponentProps<typeof PlacedConversation>,
+  "dialog" | "turn" | "answers"
+> & {
+  dialog: NpcDialog;
+  onReply: (contentId: string) => void;
+}) {
+  const { checkRewards } = useCheckRewards();
+  const choice = useSingleFlight();
+  const choose = (next?: string) => {
+    const nextObjectiveId = dialogChoiceContentId(next, dialog.objectiveId);
+    if (!dialog.logbookQuestId) return onReply(nextObjectiveId);
+    if (!choice.claim()) return;
+    checkRewards(
+      { questId: dialog.logbookQuestId, nextObjectiveId },
+      {
+        onSuccess: (result) => {
+          if (result.success) props.onClose();
+        },
+        onSettled: () => choice.release(),
+      },
+    );
+  };
+  return (
+    <PlacedConversation
+      {...props}
+      turn={dialog.objectiveId}
+      dialog={dialog}
+      isPending={props.isPending || choice.isPending}
+      answers={dialog.branches.map(({ text, nextObjectiveId }) => ({
+        text,
+        choose: () => choose(nextObjectiveId),
+      }))}
+    />
+  );
+}
 
 /** Limit the fallback to the failed URL so a different arrival portrait can load. */
 export const NpcArrivalPortrait = ({ npc }: { npc: SectorUser }) => {

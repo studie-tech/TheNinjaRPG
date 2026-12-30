@@ -755,7 +755,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !userData?.encounter &&
     (quest.questType === "medical" ||
       (!fieldNotes &&
-        (!quest.content.postDialogue || !!meeting || supportsResidentBriefing(quest))));
+        (!quest.content.postDialogue ||
+          !!quest.content.postDialogue.meeting ||
+          supportsResidentBriefing(quest))));
   const privateReader = !!(meeting?.reader || quest.content.postDialogue?.field);
   const liveDialog =
     activeObjective?.task === "dialog" &&

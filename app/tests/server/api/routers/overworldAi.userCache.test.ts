@@ -25,6 +25,7 @@ import {
 import { updateUserDataForDailyCounters } from "@/queries/profile";
 import { overworldAiRouter } from "@/server/api/routers/overworldAi";
 import { fetchUpdatedUser, profileRouter } from "@/server/api/routers/profile";
+import { questsRouter } from "@/server/api/routers/quests";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { AllObjectives } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
@@ -837,7 +838,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
   });
 
   const dialogChain = async (
-    liveSpeaker = false,
+    liveSpeaker: boolean | "giver" = false,
     end: "loop" | "win" | "train" = "train",
   ) => {
     const db = await getTestDatabase();
@@ -845,6 +846,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
       {
         id: "cache-dialog-chain",
         questType: "overworld",
+        consecutiveObjectives: true,
         hidden: false,
         maxAttempts: 10,
         maxCompletes: 10,
@@ -853,15 +855,15 @@ describeWithDatabase("overworld interaction profile updates", () => {
             AllObjectives.parse({
               id: "greet",
               task: "dialog",
-              liveSpeaker,
-              overworldPlacementId: "cache-giver",
+              liveSpeaker: !!liveSpeaker,
+              overworldPlacementId: liveSpeaker === "giver" ? undefined : "cache-giver",
               nextObjectiveId: [{ text: "Tell me more", nextObjectiveId: "ask" }],
             }),
             AllObjectives.parse({
               id: "ask",
               task: "dialog",
-              liveSpeaker,
-              overworldPlacementId: "cache-giver",
+              liveSpeaker: liveSpeaker === true,
+              overworldPlacementId: liveSpeaker === "giver" ? undefined : "cache-giver",
               description: "Second question",
               nextObjectiveId: [{ text: "I will help", nextObjectiveId: "train" }],
             }),
@@ -893,6 +895,45 @@ describeWithDatabase("overworld interaction profile updates", () => {
       chance: 100,
     });
   };
+
+  it("reopens a giver's question without another roll and accepts the Logbook reply after relocation", async () => {
+    await dialogChain("giver");
+    const db = await getTestDatabase();
+    const actor = "npc-cache-actor";
+    const caller = callerForDatabase(overworldAiRouter, actor, db);
+    const book = callerForDatabase(questsRouter, actor, db);
+    const placementId = "cache-giver";
+    const questId = "cache-dialog-chain";
+    const approach = (positionVersion: number) =>
+      caller.interactWithOverworldAi({ placementId, positionVersion });
+    const first = await approach(0);
+    expect(first.grantedQuestId).toBe(questId);
+    expect(first.dialog?.logbookQuestId).toBe(questId);
+    expect(first.dialog?.speaker?.at).toBeGreaterThan(0);
+    expect(first.dialog?.speaker?.visit).toBeUndefined();
+    const reopened = await approach(0);
+    expect(reopened.grantedQuestId).toBeUndefined();
+    expect(reopened.dialog?.objectiveId).toBe("greet");
+    await db
+      .update(overworldAiPlacement)
+      .set({ longitude: 1, positionVersion: 1 })
+      .where(eq(overworldAiPlacement.id, placementId));
+    expect((await approach(0)).success).toBe(false);
+    expect((await book.checkRewards({ questId, nextObjectiveId: "ask" })).success).toBe(
+      true,
+    );
+    await db.update(userData).set({ longitude: 1 }).where(eq(userData.userId, actor));
+    expect((await approach(1)).dialog).toBeUndefined();
+    const player = await db.query.userData.findFirst({
+      where: eq(userData.userId, actor),
+    });
+    expect(player?.dailyOverworldQuestRolls).toBe(1);
+    expect(
+      player?.questData
+        ?.find((t) => t.id === questId)
+        ?.goals.find((g) => g.id === "greet")?.selectedNextObjectiveId,
+    ).toBe("ask");
+  });
 
   it("returns a confirmed empty receipt only on the last live choice", async () => {
     await dialogChain(true, "win");

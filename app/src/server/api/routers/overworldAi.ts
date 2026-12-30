@@ -11,7 +11,7 @@ import { getQuestRewardProjectionUpdate } from "@/deltas/quests";
 import { type OverworldHabitat, OverworldHabitats } from "@/drizzle/constants";
 import { overworldAiPlacement, type UserQuest } from "@/drizzle/schema";
 import { isCarriedUserItem } from "@/libs/item";
-import { dialogChoiceContentId } from "@/libs/objectives";
+import { dialogChoiceContentId, getActiveObjective } from "@/libs/objectives";
 import {
   emptyQuestGiverMessage,
   findActionableBoundObjective,
@@ -441,8 +441,13 @@ export const overworldAiRouter = createTRPCRouter({
         dialog: z
           .object({
             objectiveId: z.string(),
+            logbookQuestId: z.string().optional(),
             speaker: z
-              .object({ visit: z.string(), at: z.number(), questName: z.string() })
+              .object({
+                visit: z.string().optional(),
+                at: z.number(),
+                questName: z.string(),
+              })
               .optional(),
             description: z.string(),
             sceneBackground: z.string(),
@@ -944,6 +949,39 @@ const toNpcDialog = (
   };
 };
 
+/** A giver can read the first Logbook choice aloud. Its answer never requires a visit token. */
+function giverOpening(visit: SpeakerVisit, questId: string) {
+  const entry = visit.user.userQuests.find((q) => q.questId === questId);
+  if (!entry || entry.endAt || entry.completed) return;
+  const { quest } = entry;
+  const first = quest.content.objectives[0];
+  if (
+    quest.questType !== "overworld" ||
+    !quest.consecutiveObjectives ||
+    quest.teamEnabled ||
+    first?.task !== "dialog" ||
+    !first.liveSpeaker ||
+    first.overworldPlacementId ||
+    !first.nextObjectiveId.length
+  )
+    return;
+  const tracker = visit.user.questData?.find((t) => t.id === questId);
+  if (
+    tracker &&
+    (tracker.failed || getActiveObjective(quest, tracker)?.id !== first.id)
+  )
+    return;
+  return {
+    objectiveId: first.id,
+    logbookQuestId: questId,
+    speaker: { at: visit.at, questName: quest.name },
+    description: first.description ?? "",
+    sceneBackground: first.sceneBackground ?? "",
+    sceneCharacters: first.sceneCharacters ?? [],
+    branches: first.nextObjectiveId,
+  };
+}
+
 /**
  * Spend the actor's daily roll on an NPC's quest pool, granting at most one quest.
  * Each pool row carries its own per-quest grant chance.
@@ -974,6 +1012,17 @@ const rollOverworldQuestGiver = async ({
       message: "The NPC has nothing for you.",
       userPatch: noUserChange,
     });
+  }
+  const activeNpcQuestId = activeUser.activeNpcQuestId;
+  if (activeNpcQuestId && poolQuestIds.includes(activeNpcQuestId)) {
+    const dialog = giverOpening(visit, activeNpcQuestId);
+    if (dialog)
+      return recoverIdleInteraction(ctx.drizzle, readiness, {
+        success: true,
+        message: "",
+        dialog,
+        userPatch: noUserChange,
+      });
   }
   const now = new Date();
   const poolPromise = listQuestsByIds(ctx.drizzle, poolQuestIds);
@@ -1042,7 +1091,6 @@ const rollOverworldQuestGiver = async ({
   }
 
   // The slot, rather than quest type, determines whether another NPC mission may start.
-  const activeNpcQuestId = activeUser.activeNpcQuestId;
   const slottedQuestIsActive =
     !!activeNpcQuestId &&
     (activeUser.userQuests ?? []).some(
@@ -1186,7 +1234,7 @@ const rollOverworldQuestGiver = async ({
       dialog:
         opening?.questId === chosen.quest.id && opening.objective.id === first?.id
           ? toNpcDialog(opening, visit)
-          : undefined,
+          : giverOpening(visit, chosen.quest.id),
       ...(cacheUpdate
         ? {
             ...cacheUpdate,

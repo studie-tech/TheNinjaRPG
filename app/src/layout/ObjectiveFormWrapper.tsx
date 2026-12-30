@@ -401,7 +401,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         return {
           id: value,
           type: "boolean",
-          label: "Talk to the placed NPC on the map",
+          label:
+            props.quest.questType === "overworld" &&
+            props.idx === 0 &&
+            !watchPlacementId
+              ? "Let the quest giver ask this on the map (also in the Logbook)"
+              : "Talk to the placed NPC on the map",
         };
       if (String(value) === "deliveryProp")
         return {

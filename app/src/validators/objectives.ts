@@ -1336,7 +1336,14 @@ const questSuperRefine = (
     if (
       objective.task === "dialog" &&
       objective.liveSpeaker &&
-      !objective.overworldPlacementId
+      !objective.overworldPlacementId &&
+      !(
+        index === 0 &&
+        val.questType === "overworld" &&
+        val.consecutiveObjectives &&
+        !val.teamEnabled &&
+        objective.nextObjectiveId.length
+      )
     )
       ctx.addIssue({
         code: "custom",

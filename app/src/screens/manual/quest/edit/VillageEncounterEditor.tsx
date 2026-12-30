@@ -911,7 +911,11 @@ export function PostDialogueEditor({
     enabled: !!scene && !scene.meeting,
     refetchOnWindowFocus: "always",
   });
-  if (quest.questType === "special" || scene?.meeting?.reader)
+  if (
+    quest.questType === "special" ||
+    quest.questType === "overworld" ||
+    scene?.meeting?.reader
+  )
     return (
       <PrivateReader
         objectives={objectives}
@@ -1460,7 +1464,12 @@ function ReaderDetails({
 }
 
 function isReaderChoice(o: AllObjectivesType) {
-  return o.task === "dialog" && !o.overworldPlacementId && !!o.nextObjectiveId?.length;
+  return (
+    o.task === "dialog" &&
+    !o.liveSpeaker &&
+    !o.overworldPlacementId &&
+    !!o.nextObjectiveId?.length
+  );
 }
 
 function newSpeaker(): ReaderVisit {

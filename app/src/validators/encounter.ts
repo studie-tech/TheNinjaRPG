@@ -270,11 +270,14 @@ export type PostDialogue = z.infer<typeof postDialogue>;
 
 /** Use the same actor key for navigation and staging. A change of speaker closes the old camera shot. */
 export function dialogueMeeting(
-  quest: { id: string; content: { postDialogue?: PostDialogue } },
+  quest: Pick<EncounterQuest, "content"> & { id: string },
   id?: string,
 ) {
   const base = quest.content.postDialogue?.meeting;
   if (!base) return;
+  // A roaming giver asks the opening question wherever the player met them.
+  const first = quest.content.objectives[0];
+  if (first?.id === id && first?.liveSpeaker) return;
   if (id && base.speakers) {
     for (const [index, speaker] of base.speakers.entries()) {
       if (speaker.objectives.includes(id))
@@ -458,6 +461,7 @@ type EncounterQuest = {
     objectives: readonly {
       id: string;
       task: string;
+      liveSpeaker?: boolean;
       combatLesson?: string;
       collect_time_minutes?: number;
       sectorType?: string;
@@ -520,6 +524,7 @@ export function encounterProblem(quest: EncounterQuest) {
     const choices = objectives.filter(
       (o) =>
         o.task === "dialog" &&
+        !o.liveSpeaker &&
         !o.overworldPlacementId &&
         Array.isArray(o.nextObjectiveId) &&
         o.nextObjectiveId.length,
@@ -532,14 +537,16 @@ export function encounterProblem(quest: EncounterQuest) {
       visit.topics.length ||
       (quest.questType !== "event" &&
         !(
-          (quest.questType === "special" || quest.questType === "story") &&
+          (quest.questType === "special" ||
+            quest.questType === "story" ||
+            quest.questType === "overworld") &&
           visit.meeting.reader
         )) ||
       quest.teamEnabled ||
       !quest.consecutiveObjectives ||
       !choices.length
     )
-      return "A map conversation needs a solo, consecutive story, event or Special quest with a choice in the Logbook.";
+      return "A map conversation needs a solo, consecutive story, event, overworld or Special quest with a choice in the Logbook.";
     const available = new Set(choices.map((o) => o.id));
     for (const speaker of visit.meeting.speakers ?? []) {
       if (speaker.reader.resident.isDutyOfficer || speaker.reader.resident.onVisit)

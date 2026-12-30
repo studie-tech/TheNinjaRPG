@@ -704,7 +704,7 @@ describe("claims in the dock", () => {
 const renderLongConversation = (
   compact?: boolean,
   description = "",
-  reader: boolean | "medical" = false,
+  reader: boolean | "medical" | "giver" = false,
 ) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
@@ -715,7 +715,14 @@ const renderLongConversation = (
   const quest = {
     id: "saga",
     name: "Saga",
-    questType: reader === "medical" ? "medical" : reader ? "special" : "event",
+    questType:
+      reader === "giver"
+        ? "overworld"
+        : reader === "medical"
+          ? "medical"
+          : reader
+            ? "special"
+            : "event",
     description,
     consecutiveObjectives: true,
     content: {
@@ -745,6 +752,7 @@ const renderLongConversation = (
       objectives: steps.map((id, i) => ({
         id,
         task: reader === "medical" && i === 2 ? "move_to_location" : "dialog",
+        liveSpeaker: reader === "giver" && i === 0,
         description: `${id} words`,
         nextObjectiveId: [
           {
@@ -756,7 +764,7 @@ const renderLongConversation = (
       reward: {},
     },
   };
-  const goals = steps.slice(0, 3).map((id, i) => ({
+  const goals = steps.slice(0, reader === "giver" ? 0 : 3).map((id, i) => ({
     id,
     done: true,
     selectedNextObjectiveId: steps[i + 1],
@@ -781,6 +789,13 @@ const renderLongConversation = (
 };
 
 describe("logbook earlier dialogue", () => {
+  it("shows a roaming giver’s first reply without sending an old attempt to a later speaker", () => {
+    renderLongConversation(false, "Terms", "giver");
+    expect(screen.getByText("first words")).toBeTruthy();
+    expect(screen.getByText("After first")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Visit the officer/ })).toBeNull();
+  });
+
   it("keeps the private reader’s conditions in the same scroll as the choices", () => {
     renderLongConversation(false, "Terms", true);
     const words = screen.getByText("fourth words");

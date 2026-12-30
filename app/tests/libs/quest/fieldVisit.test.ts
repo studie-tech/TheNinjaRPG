@@ -590,6 +590,57 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
+  it("reserves the opening for a roaming giver and never doubles that actor at a later private stop", () => {
+    const portrait = "https://example.com/guide.png";
+    const story = trackerQuest(
+      "chart",
+      [
+        { ...question("terms", "sail"), liveSpeaker: true },
+        question("sail", "claim"),
+        { id: "claim", task: "win_quest" },
+      ],
+      "overworld",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            ...visit,
+            meeting: {
+              ...visit.meeting,
+              reader: {
+                ...visit.meeting.reader,
+                resident: { ...resident, npcPortrait: portrait },
+              },
+            },
+          },
+        },
+      },
+    );
+    const history = trackerUser([story]).userQuests;
+    const def = history[0]!.quest;
+    expect(encounterProblem(def)).toBeUndefined();
+    expect(encounterProblem({ ...def, teamEnabled: true })).toContain("solo");
+    expect(dialogueMeeting(def, "terms")).toBeUndefined();
+    expect(stageFieldVisit(shore, history, trackers, clear)).toBeUndefined();
+    const saved = [
+      QuestTracker.parse({
+        id: "chart",
+        goals: [{ id: "terms", done: true, selectedNextObjectiveId: "sail" }],
+      }),
+    ];
+    expect(stageFieldVisit(shore, history, saved, clear)?.story.letter.id).toBe("sail");
+    const npc = {
+      isNpc: true,
+      avatar: portrait,
+      longitude: 0,
+      latitude: 0,
+    } as ReturnType<typeof placementToSectorUser>;
+    expect(stageFieldVisit(shore, history, saved, clear, [npc])).toBeUndefined();
+    expect(
+      stageFieldVisit(shore, history, saved, clear, [{ ...npc, avatar: null }])?.story
+        .letter.id,
+    ).toBe("sail");
+  });
   it("hands a saved story choice to a new speaker and closes the old shot", () => {
     const speaker = {
       ...visit.meeting,

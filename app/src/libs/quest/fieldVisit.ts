@@ -71,6 +71,14 @@ export function stageFieldVisit(
         letter,
       };
       if (meeting.reader) {
+        // Keep the live actor when a roaming giver visits their own story sector.
+        const portrait = meeting.reader.resident.npcPortrait;
+        if (
+          quest.questType === "overworld" &&
+          portrait &&
+          npcs.some((npc) => npc.isNpc && npc.avatar === portrait)
+        )
+          continue;
         const at = { x: meeting.longitude, y: meeting.latitude };
         const position = getNeighborCoordinates(at)[meeting.reader.side];
         if (!position || map.anchors.some((a) => a.key === key)) continue;
