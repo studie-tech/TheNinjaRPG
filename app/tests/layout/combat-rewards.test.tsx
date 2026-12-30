@@ -3,7 +3,8 @@ import { cleanup, render } from "@testing-library/react";
 import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
-import type { CombatResult, DroppedItem } from "@/libs/combat/types";
+import type { CombatResult } from "@/libs/combat/types";
+import { quarry } from "@/libs/hunting/quarry";
 import type { HuntingReceipt } from "@/validators/hunting";
 
 afterEach(cleanup);
@@ -250,6 +251,51 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   expect(view.getByRole("region", { name: "Combat rewards" }).textContent).toContain(
     "Money gained: 5",
   );
+});
+
+it("gives each native harvest a single material identity", () => {
+  const materials = quarry.map((q) => q.harvest.itemId);
+  expect(new Set(materials).size).toBe(materials.length);
+});
+
+it("describes only the first credited native material without changing the receipt", () => {
+  const receipt = huntingReceipt();
+  const ferret = quarry[0].harvest;
+  const steel = quarry[1].harvest;
+  const pelt = {
+    itemId: ferret.itemId,
+    name: "Rust Ferret Pelt",
+    quantity: 3,
+    bonus: true,
+  };
+  const shard = {
+    itemId: steel.itemId,
+    name: "Shard of Willful Steel",
+    quantity: 2,
+    bonus: false,
+  };
+  const show = (
+    materials: HuntingReceipt["materials"],
+    outcome: HuntingReceipt["outcome"] = "Won",
+  ) => <HuntingRewards receipt={{ ...receipt, outcome, materials }} />;
+  const view = render(show([{ ...pelt, itemId: "other" }]));
+  expect(view.queryByText(ferret.line)).toBeNull();
+  view.rerender(show([{ ...pelt, quantity: 0 }]));
+  expect(view.queryByText(ferret.line)).toBeNull();
+  view.rerender(show([...receipt.materials, pelt, shard]));
+  expect(view.getAllByText(ferret.line)).toHaveLength(1);
+  expect(view.queryByText(steel.line)).toBeNull();
+  expect(view.container.textContent).toContain("Bonus: 3× Rust Ferret Pelt");
+  expect(view.container.textContent).toContain("Guaranteed: 2× Shard of Willful Steel");
+  view.rerender(show([shard]));
+  expect(view.getByText(steel.line)).toBeDefined();
+  expect(view.queryByText(ferret.line)).toBeNull();
+  for (const outcome of ["Fled", "Draw", "Lost"] as const) {
+    view.rerender(show([pelt], outcome));
+    expect(view.queryByText(ferret.line)).toBeNull();
+  }
+  view.rerender(show([]));
+  expect(view.queryByText(ferret.line)).toBeNull();
 });
 
 it.each(["C RANK", "B RANK", "A RANK", "S RANK"] as const)(

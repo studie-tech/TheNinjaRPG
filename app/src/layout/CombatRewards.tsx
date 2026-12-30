@@ -9,6 +9,7 @@ import {
 } from "@/libs/combat/constants";
 import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import { getHuntingRank } from "@/libs/hunting";
+import { harvestDetail } from "@/libs/hunting/quarry";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 import { capitalizeFirstLetter, formatAmount, formatQuantity } from "@/utils/string";
@@ -198,6 +199,7 @@ export function HuntingRewards({
   inBattleResult?: boolean;
 }) {
   const rank = getHuntingRank(receipt.totalExperience);
+  const harvest = receipt.outcome === "Won" && harvestDetail(receipt.materials);
   const promoted =
     inBattleResult &&
     rank !== getHuntingRank(receipt.totalExperience - receipt.experience);
@@ -208,13 +210,15 @@ export function HuntingRewards({
     >
       {receipt.outcome === "Won" ? (
         <>
-          <ReceivedItems
-            title="Materials"
-            items={receipt.materials.map((material) => ({
-              ...material,
-              art: materialArt?.[material.itemId],
-            }))}
-          />
+          {harvest && <p className="italic sm:col-span-2">{harvest}</p>}
+          {receipt.materials.map((material, index) => (
+            <p key={`${material.itemId}-${index}`}>
+              {material.bonus ? "Bonus" : "Guaranteed"}:{" "}
+              <strong>
+                {material.quantity}× {material.name}
+              </strong>
+            </p>
+          ))}
           <p>
             +{receipt.experience.toLocaleString()} hunting experience · {rank}
           </p>
