@@ -307,6 +307,36 @@ it("reconciles tower starts with the profile and inventory revisions captured be
   expect(updateQuestStart).toHaveBeenCalledWith(response, { inventory: 3 }, true);
 });
 
+it("shows guaranteed units and treats a bundle as one alternative in a choice", () => {
+  const reward = QuestReward.parse({
+    reward_money: 100000,
+    reward_items: [{ ids: ["heart"], quantity: 10 }],
+  });
+  const choice = QuestReward.parse({
+    reward_items: [
+      { ids: ["map"], quantity: 4, number: 50 },
+      { ids: ["unavailable"], quantity: 1, number: 0 },
+    ],
+    reward_packages: [{ id: "a", name: "Kit", rewards: reward }],
+  });
+  towers = [
+    tower("direct", "Summit", { content: { reward } }),
+    tower("choose", "Fork", { content: { reward: choice }, pyramidPicks: 1 }),
+  ];
+  render(<PyramidMode />);
+  const direct = within(card("Summit"));
+  expect(direct.getByText("10 items")).toBeDefined();
+  expect(direct.getByText("100000 ryo")).toBeDefined();
+  const options = within(card("Fork"));
+  expect(
+    options.getByText(/pick 1 reward on completion \(item drop chances apply\)/),
+  ).toBeDefined();
+  expect(options.getByText("1 item option")).toBeDefined();
+  expect(options.getByText("1 bundle")).toBeDefined();
+  expect(options.queryByText("100000 ryo")).toBeNull();
+  expect(options.queryByText(/\d+ items$/)).toBeNull();
+});
+
 it("separates floor XP from the finish and allows entry with no active pet", () => {
   towers = [
     tower("climb", "A short climb", {

@@ -114,7 +114,9 @@ import {
 } from "@/libs/reservedContent";
 import {
   buildRewardChoiceCards,
+  getRewardPickCount,
   getUnavailableRewardCards,
+  isRewardChoiceQuest,
   REWARD_CHOICE_AMOUNT_LABELS,
   REWARD_CHOICE_PENDING_MESSAGE,
   REWARD_CHOICE_READY_MESSAGE,
@@ -537,6 +539,9 @@ export const questsRouter = createTRPCRouter({
           : {}),
         ...(entry.questType === "battlepyramid" && {
           climb: getPyramidClimb(entry),
+          pyramidPicks: isRewardChoiceQuest(entry.content)
+            ? getRewardPickCount(entry.content)
+            : undefined,
           pyramidContact: !isTutorialActive(user)
             ? contacts?.find((contact) => contact.questId === entry.id)
             : undefined,

@@ -639,7 +639,7 @@ const EDGE_ID_SEPARATOR: Record<ObjectiveLink["kind"], string> = {
  */
 export const getRewardArray = (
   reward?: QuestRewardType,
-  options?: { showRequirements: boolean },
+  options?: { showRequirements: boolean; countItemUnits?: boolean },
 ) => {
   const rewards: string[] = [];
   if (!reward) return rewards;
@@ -652,7 +652,21 @@ export const getRewardArray = (
   const addCount = (count: number, name: string) => {
     if (count) rewards.push(`${count} ${name}${count === 1 ? "" : "s"}`);
   };
-  addCount(questReward.reward_items.length, "item");
+  if (options?.countItemUnits) {
+    // Each successful roll grants the configured stack for every id in the group.
+    let guaranteed = 0;
+    let possible = 0;
+    for (const { ids, quantity, number } of questReward.reward_items) {
+      const units = (ids?.length ?? 0) * Math.max(1, Math.floor(quantity ?? 1));
+      if ((number ?? 100) >= 100) guaranteed += units;
+      else if (number > 0) possible += units;
+    }
+    addCount(guaranteed, "item");
+    if (possible)
+      rewards.push(
+        `chance of up to ${possible} ${guaranteed ? "extra " : ""}item${possible === 1 ? "" : "s"}`,
+      );
+  } else addCount(questReward.reward_items.length, "item");
   addCount(questReward.reward_jutsus.length, "jutsu");
   addCount(questReward.reward_titles.length, "title");
   addCount(questReward.reward_badges.length, "badge");

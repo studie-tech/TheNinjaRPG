@@ -4,6 +4,34 @@ import { QuestReward } from "@/validators/rewardPackages";
 import { hasReward, ObjectiveReward } from "@/validators/rewards";
 
 describe("getRewardArray", () => {
+  it("separates item stacks from optional drops in a quantity preview", () => {
+    const reward = QuestReward.parse({
+      reward_money: 100000,
+      reward_items: [
+        { ids: ["a", "b"], quantity: 3 },
+        { ids: ["c"], quantity: 9, number: 0 },
+        { ids: ["d"], number: 30 },
+      ],
+      reward_packages: [
+        {
+          id: "p",
+          name: "Kit",
+          rewards: {
+            reward_items: [
+              { ids: ["e"], quantity: 4 },
+              { ids: ["f"], number: 10, quantity: 2 },
+            ],
+            reward_exp: 500,
+          },
+        },
+      ],
+    });
+    expect(
+      getRewardArray(reward, { showRequirements: true, countItemUnits: true }),
+    ).toEqual(["10 items", "chance of up to 3 extra items", "100000 ryo", "500 exp"]);
+    expect(getRewardArray(reward)).toEqual(["5 items", "100000 ryo", "500 exp"]);
+  });
+
   it("uses the combined count for badge labels", () => {
     const single = QuestReward.parse({ reward_badges: ["one"] });
     expect(getRewardArray(single)).toEqual(["1 badge"]);
