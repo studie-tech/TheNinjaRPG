@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
-import { getGatheringItemDrops } from "@/libs/gathering";
+import { formatFieldCollection, getGatheringItemDrops } from "@/libs/gathering";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -40,4 +40,32 @@ describe("gathering yield", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     expect(getGatheringItemDrops(experience, [herb])).toEqual([herb]);
   });
+});
+
+it("shows the paid materials, included bonus and personal gains in one field receipt", () => {
+  expect(
+    formatFieldCollection({
+      message: "2 × Gold, 1 × Silver",
+      bonusUnits: 1,
+      experience: 600,
+      money: 2000,
+      prestige: 300,
+    }),
+  ).toBe(
+    `2 × Gold, 1 × Silver (includes 1 bonus) · +600 Gathering XP · ${(2000).toLocaleString()} Ryo · 300 prestige`,
+  );
+});
+
+it("omits unawarded values and tolerates receipts without prestige", () => {
+  expect(
+    formatFieldCollection({
+      message: "5 × Sunroot",
+      experience: 500,
+      bonusUnits: 0,
+      money: 0,
+    }),
+  ).toBe("5 × Sunroot · +500 Gathering XP");
+  expect(formatFieldCollection({ message: "1 × Copper", prestige: 0 })).toBe(
+    "1 × Copper",
+  );
 });

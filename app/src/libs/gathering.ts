@@ -50,3 +50,20 @@ export const getGatheringItemDrops = (
     bonusQuantity,
     rolls,
   );
+
+/** Summarize the paid field pickup and personal gains in the mobile toast description. */
+export const formatFieldCollection = (result: {
+  message: string;
+  bonusUnits?: number;
+  experience?: number;
+  money?: number;
+  prestige?: number;
+}) => {
+  const bonus = result.bonusUnits ? ` (includes ${result.bonusUnits} bonus)` : "";
+  const parts = [result.message + bonus];
+  if (result.experience)
+    parts.push(`+${result.experience.toLocaleString()} Gathering XP`);
+  if (result.money) parts.push(`${result.money.toLocaleString()} Ryo`);
+  if (result.prestige) parts.push(`${result.prestige.toLocaleString()} prestige`);
+  return parts.join(" · ");
+};

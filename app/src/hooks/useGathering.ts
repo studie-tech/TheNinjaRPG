@@ -4,6 +4,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { formatFieldCollection } from "@/libs/gathering";
 import { showMutationToast } from "@/libs/toast";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -46,8 +47,7 @@ export const useGathering = (sector: number, sites: Sites) => {
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
       if (result?.success && paid) {
-        const bonus = result.bonusUnits ? ` (includes ${result.bonusUnits} bonus)` : "";
-        const collection = `${result.message}${bonus} · +${result.experience?.toLocaleString()} Gathering XP · ${result.money?.toLocaleString()} Ryo`;
+        const collection = formatFieldCollection(result);
         showMutationToast({
           success: true,
           // On phones only the description is visible.

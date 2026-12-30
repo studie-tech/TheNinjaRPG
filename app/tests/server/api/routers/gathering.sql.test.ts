@@ -125,6 +125,7 @@ describeWithDatabase("personal gathering", () => {
               collectItemIds: [itemId],
               reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
               reward_gathering_experience: 75,
+              reward_prestige: 50,
               reward_packages: [
                 {
                   id: "ore-pack",
@@ -137,6 +138,7 @@ describeWithDatabase("personal gathering", () => {
           reward: QuestReward.parse({
             reward_money: 1000,
             reward_gathering_experience: 400,
+            reward_prestige: 150,
           }),
         },
       },
@@ -534,7 +536,7 @@ describeWithDatabase("personal gathering", () => {
     expect(await db.query.userBadge.findMany()).toHaveLength(0);
     expect(await db.query.userData.findFirst()).toMatchObject({
       gatheringExperience: threshold,
-      villagePrestige: 0,
+      villagePrestige: 200,
     });
     await Promise.all([claim(), claim()]);
     await claim();
@@ -543,7 +545,7 @@ describeWithDatabase("personal gathering", () => {
     ]);
     expect(await db.query.userData.findFirst()).toMatchObject({
       gatheringExperience: threshold,
-      villagePrestige: 30000,
+      villagePrestige: 30200,
     });
     expect(
       await db.query.questHistory.findMany({
@@ -567,6 +569,12 @@ describeWithDatabase("personal gathering", () => {
       caller.gathering.work(finish),
     ]);
     expect(claims.filter((c) => c.success)).toHaveLength(1);
+    expect(claims.find((claim) => claim.success)).toMatchObject({
+      experience: 500,
+      money: 1000,
+      prestige: 200,
+    });
+    expect(claims.find((claim) => !claim.success)).not.toHaveProperty("prestige");
     // A delayed abandonment after pickup must not describe a paid run as abandoned.
     expect(await caller.quests.abandon({ id: questId })).toMatchObject({
       success: true,
@@ -580,6 +588,7 @@ describeWithDatabase("personal gathering", () => {
     expect(await db.query.userData.findFirst()).toMatchObject({
       gatheringExperience: 500,
       money: 1000,
+      villagePrestige: 200,
     });
     expect((await db.query.userItem.findMany()).map((i) => i.quantity).sort()).toEqual([
       1, 3,

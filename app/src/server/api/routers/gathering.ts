@@ -69,6 +69,7 @@ type FieldWorkResult =
       bonusUnits?: number;
       experience?: number;
       money?: number;
+      prestige?: number;
       promotedTo?: ReturnType<typeof getGatheringRank>;
     });
 
@@ -472,6 +473,7 @@ export const gatheringRouter = createTRPCRouter({
         promotedTo:
           rank !== getGatheringRank(user.gatheringExperience) ? rank : undefined,
         money: rewards.reward_money,
+        prestige: rewards.reward_prestige,
       };
     }),
 });
