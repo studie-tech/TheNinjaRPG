@@ -88,8 +88,12 @@ export const useStoryDockCard = (
   }
   if (item.kind === "chapterActive" && guidance)
     return activeChapterCard(item, guidance, pathname, pointedId);
-  if (levelGuide) return levelBeforeChapterCard(levelGuide, pointedId);
-  return cardFor(item, pathname, user, story.openLeadIds.length);
+  const levelAction =
+    levelGuide &&
+    (pointedId === GAME_MENU_BUTTON_ID
+      ? OPEN_GAME_MENU_ACTION
+      : levelGuide.getAction(pointedId));
+  return cardFor(item, pathname, user, story.openLeadIds.length, levelAction);
 };
 
 /**
@@ -239,6 +243,7 @@ const cardFor = (
   pathname: string,
   user: NonNullable<ReturnType<typeof useStoryGuidance>["user"]>,
   openLeads: number,
+  levelAction: string | undefined,
 ): StoryDockCard | null => {
   switch (item.kind) {
     case "levelUp":
@@ -248,11 +253,18 @@ const cardFor = (
         eyebrow: "Level up",
         lead: (
           <p className="text-base leading-relaxed">
-            Your experience covers the next level. Levelling up raises your health,
-            chakra and stamina, and opens new chapters.
+            {item.chapter ? (
+              <>
+                Your experience covers the next level, and with it more health, chakra
+                and stamina. Take it, then <b>{item.chapter.title}</b> goes on.
+              </>
+            ) : (
+              "Your experience covers the next level. Levelling up raises your health, chakra and stamina, and opens new chapters."
+            )}
           </p>
         ),
-        footer: (
+        action: levelAction,
+        footer: item.chapter ? undefined : (
           <div className="flex justify-end">
             <LevelUpBtn className="" />
           </div>
@@ -261,15 +273,25 @@ const cardFor = (
     case "assignXp":
       return {
         id: "story-assign-xp",
-        title: "Experience to spend",
+        title: item.chapter ? "XP to spend" : "Experience to spend",
         eyebrow: "Level up",
         lead: (
           <p className="text-base leading-relaxed">
-            You have {item.experience.toLocaleString()} unassigned experience, enough to
-            level up. Choose the stats it goes into, then take the level.
+            {item.chapter ? (
+              <>
+                You have <b>{item.experience.toLocaleString()}</b> unassigned
+                experience, enough to level up. Spend it on the stats you want, then{" "}
+                <b>{item.chapter.title}</b> goes on.
+              </>
+            ) : (
+              `You have ${item.experience.toLocaleString()} unassigned experience, enough to level up. Choose the stats it goes into, then take the level.`
+            )}
           </p>
         ),
-        footer: <LinkFooter href="/profile/experience">Assign XP</LinkFooter>,
+        action: levelAction,
+        footer: item.chapter ? undefined : (
+          <LinkFooter href="/profile/experience">Assign XP</LinkFooter>
+        ),
       };
     case "exam":
     case "examActive":
@@ -405,37 +427,6 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
     ))}
   </ul>
 );
-
-/** Tell the player which control to use to assign XP or level up before resuming the chapter. */
-const levelBeforeChapterCard = (
-  { item, chapter, getAction }: NonNullable<StoryGuides["levelGuide"]>,
-  /** The highlighted control, including the menu button when the menu is closed. */
-  pointedId: string | undefined,
-): StoryDockCard => {
-  const title = <b>{chapter.title}</b>;
-  return {
-    id: item.kind === "levelUp" ? "story-level-up" : "story-assign-xp",
-    title: item.kind === "levelUp" ? `Level ${item.level} is ready` : "XP to spend",
-    eyebrow: "Level up",
-    lead: (
-      <p className="text-base leading-relaxed">
-        {item.kind === "levelUp" ? (
-          <>
-            Your experience covers the next level, and with it more health, chakra and
-            stamina. Take it, then {title} goes on.
-          </>
-        ) : (
-          <>
-            You have <b>{item.experience.toLocaleString()}</b> unassigned experience,
-            enough to level up. Spend it on the stats you want, then {title} goes on.
-          </>
-        )}
-      </p>
-    ),
-    action:
-      pointedId === GAME_MENU_BUTTON_ID ? OPEN_GAME_MENU_ACTION : getAction(pointedId),
-  };
-};
 
 /**
  * The chapter under way, as its navigation level teaches it: the objective and its count,

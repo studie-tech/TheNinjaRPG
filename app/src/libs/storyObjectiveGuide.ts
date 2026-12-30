@@ -206,8 +206,6 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
     ? [...specializationElements, "tutorial-Simple"]
     : [...levelUpTarget.elementIds, "tutorial-Character"];
   return {
-    item,
-    chapter: item.chapter,
     way,
     targets:
       // A collapsed notification keeps its layout box as the list animates shut.
