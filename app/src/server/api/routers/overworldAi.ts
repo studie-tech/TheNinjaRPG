@@ -1104,6 +1104,20 @@ const rollOverworldQuestGiver = async ({
     });
   }
 
+  // An open Logbook entry can predate the NPC slot. Resume the saved route
+  // before recording a daily attempt that the assigner would have to reject.
+  for (const { quest, prev } of eligible) {
+    if (!prev) continue;
+    const dialog = giverOpening(visit, quest.id);
+    if (!dialog) continue;
+    return recoverIdleInteraction(ctx.drizzle, readiness, {
+      success: true,
+      message: "",
+      dialog,
+      userPatch: noUserChange,
+    });
+  }
+
   // Record an attempt for every eligible cooldown quest, including a roll that grants nothing.
   const attemptRowsToInsert = eligible
     .filter((e) => e.quest.attemptDelay !== "none")

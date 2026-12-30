@@ -896,6 +896,32 @@ describeWithDatabase("overworld interaction profile updates", () => {
     });
   };
 
+  it("resumes a saved opening without an NPC slot or another daily roll", async () => {
+    await dialogChain("giver");
+    const db = await getTestDatabase();
+    const userId = "npc-cache-actor";
+    const questId = "cache-dialog-chain";
+    await db.insert(questHistory).values({
+      id: "open-dialog",
+      userId,
+      questId,
+      questType: "overworld",
+    });
+    const caller = callerForDatabase(overworldAiRouter, userId, db);
+    const result = await caller.interactWithOverworldAi({
+      placementId: "cache-giver",
+      positionVersion: 0,
+    });
+    expect(result.dialog?.objectiveId).toBe("greet");
+    expect(result.grantedQuestId).toBeUndefined();
+    const player = await db.query.userData.findFirst({
+      where: eq(userData.userId, userId),
+    });
+    expect(player?.dailyOverworldQuestRolls).toBe(0);
+    expect(player?.activeNpcQuestId).toBeNull();
+    expect(await db.select().from(userQuestAttempt)).toHaveLength(0);
+  });
+
   it("reopens a giver's question without another roll and accepts the Logbook reply after relocation", async () => {
     await dialogChain("giver");
     const db = await getTestDatabase();
