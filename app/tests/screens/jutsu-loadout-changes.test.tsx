@@ -122,9 +122,11 @@ describe("choosing a place", () => {
     );
     expect(slot("worn0").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(slot("worn0"));
-    expect(within(details("Mend")!).getByRole("alert").textContent).toBe(
+    // The player looks at the places now, not at the details.
+    expect(within(bar()).getByRole("alert").textContent).toBe(
       "You cannot equip more than 1 heal jutsu",
     );
+    expect(within(details("Mend")!).queryByRole("alert")).toBeNull();
     expect(changes()).toEqual([]);
     expect(choices()[3]).toBe("Replace Worn3");
     fireEvent.click(slot("worn3"));
@@ -275,6 +277,9 @@ describe("choosing a place", () => {
     const button = within(panel).getByRole("button", { name: "Replace one" });
     expect(button.textContent).toContain("Heal: 1 of 1");
     fireEvent.click(button);
+    // A free place would only add to what is over the limit.
+    expect(screen.queryByRole("button", { name: "Equip in a free place" })).toBeNull();
+    expect(bar().querySelector("button[data-jutsu-free]")).toBeNull();
     expect(focused()).toBe("fireball");
     expect(changes()).toEqual([]);
     fireEvent.click(slot("fireball"));
@@ -595,9 +600,18 @@ describe("dragging", () => {
     // Escape belonged to the drag, so the details are still there.
     expect(details("Quake")).toBeTruthy();
     letGo();
-    fireEvent.click(slot("fireball"));
+    fireEvent.click(slot("fireball"), { detail: 1 });
     expect(details("Fireball")).toBeNull();
     expect(changes()).toEqual([]);
+  });
+
+  it("lets the keyboard press a jutsu after a drag whose release went unheard", async () => {
+    await show();
+    await dragOver(slot("quake"), slot("fireball"));
+    act(() => void window.dispatchEvent(new Event("blur")));
+    expect(follower()).toBeNull();
+    fireEvent.click(slot("fireball"), { detail: 0 });
+    await waitFor(() => expect(details("Fireball")).toBeTruthy());
   });
 
   it("ends an open choice", async () => {

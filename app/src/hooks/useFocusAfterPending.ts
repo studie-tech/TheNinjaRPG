@@ -1,0 +1,34 @@
+import type { RefObject } from "react";
+import { useEffect, useRef } from "react";
+
+/**
+ * Gives a button its focus back after its own request: while that runs the button is
+ * disabled, which drops the focus to the page. Call `expect` with the press; a focus that
+ * has gone elsewhere meanwhile stays there.
+ * @param fallback - takes the focus when the button is gone or stays disabled
+ */
+export const useFocusAfterPending = (
+  isPending: boolean,
+  fallback: RefObject<HTMLElement | null>,
+) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  const isExpected = useRef(false);
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !isPending && isExpected.current) {
+      isExpected.current = false;
+      const button = ref.current;
+      if (document.activeElement === document.body)
+        (button && !button.disabled ? button : fallback.current)?.focus({
+          preventScroll: true,
+        });
+    }
+    wasPending.current = isPending;
+  }, [isPending, fallback]);
+  return {
+    ref,
+    expect: () => {
+      isExpected.current = true;
+    },
+  };
+};

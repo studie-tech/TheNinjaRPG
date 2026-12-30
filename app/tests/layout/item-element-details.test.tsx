@@ -32,8 +32,7 @@ beforeEach(() => {
     bloodline: { getAllNames: names },
     sageMode: { getAllNames: names },
     skillTree: { getAllNames: names },
-    item: { getAllNames: names, getEvolutions: names },
-    jutsu: { getEvolutions: names },
+    item: { getAllNames: names },
   });
 });
 

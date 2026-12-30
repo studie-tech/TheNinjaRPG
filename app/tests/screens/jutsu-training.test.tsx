@@ -174,14 +174,15 @@ describe("the list to train", () => {
     await waitFor(() => expect(listed()).toEqual([["To learn", "spark", "wave"]]));
   });
 
+  const FINISHED = /^None of your jutsu can be trained further now/;
   it("tells a finished list from one the filters emptied", async () => {
     for (const row of server.rows) row.level = JUTSU_LEVEL_CAP;
     await showTrain();
-    expect(within(list()).getByText(/^All your jutsu are at level/)).toBeTruthy();
+    expect(within(list()).getByText(FINISHED)).toBeTruthy();
     press("Bloodline");
     expect(within(list()).getByText("No jutsu matches.")).toBeTruthy();
     press("Clear", list());
-    expect(within(list()).getByText(/^All your jutsu are at level/)).toBeTruthy();
+    expect(within(list()).getByText(FINISHED)).toBeTruthy();
   });
 });
 
@@ -192,7 +193,7 @@ describe("where training starts", () => {
       deniedMessage: "The Training Grounds is in Leaf. Travel there first.",
     };
     run("quake");
-    server.waiting = [wait("gale", 6)];
+    server.waiting = [wait("gale", 6), wait("spark", 1)];
     await show();
     expect(useRequireInVillage).toHaveBeenCalledWith("/traininggrounds", {
       stayWhenDenied: true,
@@ -204,8 +205,12 @@ describe("where training starts", () => {
     expect(within(gale).queryByRole("button", { name: /^Train to level/ })).toBeNull();
     press(/^Remove level 6 from the queue/);
     await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(1));
-    // What trains is still told, and opens its jutsu.
+    // The chip unfolds the whole queue, also what is not learned yet.
     press(/^In training: Quake/);
+    const queue = await screen.findByRole("dialog", { name: "Training queue" });
+    press(/^Remove .*, level 1, from the queue/, queue);
+    await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(2));
+    press(/^Quake, in training/, queue);
     await waitFor(() => expect(details("Quake")).toBeTruthy());
     await stop();
     await waitFor(() => expect(screen.queryByText(/^In training/)).toBeNull());
@@ -304,13 +309,27 @@ describe("the queue", () => {
     await waitFor(() => within(gale).getByRole("alert"));
     expect(within(gale).getByRole("alert").textContent).toBe("Asleep");
     expect(within(bar()).queryByText("Asleep")).toBeNull();
+    // Read once, it goes with the details.
     press("Close", gale);
-    expect(within(bar()).getByRole("alert").textContent).toBe("Asleep");
+    expect(screen.queryByText("Asleep")).toBeNull();
+
+    const answer = deferred();
+    answers["jutsu.startTraining"] = async () => {
+      await answer.promise;
+      return { success: false, message: "Still asleep" };
+    };
+    await open("Gale");
+    fireEvent.click(trainButton());
+    press("Close", details("Gale")!);
+    await act(async () => answer.resolve());
+    await waitFor(() =>
+      expect(within(bar()).getByRole("alert").textContent).toBe("Still asleep"),
+    );
     // A change of the loadout is the news now.
     await open("Gale");
     press("Equip");
     await waitFor(() => expect(slotNames()).toContain("Gale"));
-    expect(screen.queryByText("Asleep")).toBeNull();
+    expect(screen.queryByText("Still asleep")).toBeNull();
   });
 
   it("reads everything again when an answer is lost", async () => {

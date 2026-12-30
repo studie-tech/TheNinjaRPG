@@ -115,33 +115,24 @@ export const getJutsuDetailRows = (
 };
 
 /**
- * What the sentences of a jutsu's effects leave out: how each grows, whether it acts in the
- * round of the cast and what else sets it apart. Effects without more to say are left out.
+ * What the sentences and notes of a jutsu's effects leave out: how each grows and what else
+ * sets it apart. Effects without more to say are left out.
  * @param element - the viewer's own element, which elemental damage takes
  */
 export const getJutsuEffectFacts = (
   jutsu: Jutsu,
   level: number,
   element?: string,
-): { key: string; title: string; text: string }[] => {
-  const instant = new Set(
-    jutsu.effects.flatMap((effect, index) =>
-      "instant" in effect && effect.instant ? [`${effect.type}-${index}`] : [],
-    ),
-  );
-  return compareJutsuEffects(jutsu, level, null).flatMap((row) => {
-    const { key, effect } = row;
+): { key: string; title: string; text: string }[] =>
+  compareJutsuEffects(jutsu, level, null).flatMap((row) => {
     const facts = [
-      effect.type === "elementaldamage" && element && `Yours is ${element}`,
-      ...effect.facts.filter((fact) => fact !== "Affects yourself"),
-      effect.counted,
-      instant.has(key) && "Acts at once",
+      row.effect.type === "elementaldamage" && element && `Yours is ${element}`,
+      ...row.facts,
     ].filter(Boolean);
     return facts.length > 0
-      ? [{ key, title: fillJutsuSentence(row), text: facts.join(". ") }]
+      ? [{ key: row.key, title: fillJutsuSentence(row), text: facts.join(". ") }]
       : [];
   });
-};
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

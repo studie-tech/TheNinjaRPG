@@ -110,24 +110,25 @@ describe("everything else about a jutsu", () => {
     });
   });
 
-  it("adds what the sentences leave out: the viewer's element, growth and timing", () => {
+  it("adds what the sentences leave out: the viewer's element, growth and limits", () => {
     const jutsu = makeJutsu({
       target: "OPPONENT",
       effects: [
         makeTag("elementaldamage", { power: 10, powerPerLevel: 1 }),
-        makeTag("stun", { power: 100, rounds: 1, instant: true }),
+        makeTag("recoil", { power: 100, rounds: 1 }),
         makeTag("visual", {}),
         // Its sentence says everything.
         makeTag("move", {}),
       ],
     });
-    const [damage, stun, ...others] = getJutsuEffectFacts(jutsu, 5, "Water");
+    const [damage, recoil, ...others] = getJutsuEffectFacts(jutsu, 5, "Water");
     expect(others).toEqual([]);
     expect(damage?.title).toBe("Deals elemental damage with 15 power");
     expect(damage?.text).toContain("Yours is Water");
     expect(damage?.text).toContain("+1 per level");
-    expect(damage?.text).not.toContain("Acts at once");
-    expect(stun?.text).toContain("Acts at once");
+    expect(recoil?.text).toBe(
+      "Lasting damage on a fighter does not count. Piercing damage does not count",
+    );
   });
 });
 

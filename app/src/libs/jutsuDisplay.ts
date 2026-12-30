@@ -1,14 +1,30 @@
-import { GeneralTypes } from "@/drizzle/constants";
+import {
+  COPY_MAX_TAGS,
+  ELEMENTAL_SEAL_AP_COST,
+  GeneralTypes,
+  MIRROR_MAX_TAGS,
+  PoolTypes,
+  TEMPORAL_AP_DELTA,
+} from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
+import {
+  ABSORB_CAP_RATIO,
+  AFTERBURN_CAP_RATIO,
+  DAMAGE_LEECH_CAP_RATIO,
+  damageModifierTypes,
+  REFLECT_CAP_RATIO,
+} from "@/libs/combat/constants";
 import {
   type ComparedStat,
   costsAtLevel,
   type EffectRow,
+  effectLabel,
   effectRows,
-  roundsText,
+  potencyScope,
   scalesWithText,
 } from "@/libs/itemStats";
-import type { ZodAllTags } from "@/validators/combat";
+import { formatConjunctionList, humanizeIdentifier } from "@/utils/string";
+import { PreventTagTypes, type ZodAllTags } from "@/validators/combat";
 
 /** What a jutsu can do for its user, in the order the filter shows it. */
 export const JUTSU_EFFECT_GROUPS = [
@@ -21,7 +37,7 @@ export const JUTSU_EFFECT_GROUPS = [
 ] as const;
 export type JutsuEffectGroup = (typeof JUTSU_EFFECT_GROUPS)[number];
 
-/** What stands for an effect in the window: its group, or why it has none. */
+/** What stands for an effect in the window: its group, or what it does instead. */
 export const JUTSU_EFFECT_MARKS = [
   ...JUTSU_EFFECT_GROUPS,
   "Move",
@@ -64,35 +80,29 @@ export const compareJutsuEffects = (
   jutsu.effects.flatMap((effect, index): JutsuEffectRow[] => {
     const mark = markOf(effect, jutsu);
     if (!mark) return [];
-    const use = {
-      itemType: "JUTSU",
-      target: rowTarget(effect, jutsu),
-      // Like the ryo and XP beside them.
-      locale: "en-US",
-    };
+    // Numbers are written like the ryo and XP beside them.
+    const use = { itemType: "JUTSU", target: jutsu.target, locale: "en-US" };
     const [now] = effectRows([effect], from, use);
     const [next] = to === null ? [] : effectRows([effect], to, use);
     if (!now) return [];
     const growth = (next?.power ?? 0) - (now.power ?? 0);
-    const sentence = sentenceOf(effect, jutsu, now);
+    const sentence = sentenceOf(effect, jutsu);
+    const idle = sentence && idleNote(effect, jutsu);
+    const works = !!sentence && !idle;
     const strength = strengthText(now);
     return [
       {
         ...compared({
           from: strength,
-          to: next ? strengthText(next) : null,
+          // What does nothing is no better at a higher level.
+          to: next && works ? strengthText(next) : null,
           gain: mark === "Drawback" ? -growth : growth,
         }),
         key: `${effect.type}-${index}`,
         mark,
-        sentence,
-        notes: [
-          // A sentence without a place for its strength leaves that to the notes.
-          sentence.includes(STRENGTH_PLACE) ? "" : strength,
-          ...now.amounts,
-          roundsNote(effect, now),
-          ...reachNotes(effect, now),
-        ].filter(Boolean),
+        sentence: sentence || "Does nothing in battle",
+        notes: works ? notesOf(effect, jutsu, now) : idle ? [idle] : [],
+        facts: works ? [...now.facts, ...battleFacts(effect, now)] : [],
         effect: now,
       },
     ];
@@ -169,27 +179,108 @@ const strengthText = ({ power, unit }: EffectRow) =>
     : `${power.toLocaleString("en-US")}${unit === "%" ? "%" : ""}`;
 
 /**
- * An effect as a sentence that leaves a place for its strength. Types without a sentence of
- * their own take their explanation, into which a changed stat's strength is set.
+ * An effect as a sentence that leaves a place for its strength; "" for one that is stored
+ * without anything it could act on.
  */
-const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) => {
-  const says = displayOf(effect)?.says;
-  if (!says)
-    return row.description
-      .replace(/\b(have|has) (higher|lower) /, `$1 ${STRENGTH_PLACE} $2 `)
-      .replace(/\.$/, "");
-  const isOnPlayer = receiverOf(effect, jutsu) === "you";
-  // Only a formula turns power into damage; everything else deals the amount itself.
-  if (effect.type === "damage" && effect.calculation !== "formula")
-    return `Deals ${STRENGTH_PLACE} damage${isOnPlayer ? " to you" : ""}`;
-  return typeof says === "string" ? says : isOnPlayer ? says.you : says.target;
+const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const display = displayOf(effect);
+  if (!display || display.isOutsideBattle) return "";
+  const { says } = display;
+  const text = typeof says === "function" ? says(effect as StoredFields) : says;
+  if (typeof text === "string") return text;
+  return receiverOf(effect, jutsu) === "you" ? text.you : text.target;
 };
 
-/** Damage of a single round is dealt with the cast itself. */
-const roundsNote = ({ type }: ZodAllTags, { rounds }: EffectRow) =>
-  !rounds || (rounds === 1 && (type === "damage" || type === "pierce"))
-    ? ""
-    : `For ${roundsText(rounds)}`;
+/** What stands under the sentence of an effect that works. */
+const notesOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
+  [
+    ...row.amounts,
+    effect.type === "summon" || effect.type === "clone" ? "At your level" : "",
+    timingNote(effect, jutsu),
+    multiplierNote(effect, jutsu),
+    ...reachNotes(effect, row),
+  ].filter(Boolean);
+
+/** Why battles drop an effect as it is stored; "" for one that works. */
+const idleNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const { type } = effect;
+  const { rounds, apReduction, robPercentage } = effect as StoredFields;
+  const acts = actsOf(effect);
+  const needsRounds =
+    acts === "ticks" || acts === "next" || (acts === "now" && type !== "consume");
+  if (rounds === 0 && needsRounds) return NO_DURATION;
+  if (rounds === undefined && UNTIMED_IDLE_TYPES.includes(type)) return NO_DURATION;
+  if (isOnGround(effect, jutsu) && FIGHTER_ONLY_TYPES.includes(type))
+    return "Does nothing on the ground";
+  const lacksAmount =
+    (type === "stun" && apReduction === undefined) ||
+    (type === "rob" && !robPercentage);
+  return lacksAmount || reachesNobody(effect, jutsu) ? "Does nothing in battle" : "";
+};
+
+/**
+ * When an effect acts. Battles start most effects on a fighter with the round after the cast
+ * and then run all their rounds; an instant one, or one on the ground, acts in the round of
+ * the cast as well. Without rounds an effect stays until the battle ends.
+ */
+const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const { type } = effect;
+  const { rounds } = effect as StoredFields;
+  const acts = actsOf(effect);
+  if (acts === "once") return "";
+  if (rounds === 0) return type === "consume" ? "Only for this jutsu's own hits" : "";
+  const isGround = isOnGround(effect, jutsu);
+  const place = isGround && !CREATURE_TYPES.includes(type) ? ", on its tiles" : "";
+  const isAtOnce =
+    acts === "now" ||
+    acts === "pulses" ||
+    isInstant(effect, jutsu) ||
+    (isGround && acts !== "ticks" && type !== "stun");
+  if (acts === "now" || acts === "next") {
+    if (rounds === undefined) return `For the whole battle${place}`;
+    const span = rounds === 1 ? "next" : `next ${rounds}`;
+    if (isAtOnce) return `This round and the ${span}${place}`;
+    return `For the ${span} ${rounds === 1 ? "round" : "rounds"}${place}`;
+  }
+  const owner = receiverOf(effect, jutsu) === "you" ? "your" : "the target's";
+  if (acts === "tries" && rounds === undefined && !isGround)
+    return `Tried at once and with each of ${owner} actions, until it works`;
+  const later =
+    rounds === 1
+      ? "in the next round"
+      : rounds !== undefined
+        ? `in each of the next ${rounds} rounds`
+        : isGround || acts === "pulses"
+          ? "each round for the whole battle"
+          : `with each of ${owner} actions for the whole battle`;
+  if (acts === "tries") return `Tried at once and ${later}${place}, until it works`;
+  // Without rounds nothing marks the cast, so damage does not wait for the next round.
+  const startsNow = isAtOnce || (rounds === undefined && acts === "strikes");
+  return `${startsNow ? `At once and ${later}` : upperFirst(later)}${place}`;
+};
+
+/**
+ * What battles multiply the strength of damage with. The modifier for later rounds counts
+ * for every hit that does not land with the cast, but never on the ground.
+ */
+const multiplierNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  if (displayOf(effect)?.group !== "Damage") return "";
+  const { rounds, calculation, dmgModifier, residualModifier } = effect as StoredFields;
+  const isGround = isOnGround(effect, jutsu);
+  // Battles take 0 as not set.
+  const first = dmgModifier || 1;
+  const later = first * ((!isGround && residualModifier) || 1);
+  const whole = calculation === "formula" ? "its power" : "that";
+  const lands = rounds === 0 || isGround || (rounds && isInstant(effect, jutsu));
+  if (lands && rounds !== 0 && first !== later)
+    return `Deals ${percentText(first)} of ${whole} at once, then ${percentText(later)}`;
+  const share = lands ? first : later;
+  if (share === 1) return "";
+  const isSingle = rounds === 0 || (rounds === 1 && !lands);
+  return `${isSingle ? "Deals" : "Each hit deals"} ${percentText(share)} of ${whole}`;
+};
+
+const percentText = (share: number) => `${Math.round(share * 10000) / 100}%`;
 
 /** The elements of damage and what an effect grows with or is limited to. */
 const reachNotes = (effect: ZodAllTags, row: EffectRow) => {
@@ -198,24 +289,79 @@ const reachNotes = (effect: ZodAllTags, row: EffectRow) => {
     isDamage && "elements" in effect
       ? (effect.elements ?? []).filter((element) => element !== "None")
       : [];
-  // Named all together, the generals limit nothing.
+  // Named all together, the generals limit nothing; wounds never read theirs.
   const names = GeneralTypes.filter((name) => name !== "Highest");
-  const isAnyGeneral =
-    !isDamage &&
-    row.scalesWith.length === names.length &&
-    names.every((name) => row.scalesWith.includes(name));
-  const reach = isAnyGeneral ? "" : scalesWithText(row);
+  const isUnlimited =
+    effect.type === "wound" ||
+    (!isDamage &&
+      row.scalesWith.length === names.length &&
+      names.every((name) => row.scalesWith.includes(name)));
+  const scalesWith = row.scalesWith.map((name) =>
+    name === "Highest" ? `your ${HIGHEST_GENERALS}` : name,
+  );
+  if (damageModifierTypes.includes(effect.type) && scalesWith.length > 0) {
+    const kinds = scalesWith.map((name) => (name === "None" ? "non-elemental" : name));
+    return [`Only ${formatConjunctionList(kinds)} damage`];
+  }
+  const reach = isUnlimited ? "" : scalesWithText({ type: row.type, scalesWith });
   return [elements.join(", "), upperFirst(reach)];
+};
+
+/** Limits of an effect in battle that its sentence leaves out, one sentence each. */
+const battleFacts = (effect: ZodAllTags, { power }: EffectRow) => {
+  const { type } = effect;
+  const cap = SHARE_CAPS[type];
+  return [
+    DIRECT_HIT_TYPES.includes(type) && "Lasting damage on a fighter does not count",
+    PIERCED_TYPES.includes(type) && "Piercing damage does not count",
+    cap && `Never more than ${percentText(cap)} of a hit`,
+    type === "curse" && "Absorb and vamp do nothing meanwhile",
+    type === "curse" && "Removed early, it does not heal",
+    type === "diffuse" && "A hit that would defeat is not put off",
+    type === "finalstand" &&
+      (power ?? 0) < 100 &&
+      "The chance is rolled again with every action, and a miss ends it",
+    type === "rob" && "Only in 1v1 combat against a player",
+    type.startsWith("time") && "Not for basic actions and items",
+    type.endsWith("potency") && !effect.instant && "Not for this jutsu itself",
+  ].filter((fact): fact is string => !!fact);
 };
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The target to describe an effect with; one that can hit anyone reads as its usual side. */
-const rowTarget = (effect: ZodAllTags, jutsu: EffectSource) => {
-  if (effect.target === "SELF") return jutsu.target;
-  const receiver = receiverOf(effect, jutsu);
-  const side = receiver === "anyone" ? displayOf(effect)?.side : receiver;
-  return side === "you" ? "SELF" : side === "opponent" ? "OPPONENT" : "ALLY";
+/** How an effect acts; undefined for one that does nothing in battle. */
+const actsOf = (effect: ZodAllTags): Acts | undefined => {
+  const isAggro = effect.type === "increaseaggro" || effect.type === "decreaseaggro";
+  // Only enmity created by damage is a status; the enmity itself changes step by step.
+  if (isAggro && effect.aggroMode !== "GENERATION") return "pulses";
+  return displayOf(effect)?.acts;
+};
+
+/** Whether an effect waits on tiles for fighters instead of being put on one. */
+const isOnGround = (effect: ZodAllTags, jutsu: EffectSource) =>
+  effect.target !== "SELF" &&
+  (effect.target === "COORDINATES" ||
+    jutsu.target === "GROUND" ||
+    jutsu.target === "EMPTY_GROUND");
+
+/** Whether an effect acts with the cast because it is instant; none on the ground is. */
+const isInstant = (effect: ZodAllTags, jutsu: EffectSource) =>
+  !!effect.instant &&
+  !isOnGround(effect, jutsu) &&
+  !NEVER_INSTANT_TYPES.includes(effect.type);
+
+/** Whether an effect spares everyone its jutsu can put it on. */
+const reachesNobody = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const { friendlyFire } = effect;
+  const isOnPlayer =
+    effect.target === "SELF" ||
+    (jutsu.target === "SELF" && effect.target !== "COORDINATES");
+  if (isOnPlayer) return friendlyFire === "ENEMIES";
+  if (isOnGround(effect, jutsu)) return false;
+  return (
+    (jutsu.target === "OPPONENT" && friendlyFire === "FRIENDLY") ||
+    (jutsu.target === "ALLY" && friendlyFire === "ENEMIES")
+  );
 };
 
 /** Whether an effect certainly lands on the side it does not help the player on. */
@@ -244,288 +390,539 @@ const receiverOf = (effect: ZodAllTags, jutsu: EffectSource): Receiver => {
 const displayOf = (effect: ZodAllTags): EffectDisplay | undefined =>
   (JUTSU_EFFECTS as Partial<Record<string, EffectDisplay>>)[effect.type];
 
+/** Builds the entries of one side: its group, when the effect acts and what it says. */
+const entriesOf =
+  (side: BattleDisplay["side"]) =>
+  (
+    group: JutsuEffectGroup | null,
+    acts: Acts,
+    says: BattleDisplay["says"],
+  ): BattleDisplay => ({ side, group, acts, says });
+
 /** An effect for the player and their allies. */
-const friend = (
-  group: JutsuEffectGroup,
-  says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "friend", group, says });
+const friend = entriesOf("friend");
 
 /** An effect meant for opponents. */
-const opponent = (
-  group: JutsuEffectGroup,
-  says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "opponent", group, says });
+const opponent = entriesOf("opponent");
 
 /** An effect that serves the player wherever it lands. */
-const anywhere = (
-  group: JutsuEffectGroup,
-  says?: EffectDisplay["says"],
-): EffectDisplay => ({ side: "any", group, says });
+const anywhere = entriesOf("any");
 
 /** An effect that does nothing during a battle. */
-const outsideBattle = (reason: string): EffectDisplay => ({
+const OUTSIDE_BATTLE: EffectDisplay = {
   side: "any",
   group: null,
-  reason,
   isOutsideBattle: true,
+};
+
+/** Damage by formula turns its power into points; any other deals the amount itself. */
+const deals =
+  (kind: string) =>
+  ({ calculation }: StoredFields): Says => {
+    const say = (whom: string) =>
+      calculation === "formula"
+        ? `Deals ${kind}damage${whom} with {n} power`
+        : `Deals {n} ${kind}damage${whom}`;
+    return { you: say(" to you"), target: say("") };
+  };
+
+/** "Raises your maximum health by {n}"; "" for nothing to change. */
+const changes = (verb: "Raises" | "Lowers", what: string): Says =>
+  what && {
+    you: `${verb} your ${what} by {n}`,
+    target: `${verb} the target's ${what} by {n}`,
+  };
+
+/** "health, chakra, and stamina": the pools battles have, in one order. */
+const poolNames = (pools: string[]) =>
+  formatConjunctionList(
+    PoolTypes.filter((pool) => pools.includes(pool)).map((pool) => pool.toLowerCase()),
+  );
+
+/** "{n} of your maximum health", "{n} chakra": how much of which pools. */
+const poolAmount = (
+  { calculation, poolsAffected = ["Health"] }: StoredFields,
+  owner: string,
+) => {
+  const pools = poolNames(poolsAffected);
+  if (!pools) return "";
+  if (calculation === "percentage") return `{n} of ${owner} maximum ${pools}`;
+  return poolsAffected.length > 1 ? `{n} each of ${pools}` : `{n} ${pools}`;
+};
+
+/** "maximum health and chakra"; without named pools battles change health. */
+const maxPools = ({ poolsAffected }: StoredFields) => {
+  const pools = poolNames(poolsAffected?.length ? poolsAffected : ["Health"]);
+  return pools && `maximum ${pools}`;
+};
+
+/** Costs change only for the pools an effect names. */
+const costs =
+  (change: "more" | "less") =>
+  ({ poolsAffected = [] }: StoredFields): Says => {
+    const pools = poolNames(poolsAffected);
+    return (
+      pools && {
+        you: `Your actions cost {n} ${change} ${pools}`,
+        target: `The target's actions cost {n} ${change} ${pools}`,
+      }
+    );
+  };
+
+/** The stats a change moves; "Highest" stands for two generals of whoever has the effect. */
+const statNames = ({ direction, generalTypes = [] }: StoredFields) => {
+  const named = generalTypes.filter((name) => name !== "Highest");
+  const isEvery = named.length === GeneralTypes.length - 1;
+  return formatConjunctionList([
+    ...(direction === "offence" || direction === "both" ? ["offence"] : []),
+    ...(direction === "defence" || direction === "both" ? ["defence"] : []),
+    ...(isEvery ? ["generals"] : named),
+    ...(generalTypes.includes("Highest") ? [HIGHEST_GENERALS] : []),
+  ]);
+};
+
+const masteryNames = ({ masteryTypes = [] }: StoredFields) =>
+  masteryTypes.length > 0 ? `${formatConjunctionList(masteryTypes)} mastery` : "";
+
+/** "basic attack and move range": the basic actions an effect names, and what it changes. */
+const basicActions = ({ actionsAffected = [] }: StoredFields, what: string) =>
+  actionsAffected.length > 0
+    ? `${formatConjunctionList(
+        actionsAffected.map((action) => humanizeIdentifier(action).toLowerCase()),
+      )} ${what}`
+    : "";
+
+const enmity =
+  (verb: "Raises" | "Lowers") =>
+  ({ aggroMode }: StoredFields): Says => {
+    if (aggroMode !== "GENERATION") return changes(verb, "enmity");
+    const change = verb === "Raises" ? "more" : "less";
+    return {
+      you: `The damage you deal creates {n} ${change} enmity`,
+      target: `The damage the target deals creates {n} ${change} enmity`,
+    };
+  };
+
+/** Potency covers the types battles support, which leaves some effects of a jutsu out. */
+const potency =
+  (verb: "Raises" | "Lowers") =>
+  (effect: StoredFields): Says => {
+    const say = (owner: string) =>
+      potencyScope(effect, owner).replace(/^all effects/, "most effects");
+    const unit = effect.calculation === "percentage" ? "" : " power";
+    const change = verb === "Raises" ? "Strengthens" : "Weakens";
+    return (
+      say("your") && {
+        you: `${change} ${say("your")} by {n}${unit}`,
+        target: `${change} ${say("the target's")} by {n}${unit}`,
+      }
+    );
+  };
+
+const temporal = (change: "more" | "less"): Says => ({
+  you: `{n} chance that your jutsu cost ${TEMPORAL_AP_DELTA} AP ${change}`,
+  target: `{n} chance that the target's jutsu cost ${TEMPORAL_AP_DELTA} AP ${change}`,
 });
 
 /**
- * How the jutsu window sorts and names each effect type. `side` is whom the effect has to
- * reach to serve the player. A new type has to be added here before it compiles.
+ * How the jutsu window sorts, names and times each effect type. A new type has to be added
+ * here before it compiles, and `jutsuEffectBattle.test.ts` holds it against real battles.
  */
 export const JUTSU_EFFECTS: Record<
   Exclude<ZodAllTags["type"], "unknown">,
   EffectDisplay
 > = {
-  damage: opponent("Damage", {
-    you: "Hurts you with {n} power",
-    target: "Deals damage with {n} power",
+  damage: opponent("Damage", "strikes", deals("")),
+  elementaldamage: opponent("Damage", "strikes", deals("elemental ")),
+  onehitkill: opponent("Damage", "tries", {
+    you: "{n} chance to defeat you at once",
+    target: "{n} chance to defeat the target at once",
   }),
-  elementaldamage: opponent("Damage", "Deals elemental damage with {n} power"),
-  onehitkill: opponent("Damage", "{n} chance to defeat the target at once"),
-  pierce: opponent("Damage", "Deals piercing damage with {n} power"),
+  pierce: opponent("Damage", "strikes", deals("piercing ")),
 
-  absorb: friend("Guard", {
-    you: "You recover {n} of the damage you take",
-    target: "The target recovers {n} of the damage they take",
+  absorb: friend("Guard", "next", ({ poolsAffected = ["Health"] }) => {
+    const pools = poolNames(poolsAffected);
+    const split = poolsAffected.length > 1 ? `, split into ${pools}` : ` as ${pools}`;
+    return (
+      pools && {
+        you: `You recover {n} of the damage you take${split}`,
+        target: `The target recovers {n} of the damage they take${split}`,
+      }
+    );
   }),
-  barrier: anywhere("Guard", "Raises a barrier of level {n}"),
-  cleanse: friend("Guard", {
+  barrier: anywhere("Guard", "now", "Raises a barrier of level {n}"),
+  cleanse: friend("Guard", "tries", {
     you: "{n} chance to remove negative effects from you",
     target: "{n} chance to remove negative effects from the target",
   }),
-  clearprevent: friend("Guard", {
+  clearprevent: friend("Guard", "next", {
     you: "{n} chance that your buffs cannot be cleared",
     target: "{n} chance that the target's buffs cannot be cleared",
   }),
-  consume: friend("Guard", {
-    you: "Turns {n} of the damage you deal into a shield",
-    target: "Turns {n} of the damage the target deals into a shield",
+  // Whoever carries it, battles count the damage of its caster.
+  consume: anywhere("Guard", "now", "Turns {n} of the damage you deal into a shield"),
+  debuffprevent: friend("Guard", "next", {
+    you: "{n} chance that new debuffs fail on you",
+    target: "{n} chance that new debuffs fail on the target",
   }),
-  debuffprevent: friend("Guard", {
-    you: "{n} chance to block debuffs on you",
-    target: "{n} chance to block debuffs on the target",
-  }),
-  decreaseaggro: friend("Guard"),
-  decreasedamagetaken: friend("Guard", {
+  decreaseaggro: friend("Guard", "now", enmity("Lowers")),
+  decreasedamagetaken: friend("Guard", "next", {
     you: "You take {n} less damage",
     target: "The target takes {n} less damage",
   }),
-  diffuse: friend("Guard", {
+  diffuse: friend("Guard", "now", {
     you: "Puts off {n} of the damage you take",
     target: "Puts off {n} of the damage the target takes",
   }),
-  finalstand: friend("Guard", {
+  finalstand: friend("Guard", "now", {
     you: "{n} chance that you cannot fall below 1 health",
     target: "{n} chance that the target cannot fall below 1 health",
   }),
-  heal: friend("Guard", {
-    you: "Heals you for {n} health",
-    target: "Heals the target for {n} health",
+  heal: friend("Guard", "strikes", (effect) => {
+    const amount = poolAmount(effect, "your");
+    return (
+      amount && {
+        you: `You recover ${amount}`,
+        target: `The target recovers ${poolAmount(effect, "their")}`,
+      }
+    );
   }),
-  immunity: friend("Guard"),
-  increaseaggro: friend("Guard"),
-  increaseheal: friend("Guard", {
+  immunity: friend("Guard", "now", ({ blocks }) => {
+    const blocked = blocks && effectLabel(blocks).toLowerCase();
+    return blocked
+      ? {
+          you: `New ${blocked} has no effect on you`,
+          target: `New ${blocked} has no effect on the target`,
+        }
+      : "";
+  }),
+  increaseaggro: friend("Guard", "now", enmity("Raises")),
+  increaseheal: friend("Guard", "next", {
     you: "You heal for {n} more",
     target: "The target heals for {n} more",
   }),
-  onehitkillprevent: friend("Guard", {
-    you: "{n} chance to survive a one-hit kill",
-    target: "{n} chance that the target survives a one-hit kill",
+  onehitkillprevent: friend("Guard", "next", {
+    you: "{n} chance that you cannot be killed in one hit",
+    target: "{n} chance that the target cannot be killed in one hit",
   }),
-  parry: friend("Guard"),
-  reflect: friend("Guard", {
+  parry: friend("Guard", "next", {
+    you: "You avoid {n} of the damage you take and send it back",
+    target: "The target avoids {n} of the damage they take and sends it back",
+  }),
+  reflect: friend("Guard", "next", {
     you: "Sends back {n} of the damage you take",
     target: "Sends back {n} of the damage the target takes",
   }),
-  sealprevent: friend("Guard", {
+  sealprevent: friend("Guard", "next", {
     you: "{n} chance that your bloodline cannot be sealed",
     target: "{n} chance that the target's bloodline cannot be sealed",
   }),
-  shield: friend("Guard", {
+  shield: friend("Guard", "now", {
     you: "{n} chance to give you a shield",
     target: "{n} chance to give the target a shield",
   }),
-  siphon: friend("Guard", {
+  siphon: friend("Guard", "now", {
     you: "Turns {n} of the damage you take into a shield",
     target: "Turns {n} of the damage the target takes into a shield",
   }),
-  stealth: friend("Guard", {
+  stealth: friend("Guard", "next", {
     you: "{n} chance to hide you",
     target: "{n} chance to hide the target",
   }),
-  stunprevent: friend("Guard", {
-    you: "{n} chance to resist being stunned",
-    target: "{n} chance that the target resists being stunned",
+  stunprevent: friend("Guard", "next", {
+    you: "{n} chance that you cannot be stunned",
+    target: "{n} chance that the target cannot be stunned",
   }),
 
-  activatesagemode: friend("Boost"),
-  copy: anywhere("Boost"),
-  curse: friend("Boost"),
-  decreasecooldown: friend("Boost"),
-  decreasepoolcost: friend("Boost", {
-    you: "Your actions cost {n} less",
-    target: "The target's actions cost {n} less",
+  activatesagemode: friend("Boost", "once", "Puts you in sage mode"),
+  copy: anywhere(
+    "Boost",
+    "next",
+    `{n} chance to copy up to ${COPY_MAX_TAGS} of the target's buffs to yourself`,
+  ),
+  curse: friend("Boost", "next", {
+    you: "Stores {n} of the damage you deal and take, and heals you for half of it at the end",
+    target:
+      "Stores {n} of the damage the target deals and takes, and heals them for half of it at the end",
   }),
-  increasedamagegiven: friend("Boost", {
+  decreasecooldown: friend("Boost", "now", (effect) =>
+    changes("Lowers", basicActions(effect, "cooldown")),
+  ),
+  decreasepoolcost: friend("Boost", "now", costs("less")),
+  increasedamagegiven: friend("Boost", "next", {
     you: "You deal {n} more damage",
     target: "The target deals {n} more damage",
   }),
-  increasemastery: friend("Boost"),
-  increasemaxpools: friend("Boost", {
-    you: "Your pools are {n} bigger",
-    target: "The target's pools are {n} bigger",
-  }),
-  increasepotency: friend("Boost"),
-  increaserange: friend("Boost"),
-  increasestat: friend("Boost"),
-  injectjutsus: friend("Boost"),
-  lifesteal: friend("Boost", {
+  increasemastery: friend("Boost", "next", (effect) =>
+    changes("Raises", masteryNames(effect)),
+  ),
+  increasemaxpools: friend("Boost", "now", (effect) =>
+    changes("Raises", maxPools(effect)),
+  ),
+  increasepotency: friend("Boost", "now", potency("Raises")),
+  increaserange: friend("Boost", "now", (effect) =>
+    changes("Raises", basicActions(effect, "range")),
+  ),
+  increasestat: friend("Boost", "next", (effect) =>
+    changes("Raises", statNames(effect)),
+  ),
+  injectjutsus: friend("Boost", "now", ({ jutsuIds = [] }) =>
+    jutsuIds.length > 0
+      ? {
+          you: `Gives you ${jutsuIds.length} more jutsu to use`,
+          target: `Gives the target ${jutsuIds.length} more jutsu to use`,
+        }
+      : "",
+  ),
+  lifesteal: friend("Boost", "next", {
     you: "You heal for {n} of the damage you deal",
     target: "The target heals for {n} of the damage they deal",
   }),
-  timedilation: friend("Boost"),
-  vamp: anywhere("Boost", "Heals you for {n} of the damage it deals"),
+  timedilation: friend("Boost", "next", temporal("less")),
+  vamp: anywhere("Boost", "once", "Heals you for {n} of the damage it deals"),
 
-  afterburn: opponent("Weaken", {
+  afterburn: opponent("Weaken", "next", {
     you: "You take {n} of incoming damage again as afterburn",
     target: "The target takes {n} of incoming damage again as afterburn",
   }),
-  buffprevent: opponent("Weaken", {
-    you: "{n} chance to block buffs on you",
-    target: "{n} chance to block buffs on the target",
+  buffprevent: opponent("Weaken", "next", {
+    you: "{n} chance that new buffs fail on you",
+    target: "{n} chance that new buffs fail on the target",
   }),
-  cleanseprevent: opponent("Weaken", {
+  cleanseprevent: opponent("Weaken", "next", {
     you: "{n} chance that you cannot be cleansed",
     target: "{n} chance that the target cannot be cleansed",
   }),
-  clear: opponent("Weaken", {
+  clear: opponent("Weaken", "tries", {
     you: "{n} chance to clear your buffs",
     target: "{n} chance to clear the target's buffs",
   }),
-  decreasedamagegiven: opponent("Weaken", {
+  decreasedamagegiven: opponent("Weaken", "next", {
     you: "You deal {n} less damage",
     target: "The target deals {n} less damage",
   }),
-  decreaseheal: opponent("Weaken", {
+  decreaseheal: opponent("Weaken", "next", {
     you: "You heal for {n} less",
     target: "The target heals for {n} less",
   }),
-  decreasemastery: opponent("Weaken"),
-  decreasemaxpools: opponent("Weaken", {
-    you: "Your pools are {n} smaller",
-    target: "The target's pools are {n} smaller",
+  decreasemastery: opponent("Weaken", "next", (effect) =>
+    changes("Lowers", masteryNames(effect)),
+  ),
+  decreasemaxpools: opponent("Weaken", "now", (effect) =>
+    changes("Lowers", maxPools(effect)),
+  ),
+  decreasepotency: opponent("Weaken", "now", potency("Lowers")),
+  decreasestat: opponent("Weaken", "next", (effect) =>
+    changes("Lowers", statNames(effect)),
+  ),
+  drain: opponent("Weaken", "ticks", (effect) => {
+    const amount = poolAmount(effect, "your");
+    return (
+      amount && {
+        you: `You lose ${amount}`,
+        target: `The target loses ${poolAmount(effect, "their")}`,
+      }
+    );
   }),
-  decreasepotency: opponent("Weaken"),
-  decreasestat: opponent("Weaken"),
-  drain: opponent("Weaken"),
-  healprevent: opponent("Weaken", {
-    you: "{n} chance to block healing on you",
-    target: "{n} chance to block healing on the target",
+  healprevent: opponent("Weaken", "next", {
+    you: "{n} chance that new healing fails on you",
+    target: "{n} chance that new healing fails on the target",
   }),
-  increasecooldown: opponent("Weaken"),
-  increasedamagetaken: opponent("Weaken", {
+  increasecooldown: opponent("Weaken", "now", (effect) =>
+    changes("Raises", basicActions(effect, "cooldown")),
+  ),
+  increasedamagetaken: opponent("Weaken", "next", {
     you: "You take {n} more damage",
     target: "The target takes {n} more damage",
   }),
-  increasepoolcost: opponent("Weaken", {
-    you: "Your actions cost {n} more",
-    target: "The target's actions cost {n} more",
-  }),
-  mirror: anywhere("Weaken"),
-  poison: opponent("Weaken", {
+  increasepoolcost: opponent("Weaken", "now", costs("more")),
+  mirror: anywhere(
+    "Weaken",
+    "next",
+    `{n} chance to copy up to ${MIRROR_MAX_TAGS} of your debuffs to the target`,
+  ),
+  poison: opponent("Weaken", "next", {
     you: "You take {n} of the chakra and stamina you spend as damage",
     target: "The target takes {n} of the chakra and stamina they spend as damage",
   }),
-  recoil: opponent("Weaken", {
+  recoil: opponent("Weaken", "next", {
     you: "You are hurt by {n} of the damage you deal",
     target: "The target is hurt by {n} of the damage they deal",
   }),
-  seal: opponent("Weaken", {
+  seal: opponent("Weaken", "now", {
     you: "{n} chance to seal your bloodline",
     target: "{n} chance to seal the target's bloodline",
   }),
-  weakness: opponent("Weaken"),
-  wound: opponent("Weaken"),
+  weakness: opponent("Weaken", "now", ({ dmgModifier }) => ({
+    you: `{n} chance that certain hits deal you ${dmgModifier || 1} times the damage`,
+    target: `{n} chance that certain hits deal the target ${dmgModifier || 1} times the damage`,
+  })),
+  wound: opponent("Weaken", "ticks", {
+    you: "You take {n} of this jutsu's damage again",
+    target: "The target takes {n} of this jutsu's damage again",
+  }),
 
-  disarm: opponent("Control", {
+  disarm: opponent("Control", "next", {
     you: "{n} chance to disarm you",
     target: "{n} chance to disarm the target",
   }),
-  elementalseal: opponent("Control"),
-  fleeprevent: opponent("Control", {
+  elementalseal: opponent("Control", "next", {
+    you: `{n} chance that you cannot use elemental jutsu that cost ${ELEMENTAL_SEAL_AP_COST} AP`,
+    target: `{n} chance that the target cannot use elemental jutsu that cost ${ELEMENTAL_SEAL_AP_COST} AP`,
+  }),
+  fleeprevent: opponent("Control", "next", {
     you: "{n} chance that you cannot flee",
     target: "{n} chance that the target cannot flee",
   }),
-  moveprevent: opponent("Control", {
+  moveprevent: opponent("Control", "next", {
     you: "{n} chance to hold you in place",
     target: "{n} chance to hold the target in place",
   }),
-  puppet: opponent("Control", {
+  puppet: opponent("Control", "next", {
     you: "{n} chance to take control of you",
     target: "{n} chance to take control of the target",
   }),
-  redirection: opponent("Control", "Moves the target by {n} tiles"),
-  stun: opponent("Control", {
+  redirection: opponent("Control", "once", ({ direction }) =>
+    !direction || direction === "pull"
+      ? "Pulls the target closer by up to {n} tiles"
+      : "Pushes the target away by up to {n} tiles",
+  ),
+  stun: opponent("Control", "next", {
     you: "{n} chance to stun you",
     target: "{n} chance to stun the target",
   }),
-  summonprevent: opponent("Control", {
+  summonprevent: opponent("Control", "next", {
     you: "{n} chance that you cannot summon",
     target: "{n} chance that the target cannot summon",
   }),
-  swap: anywhere("Control"),
-  timecompression: opponent("Control"),
+  swap: anywhere("Control", "once", "{n} chance to swap places with the target"),
+  timecompression: opponent("Control", "next", temporal("more")),
 
-  clone: anywhere("Summon"),
-  summon: anywhere("Summon", "Summons an ally with {n} of your stats"),
+  // A copy of the caster's own stats; a creature has its own, whoever calls it.
+  clone: anywhere("Summon", "now", "Creates a clone with {n} of your stats"),
+  summon: anywhere("Summon", "now", "Summons an ally with {n} of its own stats"),
 
-  flee: {
-    side: "friend",
-    group: null,
-    reason: "Leaves the battle instead of changing it",
-    says: "{n} chance to leave the battle",
-  },
-  move: {
-    side: "any",
-    group: null,
-    reason: "Only changes where the player stands",
-    says: "Moves you across the battlefield",
-  },
-  rob: {
-    side: "opponent",
-    group: null,
-    reason: "Takes ryo, not strength",
-    says: "{n} chance to rob the target's ryo",
-  },
-  robprevent: {
-    side: "friend",
-    group: null,
-    reason: "Keeps ryo, not strength",
-  },
+  flee: friend(null, "tries", {
+    you: "{n} chance to leave the battle",
+    target: "{n} chance that the target leaves the battle",
+  }),
+  move: anywhere(null, "once", "Moves you across the battlefield"),
+  rob: opponent(null, "strikes", {
+    you: "{n} chance to rob your ryo",
+    target: "{n} chance to rob the target's ryo",
+  }),
+  robprevent: friend(null, "next", {
+    you: "{n} chance that you cannot be robbed",
+    target: "{n} chance that the target cannot be robbed",
+  }),
 
-  decreasecookingtime: outsideBattle("Shortens cooking"),
-  decreasecraftingtime: outsideBattle("Shortens crafting"),
-  decreasefarmingtime: outsideBattle("Shortens farming"),
-  decreasegatheringtime: outsideBattle("Shortens gathering"),
-  increasegatheringyield: outsideBattle("Raises what gathering finds"),
-  increasehuntingyield: outsideBattle("Raises what hunting finds"),
-  increasejutsuslots: outsideBattle("A grant of consumables"),
-  increasepetslots: outsideBattle("A grant of consumables"),
-  increaseregeneration: outsideBattle("Pools regenerate between battles"),
-  marriageslotincrease: outsideBattle("A grant of consumables"),
-  noncombatconsumereward: outsideBattle("A grant of consumables"),
-  noncombatgainskill: outsideBattle("A grant of consumables"),
-  noncombatincreasereskins: outsideBattle("A grant of consumables"),
-  noncombatquest: outsideBattle("A grant of consumables"),
-  removebloodline: outsideBattle("A use of consumables"),
-  repair: outsideBattle("Mends items"),
-  rollbloodline: outsideBattle("A use of consumables"),
-  rollsagemode: outsideBattle("A use of consumables"),
-  unlockitemvariant: outsideBattle("A grant of consumables"),
-  unlockrecipe: outsideBattle("A grant of consumables"),
-  visual: outsideBattle("Only a look on the battlefield"),
+  decreasecookingtime: OUTSIDE_BATTLE,
+  decreasecraftingtime: OUTSIDE_BATTLE,
+  decreasefarmingtime: OUTSIDE_BATTLE,
+  decreasegatheringtime: OUTSIDE_BATTLE,
+  increasegatheringyield: OUTSIDE_BATTLE,
+  increasehuntingyield: OUTSIDE_BATTLE,
+  // Jutsu and pet slots, like the other grants, come from using consumables.
+  increasejutsuslots: OUTSIDE_BATTLE,
+  increasepetslots: OUTSIDE_BATTLE,
+  // Pools regenerate between battles.
+  increaseregeneration: OUTSIDE_BATTLE,
+  marriageslotincrease: OUTSIDE_BATTLE,
+  noncombatconsumereward: OUTSIDE_BATTLE,
+  noncombatgainskill: OUTSIDE_BATTLE,
+  noncombatincreasereskins: OUTSIDE_BATTLE,
+  noncombatquest: OUTSIDE_BATTLE,
+  removebloodline: OUTSIDE_BATTLE,
+  repair: OUTSIDE_BATTLE,
+  rollbloodline: OUTSIDE_BATTLE,
+  rollsagemode: OUTSIDE_BATTLE,
+  unlockitemvariant: OUTSIDE_BATTLE,
+  unlockrecipe: OUTSIDE_BATTLE,
+  // Only a look on the battlefield.
+  visual: OUTSIDE_BATTLE,
+};
+
+const NO_DURATION = "Does nothing, as it has no duration";
+
+/** "Highest" is two generals: the ones chosen in the battle settings, or else the best. */
+const HIGHEST_GENERALS = "two highest generals";
+
+/** Fighters that come to the battlefield, or stand in its way: no tiles to step on. */
+const CREATURE_TYPES: string[] = ["barrier", "clone", "summon"];
+
+/** Statuses that battles only look for on the fighters themselves. */
+const FIGHTER_ONLY_TYPES: string[] = [
+  "copy",
+  "curse",
+  "decreasecooldown",
+  "decreasemaxpools",
+  "decreasepoolcost",
+  "disarm",
+  "elementalseal",
+  "increasecooldown",
+  "increasemaxpools",
+  "increasepoolcost",
+  "increaserange",
+  "injectjutsus",
+  "mirror",
+  "moveprevent",
+  "puppet",
+  "redirection",
+  "shield",
+  "stealth",
+  "summonprevent",
+  "swap",
+  "timecompression",
+  "timedilation",
+  "vamp",
+  "wound",
+];
+
+/** Types that need rounds of their own where others last the battle without any. */
+const UNTIMED_IDLE_TYPES: string[] = [
+  "copy",
+  "disarm",
+  "elementalseal",
+  "finalstand",
+  "mirror",
+  "moveprevent",
+  "puppet",
+  "stealth",
+  "summonprevent",
+  "vamp",
+];
+
+/** Types that wait for the next round even when they are instant. */
+const NEVER_INSTANT_TYPES: string[] = [
+  "copy",
+  "mirror",
+  ...PreventTagTypes.filter(
+    (type) => type !== "disarm" && type !== "moveprevent" && type !== "summonprevent",
+  ),
+];
+
+/** Conversions of damage that leave out what a lasting effect on a fighter deals. */
+const DIRECT_HIT_TYPES: string[] = [
+  "absorb",
+  "afterburn",
+  "consume",
+  "lifesteal",
+  "parry",
+  "recoil",
+  "reflect",
+  "vamp",
+];
+
+/** Conversions of damage that leave out piercing hits. */
+const PIERCED_TYPES: string[] = ["afterburn", "parry", "recoil"];
+
+/** The most battles convert of a hit, however strong the effects together are. */
+const SHARE_CAPS: Partial<Record<string, number>> = {
+  absorb: ABSORB_CAP_RATIO,
+  afterburn: AFTERBURN_CAP_RATIO,
+  lifesteal: DAMAGE_LEECH_CAP_RATIO,
+  reflect: REFLECT_CAP_RATIO,
+  vamp: DAMAGE_LEECH_CAP_RATIO,
 };
 
 const COSTS = [
@@ -551,9 +948,11 @@ export type JutsuEffectRow = JutsuLevelChange & {
   mark: JutsuEffectMark;
   /** What it does, with `STRENGTH_PLACE` where its strength belongs. */
   sentence: string;
-  /** Duration, element and what it follows: "For 2 rounds", "Water". */
+  /** When it acts, its element and what it follows: "For the next 2 rounds", "Water". */
   notes: string[];
-  /** The effect at the first level, for what else there is to say. */
+  /** What else there is to say, one sentence each: "+0.4 per level". */
+  facts: string[];
+  /** The effect at the first level. */
   effect: EffectRow;
 };
 
@@ -563,20 +962,57 @@ export type JutsuCostRow = JutsuLevelChange & {
   label: string;
 };
 
-type EffectDisplay = {
+/**
+ * When a type acts in battle, for a jutsu that puts it on a fighter:
+ * - `once`: with the cast and never again.
+ * - `strikes`: in each of its rounds, or with the cast when it has none.
+ * - `ticks`: in each of its rounds, and never without any.
+ * - `pulses`: with the cast and in each of its rounds.
+ * - `tries`: rolls its chance with the cast, and again each round until it works.
+ * - `now`: lasts from the cast on.
+ * - `next`: lasts from the round after the cast.
+ */
+type Acts = "once" | "strikes" | "ticks" | "pulses" | "tries" | "now" | "next";
+
+/** A sentence with `STRENGTH_PLACE` for the strength, by whom the effect touches. */
+type Says = string | { you: string; target: string };
+
+type BattleDisplay = {
+  /** Whom the effect has to reach to serve the player. */
   side: "friend" | "opponent" | "any";
-  /** It does nothing in battle. */
-  isOutsideBattle?: true;
-  /**
-   * The effect as a sentence with `STRENGTH_PLACE` for its strength, by whom it touches if
-   * that differs. Without one its explanation is shown.
-   */
-  says?: string | { you: string; target: string };
-} & (
-  | { group: JutsuEffectGroup; reason?: undefined }
-  /** `reason` says why the type belongs to no group. */
-  | { group: null; reason: string }
-);
+  /** Null for an effect that belongs to no group. */
+  group: JutsuEffectGroup | null;
+  acts: Acts;
+  /** The effect as a sentence, "" where its fields leave it nothing to act on. */
+  says: Says | ((effect: StoredFields) => Says);
+  isOutsideBattle?: undefined;
+};
+
+type EffectDisplay =
+  | BattleDisplay
+  | { side: "any"; group: null; acts?: undefined; isOutsideBattle: true };
+
+/**
+ * An effect's fields as battles read them: as stored, without the defaults of its schema.
+ */
+type StoredFields = {
+  rounds?: number;
+  calculation?: string;
+  direction?: string;
+  generalTypes?: string[];
+  masteryTypes?: string[];
+  poolsAffected?: string[];
+  actionsAffected?: string[];
+  jutsuIds?: string[];
+  affectedTag?: string[];
+  affectedElements?: string[];
+  blocks?: string;
+  aggroMode?: string;
+  dmgModifier?: number;
+  residualModifier?: number;
+  apReduction?: number;
+  robPercentage?: number;
+};
 
 type Receiver = "you" | "ally" | "opponent" | "anyone";
 

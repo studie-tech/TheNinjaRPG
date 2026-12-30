@@ -1,16 +1,10 @@
 "use client";
 
-import { ArrowRight, ArrowRightLeft, Lock, Minus, Plus, X } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Lock } from "lucide-react";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { JUTSU_TRANSFER_MAX_LEVEL } from "@/drizzle/constants";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
@@ -23,7 +17,11 @@ import {
   WINDOW_BODY,
   WINDOW_FOOT,
 } from "@/layout/items/controls";
+import { WindowHead } from "@/layout/items/WindowHead";
+import { JutsuStepper } from "@/layout/jutsus/JutsuStepper";
+import { QueryError } from "@/layout/QueryError";
 import type { getJutsuTransferAllowance } from "@/libs/jutsu";
+import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import {
   getJutsuTransferBlock,
   getJutsuTransferCost,
@@ -68,20 +66,23 @@ function TransferWindow({
   userJutsus,
   serverNow,
   queuedJutsuIds,
-  allowance,
+  history,
   reputation,
   isFree,
   transferLevel,
   onClose,
   triggerRef,
+  headingRef,
 }: JutsuTransferProps & {
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const id = useId();
+  const { allowance } = history;
   const [receiverId, setReceiverId] = useState<string | null>(null);
   const [wantedLevels, setWantedLevels] = useState(1);
   const { isPending } = transferLevel;
+  const reached = (row: UserJutsuWithRelations) => getTrainedJutsuLevel(row, serverNow);
 
   const training = { serverNow, queuedJutsuIds };
   const giverBlock = getJutsuTransferBlock(giver, training);
@@ -92,8 +93,11 @@ function TransferWindow({
   )?.userJutsu;
   const maxLevels = receiver ? getMaxTransferLevels(giver, receiver) : 0;
   const levels = Math.min(wantedLevels, maxLevels);
-  const cost = getJutsuTransferCost(allowance, isFree);
-  const missing = Math.max(0, cost - reputation);
+  const cost =
+    allowance || isFree
+      ? getJutsuTransferCost(allowance ?? NO_FREE, isFree)
+      : undefined;
+  const missing = Math.max(0, (cost ?? 0) - reputation);
   const kind = `${formatEnumLabel(giver.jutsu.jutsuType).toLowerCase()} jutsu of rank ${giver.jutsu.jutsuRank}`;
 
   return (
@@ -103,7 +107,11 @@ function TransferWindow({
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          triggerRef.current?.focus();
+          // A transfer can take its button away, or leave it disabled for a moment.
+          const trigger = triggerRef.current;
+          (trigger && !trigger.disabled ? trigger : headingRef.current)?.focus({
+            preventScroll: true,
+          });
         }}
         // The window itself takes the focus, so no choice opens with a focus ring.
         onOpenAutoFocus={(event) => {
@@ -111,24 +119,10 @@ function TransferWindow({
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <div className="flex h-[32px] shrink-0 items-center">
-          <DialogTitle className="text-scaled-18/22 font-bold tracking-normal">
-            Transfer levels
-          </DialogTitle>
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close"
-              className="text-foreground -mr-[12px] ml-auto h-[44px] w-[44px] rounded-[12px]"
-            >
-              <X className="h-[20px] w-[20px]" aria-hidden />
-            </Button>
-          </DialogClose>
-        </div>
-        <DialogDescription className="sr-only">
-          Choose a jutsu that receives levels of {giver.jutsu.name}.
-        </DialogDescription>
+        <WindowHead
+          title="Transfer levels"
+          description={`Choose a jutsu that receives levels of ${giver.jutsu.name}.`}
+        />
 
         <div
           className={cn(
@@ -139,7 +133,8 @@ function TransferWindow({
           <Side
             title="Gives"
             userJutsu={giver}
-            level={giver.level - levels}
+            from={reached(giver)}
+            to={reached(giver) - levels}
             tone="worse"
           />
           <ArrowRight
@@ -149,17 +144,30 @@ function TransferWindow({
           <Side
             title="Receives"
             userJutsu={receiver}
-            level={(receiver?.level ?? 0) + levels}
+            from={receiver ? reached(receiver) : 0}
+            to={(receiver ? reached(receiver) : 0) + levels}
             tone="better"
           />
         </div>
         {!giverBlock && targets.length > 0 && (
           // Also before the choice, so that choosing moves nothing.
-          <LevelStepper
-            levels={levels}
-            maxLevels={maxLevels}
-            onChange={setWantedLevels}
-          />
+          <div className="mt-[8px] shrink-0">
+            <JutsuStepper
+              label="Levels to move"
+              value={levels}
+              max={maxLevels}
+              onChange={setWantedLevels}
+            >
+              <Button
+                variant="outline"
+                aria-disabled={levels >= maxLevels}
+                onClick={() => maxLevels > 0 && setWantedLevels(maxLevels)}
+                className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
+              >
+                {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
+              </Button>
+            </JutsuStepper>
+          </div>
         )}
 
         {giverBlock ? (
@@ -190,6 +198,7 @@ function TransferWindow({
                   <li key={userJutsu.jutsuId} className="min-w-0">
                     <Target
                       userJutsu={userJutsu}
+                      level={reached(userJutsu)}
                       block={block}
                       isChosen={userJutsu.jutsuId === receiver?.jutsuId}
                       onChoose={() => setReceiverId(userJutsu.jutsuId)}
@@ -202,11 +211,22 @@ function TransferWindow({
         )}
 
         <div className={cn(WINDOW_FOOT, "items-center")}>
-          <p className="text-scaled-13/17 min-w-0 flex-1" aria-live="polite">
-            {cost === 0 ? (
+          <div className="text-scaled-13/17 min-w-0 flex-1" aria-live="polite">
+            {cost === undefined ? (
+              history.isError ? (
+                <QueryError
+                  message="The price could not be loaded."
+                  layout="stacked"
+                  onRetry={history.retry}
+                  isRetrying={history.isRetrying}
+                />
+              ) : (
+                <span className="text-muted-foreground">Loading the price</span>
+              )
+            ) : cost === 0 ? (
               <>
                 <b>Free</b>
-                {!isFree && (
+                {!isFree && allowance && (
                   <span className="text-muted-foreground block">
                     {allowance.free - allowance.used} of {allowance.free} free left
                   </span>
@@ -229,10 +249,16 @@ function TransferWindow({
                 </span>
               </>
             )}
-          </p>
+          </div>
           <Button
             loading={isPending}
-            disabled={!receiver || levels < 1 || missing > 0 || !!giverBlock}
+            disabled={
+              !receiver ||
+              levels < 1 ||
+              cost === undefined ||
+              missing > 0 ||
+              !!giverBlock
+            }
             onClick={() =>
               receiver &&
               transferLevel.mutate(
@@ -240,6 +266,7 @@ function TransferWindow({
                   fromJutsuId: giver.jutsuId,
                   toJutsuId: receiver.jutsuId,
                   transferLevels: levels,
+                  expectedCost: cost,
                 },
                 // The outcome is reported beside the jutsu.
                 { onSettled: onClose },
@@ -260,17 +287,19 @@ function TransferWindow({
 function Side({
   title,
   userJutsu,
-  level,
+  from,
+  to,
   tone,
 }: {
   title: string;
   /** Undefined until one is chosen. */
   userJutsu: UserJutsuWithRelations | undefined;
-  /** After the transfer. */
-  level: number;
+  /** The level now and after the transfer. */
+  from: number;
+  to: number;
   tone: "better" | "worse";
 }) {
-  const isChanged = !!userJutsu && level !== userJutsu.level;
+  const isChanged = to !== from;
   return (
     <section
       aria-label={title}
@@ -297,7 +326,7 @@ function Side({
         </b>
         {userJutsu && (
           <span className="text-scaled-13/17 mt-[2px] block tabular-nums">
-            Lv {userJutsu.level}
+            Lv {from}
             {isChanged && (
               <>
                 <span aria-hidden> → </span>
@@ -309,7 +338,7 @@ function Side({
                       : "text-destructive dark:text-red-400"
                   }
                 >
-                  {level}
+                  {to}
                 </b>
               </>
             )}
@@ -320,64 +349,17 @@ function Side({
   );
 }
 
-/** How many levels move, one at a time or all that can. */
-function LevelStepper({
-  levels,
-  maxLevels,
-  onChange,
-}: {
-  levels: number;
-  maxLevels: number;
-  onChange: (levels: number) => void;
-}) {
-  const step = (by: 1 | -1) => ({
-    // Kept focusable at either end, so the keyboard does not lose its place there.
-    "aria-disabled": by === 1 ? levels >= maxLevels : levels <= 1,
-    onClick: () =>
-      maxLevels > 0 && onChange(Math.min(maxLevels, Math.max(1, levels + by))),
-    className:
-      "text-foreground h-[36px] w-[36px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
-  });
-  return (
-    <fieldset
-      aria-label="Levels to move"
-      className="text-scaled-13/17 mt-[8px] flex shrink-0 items-center justify-between"
-    >
-      <span aria-hidden>Levels to move</span>
-      <span className="flex items-center gap-[4px]">
-        <Button variant="ghost" size="icon" aria-label="One level less" {...step(-1)}>
-          <Minus className="h-[17px] w-[17px]" aria-hidden />
-        </Button>
-        <b
-          aria-live="polite"
-          className="text-scaled-15/18 min-w-[24px] text-center tabular-nums"
-        >
-          {levels}
-        </b>
-        <Button variant="ghost" size="icon" aria-label="One level more" {...step(1)}>
-          <Plus className="h-[17px] w-[17px]" aria-hidden />
-        </Button>
-        <Button
-          variant="outline"
-          aria-disabled={levels >= maxLevels}
-          onClick={() => maxLevels > 0 && onChange(maxLevels)}
-          className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
-        >
-          {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
-        </Button>
-      </span>
-    </fieldset>
-  );
-}
-
 /** One that can receive levels, or has to wait until its training is over. */
 function Target({
-  userJutsu: { jutsu, level, equipped },
+  userJutsu: { jutsu, equipped },
+  level,
   block,
   isChosen,
   onChoose,
 }: {
   userJutsu: UserJutsuWithRelations;
+  /** The level reached, without one still in training. */
+  level: number;
   block: string | undefined;
   isChosen: boolean;
   onChoose: () => void;
@@ -435,6 +417,18 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Without free transfers of a time that is not known. */
+const NO_FREE = { free: 0, used: 0 };
+
+/** The free transfers of the last days, which decide what the next one costs. */
+export type JutsuTransferHistory = {
+  /** Undefined until it is read. */
+  allowance: ReturnType<typeof getJutsuTransferAllowance> | undefined;
+  isError: boolean;
+  isRetrying: boolean;
+  retry: () => void;
+};
+
 interface JutsuTransferProps {
   /** It was asked for before its button was there. */
   startsOpen?: boolean;
@@ -445,11 +439,13 @@ interface JutsuTransferProps {
   serverNow: number;
   /** Jutsu with levels waiting to be trained. */
   queuedJutsuIds: ReadonlySet<string>;
-  allowance: ReturnType<typeof getJutsuTransferAllowance>;
+  history: JutsuTransferHistory;
   /** The player's reputation points. */
   reputation: number;
   /** The player pays no reputation, whatever is left of the free transfers. */
   isFree: boolean;
   transferLevel: JutsuActions["transferLevel"];
   isDisabled: boolean;
+  /** Has the focus when the button is gone. */
+  headingRef: React.RefObject<HTMLElement | null>;
 }

@@ -66,7 +66,7 @@ export function ModeSwitch<T extends string>({
                 )
               : cn(
                   isOnFrame
-                    ? "text-current/80 hover:text-current"
+                    ? "hover:text-current dark:text-current/80 dark:hover:text-current"
                     : "text-muted-foreground hover:text-foreground",
                   !isPinned && "font-medium",
                 ),

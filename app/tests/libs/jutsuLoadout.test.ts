@@ -202,22 +202,8 @@ describe("equip limits of a change", () => {
 
   it("lists the filled and touched limits as they stand after the change", () => {
     expect(listTouchedJutsuEquipLimits({ equipped, caps })).toEqual([
-      {
-        key: "stun",
-        label: "stun",
-        count: 1,
-        max: 1,
-        isTouched: false,
-        isExceeded: false,
-      },
-      {
-        key: "heal",
-        label: "heal",
-        count: 1,
-        max: 2,
-        isTouched: false,
-        isExceeded: false,
-      },
+      { key: "stun", count: 1, isTouched: false },
+      { key: "heal", count: 1, isTouched: false },
     ]);
     expect(
       listTouchedJutsuEquipLimits({
@@ -227,30 +213,9 @@ describe("equip limits of a change", () => {
         caps,
       }),
     ).toEqual([
-      {
-        key: "stun",
-        label: "stun",
-        count: 2,
-        max: 1,
-        isTouched: true,
-        isExceeded: true,
-      },
-      {
-        key: "heal",
-        label: "heal",
-        count: 0,
-        max: 2,
-        isTouched: true,
-        isExceeded: false,
-      },
-      {
-        key: "40 AP",
-        label: "40 AP",
-        count: 1,
-        max: 3,
-        isTouched: true,
-        isExceeded: false,
-      },
+      { key: "stun", count: 2, isTouched: true },
+      { key: "heal", count: 0, isTouched: true },
+      { key: "40 AP", count: 1, isTouched: true },
     ]);
   });
 });
@@ -336,7 +301,7 @@ describe("what a change would do", () => {
       reason: "Heal: 1 of 1",
       isLimit: true,
     });
-    expect(preview?.limits).toMatchObject([{ key: "heal", count: 2, max: 1 }]);
+    expect(preview?.limits).toMatchObject([{ key: "heal", count: 2 }]);
     expect(describeChange(place("cure"))?.refusal?.reason).toBe("Heal: 1 of 1");
   });
 

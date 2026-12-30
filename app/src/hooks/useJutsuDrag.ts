@@ -132,6 +132,8 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
     stopSwallowing?.();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onClick = (event: MouseEvent) => {
+      // The keyboard's click has no pointer behind it, so it never ends a drag.
+      if (event.detail === 0 && !isReleased) return stop();
       event.preventDefault();
       event.stopPropagation();
       stop();

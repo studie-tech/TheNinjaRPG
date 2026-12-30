@@ -110,7 +110,6 @@ export interface ItemWithEffectsProps {
     | GameAsset
     | GenericObject;
   hideDetails?: boolean;
-  showEvolutions?: boolean;
   imageExtra?: React.ReactNode;
   /** Status message shown inside the card, under the entry's title. */
   notice?: React.ReactNode;
@@ -294,7 +293,6 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
     hideTitle,
     detailHref,
     hideDetails,
-    showEvolutions,
     hideImage,
     hideEffects,
     hideDates,
@@ -328,11 +326,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
     enabled: !!requiredSkillId,
   });
 
-  // Only fetch evolutions when the caller explicitly opts in, to avoid N+1 queries
-  // in list views. Pass showEvolutions={true} for single-item detail views (e.g.
-  // the jutsus/traininggrounds/items modals) where the evolution chain is meaningful.
   const isJutsuItem = "jutsuType" in item;
-  const isGameItem = "itemType" in item && !("jutsuType" in item) && !isNonCombatItem;
   const farmYieldItemId = "farmYieldItemId" in item ? item.farmYieldItemId : null;
   const farmExtractSeedItemId =
     "farmExtractSeedItemId" in item ? item.farmExtractSeedItemId : null;
@@ -354,15 +348,6 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
   const isEvolutionRow =
     ("parentJutsuId" in item && !!item.parentJutsuId) ||
     ("parentItemId" in item && !!item.parentItemId);
-  const { data: jutsuEvolutions } = api.jutsu.getEvolutions.useQuery(
-    { jutsuId: item.id },
-    { enabled: isJutsuItem && !hideData && !!showEvolutions, staleTime: 5 * 60 * 1000 },
-  );
-  const { data: itemEvolutions } = api.item.getEvolutions.useQuery(
-    { itemId: item.id },
-    { enabled: isGameItem && !hideData && !!showEvolutions, staleTime: 5 * 60 * 1000 },
-  );
-  const evolutionsData = isJutsuItem ? jutsuEvolutions : itemEvolutions;
   const authoredEffects =
     ("data" in item ? item.data?.effects : undefined) ??
     ("effects" in item ? item.effects : undefined);
@@ -1058,11 +1043,6 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                 <p className="col-span-2">
                   <b>Traits</b>: {item.traits}
                 </p>
-              )}
-              {evolutionsData && evolutionsData.length > 0 && (
-                <div className="col-span-2">
-                  <b>Evolutions</b>: {evolutionsData.map((evo) => evo.name).join(", ")}
-                </div>
               )}
             </div>
           )}

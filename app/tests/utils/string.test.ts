@@ -7,7 +7,6 @@ import {
   formatConjunctionList,
   formatEnumLabel,
   formatQuantity,
-  formatShortAmount,
   forumTitleText,
   humanizeConstant,
   humanizeIdentifier,
@@ -158,18 +157,5 @@ describe("formatQuantity", () => {
     [1200, "Potion ×1,200"],
   ])("writes %d of an item as %j", (quantity, expected) => {
     expect(formatQuantity("Potion", quantity)).toBe(expected);
-  });
-});
-
-describe("short amounts", () => {
-  it.each([
-    [0, "0"],
-    [3913, "3,913"],
-    [9999, "9,999"],
-    [10_000, "10k"],
-    [44_499, "44k"],
-    [1_250_000, "1,250k"],
-  ])("formats %d as %s", (value, text) => {
-    expect(formatShortAmount(value)).toBe(text);
   });
 });

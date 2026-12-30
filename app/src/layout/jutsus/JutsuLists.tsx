@@ -18,15 +18,15 @@ import { JutsuOwnedList } from "@/layout/jutsus/JutsuOwnedList";
 import { JutsuTrainList } from "@/layout/jutsus/JutsuTrainList";
 import Loader from "@/layout/Loader";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import { matchesJutsuListFilter } from "@/libs/jutsuSections";
 import type { UserWithRelations } from "@/routers/profile";
 
 /** The list of the open mode, or what stands in its place while there is nothing to list. */
 export function JutsuLists({
   ref,
   view,
+  queue,
   sections,
-  rows,
+  hasEquippedMatch,
   isNothingOwned,
   isUpdating,
   readError,
@@ -44,9 +44,11 @@ export function JutsuLists({
 }: {
   ref: Ref<HTMLElement>;
   view: JutsuListView;
+  /** The training queue, where it scrolls with the jutsu to train. */
+  queue: React.ReactNode;
   sections: JutsuSections;
-  /** The owned jutsu that pass the server's filters and may be seen. */
-  rows: UserJutsuWithRelations[] | undefined;
+  /** Owned jutsu pass the filters, though only equipped ones, which the bar shows. */
+  hasEquippedMatch: boolean;
   isNothingOwned: boolean;
   /** Owned jutsu are being read for a changed filter. */
   isUpdating: boolean;
@@ -108,16 +110,17 @@ export function JutsuLists({
         isUpdating={isUpdating}
         serverNow={training.serverNow}
         locks={locks}
-        hasEquippedMatch={
-          !!rows?.some(({ jutsu }) =>
-            matchesJutsuListFilter(jutsu, view.listFilter, { favoriteJutsuIds, locks }),
-          )
-        }
+        hasEquippedMatch={hasEquippedMatch}
       />
     );
   const trained = { ...shared, training, userData, isNarrowed, lessonJutsuId };
   return mode === "train" ? (
-    <JutsuTrainList {...trained} sections={sections.train} isUpdating={isUpdating} />
+    <JutsuTrainList
+      {...trained}
+      lead={queue}
+      sections={sections.train}
+      isUpdating={isUpdating}
+    />
   ) : (
     <JutsuLearnList {...trained} sections={sections.learn} learnable={learnable} />
   );

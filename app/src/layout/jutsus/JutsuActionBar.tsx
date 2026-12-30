@@ -51,7 +51,9 @@ export function JutsuActionBar({
   loadoutSelector: React.ReactNode;
   menu: React.ReactNode;
 }) {
-  const [markedLimit, setMarkedLimit] = useState<string | null>(null);
+  const [pinnedLimit, setPinnedLimit] = useState<string | null>(null);
+  const [pointedLimit, setPointedLimit] = useState<string | null>(null);
+  const markedLimit = pointedLimit ?? pinnedLimit;
   const markedIds = loadout.limits.find(({ key }) => key === markedLimit)?.jutsuIds;
   const freePlaces = loadout.equipped
     ? Math.max(0, loadout.maxEquip - loadout.equipped.length)
@@ -65,7 +67,7 @@ export function JutsuActionBar({
       {/* Two lines of text always fit, so a question never moves the slots under it. */}
       <div className="flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]">
         {loadoutSelector && (
-          // The menu and the rename button beside it stand on the dark frame.
+          // The menu and the rename button beside it stand on the frame.
           <div className="[&_input]:bg-card max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-current/25 [&_[role=combobox]]:bg-current/10 [&_[role=combobox]]:text-current [&_[role=combobox]_svg]:text-current [&_button_svg]:h-[17px] [&_button_svg]:w-[17px] [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-current/10">
             {loadoutSelector}
           </div>
@@ -128,7 +130,12 @@ export function JutsuActionBar({
           </li>
         ))}
       </ul>
-      <JutsuLimits loadout={loadout} marked={markedLimit} onMark={setMarkedLimit} />
+      <JutsuLimits
+        loadout={loadout}
+        pinned={pinnedLimit}
+        onPin={setPinnedLimit}
+        onPoint={setPointedLimit}
+      />
     </section>
   );
 }

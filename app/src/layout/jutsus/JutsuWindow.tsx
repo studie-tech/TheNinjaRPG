@@ -1,8 +1,9 @@
 "use client";
 
 import { BookOpen, GraduationCap, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Jutsu, UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -18,7 +19,7 @@ import { useJutsuSections } from "@/hooks/useJutsuSections";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
-import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
+import { findJutsuControl, useOpenedJutsu } from "@/hooks/useOpenedJutsu";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
@@ -44,8 +45,10 @@ import {
 import { JutsuQueueRow } from "@/layout/jutsus/JutsuQueueRow";
 import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips";
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
-import { compareByLoadoutOrder, type getJutsuTransferAllowance } from "@/libs/jutsu";
+import type { JutsuTransferHistory } from "@/layout/jutsus/JutsuTransferDialog";
+import { compareByLoadoutOrder } from "@/libs/jutsu";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
+import { matchesJutsuListFilter } from "@/libs/jutsuSections";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
@@ -80,7 +83,7 @@ export function JutsuWindow({
   trainingAccess,
   lesson,
   reskinnedJutsuIds,
-  transferAllowance,
+  transferHistory,
 }: JutsuWindowProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
@@ -88,6 +91,7 @@ export function JutsuWindow({
   const filterToolRef = useRef<HTMLButtonElement>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isSelectingLoadout, setIsSelectingLoadout] = useState(false);
+  const [isQueueOpen, setIsQueueOpen] = useState(false);
 
   const { mode, category, group } = view;
   const { serverNow } = queue;
@@ -115,6 +119,11 @@ export function JutsuWindow({
       loadout.clearRefusal();
       queue.clearRefusal();
       actions.clearFeedback();
+    },
+    onClose: () => {
+      // Without its jutsu a refusal explains nothing.
+      loadout.clearRefusal();
+      queue.clearRefusal();
     },
   });
   const { openId, row: openRow, uncoverList } = opened;
@@ -163,6 +172,23 @@ export function JutsuWindow({
     onDrop: (change) => void loadout.submit(change),
   });
 
+  // A jutsu equipped or taken out from its menu leaves the place that had the focus, which
+  // follows it once the new place is there.
+  const [moved, setMoved] = useState<{ jutsuId: string; to: "slot" | "tile" } | null>(
+    null,
+  );
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !moved) return;
+    const from = moved.to === "slot" ? "tile" : "slot";
+    if (root.querySelector(`[data-jutsu-${from}="${CSS.escape(moved.jutsuId)}"]`))
+      return;
+    setMoved(null);
+    if (document.activeElement !== document.body) return;
+    const control = findJutsuControl(root, { jutsuId: moved.jutsuId, from: moved.to });
+    (control ?? listRef.current)?.focus({ preventScroll: true });
+  });
+
   // A dialog asked for from a menu opens with the details, which start anew for it.
   const [asked, setAsked] = useState<AskedAction | null>(null);
   const menuOf =
@@ -185,6 +211,10 @@ export function JutsuWindow({
         favorites={favorites}
         canChangePlace={!!userJutsu && choice.canAskFor(userJutsu)}
         onOpen={() => opened.show(jutsu.id, from)}
+        onArrange={async (type) => {
+          if (await loadout.submit({ type, jutsuId: jutsu.id }))
+            setMoved({ jutsuId: jutsu.id, to: type === "place" ? "slot" : "tile" });
+        }}
         onAskPlace={() => {
           opened.show(jutsu.id, from);
           choice.start(userJutsu);
@@ -217,6 +247,16 @@ export function JutsuWindow({
     rows: visibleRows,
     filter: view.listFilter,
   });
+  // The list leaves equipped jutsu out, as the bar shows them.
+  const favoriteJutsuIds = new Set(favorites.favoriteJutsuIds);
+  const hasEquippedMatch =
+    mode === "owned" &&
+    !!visibleRows?.some(({ jutsu }) =>
+      matchesJutsuListFilter(jutsu, view.listFilter, {
+        favoriteJutsuIds,
+        locks: locks ?? NO_LOCKS,
+      }),
+    );
   // What the filters choose from. The catalogue is read page by page, so it is not counted.
   const unfiltered = useJutsuSections({
     ...listed,
@@ -268,20 +308,50 @@ export function JutsuWindow({
       }}
     />
   );
-  const chip = (
+  const queueRow = (
+    <JutsuQueueRow
+      id="tutorial-jutsu-queue"
+      training={training}
+      openId={openId}
+      onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
+      isBusy={isBusy}
+    />
+  );
+  const chipLook = {
+    training: queue,
+    isNarrow: !!titlePlace,
+    hasWords: !!titlePlace || !search.isSearching,
+  };
+  // Away from the grounds nothing lists the queue, so the chip itself unfolds it.
+  const chip = view.canTrain ? (
     <JutsuTrainingChip
+      {...chipLook}
       // In Train the queue itself carries it.
       id={mode === "train" ? undefined : "tutorial-jutsu-queue"}
-      training={queue}
-      isNarrow={!!titlePlace}
-      hasWords={!!titlePlace || !search.isSearching}
-      onOpen={() => {
-        // Away from the grounds there is no queue to show, only the jutsu itself.
-        const first = queue.running?.jutsuId ?? queue.waiting[0]?.jutsuId;
-        if (view.canTrain) changeMode("train");
-        else if (first) opened.show(first, "queue");
-      }}
+      onClick={() => changeMode("train")}
     />
+  ) : (
+    <Popover open={isQueueOpen} onOpenChange={setIsQueueOpen}>
+      <PopoverTrigger asChild>
+        <JutsuTrainingChip {...chipLook} />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        collisionPadding={8}
+        aria-label="Training queue"
+        className="@container w-[min(340px,calc(100vw-16px))] overflow-hidden rounded-[14px] p-0"
+      >
+        <JutsuQueueRow
+          training={training}
+          openId={openId}
+          onOpen={(jutsuId) => {
+            setIsQueueOpen(false);
+            opened.show(jutsuId, "queue");
+          }}
+          isBusy={isBusy}
+        />
+      </PopoverContent>
+    </Popover>
   );
   const modes = MODES.filter(({ value }) => view.modes.includes(value)).map((entry) =>
     entry.value === "learn" && mode !== "learn" && lesson.isLearning
@@ -304,7 +374,7 @@ export function JutsuWindow({
             // high as the screen, up to where the list shows five rows of tiles. Shorter
             // screens scroll the page instead of the list alone. The sector layout shows pages
             // in a dialog, which leaves some 200px less.
-            "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+            "flex h-[clamp(540px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
             FRAME_SURFACE,
           )}
         >
@@ -343,21 +413,15 @@ export function JutsuWindow({
                 openId && "@min-[600px]:mr-[8px]",
               )}
             >
-              {mode === "train" && (
-                <JutsuQueueRow
-                  training={training}
-                  openId={openId}
-                  onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
-                  isBusy={isBusy}
-                />
-              )}
-              {/* Not a containing block, so narrow details cover the queue as well. */}
+              {mode === "train" && !isNarrow && queueRow}
+
               <div className="flex min-h-0 min-w-0 flex-1">
                 <JutsuLists
                   ref={listRef}
                   view={view}
+                  queue={isNarrow && queueRow}
                   sections={sections}
-                  rows={visibleRows}
+                  hasEquippedMatch={hasEquippedMatch}
                   isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
                   isUpdating={isUpdatingList}
                   readError={readError}
@@ -400,7 +464,7 @@ export function JutsuWindow({
                     actions={actions}
                     usedReskins={reskinnedJutsuIds.length}
                     hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
-                    transferAllowance={transferAllowance}
+                    transferHistory={transferHistory}
                     onSetKey={() => openRow && setKeyOf(openRow)}
                     onClose={opened.close}
                     headingRef={headingRef}
@@ -462,7 +526,7 @@ export function JutsuWindow({
                     rows.map(({ jutsu }) => jutsu),
                   )
             }
-            filterCount={view.filterCount}
+            hasEquippedMatch={hasEquippedMatch}
             onClear={view.clearFilters}
             shownCount={sections.count}
             hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
@@ -496,6 +560,8 @@ export function JutsuWindow({
     </TooltipProvider>
   );
 }
+
+const NO_LOCKS: JutsuLocks = new Map();
 
 const UNFILTERED = { category: "all", group: null, search: "" } as const;
 
@@ -544,5 +610,5 @@ interface JutsuWindowProps {
   lesson: JutsuLesson;
   /** The jutsu the player has made a reskin for, in use or not. */
   reskinnedJutsuIds: string[];
-  transferAllowance: ReturnType<typeof getJutsuTransferAllowance>;
+  transferHistory: JutsuTransferHistory;
 }

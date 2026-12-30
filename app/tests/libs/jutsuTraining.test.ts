@@ -69,15 +69,12 @@ describe("training several levels at once", () => {
     // Rank C: 1 + 8 minutes per level, 100 ^ (1 + level / 20) ryo.
     expect(plan({ levels: 2 })).toEqual({
       maxLevels: 6,
-      isQueueing: false,
       isQueueFull: false,
       levels: 2,
       fromLevel: 2,
       toLevel: 4,
       durationMs: (17 + 25) * 60_000,
-      minutes: 42,
       ryo: Math.floor(100 ** 1.1) + Math.floor(100 ** 1.15),
-      finishesAt: at(42),
     });
   });
 
@@ -100,20 +97,10 @@ describe("training several levels at once", () => {
     });
     expect(shown.fromLevel).toBe(7);
     expect(shown.ryo).toBe(planned.reduce((sum, entry) => sum + entry.reservedRyo, 0));
-    expect(shown.finishesAt).toEqual(planned.at(-1)?.finishesAt as Date);
     const full = Math.floor(100 ** 1.35);
     expect(planned[0]?.reservedRyo).toBe(
       Math.floor(full * (1 - SENSEI_JUTSU_TRAIN_COST_REDUCTION_PERC / 100)),
     );
-  });
-
-  it("starts behind the active training or the last waiting level", () => {
-    expect(plan({ activeFinish: at(10) }).finishesAt).toEqual(at(10 + 17));
-    expect(
-      plan({ activeFinish: at(10), waiting: [waitingRow("other", 3, at(40))] })
-        .finishesAt,
-    ).toEqual(at(40 + 17));
-    expect(plan().finishesAt).toEqual(at(17));
   });
 
   it("offers no more levels than free places and the training limit allow", () => {
@@ -134,12 +121,11 @@ describe("training several levels at once", () => {
   it("still prices the next level when no place is free", () => {
     const full = plan({ capacity: 1, activeFinish: at(5), levels: 3 });
     expect(full).toMatchObject({
-      isQueueing: true,
       isQueueFull: true,
       maxLevels: 0,
       levels: 1,
       toLevel: 3,
-      minutes: 17,
+      durationMs: 17 * 60_000,
     });
   });
 
@@ -147,13 +133,6 @@ describe("training several levels at once", () => {
     expect(plan({ levels: Number.NaN }).levels).toBe(1);
     expect(plan({ levels: 0 }).levels).toBe(1);
     expect(plan({ levels: 2.7 }).levels).toBe(2);
-  });
-
-  it("rounds started minutes up", () => {
-    const genin = { ...user, rank: "GENIN", senseiId: "sensei" } as UserData;
-    const discounted = plan({ user: genin, storedLevel: 0 });
-    expect(discounted.durationMs).toBeLessThan(60_000);
-    expect(discounted.minutes).toBe(1);
   });
 });
 

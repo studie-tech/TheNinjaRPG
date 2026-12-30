@@ -23,8 +23,7 @@ beforeEach(() => {
     bloodline: { getAllNames: names },
     sageMode: { getAllNames: names },
     skillTree: { getAllNames: names },
-    item: { getAllNames: names, getEvolutions: names },
-    jutsu: { getEvolutions: names },
+    item: { getAllNames: names },
   });
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
     (select) => ({ data: select({ role: "USER" } as never) }) as never,

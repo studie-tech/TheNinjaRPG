@@ -20,11 +20,14 @@ import { formatAmount } from "@/utils/string";
  * waiting level out.
  */
 export function JutsuQueueRow({
+  id,
   training,
   openId,
   onOpen,
   isBusy,
 }: {
+  /** What a lesson points at. */
+  id?: string;
   training: JutsuTraining;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
@@ -52,14 +55,12 @@ export function JutsuQueueRow({
   return (
     <section
       ref={rowRef}
-      id="tutorial-jutsu-queue"
+      id={id}
       aria-label="Training queue"
       aria-busy={status === "pending"}
       tabIndex={-1}
       className={cn(
         "bg-muted/50 border-input/60 flex shrink-0 flex-col gap-[16px] border-b px-[12px] py-[10px] outline-none @min-[600px]:pointer-fine:flex-row @min-[600px]:pointer-fine:items-center @min-[600px]:pointer-fine:gap-[10px]",
-        // Narrow details lie over it.
-        openId && "invisible @min-[600px]:visible",
       )}
     >
       <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-[6px]">
@@ -111,9 +112,9 @@ export function JutsuQueueRow({
         )}
         <QueueHelp />
       </div>
-      {/* On touch the crosses reach into the gaps, never over the next picture: 68px from
-          one to the next, so five fit the 316px of a 360px phone. */}
-      <ul className="flex min-h-[calc(46px+16px*var(--font-scale,1))] shrink-0 gap-[12px] pointer-coarse:gap-[24px]">
+      {/* On touch the crosses reach into the gaps. Five places always fit: the gaps give way
+          to 246px of places, paddings and frame in the narrowest page columns. */}
+      <ul className="flex min-h-[calc(46px+16px*var(--font-scale,1))] shrink-0 gap-[12px] pointer-coarse:gap-[clamp(6px,calc((100cqw-246px)/4),24px)]">
         {waiting.map((job) => (
           <li key={job.id} className="relative w-[44px]">
             <Tooltip>
@@ -157,7 +158,7 @@ export function JutsuQueueRow({
               aria-label={`Remove ${job.name}, level ${job.level}, from the queue, ${formatAmount(job.reservedRyo)} ryo back`}
               aria-disabled={isBusy}
               onClick={() => void remove(job)}
-              className="group absolute -top-[8px] -right-[8px] flex h-[24px] w-[24px] cursor-pointer items-start justify-end outline-none aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:-top-[14px] pointer-coarse:-right-[24px] pointer-coarse:h-[44px] pointer-coarse:w-[44px] pointer-coarse:pt-[6px] pointer-coarse:pr-[16px]"
+              className="group absolute -top-[8px] -right-[8px] flex h-[24px] w-[24px] cursor-pointer items-start justify-end outline-none aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:-top-[14px] pointer-coarse:-right-[14px] pointer-coarse:h-[44px] pointer-coarse:w-[36px] pointer-coarse:pt-[6px] pointer-coarse:pr-[6px]"
             >
               <span className="bg-foreground text-background group-focus-visible:ring-ring grid h-[20px] w-[20px] place-items-center rounded-full group-focus-visible:ring-3">
                 <X className="h-[13px] w-[13px]" aria-hidden />

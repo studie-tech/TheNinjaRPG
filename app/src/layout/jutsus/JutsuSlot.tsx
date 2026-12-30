@@ -153,15 +153,22 @@ export function JutsuFreePlace({
     SLOT_SIZE,
     drop && (drop.refusal ? DROP_REFUSED : DROP_HERE),
   );
-  // The last jutsu is at the end already.
-  if (!change || !loadout.preview(change))
-    return <span data-jutsu-free aria-hidden className={look} />;
+  const planned = change && loadout.preview(change);
+  // The last jutsu is at the end already, and one over a limit can only replace another.
+  if (!planned || planned.refusal)
+    return (
+      <span
+        data-jutsu-free
+        aria-hidden
+        className={cn(look, planned?.refusal && "opacity-40")}
+      />
+    );
   return (
     <button
       type="button"
       data-jutsu-free
       data-jutsu-choice=""
-      aria-label="Move to the end"
+      aria-label={choice.row?.equipped ? "Move to the end" : "Equip in a free place"}
       tabIndex={isFirst ? 0 : -1}
       aria-disabled={loadout.isChanging}
       onClick={() => void choice.choose(change)}

@@ -143,7 +143,7 @@ export function HotkeyChip({
       {hotkey ? (
         hotkey.toUpperCase()
       ) : (
-        <Plus className="text-muted-foreground h-3.5 w-3.5" aria-hidden />
+        <Plus className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
       )}
     </button>
   );

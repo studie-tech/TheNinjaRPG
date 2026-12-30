@@ -1,8 +1,10 @@
 "use client";
 
 import { Lock } from "lucide-react";
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
 import { MAIN_ACTION } from "@/layout/items/controls";
@@ -19,6 +21,7 @@ export function JutsuEquipButton({
   loadout,
   choice,
   isMain,
+  headingRef,
 }: {
   userJutsu: UserJutsuWithRelations;
   lock: JutsuRequirementFailure | undefined;
@@ -26,14 +29,17 @@ export function JutsuEquipButton({
   choice: JutsuPlaceChoice;
   /** The first thing to do with a jutsu in this list. */
   isMain: boolean;
+  headingRef: RefObject<HTMLElement | null>;
 }) {
   const { jutsuId } = userJutsu;
   const state = getJutsuEquipState({ userJutsu, lock, loadout });
   const { kind, label, detail } = state;
+  const { ref, expect } = useFocusAfterPending(loadout.isPending, headingRef);
   const isFilled = isMain && kind !== "unequip" && !state.isBlocked && !lock;
   const isAsking = kind === "replace" && !!choice.row;
   return (
     <Button
+      ref={ref}
       variant={isFilled ? "default" : "outline"}
       aria-label={state.isBlocked ? `${label}: ${detail}` : label}
       className={cn(
@@ -50,11 +56,13 @@ export function JutsuEquipButton({
       onClick={() => {
         if (isAsking) choice.cancel();
         else if (kind === "replace") choice.start();
-        else
+        else {
+          expect();
           void loadout.submit({
             type: kind === "unequip" ? "remove" : "place",
             jutsuId,
           });
+        }
       }}
     >
       <span className="flex flex-col items-center text-center">

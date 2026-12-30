@@ -45,6 +45,7 @@ export const useJutsuActions = (
     ]);
 
   const unequipAll = api.jutsu.unequipAll.useMutation({
+    ...MUTATION_OPTIONS,
     onMutate: () => ({ jutsus: prepareJutsuUpdate(), user: prepareUserUpdate() }),
     onSuccess: async (data, _variables, context) => {
       showMutationToast(data, { hideSuccess: true });
@@ -61,6 +62,7 @@ export const useJutsuActions = (
   });
 
   const forget = api.jutsu.forget.useMutation({
+    ...MUTATION_OPTIONS,
     onMutate: ({ id }) => ({
       jutsus: prepareJutsuUpdate(),
       user: prepareUserUpdate(),
@@ -85,6 +87,7 @@ export const useJutsuActions = (
   });
 
   const buySlot = api.blackmarket.buyJutsuSlot.useMutation({
+    ...MUTATION_OPTIONS,
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       showMutationToast(data, { hideSuccess: true });
@@ -95,9 +98,12 @@ export const useJutsuActions = (
   });
 
   const transferLevel = api.jutsu.transferLevel.useMutation({
+    ...MUTATION_OPTIONS,
     onMutate: () => ({ jutsus: prepareJutsuUpdate(), user: prepareUserUpdate() }),
     onSuccess: async (data, _variables, context) => {
       feedback.report(data);
+      // A refusal can come from a price that is not the one shown.
+      if (!data.success) await utils.jutsu.getRecentTransfers.invalidate();
       if (data.success) {
         await Promise.all([
           updateJutsuRows(
@@ -114,6 +120,7 @@ export const useJutsuActions = (
   });
 
   const reskin = api.jutsu.createReskin.useMutation({
+    ...MUTATION_OPTIONS,
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
@@ -128,6 +135,7 @@ export const useJutsuActions = (
   });
 
   const removeReskin = api.jutsu.removeReskin.useMutation({
+    ...MUTATION_OPTIONS,
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) await refreshReskins();
@@ -136,6 +144,7 @@ export const useJutsuActions = (
   });
 
   const evolve = api.jutsu.evolveJutsu.useMutation({
+    ...MUTATION_OPTIONS,
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       feedback.report(data);
@@ -189,5 +198,8 @@ export const useJutsuActions = (
     ].some((mutation) => mutation.isPending),
   };
 };
+
+/** Spent, forgotten or moved after a reconnect, it would surprise the player. */
+const MUTATION_OPTIONS = { networkMode: "always" } as const;
 
 export type JutsuActions = ReturnType<typeof useJutsuActions>;

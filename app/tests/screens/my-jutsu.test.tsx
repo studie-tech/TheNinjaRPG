@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { onlineManager } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -8,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
+import * as uploadButton from "@/layout/LazyUploadButton";
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
@@ -148,16 +150,25 @@ describe("the list", () => {
   });
 });
 
+const { matches } = HTMLElement.prototype;
+
 describe("an opened jutsu", () => {
   it("opens from a tile, closes with Escape and gives the focus back", async () => {
     await show();
+    // A mouse press focuses the tile without showing the focus.
+    vi.spyOn(HTMLElement.prototype, "matches").mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      return selector !== ":focus-visible" && matches.call(this, selector);
+    });
     const panel = await openTile("Gale");
     expect(within(panel).getByRole("heading", { name: "Gale" })).toBeTruthy();
     expect(within(panel).getByText("Taijutsu")).toBeTruthy();
     expect(within(panel).getByText("Level 5")).toBeTruthy();
     expect(within(panel).getByText(/^250 of [\d,]+ XP$/)).toBeTruthy();
     expect(tile("Gale").getAttribute("aria-pressed")).toBe("true");
-    // Beside the list the keyboard stays where it is.
+    // Beside the list the focus stays where it is.
     expect(document.activeElement).toBe(tile("Gale"));
     expect(screen.queryByRole("group", { name: "What it does" })).toBeNull();
     press("Close", panel);
@@ -166,6 +177,20 @@ describe("an opened jutsu", () => {
     await openTile("Gale");
     pressEscape();
     expect(details("Gale")).toBeNull();
+    expect(document.activeElement).toBe(tile("Gale"));
+  });
+
+  it("leads the keyboard from the tile into the details", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    tile("Gale").focus();
+    fireEvent.click(tile("Gale"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(details("Gale")!).getByRole("heading", { name: "Gale" }),
+      ),
+    );
+    pressEscape();
     expect(document.activeElement).toBe(tile("Gale"));
   });
 
@@ -209,6 +234,7 @@ describe("an opened jutsu", () => {
         makeTag("damage", {
           power: 30,
           powerPerLevel: 1,
+          rounds: 0,
           calculation: "formula",
           elements: ["Fire"],
         }),
@@ -503,6 +529,88 @@ it("shows which jutsu count toward a limit", async () => {
   expect(slots().some((slot) => slot.className.includes("opacity-30"))).toBe(false);
 });
 
+describe("what a menu, a refusal or a lost answer leaves behind", () => {
+  it("opens a dialog asked for from the menu only once", async () => {
+    server.rows = [owned("gale", { level: 12 }), owned("mend", { level: 3 })];
+    server.jutsuIds = [];
+    const queries = await show();
+    await waitFor(() => tile("Gale"));
+    fireEvent.contextMenu(tile("Gale"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Transfer levels/ }));
+    await screen.findByRole("dialog", { name: "Transfer levels" });
+    press("Close", screen.getByRole("dialog", { name: "Transfer levels" }));
+    // Below the level that can give its button goes, and comes back with the next level.
+    for (const level of [9, 10]) {
+      server.rows[0]!.level = level;
+      await act(async () => void (await queries.refetchQueries()));
+    }
+    await waitFor(() =>
+      within(details("Gale")!).getByRole("button", { name: "Transfer levels" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the focus with a jutsu that is opened, equipped or taken out by menu", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    const choose = async (control: HTMLElement, name: RegExp) => {
+      control.focus();
+      fireEvent.contextMenu(control);
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      await flushRadixFocus();
+    };
+    await choose(tile("Gale"), /^Equip/);
+    await waitFor(() => expect(slotNames()).toContain("Gale"));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-jutsu-slot")).toBe("gale"),
+    );
+    await choose(document.activeElement as HTMLElement, /^Unequip/);
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-jutsu-tile")).toBe("gale"),
+    );
+    await choose(tile("Gale"), /^Show details/);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("names no price before the free transfers are known, and offers to read them again", async () => {
+    server.rows = [owned("gale", { level: 12 }), owned("mend", { level: 3 })];
+    server.jutsuIds = [];
+    let isDown = true;
+    answers["jutsu.getRecentTransfers"] = () => {
+      if (isDown) throw new Error("down");
+      return [];
+    };
+    await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    press(/^Mend, level 3/, dialog);
+    await waitFor(() => within(dialog).getByText("The price could not be loaded."));
+    expect(within(dialog).queryByText("Free")).toBeNull();
+    const confirm = () =>
+      within(dialog).getByRole<HTMLButtonElement>("button", {
+        name: "Transfer 1 level",
+      });
+    expect(confirm().disabled).toBe(true);
+    isDown = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: /again/i }));
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+  });
+
+  it("does not hold a permanent action back until the connection returns", async () => {
+    await show();
+    onlineManager.setOnline(false);
+    try {
+      press("Forget Gale", await openTile("Gale"));
+      const dialog = await screen.findByRole("dialog", { name: "Forget Jutsu" });
+      await waitOutSecondPress();
+      press("Forget jutsu", dialog);
+      await waitFor(() => expect(callsOf("jutsu.forget")).toHaveLength(1));
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
+
 describe("the filters", () => {
   it("marks the button, asks the server and clears everything with one press", async () => {
     await show();
@@ -546,6 +654,12 @@ describe("the filters", () => {
 });
 
 describe("the actions", () => {
+  // The uploader needs more of a browser than the tests have.
+  beforeEach(
+    () =>
+      void vi.spyOn(uploadButton, "LazyUploadButton").mockImplementation(() => null),
+  );
+
   it("forgets a jutsu, closes its details and patches the list without a read", async () => {
     answers["jutsu.forget"] = () => ({ success: true, message: "Forgotten" });
     await show();
@@ -599,7 +713,7 @@ describe("the actions", () => {
     pressTwice("Transfer 1 level", dialog);
     await waitFor(() => screen.getByText("Levels moved"));
     expect(callsOf("jutsu.transferLevel")).toEqual([
-      { fromJutsuId: "gale", toJutsuId: "mend", transferLevels: 1 },
+      { fromJutsuId: "gale", toJutsuId: "mend", transferLevels: 1, expectedCost: 0 },
     ]);
     await waitFor(() =>
       expect(within(details("Gale")!).getByText("Level 11")).toBeTruthy(),
@@ -665,6 +779,41 @@ describe("the actions", () => {
     expect(callsOf("jutsu.evolveJutsu")).toEqual([
       { userJutsuId: "row-gale", evolutionJutsuId: "typhoon" },
     ]);
+  });
+
+  it("keeps the texts of a reskin that is refused or not confirmed", async () => {
+    answers["jutsu.createReskin"] = () => ({
+      success: false,
+      message: "Not enough reputation points",
+    });
+    await show();
+    press("Reskin", await openTile("Gale"));
+    const form = () => screen.findByRole("dialog", { name: "Create Jutsu Reskin" });
+    fireEvent.change(within(await form()).getByLabelText("Jutsu Name"), {
+      target: { value: "Blazing Verdict" },
+    });
+    const next = async () => {
+      const button = within(await form()).getByRole("button", {
+        name: "Create Reskin",
+      });
+      await act(async () => void fireEvent.click(button));
+      return screen.findByRole("dialog", { name: "Confirm Jutsu Reskin" });
+    };
+    const name = async () =>
+      within(await form()).getByLabelText<HTMLInputElement>("Jutsu Name").value;
+    pressEscape();
+    press("Reskin", details("Gale")!);
+    fireEvent.change(within(await form()).getByLabelText("Jutsu Name"), {
+      target: { value: "Blazing Verdict" },
+    });
+    await next();
+    pressEscape();
+    expect(await name()).toBe("Blazing Verdict");
+    const question = await next();
+    await waitOutSecondPress();
+    press("Confirm", question);
+    await waitFor(() => expect(callsOf("jutsu.createReskin")).toHaveLength(1));
+    expect(await name()).toBe("Blazing Verdict");
   });
 
   it("creates a reskin in two steps, with the price of a first one", async () => {

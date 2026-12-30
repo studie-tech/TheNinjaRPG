@@ -60,8 +60,13 @@ export const useLearnableJutsu = ({
         : undefined,
     /** The jutsu shown are those of the filter before. */
     isUpdating: isPlaceholderData || values.name !== debounced.name,
-    /** The filter in use has further pages. */
-    hasMore: hasNextPage,
+    /** The filter in use has further pages. Favorites open the catalogue. */
+    hasMore:
+      hasNextPage &&
+      !(
+        view.category === "favorites" &&
+        (jutsus?.length ?? 0) >= (input.favoriteIds?.length ?? 0)
+      ),
     isReadingMore: query.isFetchingNextPage,
     /** The first page for this filter could not be read; there is nothing to show. */
     isFailed: isError && !data,

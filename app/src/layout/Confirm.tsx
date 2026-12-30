@@ -91,7 +91,7 @@ export const Confirm: React.FC<ConfirmProps> = (props) => {
         }}
         className={cn(
           !isButtonTrigger &&
-            "focus-visible:ring-ring inline-flex items-center rounded-md text-left focus-visible:ring-2 focus-visible:outline-hidden",
+            "inline-flex items-center rounded-md text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
           props.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           props.triggerClassName,
         )}
