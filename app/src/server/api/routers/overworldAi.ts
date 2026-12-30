@@ -11,12 +11,14 @@ import { getQuestRewardProjectionUpdate } from "@/deltas/quests";
 import { type OverworldHabitat, OverworldHabitats } from "@/drizzle/constants";
 import { overworldAiPlacement, type UserQuest } from "@/drizzle/schema";
 import { isCarriedUserItem } from "@/libs/item";
+import { dialogChoiceContentId } from "@/libs/objectives";
 import {
   emptyQuestGiverMessage,
   findActionableBoundObjective,
   hasFriendlyBindingToPlacement,
   isMultiCopyPlacement,
   isOverworldCopyInReach,
+  NPC_VISIT_MS,
   pickWeightedQuest,
   resolveOverworldPosition,
   snapOverworldPositionToWalkable,
@@ -88,6 +90,7 @@ import {
   OVERWORLD_ASSIGNABLE_QUEST_TYPES,
 } from "@/server/utils/questAssignment";
 import { commitQuestObjectiveRewards } from "@/server/utils/questConsequences";
+import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
 import { fetchPublishedSectorMap, habitatSectorPool } from "@/server/utils/sectorMap";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
 import {
@@ -104,6 +107,13 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
  *  still held — both on the pre-roll slot decision and when the atomic claim loses a race. */
 const ACTIVE_NPC_MISSION_BLOCKED_MESSAGE =
   "Finish your current mission before asking for another.";
+
+// Only a previously reached speaker may pause its local walk while the player reads.
+const speakerVisit = z.object({
+  turn: z.string(),
+  at: z.number(),
+});
+const staleReply = "That conversation has changed. Approach the speaker again.";
 
 export const overworldAiRouter = createTRPCRouter({
   getPlacementsForAi: protectedProcedure
@@ -418,7 +428,8 @@ export const overworldAiRouter = createTRPCRouter({
         positionVersion: z.number(),
         /** Which copy of a multi-spawn placement the player approached. */
         copy: z.number().int().min(0).default(0),
-        dialogContentId: z.string().optional(),
+        dialogContentId: z.string().min(1).optional(),
+        visit: z.string().max(2048).optional(),
       }),
     )
     .output(
@@ -430,6 +441,9 @@ export const overworldAiRouter = createTRPCRouter({
         dialog: z
           .object({
             objectiveId: z.string(),
+            speaker: z
+              .object({ visit: z.string(), at: z.number(), questName: z.string() })
+              .optional(),
             description: z.string(),
             sceneBackground: z.string(),
             sceneCharacters: z.array(z.string()),
@@ -494,6 +508,17 @@ export const overworldAiRouter = createTRPCRouter({
       if (activeUser.travelFinishAt && activeUser.travelFinishAt > new Date()) {
         return errorResponse("You are travelling");
       }
+      const held = input.visit && verifyRunToken(input.visit, speakerVisit);
+      const now = Date.now();
+      if (
+        input.visit &&
+        (!input.dialogContentId ||
+          !held ||
+          now < held.at ||
+          now - held.at >= NPC_VISIT_MS)
+      )
+        return errorResponse(staleReply);
+      const at = held ? held.at : now;
       const onStoredTile =
         input.copy === 0 &&
         storedPlacement.sectorType !== "biome" &&
@@ -515,7 +540,7 @@ export const overworldAiRouter = createTRPCRouter({
                     map,
                     pool: habitatSectorPool(storedPlacement.habitats),
                     player: activeUser,
-                    timeMs: Date.now(),
+                    timeMs: at,
                   })
                 : onStoredTile,
             );
@@ -554,6 +579,25 @@ export const overworldAiRouter = createTRPCRouter({
           matchedBound.objective.task === "defeat_opponents")
           ? matchedBound
           : null;
+
+      const visit = { user: activeUser, placement, copy: input.copy, at };
+      if (input.dialogContentId) {
+        // A stale answer must never become a delivery, fight or new mission roll.
+        const source = bound?.objective.source;
+        if (
+          !bound ||
+          source?.task !== "dialog" ||
+          !source.nextObjectiveId.some(
+            (reply) =>
+              dialogChoiceContentId(reply.nextObjectiveId, source.id) ===
+              input.dialogContentId,
+          ) ||
+          (source.liveSpeaker
+            ? !held || held.turn !== speakerTurn(visit, bound.questId, source.id)
+            : !!held)
+        )
+          return errorResponse(staleReply);
+      }
 
       if (bound) {
         if (activeUser.questParty?.questId === bound.questId) {
@@ -637,7 +681,7 @@ export const overworldAiRouter = createTRPCRouter({
             // combat.ts convention); the dialog modal opens off `data.dialog`, not the message.
             message: "",
             userPatch: noUserChange,
-            dialog: toNpcDialog(bound.objective),
+            dialog: toNpcDialog(bound, visit),
           });
         }
         const villageBlock = await getVillageChoiceBlock(
@@ -718,10 +762,11 @@ export const overworldAiRouter = createTRPCRouter({
             });
         const nextDialog =
           nextBound?.objective.task === "dialog" &&
+          (!held || nextBound.questId === bound.questId) &&
           (!activeUser.questParty ||
             activeUser.questParty.questId !== nextBound.questId ||
             activeUser.questParty.leaderId === ctx.userId)
-            ? toNpcDialog(nextBound.objective)
+            ? toNpcDialog(nextBound, visit)
             : undefined;
         return actionReadinessResponse(
           {
@@ -789,6 +834,7 @@ export const overworldAiRouter = createTRPCRouter({
       // 3) Quest-giver sub-path: only reached when no bound objective is actionable.
       return rollOverworldQuestGiver({
         ctx,
+        visit,
         placement,
         readiness,
         requiresUserRefresh,
@@ -798,18 +844,64 @@ export const overworldAiRouter = createTRPCRouter({
     }),
 });
 
-/**
- * Builds the NPC dialog payload (text, scene and branches) for a placement-bound dialog objective.
- */
-const toNpcDialog = (objective: {
-  id: string;
-  source: ReturnType<
-    typeof getBoundObjectiveCandidates
-  >[number]["objectives"][number]["source"];
-}) => {
-  const source = objective.source;
+type SpeakerVisit = {
+  user: OverworldActor;
+  placement: { id: string; positionVersion: number };
+  copy: number;
+  at: number;
+};
+
+// Bind the server clock to this tile and reply only. Revalidate the authoritative
+// placement and route at that instant on every turn, even after its patrol has moved.
+const speakerTurn = (
+  { user, placement, copy }: SpeakerVisit,
+  questId: string,
+  objectiveId: string,
+) => {
+  const entry = user.userQuests.find((q) => q.questId === questId);
+  if (!entry || entry.endAt) return;
+  return JSON.stringify([
+    user.userId,
+    user.sector,
+    user.longitude,
+    user.latitude,
+    placement.id,
+    placement.positionVersion,
+    copy,
+    questId,
+    entry.id,
+    entry.previousAttempts,
+    entry.startedAt,
+    entry.quest.updatedAt,
+    objectiveId,
+  ]);
+};
+
+/** Build the NPC's answers and keep the authored scene for a missing or distant model. */
+const toNpcDialog = (
+  {
+    questId,
+    objective: { id, source },
+  }: {
+    questId: string;
+    objective: ReturnType<
+      typeof getBoundObjectiveCandidates
+    >[number]["objectives"][number];
+  },
+  visit: SpeakerVisit,
+) => {
+  const turn =
+    source.task === "dialog" && source.liveSpeaker && speakerTurn(visit, questId, id);
   return {
-    objectiveId: objective.id,
+    objectiveId: id,
+    speaker: turn
+      ? {
+          at: visit.at,
+          visit: signRunToken({ turn, at: visit.at }),
+          questName:
+            visit.user.userQuests.find((q) => q.questId === questId)?.quest.name ?? "",
+        }
+      : undefined,
     // description / sceneBackground / sceneCharacters are baseObjectiveFields,
     // present on every objective — default safely.
     description: source.description ?? "",
@@ -828,6 +920,7 @@ const toNpcDialog = (objective: {
  */
 const rollOverworldQuestGiver = async ({
   ctx,
+  visit,
   placement,
   readiness,
   requiresUserRefresh,
@@ -835,6 +928,7 @@ const rollOverworldQuestGiver = async ({
   publishedAchievementIds,
 }: {
   ctx: { drizzle: DrizzleClient; userId: string };
+  visit: SpeakerVisit;
   placement: NonNullable<Awaited<ReturnType<typeof fetchPlacement>>>;
   readiness: ActionReadiness<OverworldActor>;
 } & Pick<
@@ -1035,6 +1129,19 @@ const rollOverworldQuestGiver = async ({
       ctx.drizzle,
     );
   }
+  // The player has just approached the quest giver. Let that same actor ask
+  // the first question without a second interaction or another placement read.
+  const first = chosen.quest.content.objectives[0];
+  const opening =
+    first?.task === "dialog" &&
+    first.liveSpeaker &&
+    first.overworldPlacementId === placement.id
+      ? findActionableBoundObjective({
+          activeQuests: getBoundObjectiveCandidates(activeUser),
+          placementId: placement.id,
+          ownedItemIds: [],
+        })
+      : null;
   const cacheUpdate =
     result.userCacheEligible &&
     !requiresProgressionRefresh &&
@@ -1046,6 +1153,10 @@ const rollOverworldQuestGiver = async ({
       success: true,
       message: result.message,
       grantedQuestId: chosen.quest.id,
+      dialog:
+        opening?.questId === chosen.quest.id && opening.objective.id === first?.id
+          ? toNpcDialog(opening, visit)
+          : undefined,
       ...(cacheUpdate
         ? {
             ...cacheUpdate,

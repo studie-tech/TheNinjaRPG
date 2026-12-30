@@ -397,6 +397,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const innerType = unwrapFieldSchema(objectiveSchema.shape[value]);
       const rewardCatalogEntry = rewardCatalogFormEntry(value, rewardCatalogs);
       if (rewardCatalogEntry) return rewardCatalogEntry;
+      if (String(value) === "liveSpeaker")
+        return {
+          id: value,
+          type: "boolean",
+          label: "Talk to the placed NPC on the map",
+        };
       if (String(value) === "deliveryProp")
         return {
           id: value,

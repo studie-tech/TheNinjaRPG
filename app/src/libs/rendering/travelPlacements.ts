@@ -304,6 +304,8 @@ export type TravelActorsSnapshot = {
     key: string;
     since: number;
     silent: boolean;
+    /** A local conversation pauses only its own speaker at the validated patrol position. */
+    holdAt?: number;
     showDetail?: boolean;
     onFramed?: () => void;
   };

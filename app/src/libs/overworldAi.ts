@@ -26,6 +26,10 @@ import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+
+/** A held talk keeps the original server time through all its replies. */
+export const NPC_VISIT_MS = 120_000;
+
 import { isInArray } from "@/utils/array";
 
 const RESERVED_SECTORS = new Set<number>([

@@ -1458,6 +1458,30 @@ it("grounds the overturned cart and spilled parcel behind their resident on the 
   expect(vertices.some((v) => v.y > 1 && v.x < -0.5)).toBeTrue();
 });
 
+it("pauses just the addressed roaming copy and resumes its public route on close", () => {
+  const f = fixture();
+  f.map.mockReturnValue(sectorMap(12, 12));
+  const users = [0, 1].map((npcCopy) => ({
+    ...f.snapshot.users[0]!,
+    isNpc: true,
+    npcPlacementId: "speaker",
+    npcCopy,
+    npcWander: { anchor: { x: 2, y: 2 }, radius: 2, seed: "guide", wildOnly: false },
+  }));
+  const speaker = { key: "npc:speaker:0:0", since: 50, holdAt: 1000, silent: false };
+  const place = (ms: number, hold = true) => {
+    f.actors.sync({ ...f.snapshot, users, speaker: hold ? speaker : undefined });
+    f.actors.update(ms, 1 / 60, false, undefined, ms);
+    return [...f.actors.records.values()].map(({ roam }) => roam?.cycle);
+  };
+  const [start] = place(1000);
+  expect(start).toBeDefined();
+  const [same, other] = place(56000);
+  expect(same).toBe(start);
+  expect(other).not.toBe(start);
+  expect(place(56000, false)).toEqual([other, other]);
+});
+
 it("shares reachable tiles across a roaming group and retains each walk through fresh presence packets", () => {
   const f = fixture();
   const spots = vi.spyOn(wander, "wanderSpots");

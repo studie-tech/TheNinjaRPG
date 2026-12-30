@@ -71,6 +71,7 @@ import {
   MissionEncounter,
   type MissionFrame,
   NearbyMissionPost,
+  PlacedConversation,
 } from "@/layout/MissionEncounter";
 import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
@@ -120,6 +121,7 @@ import {
   findActionableBoundObjective,
   isArrivalPromptStale,
   liveNpcTiles,
+  NPC_VISIT_MS,
   npcCopyKey,
   npcReach,
   resolveArrivalPromptCta,
@@ -423,6 +425,11 @@ const Sector = (props: SectorProps) => {
     placementId: string;
     positionVersion: number;
     copy: number;
+    key: string;
+    name: string;
+    sector: number;
+    longitude: number;
+    latitude: number;
   } | null>(null);
   /** Reachable tiles per roaming NPC anchor, for live tiles in prompts and taps. */
   const wanderSpotsRef = useRef(new Map<string, WanderTile[]>());
@@ -2287,7 +2294,14 @@ const Sector = (props: SectorProps) => {
     // A new interaction must not replace the placement an open dialog's choices target.
     if (movePendingRef.current || isInteracting || !npc.npcPlacementId || npcDialog)
       return false;
+    const user = userRef.current;
+    if (!user) return false;
     pendingNpcInteractRef.current = {
+      key: travelActorKey(npc),
+      name: npc.username,
+      sector: user.sector,
+      longitude: user.longitude,
+      latitude: user.latitude,
       placementId: npc.npcPlacementId,
       positionVersion: npc.npcPositionVersion ?? 0,
       copy: npc.npcCopy ?? 0,
@@ -2544,6 +2558,23 @@ const Sector = (props: SectorProps) => {
     return () => window.clearTimeout(timeout);
   }, [props.showSorrounding]);
 
+  const visitStart = npcDialog?.speaker?.at;
+  useEffect(() => {
+    if (visitStart === undefined || isInteracting) return;
+    const remaining = visitStart + NPC_VISIT_MS - (Date.now() - timeDiffRef.current);
+    const timeout = window.setTimeout(
+      () => {
+        setNpcDialog(null);
+        showMutationToast({
+          success: false,
+          message: "Your conversation paused. Approach the speaker to continue.",
+        });
+      },
+      Math.max(remaining, 0),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [visitStart, isInteracting]);
+
   /** Refresh arrival UI only when the player's actionable surroundings actually change. */
   const updatePositionActions = () => {
     const userData = userRef.current;
@@ -2579,15 +2610,25 @@ const Sector = (props: SectorProps) => {
       const pending = pendingNpcInteractRef.current;
       if (
         !pending ||
-        isArrivalPromptStale({
-          promptedPlacementId: npcCopyKey({
-            npcPlacementId: pending.placementId,
-            npcCopy: pending.copy,
-          }),
-          npcs: live,
-          playerLongitude: userData?.longitude,
-          playerLatitude: userData?.latitude,
-        })
+        (npcDialog.speaker
+          ? pending.sector !== userData?.sector ||
+            pending.longitude !== userData.longitude ||
+            pending.latitude !== userData.latitude ||
+            userData.status !== "AWAKE" ||
+            !live.some(
+              (npc) =>
+                travelActorKey(npc) === pending.key &&
+                (npc.npcPositionVersion ?? 0) === pending.positionVersion,
+            )
+          : isArrivalPromptStale({
+              promptedPlacementId: npcCopyKey({
+                npcPlacementId: pending.placementId,
+                npcCopy: pending.copy,
+              }),
+              npcs: live,
+              playerLongitude: userData?.longitude,
+              playerLatitude: userData?.latitude,
+            }))
       ) {
         setNpcDialog(null);
       }
@@ -2883,6 +2924,7 @@ const Sector = (props: SectorProps) => {
   };
 
   const isMapClickSuppressed = () =>
+    !!missionFrame.current.npcSpeaker ||
     !!missionFrame.current.dialogue?.speaker ||
     showSorroundingRef.current ||
     performance.now() < ignoreMapClicksUntilRef.current;
@@ -3102,7 +3144,10 @@ const Sector = (props: SectorProps) => {
             users:
               quarry?.sector === sectorRef.current ? quarry.withQuarry(actors) : actors,
             residents: cast?.residents,
-            speaker: missionFrame.current.dialogue?.speaker ?? storySpeakerRef.current,
+            speaker:
+              missionFrame.current.npcSpeaker ??
+              missionFrame.current.dialogue?.speaker ??
+              storySpeakerRef.current,
             landmarks: missionFrame.current.cast?.landmarksFor(
               missionFrame.current.dialogue?.visit,
             ),
@@ -3544,7 +3589,10 @@ const Sector = (props: SectorProps) => {
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene =
-    !!cameraFocus || openSectorZoomedIn || (!!encounter && encounter !== "walking");
+    !!npcDialog?.speaker ||
+    !!cameraFocus ||
+    openSectorZoomedIn ||
+    (!!encounter && encounter !== "walking");
   return (
     <div
       data-map-root=""
@@ -4090,7 +4138,24 @@ const Sector = (props: SectorProps) => {
         </Modal>
       )}
       {props.isActive && npcDialog && pendingNpcInteractRef.current && (
-        <NpcDialogModal
+        <PlacedConversation
+          key={npcDialog.speaker?.at}
+          turn={npcDialog.objectiveId}
+          updateFrame={updateMissionFrame}
+          speaker={
+            npcDialog.speaker &&
+            thirdPerson &&
+            travel.isReady &&
+            !encounter &&
+            !cameraFocus
+              ? {
+                  key: pendingNpcInteractRef.current.key,
+                  name: pendingNpcInteractRef.current.name,
+                  at: npcDialog.speaker.at,
+                  questName: npcDialog.speaker.questName,
+                }
+              : undefined
+          }
           dialog={npcDialog}
           isPending={isInteracting}
           onClose={() => setNpcDialog(null)}
@@ -4109,6 +4174,7 @@ const Sector = (props: SectorProps) => {
                 placementId: ctx.placementId,
                 positionVersion: ctx.positionVersion,
                 copy: ctx.copy,
+                visit: npcDialog.speaker?.visit,
                 dialogContentId: dialogChoiceContentId(
                   branch.nextObjectiveId,
                   npcDialog.objectiveId,

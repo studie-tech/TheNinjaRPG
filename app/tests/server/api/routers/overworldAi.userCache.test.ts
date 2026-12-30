@@ -836,7 +836,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
     expect(await herbs()).toEqual({ "a-stored": 1 });
   });
 
-  it("returns the NPC's next dialog after a branch that continues at the same NPC", async () => {
+  const dialogChain = async (liveSpeaker = false) => {
     const db = await getTestDatabase();
     await insertQuests([
       {
@@ -850,12 +850,14 @@ describeWithDatabase("overworld interaction profile updates", () => {
             AllObjectives.parse({
               id: "greet",
               task: "dialog",
+              liveSpeaker,
               overworldPlacementId: "cache-giver",
               nextObjectiveId: [{ text: "Tell me more", nextObjectiveId: "ask" }],
             }),
             AllObjectives.parse({
               id: "ask",
               task: "dialog",
+              liveSpeaker,
               overworldPlacementId: "cache-giver",
               description: "Second question",
               nextObjectiveId: [{ text: "I will help", nextObjectiveId: "train" }],
@@ -873,6 +875,101 @@ describeWithDatabase("overworld interaction profile updates", () => {
       questId: "cache-dialog-chain",
       chance: 100,
     });
+  };
+
+  it("binds the speaker to one player, attempt, reply and tile through a long read", async () => {
+    await dialogChain(true);
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(overworldAiRouter, "npc-cache-actor", db);
+    const ask = (dialogContentId?: string, visit?: string) =>
+      caller.interactWithOverworldAi({
+        placementId: "cache-giver",
+        positionVersion: 0,
+        dialogContentId,
+        visit,
+      });
+    const initial = await ask();
+    expect(initial.dialog?.objectiveId).toBe("greet");
+    const started = initial.dialog!.speaker!;
+    expect(started.visit).toBeTruthy();
+    expect((await ask("ask")).success).toBe(false);
+    expect((await ask("train", started.visit)).success).toBe(false);
+    expect((await ask(undefined, started.visit)).success).toBe(false);
+    setSystemTime(started.at + 60_000);
+    const response = await ask("ask", started.visit);
+    expect(response.dialog?.objectiveId).toBe("ask");
+    const next = response.dialog!.speaker!;
+    expect(next.at).toBe(started.at);
+    expect((await ask("train", started.visit)).success).toBe(false);
+    setSystemTime(started.at + 121_000);
+    expect((await ask("train", next.visit)).success).toBe(false);
+    const again = await ask();
+    expect(again.dialog?.objectiveId).toBe("ask");
+    const resumed = again.dialog!.speaker!;
+    expect(resumed.at).toBeGreaterThan(started.at);
+    await db
+      .update(userData)
+      .set({ longitude: 1 })
+      .where(eq(userData.userId, "npc-cache-actor"));
+    expect((await ask("train", resumed.visit)).success).toBe(false);
+    await db
+      .update(userData)
+      .set({ longitude: 0 })
+      .where(eq(userData.userId, "npc-cache-actor"));
+    await db
+      .update(userData)
+      .set({ sector: 1 })
+      .where(eq(userData.userId, "npc-cache-actor"));
+    expect((await ask("train", resumed.visit)).success).toBe(false);
+    await db
+      .update(userData)
+      .set({ sector: 0 })
+      .where(eq(userData.userId, "npc-cache-actor"));
+    expect(
+      (
+        await caller.interactWithOverworldAi({
+          placementId: "cache-giver",
+          positionVersion: 1,
+          visit: resumed.visit,
+          dialogContentId: "train",
+        })
+      ).success,
+    ).toBe(false);
+    await db
+      .update(questHistory)
+      .set({ previousAttempts: 2 })
+      .where(eq(questHistory.questId, "cache-dialog-chain"));
+    expect((await ask("train", resumed.visit)).success).toBe(false);
+    const reopened = await ask();
+    expect((await ask("train", reopened.dialog!.speaker!.visit)).success).toBe(true);
+    expect((await ask("train", reopened.dialog!.speaker!.visit)).success).toBe(false);
+    const actor = await db.query.userData.findFirst({
+      where: eq(userData.userId, "npc-cache-actor"),
+    });
+    expect(actor?.dailyOverworldQuestRolls).toBe(1);
+  });
+
+  it("never spends a mission roll on an orphaned reply", async () => {
+    await dialogChain();
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(overworldAiRouter, "npc-cache-actor", db);
+    const stale = await caller.interactWithOverworldAi({
+      placementId: "cache-giver",
+      positionVersion: 0,
+      dialogContentId: "ask",
+    });
+    expect(stale.success).toBe(false);
+    expect(await db.select().from(questHistory)).toEqual([]);
+    expect(await db.select().from(userQuestAttempt)).toEqual([]);
+    const actor = await db.query.userData.findFirst({
+      where: eq(userData.userId, "npc-cache-actor"),
+    });
+    expect(actor?.dailyOverworldQuestRolls).toBe(0);
+    expect(actor?.activeNpcQuestId).toBeNull();
+  });
+
+  it("returns the NPC's next dialog after a branch that continues at the same NPC", async () => {
+    await dialogChain();
     const { caller, snapshot } = await prepared();
     const interact = (dialogContentId?: string) =>
       caller.interactWithOverworldAi({

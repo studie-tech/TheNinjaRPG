@@ -935,7 +935,8 @@ export const createWorldTravelActors = (options: {
               record.roam = { map, config, cycle: NaN };
             const roam = record.roam;
             group = roam;
-            const { cycle, into } = wanderClock(roam.config, clock);
+            const heldAt = speaker?.key === placement.key ? speaker.holdAt : undefined;
+            const { cycle, into } = wanderClock(roam.config, heldAt ?? clock);
             if (roam.cycle !== cycle) {
               roam.cycle = cycle;
               roam.leg = wanderLeg(roam.config, user.npcMember ?? 0, cycle);
@@ -990,7 +991,8 @@ export const createWorldTravelActors = (options: {
               x = start.x + (end.x - start.x) * t;
               y = start.y + (end.y - start.y) * t;
               z = start.z + (end.z - start.z) * t;
-              if (start.x === end.x && start.z === end.z) walking = false;
+              if (heldAt !== undefined || (start.x === end.x && start.z === end.z))
+                walking = false;
               else if (facing)
                 record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
             }

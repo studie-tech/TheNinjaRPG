@@ -21,7 +21,9 @@ import {
   MissionEncounter,
   type MissionFrame,
   NearbyMissionPost,
+  PlacedConversation,
 } from "@/layout/MissionEncounter";
+import * as npcModal from "@/layout/NpcDialogModal";
 import * as companions from "@/layout/PetTasks";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
@@ -1617,5 +1619,51 @@ it.each(["default", "sector"] as const)(
     );
     expect(openQuest).toHaveBeenCalledWith(quest.id);
     expect(checkRewards).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([true, false])(
+  "holds the speaker locally and offers illustrated replies on a missing frame (framed: %s)",
+  (framed) => {
+    vi.useFakeTimers();
+    mockEncounter();
+    const fallback = vi
+      .spyOn(npcModal, "NpcDialogModal")
+      .mockImplementation(({ answers }) => (
+        <button type="button" onClick={answers[0]!.choose}>
+          Illustrated reply
+        </button>
+      ));
+    const frame: MissionFrame = {};
+    const key = "npc:guide:1:0";
+    const choose = vi.fn();
+    const view = render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <PlacedConversation
+          turn="greet"
+          dialog={{ description: "Which way?" }}
+          speaker={{ key, name: "Guide", questName: "Journey", at: 500 }}
+          answers={[{ text: "Uphill", choose }]}
+          isPending={false}
+          onClose={vi.fn()}
+          updateFrame={(updates) => Object.assign(frame, updates)}
+        />
+      </LayoutContextProvider>,
+    );
+    expect(frame.npcSpeaker).toMatchObject({ key, holdAt: 500 });
+    expect(fallback).not.toHaveBeenCalled();
+    if (framed) act(() => frame.npcSpeaker?.onFramed?.());
+    act(() => vi.advanceTimersByTime(2800));
+    if (framed) {
+      expect(view.getByRole("heading", { name: "Guide" })).toBeTruthy();
+      expect(view.getByText("Which way?")).toBeTruthy();
+      expect(fallback).not.toHaveBeenCalled();
+    } else expect(frame.npcSpeaker).toBeUndefined();
+    fireEvent.click(
+      view.getByRole("button", { name: framed ? "Uphill" : "Illustrated reply" }),
+    );
+    expect(choose).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(frame.npcSpeaker).toBeUndefined();
   },
 );

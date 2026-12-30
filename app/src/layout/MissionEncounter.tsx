@@ -2,7 +2,14 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -18,6 +25,7 @@ import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
+import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { CompanionPostTask } from "@/layout/PetTasks";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import {
@@ -1057,39 +1065,32 @@ function MissionDialogue({
     });
   };
   return (
-    <section
-      data-map-hud=""
-      data-mission-scene=""
-      ref={world ? undefined : revealConversation}
-      aria-label="Village conversation"
-      className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
-    >
-      <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
-        {/* A tall reply list can push a short greeting below the two-column viewport. */}
-        <div
-          aria-live="polite"
-          className="text-shadow-black text-shadow-lg sm:sticky sm:bottom-0"
-        >
-          <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
-            {offer
-              ? "Mission Hall"
-              : idle
-                ? (greeting.story?.name ?? (commission ? "Companions" : "Village"))
-                : quest?.name}
-            {resident?.role && ` · ${resident.role}`}
-          </p>
-          <h2 className="my-1 font-serif text-3xl font-bold text-white">
-            {npc?.username ??
-              resident?.name ??
-              (stage === "followUp" ? previous?.label : step?.label)}
-          </h2>
-          <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
-            {spoken && letter?.description
-              ? parseHtml(letter.description)
-              : timer
-                ? `${step?.action}…`
-                : line}
-          </p>
+    <ConversationPanel
+      label="Village conversation"
+      title={
+        <>
+          {offer
+            ? "Mission Hall"
+            : idle
+              ? (greeting.story?.name ?? (commission ? "Companions" : "Village"))
+              : quest?.name}
+          {resident?.role && ` · ${resident.role}`}
+        </>
+      }
+      name={
+        npc?.username ??
+        resident?.name ??
+        (stage === "followUp" ? previous?.label : step?.label)
+      }
+      line={
+        spoken && letter?.description
+          ? parseHtml(letter.description)
+          : timer
+            ? `${step?.action}…`
+            : line
+      }
+      details={
+        <>
           {!spoken && letter?.description && (
             <div
               data-reading-text
@@ -1115,8 +1116,10 @@ function MissionDialogue({
               {error}
             </p>
           )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
+        </>
+      }
+      replies={
+        <>
           {greeting && !letter && resident && questionIndex === undefined && (
             <ResidentTopics greeting={greeting} disabled={busy || !ready} />
           )}
@@ -1230,6 +1233,124 @@ function MissionDialogue({
               {offer ? "Maybe later" : "Leave conversation"}
             </button>
           )}
+        </>
+      }
+    />
+  );
+}
+
+/** A roaming speaker uses the same camera and reply layout as a resident, but never joins the village cast. */
+export function PlacedConversation({
+  turn,
+  speaker,
+  updateFrame,
+  ...props
+}: ComponentProps<typeof NpcDialogModal> & {
+  turn: string;
+  speaker?: { key: string; name: string; at: number; questName: string };
+  updateFrame: Props["updateFrame"];
+}) {
+  const [framed, setFramed] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const key = speaker?.key;
+  const at = speaker?.at;
+  useLayoutEffect(() => {
+    if (!key || at === undefined || fallback) return;
+    updateFrame({
+      npcSpeaker: {
+        key,
+        since: performance.now(),
+        holdAt: at,
+        silent: false,
+        onFramed: framed ? undefined : () => setFramed(true),
+      },
+    });
+    return () => updateFrame({ npcSpeaker: undefined });
+  }, [key, at, updateFrame, framed, fallback]);
+  useEffect(() => {
+    if (!key || framed || fallback) return;
+    // A missing model must leave the authored scene and all its answers available.
+    const timeout = setTimeout(() => setFallback(true), 2400);
+    return () => clearTimeout(timeout);
+  }, [key, framed, fallback]);
+  if (!speaker || fallback) return <NpcDialogModal {...props} />;
+  if (!framed) return <WorldLoader />;
+  return (
+    <ConversationPanel
+      key={turn}
+      label="Conversation"
+      title={speaker.questName}
+      name={speaker.name}
+      line={parseHtml(props.dialog.description ?? "")}
+      replies={
+        <>
+          {props.answers.map((answer, index) => (
+            <button
+              key={`${index}-${answer.text}`}
+              type="button"
+              className="mission-choice wrap-anywhere"
+              disabled={props.isPending}
+              onClick={answer.choose}
+            >
+              <ChevronRight size={16} /> {answer.text}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="mission-choice"
+            disabled={props.isPending}
+            onClick={props.onClose}
+          >
+            <X size={15} />
+            Leave conversation
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function ConversationPanel({
+  label,
+  title,
+  name,
+  line,
+  details,
+  replies,
+}: {
+  label: string;
+  title: ReactNode;
+  name: ReactNode;
+  line: ReactNode;
+  details?: ReactNode;
+  replies: ReactNode;
+}) {
+  const world = useActiveLayout() === "sector";
+  return (
+    <section
+      data-map-hud=""
+      data-mission-scene=""
+      ref={world ? undefined : revealConversation}
+      aria-label={label}
+      className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
+    >
+      <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
+        {/* A tall reply list can push a short greeting below the two-column viewport. */}
+        <div
+          aria-live="polite"
+          className="text-shadow-black text-shadow-lg sm:sticky sm:bottom-0"
+        >
+          <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
+            {title}
+          </p>
+          <h2 className="my-1 font-serif text-3xl font-bold text-white">{name}</h2>
+          <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
+            {line}
+          </p>
+          {details}
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
+          {replies}
         </div>
       </div>
     </section>
@@ -1253,6 +1374,7 @@ function tileInSector(goal: ObjectiveTrackerType | undefined, sector: number) {
 }
 
 export type MissionFrame = {
+  npcSpeaker?: TravelActorsSnapshot["speaker"];
   greet?: (id: string) => boolean;
   cast?: {
     landmarksFor: (visit?: string) => StoryLandmark[];

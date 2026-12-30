@@ -810,6 +810,8 @@ export const DialogObjective = z.object({
   ...questRewardFields,
   ...attackerFields,
   task: z.literal("dialog"),
+  /** Frame this speaker in the world. The authored scene remains the illustrated fallback. */
+  liveSpeaker: z.boolean().optional(),
   image: z.string().prefault(""),
   nextObjectiveId: z
     .array(
@@ -1323,6 +1325,17 @@ const questSuperRefine = (
       path: ["content", val.content.postDialogue ? "postDialogue" : "encounter"],
     });
   val.content.objectives.forEach((objective, index) => {
+    if (
+      objective.task === "dialog" &&
+      objective.liveSpeaker &&
+      !objective.overworldPlacementId
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "liveSpeaker"],
+        message:
+          "Select a friendly NPC placement to hold this conversation on the map.",
+      });
     if (
       objective.task === "d_missions_total" &&
       objective.allowOutlawCrimes &&
