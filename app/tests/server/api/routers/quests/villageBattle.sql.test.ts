@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
+import type { UserCache } from "@/deltas/profile";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   aiProfile,
@@ -12,6 +14,11 @@ import {
   userData,
   village,
 } from "@/drizzle/schema";
+import {
+  AUTO_CHECKOUT_MESSAGE,
+  AUTO_WAKE_MESSAGE,
+  actionStatusMessage,
+} from "@/libs/actionReadiness";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import {
@@ -20,7 +27,9 @@ import {
 } from "@/libs/rendering/world3d/actorAppearance";
 import { villageFullMessage } from "@/libs/villageChoice";
 import { questsRouter } from "@/routers/quests";
+import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import {
   DefeatOpponents,
   DialogObjective,
@@ -40,6 +49,7 @@ import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../../setup/testDatabase";
 
@@ -301,6 +311,122 @@ describeWithDatabase("village battle admission", () => {
         ?.goals[0]?.done,
     ).toBe(false);
     expect(await db.query.battle.findMany()).toHaveLength(1);
+  });
+
+  it.each(["ASLEEP", "HOSPITALIZED"] as const)(
+    "commits %s recovery with the challenge and returns the battle as the final activity",
+    async (status) => {
+      const db = await getTestDatabase();
+      const caller = callerForDatabase(questsRouter, userId, withoutTransactions(db));
+      const start = () => caller.interactAtPost(challenge);
+      // Warm the definition caches before comparing the two admissions.
+      expect((await start()).success).toBe(true);
+      const reset = async () => {
+        await resetTables(battleHistory, battleAction, battle);
+        await db
+          .update(userData)
+          .set({ status: "AWAKE", battleId: null })
+          .where(eq(userData.userId, userId));
+      };
+      await reset();
+      const awake = await recordQueries(start);
+      expect(awake.result.success).toBe(true);
+      await reset();
+      await db
+        .update(userData)
+        .set({
+          status,
+          autoWakeUp: true,
+          curHealth: status === "ASLEEP" ? 1000 : 0,
+          regenAt: new Date(0),
+          money: 157,
+        })
+        .where(eq(userData.userId, userId));
+      const cache = new QueryClient();
+      const key = ["profile", userId];
+      cache.setQueryData(key, {
+        userData: await fetchActionUser(db, userId),
+        notifications: [],
+      });
+      const revision = prepareUserUpdate(cache, key);
+      const { result, statements } = await recordQueries(start);
+      const saved = await storedBattle(db);
+      expect(result).toMatchObject({
+        success: true,
+        battleId: expect.any(String),
+        actionNotice: status === "ASLEEP" ? AUTO_WAKE_MESSAGE : AUTO_CHECKOUT_MESSAGE,
+        userRecovery: { userId, activity: { status: "BATTLE", battleId: saved?.id } },
+      });
+      const reads = (queries: string[]) =>
+        queries.filter((query) => /^select /i.test(query));
+      expect(reads(statements)).toHaveLength(reads(awake.statements).length);
+      expect(
+        statements.filter((query) => /^update `UserData` /i.test(query)),
+      ).toHaveLength(1);
+      const actor = await db.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      const admitted = { status: "BATTLE", battleId: saved?.id, money: 157 };
+      expect(actor).toMatchObject(admitted);
+      expect(saved?.usersState.find((u) => u.controllerId === userId)?.curHealth).toBe(
+        1000,
+      );
+      if (!result.success || !("battleId" in result))
+        throw new Error("Missing admission");
+      await updateUserCache(cache, key, result, { revision });
+      expect(cache.getQueryData<UserCache>(key)?.userData).toMatchObject(admitted);
+      expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
+      cache.clear();
+      expect((await caller.interactAtPost(challenge)).success).toBe(false);
+      expect(await db.query.battle.findMany()).toHaveLength(1);
+    },
+  );
+
+  it.each(["ASLEEP", "HOSPITALIZED"] as const)(
+    "does not force a wake or pay for hospital treatment from %s",
+    async (status) => {
+      const db = await getTestDatabase();
+      const caller = callerForDatabase(questsRouter, userId, withoutTransactions(db));
+      await db
+        .update(userData)
+        .set({
+          status,
+          autoWakeUp: false,
+          curHealth: 10,
+          regenAt: new Date(),
+          money: 99999,
+        })
+        .where(eq(userData.userId, userId));
+      expect(await caller.interactAtPost(challenge)).toEqual({
+        success: false,
+        message: actionStatusMessage(status),
+      });
+      expect(await storedBattle(db)).toBeUndefined();
+      const actor = await db.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      expect(actor).toMatchObject({ status, battleId: null, money: 99999 });
+    },
+  );
+
+  it("keeps the player asleep when auto-wake is disabled during admission", async () => {
+    const db = await getTestDatabase();
+    const where = eq(userData.userId, userId);
+    await db.update(userData).set({ status: "ASLEEP", autoWakeUp: true }).where(where);
+    const raced = beforeStatements(
+      withoutTransactions(db),
+      userData,
+      [() => db.update(userData).set({ autoWakeUp: false }).where(where)],
+      { when: (set) => set.status === "BATTLE" },
+    );
+    const caller = callerForDatabase(questsRouter, userId, raced);
+    expect((await caller.interactAtPost(challenge)).success).toBe(false);
+    expect(await storedBattle(db)).toBeUndefined();
+    expect(await db.query.userData.findFirst({ where })).toMatchObject({
+      status: "ASLEEP",
+      autoWakeUp: false,
+      battleId: null,
+    });
   });
 
   it.each(["moved", "ended"])(

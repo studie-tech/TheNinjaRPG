@@ -1817,7 +1817,7 @@ export const updateUserDataForCreateBattle = (
         info.questPostUpdatedAt
           ? and(
               eq(userData.updatedAt, info.questPostUpdatedAt),
-              eq(userData.status, "AWAKE"),
+              info.actionReadiness?.where ?? eq(userData.status, "AWAKE"),
             )
           : undefined,
         // Team members and solo post visitors must still occupy the launch tile.
