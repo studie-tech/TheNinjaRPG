@@ -1936,12 +1936,17 @@ const Sector = (props: SectorProps) => {
   const [isMoving, setMoving] = useState(false);
   const movementUiPending = useRef(false);
   const autoAttackRef = useRef(() => {});
-  const publishMovementStatus = (pending: boolean) => {
-    const next = pending && !!(arrivalNpc || npcDialog || trials?.report);
-    if (next !== movementUiPending.current) {
-      movementUiPending.current = next;
-      setMoving(next);
+  const publishMovementStatus = (pending: boolean, arrival = arrivalNpc) => {
+    if (pending && !arrival && !npcDialog && !trials?.report) return;
+    if (pending !== movementUiPending.current) {
+      movementUiPending.current = pending;
+      setMoving(pending);
     }
+  };
+  const offerNpcArrival = (npc: SectorUser) => {
+    // A roaming NPC can meet the walker before the server confirms the move.
+    publishMovementStatus(movePendingRef.current, npc);
+    setArrivalNpc(npc);
   };
   const executeMove = useSceneMutation({
     mutationKey: getMutationKey(api.travel.moveInSector),
@@ -2333,7 +2338,7 @@ const Sector = (props: SectorProps) => {
     if (distance(npc) <= npcReach(npc)) {
       // Tapping a speaker must offer the story before rolling an ordinary job.
       if (field?.story.meeting?.npc.npcPlacementId === placementId && !copy)
-        setArrivalNpc(npc);
+        offerNpcArrival(npc);
       else interactWithNpc(npc);
     } else {
       setTarget({ x: npc.longitude, y: npc.latitude });
@@ -2661,7 +2666,7 @@ const Sector = (props: SectorProps) => {
       lastPromptedPlacementId: lastPromptedPlacementIdRef.current,
     });
     lastPromptedPlacementIdRef.current = decision.lastPromptedPlacementId;
-    if (decision.prompt) setArrivalNpc(decision.prompt);
+    if (decision.prompt) offerNpcArrival(decision.prompt);
   };
   positionChangedRef.current = () => {
     updatePositionActions();
@@ -4129,7 +4134,7 @@ const Sector = (props: SectorProps) => {
                   if (interactWithNpc(arrivalNpc)) setArrivalNpc(null);
                 }}
               >
-                {arrivalCta?.action}
+                {isMoving ? "Confirming arrival…" : arrivalCta?.action}
               </Button>
               <Button
                 type="button"

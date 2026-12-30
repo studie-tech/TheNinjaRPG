@@ -42,6 +42,7 @@ const setup = () => {
     router: { push: vi.fn() },
     props: { onBuildingEntry: vi.fn() },
     movePendingRef: { current: true },
+    movePathRef: { current: undefined },
     moveSupersededRef: { current: false },
     moveTargetRef: { current: requested as Destination | null },
     walkAnimatingRef: { current: false },
@@ -132,6 +133,20 @@ const setup = () => {
     `${block("  const enterBuilding = (", "\n\n  /** Step one tile")}\nreturn enterBuilding;`,
     scope,
   ) as (service: VillageStructure) => void;
+  const setMoving = vi.fn();
+  const setArrivalNpc = vi.fn();
+  const { publishMovementStatus, offerNpcArrival } = runInScope(
+    `${block("  const publishMovementStatus =", "  const executeMove =")}\nreturn { publishMovementStatus, offerNpcArrival };`,
+    {
+      movePendingRef: scope.movePendingRef,
+      movementUiPending: { current: false },
+      arrivalNpc: null,
+      npcDialog: null,
+      trials: null,
+      setMoving,
+      setArrivalNpc,
+    },
+  );
   const controller = runInScope(
     `${block("  const executeMove = useSceneMutation({", "\n\n  const move =")}\nreturn executeMove;`,
     {
@@ -141,7 +156,7 @@ const setup = () => {
       api: { travel: { moveInSector: {} } },
       prepareSectorUpdate: () => ({}),
       prepareUserUpdate: () => 1,
-      publishMovementStatus: vi.fn(),
+      publishMovementStatus,
       autoAttackRef: { current: vi.fn() },
       updateSector: vi.fn(),
       utils: { profile: { getUser: { invalidate: vi.fn() } } },
@@ -162,6 +177,9 @@ const setup = () => {
   };
   return {
     scope,
+    setMoving,
+    setArrivalNpc,
+    offerNpcArrival,
     requested,
     reconcileCrossing,
     applyCrossing,
@@ -172,6 +190,26 @@ const setup = () => {
     controller,
   };
 };
+
+it("keeps a late NPC prompt pending until movement settles and allows another visit", async () => {
+  const { controller, setMoving, setArrivalNpc, offerNpcArrival } = setup();
+  const npc = { userId: "giver" };
+  const input = { sector: 1, longitude: 25, latitude: 5 };
+  for (const error of [new Error("Move failed"), null]) {
+    const context = controller.onMutate(input);
+    // Walking without a visible prompt should not publish movement frames.
+    expect(setMoving).not.toHaveBeenCalled();
+    offerNpcArrival(npc);
+    expect(setArrivalNpc).toHaveBeenLastCalledWith(npc);
+    expect(setMoving).toHaveBeenLastCalledWith(true);
+    if (error) await controller.onError(error, input, context);
+    await controller.onSettled(undefined, error, input, context);
+    expect(setMoving).toHaveBeenLastCalledWith(false);
+    setMoving.mockClear();
+    offerNpcArrival(npc);
+    expect(setMoving).not.toHaveBeenCalled();
+  }
+});
 
 it("replaces a queued crossing when a local action selects a new destination", () => {
   const { scope, continueMovement } = setup();

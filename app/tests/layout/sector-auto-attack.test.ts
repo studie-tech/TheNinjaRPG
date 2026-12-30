@@ -175,7 +175,7 @@ it("defers an arrival prompt until the retained sector is visible", () => {
       lastPromptedPlacementId: "npc",
     })),
     lastPromptedPlacementIdRef: { current: null },
-    setArrivalNpc: vi.fn(),
+    offerNpcArrival: vi.fn(),
   };
   const updatePositionActions = runInScope(
     `${block("  const updatePositionActions =", "  positionChangedRef.current =")}\nreturn updatePositionActions;`,
@@ -183,8 +183,8 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   ) as () => void;
   updatePositionActions();
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
-  expect(scope.setArrivalNpc).not.toHaveBeenCalled();
+  expect(scope.offerNpcArrival).not.toHaveBeenCalled();
   scope.isActiveRef.current = true;
   updatePositionActions();
-  expect(scope.setArrivalNpc).toHaveBeenCalledWith(npc);
+  expect(scope.offerNpcArrival).toHaveBeenCalledWith(npc);
 });
