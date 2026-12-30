@@ -185,9 +185,14 @@ export function ItemsWorkspace({
     (keptPlace.loadoutId !== loadoutId ||
       (keptPlace.slot === null && !userItems.some(isWornInItemSlot)));
   if (isPlaceOver) setKeptPlace(null);
+  const { wardrobe } = useCosmetics();
+  const cosmeticSlots = wardrobe.data?.slots ?? userData.cosmeticSlots;
   const itemSlots = itemSlotLayout(
     userItems,
     isPlaceOver ? undefined : keptPlace?.slot,
+    cosmeticSlots
+      ?.filter(({ item }) => item?.itemType === "ACCESSORY")
+      .map(({ slot }) => slot),
   );
   // What the list of an ITEM slot was opened as; null closes it, leaving a card beside it
   // and the focus alone. It closes with a loadout switch and before it would turn into the
@@ -221,7 +226,6 @@ export function ItemsWorkspace({
       setListedAs((old) => old && { ...old, changedId: userItemId });
     };
   };
-  const { wardrobe } = useCosmetics();
   // Hiding the character panel leaves a rail of its slots and widens the backpack.
   const [isCollapsed, setIsCollapsed] = useState(false);
   // Phones: the pinned gear without its slots.
@@ -663,7 +667,7 @@ export function ItemsWorkspace({
   // The character as the sprite renderer sees it, wearing the current inventory.
   const wearerLook = {
     ...userData,
-    cosmeticSlots: wardrobe.data?.slots ?? userData.cosmeticSlots,
+    cosmeticSlots,
     items: userItems,
   };
   // Hidden items show only to content staff, as everywhere else items are listed.

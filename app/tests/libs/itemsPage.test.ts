@@ -474,6 +474,18 @@ describe("slot rules", () => {
     expect(itemSlotLayout([ring("ITEM_4")], "ITEM_5").accessorySlot).toBe("ITEM_4");
   });
 
+  it("prefers a free saved accessory look after worn and remembered places", () => {
+    const saved = ["ITEM_1", "ITEM_4"];
+    const worn = wornIn(1, 3, 5);
+    expect(itemSlotLayout(worn, undefined, saved).accessorySlot).toBe("ITEM_4");
+    expect(itemSlotLayout(worn, "ITEM_2", saved).accessorySlot).toBe("ITEM_2");
+    expect(itemSlotLayout(worn, null, saved).accessorySlot).toBeUndefined();
+    expect(itemSlotLayout([ring("ITEM_3")], undefined, saved).accessorySlot).toBe(
+      "ITEM_3",
+    );
+    expect(itemSlotLayout(wornIn(1, 4), undefined, saved).accessorySlot).toBe("ITEM_6");
+  });
+
   it("shows six other items as six pouch places without one for an accessory", () => {
     const full = wornIn(1, 2, 3, 4, 5, 6);
     const layout = itemSlotLayout(full, "ITEM_3");

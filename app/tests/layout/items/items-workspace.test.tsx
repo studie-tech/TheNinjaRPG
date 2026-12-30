@@ -265,6 +265,7 @@ it("shows gear on the doll and cosmetics in Look mode, on the doll and the chara
         name: "Cosmetic Axe",
         image: "https://example.com/axe.png",
         slot: "HAND",
+        itemType: "WEAPON",
         characterProfile: null,
         characterColor: null,
         characterMaterialColors: null,
@@ -1764,6 +1765,26 @@ it("keeps the accessory's place and the pouch in order when the accessory comes 
   // A pouch place that empties does not become the accessory's either.
   rerender({ userItems: [pouchItem(3), pouchItem(5), accessory("Moon Ring")] });
   expect(nameOf("ITEM_1")).toBe("Pouch 1 slot, empty");
+});
+
+it("equips into a saved accessory look's free slot when reopening Items", () => {
+  const ring = accessory("Moon Ring");
+  const look = accessory("Sun Ring");
+  cosmeticState.wardrobe.data.slots = [
+    {
+      userId: "user-1",
+      slot: "ITEM_4",
+      itemId: look.itemId,
+      variantId: null,
+      item: look.item,
+      variant: null,
+    },
+  ];
+  renderWorkspace({ userItems: [...[1, 3, 5].map(pouchItem), ring] });
+  expect(nameOf("ITEM_4")).toBe("Accessory slot, empty");
+  openChange("ITEM_4");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Equip Moon Ring" })));
+  expect(equipped()[0]).toMatchObject({ userItemId: "Moon Ring", slot: "ITEM_4" });
 });
 
 it("equips from the accessory's list and with E into the slot shown for it", () => {

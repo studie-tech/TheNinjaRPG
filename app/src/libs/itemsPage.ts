@@ -209,13 +209,14 @@ export const fittingSlots = (
 /**
  * The six ITEM slots as players see them: one is the accessory's, the others are the battle
  * pouch. A worn accessory makes its own slot the accessory place, wherever it lies; without
- * one it is `kept` while that stays free, else the last free slot, as equipping without a
- * slot fills from the back. Six other items leave no accessory place: all are pouch then,
- * and stay so while `kept` is null.
+ * one, keep its place while free, then prefer a free slot with a saved accessory look.
+ * Otherwise fill from the back. Six other items leave no accessory place, and all six
+ * stay pouch slots while `kept` is null.
  */
 export const itemSlotLayout = (
   carried: SlottedItem[],
   kept?: ItemSlot | null,
+  savedAccessories: string[] = [],
 ): ItemSlotLayout => {
   const slots = compatibleEquipSlots("ITEM");
   const wornIn = (slot: ItemSlot) => carried.find((ui) => ui.equipped === slot);
@@ -224,7 +225,9 @@ export const itemSlotLayout = (
     slots.find((slot) => wornIn(slot)?.item.itemType === "ACCESSORY") ??
     (kept === null
       ? undefined
-      : (freeSlots.find((slot) => slot === kept) ?? freeSlots.at(-1)));
+      : (freeSlots.find((slot) => slot === kept) ??
+        freeSlots.find((slot) => savedAccessories.includes(slot)) ??
+        freeSlots.at(-1)));
   return {
     accessorySlot,
     pouchSlots: slots.filter((slot) => slot !== accessorySlot),
