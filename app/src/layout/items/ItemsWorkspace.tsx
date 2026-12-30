@@ -35,7 +35,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useFavoriteItem } from "@/hooks/useFavoriteItem";
 import { holdsSticky, useGearStrip } from "@/hooks/useGearStrip";
 import { useHomeStorageMove } from "@/hooks/useHomeStorageMove";
-import { useItemActions } from "@/hooks/useItemActions";
+import { type PrepareGearChange, useItemActions } from "@/hooks/useItemActions";
 import { ItemSlotsContext, useItemSlots } from "@/hooks/useItemSlots";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
@@ -1493,7 +1493,7 @@ export function ItemsWorkspace({
       ) : (
         // On phones they stay when the character is hidden by hand, so repairing stays in
         // reach.
-        renderGearActions?.("panel", characterToggle)
+        renderGearActions?.("panel", characterToggle, prepareGearChange)
       )}
       <TooltipProvider disableHoverableContent>{figure(figureLayout)}</TooltipProvider>
       {figureLayout === "doll" && !isLook && (
@@ -1739,6 +1739,7 @@ export function ItemsWorkspace({
                       isDisabled={isUsingSlots}
                       onToggle={foldGear}
                     />,
+                    prepareGearChange,
                   )}
                 </div>
               )}
@@ -1779,7 +1780,8 @@ export function ItemsWorkspace({
           <ItemsModeSwitch mode={shownMode} hasHome={!!home} onChange={changeMode} />
         </div>
         {/* Beside the rail the gear's controls stand here, so repairing stays in reach. */}
-        {figureLayout === "rail" && renderGearActions?.("row")}
+        {figureLayout === "rail" &&
+          renderGearActions?.("row", undefined, prepareGearChange)}
         <div className="ml-auto flex shrink-0 items-center gap-[8px]">
           {renderMenu?.(shownMode)}
         </div>
@@ -2320,7 +2322,8 @@ interface ItemsWorkspaceProps {
    */
   renderGearActions?: (
     place: GearActionsPlace,
-    toggle?: React.ReactNode,
+    toggle: React.ReactNode,
+    prepareGearChange: PrepareGearChange,
   ) => React.ReactNode;
   /** The page's menus at the right of the top row, in every mode. */
   renderMenu?: (mode: ItemsMode) => React.ReactNode;

@@ -187,15 +187,22 @@ export const useItemActions = ({
 
   const { mutate: repairWithKit, isPending: isUsingRepairItem } =
     repairWithKitProcedure.useMutation({
-      onMutate: () => ({
+      onMutate: ({ repairItemId }) => ({
         inventory: prepareInventoryUpdate(),
         user: prepareUserUpdate(),
+        onDepleted: prepareGearChange?.({ userItemId: repairItemId }),
       }),
-      onSuccess: async (data, _variables, context) => {
+      onSuccess: async (data, { repairItemId }, context) => {
         showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery && !data.success)
           void updateUser(data, { revision: context.user });
         if (data.success) {
+          if (
+            data.inventoryChanges?.some(
+              ({ id, quantity }) => id === repairItemId && quantity === 0,
+            )
+          )
+            context.onDepleted?.();
           onDone();
           await updateUser(data, { revision: context.user });
           void updateInventory(
@@ -428,4 +435,5 @@ export const useConsumeItem = ({
 /** Subscribe item actions to account identity without observing unrelated profile fields. */
 const selectUserId = (user: NonNullable<UserWithRelations>) => user.userId;
 
-type PrepareGearChange = (input: { userItemId: string }) => () => void;
+/** Capture the current slot layout for an item and apply it once its change is confirmed. */
+export type PrepareGearChange = (input: { userItemId: string }) => () => void;

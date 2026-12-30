@@ -39,8 +39,6 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     item: {
-      // GearActions binds its kit repair procedure when the module loads.
-      useRepairAll: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       getUserItemsWithVariants: {
         useQuery: () => ({ data: rows, dataUpdatedAt: 0, isPending: false }),
       },

@@ -313,11 +313,12 @@ export function MyItemsScreen() {
                 />
               }
               backpackNote={[bagLimitNote, unlistedNote].filter(Boolean).join(" ")}
-              renderGearActions={(gearPlace, toggle) => (
+              renderGearActions={(gearPlace, toggle, prepareGearChange) => (
                 <GearActions
                   userData={userData}
                   userItems={userItems}
                   place={gearPlace}
+                  prepareGearChange={prepareGearChange}
                   toggle={toggle}
                 />
               )}

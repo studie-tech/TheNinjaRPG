@@ -80,6 +80,8 @@ const unequip = (actions: Actions) =>
   actions.equip({ userItemId: "potion", slot: "ITEM_3" });
 const consume = (actions: Actions, expectedQuantity = 1) =>
   actions.consume({ userItemId: "potion", expectedQuantity, requestId: "r" });
+const repair = (actions: Actions) =>
+  actions.repairWithKit({ repairItemId: "potion", targetItemId: "sword" });
 // A stack worth nothing is dropped by the same request.
 const sell = (actions: Actions) => actions.sell({ userItemId: "potion" });
 
@@ -95,6 +97,7 @@ const usedUp = {
 const gearChanges = [
   ["an unequip", unequip, unequipped],
   ["the use of the last one", consume, usedUp],
+  ["a repair with the last kit", repair, { ...usedUp, durabilityChanges: [] }],
   ["a sale or drop", sell, {}],
 ] as const;
 
@@ -125,7 +128,10 @@ it.each(gearChanges)("notes nothing when the server refuses %s", async (_, start
   expect(renders.some((render) => render.endsWith("potion noted"))).toBe(false);
 });
 
-it("notes nothing for one of several, which leaves the slot filled", async () => {
+it.each([
+  ["consume", (actions: Actions) => consume(actions, 3)],
+  ["repair", repair],
+] as const)("notes nothing for a partial stack after %s", async (_, start) => {
   const { view, renders, respond } = renderActions(3, {
     success: true,
     message: "",
@@ -133,7 +139,7 @@ it("notes nothing for one of several, which leaves the slot filled", async () =>
       { id: "potion", itemId: "item-potion", beforeQuantity: 3, quantity: 2 },
     ],
   });
-  act(() => consume(view.result.current, 3));
+  act(() => start(view.result.current));
   await waitFor(() => expect(respond).toHaveBeenCalled());
   await waitFor(() => expect(view.result.current.isPending).toBe(false));
   expect(renders.some((render) => render.endsWith("potion noted"))).toBe(false);
