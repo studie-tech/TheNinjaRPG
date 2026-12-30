@@ -320,6 +320,68 @@ describeWithDatabase("personal gathering", () => {
     );
     expect(await db.query.questHistory.findMany()).toHaveLength(0);
   });
+  it.each([false, true])(
+    "keeps only successful bonus units in passive gathering milestones across reloads (hit: %s)",
+    async (hit) => {
+      const db = await getTestDatabase();
+      const achievement = "gather-bonuses";
+      const source = await db.query.quest.findFirst({ where: eq(quest.id, questId) });
+      if (!source) throw new Error("Missing contract");
+      await db
+        .update(quest)
+        .set({
+          content: {
+            ...source.content,
+            reward: {
+              ...source.content.reward,
+              reward_gathering_items: true,
+              reward_gathering_items_ids: [itemId],
+            },
+          },
+        })
+        .where(eq(quest.id, questId));
+      await db
+        .update(userData)
+        .set({
+          gatheringExperience: GATHERING_REQUIRED_EXP["D RANK"],
+          tutorialOn: false,
+        })
+        .where(eq(userData.userId, userId));
+      await insertQuests([
+        {
+          id: achievement,
+          questType: "achievement",
+          hidden: false,
+          consecutiveObjectives: false,
+          content: {
+            objectives: [2, 3, 4].map((value) =>
+              SimpleObjective.parse({
+                id: `count-${value}`,
+                task: "herbs_gathered",
+                value,
+              }),
+            ),
+            reward: QuestReward.parse({ reward_money: 200 }),
+          },
+        },
+      ]);
+      const { caller, timer, finish } = await setup();
+      setSystemTime(timer.deadline);
+      vi.spyOn(Math, "random").mockReturnValue(hit ? 0.1 : 0.9);
+      const paid = await caller.gathering.work(finish);
+      expect(paid.success).toBe(true);
+      expect(paid.message).toBe(`${hit ? 5 : 4} × Native copper`);
+      expect((await caller.gathering.work(finish)).success).toBe(false);
+      const saved = async () =>
+        (await db.query.userData.findFirst())?.questData
+          ?.find((t) => t.id === achievement)
+          ?.goals.map((goal) => goal.value);
+      expect(await saved()).toEqual(hit ? [1, 1, 1] : undefined);
+      await fetchUpdatedUser({ client: db, userId });
+      expect(await saved()).toEqual(hit ? [1, 1, 1] : undefined);
+    },
+  );
+
   it("crosses the gathering threshold once and keeps the badge on its own achievement claim", async () => {
     const db = await getTestDatabase();
     const threshold = GATHERING_REQUIRED_EXP["C RANK"];

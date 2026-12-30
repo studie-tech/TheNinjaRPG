@@ -209,7 +209,9 @@ export const filterQuestTrackersForDbPersist = (
           ((objective.task === "bloodline_collection" ||
             isInArray(objective.task, CompletionTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
-          (isInArray(objective.task, CombatActivityTasks) &&
+          // A bonus gathering roll cannot be derived from current inventory or XP.
+          ((objective.task === "herbs_gathered" ||
+            isInArray(objective.task, CombatActivityTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.value > 0)) ||
           // A won battle cannot be derived again, so its goal waits here to be claimed.
           (objective.task === "defeat_opponents" &&

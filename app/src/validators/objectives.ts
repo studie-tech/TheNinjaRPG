@@ -526,7 +526,10 @@ export const objectiveImageMap: Record<
   },
   items_crafted: { image: IMG_BADGE_ITEMS_CRAFTED, title: "Items Crafted" },
   creatures_hunted: { image: IMG_BADGE_CREATURES_HUNTED, title: "Creatures Hunted" },
-  herbs_gathered: { image: IMG_BADGE_HERBS_GATHERED, title: "Herbs Gathered" },
+  herbs_gathered: {
+    image: IMG_BADGE_HERBS_GATHERED,
+    title: "Bonus Materials Gathered",
+  },
   seeds_planted: { image: IMG_BADGE_SEEDS_PLANTED, title: "Seeds Planted" },
   plants_watered: { image: IMG_BADGE_PLANTS_WATERED, title: "Plants Watered" },
   plants_fertilized: { image: IMG_BADGE_PLANTS_FERTILIZED, title: "Plants Fertilized" },
