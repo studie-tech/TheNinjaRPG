@@ -363,7 +363,7 @@ describeWithDatabase("durable Meta requests", () => {
     expect(await db.select().from(emailReminder)).toEqual(rows);
   });
   const raceFirstSync = async (
-    snapshot: "complete" | "missing timestamp" | "unreadable receipt",
+    snapshot: "complete" | "missing timestamp" | "unreadable receipt" | "failed read",
   ) => {
     const db = await getTestDatabase();
     await resetTables(emailReminder, gameSetting);
@@ -376,6 +376,11 @@ describeWithDatabase("durable Meta requests", () => {
     };
     await db.insert(emailReminder).values(other);
     const data = [
+      {
+        id: "user_independent",
+        externalAccounts: [],
+        primaryEmailAddress: { emailAddress: "independent@example.com" },
+      },
       {
         id: linkedUser.id,
         createdAt: linkedUser.created_at,
@@ -406,6 +411,10 @@ describeWithDatabase("durable Meta requests", () => {
         vi.spyOn(metaRequest, "decryptMetaIdentifier").mockImplementationOnce(() => {
           throw new Error("Receipt unreadable during sync");
         });
+      } else if (snapshot === "failed read") {
+        vi.spyOn(queries, "listPendingMetaIdentifiers").mockRejectedValueOnce(
+          new Error("Receipt query failed"),
+        );
       }
     };
     stubDatabase(
@@ -416,7 +425,7 @@ describeWithDatabase("durable Meta requests", () => {
     const response = await syncEmails(
       new Request("https://example.com/api/daily-emails-sync"),
     );
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(snapshot === "failed read" ? 500 : 200);
     expect(calls).toHaveBeenCalledTimes(1);
 
     setSystemTime(secondsFromNow(11 * MINUTE_S));
@@ -425,14 +434,20 @@ describeWithDatabase("durable Meta requests", () => {
     expect((await db.query.metaDeletion.findFirst())?.completedAt).toBeInstanceOf(Date);
     const rows = await db.select().from(emailReminder);
     expect(rows).toContainEqual(expect.objectContaining(other));
-    return rows.filter(({ userId }) => userId !== other.userId);
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        userId: "user_independent",
+        email: "independent@example.com",
+      }),
+    );
+    return rows.filter(({ userId }) => userId === linkedUser.id);
   };
   it("scrubs a first sync racing deletion even if the owner disconnects before retry", async () => {
     expect(await raceFirstSync("complete")).toMatchObject([
       { userId: linkedUser.id, email: "", validated: false, disabled: false },
     ]);
   });
-  it.each(["missing timestamp", "unreadable receipt"] as const)(
+  it.each(["missing timestamp", "unreadable receipt", "failed read"] as const)(
     "undoes only the uncertain first sync insert before disconnect (%s)",
     async (snapshot) => {
       expect(await raceFirstSync(snapshot)).toEqual([]);

@@ -80,9 +80,20 @@ export async function GET(request: Request) {
       // A deletion can scrub before the INSERT commits, then lose the Clerk link
       // before retry. Recheck only copied Facebook addresses against the same snapshot.
       const copied = allClerkUsers.filter(({ id }) => decisions.get(id) === "copy");
-      const latest = await facebookReminderDecisions(copied);
+      const copiedReminders = newReminders.filter(
+        ({ userId }) => decisions.get(userId) === "copy",
+      );
+      const latest = await facebookReminderDecisions(copied).catch(
+        async (error: unknown) => {
+          // A retry skips existing rows, so undo unverified copies before releasing the timer.
+          await Promise.all(
+            copiedReminders.map((row) => deleteEmailReminder(drizzleDB, row)),
+          );
+          throw error;
+        },
+      );
       await Promise.all(
-        newReminders.map((reminder) => {
+        copiedReminders.map((reminder) => {
           const { userId, email } = reminder;
           const decision = latest.get(userId);
           if (decision === "scrub")
