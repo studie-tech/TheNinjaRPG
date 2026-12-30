@@ -9,6 +9,14 @@ import {
 import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
+import {
+  buildRewardChoiceCards,
+  formatRewardChoicePreview,
+  getFixedChoiceRewards,
+  getRewardPickCount,
+  isRewardChoiceQuest,
+  rewardFromChoiceCards,
+} from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { isFixedBattleRoute, isSurveyRoute } from "@/validators/encounter";
@@ -19,6 +27,7 @@ import {
   type ObjectiveTrackerType,
   type OnboardingStateTask,
   objectiveImageMap,
+  type QuestContentType,
   type QuestTrackerType,
 } from "@/validators/objectives";
 import {
@@ -798,16 +807,50 @@ export const getRewardArray = (
   return rewards;
 };
 
+/** Describe fixed rewards and distinguish alternative cards, keeping bundles together. */
+export function getRewardOptions(reward: QuestRewardType, picks?: number) {
+  if (!picks)
+    return getRewardArray(reward, { showRequirements: true, countItemUnits: true });
+  // Each package is one alternative. Keep its contents together until selection.
+  const cards = buildRewardChoiceCards({
+    ...reward,
+    reward_items: reward.reward_items?.filter((item) => (item.number ?? 100) > 0),
+  });
+  if (!cards.length) return getRewardArray(reward, { showRequirements: true });
+  const items = cards.filter((card) => card.field === "reward_items").length;
+  const packs = cards.filter((card) => card.field === "reward_package").length;
+  const alternatives = rewardFromChoiceCards(
+    cards.filter(
+      (card) => card.field !== "reward_items" && card.field !== "reward_package",
+    ),
+  );
+  return [
+    ...getRewardArray(getFixedChoiceRewards(reward), { showRequirements: true }),
+    formatRewardChoicePreview(picks, reward),
+    ...getRewardArray(alternatives, { showRequirements: true }).map(
+      (label) => `Option · ${label}`,
+    ),
+    ...(items ? [`${items} item option${items === 1 ? "" : "s"}`] : []),
+    ...(packs ? [`${packs} bundle option${packs === 1 ? "" : "s"}`] : []),
+  ];
+}
+
 /**
  * The reward row shown on a quest card: the completion reward when it grants anything,
  * otherwise the rewards earned along its objectives, or undefined when neither grants any.
  */
-export const getQuestRewardSummary = (content: {
-  reward?: QuestRewardType;
-  objectives?: AllObjectivesType[];
-}): { label: string; rewards: string[] } | undefined => {
-  const rewards = getRewardArray(content.reward, { showRequirements: true });
-  if (rewards.length > 0) return { label: "Reward", rewards };
+export const getQuestRewardSummary = (
+  content: Pick<QuestContentType, "rewardMode" | "rewardPickCount"> & {
+    reward?: QuestRewardType;
+    objectives?: AllObjectivesType[];
+  },
+): { label: string; rewards: string[] } | undefined => {
+  const choice = isRewardChoiceQuest(content);
+  const rewards =
+    content.reward && choice
+      ? getRewardOptions(content.reward, getRewardPickCount(content))
+      : getRewardArray(content.reward, { showRequirements: true });
+  if (rewards.length > 0) return { label: choice ? "Rewards" : "Reward", rewards };
   const objectiveRewards = (content.objectives ?? []).flatMap((objective) =>
     getRewardArray(objective, { showRequirements: true }),
   );

@@ -78,6 +78,35 @@ describe("hasReward reward_sage_modes", () => {
 describe("getQuestRewardSummary", () => {
   type Content = Parameters<typeof getQuestRewardSummary>[0];
 
+  it("distinguishes alternatives and rolled cards in a quest listing", () => {
+    const reward = QuestReward.parse({
+      reward_items: [{ ids: ["a"] }, { ids: ["b"], number: 30 }],
+      reward_seichi_silver: 50,
+    });
+    expect(
+      getQuestRewardSummary({ reward, rewardMode: "choose", rewardPickCount: 2 }),
+    ).toEqual({
+      label: "Rewards",
+      rewards: [
+        "pick 2 rewards on completion (item drop chances apply)",
+        "Option · 50 seichi silver",
+        "2 item options",
+      ],
+    });
+  });
+
+  it("keeps objective rewards visible when a choice has no cards", () => {
+    const content = {
+      reward: QuestReward.parse({}),
+      rewardMode: "choose",
+      objectives: [{ reward_money: 50 }],
+    } as unknown as Content;
+    expect(getQuestRewardSummary(content)).toEqual({
+      label: "Objective rewards",
+      rewards: ["50 ryo"],
+    });
+  });
+
   it("shows the completion reward when it grants anything", () => {
     const content = {
       reward: { reward_money: 100 },

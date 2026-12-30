@@ -14,7 +14,7 @@ import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
-import { getRewardArray } from "@/libs/objectives";
+import { getRewardOptions } from "@/libs/objectives";
 import { hasPendingQuestTimer } from "@/libs/quest";
 import { getQuestMaxLevel } from "@/libs/quest/availability";
 import {
@@ -23,15 +23,8 @@ import {
   getPyramidRunTracker,
   isQuestAttemptPaused,
 } from "@/libs/questRun";
-import {
-  buildRewardChoiceCards,
-  formatRewardChoicePreview,
-  getFixedChoiceRewards,
-  rewardFromChoiceCards,
-} from "@/libs/rewardChoice";
 import { cn } from "@/libs/shadui";
 import { getContentRole } from "@/utils/permissions";
-import type { QuestRewardType } from "@/validators/rewardPackages";
 import { getTravelHref } from "@/validators/travel";
 
 /**
@@ -145,7 +138,7 @@ export function PyramidMode() {
         {ordered.map((tower) => {
           const state = towerState(tower, activeTower);
           const climb = state.kind === "climbing" ? activeClimb : tower.climb;
-          const rewards = towerRewards(tower.content.reward, tower.pyramidPicks);
+          const rewards = getRewardOptions(tower.content.reward, tower.pyramidPicks);
           const requirements = tower.entryRequirements.map((required) => ({
             ...required,
             name: itemName(required.itemId, required.name),
@@ -385,32 +378,6 @@ export function PyramidMode() {
       )}
     </div>
   );
-}
-
-function towerRewards(reward: QuestRewardType, picks?: number) {
-  if (!picks)
-    return getRewardArray(reward, { showRequirements: true, countItemUnits: true });
-  // Each package is one alternative. Keep its contents together until selection.
-  const cards = buildRewardChoiceCards({
-    ...reward,
-    reward_items: reward.reward_items?.filter((item) => (item.number ?? 100) > 0),
-  });
-  const items = cards.filter((card) => card.field === "reward_items").length;
-  const packs = cards.filter((card) => card.field === "reward_package").length;
-  const alternatives = rewardFromChoiceCards(
-    cards.filter(
-      (card) => card.field !== "reward_items" && card.field !== "reward_package",
-    ),
-  );
-  return [
-    ...getRewardArray(getFixedChoiceRewards(reward), { showRequirements: true }),
-    formatRewardChoicePreview(picks, reward),
-    ...getRewardArray(alternatives, { showRequirements: true }).map(
-      (label) => `Option · ${label}`,
-    ),
-    ...(items ? [`${items} item option${items === 1 ? "" : "s"}`] : []),
-    ...(packs ? [`${packs} bundle option${packs === 1 ? "" : "s"}`] : []),
-  ];
 }
 
 function ClimbRules({
