@@ -17,7 +17,7 @@ const damage = DamageTag.parse({ power: 40 });
 const afterburn = AfterburnTag.parse({ power: 35, calculation: "percentage" });
 
 type Props = React.ComponentProps<typeof BloodrightPicture>;
-const option = (index: number, tag: ZodAllTags) =>
+const option = (index: number, tag: ZodAllTags, source: ZodAllTags | null = tag) =>
   ({
     id: `option-${index}`,
     name: `Option ${index}`,
@@ -29,7 +29,7 @@ const option = (index: number, tag: ZodAllTags) =>
       id: tag.type,
       name: `Jutsu of ${tag.type}`,
       image: "/jutsu.webp",
-      effects: [tag],
+      effects: [source],
     },
   }) as unknown as Props["options"][number];
 const options = Array.from({ length: 8 }, (_, index) =>
@@ -205,11 +205,12 @@ describe("Bloodright picture", () => {
     expect(view.getByRole("img", { name: "1 of 5 active" }).textContent).toBe("1/5");
   });
 
-  it("keeps outdated purchases refundable without promising an inactive gain", () => {
-    const view = show({
-      activeIds: ["option-0"],
-      options: [{ ...option(0, damage), changes: option(0, afterburn).changes }],
-    });
+  it.each([
+    { name: "changed", source: damage },
+    { name: "malformed", source: null },
+  ])("keeps purchases refundable when the source tag is $name", ({ source }) => {
+    const stale = option(0, afterburn, source);
+    const view = show({ activeIds: [stale.id], options: [stale] });
     expect(view.getByText("Awaiting a content update")).toBeTruthy();
     expect(view.queryByText("+5%")).toBeNull();
     const circle = view.getByRole("button", { name: /^Option 0,.*owned$/ });

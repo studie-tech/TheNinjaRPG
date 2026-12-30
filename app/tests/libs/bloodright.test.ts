@@ -5,6 +5,7 @@ import {
   bloodrightGains,
   bloodrightNumericFields,
   buildBloodrightChanges,
+  formatBloodrightValue,
   inheritBloodrightChanges,
   isBloodrightCurrent,
   normalizeBloodrightTag,
@@ -308,6 +309,9 @@ describe("jutsu-specific Bloodright", () => {
 });
 
 describe("Bloodright gains shown to players", () => {
+  it("keeps the calculated result readable in the list", () => {
+    expect(formatBloodrightValue(25 * 1.1)).toBe("27.5");
+  });
   const read = (patch: Partial<BloodrightChange>) => {
     const [gain] = bloodrightGains([change(patch)]);
     return `${gain?.label} ${gain?.amount}`;

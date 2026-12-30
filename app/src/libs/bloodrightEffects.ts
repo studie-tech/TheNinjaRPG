@@ -130,12 +130,16 @@ const gainLabel = ({ tag, field, mode }: BloodrightChange) => {
     .join(" ");
 };
 
+/** Keep small gains visible without exposing floating-point noise in either view. */
+export const formatBloodrightValue = (value: number) =>
+  value.toLocaleString("en-US", { maximumSignificantDigits: 15 });
+
 const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
   const isPercentage =
     PERCENTAGE_FIELDS.has(field) ||
     ((field === "power" || field === "powerPerLevel") &&
       getEffectPowerUnit(tag) === "%");
-  const amount = `+${value.toLocaleString("en-US", { maximumSignificantDigits: 15 })}`;
+  const amount = `+${formatBloodrightValue(value)}`;
   const perLevel = field === "powerPerLevel" ? " per level" : "";
   // A percentage of a percentage would read as added points without saying so.
   if (mode === "PERCENT")

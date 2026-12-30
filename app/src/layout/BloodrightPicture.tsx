@@ -56,11 +56,7 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const measure = () => {
-      const width = element.clientWidth;
-      element.style.setProperty("--bloodright-width", `${width}px`);
-      setFrame(bloodrightFrame(width));
-    };
+    const measure = () => setFrame(bloodrightFrame(element.clientWidth));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -78,8 +74,6 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
 ) => {
   const { bloodline, activeIds, frame } = props;
   const isWide = frame === BLOODRIGHT_PICTURES.wide;
-  // The emblem's artwork is 256 px wide. Cap the design scale to keep it sharp.
-  const maxWidth = isWide ? 780 : 480;
   const mount = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -101,7 +95,9 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
         bloodline.id,
         options.flatMap(({ jutsu }) =>
           (jutsu?.effects ?? []).flatMap((effect) =>
-            "elements" in effect ? (effect.elements ?? []) : [],
+            effect && typeof effect === "object" && "elements" in effect
+              ? (effect.elements ?? [])
+              : [],
           ),
         ),
       ),
@@ -143,13 +139,13 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const prompt = picks ? `PICK UP TO ${picks}` : free ? "REVIEW" : "COMPLETE";
 
   return (
-    <div className="mx-auto w-full" style={{ maxWidth }}>
+    <div className="@container">
       <div
-        className="bloodright-picture relative isolate overflow-hidden rounded-lg bg-(--bloodright-ground)"
+        className="bloodright-picture relative isolate overflow-hidden bg-(--bloodright-ground)"
         style={
           {
             aspectRatio: frame.width / frame.height,
-            "--spacing": `calc(min(var(--bloodright-width), ${maxWidth}px) / ${frame.width})`,
+            "--spacing": `calc(100cqw / ${frame.width})`,
             "--bloodright": art.color,
             "--bloodright-hit-inset": `calc(-${ring.hitPadding} * var(--spacing))`,
           } as React.CSSProperties

@@ -169,7 +169,7 @@ export const Bloodright = () => {
     <div className="space-y-4">
       {options.length ? (
         <Tabs
-          className="space-y-4"
+          className="flex flex-col gap-2"
           value={view ?? ""}
           onValueChange={(value) => {
             safeLocalStorageSetItem(viewKey, value);
@@ -184,7 +184,8 @@ export const Bloodright = () => {
             options={["Picture", "List"]}
             onChange={setView}
           />
-          <TabsContent value="Picture" className="space-y-4">
+          {/* Keep the tabs first for keyboard navigation. The picture fills the ContentBox padding. */}
+          <TabsContent value="Picture" className="order-first -mx-3 -mt-3 w-auto">
             {user.bloodline && (
               <BloodrightPicture
                 bloodline={user.bloodline}
@@ -196,9 +197,9 @@ export const Bloodright = () => {
                 onRefund={refundOption}
               />
             )}
-            {summary}
           </TabsContent>
-          <TabsContent value="List" className="space-y-4">
+          {view === "Picture" && summary}
+          <TabsContent value="List" className="mt-0 space-y-4">
             {list}
           </TabsContent>
         </Tabs>
