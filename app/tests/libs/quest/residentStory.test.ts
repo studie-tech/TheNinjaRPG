@@ -202,6 +202,32 @@ describe("Optional resident posts", () => {
     expect(encounterProblem(run)).toBeDefined();
   });
 
+  it("keeps the later event lesson after a smaller victory reward is collected", () => {
+    const event = trackerQuest(
+      quest.id,
+      [
+        { id: "train", task: "pvp_kills", value: 5 },
+        { id: "spar", task: "pvp_kills", value: 1, reward_money: 5 },
+      ],
+      "event",
+      { content: { postDialogue: { ...visit, topics: visit.topics.slice(0, 2) } } },
+    );
+    const run = trackerUser([event]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    const save = QuestTracker.parse({
+      ...fresh,
+      goals: [
+        { id: "spar", value: 1, done: true, collected: true },
+        { id: "train", value: 1 },
+      ],
+    });
+    expect(residentStory(home, run, attempt, save)?.topics).toEqual(
+      visit.topics.slice(1, 2),
+    );
+    expect(residentStory(home, run, receipt)?.dialogue).toEqual(visit.ending);
+    expect(encounterProblem({ ...run, teamEnabled: true })).toBeDefined();
+  });
+
   it("keeps every open event log topic, victory and payout on an existing save", () => {
     const order = trackerQuest(
       quest.id,

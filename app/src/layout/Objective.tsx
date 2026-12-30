@@ -53,7 +53,7 @@ import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import { isEventLog } from "@/validators/encounter";
+import { isParallelRecord } from "@/validators/encounter";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
@@ -131,7 +131,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       ? userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest
       : undefined;
   const topic =
-    event?.content.postDialogue?.briefing && isEventLog(event)
+    event?.content.postDialogue?.briefing && isParallelRecord(event)
       ? event.content.postDialogue.topics.find((t) => t.objectiveId === objective.id)
       : undefined;
   const title = lesson
