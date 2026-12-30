@@ -124,6 +124,46 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("leaves an invalid tier claimable, then pays a legacy reward once without Sage fields", async () => {
+    const database = await getTestDatabase();
+    const api = await callerFor(raidsRouter, "raid-reward-user");
+    const claim = () =>
+      api.claimDamageReward({
+        questId: "reward-raid",
+        thresholdId: "reward-threshold",
+      });
+    const setReward = (rewards: unknown) =>
+      database
+        .update(raidDamageThreshold)
+        .set({
+          rewards: rewards as (typeof raidDamageThreshold.$inferSelect)["rewards"],
+        })
+        .where(eq(raidDamageThreshold.id, "reward-threshold"));
+    const ledger = async () =>
+      (await database.query.raidParticipation.findFirst())?.rewardsClaimed;
+    const balance = async () => (await database.query.userData.findFirst())!.money;
+    const before = await balance();
+    await setReward({ reward_money: 80, reward_badges: "invalid" });
+    expect((await claim()).success).toBe(false);
+    expect(await ledger()).toEqual([]);
+    expect(await balance()).toBe(before);
+    const old = ObjectiveReward.parse({ reward_money: 80 });
+    await setReward({
+      ...old,
+      reward_sage_modes: undefined,
+      reward_sage_mastery_experience: undefined,
+      reward_titles: undefined,
+    });
+    const responses = await Promise.all([claim(), claim()]);
+    expect(responses.filter((r) => r.success)).toHaveLength(1);
+    expect(responses.find((r) => r.success)).toMatchObject({
+      rewards: { reward_money: 80, reward_sage_modes: [] },
+    });
+    expect(await ledger()).toEqual(["reward-threshold"]);
+    expect(await balance()).toBe(before + 80);
+    expect((await claim()).success).toBe(false);
+  });
+
   it.each([false, true])(
     "names only the sage mode the payout granted (equipped=%s)",
     async (equipped) => {

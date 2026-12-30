@@ -1244,8 +1244,13 @@ export const raidsRouter = createTRPCRouter({
         return reject(block);
       }
 
-      // Derived
-      const rewards = threshold.rewards;
+      // Older tiers predate some reward fields. Validate and fill defaults before
+      // consuming the claim, so the payout and its profile delta see the same data.
+      const reward = ObjectiveReward.safeParse(threshold.rewards);
+      if (!reward.success)
+        return reject(
+          "This raid reward needs correction. Your claim remains available.",
+        );
 
       // Mutation - atomically claim reward with JSON_CONTAINS guard to prevent double-claim
       const claimResult = await updateRaidParticipationForClaimDamageReward(
@@ -1263,8 +1268,7 @@ export const raidsRouter = createTRPCRouter({
       }
 
       // Derived - post-process rewards to convert item format
-      const itemRolls: RewardItemRoll[] = [];
-      const processedRewards = postProcessRewards(rewards, user, itemRolls);
+      const processedRewards = postProcessRewards(reward.data, user);
 
       // Mutation - grant all reward types
       // Note: We intentionally do NOT roll back the claim on failure because updateRewards is not atomic.
