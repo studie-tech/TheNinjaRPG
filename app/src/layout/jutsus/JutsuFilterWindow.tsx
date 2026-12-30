@@ -365,7 +365,8 @@ function MoreFilters({ state, count }: { state: JutsuFilteringState; count: numb
       {isOpen && (
         <div
           id={contentId}
-          className="[&_label]:text-muted-foreground [&_label]:text-scaled-12/16 [&_[role=combobox]]:border-input [&_[role=combobox]]:bg-card [&_input]:border-input [&_input]:bg-card [&_[role=combobox]]:min-h-[40px] [&_[role=combobox]]:rounded-[10px] [&_input]:h-[40px] [&_input]:rounded-[10px] [&_label]:font-semibold [&>div:first-child]:gap-y-[8px]"
+          // A chosen field's ring stays inside its border, clear of the label above it.
+          className="[&_label]:text-muted-foreground [&_label]:text-scaled-12/16 [&_[role=combobox]]:border-input [&_[role=combobox]]:bg-card [&_input]:border-input [&_input]:bg-card [&_[role=combobox]]:min-h-[40px] [&_[role=combobox]]:rounded-[10px] [&_[role=combobox]]:ring-offset-0! [&_[role=combobox]]:ring-inset! [&_input]:h-[40px] [&_input]:rounded-[10px] [&_input]:ring-offset-0! [&_input]:ring-inset! [&_label]:mb-[5px] [&_label]:block [&_label]:font-semibold [&>div:first-child]:gap-y-[8px]"
         >
           <JutsuFilterFields state={state} without={CHOSEN_ABOVE} />
         </div>

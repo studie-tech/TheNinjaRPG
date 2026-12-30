@@ -29,7 +29,7 @@ export const getJutsuKind = (
   return `${elements || "General"} jutsu`;
 };
 
-/** What using a jutsu takes and how far it reaches, each a number with its unit. */
+/** Action cost, cooldown and range of a jutsu, each a number with its unit. */
 export const getJutsuUse = (
   jutsu: Pick<Jutsu, "actionCostPerc" | "cooldown" | "range" | "target">,
 ): (JutsuDetailRow & { key: "action" | "cooldown" | "range" })[] => [
