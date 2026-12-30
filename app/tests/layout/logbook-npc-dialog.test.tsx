@@ -437,7 +437,13 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
-  questType: "starter" | "tier" | "daily" | "battlepyramid" | "overworld" = "starter",
+  questType:
+    | "starter"
+    | "tier"
+    | "daily"
+    | "battlepyramid"
+    | "overworld"
+    | "special" = "starter",
   maxLevel = 100,
   rewardMode?: "choose",
   state?: { tutorialOn?: boolean; pendingChoice?: boolean },
@@ -681,6 +687,34 @@ describe("claims in the dock", () => {
     renderCompactEntry(steps, goals, { reward_money: 25 }, "overworld", 100, "choose");
     expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+  });
+
+  it("opens a special quest's prize picker without a duplicate terminal claim", () => {
+    const steps = [
+      {
+        id: "first",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 50,
+        nextObjectiveId: "last",
+      },
+      { id: "last", task: "win_quest", reward_exp: 4000 },
+    ];
+    const goals = [
+      { id: "first", done: true, selectedNextObjectiveId: "last" },
+      { id: "last", done: true },
+    ];
+    renderCompactEntry(steps, goals, {}, "special", 110, "choose", {
+      tutorialOn: false,
+    });
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Claim 4,000 XP" })).toBeNull();
+    cleanup();
+    renderCompactEntry(steps, goals, {}, "special", 110, "choose", {
+      tutorialOn: true,
+    });
+    expect(screen.getByRole("button", { name: "Claim 4,000 XP" })).toBeTruthy();
   });
 
   it("counts guaranteed units only on the fixed tower claim", () => {

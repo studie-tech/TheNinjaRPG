@@ -878,10 +878,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // A reader or a live quest giver can offer several endings. Follow the earned
   // branch so a conversation on a different route never replaces the summary.
   const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
-  // Both buttons would submit the same quest ID. Only merge a fixed payout
-  // when the quest itself can be claimed here, leaving lessons and choices intact.
-  const combineOverworldClaim =
-    soloOverworld &&
+  // The prize picker also collects the final win. Keep intermediate claims
+  // available and never replace a lesson or an in-world hand-in.
+  const combineWinClaim =
+    !quest.teamEnabled &&
+    (isRewardChoiceQuest(quest.content)
+      ? quest.questType === "special"
+      : soloOverworld) &&
     allDone &&
     canProgress &&
     !tracker.failed &&
@@ -890,7 +893,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !userQuest.pendingRewardChoice &&
     !userData?.tutorialActive &&
     !userData?.encounter &&
-    !isRewardChoiceQuest(quest.content) &&
     quest.content.objectives.some(
       (step, index) => step.task === "win_quest" && isWaitingClaim(index),
     );
@@ -1118,7 +1120,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           tracker={tracker}
           checkRewards={() => checkRewards({ questId: quest.id })}
           locked={!canProgress}
-          claimWithQuest={combineOverworldClaim}
+          claimWithQuest={combineWinClaim}
           include={include}
           compact={props.compact || briefingNotes}
         />
@@ -1292,7 +1294,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               ? getRewardClaimLabel(
                   collapseRewards([
                     ...rewardPayloads(quest.content.reward),
-                    ...(combineOverworldClaim || claimsObjectivesTogether(quest)
+                    ...(combineWinClaim || claimsObjectivesTogether(quest)
                       ? quest.content.objectives.flatMap((step, index) =>
                           isWaitingClaim(index) ? rewardPayloads(step) : [],
                         )
@@ -1300,7 +1302,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                   ]),
                   {
                     countItemUnits:
-                      combineOverworldClaim || quest.questType === "battlepyramid",
+                      combineWinClaim || quest.questType === "battlepyramid",
                   },
                 )
               : "Claim reward"}
@@ -1662,7 +1664,12 @@ export const QuestObjectives: React.FC<{
         tracker={tracker}
         questType={quest.questType}
         acceptsQuickPvp={acceptsQuickPvp(quest)}
-        claimWithQuest={allDone && (claimWithQuest || claimsObjectivesTogether(quest))}
+        claimWithQuest={
+          allDone &&
+          (claimsObjectivesTogether(quest) ||
+            (claimWithQuest &&
+              (quest.questType !== "special" || objective.task === "win_quest")))
+        }
         checkRewards={checkRewards}
         key={objective.id}
         titlePrefix={quest.consecutiveObjectives ? "Objective: " : `${i + 1}. `}
