@@ -5,8 +5,8 @@ import type { StoryDockItem } from "@/libs/storyGuidance";
 import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
 import {
   assignCombatStatsAction,
-  assignElements,
   levelUpTarget,
+  specializationElements,
 } from "@/libs/tutorialSteps";
 import { getTutorialWay } from "@/libs/tutorialWay";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -149,11 +149,13 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
     village: undefined,
     hasUnassignedExperience: isAssigning,
   });
-  // The profile's Character tab holds Level up, for a profile left on another tab.
-  const levelUpIds = [...levelUpTarget.elementIds, "tutorial-Character"];
-  const pageIds = isAssigning ? assignElements : levelUpIds;
+  // When the player switches tabs, point back to the one holding the control.
+  const pageIds = isAssigning
+    ? [...specializationElements, "tutorial-Simple"]
+    : [...levelUpTarget.elementIds, "tutorial-Character"];
   const actions: Partial<Record<string, string>> = {
     ...levelUpTarget.elementActions,
+    "tutorial-Simple": "Open the Simple tab.",
     "tutorial-Character": "Open the Character tab.",
   };
   return {

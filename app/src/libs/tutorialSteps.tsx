@@ -263,9 +263,12 @@ const specializationAssignIds = ["mind", "body", "resolve", "tactics"].map(
 // Only combat stats count toward a level, even when the grid also offers masteries.
 export const assignCombatStatsAction =
   "Tap Mind, Body, Resolve or Tactics, then Assign.";
-export const assignElements = [
+export const specializationElements = [
   ...specializationAssignIds,
   "tutorial-specialization-options",
+];
+const assignElements = [
+  ...specializationElements,
   "tutorial-unassigned-stats-contentbox",
 ];
 // The same Level up button on the experience page, the profile and the dashboard, then the

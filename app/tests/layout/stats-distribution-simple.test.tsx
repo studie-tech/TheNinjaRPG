@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import {
+  BLACKSTEEL_CHAPTERS,
   ELEMENTAL_MASTERY_CAP,
   getCombatStatCap,
   getUserCaps,
 } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
+import { getStoryLevelGuide } from "@/libs/storyObjectiveGuide";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -218,5 +220,20 @@ describe("opening mode", () => {
   it("opens on the presets when the caller leads with them", () => {
     const view = open("Simple");
     expect(preset(view, "Mind")).toBeDefined();
+  });
+
+  it("guides a player on Advanced back to Simple before pointing at presets", () => {
+    const guide = getStoryLevelGuide(
+      { kind: "assignXp", chapter: BLACKSTEEL_CHAPTERS[0], experience: 17_500 },
+      "/profile/experience",
+    )!;
+    const view = open("Simple");
+    const target = () => guide.targets.find((id) => document.getElementById(id));
+    fireEvent.click(view.getByRole("button", { name: "Advanced" }));
+    expect(target()).toBe("tutorial-Simple");
+    expect(guide.getAction(target())).toBe("Open the Simple tab.");
+    fireEvent.click(view.getByRole("button", { name: "Simple" }));
+    expect(target()).toBe("tutorial-specialization-options");
+    expect(guide.getAction(target())).toContain("Tap Mind");
   });
 });
