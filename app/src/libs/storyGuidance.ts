@@ -7,7 +7,7 @@ import {
   type StoryNavigationLevel,
   StoryNavigationLevels,
 } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
+import type { Quest, UserRank } from "@/drizzle/schema";
 import { getActiveObjective } from "@/libs/objectives";
 import { calcLevelRequirements, levelUpBlock } from "@/libs/profile";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
@@ -231,12 +231,10 @@ export const getStoryDockItem = (
 
 /** The level the player can take now, or once they assign the experience they hold. */
 const getWaitingLevel = (user: StoryUser): StoryLevelItem | undefined => {
-  // The level-up rules only read rank, level, experience and the village name.
-  if (!levelUpBlock(user as Parameters<typeof levelUpBlock>[0]))
-    return { kind: "levelUp", level: user.level + 1 };
+  if (!levelUpBlock(user)) return { kind: "levelUp", level: user.level + 1 };
   const unassigned = Math.floor(user.earnedExperience ?? 0);
   const assigned = { ...user, experience: user.experience + unassigned };
-  return unassigned > 0 && !levelUpBlock(assigned as Parameters<typeof levelUpBlock>[0])
+  return unassigned > 0 && !levelUpBlock(assigned)
     ? { kind: "assignXp", experience: unassigned }
     : undefined;
 };
@@ -418,7 +416,7 @@ const isRetired = (chapter: BlacksteelChapter, user: StoryUser) =>
 
 /** The profile fields story guidance reads. */
 export type StoryUser = {
-  rank?: string | null;
+  rank: UserRank;
   level: number;
   experience: number;
   earnedExperience?: number | null;

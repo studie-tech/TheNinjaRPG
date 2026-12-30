@@ -12,7 +12,7 @@ import { getTutorialWay } from "@/libs/tutorialWay";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 const CHAPTER = "chapter-8";
-const MISSION = "mission-gate";
+const ERRAND = "errand-gate";
 
 const quest = (
   id: string,
@@ -21,7 +21,7 @@ const quest = (
 ) =>
   ({
     id,
-    name: id === MISSION ? "The Broken Gate" : "Chapter 8: The Ledger",
+    name: id === ERRAND ? "The Broken Gate" : "Chapter 8: The Ledger",
     questType,
     consecutiveObjectives: true,
     content: {
@@ -34,10 +34,10 @@ const quest = (
 
 const chapter = quest(CHAPTER, "starter", [
   { id: "d1", task: "dialog" },
-  { id: "c2", task: "d_missions_total", value: 2, description: "Do 2 missions." },
+  { id: "c1", task: "errands_total", value: 1 },
   { id: "c3", task: "bank_deposit", value: 1 },
 ]);
-const mission = quest(MISSION, "mission", [
+const errand = quest(ERRAND, "errand", [
   { id: "e1", task: "move_to_location" },
   { id: "e2", task: "move_to_location" },
 ]);
@@ -89,16 +89,11 @@ describe("getStoryObjectiveFocus", () => {
   });
 
   it("teaches the chapter's current objective with its count", () => {
+    const missions = quest(CHAPTER, "starter", [
+      { id: "c2", task: "d_missions_total", value: 2, description: "Do 2 missions." },
+    ]);
     const focus = getStoryObjectiveFocus(
-      user(
-        [chapter],
-        [
-          tracker(CHAPTER, [
-            { id: "d1", done: true },
-            { id: "c2", value: 1 },
-          ]),
-        ],
-      ),
+      user([missions], [tracker(CHAPTER, [{ id: "c2", value: 1 }])]),
       CHAPTER,
     );
     expect(focus).toMatchObject({
@@ -110,36 +105,34 @@ describe("getStoryObjectiveFocus", () => {
     expect(focus?.countsFor).toBeUndefined();
   });
 
-  it("follows a running mission that counts towards the chapter", () => {
+  it("follows a running errand that counts towards the chapter", () => {
     const focus = getStoryObjectiveFocus(
       user(
-        [chapter, mission],
+        [chapter, errand],
         [
-          tracker(CHAPTER, [
-            { id: "d1", done: true },
-            { id: "c2", value: 1 },
-          ]),
-          tracker(MISSION, [{ id: "e1", done: true }]),
+          tracker(CHAPTER, [{ id: "d1", done: true }]),
+          tracker(ERRAND, [{ id: "e1", done: true }]),
         ],
       ),
       CHAPTER,
     );
     expect(focus).toMatchObject({
-      questId: MISSION,
+      questId: ERRAND,
       questName: "The Broken Gate",
       objective: { id: "e2", task: "move_to_location" },
       guide: { page: "/travel", targets: ["tutorial-objective-marker"] },
-      countsFor: { objective: { id: "c2" }, progress: { value: 1, target: 2 } },
+      countsFor: { objective: { id: "c1", task: "errands_total" } },
     });
+    expect(focus?.countsFor?.progress).toBeUndefined();
   });
 
-  it("leaves a finished mission to its claim", () => {
+  it("leaves a finished errand to its claim", () => {
     const focus = getStoryObjectiveFocus(
       user(
-        [chapter, mission],
+        [chapter, errand],
         [
           tracker(CHAPTER, [{ id: "d1", done: true }]),
-          tracker(MISSION, [
+          tracker(ERRAND, [
             { id: "e1", done: true },
             { id: "e2", done: true },
           ]),
@@ -148,22 +141,22 @@ describe("getStoryObjectiveFocus", () => {
       CHAPTER,
     );
     expect(focus).toMatchObject({
-      questId: MISSION,
+      questId: ERRAND,
       isClaimable: true,
       guide: undefined,
     });
   });
 
-  it("ignores a running mission once the chapter has moved past missions", () => {
+  it("ignores a running errand once the chapter has moved past errands", () => {
     const focus = getStoryObjectiveFocus(
       user(
-        [chapter, mission],
+        [chapter, errand],
         [
           tracker(CHAPTER, [
             { id: "d1", done: true },
-            { id: "c2", done: true, value: 2 },
+            { id: "c1", done: true, value: 1 },
           ]),
-          tracker(MISSION, []),
+          tracker(ERRAND, []),
         ],
       ),
       CHAPTER,
